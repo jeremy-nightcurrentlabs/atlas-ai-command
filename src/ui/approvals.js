@@ -42,7 +42,7 @@ export function init(l, bannerEl) {
   setInterval(() => { if (!box && waiting().some(a => !aside.has(a.id))) sync(); }, 1500);
 }
 
-// The names of the people of this rig, so a question says "Katie" and not an id.
+// The names of the people of this rig, so a question says "Maya" and not an id.
 let people = null;
 export async function loadPeople() {
   try { people = (await api('/api/people', { noPin: true })).people || null; } catch { /* the id, tidied, is shown instead */ }
