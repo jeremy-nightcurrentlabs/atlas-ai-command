@@ -1,0 +1,176 @@
+# Sharing your rig with other people
+
+You can let family, friends or a team send requests to your rig from their own phones and
+computers. They get a small page with a chat box. They do not get your screens, your files,
+your settings or anyone else's requests.
+
+Sharing is **off** until you turn it on, and you can turn it off again at any time.
+
+## How it works
+
+- Atlas's own screens answer only on your PC. That never changes.
+- When you turn sharing on, Atlas opens a second, much smaller address (the "door") on **one
+  private network address** that you choose. It never listens on every address and never on a
+  public internet address.
+- Each person joins once with an invitation code you make for them. Their device then holds
+  its own key. You can sign a person out, pause them, or remove them, and it takes effect at once.
+- Everyone's requests go into the same queue as yours. Yours go first. You can pause the rig,
+  or switch off "requests from others", whenever you need the PC for yourself.
+- People are placed in a group. The group decides which brains they may use, whether they may
+  make pictures, and how many requests a day they get.
+- People you invite can use brains that run on your PC. A brain that reaches the internet with
+  your key is not shared unless you switch sharing on for that one brain. Brains that use a
+  personal sign-in are never shared. Check the terms of your provider before sharing a key.
+
+## Recommended: Tailscale
+
+Tailscale is a free (for personal use) private network between devices. Everything between
+your PC and the other person's device is encrypted, nothing is opened on your router, and it
+works when they are away from home.
+
+1. Install Tailscale from tailscale.com on this PC and sign in.
+2. Share this PC with each person: in the Tailscale admin page choose this machine, press
+   **Share**, and send them the link. They install Tailscale on their device and accept.
+   (People in your own Tailscale account, such as your own phone, can skip this.)
+3. In Atlas, open **People**, and under "How people reach this rig" choose **Through Tailscale**.
+   Atlas finds the Tailscale address by itself and shows the link to give out.
+4. Make an invitation for each person. Send them the link and the code. They open the link in
+   a browser with Tailscale switched on, type the code once, and they are in.
+
+If Tailscale is not running when Atlas starts, the door stays closed and opens by itself when
+Tailscale comes up.
+
+## Another private network or VPN
+
+If you and the others already share a VPN (WireGuard, ZeroTier, a company VPN) or are all on
+the same home network, choose **Another private network** and pick the address the others can
+reach. Atlas lists only the private addresses this PC really has.
+
+Things to know:
+
+- Atlas does not encrypt this connection by itself. A VPN encrypts it for you. On plain home
+  Wi-Fi it is not encrypted, so use that only at home with people you trust. The Safety screen
+  shows a note while the door is open on a network like that.
+- If the address changes (many home networks hand out a new one now and then), the door closes
+  and Atlas asks you to choose again.
+- **Never forward the port on your router to the internet.** If you want people to reach you
+  from outside your home, use Tailscale.
+
+## What a person can and cannot do
+
+| They can | They cannot |
+| --- | --- |
+| Ask a brain their group allows, and see the answer | See or change any setting |
+| Make pictures, if their group allows it | See your files, folders or workspaces |
+| See where their request is in the queue | See anyone else's requests or pictures |
+| Stop their own request | Use tools that change things on your PC |
+| Sign out | Invite others |
+
+## Pools: several PCs sharing work
+
+Two or more people who each run Atlas, and who trust each other, can put their PCs in a pool. When
+your PC is busy, a request can be answered by the same model on a friend's PC that is free, and
+you can pick a brain on a friend's PC yourself. There is no server in the middle: the PCs talk
+straight to each other, door to door.
+
+A pool is **off** until you turn it on. While it is off, Atlas contacts no other PC.
+
+### How it works
+
+- A PC in a pool is a guest at another PC's door, just like an invited person. The other owner
+  makes an invitation; your PC joins with the code and keeps the key.
+- Joining gives **your** PC the right to send requests **there**. For work to flow both ways,
+  each owner invites the other. With three PCs, each of the three invites the other two.
+- Every PC stays in charge of itself. Its own queue decides what runs next, its owner's requests
+  come first, and its owner's switch (Open, Pause, Hold) and guest limits apply to your PC as to
+  any other guest.
+
+### Linking two PCs over Tailscale, step by step
+
+Say the PCs are yours and Sam's.
+
+1. Both of you install Tailscale and share your PCs with each other, as described under
+   "Recommended: Tailscale" above.
+2. Both of you open the door in Atlas: **Through Tailscale**. Each Atlas shows its link, which looks
+   like `http://100.64.0.2:47800/`.
+3. Sam makes an invitation for your PC and sends you his link and the code. A group of its own for
+   PCs is a good idea: it lets Sam choose which brains PCs may use and how many requests a day.
+4. On your PC, turn the pool on, then add a PC: a name you choose ("Sam's PC"), Sam's link, and
+   the code. The code works once.
+5. Under "Where may Atlas send your work?" on the Safety screen, choose **this PC and your home
+   network**. Tailscale addresses count as your private network. On "This PC only" the pool
+   contacts nobody.
+6. You do the same for Sam: make an invitation, send him your link and the code, and he adds
+   your PC.
+
+Sam's brains now show up in your list as, for example, "Llama 3 on Sam's PC". They take no room
+on your graphics card.
+
+### What is shared
+
+- **Brains you pick.** Choose a brain "on Sam's PC" and your request is answered there. You see
+  the words as they are written. Stop stops it there too.
+- **The shared queue**, if you switch on "send my own requests to a free PC". A request for one of
+  your own brains that would have to wait behind other work goes instead to a PC in the pool that
+  has **the same model** and less waiting. If that PC refuses or fails before any of the answer
+  has arrived, the request goes back in line on your PC. Atlas notes on each request where it ran.
+- **Requests from people you invited** are passed on in the same way only if you also switch on
+  "requests from people I invited may be passed on".
+
+### What you should know
+
+- **The owner of the PC that runs a request could see it.** Atlas itself keeps counts and not
+  words, but that PC is not yours. Pool only with people you would trust with what you ask.
+- One hop only. A request that reached your PC from another PC is never passed on to a third.
+- Your own requests that use tools or a workspace are never passed on by the shared queue. A
+  request from a person you invited may be passed on (if you allow that) only before it has used
+  a tool. A brain you pick on another PC answers without your PC's tools.
+- Brains that reach the internet are never pooled. Only brains that run on the other PC itself
+  are offered.
+- "The same model" means the same model file or model name on both PCs.
+- While your own switch is not Open, nothing is sent away: your requests wait, as you asked.
+- If the other PC is paused, has reached its daily limit for you, or is not answering, Atlas says
+  so in plain words and sends nothing there.
+- Your own switch and work on other PCs. When you press Pause, Hold, or "Finish, then hold", a
+  request the shared queue had sent to another PC is stopped there and comes back into your own
+  line. It starts again on your PC from the beginning: your model never carries on from words
+  another PC wrote. A request on a brain you picked yourself on another PC is left to finish, and
+  it never keeps your PC from holding. Closing Atlas stops it there; it is asked again from the
+  start next time.
+- **The other PC reports its own load and its own models.** The shared queue believes what it
+  says, so a dishonest PC could draw your waiting requests to itself by claiming to be free and
+  to have your models. For each PC you can switch off "send work there by itself"; brains you
+  pick there by hand still work.
+- A request on another PC has time limits, so no PC can hold it for ever: 90 seconds without
+  progress before the first word, two minutes without progress after it, and 30 minutes in all
+  for an answer (15 for a picture). Then it is stopped there. A request the shared queue sent
+  that has no words yet comes back to your PC; otherwise it fails and says why.
+- If you turn the pool off or remove a PC, requests under way there are stopped, and the other
+  PC is told. If you tighten "Where may Atlas send your work?" while a request is running on
+  another PC, the request ends on your side at once, but the other PC is not told (your PC may
+  no longer speak to it) and may finish the work for nobody.
+- A request that runs on another PC is asked with that PC's own settings. Limits on answer
+  length, and picture settings other than the description and size, are not sent along.
+- At most 20 PCs can be added. A link must be a numeric private address, as Atlas shows it;
+  names and public internet addresses are refused.
+- The pool does not encrypt by itself. Tailscale or a VPN does that, as for the door.
+- Removing a PC throws its key away on your side and tells the other PC, which then stops
+  accepting that key. Your PC still shows in the other owner's list of people until they remove it.
+
+### Known limits
+
+- Requests answered on another PC are counted, but their size (tokens in and out) is not: the
+  door does not report it, so the usage records show zero for them.
+- Instructions you give a brain as a "system" message are sent to another PC as an ordinary
+  turn of the conversation, because the door takes only questions and answers.
+
+### Planned, not built yet
+
+Public pools (sharing with people you do not know) and a hosted meeting place that helps PCs
+find and reach each other are planned. Neither exists today: a pool is private, and every link
+is made by two owners who exchange a link and a code.
+
+## Chat rooms instead of the page
+
+People can also reach Atlas through a chat room once you connect a chat account. See
+[MATRIX.md](MATRIX.md). The same groups, limits and queue apply either way.

@@ -1,0 +1,86 @@
+// "Follow the newest words": one behaviour for every place where text arrives a little at a time.
+//
+//   - The view stays at the bottom only while the person is at the bottom.
+//   - The moment they scroll up, press a key that moves up, or start selecting text, following
+//     stops and new words do not move the view at all.
+//   - When they scroll back to the bottom themselves, following starts again.
+//   - While following is off and new words have arrived, a small button offers the way down.
+//
+// It is decided from where the view is and what the person did, never from a timer.
+// No imports, so the page for invited people can use it too.
+
+const NEAR = 40;      // this close to the bottom counts as "at the bottom"
+
+/**
+ * el: the scrolling area. Returns { wrote(), jump(), start(), following() }.
+ *   wrote(): call after new words were put in. start(): a new question was sent, follow again.
+ */
+export function follow(el, { words = 'New words below' } = {}) {
+  let on = true;            // following
+  let unseen = false;       // words arrived while following was off
+  let mine = -1;            // the place this code last scrolled to, so its own scrolling is not mistaken for the person's
+  let was = 0;              // how tall the words were after the last ones arrived
+  let goingUp = false;      // the person has just asked to go up, and the view has not moved yet
+
+  const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR;
+
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'follow-btn'; btn.dataset.key = 'follow-jump';
+  const label = document.createElement('span'); label.textContent = words;
+  const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  arrow.setAttribute('viewBox', '0 0 20 20'); arrow.setAttribute('width', '16'); arrow.setAttribute('height', '16'); arrow.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M10 3.6v12.2M4.8 10.8 10 16l5.2-5.2'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+  arrow.append(path); btn.append(label, arrow);
+  // The button sits in a holder of no height that sticks to the bottom edge of the area, so it takes no room.
+  const holder = document.createElement('div');
+  holder.className = 'follow-holder'; holder.hidden = true; holder.append(btn);
+
+  const paint = () => {
+    const show = !on && unseen;
+    if (holder.hidden === !show && holder.parentNode === el && holder === el.lastChild) return;
+    holder.hidden = !show;
+    if (show && (holder.parentNode !== el || holder !== el.lastChild)) el.append(holder);
+    if (!show && holder.parentNode) holder.remove();
+  };
+  const down = () => { el.scrollTop = el.scrollHeight; mine = el.scrollTop; };
+  const stop = () => { if (on) { on = false; paint(); } };
+  const selecting = () => { const s = document.getSelection(); return !!s && !s.isCollapsed && !!s.anchorNode && el.contains(s.anchorNode); };
+  const go = () => { on = true; unseen = false; goingUp = false; paint(); down(); was = el.scrollHeight; };
+
+  el.addEventListener('scroll', () => {
+    if (Math.abs(el.scrollTop - mine) <= 1) return;       // this code moved it
+    mine = -1; goingUp = false;
+    if (atBottom()) { if (!on || unseen) { on = true; unseen = false; paint(); } } else stop();
+  }, { passive: true });
+  // Going up is noticed at once, before the view has moved, so the next words cannot pull it back.
+  el.addEventListener('wheel', e => { if (e.deltaY < 0) { goingUp = true; stop(); } }, { passive: true });
+  el.addEventListener('touchmove', () => { if (!atBottom()) stop(); }, { passive: true });
+  el.addEventListener('keydown', e => { if (['PageUp', 'ArrowUp', 'Home'].includes(e.key) && !/^(TEXTAREA|INPUT|SELECT)$/.test(e.target.tagName)) { goingUp = true; stop(); } });
+  // Selecting text inside the area: stay put, so the words under the mouse do not run away.
+  document.addEventListener('selectionchange', () => { if (selecting()) stop(); });
+  btn.addEventListener('click', go);
+
+  return {
+    wrote() {
+      // The person came back to the end of what was there before these words: that is the bottom, so follow again.
+      if (!on && !goingUp && !selecting() && was - el.scrollTop - el.clientHeight <= NEAR && el.scrollHeight > el.clientHeight) { on = true; unseen = false; paint(); }
+      if (on) down(); else { unseen = true; paint(); }
+      was = el.scrollHeight;
+    },
+    jump: go,
+    start: go,
+    following: () => on,
+  };
+}
+
+/**
+ * Puts these elements into el in this order, moving only what is out of place and leaving the
+ * rest alone, so text someone has selected inside them stays selected.
+ */
+export function keepNodes(el, nodes) {
+  const keep = new Set(nodes);
+  for (const c of [...el.childNodes]) if (!keep.has(c) && !(c.classList && c.classList.contains('follow-holder'))) c.remove();
+  let at = el.firstChild;
+  for (const n of nodes) { if (at === n) at = at.nextSibling; else el.insertBefore(n, at); }
+}

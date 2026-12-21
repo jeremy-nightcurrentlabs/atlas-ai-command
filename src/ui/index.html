@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-theme="night" data-view="simple" data-size="normal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Atlas AI Command</title>
+  <script src="theme.js"></script>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="models.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="connectors.css">
+  <link rel="stylesheet" href="setup.css">
+  <link rel="stylesheet" href="approvals.css">
+  <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="people.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the screen</a>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#/" id="brand" aria-label="Atlas AI Command. Go to the Dashboard">
+        <span class="brand-words" id="brand-words"><span class="brand-sub">AI Command</span></span>
+      </a>
+      <nav class="nav-wrap" aria-label="Screens">
+        <ul class="nav">
+          <li><a href="#/" data-screen="dashboard"><span>Dashboard</span></a></li>
+          <li><a href="#/try" data-screen="try"><span>Try it</span></a></li>
+          <li><a href="#/brains" data-screen="brains"><span>Brains</span></a></li>
+          <li><a href="#/models" data-screen="models"><span>Models</span></a></li>
+          <li><a href="#/workspace" data-screen="workspace"><span>Workspace</span></a></li>
+          <li><a href="#/people" data-screen="people"><span>People</span></a></li>
+          <li><a href="#/tools" data-screen="tools"><span>Tools</span></a></li>
+          <li><a href="#/activity" data-screen="activity"><span>Activity</span></a></li>
+          <li><a href="#/safety" data-screen="safety"><span>Safety</span></a></li>
+        </ul>
+      </nav>
+      <div class="topbar-end">
+        <a id="safety-sign" class="topsign attention" href="#/safety" hidden></a>
+        <button id="padlock" class="topsign" type="button" hidden></button>
+        <a id="lamp" class="lamp" href="#/" data-state="off">
+          <span class="lamp-label">Owner switch</span>
+          <span class="lamp-now"><span id="lamp-glyph" class="lamp-glyph"></span><span id="lamp-word" class="lamp-word">Connecting</span></span>
+        </a>
+      </div>
+    </header>
+    <main id="main" tabindex="-1">
+      <div id="look" class="look" role="group" aria-label="How the screens look">
+        <button type="button" id="look-toggle" class="look-summary" aria-expanded="false">Display settings: view, text size and colours</button>
+        <div class="look-group"><span class="look-label" id="look-view-label">View</span><div id="look-view" class="seg-buttons" role="group" aria-labelledby="look-view-label"></div></div>
+        <div class="look-group push"><span class="look-label" id="look-size-label">Text size</span><div id="look-size" class="seg-buttons" role="group" aria-labelledby="look-size-label"></div></div>
+        <div class="look-group"><span class="look-label" id="look-theme-label">Colours</span><div id="theme" class="seg-buttons" role="group" aria-labelledby="look-theme-label"></div></div>
+      </div>
+      <div id="approval-banner" class="approval-banner" role="status" hidden></div>
+      <div id="setup-banner" class="setup-banner" hidden></div>
+      <div id="offline" class="offline-banner" role="alert" hidden>
+        <span id="offline-icon" class="offline-icon"></span>
+        <span><strong>Atlas is not answering.</strong> What you see may be out of date. Trying again...</span>
+      </div>
+      <section id="screen-dashboard" aria-label="Dashboard"></section>
+      <section id="screen-try" aria-label="Try it" hidden></section>
+      <section id="screen-brains" aria-label="Brains" hidden></section>
+      <section id="screen-models" aria-label="Models" hidden></section>
+      <section id="screen-workspace" aria-label="Workspace" hidden></section>
+      <section id="screen-people" aria-label="People" hidden></section>
+      <section id="screen-tools" aria-label="Tools" hidden></section>
+      <section id="screen-activity" aria-label="Activity and usage" hidden></section>
+      <section id="screen-safety" aria-label="Safety" hidden></section>
+      <footer id="footer" class="foot" aria-label="About this app">Connecting to Atlas...</footer>
+    </main>
+  </div>
+  <div id="setup" class="setup" hidden></div>
+</body>
+</html>

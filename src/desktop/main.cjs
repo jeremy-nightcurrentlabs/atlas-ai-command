@@ -1,0 +1,275 @@
+// The desktop app: a window showing the screens the core serves, and a tray icon with the
+// owner switch. It starts the core if it is not already running. Closing the window does not
+// stop the core; Quit in the tray menu does.
+const crypto = require('node:crypto');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog } = require('electron');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const zlib = require('node:zlib');
+
+const APP_NAME = 'Atlas AI Command';
+const ROOT = path.join(__dirname, '..', '..');
+
+// While this is run from the project folder (not yet an installed application), keep its data
+// inside the project folder too.
+function dataDir() {
+  if (process.env.ATLAS_DATA_DIR) return path.resolve(process.env.ATLAS_DATA_DIR);
+  if (!app.isPackaged) return path.join(ROOT, '.data');
+  if (process.platform === 'win32') return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), APP_NAME);
+  if (process.platform === 'darwin') return path.join(os.homedir(), 'Library', 'Application Support', APP_NAME);
+  return path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share'), 'atlas-ai-command');
+}
+
+let win = null, tray = null, coreChild = null, core = null, quitting = false, lastState = null, poll = null;
+
+// ---------- the tray and window pictures
+// The tray shows the Atlas arc and star over the sign of the owner switch position (play, two
+// bars, play to a bar, square, dash), so the position is told by shape as well as colour. The
+// pictures are in src/ui/brand. If they are missing, a plain coloured dot drawn here is used.
+
+function crc32(buf) {
+  let c, crc = ~0;
+  for (let n = 0; n < buf.length; n++) { c = (crc ^ buf[n]) & 0xff; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crc = (crc >>> 8) ^ c; }
+  return ~crc >>> 0;
+}
+function png(size, rgb) {
+  const raw = Buffer.alloc((size * 4 + 1) * size);
+  const mid = (size - 1) / 2, r = size / 2 - 1;
+  for (let y = 0; y < size; y++) {
+    raw[y * (size * 4 + 1)] = 0;
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - mid, y - mid), o = y * (size * 4 + 1) + 1 + x * 4;
+      const a = Math.max(0, Math.min(1, r - d + 0.5));                 // soft edge
+      const ring = d > r - size * 0.16 ? 0.72 : 1;                      // darker rim so it reads on any background
+      raw[o] = rgb[0] * ring; raw[o + 1] = rgb[1] * ring; raw[o + 2] = rgb[2] * ring; raw[o + 3] = Math.round(a * 255);
+    }
+  }
+  const chunk = (type, data) => {
+    const len = Buffer.alloc(4); len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
+    return Buffer.concat([len, td, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const COLOURS = { open: [52, 199, 89], paused: [255, 179, 0], draining: [64, 156, 255], held: [255, 69, 58], off: [142, 142, 147] };
+const WORDS = { open: 'Open: working normally', paused: 'Paused: graphics memory is free', draining: 'Finishing, then holding', held: 'Held: nothing is running', off: 'Not running' };
+const BRAND = path.join(ROOT, 'src', 'ui', 'brand');
+const iconCache = new Map();
+function pictures(key, files, fallback) {
+  if (iconCache.has(key)) return iconCache.get(key);
+  let img = nativeImage.createEmpty();
+  try {
+    for (const [scaleFactor, file] of files) img.addRepresentation({ scaleFactor, buffer: fs.readFileSync(path.join(BRAND, file)) });
+  } catch { img = fallback(); }
+  if (img.isEmpty()) img = fallback();
+  iconCache.set(key, img);
+  return img;
+}
+function icon(state) {
+  const s = COLOURS[state] ? state : 'off';
+  return pictures('tray-' + s, [[1, `tray/${s}-16.png`], [1.25, `tray/${s}-20.png`], [1.5, `tray/${s}-24.png`], [2, `tray/${s}-32.png`], [3, `tray/${s}-48.png`]],
+    () => nativeImage.createFromBuffer(png(32, COLOURS[s]), { scaleFactor: 2 }));
+}
+function appIcon() {
+  return pictures('app', [[1, 'app-icon-32.png'], [1.5, 'app-icon-48.png'], [2, 'app-icon-64.png'], [4, 'app-icon-128.png'], [8, 'app-icon-256.png']], () => icon('open'));
+}
+// The window is filled with the Night or Day page colour before the screens load, so there is no flash.
+const pageColour = () => (nativeTheme.shouldUseDarkColors ? '#080d1a' : '#f3eee2');
+
+// ---------- the core
+
+function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
+
+// Before the sign-in key is sent anywhere, whatever answers at that address must prove it already knows the key.
+async function knowsKey(url, token) {
+  try {
+    const nonce = crypto.randomBytes(24).toString('base64url');
+    const r = await fetch(`${url}/api/hello?nonce=${nonce}`, { signal: AbortSignal.timeout(1500) });
+    const want = crypto.createHmac('sha256', token).update(nonce).digest('hex');
+    return r.ok && (await r.json()).proof === want;
+  } catch { return false; }
+}
+
+async function alive(url) {
+  try { const r = await fetch(url + '/api/state', { signal: AbortSignal.timeout(1500) }); return r.status === 401 || r.ok; } catch { return false; }
+}
+
+async function findOrStartCore() {
+  const dir = dataDir();
+  const running = readJson(path.join(dir, 'runtime.json'));
+  // Only a core on this machine is ever trusted with the sign-in token.
+  if (running && /^http:\/\/127\.0\.0\.1:\d+$/.test(running.url || '') && pidAlive(running.pid)) {
+    let token = '';
+    try { token = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch { /* no key yet */ }
+    if (token.length >= 32 && await knowsKey(running.url, token)) return { url: running.url, token, ours: false };
+  }
+  return new Promise((resolve, reject) => {
+    // The core is run by the copy of Node.js that is inside this application.
+    const child = spawn(process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
+      cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1' },
+    });
+    coreChild = child;
+    let out = '', err = '';
+    const timer = setTimeout(() => reject(new Error('The core did not start in time.\n' + err.slice(-600))), 30000);
+    child.stdout.on('data', d => {
+      out += d;
+      const m = /ATLAS_READY (\{.*\})/.exec(out);
+      if (m) { clearTimeout(timer); const j = JSON.parse(m[1]); resolve({ url: j.url, token: fs.readFileSync(j.tokenFile, 'utf8').trim(), ours: true }); }
+    });
+    child.stderr.on('data', d => { err += d; });
+    child.on('exit', code => {
+      clearTimeout(timer);
+      coreChild = null;
+      if (!core) reject(new Error(`The core stopped while starting (code ${code}).\n` + (err || out).slice(-600)));
+      else if (!quitting) { lastState = 'off'; refreshTray(); dialog.showErrorBox(APP_NAME, 'The core stopped unexpectedly. Quit and start the application again.\n\n' + err.slice(-400)); }
+    });
+  });
+}
+
+async function call(pathname, body, again = true) {
+  const r = await fetch(core.url + pathname, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + core.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  // The owner may have made a new sign-in key on the Safety screen: read it again, once.
+  if (r.status === 401 && again) { try { core.token = fs.readFileSync(path.join(dataDir(), 'token'), 'utf8').trim(); } catch { /* keep the old one */ } return call(pathname, body, false); }
+  return r.json();
+}
+// The browser is signed in with a code that works once, for a minute. The real key never reaches a browser's history.
+async function openInBrowser() {
+  try { const { code } = await call('/api/safety/browser-code', {}); if (code) shell.openExternal(`${core.url}/?code=${code}`); }
+  catch (e) { dialog.showErrorBox(APP_NAME, String(e.message || e)); }
+}
+
+async function doSwitch(action) {
+  if (action === 'stop') {
+    const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Stop now', 'Cancel'], defaultId: 1, cancelId: 1, title: APP_NAME, message: 'Stop all running work now?', detail: 'Running answers and pictures will be lost. Work that is only waiting is kept.' });
+    if (response !== 0) return;
+  }
+  try { await call('/api/switch', { action }); } catch (e) { dialog.showErrorBox(APP_NAME, String(e.message || e)); }
+  await refreshState();
+}
+
+async function refreshState() {
+  try {
+    const s = await call('/api/state');
+    const state = s.switch.state;
+    const summary = `${s.jobs.filter(j => j.state === 'running').length} running, ${s.queue.length} waiting, ${s.loaded.length} model${s.loaded.length === 1 ? '' : 's'} loaded`;
+    if (state !== lastState || summary !== refreshState.summary) { lastState = state; refreshState.summary = summary; refreshTray(); }
+  } catch { if (lastState !== 'off') { lastState = 'off'; refreshTray(); } }
+}
+
+function refreshTray() {
+  if (!tray) return;
+  const s = lastState || 'off';
+  tray.setImage(icon(s));
+  tray.setToolTip(`${APP_NAME}\n${WORDS[s]}${refreshState.summary ? '\n' + refreshState.summary : ''}`);
+  const item = (label, action, on) => ({ label, type: 'radio', checked: on, click: () => doSwitch(action) });
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: `${APP_NAME}: ${WORDS[s]}`, enabled: false },
+    { label: refreshState.summary || '', enabled: false, visible: !!refreshState.summary },
+    { type: 'separator' },
+    item('Open (work normally)', 'resume', s === 'open'),
+    item('Pause (save place, free the graphics card)', 'pause', s === 'paused'),
+    item('Finish, then hold', 'drain', s === 'draining'),
+    item('Stop (end running work now)', 'stop', s === 'held'),
+    { type: 'separator' },
+    { label: 'Show window', click: showWindow },
+    { label: 'Open in browser', click: openInBrowser },
+    { type: 'separator' },
+    { label: 'Quit Atlas AI Command', click: quit },
+  ]));
+}
+
+function showWindow() {
+  if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
+  win = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 900, minHeight: 600, title: APP_NAME, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(), show: false,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.setMenuBarVisibility(false);
+  // The window is shown only when its first page is drawn, so a wrong-colour empty window never flashes.
+  // If the page cannot be loaded at all, it is shown anyway after a few seconds rather than staying hidden.
+  const reveal = () => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); };
+  win.once('ready-to-show', reveal);
+  setTimeout(reveal, 6000);
+  // The screens never need the camera, microphone, location or anything else: every such request is refused.
+  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  win.webContents.session.setPermissionCheckHandler(() => false);
+  // Signed in with a code that works once; the key itself is never put in the window's address.
+  call('/api/safety/browser-code', {}).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => dialog.showErrorBox(APP_NAME, String(e.message || e)));
+  // The window only ever shows the core's own screens. Anything else opens in the normal browser.
+  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.on('page-title-updated', e => e.preventDefault());
+  win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
+}
+
+async function quit() {
+  if (quitting) return;
+  quitting = true;
+  clearInterval(poll);
+  if (coreChild) {
+    const gone = new Promise(res => coreChild.once('exit', res));
+    try { coreChild.send('stop'); } catch { coreChild.kill(); }
+    await Promise.race([gone, new Promise(res => setTimeout(res, 15000))]);
+    if (coreChild) coreChild.kill();
+  }
+  app.exit(0);
+}
+
+// ---------- start
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();          // a copy is already running: it will bring its window forward
+} else {
+  app.setName(APP_NAME);
+  if (process.platform === 'win32') app.setAppUserModelId('com.atlas-ai-command.app');
+  app.on('second-instance', showWindow);
+  app.on('window-all-closed', () => { /* keep running in the tray */ });
+  app.on('before-quit', e => { if (!quitting) { e.preventDefault(); quit(); } });
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);   // no built-in menu: no developer tools or reload shortcuts in the window
+    try {
+      core = await findOrStartCore();
+    } catch (e) {
+      dialog.showErrorBox(APP_NAME, String(e.message || e));
+      app.exit(1);
+      return;
+    }
+    try { tray = new Tray(icon('off')); tray.on('click', showWindow); } catch { tray = null; /* some Linux desktops have no tray: the window has the switch too */ }
+    await refreshState();
+    refreshTray();
+    poll = setInterval(refreshState, 2000);
+    showWindow();
+    if (process.env.ATLAS_DESKTOP_SELFTEST) selfTest();
+  });
+}
+
+// Used by the automated check only: proves the window loaded the dashboard, saves a screenshot, and quits.
+async function selfTest() {
+  const out = process.env.ATLAS_DESKTOP_SELFTEST;
+  const result = { ok: false };
+  try {
+    await new Promise(res => win.webContents.once('did-finish-load', res));
+    await new Promise(res => setTimeout(res, 2500));
+    result.title = await win.webContents.executeJavaScript('document.title');
+    result.url = win.webContents.getURL().replace(/\?.*/, '');
+    result.bodyChars = await win.webContents.executeJavaScript('document.body.innerText.length');
+    result.tray = !!tray;
+    result.trayTip = WORDS[lastState];
+    result.coreStartedByApp = core.ours;
+    result.embeddedNode = process.versions.node;
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    for (let i = 0; i < 3; i++) {       // taking the screenshot can fail once while the window is still settling
+      try { fs.writeFileSync(out, (await win.webContents.capturePage()).toPNG()); result.screenshot = true; break; } catch (e) { result.screenshotError = String(e.message || e); await new Promise(res => setTimeout(res, 800)); }
+    }
+    fs.writeFileSync(out.replace(/\.png$/, '-tray.png'), icon(lastState).toPNG({ scaleFactor: 2 }));
+    result.ok = result.bodyChars > 50;
+  } catch (e) { result.error = String(e.message || e); }
+  fs.writeFileSync(out.replace(/\.png$/, '.json'), JSON.stringify(result, null, 2));
+  quit();
+}

@@ -1,0 +1,1735 @@
+{
+ "updatedAt": "2026-12-20T18:44:13.947Z",
+ "entries": [
+  {
+   "id": "bartowski/Qwen4-35B-A3B-GGUF",
+   "kind": "text",
+   "name": "Qwen4 35B A3B",
+   "publisher": "bartowski",
+   "base": "Qwen/Qwen4-35B-A3B",
+   "licence": "apache-2.0",
+   "paramsB": 35,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 38873202,
+   "likes": 94,
+   "createdAt": "2026-12-04T05:12:02.000Z",
+   "variants": [
+    {
+     "file": "Qwen4-35B-A3B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 53339214112,
+     "sha256": "2b424fdbea8fdc8ca74bd3ebf5b2558c987c33fb083607d331eb07c795fc784d"
+    },
+    {
+     "file": "Qwen4-35B-A3B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 43149517088,
+     "sha256": "834915d5447a8c8a589f3df50e69156ca2fdbc45e2a1f9651e2e1739471c5a8f"
+    },
+    {
+     "file": "Qwen4-35B-A3B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 37308182816,
+     "sha256": "e460b427a02773d2efb8f7c267460763333991ef46fb7e6db632894f7a2da3e7"
+    },
+    {
+     "file": "Qwen4-35B-A3B-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 32171284768,
+     "sha256": "5e11353aa0d491b399c67f6a27faec40574f33d85c8c6359a3fe1951c541f196"
+    },
+    {
+     "file": "Qwen4-35B-A3B-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 35794039072,
+     "sha256": "acba1d97eafbc070ede51f98e68a747bd9a66beb980d78a58e9ed0ddb31ab4ba"
+    },
+    {
+     "file": "Qwen4-35B-A3B-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 29715747104,
+     "sha256": "e36621e05ecf7f35b40ed0b774fed9a0875f7862956842c3b3cb22fe2899b713"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen4-35B-A3B-f16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 899283168,
+    "sha256": "96366d806953a079b225b2357bda77c5bed90712d0147e2815f6747667c7bbad"
+   }
+  },
+  {
+   "id": "ggml-org/Inkling-2-Mini-GGUF",
+   "kind": "text",
+   "name": "Inkling 2 Mini",
+   "publisher": "ggml-org",
+   "base": "thinkingmachines/Inkling-2-Mini",
+   "paramsB": 26.2,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 10657900,
+   "likes": 101,
+   "createdAt": "2026-11-20T13:33:35.000Z",
+   "variants": [
+    {
+     "file": "Inkling-2-Mini-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 27820099264,
+     "sha256": "d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Inkling-2-Mini-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 345910944,
+    "sha256": "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb"
+   }
+  },
+  {
+   "id": "unsloth/Qwen3.8-Flash-Next-GGUF",
+   "kind": "text",
+   "name": "Qwen3.8 Flash Next",
+   "publisher": "unsloth",
+   "base": "Qwen/Qwen3.8-Flash-Next",
+   "licence": "other",
+   "paramsB": 4.5,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 9379864,
+   "likes": 1904,
+   "createdAt": "2026-08-26T12:29:32.000Z",
+   "variants": [
+    {
+     "file": "MTP/mtp-Qwen3.8-Flash-Next-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4137429120,
+     "sha256": "58a47d6a216307e9b97172d5bfdc3436a8994b632f5e436b9bb6edf8951da8d1"
+    },
+    {
+     "file": "MTP/mtp-Qwen3.8-Flash-Next-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2786204800,
+     "sha256": "8087dbb39fc73f79ac069b1debe4069a44b73ada900c8bd761569d43a5a90231"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-F16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 904004000,
+    "sha256": "1f7b7f0b984cf065c604360c29c8098362ed61b290db0ff12c6f360bb1a8a980"
+   }
+  },
+  {
+   "id": "ggml-org/Qwen3.8-27B-GGUF",
+   "kind": "text",
+   "name": "Qwen3.8 27B",
+   "publisher": "ggml-org",
+   "base": "Qwen/Qwen3.8-27B",
+   "licence": "apache-2.0",
+   "paramsB": 27,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 8953972,
+   "likes": 164,
+   "createdAt": "2026-08-14T15:18:00.000Z",
+   "variants": [
+    {
+     "file": "Qwen3.8-27B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 28595758336,
+     "sha256": "33adc1230e22c8b7acfc075e4fdb0f115ce3d396c1494f7b623dea4d672660d7"
+    },
+    {
+     "file": "Qwen3.8-27B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 19403678976,
+     "sha256": "53c76c79094c8f908c185c12a7b341454be014f18bf43f140c4589890657c8cb"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3.8-27B-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 629247008,
+    "sha256": "2e968a6af97ce35d8971890b257b9b7edabf20ad91450501fa53162a19ee33eb"
+   }
+  },
+  {
+   "id": "google/gemma-4-26B-A4B-it-qat-q4_0-gguf",
+   "kind": "text",
+   "name": "gemma 4 26B A4B it",
+   "publisher": "google",
+   "base": "google/gemma-4-26B-A4B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 26,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 5750734,
+   "likes": 249,
+   "createdAt": "2026-05-01T04:26:14.000Z",
+   "variants": [
+    {
+     "file": "gemma-4-26B_q4_0-it.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 14439363584,
+     "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d"
+    }
+   ],
+   "mmproj": {
+    "file": "gemma-4-26B-it-mmproj.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 1194828160,
+    "sha256": "a359953a076b877db30c31dbbb4c6d93b4a6e017ee5db5784247e4d4c0dd4f3b"
+   }
+  },
+  {
+   "id": "unsloth/Qwen3.5-9B-GGUF",
+   "kind": "text",
+   "name": "Qwen3.5 9B",
+   "publisher": "unsloth",
+   "base": "Qwen/Qwen3.5-9B",
+   "licence": "apache-2.0",
+   "paramsB": 9,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 3743637,
+   "likes": 1216,
+   "createdAt": "2026-02-28T14:04:29.000Z",
+   "variants": [
+    {
+     "file": "Qwen3.5-9B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 9527502048,
+     "sha256": "809626574d0cb43d4becfa56169980da2bb448f2299270f7be443cb89d0a6ae4"
+    },
+    {
+     "file": "Qwen3.5-9B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 7458301152,
+     "sha256": "91898433cf5ce0a8f45516a4cc3e9343b6e01d052d01f684309098c66a326c59"
+    },
+    {
+     "file": "Qwen3.5-9B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 6577841376,
+     "sha256": "dc2a39aef291f91a9116ad214058da0d86eb648743a124bd8c333787c4b9c91c"
+    },
+    {
+     "file": "Qwen3.5-9B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 5680522464,
+     "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+    },
+    {
+     "file": "Qwen3.5-9B-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 5379417312,
+     "sha256": "17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24"
+    },
+    {
+     "file": "Qwen3.5-9B-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 5394097376,
+     "sha256": "023713a5240bf58a84d2890a30deb2e0485abb5b9b9c33ba67596e9248b35f80"
+    },
+    {
+     "file": "Qwen3.5-9B-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 4673643744,
+     "sha256": "8fed90306e4f019e2bf35f3766470b7bc59ea1a9dae00f5ceb20b43cb5514393"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-F16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 918166080,
+    "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"
+   }
+  },
+  {
+   "id": "ggml-org/Qwen3.6-35B-A3B-GGUF",
+   "kind": "text",
+   "name": "Qwen3.6 35B A3B",
+   "publisher": "ggml-org",
+   "base": "Qwen/Qwen3.6-35B-A3B",
+   "licence": "apache-2.0",
+   "paramsB": 35,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 3373120,
+   "likes": 34,
+   "createdAt": "2026-04-18T12:18:56.000Z",
+   "variants": [
+    {
+     "file": "Qwen3.6-35B-A3B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 36903139616,
+     "sha256": "f189cedbe18dc524dd74014b23431081262bc9fcc57c18fec7a7a25149246570"
+    },
+    {
+     "file": "Qwen3.6-35B-A3B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 20542732576,
+     "sha256": "f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3.6-35B-A3B-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 614194304,
+    "sha256": "904cbf8c8e876220066ab3bf676c7efa40f3da372276fdaf8b01d2fb2a37a51d"
+   }
+  },
+  {
+   "id": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen3 VL 8B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen3-VL-8B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 8,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 3069344,
+   "likes": 243,
+   "createdAt": "2025-10-31T02:50:31.000Z",
+   "variants": [
+    {
+     "file": "Qwen3VL-8B-Instruct-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 8709519456,
+     "sha256": "0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0"
+    },
+    {
+     "file": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 5027784800,
+     "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 752289728,
+    "sha256": "c6ba85508d82f42590e6eb77d5340369ab6fecf107a7561d809523d8aa5f3bfd"
+   }
+  },
+  {
+   "id": "google/gemma-4-12B-it-qat-q4_0-gguf",
+   "kind": "text",
+   "name": "gemma 4 12B it",
+   "publisher": "google",
+   "base": "google/gemma-4-12B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 12,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 2339249,
+   "likes": 478,
+   "createdAt": "2026-06-05T00:28:47.000Z",
+   "variants": [
+    {
+     "file": "gemma-4-12b-it-qat-q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 6975879296,
+     "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-gemma-4-12b-it-qat-q4_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 175115616,
+    "sha256": "cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7"
+   }
+  },
+  {
+   "id": "bartowski/MiMo-V2.6-Distill-Qwen-9B-GGUF",
+   "kind": "text",
+   "name": "MiMo V2.6 Distill Qwen 9B",
+   "publisher": "bartowski",
+   "base": "XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B",
+   "paramsB": 9,
+   "tasks": [
+    "chat",
+    "coding",
+    "vision",
+    "ui"
+   ],
+   "downloads": 2246290,
+   "likes": 210,
+   "createdAt": "2026-09-21T22:09:46.000Z",
+   "variants": [
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 9545979424,
+     "sha256": "2fad0aa11bb9e7aa491ff12f768954f9dd0a6e7d4ce4a897ca73ec420f3b90ae"
+    },
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 7793710624,
+     "sha256": "ef96d05a2ddf2cbb450d1af1ac3860ec769d3575bafa70692ee5609bda3fad7d"
+    },
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 6876124704,
+     "sha256": "04cf46f2b5584ef922697d6c063f94879434fb86c467f1a09e52daf0cddaf35f"
+    },
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 5841049120,
+     "sha256": "4bca6f18c73f72270c7a20c2ea2bea581de8246e318714277120369d34048c81"
+    },
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 5482829344,
+     "sha256": "0dadc6593e5fe790a510fcb7fcd1dc6993664db562b2e8ec7b34825e99d52f4f"
+    },
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 5483255328,
+     "sha256": "db48a409bf4c11033ab4bd24ff3b1ee028578a5acc62e0b34887edbed9708253"
+    },
+    {
+     "file": "MiMo-V2.6-Distill-Qwen-9B-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 4479948320,
+     "sha256": "d98e54ec9650b6554cfdeea531e2420009207d50471170d0c3640483df8e87eb"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-MiMo-V2.6-Distill-Qwen-9B-f16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 918166048,
+    "sha256": "ff348f3180a63188aa7285db85f550fe38acb61dd013c599eb8bad08d2cc2576"
+   }
+  },
+  {
+   "id": "ggml-org/Qwen3.5-4B-GGUF",
+   "kind": "text",
+   "name": "Qwen3.5 4B",
+   "publisher": "ggml-org",
+   "base": "Qwen/Qwen3.5-4B",
+   "licence": "apache-2.0",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 2083823,
+   "likes": 16,
+   "createdAt": "2026-11-12T09:06:12.000Z",
+   "variants": [
+    {
+     "file": "Qwen3.5-4B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4482403264,
+     "sha256": "1b19cef95f45262988c3a82319cc0018022ef4a930ee11182425023587cd2ca5"
+    },
+    {
+     "file": "Qwen3.5-4B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 3032091584,
+     "sha256": "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3.5-4B-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 366894560,
+    "sha256": "5a5ba634d46f9888599963bfc52194eadf099e1efdbee46d71957d911cf62654"
+   }
+  },
+  {
+   "id": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+   "kind": "text",
+   "name": "Qwen3 4B Instruct 2507",
+   "publisher": "unsloth",
+   "base": "Qwen/Qwen3-4B-Instruct-2507",
+   "licence": "apache-2.0",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 1936227,
+   "likes": 238,
+   "createdAt": "2025-08-06T19:21:40.000Z",
+   "variants": [
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4280405600,
+     "sha256": "391c1e410fd9f4cf2de2b510273b56a84c19ce18f4fa3bfb3774031dac4ef068"
+    },
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 3306261600,
+     "sha256": "cd7b21b38b3e71400587c184b6a9b04d3beb4d13fdae6464d4075dee4f1bc5ad"
+    },
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 2889514080,
+     "sha256": "5bde5e9d883622acb02bf77fe7dcbc56a8b9a9ad4be78a72ca23a532658b4ecb"
+    },
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2497281120,
+     "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
+    },
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 2375773280,
+     "sha256": "e0ba675d86ab277c61701c6793659b2ae801d95e3be791464c321e6fbf613be2"
+    },
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 2383309920,
+     "sha256": "90bc7227557ed8a417696b6ed8a94b2c351ad1d94de39bf2889ad8778366c68a"
+    },
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 2075618400,
+     "sha256": "9c6e0763577125a994a9bea0bbd7a737ac4498b8a6a4e0f788727553af1806c9"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
+   "kind": "text",
+   "name": "DeepSeek V4.1 Flash 1214",
+   "publisher": "unsloth",
+   "base": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+   "licence": "mit",
+   "paramsB": 7.5,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 1618145,
+   "likes": 517,
+   "createdAt": "2026-12-14T13:00:05.000Z",
+   "variants": [
+    {
+     "file": "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 7976914912,
+     "sha256": "adb95a4eaf057dfbf5b7431e6479e56eaa83ca83af2587675de6d2f0d974c887"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-F16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 971004064,
+    "sha256": "d3db8c80ef06a912622e9560d4a72e68f226a4c08e0c4779d475fbb001d7b24e"
+   }
+  },
+  {
+   "id": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen3 Coder 30B A3B Instruct",
+   "publisher": "unsloth",
+   "base": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 30,
+   "tasks": [
+    "chat",
+    "coding",
+    "reasoning"
+   ],
+   "downloads": 1420052,
+   "likes": 1235,
+   "createdAt": "2025-07-31T10:27:38.000Z",
+   "variants": [
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 32483935392,
+     "sha256": "4ff1cff607804037bf6d2168249c570baa4e1621292b159c0e06591e0d7c3066"
+    },
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 25092535456,
+     "sha256": "100b5121d09553fb1af3b873b21fb3ec3da5c306fc5cb09bd338c48e21b10875"
+    },
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 21725584544,
+     "sha256": "4b78837bbec5ee248e4a5642bf608b6793721af41b92589e40c8da0bce58b907"
+    },
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 18556689568,
+     "sha256": "fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad"
+    },
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 17379990688,
+     "sha256": "cf9ea0572e8759348ef7f8cd899fbfecba5110929fc1aa620d18bb6d91e62700"
+    },
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 17456012448,
+     "sha256": "56a7d00783419bcb0ae566253c371bcb3678261bb79881a553539f5679864db4"
+    },
+    {
+     "file": "Qwen3-Coder-30B-A3B-Instruct-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 14711850144,
+     "sha256": "30c83da425db2324444b6a6cecaf4c410038a2ec73a78de2436879dc0316a371"
+    }
+   ]
+  },
+  {
+   "id": "Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen2.5 1.5B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen2.5-1.5B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 1.5,
+   "tasks": [
+    "chat",
+    "fast"
+   ],
+   "downloads": 1329772,
+   "likes": 236,
+   "createdAt": "2024-09-17T13:57:52.000Z",
+   "variants": [
+    {
+     "file": "qwen2.5-1.5b-instruct-q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 1894532128,
+     "sha256": "d7efb072e7724d25048a4fda0a3e10b04bdef5d06b1403a1c93bd9f1240a63c8"
+    },
+    {
+     "file": "qwen2.5-1.5b-instruct-q6_k.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 1464178720,
+     "sha256": "e16d94f3b1eb243f6f6be9eee51090ef5dfd741324394fd5b6e0e425c33df5c7"
+    },
+    {
+     "file": "qwen2.5-1.5b-instruct-q5_k_m.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 1285494304,
+     "sha256": "b46661073c18e5b56a41fa320975f866a00def1ff08feef4718e013258896f8c"
+    },
+    {
+     "file": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 1117320736,
+     "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
+    },
+    {
+     "file": "qwen2.5-1.5b-instruct-q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 1066227232,
+     "sha256": "dcd819ff094852c38faba6873d8ff0c9d51eadb2844539e52042ae5d647bbfdb"
+    },
+    {
+     "file": "qwen2.5-1.5b-instruct-q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 924455968,
+     "sha256": "58cb5c05ecef48e82961f1a2be6544145ea26136f69dddda4bbbd092f0e4b993"
+    }
+   ]
+  },
+  {
+   "id": "Qwen/Qwen3-4B-GGUF",
+   "kind": "text",
+   "name": "Qwen3 4B",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen3-4B",
+   "licence": "apache-2.0",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 1325226,
+   "likes": 248,
+   "createdAt": "2025-05-05T08:48:20.000Z",
+   "variants": [
+    {
+     "file": "Qwen3-4B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4280404704,
+     "sha256": "8c2f07f26af9747e41988551106f149b03eb9b5cb6df636027b6bf6278473300"
+    },
+    {
+     "file": "Qwen3-4B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 3306260704,
+     "sha256": "8a08533841623c2a689763b9318d8e27b3e052ad5b38015d4be4c04fa96f68a3"
+    },
+    {
+     "file": "Qwen3-4B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 2889513184,
+     "sha256": "aca596860e8cb40af6539e3f2ea40df305f42515deac56d49c08d39a02e6533f"
+    },
+    {
+     "file": "Qwen3-4B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2497280256,
+     "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+    }
+   ]
+  },
+  {
+   "id": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+   "kind": "text",
+   "name": "gemma 4 E2B it",
+   "publisher": "google",
+   "base": "google/gemma-4-E2B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 2,
+   "tasks": [
+    "chat",
+    "vision",
+    "fast"
+   ],
+   "downloads": 1284070,
+   "likes": 179,
+   "createdAt": "2026-05-01T04:15:00.000Z",
+   "variants": [
+    {
+     "file": "gemma-4-E2B_q4_0-it.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 3349516256,
+     "sha256": "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634"
+    }
+   ],
+   "mmproj": {
+    "file": "gemma-4-E2B-it-mmproj.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 986833664,
+    "sha256": "021059cce659fe7f9170d5599761d7bbaf644b798dab9503aca30dc43e6beb14"
+   }
+  },
+  {
+   "id": "Qwen/Qwen3-8B-GGUF",
+   "kind": "text",
+   "name": "Qwen3 8B",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen3-8B",
+   "licence": "apache-2.0",
+   "paramsB": 8,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "reasoning"
+   ],
+   "downloads": 1114433,
+   "likes": 448,
+   "createdAt": "2025-05-03T06:33:59.000Z",
+   "variants": [
+    {
+     "file": "Qwen3-8B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 8709518112,
+     "sha256": "408b955510e196121c1c375201744783b5c9a43c7956d73fc78df54c66e883d6"
+    },
+    {
+     "file": "Qwen3-8B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6725899040,
+     "sha256": "cb042ccd76795a8830d6be6bd4165245847cc68e41797b13bd61aed4c2cfbce6"
+    },
+    {
+     "file": "Qwen3-8B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5851112224,
+     "sha256": "068bae163faa96ad48032daf4e071a6a28fe67d8dcc95367609c2ff165e52738"
+    },
+    {
+     "file": "Qwen3-8B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 5027783488,
+     "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
+    }
+   ]
+  },
+  {
+   "id": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+   "kind": "text",
+   "name": "gemma 4 E4B it",
+   "publisher": "google",
+   "base": "google/gemma-4-E4B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "vision",
+    "fast"
+   ],
+   "downloads": 1102366,
+   "likes": 205,
+   "createdAt": "2026-05-01T04:25:27.000Z",
+   "variants": [
+    {
+     "file": "gemma-4-E4B_q4_0-it.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 5154941280,
+     "sha256": "676c35070db6dbe52f93e9c864ee0fba4eddea94b9c875d9cb10daff453fbaee"
+    }
+   ],
+   "mmproj": {
+    "file": "gemma-4-E4B-it-mmproj.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 991552256,
+    "sha256": "7498a37cb619e55f2fcf87eb931f56e99389ed6d432e4c5c66110694c0d65578"
+   }
+  },
+  {
+   "id": "unsloth/Qwen3.5-2B-GGUF",
+   "kind": "text",
+   "name": "Qwen3.5 2B",
+   "publisher": "unsloth",
+   "base": "Qwen/Qwen3.5-2B",
+   "licence": "apache-2.0",
+   "paramsB": 2,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 1028283,
+   "likes": 204,
+   "createdAt": "2026-02-28T14:04:40.000Z",
+   "variants": [
+    {
+     "file": "Qwen3.5-2B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 2012012800,
+     "sha256": "1b04acba824817554f4ce23639bc8495ff70453b8fcb047900c731521021f2c1"
+    },
+    {
+     "file": "Qwen3.5-2B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 1574961408,
+     "sha256": "fc90339420b4298887aafb307a4291c55440b730133bbffe6ba9630503dcb548"
+    },
+    {
+     "file": "Qwen3.5-2B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 1435238656,
+     "sha256": "1885b3a9195f8cc09da9a7a7a75afdc1e8d5cbf9fc4a499c3961dddea37098ac"
+    },
+    {
+     "file": "Qwen3.5-2B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 1280835840,
+     "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
+    },
+    {
+     "file": "Qwen3.5-2B-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 1214873856,
+     "sha256": "cd70221bebaee0503e0f6717e174250cd7825aa88438b3aabec9ad55731d9bb1"
+    },
+    {
+     "file": "Qwen3.5-2B-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 1217757440,
+     "sha256": "56eee7b85a2023ba393c5f9a5a5e372e3645e7925a13adb4d13723fc5bc14124"
+    },
+    {
+     "file": "Qwen3.5-2B-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 1107149056,
+     "sha256": "8b049f98461020b7e15797e13413fc63b9b500ffa883c74618b618ecbc2bfccf"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-F16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 668227264,
+    "sha256": "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7"
+   }
+  },
+  {
+   "id": "ggml-org/Muse-Glimmer-1.5-30B-GGUF",
+   "kind": "text",
+   "name": "Muse Glimmer 1.5 30B",
+   "publisher": "ggml-org",
+   "base": "meta-models/Muse-Glimmer-1.5-30B",
+   "licence": "apache-2.0",
+   "paramsB": 30,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 950703,
+   "likes": 11,
+   "createdAt": "2026-12-18T21:32:19.000Z",
+   "variants": [
+    {
+     "file": "Muse-Glimmer-1.5-30B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 29612982336,
+     "sha256": "96a42f913739867535d7d8ee2037ac74f7d2d8d858f08da9afb511af79459af5"
+    },
+    {
+     "file": "Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 19246235712,
+     "sha256": "46f1b94507d91fe7ffe943504e99e6c82dd763ba7cb380de85d9f6cbca16719a"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 2055298080,
+    "sha256": "c4710bf65bd1434e801932207a8912944b0b00153c748949fd76b266f7e5eb48"
+   }
+  },
+  {
+   "id": "google/gemma-4-31B-it-qat-q4_0-gguf",
+   "kind": "text",
+   "name": "gemma 4 31B it",
+   "publisher": "google",
+   "base": "google/gemma-4-31B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 31,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 942093,
+   "likes": 150,
+   "createdAt": "2026-05-01T04:27:56.000Z",
+   "variants": [
+    {
+     "file": "gemma-4-31B_q4_0-it.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 17651001568,
+     "sha256": "179cfb99212709597eae5929112cfca677e1bbf566178b479ae1da0c4772874b"
+    }
+   ],
+   "mmproj": {
+    "file": "gemma-4-31B-it-mmproj.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 1200726368,
+    "sha256": "6bd60bdb958548b4093196d38744b0f2290c12503a3fddd7486bffa9c5eb07a4"
+   }
+  },
+  {
+   "id": "Qwen/Qwen2.5-0.5B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen2.5 0.5B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen2.5-0.5B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 0.5,
+   "tasks": [
+    "chat",
+    "fast"
+   ],
+   "downloads": 903503,
+   "likes": 174,
+   "createdAt": "2024-09-17T13:57:41.000Z",
+   "variants": [
+    {
+     "file": "qwen2.5-0.5b-instruct-q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 675710816,
+     "sha256": "ca59ca7f13d0e15a8cfa77bd17e65d24f6844b554a7b6c12e07a5f89ff76844e"
+    },
+    {
+     "file": "qwen2.5-0.5b-instruct-q6_k.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 650379104,
+     "sha256": "2f82233630c349ccf6b8daccf48f9a7865713d9f08a2eadfa456cebe9b97c7f5"
+    },
+    {
+     "file": "qwen2.5-0.5b-instruct-q5_k_m.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 522186592,
+     "sha256": "041474553fcabfc2a2d67903f9d2c2e50bd92528e670da4f33b5d0ce6e59fd55"
+    },
+    {
+     "file": "qwen2.5-0.5b-instruct-q4_k_m.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 491400032,
+     "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
+    },
+    {
+     "file": "qwen2.5-0.5b-instruct-q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 428730208,
+     "sha256": "7671c0c304e6ce5a7fc577bcb12aba01e2c155cc2efd29b2213c95b18edaf6ed"
+    },
+    {
+     "file": "qwen2.5-0.5b-instruct-q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 432041824,
+     "sha256": "590d2479d401db206fe12a4562294d2de6211e06338a6e34fbad64b32f1469d0"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/LFM2.5-24B-A2B-GGUF",
+   "kind": "text",
+   "name": "LFM2.5 24B A2B",
+   "publisher": "unsloth",
+   "base": "LiquidAI/LFM2.5-24B-A2B",
+   "licence": "other",
+   "paramsB": 24,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 886132,
+   "likes": 136,
+   "createdAt": "2026-10-13T14:19:48.000Z",
+   "variants": [
+    {
+     "file": "LFM2.5-24B-A2B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 25493733344,
+     "sha256": "97cd912b01124793a69ddebc309abbbad7ebb38ac2fb9c2bc55dfc1ad9d1809e"
+    },
+    {
+     "file": "LFM2.5-24B-A2B-UD-Q6_K_XL.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 21861204224,
+     "sha256": "abcb7e21e006eb4c826a2b75fb91c0804db7b20f908a61beeebdbdd07c88f41d"
+    }
+   ]
+  },
+  {
+   "id": "ggml-org/Qwen3.5-0.8B-GGUF",
+   "kind": "text",
+   "name": "Qwen3.5 0.8B",
+   "publisher": "ggml-org",
+   "base": "Qwen/Qwen3.5-0.8B",
+   "licence": "apache-2.0",
+   "paramsB": 0.8,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 850779,
+   "likes": 40,
+   "createdAt": "2026-04-28T06:23:31.000Z",
+   "variants": [
+    {
+     "file": "Qwen3.5-0.8B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 833590240,
+     "sha256": "49738991d8d1441056f9048043a518bf61ff8c83bb51eed9b621358f7797da30"
+    },
+    {
+     "file": "Qwen3.5-0.8B-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 563036064,
+     "sha256": "57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3.5-0.8B-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 115923616,
+    "sha256": "6c956be1be0cedf25f0c0452c0ec3d084608a5207ffca064f28ced88ace4d84d"
+   }
+  },
+  {
+   "id": "unsloth/medgemma-2-26B-A4B-it-GGUF",
+   "kind": "text",
+   "name": "medgemma 2 26B A4B it",
+   "publisher": "unsloth",
+   "base": "google/medgemma-2-26B-A4B-it",
+   "licence": "other",
+   "paramsB": 26,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 833441,
+   "likes": 169,
+   "createdAt": "2026-12-02T14:37:26.000Z",
+   "variants": [
+    {
+     "file": "medgemma-2-26B-A4B-it-UD-Q6_K_XL.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 23295391552,
+     "sha256": "ead1b6be335b39d919fc61f391c83cd27b9e7b5a3968f73f0ec59dd1cc6a0857"
+    },
+    {
+     "file": "medgemma-2-26B-A4B-it-UD-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 12728374080,
+     "sha256": "6ae7f7cdaa2975be3a19aaa1441e84dbc0462ed2579ebcffc83393fab7d5fb2e"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-F16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 1193058912,
+    "sha256": "abd56fabc56a59725441f263833f77ac94a5452367f23af962868f09b25aa0bd"
+   }
+  },
+  {
+   "id": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen3 VL 4B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen3-VL-4B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 824951,
+   "likes": 91,
+   "createdAt": "2025-10-31T02:50:15.000Z",
+   "variants": [
+    {
+     "file": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4280406144,
+     "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+     "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2497281664,
+     "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3VL-4B-Instruct-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 453974304,
+    "sha256": "30ba2c7dd3127a4561b6cba9d13d0f711c91bdb38742e2f56d73c8cb596bd06d"
+   }
+  },
+  {
+   "id": "bartowski/LiquidAI_LFM2.5-1.2B-Instruct-GGUF",
+   "kind": "text",
+   "name": "LFM2.5 1.2B Instruct",
+   "publisher": "bartowski",
+   "base": "LiquidAI/LFM2.5-1.2B-Instruct",
+   "licence": "other",
+   "paramsB": 1.2,
+   "tasks": [
+    "chat",
+    "fast"
+   ],
+   "downloads": 751541,
+   "likes": 6,
+   "createdAt": "2026-01-06T03:43:37.000Z",
+   "variants": [
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 1246254432,
+     "sha256": "85d94fbe158d173444ad2b95c4c90845784ec04a0c918190aa029e3c4fc2e42f"
+    },
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 962844000,
+     "sha256": "00334bb7ac776739b1a1167be31f8b57002ca5033b05c67eecb164d43b7d6e2a"
+    },
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 843355488,
+     "sha256": "9c679b8a8c1855937d38d643479384eeaa4ba7d3a5014c0417382fdf4f362509"
+    },
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 730895712,
+     "sha256": "baaf531531f397456e46b89554fd66f30ec84b57d5b0cfd6365785cd3db12a97"
+    },
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 697849184,
+     "sha256": "7bbc363613e2c47a7c33ca001dd9190009417d9bebadd07b98bdcf4aa0f5553b"
+    },
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 700470624,
+     "sha256": "a35bd1bcf1839b8e7a6ed7f8bb85a98340286f57144cb160963a74c86752bc91"
+    },
+    {
+     "file": "LiquidAI_LFM2.5-1.2B-Instruct-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 600348000,
+     "sha256": "95d09f0fbb0c0ad34e0ff48c8c8dd497b4b500c030445779c8cd7d9e1bcafd8f"
+    }
+   ]
+  },
+  {
+   "id": "google/gemma-3-1b-it-qat-q4_0-gguf",
+   "kind": "text",
+   "name": "gemma 3 1b it",
+   "publisher": "google",
+   "base": "google/gemma-3-1b-it",
+   "licence": "gemma",
+   "paramsB": 1,
+   "tasks": [
+    "chat",
+    "fast"
+   ],
+   "downloads": 698595,
+   "likes": 196,
+   "createdAt": "2025-03-10T22:42:41.000Z",
+   "variants": [
+    {
+     "file": "gemma-3-1b-it-q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 1003541152,
+     "sha256": "****************************************************************"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/NVIDIA-Nemotron-3.5-Bolt-E4B-GGUF",
+   "kind": "text",
+   "name": "NVIDIA Nemotron 3.5 Bolt E4B",
+   "publisher": "unsloth",
+   "base": "nvidia/NVIDIA-Nemotron-3.5-Bolt-E4B-BF16",
+   "licence": "other",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "vision",
+    "fast"
+   ],
+   "downloads": 693738,
+   "likes": 264,
+   "createdAt": "2026-10-23T09:47:55.000Z",
+   "variants": [
+    {
+     "file": "NVIDIA-Nemotron-3.5-Bolt-E4B-UD-Q6_K_XL.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 7258879168,
+     "sha256": "dfb738c25ba41219bd51ae4aa07c3f86f8e6e76d7acd918d0502113cb206d548"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 559875776,
+    "sha256": "6e0602540b342560e0ec62b182e8ea3bf54cc8e352b5e912f20cbb7a847cf23d"
+   }
+  },
+  {
+   "id": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen2.5 Coder 7B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen2.5-Coder-7B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 7,
+   "tasks": [
+    "chat",
+    "coding"
+   ],
+   "downloads": 552738,
+   "likes": 710,
+   "createdAt": "2024-09-18T11:40:39.000Z",
+   "variants": [
+    {
+     "file": "qwen2.5-coder-7b-instruct-q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 8098525184,
+     "sha256": "b36a4e1c3ddf2ba6fd5501b926128e5fc6430881caaff07e9629bd18f06f685f"
+    },
+    {
+     "file": "qwen2.5-coder-7b-instruct-q6_k.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6254198784,
+     "sha256": "46291ddea1bfb608fe63d9a1907eea6918bda87a7626593edc4bf97c5fd73f9d"
+    },
+    {
+     "file": "qwen2.5-coder-7b-instruct-q5_k_m.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5444831232,
+     "sha256": "586844eac4d6d6321689f0192c8aa8e69cd8625974a5cc2d925b1a03366e4d16"
+    },
+    {
+     "file": "qwen2.5-coder-7b-instruct-q4_k_m.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 4683073536,
+     "sha256": "509287f78cb4d4cf6b3843734733b914b2c158e43e22a7f4bf5e963800894d3c"
+    },
+    {
+     "file": "qwen2.5-coder-7b-instruct-q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 4431390720,
+     "sha256": "8561411b4705cbf2d105cf8e2084c6d6f1bcaba415249ce65fc5f21230d4961b"
+    },
+    {
+     "file": "qwen2.5-coder-7b-instruct-q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 3808391104,
+     "sha256": "ff5c64615cf8a44651d208e9d8da1f753feefc21605e6c1ee67957aa77257c3c"
+    }
+   ]
+  },
+  {
+   "id": "Qwen/Qwen2.5-3B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen2.5 3B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen2.5-3B-Instruct",
+   "licence": "other",
+   "paramsB": 3,
+   "tasks": [
+    "chat",
+    "fast"
+   ],
+   "downloads": 541302,
+   "likes": 240,
+   "createdAt": "2024-09-17T13:58:05.000Z",
+   "variants": [
+    {
+     "file": "qwen2.5-3b-instruct-q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 3616088480,
+     "sha256": "6dcc22694c8654b045ec40bbe350212b88893fd9010e8474bae5b19a43578ba1"
+    },
+    {
+     "file": "qwen2.5-3b-instruct-q6_k.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 2793410976,
+     "sha256": "12da1a5d3fa6905111d8798b00ed49e0f6425441598c8c41bb37a2c36d49d0f3"
+    },
+    {
+     "file": "qwen2.5-3b-instruct-q5_k_m.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 2438740384,
+     "sha256": "2c63dde5f2c9ab1fd64d47dee2d34dade6ba9ff62442d1d20b5342310c982081"
+    },
+    {
+     "file": "qwen2.5-3b-instruct-q4_k_m.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2104932768,
+     "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d"
+    },
+    {
+     "file": "qwen2.5-3b-instruct-q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 1997879712,
+     "sha256": "670d82d0fbee6289b661eb323612c65bd2e97ec8c65cdbd9131aa44d30e9816a"
+    },
+    {
+     "file": "qwen2.5-3b-instruct-q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 1724178848,
+     "sha256": "ba8627a48c2bddefac2f995caf7887551304f26a72137fb94b74449121d0df4e"
+    }
+   ]
+  },
+  {
+   "id": "Qwen/Qwen3-VL-2B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen3 VL 2B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen3-VL-2B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 2,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 525383,
+   "likes": 68,
+   "createdAt": "2025-10-31T02:49:56.000Z",
+   "variants": [
+    {
+     "file": "Qwen3VL-2B-Instruct-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 1834427424,
+     "sha256": "1e8db19207c8ce0733ddd78c2eff8a9e22c27c82f4443df94c25792ed8fe04f2"
+    },
+    {
+     "file": "Qwen3VL-2B-Instruct-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 1107409952,
+     "sha256": "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 445053216,
+    "sha256": "f9a68fabba69c3b81e153367b2c7521030b0fa8bb0de400c9599c8e6725f9c82"
+   }
+  },
+  {
+   "id": "ggml-org/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-GGUF",
+   "kind": "text",
+   "name": "NVIDIA Nemotron 3.5 Lightning 30B A3B",
+   "publisher": "ggml-org",
+   "base": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+   "licence": "other",
+   "paramsB": 30,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 500375,
+   "likes": 41,
+   "createdAt": "2026-08-11T13:26:29.000Z",
+   "variants": [
+    {
+     "file": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 33585495648,
+     "sha256": "dad34ec5cb8da3147ad8666bde0d59c4c7845e5d070a8011b29108326d741a06"
+    },
+    {
+     "file": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 18898091616,
+     "sha256": "b09a3de2c7459c63590e23f4ddc52670d12dc7c28fd834e71cb6c917423b133b"
+    }
+   ]
+  },
+  {
+   "id": "Qwen/Qwen3-14B-GGUF",
+   "kind": "text",
+   "name": "Qwen3 14B",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen3-14B",
+   "licence": "apache-2.0",
+   "paramsB": 14,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "reasoning"
+   ],
+   "downloads": 483473,
+   "likes": 164,
+   "createdAt": "2025-05-01T10:25:24.000Z",
+   "variants": [
+    {
+     "file": "Qwen3-14B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 15698533728,
+     "sha256": "a0dfe649137410b7d82f06a209240508e218f32f5b6fd81b69d6932160cfcd9d"
+    },
+    {
+     "file": "Qwen3-14B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 12121937248,
+     "sha256": "ec1f1d1421d7636a23e17645cac6fda39ee4b5f1f11e42eb09238089705ef699"
+    },
+    {
+     "file": "Qwen3-14B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 10514569568,
+     "sha256": "e7c9aba1129ca2936be9eca01419d9f86af40e08caa01230d5574b34d08e3e31"
+    },
+    {
+     "file": "Qwen3-14B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 9001752960,
+     "sha256": "500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0"
+    }
+   ]
+  },
+  {
+   "id": "bartowski/thomsonreuters_Thomson-1.0-Small-GGUF",
+   "kind": "text",
+   "name": "Thomson 1.0 Small",
+   "publisher": "bartowski",
+   "base": "thomsonreuters/Thomson-1.0-Small",
+   "licence": "other",
+   "paramsB": 36.4,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 464776,
+   "likes": 21,
+   "createdAt": "2026-08-26T04:45:39.000Z",
+   "variants": [
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 36914690688,
+     "sha256": "b1907e8638d5a7eea675d1bffe3b83f32bd3b8bfb587a8e160e49e0979e0670b"
+    },
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 30053415552,
+     "sha256": "cd531b30f3d84ab9fd8d01afad3f2dd3a87f73426156a59933e3d51a12e85c7d"
+    },
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 25017457280,
+     "sha256": "b1078915f94435a3372da13e53cd31d892008ba3487e2d2a3f319f1af9cd6979"
+    },
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 21391448704,
+     "sha256": "35dc9b7e66a988a639289099be6798e6e774da5bf2790516fb4cc74bb5befeac"
+    },
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 19942611584,
+     "sha256": "a715a3410e6db6f20de8879bde60c910330f5eb1c30be8db03f9f4dc3f6c4ff7"
+    },
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 20592728704,
+     "sha256": "c18408b2eacaa30c923d8660614bbeb43a4101a35b4dfa5f0ae8683a8078e498"
+    },
+    {
+     "file": "thomsonreuters_Thomson-1.0-Small-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 16226548352,
+     "sha256": "e36244c011d430be0be05b376984aadd2d3b2412f760e5a89610e9d011faa6be"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-thomsonreuters_Thomson-1.0-Small-f16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 899283488,
+    "sha256": "932c850922a35f833029192a9674c9f667284f9e22755b031e3cc91799467c3e"
+   }
+  },
+  {
+   "id": "unsloth/medgemma-2-E4B-it-GGUF",
+   "kind": "text",
+   "name": "medgemma 2 E4B it",
+   "publisher": "unsloth",
+   "base": "google/medgemma-2-E4B-it",
+   "licence": "other",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "vision",
+    "fast"
+   ],
+   "downloads": 429667,
+   "likes": 54,
+   "createdAt": "2026-12-02T14:37:44.000Z",
+   "variants": [
+    {
+     "file": "medgemma-2-E4B-it-UD-Q6_K_XL.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 7417351392,
+     "sha256": "8fec66c6029f042daa002f299ed4257243d6181e3d082b3bea7a36bf9ea073b0"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-F16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 990372800,
+    "sha256": "20a9200140cd7d1d9fd53e050f78ea50b1c50aa8b53752f834e07e95bda0470e"
+   }
+  },
+  {
+   "id": "Qwen/Qwen2.5-7B-Instruct-GGUF",
+   "kind": "text",
+   "name": "Qwen2.5 7B Instruct",
+   "publisher": "Qwen",
+   "base": "Qwen/Qwen2.5-7B-Instruct",
+   "licence": "apache-2.0",
+   "paramsB": 7,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 424283,
+   "likes": 225,
+   "createdAt": "2024-09-17T13:58:24.000Z",
+   "variants": [
+    {
+     "file": "qwen2.5-7b-instruct-q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 3808391072,
+     "sha256": "a96b16179dc6cc9afdf0cf7a96a80c199cbd00b9be207c3465be21cb721cca5e"
+    }
+   ]
+  },
+  {
+   "id": "ggml-org/Flint-v1.1-GGUF",
+   "kind": "text",
+   "name": "flint v1.1",
+   "publisher": "ggml-org",
+   "base": "RecursiveSI/flint-v1.1",
+   "licence": "apache-2.0",
+   "paramsB": 39.9,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 206127,
+   "likes": 18,
+   "createdAt": "2026-12-02T17:50:14.000Z",
+   "variants": [
+    {
+     "file": "Flint-v1.1-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 42350359520,
+     "sha256": "f71e40abfa484f0592ed43a72f91b690c789ba3994a17c543b996fbc1f2d852f"
+    },
+    {
+     "file": "Flint-v1.1-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 23387911136,
+     "sha256": "fc382a81e3be5b848eb2d38e90037ee334ec3f7ffcaaffef2988f858ca09c637"
+    }
+   ]
+  },
+  {
+   "id": "leejet/Z-Image-Turbo-GGUF",
+   "kind": "picture",
+   "name": "Z-Image Turbo",
+   "publisher": "leejet",
+   "base": "Tongyi-MAI/Z-Image-Turbo",
+   "licence": "apache-2.0",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "createdAt": "2025-11-27",
+   "variants": [
+    {
+     "file": "z_image_turbo-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 6577440704,
+     "sha256": "df1c5baa86d1398c979495a6072dbcee79444fdb884a2445582ba0769c44e9a1"
+    },
+    {
+     "file": "z_image_turbo-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 5263239104,
+     "sha256": "319f627beac8059b7546f36a7b4d5097b7f4ee6a1fc37585d0f75ca1d12d01af"
+    },
+    {
+     "file": "z_image_turbo-Q4_K.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 3864250304,
+     "sha256": "14b375ab4f226bc5378f68f37e899ef3c2242b8541e61e2bc1aff40976086fbd"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2497281120,
+     "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+     "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/ae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 335304388,
+     "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+     "repo": "Comfy-Org/Z-Image-Turbo",
+     "role": "vae"
+    }
+   ],
+   "recipe": {
+    "steps": 9,
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "flowShift": 3,
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 2300,
+   "note": "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together."
+  }
+ ]
+}

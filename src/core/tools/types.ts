@@ -1,0 +1,50 @@
+// Tools: things a brain can ask Atlas to do for it while answering (read a file, set a reminder,
+// run a command). Every tool is described the same way, so the rules about who may use it and
+// whether the owner is asked first are kept in one place (registry.ts), not in each tool.
+
+/** How much a tool can affect:
+ *  look    = only reads something on this PC
+ *  change  = changes something on this PC (a file, a reminder, a setting)
+ *  outside = sends something to, or fetches something from, outside this PC
+ *  run     = runs a program or command */
+export type ToolRisk = 'look' | 'change' | 'outside' | 'run';
+
+export type ToolCtx = {
+  userId: string;               // who the brain is working for
+  isOwner: boolean;
+  jobId?: string;
+  space: string;                // where the request came from: 'dashboard', 'workspace', a chat room...
+  signal: AbortSignal;          // aborted when the job is paused or stopped: stop work promptly
+  workspaceId?: string;         // the workspace the request is about, when there is one
+};
+
+export type ToolDef = {
+  name: string;                 // what the brain calls it: lower case, digits and underscores, 2 to 48 long
+  title: string;                // plain words for screens, for example "Read a file"
+  description: string;          // for the brain: what it does and when to use it
+  parameters: { type: 'object'; properties: Record<string, any>; required?: string[] };   // JSON Schema
+  group: string;                // for screens: 'Files', 'Reminders', 'Commands', 'Web', 'Connectors', 'Your own tools', ...
+  risk: ToolRisk;
+  /** The starting choice when the owner has not chosen: by default 'allow' for look, 'ask' for everything else. Set 'allow' only for small, harmless changes (such as a person's own reminder). */
+  usual?: ToolPolicy;
+  /** true: the owner is asked every single time; "allow without asking" cannot be chosen for this tool. */
+  alwaysAsk?: boolean;
+  /** Everything the tool would send or do, in full, for the owner to read when asked (up to 6,000 characters). The summary stays one short sentence. */
+  detail?(args: Record<string, any>, ctx: ToolCtx): string;
+  /**
+   * For a tool that always asks: one exact thing it would do, as a short text (for a command, the workspace and the command line).
+   * The owner may then say "do not ask again for exactly this". Anything that differs by one character is asked about as before.
+   */
+  trustKey?(args: Record<string, any>, ctx: ToolCtx): string | null;
+  everyone?: boolean;           // true: people other than the owner may use it too (default: owner only)
+  /** Not offered when this returns false. */
+  available?(ctx: ToolCtx): boolean;
+  /** One plain sentence saying exactly what this call would do, shown to the owner when asked to approve. */
+  summary?(args: Record<string, any>, ctx: ToolCtx): string;
+  /** Does the work. Returns text for the brain to read. Throw an Error with a plain message when it cannot be done. */
+  run(args: Record<string, any>, ctx: ToolCtx): Promise<string>;
+};
+
+export type ToolCall = { id: string; name: string; args: Record<string, any> };
+/** What the owner has chosen for a tool: always ask, allow without asking, or never. */
+export type ToolPolicy = 'ask' | 'allow' | 'off';

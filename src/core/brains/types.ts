@@ -1,0 +1,109 @@
+// A "brain" is anything that can answer or make a picture. Every kind has the same description.
+import type { EngineSpec } from '../engines/supervisor.ts';
+
+// 'pool' is a brain lent by another PC in the owner's pool. It is never kept in the list of brains: the pool offers it while that PC is reachable.
+export type BrainKind = 'builtin-text' | 'builtin-image' | 'ollama' | 'openai' | 'pool';
+export type Place = 'this-pc' | 'network' | 'cloud' | 'pool';
+
+export type BrainRow = { id: string; name: string; kind: BrainKind; config: Record<string, any> };
+
+import type { ToolCall } from '../tools/types.ts';
+
+/** One turn. An assistant turn may ask for tools (toolCalls); a 'tool' turn carries one tool's answer back. */
+export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; name?: string };
+export type ToolSpec = { name: string; description: string; parameters: unknown };
+
+export type ChatRequest = {
+  messages: ChatMessage[];
+  partial: string;              // words already written before a pause; '' for a fresh answer
+  tools?: ToolSpec[];           // tools the brain may ask for in this answer
+  maxTokens?: number;
+  temperature?: number;
+};
+
+export type ImageRequest = {
+  prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number;
+};
+
+export type RunCtx = {
+  signal: AbortSignal;
+  engineUrl?: string;                               // set for built-in brains: the engine the Governor leased
+  onDelta?(text: string): void;                     // new words of the answer
+  onThinking?(): void;                              // the model is in its hidden thinking phase
+  onUsage?(tokensIn: number, tokensOut: number): void;   // running totals for this run
+  onProgress?(done: number, total: number, stage: string): void;
+  onNote?(note: string): void;                      // something worth putting in the usage record
+  onToolCalls?(calls: ToolCall[]): void;            // the brain ended its turn by asking for tools
+  onReset?(): void;                                 // the words so far no longer count: the answer starts again
+};
+
+export type EngineEnv = {
+  resolveExe(engine: 'llama' | 'sd'): Promise<string>;
+  logDir: string;
+  keyFile?: string;                                 // file holding the key the engine must ask for
+};
+
+export interface Brain {
+  readonly row: BrainRow;
+  readonly managed: boolean;        // true: the Governor starts and stops its engine
+  readonly place: Place;
+  readonly usesLocalGpu: boolean;   // true: running it takes graphics memory on this machine
+  readonly caps: { text: boolean; image: boolean; canContinue: boolean };
+  /** Estimated graphics memory in MB before anything has been measured. */
+  needMb(): number;
+  engineSpec?(env: EngineEnv): Promise<EngineSpec>;
+  chat?(req: ChatRequest, ctx: RunCtx): Promise<void>;
+  image?(req: ImageRequest, ctx: RunCtx): Promise<Buffer>;
+  /** External servers only: ask the server to give its graphics memory back. Never stops the server. */
+  politeUnload?(): Promise<void>;
+  /** Set for a brain that runs on another PC in the pool: whose PC, and which brain there. */
+  readonly pool?: { peerId: string; peerName: string; brainId: string; name?: string };
+}
+
+export function placeLabel(p: Place): string {
+  return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on another PC in your pool' : 'cloud';
+}
+
+/**
+ * A short label for the model a brain runs, from its model file or model name: lower case, no folder,
+ * no file ending, never a path. Two brains on different PCs run "the same model" when their labels are equal.
+ * Empty when the model is not known.
+ */
+export function modelLabel(row: BrainRow): string {
+  const c = row.config ?? {};
+  const from = [c.modelPath, c.diffusionModel, c.model].find(v => typeof v === 'string' && v.trim());
+  if (typeof from !== 'string') return '';
+  return from.trim().replace(/^.*[\\/]/, '').replace(/\.(gguf|safetensors|sft|ckpt|bin|pth?)$/i, '').replace(/[\0-\x1f]/g, '').toLowerCase().slice(0, 80);
+}
+
+/** Reads a server-sent-events or line-delimited stream and yields each data line as text. */
+export async function* streamLines(res: Response): AsyncGenerator<string> {
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i: number;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).replace(/\r$/, '');
+        buf = buf.slice(i + 1);
+        if (line) yield line;
+      }
+    }
+    if (buf.trim()) yield buf.trim();
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+export async function httpError(res: Response, what: string): Promise<Error> {
+  // Only the status is kept. The server's own words could quote the request, and errors are recorded.
+  // One thing is read from them and nothing kept: whether the request was too long for the model's memory.
+  const body = await res.text().catch(() => '');
+  const e = new Error(`${what} had a problem (code ${res.status})`);
+  if (/exceeds? the (available )?context|context (size|length|window)|too many tokens|maximum context/i.test(body.slice(0, 4000))) (e as any).tooLong = true;
+  return e;
+}

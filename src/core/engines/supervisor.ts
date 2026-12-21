@@ -1,0 +1,169 @@
+// Starts, health-checks and stops engine programs. One process per loaded model.
+// Stopping the process is how graphics memory is guaranteed to be returned.
+import { spawn, type ChildProcess } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { log } from '../log.ts';
+
+export type EngineSpec = {
+  label: string;
+  cmd: string;
+  args: string[];                 // "{port}" is replaced by the chosen port
+  cwd?: string;
+  env?: Record<string, string>;
+  healthPath: string;             // answers 200 when the model is loaded and ready
+  healthHeaders?: Record<string, string>;
+  readyTimeoutMs?: number;
+  logFile?: string;
+};
+
+export interface EngineProc {
+  readonly label: string;
+  readonly url: string;           // http://127.0.0.1:port
+  readonly pid: number;
+  readonly alive: boolean;
+  stop(): Promise<void>;
+  onExit(cb: (expected: boolean) => void): void;
+}
+
+export interface Supervisor {
+  start(spec: EngineSpec, signal?: AbortSignal): Promise<EngineProc>;
+  stopAll(): Promise<void>;
+}
+
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => { const p = (s.address() as net.AddressInfo).port; s.close(() => resolve(p)); });
+  });
+}
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+class Proc implements EngineProc {
+  label: string; url: string; child: ChildProcess; alive = true; expected = false;
+  private exitCbs: ((expected: boolean) => void)[] = [];
+  private exited: Promise<void>;
+  private markGone: () => void = () => {};
+  spawnError: Error | null = null;
+  constructor(label: string, url: string, child: ChildProcess) {
+    this.label = label; this.url = url; this.child = child;
+    this.exited = new Promise(res => { this.markGone = res; child.once('exit', (code, sig) => {
+      if (!this.alive) return;
+      this.alive = false;
+      log('engine', `${label} exited`, { code, sig, expected: this.expected });
+      for (const cb of this.exitCbs) { try { cb(this.expected); } catch { /* listener errors must not break shutdown */ } }
+      res();
+    }); });
+    // A program that cannot be started at all (missing, blocked) reports 'error' and never 'exit'.
+    child.once('error', err => {
+      if (!this.alive) return;
+      this.alive = false; this.spawnError = err;
+      log('engine', `${label} could not be started: ${err.message}`);
+      for (const cb of this.exitCbs) { try { cb(this.expected); } catch { /* ignore */ } }
+      this.markGone();
+    });
+  }
+  get pid() { return this.child.pid ?? -1; }
+  onExit(cb: (expected: boolean) => void) { this.exitCbs.push(cb); }
+  async stop() {
+    if (!this.alive) return;
+    this.expected = true;
+    this.child.kill();                       // Windows: ends the process at once. Others: SIGTERM.
+    const t = setTimeout(() => { if (this.alive) this.child.kill('SIGKILL'); }, 4000);
+    await this.exited;
+    clearTimeout(t);
+  }
+}
+
+/** The program name of a running process, or null if there is no such process. */
+function processName(pid: number): string | null {
+  try {
+    if (process.platform === 'win32') {
+      const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true }).toString();
+      const m = /^"([^"]+)"/.exec(out.trim());
+      return m ? m[1] : null;
+    }
+    // Linux: the program's real path. (The short name shown by "ps" can be a thread name instead.)
+    if (process.platform === 'linux') return fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, '');
+    return execFileSync('ps', ['-p', String(pid), '-o', 'comm=']).toString().trim() || null;
+  } catch { return null; }
+}
+
+export class ProcessSupervisor implements Supervisor {
+  private procs = new Set<Proc>();
+  private pidFile: string | null;
+  private names = new Map<number, string>();
+
+  /** pidFile: where the running engines are noted, so a later start can clear up after a crash of the core. */
+  constructor(pidFile: string | null = null) { this.pidFile = pidFile; }
+
+  private writePids() {
+    if (!this.pidFile) return;
+    try { fs.writeFileSync(this.pidFile, JSON.stringify([...this.names].map(([pid, name]) => ({ pid, name })))); } catch { /* best effort */ }
+  }
+
+  /**
+   * If the core died without stopping its engines, they would still be holding graphics memory.
+   * Stop any that are left, but only if the process still has the engine's program name.
+   */
+  cleanupOrphans(): number {
+    if (!this.pidFile || !fs.existsSync(this.pidFile)) return 0;
+    let n = 0;
+    try {
+      for (const { pid, name } of JSON.parse(fs.readFileSync(this.pidFile, 'utf8')) as { pid: number; name: string }[]) {
+        const now = processName(pid);
+        if (now && path.parse(now).name.toLowerCase() === path.parse(name).name.toLowerCase()) {
+          try { process.kill(pid); n++; log('engine', 'stopped an engine left over from an earlier run', { pid, name }); } catch { /* already gone */ }
+        }
+      }
+    } catch { /* unreadable note: nothing to do */ }
+    try { fs.rmSync(this.pidFile, { force: true }); } catch { /* best effort */ }
+    return n;
+  }
+
+  async start(spec: EngineSpec, signal?: AbortSignal): Promise<EngineProc> {
+    const port = await freePort();
+    const args = spec.args.map(a => a.replaceAll('{port}', String(port)));
+    const out = spec.logFile ? fs.openSync(spec.logFile, 'w') : 'ignore';   // each start begins a fresh log, so logs do not grow for ever
+    // The engine gets the owner's settings it needs to run, but nothing that looks like a secret.
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)/i.test(k) && !/^(https?|all|no)_proxy$/i.test(k)) env[k] = v;
+    Object.assign(env, spec.env ?? {});
+    // Let the engine find the libraries that sit beside it.
+    const dir = path.dirname(spec.cmd);
+    if (path.isAbsolute(spec.cmd)) {
+      if (process.platform === 'win32') env.PATH = dir + ';' + (env.PATH ?? env.Path ?? '');
+      else if (process.platform === 'linux') env.LD_LIBRARY_PATH = dir + ':' + (env.LD_LIBRARY_PATH ?? '');
+      else env.DYLD_LIBRARY_PATH = dir + ':' + (env.DYLD_LIBRARY_PATH ?? '');
+    }
+    const child = spawn(spec.cmd, args, { cwd: spec.cwd ?? (path.isAbsolute(spec.cmd) ? dir : undefined), env, windowsHide: true, stdio: ['ignore', out, out] });
+    if (typeof out === 'number') fs.closeSync(out);
+    const proc = new Proc(spec.label, `http://127.0.0.1:${port}`, child);
+    this.procs.add(proc);
+    if (proc.pid > 0) { this.names.set(proc.pid, path.basename(spec.cmd)); this.writePids(); }
+    proc.onExit(() => { this.procs.delete(proc); this.names.delete(proc.pid); this.writePids(); });
+    log('engine', `${spec.label} starting`, { pid: proc.pid, port });
+
+    const deadline = Date.now() + (spec.readyTimeoutMs ?? 180_000);
+    while (true) {
+      if (signal?.aborted) { await proc.stop(); throw new Error('start cancelled'); }
+      if (!proc.alive) throw new Error(proc.spawnError ? `${spec.label} could not be started: ${proc.spawnError.message}` : `${spec.label} stopped while starting (see its log)`);
+      if (Date.now() > deadline) { await proc.stop(); throw new Error(`${spec.label} was not ready in time`); }
+      try {
+        const r = await fetch(proc.url + spec.healthPath, { headers: spec.healthHeaders, signal: AbortSignal.timeout(1500) });
+        if (r.ok) { await r.arrayBuffer().catch(() => {}); break; }
+        await r.arrayBuffer().catch(() => {});
+      } catch { /* not listening yet */ }
+      await sleep(250);
+    }
+    log('engine', `${spec.label} ready`, { pid: proc.pid });
+    return proc;
+  }
+
+  async stopAll() { await Promise.all([...this.procs].map(p => p.stop())); }
+}

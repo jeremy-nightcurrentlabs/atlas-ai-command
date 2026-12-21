@@ -1,0 +1,59 @@
+// A stand-in for the text engine, for tests that must run without a graphics card.
+// It "writes" the words w1 w2 w3 ... and can carry on a half-written answer, like the real one.
+import http from 'node:http';
+const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
+const port = Number(arg('port')), delay = Number(arg('delay', '20')), total = Number(arg('words', '40'));
+const loadMs = Number(arg('load', '50')), think = Number(arg('think', '0')), failLoad = arg('fail-load', '') === '1';
+const noTools = arg('no-tools', '') === '1';
+const started = Date.now();
+// For tests of tool use. A first request such as:  use echo {"text":"hi"} then use other {}
+// makes this stand-in ask for those tools one after the other, then answer "done: <the last tool's answer>".
+function toolPlan(j) {
+  if (!Array.isArray(j.tools) || !j.tools.length) return null;
+  const first = j.messages.find(m => m.role === 'user');
+  const steps = String(first?.content ?? '').split(' then ').map(s => /^use (\w+) (\{.*\})$/s.exec(s.trim())).filter(Boolean);
+  if (!steps.length) return null;
+  const done = j.messages.filter(m => m.role === 'tool');
+  if (done.length < steps.length) return { call: { name: steps[done.length][1], args: steps[done.length][2] } };
+  return { say: 'done: ' + (done[done.length - 1].content ?? '') };
+}
+
+if (failLoad) setTimeout(() => process.exit(7), 100);
+http.createServer(async (req, res) => {
+  if (req.url === '/health') { const ok = Date.now() - started >= loadMs; res.writeHead(ok ? 200 : 503); res.end('{}'); return; }
+  if (req.url === '/v1/chat/completions' && req.method === 'POST') {
+    let body = ''; for await (const c of req) body += c;
+    const j = JSON.parse(body);
+    const last = j.messages[j.messages.length - 1];
+    const prefill = last.role === 'assistant' ? last.content : '';
+    const done = prefill.trim() ? prefill.trim().split(/\s+/).length : 0;
+    if (noTools && j.tools) { res.writeHead(400); res.end('{}'); return; }
+    const promptN = j.messages.reduce((n, m) => n + String(m.content ?? '').split(/\s+/).length, 0);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    let closed = false; req.on('close', () => { closed = true; }); res.on('close', () => { closed = true; });
+    const send = o => res.write('data: ' + JSON.stringify(o) + '\n\n');
+    if (!prefill) for (let i = 0; i < think && !closed; i++) { send({ choices: [{ delta: { reasoning_content: 'hm ' } }] }); await new Promise(r => setTimeout(r, delay)); }
+    const plan = prefill ? null : toolPlan(j);
+    if (plan?.call) {
+      // the name first, then the details in two pieces, the way real engines send them
+      const a = plan.call.args, half = Math.ceil(a.length / 2);
+      send({ choices: [{ delta: { content: 'One moment.' } }] });
+      send({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_' + j.messages.length, function: { name: plan.call.name, arguments: '' } }] } }] });
+      send({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: a.slice(0, half) } }] } }] });
+      await new Promise(r => setTimeout(r, delay));
+      send({ choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: a.slice(half) } }] }, finish_reason: 'tool_calls' }] });
+      send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return;
+    }
+    if (plan?.say) { send({ choices: [{ delta: { content: plan.say } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 2 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
+    let n = 0;
+    const limit = Math.min(total, done + (j.max_tokens ?? 1e9));
+    for (let i = done + 1; i <= limit && !closed; i++) {
+      n++;
+      send({ choices: [{ delta: { content: (i === 1 ? '' : ' ') + 'w' + i } }], timings: { prompt_n: promptN, cache_n: 0, predicted_n: n } });
+      await new Promise(r => setTimeout(r, delay));
+    }
+    if (!closed) { send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: n } }); res.write('data: [DONE]\n\n'); res.end(); }
+    return;
+  }
+  res.writeHead(404); res.end();
+}).listen(port, '127.0.0.1');

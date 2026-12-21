@@ -1,0 +1,563 @@
+// The life of each job: waiting, running, paused, finished. Writes the usage record.
+// A checkpoint (the request and the words so far) is kept only while a job is unfinished.
+import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Store } from './store.ts';
+import type { Governor, Grant } from './governor.ts';
+import type { Brain, ChatMessage } from './brains/types.ts';
+import { placeLabel } from './brains/types.ts';
+import { log } from './log.ts';
+import type { Tools } from './tools/registry.ts';
+import type { ToolCall, ToolCtx, ToolDef } from './tools/types.ts';
+
+export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
+export type JobKind = 'text' | 'image';
+
+export type Job = {
+  id: string; kind: JobKind; userId: string; space: string; brainId: string; brainName: string; priority: number;
+  state: JobState;
+  createdAt: number; finishedAt?: number;
+  // request (content: held in memory and in the checkpoint only while unfinished)
+  messages?: ChatMessage[]; maxTokens?: number; temperature?: number;
+  useTools?: boolean | string[];   // may the brain use tools for this request: all it is allowed, or only the named ones
+  workspaceId?: string;            // the workspace the request is about, if any
+  tool?: { name: string; title: string; state: 'asking' | 'working' };   // the tool in use right now, for the screens
+  toolSteps: number;               // how many times the brain has asked for tools in this job
+  toolShare?: number;              // how much of the model's memory tools may take in this job; halved when a request was too long
+  image?: { prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number };
+  // progress
+  partial: string;                 // words written so far (text)
+  thinking: boolean;
+  progress?: { done: number; total: number; stage: string };
+  pictureFile?: string;
+  // the pool: a job that would have had to wait here may be sent, once, to the same model on another PC
+  awayId?: string;                 // the brain on another PC it was sent to
+  awayTried?: boolean;
+  ranOn?: string;                  // the name of the PC that is running it or ran it
+  // accounting
+  tokensIn: number; tokensOut: number; pictures: number;
+  waitMs: number; runMs: number; pauses: number; restarts: number; retries: number;
+  result?: 'ok' | 'failed' | 'stopped'; detail: string; notes?: string[];
+  // internals
+  segIn?: number; segOut?: number; stopAsked?: boolean;
+  ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
+};
+
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image'> & { text?: string; seed?: number };
+
+type Deps = {
+  store: Store; governor: Governor;
+  brain: (id: string) => Brain | undefined;
+  picturesDir: string;
+  rig?: string;
+  allow?: (brain: Brain, userId: string) => Promise<void>;   // safety: may this brain be used right now
+  person?: (userId: string, brain: Brain) => void;           // people and groups: may this person use this brain (throws a plain sentence if not)
+  tools?: Tools;
+  /** The pool: the brain on another PC this job should run on instead of waiting here, or null to stay. */
+  away?: (job: Job) => string | null;
+  /** The pool: a job it was asked about stayed here after all, so it is not counted as sent. */
+  stayed?: (awayId: string) => void;
+};
+
+const PAUSE = 'pause', STOP = 'stop';
+const MOVED = 'moved to another PC in the pool';
+const HOME = 'home';             // a job the pool sent away is called back to this PC
+const MAX_TOOL_STEPS = 12;       // after this many rounds of tool use the brain must answer in words
+
+const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools
+/** What a brain is told about one tool, kept short: long descriptions from connectors are cut. */
+function slim(t: ToolDef) {
+  const short = (v: unknown, n: number) => (typeof v === 'string' && v.length > n ? v.slice(0, n - 1).trimEnd() + '…' : v);
+  const properties: Record<string, any> = {};
+  for (const [k, p] of Object.entries(t.parameters.properties ?? {})) properties[k] = p && typeof p === 'object' && 'description' in p ? { ...p, description: short((p as any).description, 240) } : p;
+  return { name: t.name, description: short(t.description, t.group === 'Connectors' ? 400 : 1200) as string, parameters: { ...t.parameters, properties } };
+}
+/** Roughly how many tokens a tool's description costs: about one for every three characters. */
+const cost = (t: ToolDef) => Math.ceil(JSON.stringify(slim(t)).length / 3) + 12;
+/** The tools that fit, the most useful for this request first. Tools asked for by name always come first. */
+export function fitTools(all: ToolDef[], job: { useTools?: boolean | string[]; workspaceId?: string; toolShare?: number }, ctx: number): ToolDef[] {
+  const order = job.workspaceId ? ['Files', 'Commands', 'Everyday', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
+  const named = new Set(Array.isArray(job.useTools) ? job.useTools.map(s => s.toLowerCase()) : []);
+  const rank = (t: ToolDef) => (named.has(t.name) ? -1 : order.indexOf(t.group) < 0 ? order.length - 1.5 : order.indexOf(t.group));
+  let left = Math.floor(ctx * (job.toolShare ?? TOOL_SHARE));
+  const keep = new Set<ToolDef>();
+  for (const t of [...all].sort((x, y) => rank(x) - rank(y))) { const c = cost(t); if (c <= left) { keep.add(t); left -= c; } }
+  return all.filter(t => keep.has(t));
+}
+
+export class Jobs extends EventEmitter {
+  private d: Deps;
+  live = new Map<string, Job>();
+  closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
+  private finished: Job[] = [];        // recent, in memory only, for the dashboard
+  constructor(deps: Deps) { super(); this.d = deps; fs.mkdirSync(deps.picturesDir, { recursive: true }); }
+
+  // ---------- submitting
+
+  submitText(a: { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string }): Job {
+    const brain = this.need(a.brainId, 'text');
+    const job = this.blank('text', a, brain);
+    job.messages = a.messages;
+    job.maxTokens = Number.isInteger(a.maxTokens) && a.maxTokens! > 0 ? Math.min(a.maxTokens!, 32768) : undefined;
+    job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
+    job.useTools = a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
+    job.workspaceId = typeof a.workspaceId === 'string' && /^[0-9a-f]{12}$/.test(a.workspaceId) ? a.workspaceId : undefined;
+    return this.begin(job);
+  }
+
+  submitImage(a: { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number }): Job {
+    const brain = this.need(a.brainId, 'image');
+    const c = brain.row.config;
+    const job = this.blank('image', a, brain);
+    // Every number is checked: a whole number in a sensible range, or the brain's own setting.
+    const int = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? v as number : d);
+    const size = (v: unknown, d: number) => Math.round(int(v, 64, 4096, d) / 8) * 8;
+    job.image = { prompt: String(a.prompt).slice(0, 20_000), negative: typeof a.negative === 'string' ? a.negative.slice(0, 20_000) : undefined,
+      width: Math.min(size(a.width, size(c.width, 1024)), job.userId === 'owner' ? 4096 : size(c.width, 1024)), height: Math.min(size(a.height, size(c.height, 1024)), job.userId === 'owner' ? 4096 : size(c.height, 1024)),
+      steps: int(a.steps, 1, 150, int(c.steps, 1, 150, 8)),
+      cfg: typeof a.cfg === 'number' && a.cfg >= 0 && a.cfg <= 30 ? a.cfg : typeof c.cfg === 'number' ? c.cfg : 1,
+      // The seed is fixed when the job is made, so a restart after a pause gives the same picture.
+      seed: int(a.seed, 0, 2 ** 31 - 1, crypto.randomInt(1, 2 ** 31 - 1)) };
+    return this.begin(job);
+  }
+
+  private need(brainId: string, cap: 'text' | 'image'): Brain {
+    const b = this.d.brain(brainId);
+    if (!b) throw new Error('That brain does not exist');
+    if (!b.caps[cap]) throw new Error(cap === 'text' ? 'That brain cannot write answers' : 'That brain cannot make pictures');
+    return b;
+  }
+
+  private blank(kind: JobKind, a: { userId?: string; space?: string; brainId: string; priority?: number }, brain: Brain): Job {
+    const userId = typeof a.userId === 'string' ? a.userId : 'owner';
+    const user = this.d.store.get<{ priority: number }>('SELECT priority FROM users WHERE id = ?', userId);
+    if (!user) throw new Error('That person is not known to Atlas');
+    if (userId !== 'owner') {
+      // Other people's requests: the owner can stop taking them, and the owner's cloud brains are the owner's alone unless shared on purpose.
+      if (this.d.store.getSetting('others.allowed', true) !== true) throw Object.assign(new Error('Atlas is not taking requests from other people right now. The owner has turned that off.'), { status: 403 });
+    }
+    this.d.person?.(userId, brain);
+    // A job may ask for a lower priority than its person has, never a higher one.
+    const pri = typeof a.priority === 'number' && Number.isFinite(a.priority) ? Math.max(0, Math.min(user.priority, Math.round(a.priority))) : user.priority;
+    return { id: crypto.randomUUID(), kind, userId, space: typeof a.space === 'string' ? a.space.slice(0, 80) : 'dashboard', brainId: a.brainId, brainName: brain.row.name, priority: pri,
+      state: 'queued', createdAt: Date.now(), partial: '', thinking: false, tokensIn: 0, tokensOut: 0, pictures: 0,
+      waitMs: 0, runMs: 0, pauses: 0, restarts: 0, retries: 0, detail: '', toolSteps: 0 };
+  }
+
+  private begin(job: Job): Job {
+    this.d.store.run('INSERT INTO jobs (id, kind, user_id, space, brain_id, priority, state, created_at, updated_at, checkpoint) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      job.id, job.kind, job.userId, job.space, job.brainId, job.priority, job.state, job.createdAt, Date.now(), this.checkpoint(job));
+    this.live.set(job.id, job);
+    this.emit('job', job);
+    this.run(job).catch(e => log('jobs', 'run error: ' + (e as Error).message));
+    return job;
+  }
+
+  /** Jobs left unfinished by a crash or a restart are put back, with their saved words. */
+  recover(): number {
+    const rows = this.d.store.all<any>('SELECT * FROM jobs');
+    let n = 0;
+    for (const r of rows) {
+      const brain = this.d.brain(r.brain_id);
+      let cp: any = null;
+      try { cp = JSON.parse(r.checkpoint ?? 'null'); } catch { /* unreadable checkpoint */ }
+      if (!brain || !cp) {
+        // It cannot be continued. Record that, so no job ever disappears without a trace.
+        const lost: Job = { id: r.id, kind: r.kind, userId: r.user_id, space: r.space, brainId: r.brain_id, brainName: brain?.row.name ?? 'a brain that was removed', priority: r.priority,
+          state: 'queued', createdAt: r.created_at, partial: '', thinking: false, tokensIn: cp?.tokensIn ?? 0, tokensOut: cp?.tokensOut ?? 0, pictures: 0,
+          waitMs: cp?.waitMs ?? 0, runMs: cp?.runMs ?? 0, pauses: cp?.pauses ?? 0, restarts: 0, retries: 0, detail: '', toolSteps: 0 };
+        this.finish(lost, 'failed', brain ? 'its saved place could not be read after a restart' : 'its brain was removed before it could continue');
+        continue;
+      }
+      const job: Job = { id: r.id, kind: r.kind, userId: r.user_id, space: r.space, brainId: r.brain_id, brainName: brain.row.name, priority: r.priority,
+        state: 'queued', createdAt: r.created_at, partial: cp.partial ?? '', thinking: false,
+        tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
+        pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
+        messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image,
+        useTools: cp.useTools ?? false, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, ranOn: cp.away ? undefined : cp.ranOn };
+      // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
+      if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
+      this.live.set(job.id, job);
+      this.emit('job', job);
+      this.run(job, true).catch(e => log('jobs', 'run error: ' + (e as Error).message));
+      n++;
+    }
+    return n;
+  }
+
+  private checkpoint(job: Job): string {
+    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, useTools: job.useTools, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+      awayTried: job.awayTried, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
+  }
+  private save(job: Job) {
+    this.d.store.run('UPDATE jobs SET state = ?, updated_at = ?, checkpoint = ? WHERE id = ?', job.state, Date.now(), this.checkpoint(job), job.id);
+  }
+
+  // ---------- the pool
+
+  /** Would this request be offered tools here, or has it used any? Such a request is never passed to another PC. */
+  usesTools(job: Job): boolean {
+    if (job.toolSteps || job.messages?.some(m => m.role === 'tool' || m.toolCalls?.length)) return true;
+    if (!job.useTools || !this.d.tools || this.d.brain(job.brainId)?.row.config.tools === false) return false;
+    const ctx: ToolCtx = { userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal: new AbortController().signal, workspaceId: job.workspaceId };
+    return this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).length > 0;
+  }
+  /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
+  private consider(job: Job): boolean {
+    if (job.awayTried || job.partial || job.retries || job.pauses || !this.d.away) return false;
+    const id = this.d.away(job);
+    if (!id) return false;
+    job.awayId = id; job.awayTried = true;
+    return true;
+  }
+  /**
+   * A job that was sent to another PC carries on here. Nothing the other PC wrote is kept: this PC's model must
+   * never continue from another PC's words. ran: the PC it was running on, when it had got that far.
+   */
+  private home(job: Job, ran?: string) {
+    job.awayId = undefined; job.ranOn = undefined; job.progress = undefined; job.thinking = false;
+    if (job.partial) { job.partial = ''; this.emit('reset', job); }
+    if (!ran) return;
+    job.restarts++;
+    const n = `stopped on ${ran} and started again on this PC`;
+    if (!(job.notes ??= []).includes(n)) job.notes.push(n);
+  }
+  /** The owner's switch left Open: every job the pool sent away is stopped there and waits here, like any other job. */
+  async comeHome() {
+    for (const j of [...this.live.values()]) if (j.awayId && j.state === 'queued' && j.ticketLive) this.d.governor.cancel(j.id, HOME);
+    await this.interrupt(HOME, j => !!j.awayId);
+  }
+  /** Called by the pool when it has fresh news of the other PCs: waiting jobs that could run there now are moved. */
+  reconsider() {
+    for (const j of [...this.live.values()]) {
+      if (j.state !== 'queued' || !j.ticketLive || j.awayId || !this.consider(j)) continue;
+      // Its turn here came at that very moment: it stays, is not counted as sent, and may still be sent another time.
+      if (!this.d.governor.cancel(j.id, MOVED)) { this.d.stayed?.(j.awayId!); j.awayId = undefined; j.awayTried = false; }
+    }
+  }
+
+  // ---------- running
+
+  private async run(job: Job, front = false) {
+    while (true) {
+      // 1. wait for a turn
+      job.state = 'queued';
+      job.waitingSince = Date.now();
+      if (!job.awayId) this.consider(job);
+      this.emit('job', job);
+      let grant: Grant;
+      try {
+        job.ticketLive = true;
+        // A job sent to another PC waits for that brain, which takes no room on this PC's card.
+        grant = await this.d.governor.acquire({ id: job.id, brainId: job.awayId ?? job.brainId, userId: job.userId, priority: job.priority, front, since: job.createdAt });
+      } catch (e) {
+        job.ticketLive = false;
+        if (this.closing) return;
+        job.waitMs += Date.now() - job.waitingSince;
+        const msg = (e as Error).message;
+        if (job.awayId && !job.result && !job.stopAsked) {
+          // MOVED: out of this line, into the one for the other PC. Anything else (called home, the pool turned off,
+          // that PC removed or no longer lending the brain): it waits here, in its own place, never ahead of others.
+          if (msg !== MOVED) { this.home(job); front = false; }
+          continue;
+        }
+        // A brain on another PC that the owner picked, and that is not on offer any more: say whose it was.
+        if (job.brainId.startsWith('pool-') && !(e as any).cancelled && /no longer exists/.test(msg))
+          return this.finish(job, 'failed', `"${job.brainName}" is not on offer any more: the pool was turned off, or that PC was removed or stopped lending it`);
+        return this.finish(job, (e as any).cancelled ? 'stopped' : 'failed', (e as any).cancelled ? 'stopped by the owner while waiting' : (e as Error).message);
+      }
+      job.ticketLive = false;
+      job.waitMs += Date.now() - job.waitingSince;
+
+      // 2. run
+      const brain = grant.brain;
+      // The owner's safety setting is checked every time, so a tighter setting stops work that was already waiting.
+      try { await this.d.allow?.(brain, job.userId); } catch (e) {
+        grant.release();
+        if (job.awayId) { this.d.stayed?.(job.awayId); this.home(job); front = false; continue; }     // it may not leave this PC after all: it waits here, in its own place
+        return this.finish(job, 'failed', (e as Error).message);
+      }
+      job.state = 'running';
+      job.ranOn = brain.pool?.peerName;
+      job.runningSince = Date.now();
+      job.thinking = false;
+      const ac = job.ac = new AbortController();
+      job.segIn = 0; job.segOut = 0;
+      let lastSave = Date.now();
+      let error: Error | null = null;
+      if (job.kind === 'text' && job.partial && !brain.caps.canContinue) {
+        // This brain cannot carry on a half-written answer: say so and start the answer again.
+        job.partial = ''; job.restarts++;
+        this.emit('reset', job);
+      }
+      this.save(job);
+      this.emit('job', job);
+      try {
+        if (job.kind === 'text') {
+          const toolCtx: ToolCtx = { userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal: ac.signal, workspaceId: job.workspaceId };
+          const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
+          // Answer, and if the brain asks for tools: use them, hand the results back, and let it answer again.
+          while (true) {
+            await this.finishToolCalls(job, toolCtx);    // also picks up tool requests left unfinished by a pause
+            if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+            const all = job.useTools && this.d.tools && brain.row.config.tools !== false && job.toolSteps < MAX_TOOL_STEPS
+              ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
+            // Describing tools to a model takes room in its memory. Only as many as fit are offered, the most useful here first.
+            const offered = fitTools(all, job, typeof brain.row.config.ctx === 'number' ? brain.row.config.ctx : brain.managed ? 8192 : 32_000);
+            if (offered.length < all.length) { const out = [...new Set(all.filter(t => !offered.includes(t)).map(t => t.group))]; note(`left out some tools to fit this model's memory: ${out.join(', ')}`); }
+            if (job.useTools && job.toolSteps >= MAX_TOOL_STEPS) note('stopped using tools after ' + MAX_TOOL_STEPS + ' rounds');
+            let calls: ToolCall[] = [];
+            try {
+              await brain.chat!({ messages: job.messages!, partial: job.partial, maxTokens: job.maxTokens, temperature: job.temperature,
+                tools: offered.length ? offered.map(t => slim(t)) : undefined }, {
+                signal: ac.signal, engineUrl: grant.engineUrl,
+                onThinking: () => { if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
+                onNote: note,
+                onToolCalls: c => { calls = c; },
+                onReset: () => { if (job.partial) { job.partial = ''; this.emit('reset', job); } },
+                onDelta: text => {
+                  if (ac.signal.aborted) return;
+                  job.thinking = false;
+                  job.partial += text;
+                  this.emit('delta', job, text);
+                  if (Date.now() - lastSave > 1500) { lastSave = Date.now(); this.save(job); }
+                },
+              });
+            } catch (e) {
+              // A brain that does not understand tools refuses the request outright: carry on without them.
+              // Too long for the model's memory: try again with fewer tools, and only in the end with none.
+              if (offered.length && !ac.signal.aborted && !job.partial && (e as any).tooLong) {
+                job.toolShare = (job.toolShare ?? TOOL_SHARE) / 2;
+                if (job.toolShare < 0.04) { job.useTools = false; note('the conversation is too long for this model to use tools as well'); }
+                continue;
+              }
+              if (!offered.length && (e as any).tooLong) throw new Error('The conversation is too long for this model. Start a new conversation, or use a brain with more memory');
+              if (offered.length && !ac.signal.aborted && !job.partial && /\(code (400|404|422|500|501)\)/.test((e as Error).message)) { job.useTools = false; note('this brain cannot use tools'); continue; }
+              throw e;
+            }
+            if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+            job.tokensIn += job.segIn ?? 0; job.tokensOut += job.segOut ?? 0; job.segIn = 0; job.segOut = 0;
+            if (!calls.length) break;
+            job.toolSteps++;
+            job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: calls });
+            if (job.partial) { job.partial = ''; this.emit('reset', job); }
+            this.save(job);
+          }
+        } else {
+          const png = await brain.image!(job.image!, {
+            signal: ac.signal, engineUrl: grant.engineUrl,
+            onProgress: (done, total, stage) => { job.progress = { done, total, stage }; this.emit('job', job); },
+          });
+          if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+          job.pictureFile = path.join(this.d.picturesDir, job.id + '.png');
+          fs.writeFileSync(job.pictureFile, png);
+          job.pictures = 1;
+        }
+      } catch (e) {
+        error = e as Error;
+      }
+      job.runMs += Date.now() - job.runningSince;
+      job.tokensIn += job.segIn ?? 0; job.tokensOut += job.segOut ?? 0;
+      job.segIn = 0; job.segOut = 0;
+      job.ac = undefined;
+      const why = ac.signal.aborted ? ac.signal.reason : null;
+
+      // 3. what happened
+      if (!error) { grant.release(); return this.finish(job, 'ok', this.story(job)); }
+      if (why === STOP || (why === PAUSE && job.stopAsked)) { grant.release(); return this.finish(job, 'stopped', 'stopped by the owner'); }
+      if (why === HOME && job.awayId) {
+        // Called home because the owner's switch left Open. It waits here, in its own place in line.
+        grant.release();
+        this.home(job, brain.pool?.peerName ?? 'the other PC');
+        job.state = 'queued';
+        this.save(job);
+        this.emit('job', job);
+        this.emit('settled', job);
+        if (job.result || this.closing) return;
+        front = false;
+        continue;
+      }
+      if (why === PAUSE) {
+        job.pauses++;
+        // Work on another PC was stopped there. A job the pool sent away starts again here; one for a brain there is asked again from the start.
+        if (job.awayId) this.home(job, brain.pool?.peerName ?? 'the other PC');
+        else if (job.kind === 'image') { job.restarts++; job.progress = undefined; }
+        else if (!job.partial) job.restarts++;          // paused before the first word: nothing to continue from
+        if (brain.pool && !job.awayId && job.ranOn) {
+          const n = `stopped on ${brain.pool.peerName} at the pause, to be asked again from the start`;
+          if (!(job.notes ??= []).includes(n)) job.notes.push(n);
+        }
+        job.state = 'paused';
+        job.thinking = false;
+        this.save(job);
+        const resumed = new Promise<void>(res => { job.resume = res; });
+        grant.release();
+        this.emit('job', job);
+        this.emit('settled', job);
+        await resumed;
+        job.resume = undefined;
+        if (job.result) return;                         // stopped while paused
+        front = true;
+        continue;
+      }
+      grant.release();
+      // The pool: the other PC refused or failed. With nothing of an answer yet the job goes back in line here, once.
+      // It goes back with its own priority and the place its first asking gave it, never ahead of anyone.
+      // When the owner ended it there (the pool turned off, that PC removed), it starts again here whatever had arrived.
+      if (job.awayId) {
+        const where = job.ranOn ?? 'the other PC';
+        const called = (error as any).home === true;
+        if (job.partial && !called) { job.awayId = undefined; job.ranOn = undefined; return this.finish(job, 'failed', error.message.slice(0, 160)); }
+        this.home(job, called ? where : undefined);
+        if (!called) (job.notes ??= []).push(`${where} could not take it, so it ran here`);
+        job.state = 'queued';
+        this.save(job);
+        this.emit('job', job);
+        this.emit('settled', job);
+        if (job.result || this.closing) return;
+        front = false;
+        continue;
+      }
+      // A failure that was not asked for (the engine crashed, the server dropped the line): try once more.
+      // Not when the answer was a plain refusal (marked final): asking again would get the same answer.
+      if (job.retries < 1 && !(error as any).final && !/\(code 4\d\d\)/.test(error.message)) {
+        job.retries++;
+        if (job.kind === 'image') job.progress = undefined;
+        log('jobs', `job ${job.id.slice(0, 8)} failed once, trying again`);
+        // While it waits to try again the job is back in line, not running: the owner switch must
+        // not wait for it, and Finish-then-hold must see that nothing is running.
+        job.state = 'queued';
+        this.emit('job', job);
+        this.emit('settled', job);
+        await new Promise(r => setTimeout(r, 300));     // give a crashed engine a moment to be noticed
+        if (job.result) return;                         // stopped meanwhile
+        if (this.closing) return;
+        front = true;
+        continue;
+      }
+      return this.finish(job, 'failed', error.message.slice(0, 160));
+    }
+  }
+
+  /** Runs the tools the brain asked for in its last turn, one at a time, and adds each answer to the conversation. */
+  private async finishToolCalls(job: Job, ctx: ToolCtx) {
+    const msgs = job.messages!;
+    let at = msgs.length - 1;
+    while (at >= 0 && msgs[at].role === 'tool') at--;
+    const asked = at >= 0 && msgs[at].role === 'assistant' ? msgs[at].toolCalls : undefined;
+    if (!asked?.length) return;
+    const answered = new Set(msgs.slice(at + 1).map(m => m.toolCallId));
+    try {
+      for (const call of asked) {
+        if (answered.has(call.id)) continue;
+        if (ctx.signal.aborted) return;
+        const def = this.d.tools?.get(call.name);
+        job.tool = { name: call.name, title: def?.title ?? call.name, state: 'working' };
+        this.emit('job', job);
+        this.emit('tool', job, job.tool);
+        // A brain may only use what this request offered it, whatever name it asks for.
+        const mayUse = !!this.d.tools && job.useTools !== false && this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).some(t => t.name === call.name);
+        const out = mayUse ? await this.d.tools!.call(call, ctx) : { ok: false, text: `There is no tool called "${String(call.name).slice(0, 60)}" available here.` };
+        // Interrupted before the tool did anything: leave it unanswered, so it is asked again after Resume.
+        if (ctx.signal.aborted && !out.ok) return;
+        msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
+        this.save(job);
+      }
+    } finally { job.tool = undefined; this.emit('job', job); }
+  }
+
+  private story(job: Job): string {
+    const bits: string[] = [];
+    if (job.ranOn) bits.push('ran on ' + job.ranOn);
+    if (job.toolSteps) bits.push(`used tools in ${job.toolSteps} step${job.toolSteps > 1 ? 's' : ''}`);
+    if (job.pauses) bits.push(`paused ${job.pauses} time${job.pauses > 1 ? 's' : ''}`);
+    if (job.pauses && job.kind === 'text' && job.restarts < job.pauses) bits.push('continued where it stopped');
+    if (job.restarts) bits.push(job.pauses ? 'restarted after pause' : 'restarted');
+    if (job.retries) bits.push('retried after an engine failure');
+    if (job.notes?.length) bits.push(...job.notes);
+    if (job.kind === 'text' && !job.partial && job.tokensOut > 0) bits.push('the model used its whole allowance on hidden thinking and wrote no answer');
+    return bits.join(', ');
+  }
+
+  private finish(job: Job, result: 'ok' | 'failed' | 'stopped', detail: string) {
+    if (job.result) return;                           // already ended: one record per job
+    job.result = result; job.detail = detail;
+    job.state = result === 'ok' ? 'done' : result;
+    job.finishedAt = Date.now();
+    const brain = this.d.brain(job.ranOn && job.awayId ? job.awayId : job.brainId);
+    this.d.store.run(`INSERT OR REPLACE INTO usage (job_id, at, user_id, space, kind, brain_id, brain_name, rig, place, tokens_in, tokens_out, pictures, wait_ms, run_ms, result, detail, pauses, cost)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      job.id, job.finishedAt, job.userId, job.space, job.kind, job.brainId, job.brainName, job.ranOn ?? this.d.rig ?? 'this PC',
+      brain ? placeLabel(brain.place) : 'unknown', job.tokensIn, job.tokensOut, job.pictures, Math.round(job.waitMs), Math.round(job.runMs),
+      result, detail, job.pauses, 0);
+    // The checkpoint held the request while the job was unfinished. It is deleted now.
+    this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
+    this.live.delete(job.id);
+    this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
+    this.finished.push(job);
+    while (this.finished.length > 50) {
+      const old = this.finished.shift()!;
+      old.messages = undefined; old.partial = '';
+    }
+    // The finished answer stays in memory for a few minutes so the screen that asked can show it.
+    if (job.image) job.image = { ...job.image, prompt: '', negative: undefined };
+    setTimeout(() => { job.messages = undefined; job.partial = ''; }, 5 * 60_000).unref();
+    this.emit('job', job);
+    this.emit('settled', job);
+    this.emit('finished', job);
+  }
+
+  // ---------- owner switch support
+
+  runningJobs(): Job[] { return [...this.live.values()].filter(j => j.state === 'running'); }
+  pausedJobs(): Job[] { return [...this.live.values()].filter(j => j.state === 'paused'); }
+
+  private async interrupt(reason: string, only?: (j: Job) => boolean) {
+    const targets = this.runningJobs().filter(j => j.ac && (!only || only(j)));
+    if (!targets.length) return;
+    await Promise.all(targets.map(j => new Promise<void>(res => {
+      const done = (x: Job) => { if (x.id === j.id) { this.off('settled', done); res(); } };
+      this.on('settled', done);
+      j.ac?.abort(reason);
+    })));
+  }
+  /** Pause: stop running work now and keep its place. */
+  pauseRunning(only?: (j: Job) => boolean) { return this.interrupt(PAUSE, only); }
+  /** Stop: end running work now, nothing saved. */
+  stopRunning(only?: (j: Job) => boolean) { return this.interrupt(STOP, only); }
+  /** Stop also ends work that was paused earlier: nothing of it is kept. */
+  stopPaused(only?: (j: Job) => boolean) {
+    for (const j of this.pausedJobs()) if (!only || only(j)) { const wake = j.resume; this.finish(j, 'stopped', 'stopped by the owner'); wake?.(); }
+  }
+  /** Paused work goes back in line, ahead of everything else. */
+  resumePaused() { for (const j of this.pausedJobs()) j.resume?.(); }
+
+  /** Stop one job, running or waiting. */
+  async stopJob(id: string): Promise<boolean> {
+    const j = this.live.get(id);
+    if (!j) return false;
+    j.stopAsked = true;
+    if (j.state === 'running' && j.ac) { await this.interrupt(STOP, x => x.id === id); return true; }
+    if (j.state === 'paused') {
+      const wake = j.resume;
+      this.finish(j, 'stopped', 'stopped by the owner');
+      wake?.();
+      return true;
+    }
+    if (this.d.governor.cancel(id, 'stopped')) return true;
+    if (!j.result) this.finish(j, 'stopped', 'stopped by the owner');   // between tries: not in the queue, not running
+    return true;
+  }
+
+  // ---------- views
+
+  view(job: Job, withText = false): JobView {
+    const { messages, ac, resume, image, partial, ...rest } = job;
+    return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed } as JobView;
+  }
+  get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }
+  recent(): Job[] { return this.finished.slice(-30).reverse(); }
+}

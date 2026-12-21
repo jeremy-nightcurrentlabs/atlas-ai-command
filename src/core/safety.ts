@@ -1,0 +1,408 @@
+// Safety: the few protections a person can choose, and the checks that show they are working.
+//   - where work may be sent (this PC only, the home network too, or internet services too)
+//   - an optional PIN that is asked for before anything is changed
+//   - how long pictures are kept, and deleting pictures and records on request
+//   - a new sign-in key, and one-time codes for opening the screens in a browser
+//   - a list of checks in plain words
+import fs from 'node:fs';
+import path from 'node:path';
+import net from 'node:net';
+import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
+import { execFileSync } from 'node:child_process';
+import type { Store } from './store.ts';
+import { writeFileAtomic, type Paths } from './paths.ts';
+import type { Brain } from './brains/types.ts';
+import { verifyEngineFiles } from './engines/fetch.ts';
+
+export type Reach = 'pc' | 'home' | 'internet';
+const WIDTH: Record<Reach, number> = { pc: 0, home: 1, internet: 2 };
+export const REACH_WORDS: Record<Reach, string> = { pc: 'this PC only', home: 'this PC and your home network', internet: 'this PC, your home network and internet services' };
+const KEEP_DAYS = [1, 7, 30];
+
+/** An error the screens can show as it is, with the right kind of refusal. */
+export class SafetyError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+
+/** Where a numeric address is: this PC, a private (home) network, or the internet. */
+export function reachOfAddress(ip: string): Reach {
+  let a = ip.toLowerCase().replace(/^\[|\]$/g, '').replace(/%.*$/, '');
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(a);
+  if (mapped) a = mapped[1];
+  if (net.isIPv4(a)) {
+    const [p, q] = a.split('.').map(Number);
+    if (p === 127 || a === '0.0.0.0') return 'pc';
+    if (p === 10 || (p === 172 && q >= 16 && q <= 31) || (p === 192 && q === 168) || (p === 169 && q === 254) || (p === 100 && q >= 64 && q <= 127)) return 'home';
+    return 'internet';
+  }
+  if (net.isIPv6(a)) {
+    if (a === '::1' || a === '::') return 'pc';
+    if (/^f[cd]/.test(a) || /^fe[89ab]/.test(a)) return 'home';
+    return 'internet';
+  }
+  return 'internet';
+}
+
+/** Where a web address really leads. A name is looked up, and the furthest place it leads to counts. */
+export async function reachOfUrl(url: string, lookup: (host: string) => Promise<string[]> = async h => (await dns.lookup(h, { all: true })).map(x => x.address)): Promise<Reach> {
+  let host: string;
+  try { const u = new URL(url); if (!/^https?:$/.test(u.protocol)) throw 0; host = u.hostname.replace(/^\[|\]$/g, ''); } catch { throw new SafetyError(400, 'That address is not a web address'); }
+  if (net.isIP(host)) return reachOfAddress(host);
+  if (host === 'localhost') return 'pc';      // only the plain name: anything else is looked up like any other name
+  let found: string[];
+  try { found = await lookup(host); } catch { throw new SafetyError(400, 'That address could not be found. Check the spelling.'); }
+  if (!found.length) throw new SafetyError(400, 'That address could not be found. Check the spelling.');
+  return found.map(reachOfAddress).sort((x, y) => WIDTH[y] - WIDTH[x])[0];
+}
+
+type Deps = {
+  store: Store; paths: Paths;
+  brains: () => Brain[];
+  listening: () => string;                     // the address the screens are served on
+  programDir?: string;                         // where the program's own files are
+  picturesDir: string;
+  setToken: (t: string) => void;
+  lookup?: (host: string) => Promise<string[]>;
+};
+
+export type Check = { id: string; state: 'good' | 'attention' | 'info'; title: string; detail: string };
+
+/** What a setting is called on the screens. Settings that only record where Atlas is (not a choice of the owner's) are left out of the list of changes. */
+const SETTING_WORDS: Record<string, string> = {
+  'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
+  'safety.gitRemote': 'Sending and fetching project versions was turned on or off', 'safety.connectors': 'Connectors were turned on or off', 'others.allowed': 'Requests from other people were turned on or off',
+  'models.runMode': 'How models run (graphics card only, or shared with the processor) was changed', 'governor.marginMb': 'The spare room kept on the graphics card was changed', 'governor.idleUnloadMs': 'How soon idle models are unloaded was changed',
+  'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
+  'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.address': 'The network address for other people was changed',
+  'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
+  'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
+};
+export function plainChange(what: string): string | null {
+  const m = /^setting (.+)$/.exec(what);
+  if (!m) return what;
+  return SETTING_WORDS[m[1]] ?? null;
+}
+
+export class Safety {
+  /** Set by the core: how the door for invited people stands. */
+  door: (() => { open: boolean; encrypted: boolean; link: string }) | null = null;
+  /** Set by the core: whether the pool is on, and the PCs in it. */
+  pool: (() => { on: boolean; names: string[] }) | null = null;
+  /** Set by the core: whether a chat channel is switched on. */
+  chat: (() => string) | null = null;
+  private d: Deps;
+  private tickets = new Map<string, number>();   // who has entered the PIN, and until when
+  private codes = new Map<string, number>();
+  private timer: NodeJS.Timeout;
+  constructor(d: Deps) {
+    this.d = d;
+    // Forgotten PIN: a file named "reset-pin" put in the data folder removes the PIN at the next start.
+    const reset = path.join(d.paths.root, 'reset-pin');
+    const resetTxt = reset + '.txt';
+    for (const f of [reset, resetTxt]) {
+      if (!fs.existsSync(f)) continue;
+      if (this.pinSet()) { d.store.run("DELETE FROM settings WHERE key = 'safety.pin'"); d.store.logChange('owner', 'PIN removed with the reset file', null, null); }
+      fs.rmSync(f, { force: true });
+    }
+    this.tidyPictures();
+    this.timer = setInterval(() => this.tidyPictures(), 3_600_000);
+    this.timer.unref();
+  }
+  close() { clearInterval(this.timer); }
+
+  // ---------- where work may be sent
+
+  reach(): Reach { const r = this.d.store.getSetting<Reach>('safety.reach', 'pc'); return WIDTH[r] === undefined ? 'pc' : r; }
+
+  /** Refuses an address further away than the owner allows. */
+  async allowUrl(url: string): Promise<Reach> {
+    const where = await reachOfUrl(url, this.d.lookup);
+    const allowed = this.reach();
+    if (WIDTH[where] > WIDTH[allowed]) {
+      throw new SafetyError(403, where === 'internet'
+        ? `That address is on the internet. Your safety setting allows ${REACH_WORDS[allowed]}. You can change this on the Safety screen.`
+        : `That address is another computer on your network. Your safety setting allows ${REACH_WORDS[allowed]}. You can change this on the Safety screen.`);
+    }
+    return where;
+  }
+  /** An online brain runs on the owner's own account with that service: other people may use it only if the owner shared it on purpose. */
+  async allowPerson(userId: unknown, b: Brain): Promise<void> {
+    if (userId === undefined || userId === 'owner' || b.managed || typeof b.row.config.url !== 'string') return;
+    if (b.row.config.shareWithOthers === true) return;
+    let where: Reach; try { where = await reachOfUrl(b.row.config.url); } catch { where = 'internet'; }
+    if (where === 'internet') throw new SafetyError(403, `"${b.row.name}" is an online service on the owner's own account, and is not shared with other people. Choose a brain that runs on the owner's computer.`);
+  }
+  /** Checked every time a brain is about to be used, so a tighter setting takes effect at once. */
+  async allowBrain(b: Brain): Promise<void> {
+    if (b.managed) return;
+    if (typeof b.row.config.url !== 'string') throw new SafetyError(400, `"${b.row.name}" has no proper address. Nothing was sent.`);
+    try { await this.allowUrl(b.row.config.url); } catch (e) {
+      if ((e as SafetyError).status === 403) throw new SafetyError(403, `"${b.row.name}" is not on this PC, and your safety setting allows ${REACH_WORDS[this.reach()]}. Nothing was sent.`);
+      throw e;
+    }
+  }
+
+  // ---------- PIN for changes
+
+  pinSet(): boolean { return !!this.d.store.get("SELECT 1 FROM settings WHERE key = 'safety.pin'"); }
+  private hash(pin: string, salt: Buffer) { return crypto.scryptSync(pin.normalize('NFKC'), salt, 32, { N: 16384, r: 8, p: 1 }); }
+  private pinMatches(pin: unknown): boolean {
+    const row = this.d.store.get<{ value: string }>("SELECT value FROM settings WHERE key = 'safety.pin'");
+    if (!row || typeof pin !== 'string') return false;
+    const { salt, hash } = JSON.parse(row.value);
+    const got = this.hash(pin, Buffer.from(salt, 'base64')), want = Buffer.from(hash, 'base64');
+    return got.length === want.length && crypto.timingSafeEqual(got, want);
+  }
+  /**
+   * Wrong tries are slowed down: after five, a wait that doubles each time, up to 15 minutes.
+   * The count is kept in the database, so closing and opening Atlas does not give fresh tries.
+   */
+  private tries(): { wrong: number; waitUntil: number } {
+    try { return JSON.parse(this.d.store.get<{ value: string }>("SELECT value FROM settings WHERE key = 'safety.pinTries'")?.value ?? '') ; } catch { return { wrong: 0, waitUntil: 0 }; }
+  }
+  private saveTries(t: { wrong: number; waitUntil: number }) {
+    this.d.store.run("INSERT INTO settings (key, value) VALUES ('safety.pinTries', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(t));
+  }
+  private tryPin(pin: unknown) {
+    const now = Date.now(), t = this.tries();
+    if (now < t.waitUntil) throw new SafetyError(429, `Too many wrong tries. Wait ${Math.ceil((t.waitUntil - now) / 1000)} seconds and try again.`);
+    if (this.pinMatches(pin)) { if (t.wrong) this.saveTries({ wrong: 0, waitUntil: 0 }); return; }
+    t.wrong++;
+    if (t.wrong >= 5) t.waitUntil = now + Math.min(15 * 60_000, 60_000 * 2 ** (t.wrong - 5));
+    this.saveTries(t);
+    throw new SafetyError(403, t.wrong >= 5 ? 'That PIN is not right. Too many wrong tries: wait a minute before trying again.' : 'That PIN is not right.');
+  }
+  private ticketGood(ticket?: string): boolean { const until = ticket ? this.tickets.get(ticket) : undefined; return !!until && until > Date.now(); }
+  private newTicket() {
+    const now = Date.now();
+    for (const [k, until] of this.tickets) if (until <= now) this.tickets.delete(k);
+    const ticket = crypto.randomBytes(18).toString('base64url'), unlockedUntil = now + 10 * 60_000;
+    this.tickets.set(ticket, unlockedUntil);
+    return { ticket, unlockedUntil };
+  }
+  /** Locked for this screen: a PIN is set, and this screen has not entered it in the last ten minutes. */
+  locked(ticket?: string): boolean { return this.pinSet() && !this.ticketGood(ticket); }
+  /** Entering the PIN unlocks the screen that entered it, not every screen. */
+  unlock(pin: unknown) { if (!this.pinSet()) return { ticket: '', unlockedUntil: 0 }; this.tryPin(pin); return this.newTicket(); }
+  lock() { this.tickets.clear(); }
+  /** Called before anything is changed. */
+  needUnlocked(ticket?: string) { if (this.locked(ticket)) throw new SafetyError(423, 'Enter your PIN to make changes.'); }
+  private tooEasy(pin: string): boolean {
+    const p = pin.toLowerCase();
+    if (/^(.)\1+$/.test(p) || /^(..?)\1+$/.test(p)) return true;                      // 0000, 1212, abab
+    if (/^\d+$/.test(p)) {
+      const d = [...p].map(Number);
+      if (d.every((x, i) => i === 0 || x === (d[i - 1] + 1) % 10) || d.every((x, i) => i === 0 || x === (d[i - 1] + 9) % 10)) return true;   // 1234, 4321, 7890
+      if (['2580', '0852', '1379', '9731', '1397', '7139', '2468', '8642', '1357', '7531', '1470', '0741', '3690', '0963'].includes(p)) return true;       // straight lines on a keypad, and skips
+    }
+    return ['password', 'passw0rd', 'qwerty', 'letmein', 'atlas', 'admin', 'welcome', 'iloveyou', 'abcd', 'abc123', 'pin1234'].includes(p);
+  }
+  setPin(pin: unknown, current?: unknown) {
+    if (this.pinSet()) this.tryPin(current);
+    if (typeof pin !== 'string' || pin.length < 4 || pin.length > 64) throw new SafetyError(400, 'A PIN needs at least 4 numbers or letters.');
+    if (this.tooEasy(pin)) throw new SafetyError(400, 'That PIN is too easy to guess. Choose another.');
+    const salt = crypto.randomBytes(16);
+    const value = JSON.stringify({ salt: salt.toString('base64'), hash: this.hash(pin, salt).toString('base64') });
+    const had = this.pinSet();
+    this.d.store.run("INSERT INTO settings (key, value) VALUES ('safety.pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", value);
+    this.d.store.logChange('owner', had ? 'PIN changed' : 'PIN for changes turned on', null, null);
+    this.tickets.clear();
+    return this.newTicket();
+  }
+  removePin(current: unknown) {
+    if (!this.pinSet()) return;
+    this.tryPin(current);
+    this.d.store.run("DELETE FROM settings WHERE key = 'safety.pin'");
+    this.d.store.logChange('owner', 'PIN for changes turned off', null, null);
+    this.tickets.clear();
+  }
+
+  // ---------- pictures and records
+
+  /** May Atlas fetch the model list and download models from the internet when the owner asks? */
+  modelDownloads(): boolean { return this.d.store.getSetting('safety.modelDownloads', true) === true; }
+  /** May Atlas send to and fetch from GitHub when the owner presses the button? */
+  gitRemote(): boolean { return this.d.store.getSetting('safety.gitRemote', true) === true; }
+  /** May Atlas use connectors (links to other services and tools) the owner has added? */
+  connectors(): boolean { return this.d.store.getSetting('safety.connectors', true) === true; }
+  keepDays(): number { const n = this.d.store.getSetting('safety.keepPicturesDays', 7); return KEEP_DAYS.includes(n) ? n : 7; }
+  tidyPictures(): number {
+    let n = 0;
+    try {
+      const limit = this.keepDays() * 86_400_000;
+      for (const f of fs.readdirSync(this.d.picturesDir)) { const p = path.join(this.d.picturesDir, f); if (Date.now() - fs.statSync(p).mtimeMs > limit) { fs.rmSync(p, { force: true }); n++; } }
+    } catch { /* nothing to tidy */ }
+    return n;
+  }
+  deletePictures(): number {
+    let n = 0;
+    try { for (const f of fs.readdirSync(this.d.picturesDir)) { fs.rmSync(path.join(this.d.picturesDir, f), { force: true }); n++; } } catch { /* none */ }
+    this.d.store.logChange('owner', `all saved pictures deleted (${n})`, null, null);
+    return n;
+  }
+  /** Activity and usage records. The list of changes is kept, and gains a line saying this was done. */
+  deleteRecords(): number {
+    const n = Number(this.d.store.run('DELETE FROM usage').changes);
+    // The list of changes keeps what was done and when, but no longer the old and new settings (addresses, file names).
+    this.d.store.run('UPDATE change_log SET before = NULL, after = NULL');
+    this.d.store.logChange('owner', `all activity records deleted (${n})`, null, null);
+    this.d.store.scrub();
+    return n;
+  }
+
+  set(b: { reach?: unknown; keepPicturesDays?: unknown; modelDownloads?: unknown; gitRemote?: unknown; connectors?: unknown }) {
+    if (b.connectors !== undefined) {
+      if (typeof b.connectors !== 'boolean') throw new SafetyError(400, 'Choose yes or no');
+      this.d.store.setSetting('safety.connectors', b.connectors);
+    }
+    if (b.gitRemote !== undefined) {
+      if (typeof b.gitRemote !== 'boolean') throw new SafetyError(400, 'Choose yes or no');
+      this.d.store.setSetting('safety.gitRemote', b.gitRemote);
+    }
+    if (b.modelDownloads !== undefined) {
+      if (typeof b.modelDownloads !== 'boolean') throw new SafetyError(400, 'Choose yes or no');
+      this.d.store.setSetting('safety.modelDownloads', b.modelDownloads);
+    }
+    if (b.reach !== undefined) {
+      if (WIDTH[b.reach as Reach] === undefined) throw new SafetyError(400, 'Choose this PC, home network or internet');
+      this.d.store.setSetting('safety.reach', b.reach);
+    }
+    if (b.keepPicturesDays !== undefined) {
+      if (!KEEP_DAYS.includes(b.keepPicturesDays as number)) throw new SafetyError(400, 'Choose 1, 7 or 30 days');
+      this.d.store.setSetting('safety.keepPicturesDays', b.keepPicturesDays);
+      this.tidyPictures();
+    }
+  }
+
+  // ---------- sign-in
+
+  /** A new sign-in key. Every browser that was signed in has to sign in again. */
+  newKey(): string {
+    const t = crypto.randomBytes(24).toString('base64url');
+    writeFileAtomic(this.d.paths.token, t);
+    this.d.setToken(t);
+    this.codes.clear();
+    this.d.store.logChange('owner', 'new sign-in key made', null, null);
+    return t;
+  }
+  /** A code that signs a browser in once, within a minute. The real key never goes into a browser's history. */
+  browserCode(): string {
+    const now = Date.now();
+    for (const [c, until] of this.codes) if (until < now) this.codes.delete(c);
+    const code = crypto.randomBytes(18).toString('base64url');
+    this.codes.set(code, now + 60_000);
+    return code;
+  }
+  useCode(code: string): boolean {
+    const until = this.codes.get(code);
+    this.codes.delete(code);
+    return !!until && until >= Date.now();
+  }
+
+  // ---------- the checks
+
+  /**
+   * Windows: the permissions of a folder for the groups that mean "everybody on this PC"
+   * (Everyone, Authenticated Users, Users, Interactive), read in the form that is the same in every language.
+   */
+  private everybody(dir: string): { any: boolean; canChange: boolean } {
+    const tmp = path.join(this.d.paths.root, `acl-${process.pid}.tmp`);
+    try {
+      execFileSync('icacls', [dir, '/save', tmp], { windowsHide: true, timeout: 5000, stdio: 'ignore' });
+      const sddl = fs.readFileSync(tmp, 'utf16le');
+      let any = false, canChange = false;
+      for (const m of sddl.matchAll(/\(A;[^;]*;([^;]*);[^;]*;[^;]*;(WD|AU|BU|IU)\)/g)) {
+        any = true;
+        const r = m[1];
+        // Reading and running only: FR, FX, GR, GX, or the number that means "read and run".
+        const readOnly = /^(FR|FX|GR|GX)+$/.test(r) || /^0x1200a9$/i.test(r) || /^0x120089$/i.test(r) || /^0xa0000000$/i.test(r);
+        if (!readOnly) canChange = true;
+      }
+      return { any, canChange };
+    } finally { fs.rmSync(tmp, { force: true }); }
+  }
+  private folderPrivate(): 'yes' | 'no' | 'unknown' {
+    const root = this.d.paths.root;
+    try {
+      if (process.platform === 'win32') return this.everybody(root).any ? 'no' : 'yes';
+      return (fs.statSync(root).mode & 0o077) === 0 ? 'yes' : 'no';
+    } catch { return 'unknown'; }
+  }
+  /** Can another account on this PC change the program itself? If so it could make Atlas do anything at the next start. */
+  private programSafe(): 'yes' | 'no' | 'unknown' {
+    const dir = this.d.programDir;
+    if (!dir) return 'unknown';
+    try {
+      if (process.platform === 'win32') return this.everybody(dir).canChange ? 'no' : 'yes';
+      return (fs.statSync(dir).mode & 0o022) === 0 ? 'yes' : 'no';
+    } catch { return 'unknown'; }
+  }
+
+  async engineCheck(): Promise<{ at: number; ok: boolean; changed: string[]; checked: number; firstRecord: number }> {
+    const s = this.d.store;
+    const r = await verifyEngineFiles(this.d.paths, {
+      get: name => s.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', 'engineRecord.' + name)?.value ?? null,
+      set: (name, sum) => { s.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', 'engineRecord.' + name, sum); },
+    });
+    const out = { at: Date.now(), ok: r.changed.length === 0, changed: r.changed.slice(0, 20), checked: r.checked, firstRecord: r.firstRecord };
+    this.d.store.run("INSERT INTO settings (key, value) VALUES ('safety.engineCheck', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", JSON.stringify(out));
+    return out;
+  }
+
+  async view(ticket?: string) {
+    const s = this.d.store;
+    const allowed = this.reach();
+    const brains: { id: string; name: string; where: Reach | 'unknown'; allowed: boolean }[] = [];
+    for (const b of this.d.brains()) {
+      if (b.managed) { brains.push({ id: b.row.id, name: b.row.name, where: 'pc', allowed: true }); continue; }
+      if (typeof b.row.config.url !== 'string') { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); continue; }
+      try { const w = await reachOfUrl(b.row.config.url, this.d.lookup); brains.push({ id: b.row.id, name: b.row.name, where: w, allowed: WIDTH[w] <= WIDTH[allowed] }); }
+      catch { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); }
+    }
+    const away = brains.filter(b => b.where !== 'pc');
+    const blocked = brains.filter(b => !b.allowed);
+    const listening = this.d.listening();
+    const local = /^http:\/\/127\.0\.0\.1:\d+$/.test(listening);
+    const priv = this.folderPrivate();
+    const prog = this.programSafe();
+    const waiting = s.get<{ n: number }>('SELECT COUNT(*) AS n FROM jobs WHERE checkpoint IS NOT NULL')!.n;
+    const eng = s.getSetting<{ at: number; ok: boolean; changed: string[]; checked: number; firstRecord?: number } | null>('safety.engineCheck', null);
+    const engNew = !!eng && eng.ok && !!eng.firstRecord && eng.firstRecord >= eng.checked;
+    const checks: Check[] = [
+      { id: 'local', state: local ? 'good' : 'attention', title: local ? (this.door?.().open ? 'Your own screens stay on this PC' : 'Only this PC can reach Atlas') : 'Atlas may be reachable from other computers',
+        detail: local ? 'The screens answer on this PC only. Nothing on your network or the internet can open them.' : 'Atlas is not listening on this PC only. Quit Atlas and start it again.' },
+      ...(this.door?.().open ? [{ id: 'door', state: this.door().encrypted ? 'info' : 'attention', title: 'People you invited can reach Atlas', detail: this.door().encrypted ? `The door for other people is open at ${this.door().link} on your private network. They can only send their own requests. Close it under People.` : `The door for other people is open at ${this.door().link} on a network that is not encrypted. Use this only on a network you trust, or switch to Tailscale under People.` } as Check] : []),
+      ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',
+        detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'The pool is on, and no other PC has been added yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn the pool off at any time.' } as Check] : []),
+      ...(this.chat && this.chat() !== 'off' ? [{ id: 'chat', state: 'info', title: 'Atlas answers in your chat rooms', detail: 'Chat through Matrix is on. Answers to people you linked are sent to your chat server, also when work otherwise stays on this PC. In encrypted rooms only the people in the room can read them. Turn it off under People.' } as Check] : []),
+      { id: 'key', state: 'good', title: 'A sign-in key is needed', detail: 'Every screen and every action needs the sign-in key. The desktop app uses it for you.' },
+      { id: 'folder', state: priv === 'yes' ? 'good' : priv === 'no' ? 'attention' : 'info', title: priv === 'no' ? 'Other accounts on this PC may be able to read Atlas data' : 'Atlas data is private to your account',
+        detail: priv === 'yes' ? 'Only your Windows account, and this PC\'s administrators, can open the data folder.' : priv === 'no' ? 'The data folder can be opened by other accounts on this PC. Quit Atlas and start it again; if this stays, ask for help.' : 'This could not be checked just now.' },
+      { id: 'program', state: prog === 'yes' ? 'good' : prog === 'no' ? 'attention' : 'info', title: prog === 'no' ? 'Other accounts on this PC can change the Atlas program' : 'The Atlas program can only be changed by you',
+        detail: prog === 'yes' ? 'Other accounts on this PC cannot alter the program files.' : prog === 'no' ? 'The folder Atlas runs from can be written to by other accounts on this PC. Someone using another account could alter Atlas. Keep Atlas in a folder inside your own user folder, or ask for help.' : 'This could not be checked just now.' },
+      { id: 'content', state: 'good', title: 'What you ask and what Atlas answers is not kept',
+        detail: 'Atlas keeps counts (who, when, how much), never the words. A question is saved only until it has been answered, then wiped.' + (waiting ? ` Right now ${waiting} unanswered request${waiting === 1 ? ' is' : 's are'} saved, waiting to be answered.` : ' Right now none are saved.') },
+      { id: 'reach', state: blocked.length ? 'attention' : 'good', title: blocked.length ? (blocked.length === 1 ? 'One brain is outside what you allow' : `${blocked.length} brains are outside what you allow`) : allowed === 'pc' ? 'Your work stays on this PC' : `Work may be sent to ${REACH_WORDS[allowed]}`,
+        detail: blocked.length ? `${blocked.map(b => '"' + b.name + '"').join(', ')} ${blocked.length === 1 ? 'is' : 'are'} outside what you allow, so Atlas will not use ${blocked.length === 1 ? 'it' : 'them'}.`
+          : away.length ? `${away.map(b => '"' + b.name + '"').join(', ')} ${away.length === 1 ? 'is' : 'are'} not on this PC. What you ask ${away.length === 1 ? 'that brain' : 'those brains'} is sent there.`
+          : 'Every brain is on this PC. Nothing you ask leaves it.' },
+      { id: 'downloads', state: 'info', title: this.modelDownloads() ? 'Atlas may download models when you ask' : 'Atlas never goes to the internet for models',
+        detail: this.modelDownloads() ? 'Only when you press Refresh or Download on the Models screen, only from Hugging Face, and only from well-known publishers. Nothing about you or your work is sent. Every download is checked against its published fingerprint.' : 'Refresh and Download on the Models screen are turned off. Models can still be added from files already on this PC.' },
+      { id: 'engines', state: !eng || engNew ? 'info' : eng.ok ? 'good' : 'attention', title: !eng || engNew ? 'The model programs were checked when they were downloaded' : eng.ok ? 'The model programs are unchanged' : 'A model program has changed since it was installed',
+        detail: !eng ? 'Each download is compared with a known fingerprint and refused if it differs. Press "Check now" to check the installed files again.'
+          : engNew ? `A record of ${eng.checked} installed files was made just now. From now on "Check now" will notice any file that changes.`
+          : eng.ok ? `${eng.checked} files match the record made when they were installed.` : `Changed: ${eng.changed.join(', ')}. Do not use Atlas until this is understood; ask for help.` },
+      { id: 'pin', state: this.pinSet() ? 'good' : 'info', title: this.pinSet() ? 'A PIN is asked for before changes' : 'No PIN is set',
+        detail: this.pinSet() ? 'The screens ask for the PIN before brains or settings are changed. It guards against accidents and casual changes by people you share this PC with. It is not a defence against other programs on this PC. The owner switch always works without it.' : 'Anyone using these screens can change brains and settings. A PIN is optional; turn it on below if you share this PC.' },
+    ];
+    return {
+      overall: checks.some(c => c.state === 'attention') ? 'attention' : 'good',
+      checks,
+      settings: { reach: allowed, keepPicturesDays: this.keepDays(), keepChoices: KEEP_DAYS, modelDownloads: this.modelDownloads(), gitRemote: this.gitRemote(), connectors: this.connectors(), pinSet: this.pinSet(), locked: this.locked(ticket), unlockedUntil: (ticket && this.tickets.get(ticket)) || 0 },
+      brains,
+      engineCheck: eng,
+      pictures: (() => { try { return fs.readdirSync(this.d.picturesDir).length; } catch { return 0; } })(),
+      records: s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage')!.n,
+      changes: s.all<{ at: number; what: string }>("SELECT at, what FROM change_log ORDER BY id DESC LIMIT 200").map(c => ({ at: c.at, what: plainChange(c.what) })).filter((c): c is { at: number; what: string } => !!c.what).slice(0, 20),
+    };
+  }
+}

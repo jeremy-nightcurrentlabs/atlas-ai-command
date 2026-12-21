@@ -1,0 +1,92 @@
+// Chat channels: talking to Atlas from a chat network (Matrix first). This part starts and stops
+// the channels, gives the screens their state, and lets other parts speak into a chat room.
+//
+// A channel starts only when the owner has turned it on AND has put its sign-in details in the
+// data folder. Nothing here contacts any server otherwise.
+import fs from 'node:fs';
+import type { Part, PartDeps } from '../parts.ts';
+import type { Core } from '../core.ts';
+import { Conversations } from '../channels/conversations.ts';
+import { MatrixChannel, MatrixProblem, matrixFile } from '../channels/matrix.ts';
+import { log } from '../log.ts';
+
+type Live = { conv: Conversations; matrix: MatrixChannel };
+// One entry per running core (tests may run more than one in a process).
+const live = new Map<Core, Live>();
+
+const ROOM = /^![^\s]{1,250}$/;
+
+async function install(d: PartDeps) {
+  const { core } = d;
+  const store = core.store;
+  const conv = new Conversations(core);
+  const rooms = () => { const r = store.getSetting<string[]>('channels.rooms', []); return Array.isArray(r) ? r.filter(x => typeof x === 'string') : []; };
+  const matrix = new MatrixChannel({ dataDir: core.paths.root, knows: id => !!core.people.byHandle('matrix', id), rooms });
+  live.set(core, { conv, matrix });
+  const file = matrixFile(core.paths.root);
+  const wanted = () => store.getSetting('channels.matrix.on', false) === true;
+
+  const startMatrix = async () => {
+    conv.addChannel('matrix', room => matrix.replyFor(room));
+    try { await matrix.start((msg, reply) => { conv.handle(msg, reply).catch(() => {}); }); }
+    catch (e) { if (!(e instanceof MatrixProblem)) log('channels', 'the chat channel could not start: ' + (e as Error).message.slice(0, 160)); }
+    d.changed();
+  };
+  const stopMatrix = async () => { await matrix.stop(); conv.removeChannel('matrix'); d.changed(); };
+
+  const view = () => ({
+    channels: [matrix.status()],
+    settings: { defaultBrain: store.getSetting<string>('channels.defaultBrain', ''), rooms: rooms() },
+    matrix: { on: wanted(), fileExists: fs.existsSync(file), filePath: file },
+  });
+
+  Object.assign(d.routes, {
+    'GET /api/channels': () => view(),
+    'POST /api/channels/matrix': async (req: any) => {
+      d.pin(req);
+      const b = await d.readJson(req);
+      if (typeof b?.on !== 'boolean') throw d.fail(400, 'Yes or no is needed');
+      if (b.on && !fs.existsSync(file)) throw d.fail(400, 'Put the sign-in details for Atlas\'s chat account in the file matrix.json in the data folder first. The instructions say how.');
+      store.setSetting('channels.matrix.on', b.on);
+      await stopMatrix();
+      if (b.on) await startMatrix();
+      return view();
+    },
+    'POST /api/channels/settings': async (req: any) => {
+      d.pin(req);
+      const b = await d.readJson(req);
+      if (b?.defaultBrain !== undefined) {
+        const brain = typeof b.defaultBrain === 'string' && b.defaultBrain ? core.brains.get(b.defaultBrain) : undefined;
+        if (b.defaultBrain !== '' && !brain?.caps.text) throw d.fail(400, 'Choose a brain that writes answers, or none');
+        store.setSetting('channels.defaultBrain', b.defaultBrain);
+      }
+      if (b?.rooms !== undefined) {
+        if (!Array.isArray(b.rooms) || b.rooms.length > 50 || !b.rooms.every((x: unknown) => typeof x === 'string' && ROOM.test(x))) throw d.fail(400, 'Rooms are given as a list of up to 50 room ids, each starting with an exclamation mark');
+        store.setSetting('channels.rooms', [...new Set(b.rooms as string[])]);
+      }
+      d.changed();
+      return view();
+    },
+  });
+
+  /** For other parts: say something in a chat room ("matrix:!room..."). Resolves false when that room cannot be reached. */
+  core.parts.channels = { speak: (space: string, text: string) => conv.speak(space, text).catch(() => false) };
+
+  // Not awaited: signing in takes network time, and the core must not wait for it.
+  if (wanted() && fs.existsSync(file)) startMatrix().catch(() => {});
+}
+
+export const part: Part = {
+  name: 'channels',
+  install,
+  state() { return { matrix: [...live.values()].pop()?.matrix.status().state ?? 'off' }; },
+  async stop() {
+    // The core that is closing has already said so: stop that one's channels and leave any other alone.
+    for (const [core, l] of [...live]) {
+      if (!core.jobs.closing) continue;
+      live.delete(core);
+      await l.matrix.stop().catch(() => {});
+      l.conv.stop();
+    }
+  },
+};

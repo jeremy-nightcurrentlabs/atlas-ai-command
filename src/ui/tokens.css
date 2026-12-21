@@ -1,0 +1,146 @@
+/* Atlas AI Command: design tokens.
+   Two themes, both first class. Night is the deep ink sky, Day is warm chart paper.
+   Every colour used by a component is one of these variables. See docs/BRAND.md. */
+
+@font-face { font-family: "Michroma"; src: url("fonts/Michroma-Regular.ttf") format("truetype"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("fonts/InterVariable.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-Medium.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+
+:root {
+  /* type */
+  --font-display: "Michroma", "Bahnschrift", "Eurostile", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* shape and rhythm */
+  --r-panel: 8px;
+  --r-ctl: 6px;
+  --r-key: 7px;
+  --gap: 16px;
+  --pad: 16px;
+  --bar-h: 64px;
+  --scale: 1;
+  --page: 1600px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* ---------------- Night: deep ink sky ---------------- */
+:root, :root[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #080d1a;
+  --bg-bar: #060a15;
+  --surface: #0d1426;
+  --surface-2: #121b31;
+  --surface-3: #19243f;
+  --inset: #050914;
+  --line: #1c2742;
+  --line-2: #2c3a5c;
+  --text: #e8edf7;
+  --text-2: #a9b6cf;
+  --text-3: #8391ad;
+
+  --brass: #d8b46a;
+  --brass-hi: #ebcf92;
+  --brass-fill: #d8b46a;
+  --brass-wash: rgba(216, 180, 106, .11);
+  --on-brass: #171104;
+  --star: #bcd0f0;
+  --star-wash: rgba(188, 208, 240, .08);
+
+  --primary-bg: #d8b46a;
+  --primary-bg-hi: #ebcf92;
+  --primary-ink: #171104;
+
+  --go: #3dd598;
+  --pause: #ff8f40;
+  --finish: #9da5ff;
+  --stop: #f4587c;
+  --go-wash: rgba(61, 213, 152, .10);
+  --pause-wash: rgba(255, 143, 64, .11);
+  --finish-wash: rgba(157, 165, 255, .12);
+  --stop-wash: rgba(244, 88, 124, .11);
+  --on-state: #06101f;
+  --danger-bg: #f4587c;
+  --danger-ink: #1a0509;
+
+  --track: #1a2440;
+  --grat: rgba(150, 178, 235, .035);
+  --grat-2: rgba(150, 178, 235, .07);
+  --scrim: rgba(2, 5, 12, .72);
+  --shadow: 0 10px 40px rgba(0, 0, 0, .5);
+  --focus: #ebcf92;
+
+  --field: #050914;
+  --field-line: #62739c;
+
+  /* data colours for charts: never a switch colour, never brass */
+  --data-1: #c3d4f2;
+  --data-2: #58b5ae;
+  --data-3: #7187b3;
+  --data-4: #c59ab5;
+  --data-5: #a5ae8c;
+  --data-6: #8fcbe0;
+  --data-7: #566c9e;
+  --data-8: #b7bcc8;
+}
+
+/* ---------------- Day: warm chart paper ---------------- */
+:root[data-theme="day"] {
+  color-scheme: light;
+  --bg: #f3eee2;
+  --bg-bar: #ebe4d4;
+  --surface: #fbf8f0;
+  --surface-2: #f4efe3;
+  --surface-3: #ebe4d3;
+  --inset: #ece5d5;
+  --line: #ddd4c0;
+  --line-2: #bfb49b;
+  --text: #0e1a33;
+  --text-2: #414c66;
+  --text-3: #596276;
+
+  --brass: #7d580c;
+  --brass-hi: #5f4206;
+  --brass-fill: #b08422;
+  --brass-wash: rgba(176, 132, 34, .13);
+  --on-brass: #fffaf0;
+  --star: #1f3f7a;
+  --star-wash: rgba(31, 63, 122, .07);
+
+  --primary-bg: #0e1a33;
+  --primary-bg-hi: #1c2c50;
+  --primary-ink: #fbf8f0;
+
+  --go: #0a6e46;
+  --pause: #a04506;
+  --finish: #4a40a8;
+  --stop: #a81846;
+  --go-wash: rgba(10, 110, 70, .09);
+  --pause-wash: rgba(160, 69, 6, .09);
+  --finish-wash: rgba(74, 64, 168, .08);
+  --stop-wash: rgba(168, 24, 70, .08);
+  --on-state: #fffdf7;
+  --danger-bg: #a81846;
+  --danger-ink: #fffdf7;
+
+  --track: #e3dac6;
+  --grat: rgba(88, 70, 24, .05);
+  --grat-2: rgba(88, 70, 24, .11);
+  --scrim: rgba(40, 34, 20, .45);
+  --shadow: 0 10px 34px rgba(60, 48, 20, .18);
+  --focus: #7d580c;
+
+  --field: #fffdf8;
+  --field-line: #877f6c;
+
+  --data-1: #1f3f7a;
+  --data-2: #17736f;
+  --data-3: #5c6f99;
+  --data-4: #8f4a73;
+  --data-5: #5f6a3a;
+  --data-6: #2f7f9c;
+  --data-7: #7f8fb3;
+  --data-8: #6e7380;
+}

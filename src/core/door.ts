@@ -1,0 +1,309 @@
+// The door: how people the owner invited reach this rig from their own devices.
+//
+// Atlas's own screens answer only on this PC. The door is a second, much smaller address that
+// answers on ONE private network address the owner chooses (Tailscale by default), and offers
+// invited people only their own requests: ask, draw, watch, stop. Nothing about settings, other
+// people, files or the owner's work is reachable through it.
+//
+//   - Off until the owner turns it on.
+//   - Never listens on every address, and never on a public internet address.
+//   - Everyone signs in with their own key, made when they accept a one-time invitation.
+//   - The door does not encrypt by itself. Tailscale (and most VPNs) encrypt everything between
+//     devices, which is why it is the recommended way. On plain home Wi-Fi it is not encrypted.
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import type { Core } from './core.ts';
+import type { Person } from './people.ts';
+import type { Job } from './jobs.ts';
+import { APP_NAME } from './app.ts';
+import { modelLabel } from './brains/types.ts';
+import { log } from './log.ts';
+
+export type DoorMode = 'off' | 'tailscale' | 'address';
+export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'vpn' | 'home'; words: string };
+class DoorError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+
+const PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'member');
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), payment=()', 'Cache-Control': 'no-store' };
+const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const DEFAULT_PORT = 47800;
+
+const inRange = (ip: string, base: string, bits: number) => {
+  const n = (s: string) => s.split('.').reduce((a, b) => (a << 8) + Number(b), 0) >>> 0;
+  const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
+  return (n(ip) & mask) === (n(base) & mask);
+};
+const isPrivate = (ip: string) => inRange(ip, '10.0.0.0', 8) || inRange(ip, '172.16.0.0', 12) || inRange(ip, '192.168.0.0', 16);
+// Tailscale addresses are in 100.64.0.0/10, but so are some phone and satellite networks: the adapter's name must fit too
+// (macOS names it utunN). An adapter merely called Tailscale with some other address does not count.
+const isTailscale = (ip: string, name: string) => inRange(ip, '100.64.0.0', 10) && /tailscale|^utun\d+$|^ts\d*$/i.test(name);
+
+/** This PC's private network addresses that the door could answer on. Public addresses are never offered. */
+export function privateAddresses(nets: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): NetAddress[] {
+  const out: NetAddress[] = [];
+  for (const [name, list] of Object.entries(nets)) for (const a of list ?? []) {
+    if (a.family !== 'IPv4' || a.internal) continue;
+    if (isTailscale(a.address, name)) out.push({ address: a.address, name, kind: 'tailscale', words: 'Tailscale: private and encrypted between your devices and the people you share with' });
+    else if (isPrivate(a.address) && /wireguard|^wg\d|zerotier|^zt|^tun\d|^tap\d|^utun|vpn|hamachi|nebula|netbird/i.test(name)) out.push({ address: a.address, name, kind: 'vpn', words: 'A VPN connection on this PC' });
+    else if (isPrivate(a.address)) out.push({ address: a.address, name, kind: 'home', words: 'Your home network (not encrypted: use only on a network you trust)' });
+  }
+  const rank = { tailscale: 0, vpn: 1, home: 2 };
+  return out.sort((x, y) => rank[x.kind] - rank[y.kind]);
+}
+
+type Hit = { n: number; at: number };
+
+export class Door extends EventEmitter {
+  private core: Core; nets: () => NetAddress[];
+  private server: http.Server | null = null; private listening = ''; private problem = '';
+  private streams = new Map<http.ServerResponse, { who: string; mark: string }>();   // open event streams, whose they are, and a fingerprint of the key each one used
+  private hits = new Map<string, Hit>();                              // requests per person per minute
+  private retry: NodeJS.Timeout | null = null;
+  private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
+  constructor(core: Core, nets?: () => NetAddress[]) {
+    super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
+    const mine = (job: Job) => [...this.streams].filter(([, s]) => s.who === job.userId).map(([res]) => res);
+    const send = (res: http.ServerResponse, event: string, data: unknown) => { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* the stream closed */ } };
+    this.onJob = (job: Job) => { for (const r of mine(job)) send(r, 'job', this.view(job)); };
+    this.onDelta = (job: Job, text: string) => { for (const r of mine(job)) send(r, 'delta', { id: job.id, text }); };
+    this.onFinished = (job: Job) => { for (const r of mine(job)) send(r, 'finished', this.view(job, true)); };
+    this.onGone = (id: string) => { for (const [res, s] of this.streams) if (s.who === id) res.end(); };
+    // Signing out on one device also ends the lines that device still has open.
+    this.onDropped = (mark: string) => { for (const [res, s] of this.streams) if (mark && s.mark === mark) res.end(); };
+  }
+
+  // ---------- the owner's choices
+
+  mode(): DoorMode { const m = this.core.store.getSetting<DoorMode>('door.mode', 'off'); return m === 'tailscale' || m === 'address' ? m : 'off'; }
+  port(): number { const p = this.core.store.getSetting('door.port', DEFAULT_PORT); return Number.isInteger(p) && p >= 1024 && p <= 65535 ? p : DEFAULT_PORT; }
+  /** The address the door should answer on for the current choice, or why there is none. */
+  private wanted(): { address?: string; why?: string } {
+    const all = this.nets(); const m = this.mode();
+    if (m === 'off') return {};
+    if (m === 'tailscale') {
+      const t = all.find(a => a.kind === 'tailscale');
+      return t ? { address: t.address } : { why: 'Tailscale is not running on this PC. Start Tailscale, and the door opens by itself.' };
+    }
+    const want = this.core.store.getSetting('door.address', '');
+    return all.some(a => a.address === want) ? { address: want } : { why: 'The network address you chose is not there right now. It may have changed: choose again.' };
+  }
+  async set(b: { mode?: unknown; address?: unknown; port?: unknown }) {
+    if (b.port !== undefined) { if (!Number.isInteger(b.port) || (b.port as number) < 1024 || (b.port as number) > 65535) throw new DoorError(400, 'The port is a whole number from 1024 to 65535'); this.core.store.setSetting('door.port', b.port); }
+    if (b.mode !== undefined) {
+      if (b.mode !== 'off' && b.mode !== 'tailscale' && b.mode !== 'address') throw new DoorError(400, 'Choose off, Tailscale, or another private network');
+      if (b.mode === 'address') {
+        // Only an address that is on this PC right now and is private may be chosen. Never "every address".
+        if (typeof b.address !== 'string' || !this.nets().some(a => a.address === b.address)) throw new DoorError(400, 'Choose one of this PC\'s private network addresses from the list');
+        this.core.store.setSetting('door.address', b.address);
+      }
+      this.core.store.setSetting('door.mode', b.mode);
+    }
+    await this.apply();
+    return this.status();
+  }
+  status() {
+    const m = this.mode();
+    return { mode: m, port: this.port(), open: !!this.server, address: this.listening, link: this.server ? `http://${this.listening}:${this.port()}/` : '', problem: m === 'off' ? '' : this.problem,
+      addresses: this.nets(), tailscale: this.nets().some(a => a.kind === 'tailscale'),
+      encrypted: !!this.server && this.nets().find(a => a.address === this.listening)?.kind !== 'home' };
+  }
+
+  // ---------- opening and closing
+
+  async start() {
+    this.core.jobs.on('job', this.onJob); this.core.jobs.on('delta', this.onDelta); this.core.jobs.on('finished', this.onFinished);
+    this.core.people.on('removed', this.onGone); this.core.people.on('revoked', this.onGone); this.core.people.on('dropped', this.onDropped);
+    await this.apply();
+    // Tailscale may start after Atlas, and addresses change: look again now and then.
+    this.retry = setInterval(() => { void this.apply(); }, 30_000); this.retry.unref();
+  }
+  async stop() {
+    if (this.retry) clearInterval(this.retry);
+    this.core.jobs.off('job', this.onJob); this.core.jobs.off('delta', this.onDelta); this.core.jobs.off('finished', this.onFinished);
+    this.core.people.off('removed', this.onGone); this.core.people.off('revoked', this.onGone); this.core.people.off('dropped', this.onDropped);
+    await this.close();
+  }
+  private async close() {
+    const s = this.server; if (!s) return;
+    this.server = null; this.listening = '';
+    for (const res of this.streams.keys()) res.end();
+    this.streams.clear();
+    (s as any).closeAllConnections?.();
+    await new Promise<void>(r => s.close(() => r()));
+  }
+  /** Makes what is listening match what the owner chose. */
+  private applying: Promise<void> = Promise.resolve();
+  apply(): Promise<void> { return this.applying = this.applying.then(() => this.applyNow()).catch(() => {}); }
+  private async applyNow() {
+    const { address, why } = this.wanted();
+    const before = this.problem;
+    if (!address) { this.problem = why ?? ''; if (this.server) { await this.close(); log('door', 'closed'); } if (before !== this.problem) this.emit('change'); return; }
+    if (this.server && this.listening === address && (this.server.address() as any)?.port === this.port()) return;
+    await this.close();
+    const server = http.createServer((req, res) => { void this.handle(req, res); });
+    server.headersTimeout = 15_000; server.requestTimeout = 60_000; server.maxHeadersCount = 60;
+    try {
+      await new Promise<void>((ok, no) => { server.once('error', no); server.listen(this.port(), address, () => ok()); });
+      this.server = server; this.listening = address; this.problem = '';
+      log('door', 'open', { address, port: this.port() });
+    } catch (e) {
+      this.problem = (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${this.port()}. Choose a different port.` : `The door could not open on ${address}.`;
+    }
+    this.emit('change');
+  }
+
+  // ---------- answering
+
+  private view(job: Job, withText = false) {
+    return { id: job.id, kind: job.kind, state: job.state, brainName: job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, thinking: job.thinking,
+      tool: job.tool ? { title: job.tool.title } : undefined, progress: job.progress, picture: job.kind === 'image' && job.result === 'ok' ? `/api/pictures/${job.id}.png` : undefined,
+      ...(withText ? { text: job.partial } : {}) };
+  }
+  private keyOf(req: http.IncomingMessage): string | undefined {
+    return /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)atlas_member=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
+  }
+  private who(req: http.IncomingMessage): Person | null {
+    const p = this.core.people.byKey(this.keyOf(req));
+    return p && p.role !== 'owner' ? p : null;          // the owner uses Atlas's own screens, never the door
+  }
+  private async body(req: http.IncomingMessage): Promise<any> {
+    if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new DoorError(415, 'Send JSON');
+    const chunks: Buffer[] = []; let size = 0;
+    for await (const c of req) { size += c.length; if (size > 1_000_000) throw new DoorError(413, 'That is too long'); chunks.push(c as Buffer); }
+    try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw new DoorError(400, 'Not valid JSON'); }
+  }
+  private mine(p: Person, id: string): Job {
+    const j = this.core.jobs.get(id);
+    if (!j || j.userId !== p.id) throw new DoorError(404, 'That request was not found');   // someone else's request looks the same as none
+    return j;
+  }
+
+  private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
+    const json = (status: number, data: unknown, more: Record<string, string> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
+    try {
+      const own = `${this.listening}:${this.port()}`;
+      // The address in the request must be the door's own: a web page elsewhere cannot aim a browser at it under another name.
+      if (req.headers.host !== own) throw new DoorError(403, 'This address is not right');
+      const origin = req.headers.origin;
+      if (origin && origin !== `http://${own}`) throw new DoorError(403, 'Not allowed from another site');
+      const url = new URL(req.url ?? '/', `http://${own}`);
+      const p = url.pathname; const method = req.method ?? 'GET';
+      // A link in an email or a chat may open the pages (they hold nothing private). Everything else must come from the door's own pages.
+      const followedLink = method === 'GET' && !p.startsWith('/api/') && req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
+      const site = req.headers['sec-fetch-site'];
+      if (typeof site === 'string' && !['same-origin', 'none'].includes(site) && !followedLink) throw new DoorError(403, 'Not allowed from another site');
+      if (!['GET', 'POST'].includes(method)) throw new DoorError(405, 'Not allowed');
+
+      // ----- pages (the same for everyone; they hold nothing private)
+      if (!p.startsWith('/api/')) {
+        if (method !== 'GET') throw new DoorError(405, 'Not allowed');
+        const name = p === '/' ? 'index.html' : p.slice(1);
+        const file = path.join(PAGES, name);
+        if (!/^[\w.-]+$/.test(name) || !file.startsWith(PAGES + path.sep) || !TYPES[path.extname(file)] || !fs.existsSync(file)) throw new DoorError(404, 'Not found');
+        res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)], 'Content-Security-Policy': CSP });
+        return void res.end(fs.readFileSync(file));
+      }
+
+      // ----- joining with an invitation
+      if (p === '/api/hello' && method === 'GET') return json(200, { app: APP_NAME, rig: this.core.rigName, signedIn: !!this.who(req) });
+      if (p === '/api/join' && method === 'POST') {
+        const b = await this.body(req);
+        // Another PC joining for a pool says so. It is then never treated as a person whose requests may be passed on.
+        const { person, key } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true);
+        log('door', 'someone joined', { group: person.groupId });
+        return json(200, { name: person.name, key }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
+      }
+
+      // ----- everything else needs the person's own key
+      const me = this.who(req);
+      if (!me) throw new DoorError(401, 'Sign in with your invitation first');
+      const hit = this.hits.get(me.id); const now = Date.now();
+      if (!hit || now - hit.at > 60_000) this.hits.set(me.id, { n: 1, at: now });
+      else if (++hit.n > 240) throw new DoorError(429, 'That is a lot of requests. Wait a minute.');
+      const { jobs, brains, people } = this.core;
+      // Only brains this person could really use: their group's choice, and never one that reaches the internet unless the owner shares it.
+      const allowed = async () => { const out = []; for (const b of brains.list()) { if (!people.mayUse(me.id, b)) continue; try { await this.core.safety.allowPerson(me.id, b); out.push(b); } catch { /* not for them */ } } return out; };
+
+      if (p === '/api/me' && method === 'GET') {
+        const g = people.group(me.groupId); const full = people.list().find(x => x.id === me.id)!;
+        return json(200, { name: me.name, rig: this.core.rigName, group: g?.name ?? '', dailyLimit: g?.dailyJobs ?? 0, today: full.today, pictures: g?.pictures ?? false,
+          taking: this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
+          // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
+          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers', model: modelLabel(b.row), here: b.managed || b.usesLocalGpu })) });
+      }
+      if (p === '/api/queue' && method === 'GET') {
+        const q = this.core.governor.snapshot().queue;
+        // How much is running is told only to a guest that is a PC in a pool, which needs it to judge how busy this PC is.
+        return json(200, { waiting: q.length, ...(me.pc ? { running: jobs.runningJobs().length } : {}), mine: [...jobs.live.values()].filter(j => j.userId === me.id).map(j => ({ ...this.view(j), place: q.findIndex((x: any) => x.id === j.id) + 1 })) });
+      }
+      if (p === '/api/chat' && method === 'POST') {
+        const b = await this.body(req);
+        if (!Array.isArray(b.messages) || !b.messages.length || b.messages.length > 100) throw new DoorError(400, 'Nothing to answer');
+        const all = b.messages.map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' as const : 'user' as const, content: String(m?.content ?? '').slice(0, 100_000) }));
+        // A question with no words in it is refused. Earlier turns that are empty (an answer that was stopped before its first word) are left out.
+        if (!all[all.length - 1].content.trim()) throw new DoorError(400, 'There is nothing to answer. Write something first.');
+        const messages = all.filter((m: { content: string }) => m.content.trim());
+        const brain = brains.get(String(b.brainId));
+        if (!brain) throw new DoorError(404, 'That brain does not exist');
+        await this.core.safety.allowPerson(me.id, brain);
+        return json(200, this.view(jobs.submitText({ userId: me.id, space: 'door', brainId: brain.row.id, messages, tools: true })));
+      }
+      if (p === '/api/picture' && method === 'POST') {
+        const b = await this.body(req);
+        if (typeof b.prompt !== 'string' || !b.prompt.trim()) throw new DoorError(400, 'Describe the picture');
+        const brain = brains.get(String(b.brainId));
+        if (!brain) throw new DoorError(404, 'That brain does not exist');
+        return json(200, this.view(jobs.submitImage({ userId: me.id, space: 'door', brainId: brain.row.id, prompt: b.prompt, width: b.width, height: b.height })));
+      }
+      let m = /^\/api\/jobs\/([\w-]{36})$/.exec(p);
+      if (m && method === 'GET') return json(200, this.view(this.mine(me, m[1]), true));
+      m = /^\/api\/jobs\/([\w-]{36})\/stop$/.exec(p);
+      if (m && method === 'POST') { this.mine(me, m[1]); return json(200, { stopped: await jobs.stopJob(m[1]) }); }
+      m = /^\/api\/pictures\/([\w-]{36})\.png$/.exec(p);
+      if (m && method === 'GET') {
+        const j = this.mine(me, m[1]);
+        if (!j.pictureFile || !fs.existsSync(j.pictureFile)) throw new DoorError(404, 'That picture is not there any more');
+        res.writeHead(200, { ...HEADERS, 'Content-Type': 'image/png' });
+        return void fs.createReadStream(j.pictureFile).pipe(res);
+      }
+      if (p === '/api/events' && method === 'GET') {
+        if ([...this.streams.values()].filter(s => s.who === me.id).length >= 5) throw new DoorError(429, 'Too many open pages');
+        res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
+        res.write(': connected\n\n');
+        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)) });
+        const beat = setInterval(() => { try { res.write(': still here\n\n'); } catch { /* closed */ } }, 25_000);
+        res.on('close', () => { clearInterval(beat); this.streams.delete(res); });
+        return;
+      }
+      if (p === '/api/sign-out' && method === 'POST') {
+        // Signing out really ends it: the key this device used is thrown away here, not only forgotten by the browser.
+        people.dropKey(this.keyOf(req));
+        return json(200, { ok: true }, { 'Set-Cookie': 'atlas_member=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+      }
+      throw new DoorError(404, 'No such address');
+    } catch (e) {
+      const status = (e as any).status >= 400 && (e as any).status < 600 ? (e as any).status : 400;
+      json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong' });
+    }
+  }
+}
+
+export const DOOR_HELP = {
+  tailscale: [
+    'Install Tailscale (tailscale.com) on this PC and sign in. It is free for personal use.',
+    'In Tailscale, share this PC with each person: open the Tailscale admin page, choose this machine, press Share, and send them the link. They install Tailscale and accept.',
+    'Here in Atlas, choose "Through Tailscale". The door opens on this PC\'s Tailscale address by itself.',
+    'Make an invitation for each person below and send them the link and the code. They open the link in a browser while Tailscale is on.',
+  ],
+  other: [
+    'If you and the people you are sharing with are already on the same VPN or the same home network, choose "Another private network" and pick the address they can reach.',
+    'Atlas does not encrypt this connection by itself. A VPN encrypts it for you. On plain home Wi-Fi anyone on that network could read it, so use that only at home with people you trust.',
+    'Never forward this port on your router to the internet. Atlas will not listen on a public address.',
+  ],
+};

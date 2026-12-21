@@ -1,0 +1,137 @@
+// The terminal part: routes for the Workspace screen's command panel, the run_command tool for brains,
+// and a way for other parts to start one program without a shell. The work itself is in ../terminal.ts.
+import type { Core } from '../core.ts';
+import type { Part } from '../parts.ts';
+import type { ToolCtx } from '../tools/types.ts';
+import { Terminal, TERMINAL_NOTE, type RunInfo } from '../terminal.ts';
+
+// One per running core. (The real program has one core; the tests may have two at once.)
+const live = new Map<Core, Terminal>();
+
+const TAIL = 8000;                // characters of output handed back to a brain
+const ASK_LIMIT = 400;            // the registry shows the owner at most this much of a summary
+const RUN = '/api/terminal/runs/([0-9a-f]{12})';
+
+/** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
+function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
+  const all = core.workspaces.list().filter(w => w.exists);
+  const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
+  const names = all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet.';
+  if (!want) throw new Error(`Say which workspace. ${names}`);
+  const byName = all.filter(w => w.name.toLowerCase() === want.toLowerCase());
+  const w = all.find(x => x.id === want) ?? (byName.length === 1 ? byName[0] : undefined);
+  if (!w && byName.length > 1) throw new Error(`More than one workspace is called "${want}". Use its id instead: ${byName.map(x => x.id).join(', ')}.`);
+  if (!w) throw new Error(`There is no workspace called "${want.slice(0, 80)}". ${names}`);
+  return w;
+}
+
+const askText = (name: string, command: string) => `Run in "${name}": ${command}`;
+
+function said(r: RunInfo, seconds: number, output: string): string {
+  const how = r.state === 'timed-out' ? `The command was stopped because it took longer than ${seconds} seconds.`
+    : r.state === 'stopped' ? 'The command was stopped before it ended.'
+    : r.state === 'done' ? 'The command ended with exit code 0, which means it worked.'
+    : r.exitCode === null ? 'The command could not be run.'
+    : `The command ended with exit code ${r.exitCode}, which means it reported a problem.`;
+  if (!output.trim()) return `${how}\nIt printed nothing.`;
+  return `${how}\n${output.length >= TAIL ? `The last ${TAIL.toLocaleString('en-US')} characters of what it printed:` : 'What it printed:'}\n${output}`;
+}
+
+export const part: Part = {
+  name: 'terminal',
+
+  install(d) {
+    const core = d.core;
+    const term = new Terminal({ store: core.store, workspaces: core.workspaces });
+    live.set(core, term);
+    // Screens are told that a command started or ended, never what it printed.
+    const tell = (r: RunInfo) => { d.changed(); d.send('terminal', { id: r.id, state: r.state }); };
+    term.on('start', tell); term.on('end', tell);
+
+    const overview = () => ({ workspaces: term.where(), runs: term.list(), running: term.running(), note: TERMINAL_NOTE });
+
+    Object.assign(d.routes, {
+      'GET /api/terminal': () => overview(),
+      'POST /api/terminal/allow': async (req: any) => { d.pin(req); const b = await d.readJson(req); term.setAllowed(b?.workspaceId, b?.allow); d.changed(); return overview(); },
+      'POST /api/terminal/run': async (req: any) => {
+        d.pin(req);
+        const b = await d.readJson(req);
+        let timeoutMs: number | undefined;
+        if (b?.timeoutSeconds !== undefined) {
+          if (!Number.isInteger(b.timeoutSeconds) || b.timeoutSeconds < 1 || b.timeoutSeconds > 7200) throw d.fail(400, 'The time limit must be a whole number of seconds, from 1 to 7200 (two hours)');
+          timeoutMs = b.timeoutSeconds * 1000;
+        }
+        return term.start(b?.workspaceId, b?.command, { userId: 'owner', timeoutMs });
+      },
+      [`GET ${RUN}`]: (_req: unknown, _res: unknown, url: URL, m: RegExpMatchArray) => {
+        const from = url.searchParams.get('from');
+        if (from !== null && !/^\d{1,12}$/.test(from)) throw d.fail(400, 'The place to read from must be a whole number');
+        return term.read(m[1], Number(from ?? 0));
+      },
+      // Text sent to a command can do as much as a new command can, so it is guarded the same way.
+      [`POST ${RUN}/input`]: async (req: any, _res: unknown, _url: URL, m: RegExpMatchArray) => { d.pin(req); term.write(m[1], (await d.readJson(req))?.text); return { ok: true }; },
+      // Stopping is always possible, PIN or not.
+      [`POST ${RUN}/stop`]: (_req: unknown, _res: unknown, _url: URL, m: RegExpMatchArray) => term.stop(m[1]),
+    });
+
+    core.parts.terminal = {
+      allowed: (workspaceId: string) => term.allowed(workspaceId),
+      /** One program, a list of arguments, no shell. Answers { exitCode, output, state }; exitCode is null when it was stopped or ran out of time. */
+      runAndWait: (workspaceId: string, program: string, args: string[], opts: { timeoutMs?: number; signal?: AbortSignal } = {}) => term.runProgram(workspaceId, program, args, opts),
+    };
+
+    core.tools.register({
+      name: 'run_command',
+      title: 'Run a command',
+      group: 'Commands',
+      risk: 'run',
+      alwaysAsk: true,          // a command can read and send anything the owner's account can: every one is shown first
+      description: 'Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed. Use it to run tests, builds, installers or scripts for the project you are working on. '
+        + `It is run by ${process.platform === 'win32' ? 'Windows PowerShell' : 'the sh or bash shell'}, with the workspace folder as the working folder. The owner is shown the exact command and approves it first, so keep it short and say plainly what it does. `
+        + 'It cannot answer questions a program asks and cannot show full-screen programs, so use options that need no answers. To read or change files, use the file tools instead.',
+      parameters: { type: 'object', required: ['command'], properties: {
+        workspace: { type: 'string', description: 'The name or id of the workspace to run in. Leave out to use the workspace this request is about.' },
+        command: { type: 'string', description: 'The command line, exactly as it would be typed.' },
+        timeoutSeconds: { type: 'integer', description: 'Stop the command after this many seconds. 120 if left out, 600 at most.' },
+      } },
+      available: () => term.where().some(w => w.allowed),
+      // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
+      trustKey(args, ctx) { try { return typeof args.command === 'string' && args.command.trim() ? `${findWorkspace(core, args.workspace, ctx).id}\n${args.command}` : null; } catch { return null; } },
+      summary(args, ctx) {
+        let name: string;
+        try { name = findWorkspace(core, args.workspace, ctx).name; } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
+        const text = askText(name, String(args.command));
+        // The owner must see every character of what would run. A command too long to show is not run at all.
+        return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
+      },
+      async run(args, ctx) {
+        const w = findWorkspace(core, args.workspace, ctx);
+        const command = args.command;
+        if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
+        if (askText(w.name, command).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
+        const seconds = args.timeoutSeconds ?? 120;
+        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
+        if (ctx.signal.aborted) throw new Error('Stopped.');
+        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: seconds * 1000 });
+        const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
+        ctx.signal.addEventListener('abort', onAbort);
+        try {
+          const ended = await term.wait(run.id);
+          return said(ended, seconds, term.tail(run.id, TAIL));
+        } finally { ctx.signal.removeEventListener('abort', onAbort); }
+      },
+    });
+  },
+
+  state() {
+    let running = 0;
+    for (const t of live.values()) running += t.running();
+    return { running };
+  },
+
+  async stop() {
+    // A core that is closing has marked its line of work as closing: end that core's commands, not another's.
+    const closing = [...live].filter(([c]) => c.jobs.closing);
+    for (const [c, t] of closing.length ? closing : [...live]) { live.delete(c); await t.stopAll(); }
+  },
+};

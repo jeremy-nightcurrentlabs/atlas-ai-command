@@ -1,0 +1,203 @@
+# Atlas AI Command
+
+**Your own AI, running on your own computer, with one calm control panel.**
+
+Atlas runs AI models on your PC, decides what is on the graphics card so two models never
+fight over it, lets a model use tools only with your say-so, and gives the computer's owner
+one switch to take the machine back at any moment. You can invite family and friends to use
+it, answer them in your chat rooms, and link several PCs into a pool that shares work.
+
+It is built for a home, and made to be easy for people who are not technical.
+
+> **Early version.** The core and the screens work and are tested on Windows with an NVIDIA
+> card. There is no installer yet, and several parts have only been tested with stand-ins, not
+> for real. Read [What works today](#what-works-today) and
+> [What has been tested](#what-has-been-tested) before relying on it.
+
+![The Dashboard, Night theme](docs/screenshots/dashboard-night.png)
+
+| | |
+|---|---|
+| ![Day theme](docs/screenshots/dashboard-day.png) | ![Try it](docs/screenshots/try-it.png) |
+| ![Tools](docs/screenshots/tools.png) | ![People](docs/screenshots/people.png) |
+| ![Pool](docs/screenshots/pool.png) | ![Safety](docs/screenshots/safety.png) |
+
+## What it does
+
+- **One application.** The engines that run text and picture models are inside Atlas. You do
+  not install, start or update any other AI program.
+- **A first-start guide.** Atlas looks at your computer, suggests a model that fits it,
+  downloads it for you, and walks you through the few choices that matter.
+- **One decision-maker for the graphics card.** Atlas measures free graphics memory before
+  every load. Models that fit together stay loaded together; models that do not take turns.
+- **The owner switch.** Four positions: **Open**, **Pause** (stop now and keep the place),
+  **Finish, then hold**, and **Stop**. Pause really frees the graphics card, and a paused
+  answer carries on from the word where it stopped.
+- **Tools, with you in charge.** A model can read files in folders you chose, set reminders,
+  work out sums, read a web page, run a command or use a tool you made yourself. Each tool is
+  Ask first, Allow or Off. Anything that runs a program asks every time, unless you
+  said "do not ask again" for that exact command or marked your own tool as trusted.
+- **A workspace.** Open a folder, read and change files with earlier versions kept, use
+  version history, and ask Atlas about the code in front of you.
+- **Connectors.** A list of services Atlas can link to, each one off until you add it.
+- **People and groups.** Invite someone with a one-time code. They get their own page, their
+  own daily limit, and wait their turn behind your own work. They never see your settings,
+  files or each other.
+- **Chat rooms.** Atlas can answer in Matrix rooms, with end-to-end encryption.
+- **Pools.** Link several PCs whose owners trust each other. A request that would wait on a
+  busy PC can be answered by a free one. The PCs talk straight to each other, with no server
+  in the middle. See [docs/SHARING.md](docs/SHARING.md).
+- **Usage, not content.** Who asked, which brain, how long it waited and ran. What was asked
+  and answered is not kept.
+- **Safety you can see.** A Safety screen says in plain words what is protected. It starts at
+  "This PC only", and sharing of every kind is off until you turn it on. An optional PIN
+  guards changes.
+- **Simple and Detailed views, Night and Day themes, three text sizes**, a desktop window and
+  a tray icon.
+
+## What you need
+
+| | |
+|---|---|
+| Computer | Windows 10 or 11 (tested). Linux and Apple-silicon Macs are written for but **not yet tested** with real models. |
+| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD and Intel cards use a different engine build that runs but has not been tested on real AMD or Intel hardware. With no card, small text models still run on the processor. |
+| Software | [Node.js](https://nodejs.org) version 24 or newer, and [git](https://git-scm.com). |
+| Disk space | About 2 GB for the engines, plus the models you choose (a small text model is about 3 GB). |
+
+## Install and start
+
+Open a terminal (on Windows: press Start, type `powershell`, press Enter) and type these lines
+one at a time:
+
+```
+git clone https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git
+cd atlas-ai-command
+npm install
+npm start
+```
+
+**Put the folder inside your own user folder** (for example `C:\Users\you\atlas-ai-command`),
+not at the top of the `C:` drive. Folders at the top of the drive can usually be changed by
+every account on the computer; the Safety screen will warn you if that is the case.
+
+A window opens with a short setup guide and an Atlas icon appears in the tray, near the clock. Closing
+the window leaves Atlas running; choose **Quit** from the tray icon's menu to stop it and free
+the graphics card.
+
+`npm install` also puts the model engines for your computer inside the application's own
+`engines` folder (a large download, once: about 2.5 GB for an NVIDIA card, much less
+otherwise). Each file is checked against a fingerprint written in the source code and refused
+if it differs. After that Atlas needs no download to run.
+
+## Add your first brain
+
+A "brain" is a model that can answer or draw. The first-start guide offers one that fits your
+computer and downloads it. You can add more at any time:
+
+- **Models** screen: a list of models with a plain note on how well each fits this computer.
+  Press Download and Atlas does the rest. Each model has its own licence: read it.
+- **Brains** screen, *A model file on this PC*: for a model file you already have.
+- **Brains** screen, *Models already on this PC* and *A model server*: for models another
+  program downloaded earlier, or a server you already run. While "Where may Atlas send your
+  work?" is set to "This PC only", only servers on this computer are accepted.
+
+Pictures need a picture model. Some are three files (the picture model, a text encoder and a
+"VAE"); Atlas fetches or asks for each.
+
+## Try it
+
+1. **Try it** screen: pick your brain and ask something. The first answer waits a few seconds
+   while the model loads.
+2. While an answer is being written, press **Pause** on the Dashboard or in the tray menu. The
+   words stop and the graphics memory dial drops to empty. Press **Open**: the same answer
+   carries on.
+3. Ask for an answer and a picture at the same moment and watch the Dashboard: the two models
+   take turns, and "Recent decisions" says why in plain sentences.
+4. **Activity** and **Usage** show what ran. **Safety** shows what is protected.
+
+## What works today
+
+| Part | State |
+|---|---|
+| Core service, screens, desktop window and tray icon | Working |
+| Built-in text and picture engines, model list with downloads | Working |
+| Graphics card decision-maker, jobs that pause and continue, owner switch | Working |
+| First-start guide, Safety screen, PIN | Working |
+| Tools with approvals, your own tools, reminders, commands in a workspace | Working |
+| Workspace with files and version history | Working |
+| Connectors | Working; sign-in flows for some services are not built |
+| People, groups, invitations, the sharing door | Working; not yet tried from a second device |
+| Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
+| Pools of several PCs | Built; not yet tried between two real PCs |
+| Public pools and a hosted meeting place | Planned, not built |
+| Installer, signed downloads | Not built yet |
+| A phone app | Not built yet |
+
+## What has been tested
+
+Be clear about this before relying on it.
+
+- **Automatic tests** (no graphics card needed): 164 tests, passing on Windows 11. On Linux
+  (Debian in WSL) the same tests pass, with one Windows-only test skipped. Run them with
+  `npm test`.
+- **Real models on a real card:** on one Windows 11 laptop with an NVIDIA RTX 4060 (8 GB):
+  text answers, pictures, several jobs taking turns without overfilling the card, pausing a
+  real answer mid-sentence and continuing it, stop, recovery after an engine was killed, and
+  a real model using real tools (a sum, the time, a reminder).
+- **Tested only with stand-ins on one computer:** the sharing door, Matrix chat, and pools.
+  They have not been tried over a real network, against a real chat server, or between two
+  real PCs.
+- **Not tested:** anything on macOS; real models, the window and the tray on Linux; real AMD
+  or Intel cards; cards of other sizes; running for days.
+
+## Privacy and security
+
+Atlas's own screens answer on your computer only, need a sign-in for every request, and keep
+counts, not content. Sharing with other people or other PCs is off until you turn it on, and
+then uses one private network address that you choose. [SECURITY.md](SECURITY.md) says exactly what it does and does not protect against,
+and how to report a problem privately.
+
+## How it is built
+
+- **Language:** TypeScript, run directly by Node.js 24. There is no build step. The core uses
+  what is built into Node.js for the database, web server and tests, plus one package for
+  chat encryption.
+- **Desktop shell:** Electron, used only for the window and the tray icon.
+- **Engines:** one process per loaded model. Stopping the process is what frees graphics
+  memory, which is why Pause can be trusted.
+- **Layout:** `src/core` (the service), `src/ui` (the screens), `src/desktop` (window and
+  tray), `test` (automatic tests), `tools` (developer tools).
+
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The engines, the contract any engine
+must keep, and the plan for engines of our own are in [docs/OWN-ENGINE.md](docs/OWN-ENGINE.md). The look and its rules are in
+[docs/BRAND.md](docs/BRAND.md). Sharing and pools are in [docs/SHARING.md](docs/SHARING.md), chat
+rooms in [docs/MATRIX.md](docs/MATRIX.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm start` | The desktop window and tray icon |
+| `npm run core` | The core alone, for a machine with no screen |
+| `npm test` | The automatic tests |
+| `npm run engines` | Fetch the engines again (add `cuda`, `vulkan`, `cpu` or `metal` to choose kinds) |
+| `npm run engine-check -- <program>` | Check any engine against Atlas's engine contract |
+| `npm run evidence` | The real-card proofs |
+| `node tools/dev/demo.ts` | Atlas with pretend engines and a pretend card, for working on the screens |
+
+## Contributing
+
+Reports from systems the maintainers do not have are the most valuable help right now:
+macOS, Linux desktops, AMD and Intel cards. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits and licence
+
+Atlas AI Command is released under the [MIT licence](LICENSE). Copyright 2026 NightCurrent Labs LLC.
+
+The model engines shipped inside Atlas today are the work of the [llama.cpp](https://github.com/ggml-org/llama.cpp) and
+[stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) projects, both MIT
+licensed. Atlas does not include any AI model. Full list in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Atlas AI Command is an independent project and is not affiliated with any of the projects or
+companies named here.

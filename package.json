@@ -1,0 +1,30 @@
+{
+  "name": "atlas-ai-command",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Atlas AI Command: run AI models on your own computer, share the graphics card fairly, and keep the owner in control.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "src/desktop/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "core": "node src/core/main.ts",
+    "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
+    "engines": "node tools/setup-engines.ts",
+    "evidence": "node tools/evidence.ts",
+    "postinstall": "node tools/setup-engines.ts",
+    "engine-check": "node tools/engine-check.ts",
+    "check-public": "node tools/check-public.ts"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^45.8.2"
+  },
+  "author": "NightCurrent Labs LLC",
+  "homepage": "https://atlasaicommand.com",
+  "dependencies": {
+    "@matrix-org/matrix-sdk-crypto-nodejs": "0.8.0"
+  }
+}

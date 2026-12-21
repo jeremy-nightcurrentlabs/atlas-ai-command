@@ -1,0 +1,424 @@
+// The model catalogue: which models exist, which of them suit this computer, and getting one.
+//
+//   - a profile of this computer (graphics memory, memory, processor, free disk)
+//   - a list of models, shipped with Atlas and refreshed from Hugging Face when the owner asks
+//   - plain advice for each model: runs well, runs slower, or too big for this computer
+//   - downloads that are checked against the fingerprint Hugging Face publishes, then added as a brain
+//
+// Only well-known publishers are listed, and nothing is fetched unless the owner presses a button.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { fileURLToPath } from 'node:url';
+import type { Store } from './store.ts';
+import type { Paths } from './paths.ts';
+import type { Gpu } from './gpu.ts';
+import type { BrainRegistry } from './brains/registry.ts';
+import type { Brain } from './brains/types.ts';
+import { readGguf } from './engines/gguf.ts';
+
+export type RunMode = 'gpu' | 'mixed';
+export type Hardware = {
+  gpu: { found: boolean; name: string; totalMb: number; otherProgramsMb: number; exact: boolean };
+  ramMb: number; ramFreeMb: number; cpu: { name: string; cores: number }; diskFreeMb: number; system: string;
+};
+export type Variant = { file: string; quant: string; sizeBytes: number; sha256: string; repo?: string };
+export type Entry = {
+  id: string; kind: 'text' | 'picture'; name: string; publisher: string; base?: string; licence?: string;
+  paramsB?: number; tasks: string[]; downloads: number; likes: number; createdAt: string;
+  variants: Variant[]; mmproj?: Variant;
+  // picture models: the other files the set needs, the settings that suit it, and what it took when measured
+  extras?: (Variant & { role: 'llm' | 'vae' })[]; recipe?: Record<string, number | string | boolean>; workingMb?: number; note?: string;
+};
+export type Fit = 'great' | 'ok' | 'mixed' | 'slow' | 'no';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const MB = 1024 * 1024;
+const UA = { 'User-Agent': 'atlas-ai-command' };
+
+// Publishers whose files are listed. Order = preference when the same model is offered by several.
+export const PUBLISHERS = ['ggml-org', 'unsloth', 'bartowski', 'lmstudio-community', 'Qwen', 'google', 'mistralai', 'microsoft'];
+// Not listed: models made to remove safeguards or for adult role-play. This is a home application.
+const NOT_LISTED = /uncensor|abliterat|nsfw|erotic|lewd|heretic|role-?play|TheDrummer|derestrict|jailbr/i;
+const NOT_CHAT = /embed|rerank|whisper|\basr\b|\btts\b|guard|bitnet|translat|ocr\b|imatrix/i;
+const PIPELINES = new Set(['text-generation', 'image-text-to-text', 'any-to-any']);
+// Compression levels, best quality first. Q4_K_M is the usual balance of quality and size.
+const QUANTS = ['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M', 'Q4_0', 'Q4_K_S', 'Q3_K_M'];
+
+// ---------- this computer
+
+export async function profile(gpu: Gpu, atlasLoadedMb: number, modelsDir: string): Promise<Hardware> {
+  const g = await gpu.measure().catch(() => null);
+  let diskFreeMb = 0;
+  try { const s = fs.statfsSync(modelsDir); diskFreeMb = Math.floor(Number(s.bavail) * Number(s.bsize) / MB); } catch { /* unknown */ }
+  const cpus = os.cpus();
+  return {
+    gpu: { found: !!g && g.totalMb > 0, name: g?.name ?? 'none', totalMb: g?.totalMb ?? 0, otherProgramsMb: g ? Math.max(0, g.usedMb - atlasLoadedMb) : 0, exact: g?.exact ?? false },
+    ramMb: Math.floor(os.totalmem() / MB), ramFreeMb: Math.floor(os.freemem() / MB),
+    cpu: { name: cpus[0]?.model?.trim() ?? 'unknown', cores: cpus.length }, diskFreeMb,
+    system: `${process.platform} ${process.arch}`,
+  };
+}
+
+/** Graphics memory a text model needs when all of it is on the card (the same sum the Governor uses). */
+export function needMb(sizeBytes: number, mmprojBytes = 0, ctx = 8192): number {
+  return Math.ceil(sizeBytes / MB * 1.08 + mmprojBytes / MB + ctx / 1024 * 45 + 350);
+}
+
+/** Graphics memory a picture model needs: the model itself plus room to work in (measured on a real card, not guessed). */
+export const pictureNeedMb = (sizeBytes: number, workingMb = 2300) => Math.ceil(sizeBytes / MB + workingMb);
+
+/** Does this file suit this computer? */
+export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode: RunMode, fixedNeedMb?: number): { fit: Fit; needMb: number; onCardPct: number; words: string } {
+  const need = fixedNeedMb ?? needMb(sizeBytes, mmprojBytes);
+  const inMemory = Math.ceil(sizeBytes / MB * 1.1 + mmprojBytes / MB + 1024);
+  if (!hw.gpu.found) {
+    return inMemory <= hw.ramMb * 0.7
+      ? { fit: 'slow', needMb: need, onCardPct: 0, words: 'No graphics card was found, so this would run on the processor: it works, but slowly.' }
+      : { fit: 'no', needMb: need, onCardPct: 0, words: 'Too big for this computer.' };
+  }
+  const budget = hw.gpu.totalMb - hw.gpu.otherProgramsMb - 350;
+  if (need <= budget * 0.88) return { fit: 'great', needMb: need, onCardPct: 100, words: 'Runs fully on your graphics card, with room to spare.' };
+  if (need <= budget) return { fit: 'ok', needMb: need, onCardPct: 100, words: 'Fits on your graphics card, but only just. Close other graphics-heavy programs first.' };
+  const pct = Math.max(0, Math.min(99, Math.floor(budget / need * 100)));
+  if (fixedNeedMb === undefined && inMemory - budget * 0.9 <= hw.ramMb * 0.6 && pct >= 20) {
+    return { fit: 'mixed', needMb: need, onCardPct: pct, words: mode === 'mixed'
+      ? `Too big for the graphics card alone. About ${pct}% would run on the card and the rest in ordinary memory: it works, but noticeably slower.`
+      : `Too big for the graphics card alone. It would only run if you allow "graphics card and memory together", and then noticeably slower.` };
+  }
+  return { fit: 'no', needMb: need, onCardPct: pct, words: 'Too big for this computer.' };
+}
+
+// ---------- reading Hugging Face
+
+// The same model under its different published names: "-GGUF", "-qat-q4_0-unquantized", "-BF16" all mean the same original.
+const plain = (base: string) => base.replace(/[-_]GGUF$/i, '').replace(/[-_]qat([-_].*)?$/i, '').replace(/[-_]unquantized$/i, '').replace(/[-_]B?F16$/i, '');
+const prettyName = (base: string) => plain(base.split('/').pop()!).replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+// "27B" = 27 billion numbers. "E4B" (effective 4 billion) is read the same way.
+const paramsOf = (s: string) => { const m = /(?:^|[-_ ])E?(\d+(?:\.\d+)?)B(?:[-_ ]|$)/i.exec(s); return m ? Number(m[1]) : undefined; };
+// Roughly how many bits each number takes at each compression level: used to tell a model file from a helper file.
+const BITS: Record<string, number> = { Q8_0: 8.5, Q6_K: 6.6, Q5_K_M: 5.7, Q4_K_M: 4.9, Q4_0: 4.6, Q4_K_S: 4.6, Q3_K_M: 3.9 };
+const quantOf = (file: string) => { const m = /(?:^|[-._])((?:UD-)?(?:Q\d_K_[SML]|Q\d_K|Q\d_[01]|BF16|F16))(?:[-._]|$)/i.exec(path.basename(file).replace(/\.gguf$/i, '')); return m ? m[1].toUpperCase().replace(/^UD-/, '') : null; };
+
+function tasksOf(id: string, tags: string[], paramsB: number | undefined, vision: boolean, smallestBytes: number): string[] {
+  const t = new Set<string>(['chat']);
+  const hay = id + ' ' + tags.join(' ');
+  const coder = /coder|codestral|devstral|[-_ ]code[-_ ]|\bswe\b/i.test(hay) || tags.includes('code') || tags.includes('coding');
+  if (coder) t.add('coding');
+  else if ((paramsB ?? 0) >= 7) t.add('coding-general');          // a larger general model can also write code
+  if (vision) t.add('vision');
+  if (vision && (coder || (paramsB ?? 0) >= 7)) t.add('ui');     // can look at a screen or a design and write the code for it
+  // Models that work a problem through step by step before answering.
+  if (/reason|think|magistral|deepseek|gpt[-_]oss|qwen3(?![^/]*coder)/i.test(hay) || tags.includes('reasoning')) t.add('reasoning');
+  if ((paramsB ?? 99) <= 4.5 || smallestBytes <= 3.2e9) t.add('fast');
+  return [...t];
+}
+
+type HfModel = { id: string; downloads?: number; likes?: number; tags?: string[]; pipeline_tag?: string; createdAt?: string; gated?: unknown; private?: boolean };
+type HfFile = { type: string; path: string; size: number; lfs?: { oid: string; size: number } };
+
+async function getJson<T>(url: string): Promise<T> {
+  const r = await fetch(url, { headers: UA, redirect: 'follow', signal: AbortSignal.timeout(20_000) });
+  if (!r.ok) throw new Error(`Hugging Face answered ${r.status}`);
+  return await r.json() as T;
+}
+
+/** Turns one repository's file list into a catalogue entry, or null if it has nothing Atlas can use. */
+function entryFrom(m: HfModel, files: HfFile[], base: string): Entry | null {
+  const tags = m.tags ?? [];
+  const ggufs = files.filter(f => f.type === 'file' && /\.gguf$/i.test(f.path) && f.lfs?.oid && !/-\d{5}-of-\d{5}/.test(f.path));   // one-file models only
+  const proj = ggufs.filter(f => /mmproj/i.test(f.path)).sort((a, b) => a.size - b.size)[0];
+  const variants: Variant[] = [];
+  for (const q of QUANTS) {
+    const f = ggufs.find(x => !/mmproj/i.test(x.path) && quantOf(x.path) === q);
+    if (f) variants.push({ file: f.path, quant: q, sizeBytes: f.size, sha256: f.lfs!.oid });
+  }
+  // Repositories also hold helper files with the same endings. A real model file has a size that fits the model:
+  // each file's size says how many numbers it holds, and the files must agree with each other and with the model's name.
+  const named = paramsOf(base) ?? paramsOf(m.id);
+  const guess = (v: Variant) => v.sizeBytes * 8 / BITS[v.quant] / 1e9;
+  const sorted = variants.map(guess).sort((a, b) => a - b);
+  const middle = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  const about = named !== undefined && !/E\d/i.test(base) ? named : Math.max(middle, sorted[sorted.length - 1] ?? 0);
+  for (let i = variants.length - 1; i >= 0; i--) { const g = guess(variants[i]); if (g < about * 0.55 || g > about * 1.9) variants.splice(i, 1); }
+  if (!variants.length) return null;
+  const vision = !!proj;
+  const paramsB = named ?? Math.round(about * 10) / 10;
+  const licence = tags.find(t => t.startsWith('license:'))?.slice(8);
+  const smallest = Math.min(...variants.map(v => v.sizeBytes));
+  return {
+    id: m.id, kind: 'text', name: prettyName(base), publisher: m.id.split('/')[0], base, licence, paramsB,
+    tasks: tasksOf(m.id, tags, paramsB, vision, smallest), downloads: m.downloads ?? 0, likes: m.likes ?? 0, createdAt: m.createdAt ?? '',
+    variants, mmproj: proj ? { file: proj.path, quant: 'mmproj', sizeBytes: proj.size, sha256: proj.lfs!.oid } : undefined,
+  };
+}
+
+/** Asks Hugging Face for the well-used and the new models of the listed publishers. */
+export async function fetchCatalog(hf: string, onProgress: (msg: string) => void = () => {}): Promise<Entry[]> {
+  const found = new Map<string, HfModel>();
+  for (const author of PUBLISHERS) {
+    onProgress(`looking at ${author}`);
+    for (const sort of ['downloads', 'createdAt']) {
+      const list = await getJson<HfModel[]>(`${hf}/api/models?author=${encodeURIComponent(author)}&filter=gguf&sort=${sort}&direction=-1&limit=${sort === 'downloads' ? 30 : 12}`).catch(() => [] as HfModel[]);
+      for (const m of list) {
+        if (m.private || m.gated || !/^[\w.-]+\/[\w.-]+$/.test(m.id)) continue;
+        if (NOT_LISTED.test(m.id) || NOT_LISTED.test((m.tags ?? []).join(' ')) || NOT_CHAT.test(m.id)) continue;
+        if (m.pipeline_tag && !PIPELINES.has(m.pipeline_tag)) continue;
+        found.set(m.id, m);
+      }
+    }
+  }
+  // The same model is often offered by several publishers: keep one group per original model.
+  const groups = new Map<string, HfModel[]>();
+  for (const m of found.values()) {
+    const tag = (m.tags ?? []).find(t => /^base_model:(quantized:)?[\w.-]+\/[\w.-]+$/.test(t));
+    // With no stated original, only a model's own maker is believed about what the repository is.
+    if (!tag && !['Qwen', 'google', 'mistralai', 'microsoft'].includes(m.id.split('/')[0])) continue;
+    const base = tag ? tag.replace(/^base_model:(quantized:)?/, '') : m.id.replace(/[-_]GGUF$/i, '');
+    const key = plain(base).toLowerCase();
+    (groups.get(key) ?? groups.set(key, []).get(key)!).push(Object.assign(m, { base }));
+  }
+  const now = Date.now();
+  const score = (ms: HfModel[]) => Math.max(...ms.map(m => (m.downloads ?? 0) * (now - Date.parse(m.createdAt ?? '2000-01-01') < 150 * 86_400_000 ? 3 : 1)));
+  const ranked = [...groups.values()].sort((a, b) => score(b) - score(a)).slice(0, 48);
+  const out: Entry[] = [];
+  let i = 0;
+  const work = async () => {
+    while (i < ranked.length) {
+      const group = ranked[i++];
+      const first = (m: HfModel) => { const own = (m as any).base.split('/')[0] === m.id.split('/')[0] ? -1 : PUBLISHERS.indexOf(m.id.split('/')[0]); return own; };
+      for (const m of group.sort((a, b) => first(a) - first(b)).slice(0, 3)) {
+        const files = await getJson<HfFile[]>(`${hf}/api/models/${m.id}/tree/main?recursive=true`).catch(() => null);
+        const e = files && entryFrom(m, files, (m as any).base);
+        if (e) { e.downloads = Math.max(...group.map(g => g.downloads ?? 0)); out.push(e); onProgress(`found ${e.name}`); break; }
+      }
+    }
+  };
+  await Promise.all([work(), work(), work(), work()]);
+  return out.sort((a, b) => b.downloads - a.downloads);
+}
+
+// ---------- the catalogue itself
+
+type Deps = {
+  store: Store; paths: Paths; gpu: Gpu; brains: BrainRegistry;
+  atlasLoadedMb: () => number;
+  allowed: () => boolean;                  // the owner's safety choice: may Atlas fetch from the internet
+  hf?: string;                             // tests point this at a stand-in
+};
+type Part = { repo: string; file: string; sizeBytes: number; sha256: string; dest: string; role: 'model' | 'mmproj' | 'llm' | 'vae' };
+export type Download = {
+  key: string; id: string; name: string; state: 'waiting' | 'downloading' | 'checking' | 'done' | 'failed' | 'cancelled';
+  totalBytes: number; doneBytes: number; error?: string; brainId?: string; startedAt: number;
+};
+
+export class Catalog extends EventEmitter {
+  private d: Deps; private hf: string;
+  private seed: { updatedAt: string; entries: Entry[] };
+  private jobs = new Map<string, Download & { parts: Part[]; variant: Variant; entry: Entry; ac: AbortController; mode: RunMode }>();
+  private running = false; refreshing = false;
+  constructor(d: Deps) {
+    super(); this.d = d; this.hf = d.hf ?? 'https://huggingface.co';
+    try { this.seed = JSON.parse(fs.readFileSync(path.join(HERE, 'catalog', 'seed.json'), 'utf8')); } catch { this.seed = { updatedAt: '', entries: [] }; }
+  }
+  private file() { return path.join(this.d.paths.root, 'catalog.json'); }
+  private current(): { updatedAt: string; entries: Entry[]; refreshed: boolean } {
+    try { const c = JSON.parse(fs.readFileSync(this.file(), 'utf8')); if (Array.isArray(c.entries) && c.entries.length) return { ...c, refreshed: true }; } catch { /* use the list that came with Atlas */ }
+    return { ...this.seed, refreshed: false };
+  }
+  runMode(): RunMode { return this.d.store.getSetting<RunMode>('models.runMode', 'gpu') === 'mixed' ? 'mixed' : 'gpu'; }
+  setRunMode(m: unknown) { if (m !== 'gpu' && m !== 'mixed') throw Object.assign(new Error('Choose graphics card only, or graphics card and memory together'), { status: 400 }); this.d.store.setSetting('models.runMode', m); }
+  hardware() { return profile(this.d.gpu, this.d.atlasLoadedMb(), this.d.paths.models); }
+
+  /** A model that needs ordinary memory as well is not run while the owner's choice is "graphics card only". */
+  allowBrain(b: Brain) {
+    const c = b.row.config;
+    if (b.row.kind === 'builtin-text' && typeof c.gpuLayers === 'number' && c.gpuLayers < 999 && this.runMode() === 'gpu') {
+      throw Object.assign(new Error(`"${b.row.name}" needs ordinary memory as well as the graphics card, and your setting is "graphics card only". Change the setting on the Models screen, or use a smaller model.`), { status: 409 });
+    }
+  }
+
+  private installed(): Map<string, Brain> { const m = new Map<string, Brain>(); for (const b of this.d.brains.list()) if (typeof b.row.config.source === 'string' && b.row.config.source.startsWith('hf:')) m.set(b.row.config.source, b); return m; }
+  private speed(brainId: string): number | undefined {
+    const r = this.d.store.get<{ o: number; ms: number }>("SELECT SUM(tokens_out) AS o, SUM(run_ms) AS ms FROM usage WHERE brain_id = ? AND kind = 'text' AND result = 'ok' AND tokens_out >= 20", brainId);
+    return r?.ms ? Math.round(r.o * 10_000 / r.ms) / 10 : undefined;
+  }
+
+  /** The list, with advice for this computer. */
+  async list() {
+    const hw = await this.hardware(), mode = this.runMode(), cur = this.current(), have = this.installed();
+    const models = cur.entries.map(e => {
+      const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
+      const variants = e.variants.map(v => {
+        const f = fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb) : undefined);
+        const brain = have.get(`hf:${e.id}/${v.file}`);
+        return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
+          usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
+          installed: !!brain, brainId: brain?.row.id, tokensPerSecond: brain ? this.speed(brain.row.id) : undefined };
+      });
+      // The best choice: the highest quality that runs with room to spare; else the usual balance; else anything that runs.
+      const pick = variants.find(v => v.fit === 'great') ?? variants.find(v => v.quant === 'Q4_K_M' && v.usable) ?? [...variants].reverse().find(v => v.fit === 'ok')
+        ?? variants.find(v => v.quant === 'Q4_K_M' && v.fit !== 'no') ?? [...variants].reverse().find(v => v.usable) ?? variants[variants.length - 1];
+      return { id: e.id, kind: e.kind, name: e.name, publisher: e.publisher, licence: e.licence ?? 'not stated', paramsB: e.paramsB, tasks: e.tasks, downloads: e.downloads, createdAt: e.createdAt,
+        note: e.note, readsPictures: !!e.mmproj, best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
+        page: `https://huggingface.co/${e.id}` };
+    });
+    // Recommended: for each kind of work, the largest models that run fully on the graphics card (larger usually means more capable).
+    const good = (m: typeof models[number]) => m.fit === 'great' || m.fit === 'ok';
+    const recommended: Record<string, string[]> = {};
+    for (const task of ['chat', 'coding', 'ui', 'vision', 'reasoning', 'fast', 'pictures']) {
+      const pool = models.filter(m => good(m) && (task === 'pictures' ? m.kind === 'picture' : m.kind === 'text' && (m.tasks.includes(task) || (task === 'coding' && m.tasks.includes('coding-general')))));
+      const rank = (m: typeof models[number]) => (task === 'coding' && m.tasks.includes('coding') ? 1000 : 0) + (task === 'chat' && m.tasks.includes('coding') ? -4 : 0)
+        + (m.paramsB ?? 0) + (m.fit === 'great' ? 1.5 : 0) + Math.log10(m.downloads + 10) / 10;
+      recommended[task] = pool.sort((a, b) => rank(b) - rank(a)).slice(0, 3).map(m => m.id);
+    }
+    return { hardware: hw, runMode: mode, updatedAt: cur.updatedAt, refreshed: cur.refreshed, canFetch: this.d.allowed(), refreshing: this.refreshing,
+      tasks: [['chat', 'Everyday chat'], ['coding', 'Writing code'], ['ui', 'Building screens and websites'], ['vision', 'Reading pictures'], ['reasoning', 'Careful step-by-step thinking'], ['fast', 'Small and quick'], ['pictures', 'Making pictures']],
+      recommended, models, downloads: this.downloads() };
+  }
+
+  /** Fetches a fresh list from Hugging Face. Picture models and anything Hugging Face no longer lists are kept from the shipped list. */
+  async refresh(): Promise<{ models: number; added: string[] }> {
+    if (!this.d.allowed()) throw Object.assign(new Error('Fetching from the internet is turned off on the Safety screen.'), { status: 403 });
+    if (this.refreshing) throw Object.assign(new Error('Already looking for models. Give it a moment.'), { status: 409 });
+    this.refreshing = true; this.emit('change');
+    try {
+      const fresh = await fetchCatalog(this.hf);
+      if (!fresh.length) throw new Error('Hugging Face could not be reached, or sent nothing. The list was left as it was.');
+      const before = new Set(this.current().entries.map(e => e.id));
+      const pictures = this.seed.entries.filter(e => e.kind === 'picture');
+      const entries = [...fresh, ...pictures];
+      fs.writeFileSync(this.file(), JSON.stringify({ updatedAt: new Date().toISOString(), entries }));
+      return { models: entries.length, added: fresh.filter(e => !before.has(e.id)).map(e => e.name) };
+    } finally { this.refreshing = false; this.emit('change'); }
+  }
+
+  // ---------- getting a model
+
+  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, ...d }) => d); }
+
+  start(id: unknown, file: unknown): Download {
+    if (!this.d.allowed()) throw Object.assign(new Error('Downloading from the internet is turned off on the Safety screen.'), { status: 403 });
+    const entry = this.current().entries.find(e => e.id === id);
+    const variant = entry?.variants.find(v => v.file === file);
+    if (!entry || !variant) throw Object.assign(new Error('That model is not in the list. Press Refresh and try again.'), { status: 404 });
+    const key = `${entry.id}/${variant.file}`;
+    const live = this.jobs.get(key);
+    if (live && ['waiting', 'downloading', 'checking'].includes(live.state)) return this.downloads().find(d => d.key === key)!;
+    if (this.installed().has('hf:' + key)) throw Object.assign(new Error('That model is already here. It is in your list of brains.'), { status: 409 });
+    const dir = (repo: string) => path.join(this.d.paths.models, 'hf', repo.replace('/', '__'));
+    const part = (v: Variant, role: Part['role']): Part => { const repo = v.repo ?? entry.id; return { repo, file: v.file, sizeBytes: v.sizeBytes, sha256: v.sha256, dest: path.join(dir(repo), path.basename(v.file)), role }; };
+    const parts = [part(variant, 'model'), ...(entry.mmproj ? [part(entry.mmproj, 'mmproj')] : []), ...(entry.extras ?? []).map(x => part(x, x.role))];
+    for (const p of parts) if (!/^[\w.-]+\/[\w.-]+$/.test(p.repo) || !/^[\w./-]+\.(gguf|safetensors)$/.test(p.file) || p.file.includes('..') || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new Error('The list entry for that model is not valid.');
+    const total = parts.reduce((n, p) => n + p.sizeBytes, 0);
+    let freeMb = Infinity;
+    try { fs.mkdirSync(this.d.paths.models, { recursive: true }); const s = fs.statfsSync(this.d.paths.models); freeMb = Number(s.bavail) * Number(s.bsize) / MB; } catch { /* unknown: try anyway */ }
+    if (freeMb < total / MB + 2048) throw Object.assign(new Error(`There is not enough free disk space. This model needs ${(total / 1e9).toFixed(1)} GB and about 2 GB to spare.`), { status: 409 });
+    const job = { key, id: entry.id, name: `${entry.name}${entry.kind === 'text' ? ` (${variant.quant})` : ''}`, state: 'waiting' as const, totalBytes: total, doneBytes: 0, startedAt: Date.now(),
+      parts, variant, entry, ac: new AbortController(), mode: this.runMode() };
+    this.jobs.set(key, job);
+    this.emit('change');
+    this.pump();
+    return this.downloads().find(d => d.key === key)!;
+  }
+
+  cancel(key: unknown): boolean {
+    const j = this.jobs.get(String(key));
+    if (!j || !['waiting', 'downloading', 'checking'].includes(j.state)) return false;
+    j.state = 'cancelled'; j.ac.abort(); this.emit('change');
+    return true;
+  }
+  /** Takes a finished, failed or cancelled download off the list. */
+  clear(key: unknown): boolean {
+    const j = this.jobs.get(String(key));
+    if (!j || ['waiting', 'downloading', 'checking'].includes(j.state)) return false;
+    this.jobs.delete(String(key)); this.emit('change');
+    return true;
+  }
+  /** Stops every download: used when Atlas closes. What was fetched so far is kept and carried on from next time. */
+  stopAll() { for (const j of this.jobs.values()) if (['waiting', 'downloading', 'checking'].includes(j.state)) { j.state = 'cancelled'; j.ac.abort(); } }
+
+  private async pump() {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (;;) {
+        const j = [...this.jobs.values()].find(x => x.state === 'waiting');
+        if (!j) break;
+        try { await this.run(j); } catch (e) {
+          if (j.state !== 'cancelled') { j.state = 'failed'; j.error = (e as Error).message; }
+        }
+        this.emit('change');
+      }
+    } finally { this.running = false; }
+  }
+
+  private async run(j: NonNullable<ReturnType<Catalog['jobs']['get']>>) {
+    j.state = 'downloading';
+    let before = 0, lastTick = 0;
+    for (const p of j.parts) {
+      fs.mkdirSync(path.dirname(p.dest), { recursive: true });
+      const done = () => fs.existsSync(p.dest) && fs.statSync(p.dest).size === p.sizeBytes;
+      if (!done()) {
+        const tmp = p.dest + '.part';
+        let have = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
+        if (have > p.sizeBytes) { fs.rmSync(tmp); have = 0; }
+        if (have < p.sizeBytes) {
+          const res = await fetch(`${this.hf}/${p.repo}/resolve/main/${p.file.split('/').map(encodeURIComponent).join('/')}`, { headers: { ...UA, ...(have ? { Range: `bytes=${have}-` } : {}) }, redirect: 'follow', signal: j.ac.signal });
+          if (res.status === 200 && have) { fs.rmSync(tmp, { force: true }); have = 0; }          // the server started again from the beginning
+          else if (!(res.status === 200 || res.status === 206) || !res.body) throw new Error(`The download was refused (${res.status}).`);
+          const out = fs.createWriteStream(tmp, { flags: have ? 'a' : 'w' });
+          try {
+            for await (const chunk of res.body as any) {
+              if (!out.write(chunk)) await new Promise<void>(r => out.once('drain', () => r()));
+              have += chunk.length; j.doneBytes = before + have;
+              if (have > p.sizeBytes) throw new Error('The download was larger than the list says. It was stopped.');
+              if (Date.now() - lastTick > 500) { lastTick = Date.now(); this.emit('change'); }
+            }
+          } finally { await new Promise<void>(r => out.end(() => r())); }
+        }
+        // The whole file must match the fingerprint Hugging Face publishes for it.
+        j.state = 'checking'; this.emit('change');
+        const sum = await new Promise<string>((res, rej) => { const h = crypto.createHash('sha256'); fs.createReadStream(tmp).on('data', c => h.update(c)).on('end', () => res(h.digest('hex'))).on('error', rej); });
+        if (j.ac.signal.aborted) throw new Error('cancelled');
+        if (sum !== p.sha256) { fs.rmSync(tmp, { force: true }); throw new Error('The download did not match its fingerprint, so it was deleted. Try again.'); }
+        fs.renameSync(tmp, p.dest);
+        j.state = 'downloading';
+      }
+      before += p.sizeBytes; j.doneBytes = before; this.emit('change');
+    }
+    j.brainId = await this.addBrain(j);
+    j.state = 'done';
+  }
+
+  /** The downloaded model becomes a brain, set up for this computer and the owner's choice of how to run it. */
+  private async addBrain(j: NonNullable<ReturnType<Catalog['jobs']['get']>>): Promise<string> {
+    const get = (role: Part['role']) => j.parts.find(p => p.role === role)?.dest;
+    const source = `hf:${j.key}`;
+    const names = new Set(this.d.brains.list().map(b => b.row.name));
+    let name = j.name; for (let n = 2; names.has(name); n++) name = `${j.name} ${n}`;
+    if (j.entry.kind === 'picture') {
+      return this.d.brains.add({ name, kind: 'builtin-image', config: { diffusionModel: get('model'), llm: get('llm'), vae: get('vae'), source, offloadToCpu: true, ...(j.entry.recipe ?? {}),
+        vramEstimateMb: pictureNeedMb(j.variant.sizeBytes, j.entry.workingMb) } }).row.id;
+    }
+    const model = get('model')!, proj = get('mmproj');
+    const info = readGguf(model);                                   // opened and read by Atlas itself: a file that is not a model stops here
+    const hw = await this.hardware();
+    const projBytes = proj ? fs.statSync(proj).size : 0;
+    const need = needMb(j.variant.sizeBytes, projBytes);
+    const budget = hw.gpu.totalMb - hw.gpu.otherProgramsMb - 350;
+    const config: Record<string, any> = { modelPath: model, source, ctx: 8192, sizeBytes: j.variant.sizeBytes };
+    if (proj) config.mmprojPath = proj;
+    if (hw.gpu.found && need > budget) {
+      // Too big for the card alone: as many of the model's layers as fit go on the card, the rest stay in ordinary memory.
+      const layers = (info.layers ?? 32) + 1;
+      const fixed = projBytes / MB + 8192 / 1024 * 45 + 350;
+      const onCard = Math.max(0, Math.min(layers, Math.floor(layers * (budget - fixed) / (j.variant.sizeBytes / MB * 1.08))));
+      config.gpuLayers = onCard;
+      config.vramEstimateMb = Math.ceil(j.variant.sizeBytes / MB * 1.08 * onCard / layers + fixed);
+    }
+    return this.d.brains.add({ name, kind: 'builtin-text', config }).row.id;
+  }
+}

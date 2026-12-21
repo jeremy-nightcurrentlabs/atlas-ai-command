@@ -1,0 +1,383 @@
+// Try it: a chat box and a picture maker, talking to the brains through the core.
+import { h, swap, api, act, toast, dur, num, cap, plainReason, stepText, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { icon } from './icons.js';
+import { toolLine, usedLine, toolNow } from './approvals.js';
+import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';
+import { follow, keepNodes } from './follow.js';
+import { renderMarkdown } from './ws-markdown.js';
+import { codeBar, copyAnswer, saveCopy, notesLines } from './answer-tools.js';
+import { splitter } from './splitter.js';
+
+let root, live;
+let useTools = false;
+try { useTools = localStorage.getItem('atlas.tools.try') === '1'; } catch { /* stays off */ }
+
+// ---- chat state ----
+const chat = {
+  brainId: '',
+  turns: [],          // { role: 'user'|'assistant', content, jobId?, status?, meta? }
+  jobId: null,        // the answer being written now
+};
+const streams = new Map();   // jobId -> words so far
+
+// ---- picture state ----
+const pic = {
+  brainId: '',
+  jobId: null,
+  current: null,      // finished JobView shown large
+  strip: [],          // last few finished picture jobs
+  error: '',
+};
+
+let els = {};
+let chatFollow = null;
+
+export function init(el, l) {
+  root = el; live = l;
+  els.chatBrain = h('select', { id: 'chat-brain', onchange: e => { chat.brainId = e.target.value; } });
+  els.log = h('div', { class: 'chat-log', 'aria-live': 'polite', 'aria-label': 'Conversation', tabindex: '0' });
+  chatFollow = follow(els.log);
+  els.input = h('textarea', { id: 'chat-input', rows: 3, placeholder: 'Type your question here, then press Send' });
+  els.send = h('button', { type: 'submit', class: 'btn primary' }, h('span', { text: 'Send' }), icon('send', 17));
+  els.stop = h('button', { type: 'button', class: 'btn danger-outline', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
+  els.clear = h('button', { type: 'button', class: 'btn ghost', text: 'New conversation', onclick: newChat });
+  els.chatNote = h('p', { class: 'note small', hidden: true });
+  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; try { localStorage.setItem('atlas.tools.try', useTools ? '1' : ''); } catch { /* not kept */ } } });
+  els.useToolsSub = h('span', { class: 'check-sub' });
+  els.useToolsLine = h('label', { class: 'check-line use-tools', for: 'chat-tools' }, els.useTools, h('span', {}, 'Let Atlas use tools', els.useToolsSub));
+  els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.form.requestSubmit(); } });
+
+  els.form = h('form', { class: 'chat-form', onsubmit: e => { e.preventDefault(); sendChat(); } },
+    h('label', { for: 'chat-input', class: 'sr-only', text: 'Your message' }), els.input,
+    els.useToolsLine,
+    h('div', { class: 'row end' }, els.clear, els.stop, els.send));
+
+  els.picBrain = h('select', { id: 'pic-brain', onchange: e => { pic.brainId = e.target.value; setPicDefaults(); } });
+  els.prompt = h('textarea', { id: 'pic-prompt', rows: 3, placeholder: 'A lighthouse at dusk, oil painting' });
+  els.width = h('input', { id: 'pic-w', type: 'number', min: 64, max: 4096, step: 64, value: 1024 });
+  els.height = h('input', { id: 'pic-h', type: 'number', min: 64, max: 4096, step: 64, value: 1024 });
+  els.seed = h('input', { id: 'pic-seed', type: 'number', min: 0, placeholder: 'Any' });
+  els.make = h('button', { type: 'submit', class: 'btn primary' }, icon('picture', 17), h('span', { text: 'Make the picture' }));
+  els.picStatus = h('div', { class: 'pic-status', 'aria-live': 'polite' });
+  els.picView = h('div', { class: 'pic-view' });
+  els.strip = h('div', { class: 'strip', 'aria-label': 'Pictures made this session' });
+
+  root.append(
+    h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), h('p', { class: 'lead', text: 'Ask a brain a question, or have one draw a picture. A brain is an AI model on this PC.' })),
+    els.grid = h('div', { class: 'grid try' },
+      h('div', { class: 'panel chat-card' },
+        h('div', { class: 'panel-head' }, h('h2', { text: 'Ask a question' }),
+          h('div', { class: 'field inline' }, h('label', { for: 'chat-brain', text: 'Answered by' }), els.chatBrain)),
+        els.log, els.chatNote, els.form),
+      h('div', { class: 'panel pic-card' },
+        h('div', { class: 'panel-head' }, h('h2', { text: 'Make a picture' }),
+          h('div', { class: 'field inline' }, h('label', { for: 'pic-brain', text: 'Drawn by' }), els.picBrain)),
+        h('form', { class: 'pic-form', onsubmit: e => { e.preventDefault(); makePicture(); } },
+          h('div', { class: 'field' }, h('label', { for: 'pic-prompt', text: 'Describe the picture' }), els.prompt),
+          h('div', { class: 'row wrap pic-opts detail-only' },
+            h('div', { class: 'field' }, h('label', { for: 'pic-w', text: 'Width' }), els.width),
+            h('div', { class: 'field' }, h('label', { for: 'pic-h', text: 'Height' }), els.height),
+            h('div', { class: 'field' }, h('label', { for: 'pic-seed', text: 'Seed (optional)' }), els.seed)),
+          h('p', { class: 'hint detail-only', text: 'Seed: leave it empty for a new picture each time, or type the seed of an earlier picture to get the same one again.' }),
+          h('div', { class: 'row end pic-go' }, els.make)),
+        els.picStatus, els.picView, els.strip)));
+  // A handle between the two columns, so the answers can be given more room.
+  const split = splitter({ key: 'try', label: 'Width of the question column', start: () => Math.round((els.grid.clientWidth - 14) * 0.56),
+    limits: () => [360, Math.max(360, els.grid.clientWidth - 14 - 340)], set: px => els.grid.style.setProperty('--try-chat', px + 'px') });
+  els.grid.firstElementChild.after(split.el);
+  const fit = () => { if (els.grid.clientWidth) split.apply(); };
+  new ResizeObserver(fit).observe(els.grid);
+
+  live.on('state', onState);
+  live.on('delta', d => { streams.set(d.jobId, (streams.get(d.jobId) || '') + d.text); paintStream(d.jobId); });
+  live.on('reset', d => { streams.set(d.jobId, ''); paintStream(d.jobId); });
+  live.on('finished', onFinished);
+  live.on('tool', u => {
+    const turn = chat.jobId && chat.turns.find(t => t.jobId === chat.jobId);
+    if (!turn || (u.userId && u.userId !== 'owner')) return;
+    (turn.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '' });
+    // A picture the brain asked for: a card under the answer follows it until it is there.
+    if (u.tool === 'make_picture' && u.ok !== false) (turn.pics ||= []).push(chatPicture(live, { space: 'dashboard', id: u.pictureJobId, skip: id => id === pic.jobId, wrote: () => chatFollow.wrote() }));
+    renderLog();
+  });
+  renderLog();
+  renderPicture();
+}
+
+export function show(st) { if (st) onState(st); }
+
+/** A person's own brains first, then the ones other PCs in the pool lend. */
+export const ownFirst = list => [...list.filter(b => !b.pool), ...list.filter(b => b.pool)];
+
+function fillSelect(sel, brains, chosen) {
+  const ids = brains.map(b => b.id).join(',');
+  if (sel.dataset.ids !== ids) {
+    sel.dataset.ids = ids;
+    sel.replaceChildren(...(brains.length ? brains.map(b => h('option', { value: b.id, text: b.name })) : [h('option', { value: '', text: 'No brain can do this yet' })]));
+  }
+  if (chosen && brains.some(b => b.id === chosen)) sel.value = chosen;
+  return sel.value;
+}
+
+function setPicDefaults() {
+  const b = (live.state?.brains || []).find(x => x.id === pic.brainId);
+  els.width.value = b?.config?.width || 1024;
+  els.height.value = b?.config?.height || 1024;
+}
+
+function onState(st) {
+  const texters = st.brains.filter(b => b.caps?.text);
+  const drawers = st.brains.filter(b => b.caps?.image);
+  chat.brainId = fillSelect(els.chatBrain, ownFirst(texters), chat.brainId);
+  const before = pic.brainId;
+  pic.brainId = fillSelect(els.picBrain, ownFirst(drawers), pic.brainId);
+  if (before !== pic.brainId) setPicDefaults();
+  els.send.disabled = !chat.brainId || !!chat.jobId;
+  els.make.disabled = !pic.brainId || !!pic.jobId;
+  const toolsOff = st.toolsOn === false;
+  els.useTools.disabled = toolsOff;
+  els.useToolsLine.classList.toggle('is-off', toolsOff);
+  els.useToolsSub.textContent = toolsOff ? 'Tools are switched off on the Tools screen.' : 'It can then read files, set reminders and more. It asks you before it changes, sends or runs anything.';
+
+  // Chat: show paused or waiting notes for the answer being written.
+  if (chat.jobId) {
+    const j = st.jobs.find(x => x.id === chat.jobId);
+    const turn = chat.turns.find(t => t.jobId === chat.jobId);
+    if (j && turn) {
+      const q = st.queue.find(x => x.id === j.id);
+      let status = j.state;
+      if (j.state === 'running' && (st.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) status = 'loading';
+      const now = toolNow(st, j);
+      const tool = now ? `${now.state}:${now.title || now.name}` : '';
+      if (turn.status !== status || (q && turn.reason !== q.reason) || (turn.toolKey || '') !== tool || (turn.ranOn || '') !== (j.ranOn || '')) { turn.ranOn = j.ranOn || ''; turn.status = status; turn.reason = q?.reason; turn.toolKey = tool; turn.tool = now; renderLog(); }
+    }
+  }
+  renderPicStatus(st);
+}
+
+// ---------------- chat ----------------
+
+async function sendChat() {
+  const text = els.input.value.trim();
+  if (!text || chat.jobId) return;
+  if (!chat.brainId) { toast('Choose a brain first.', true); return; }
+  chat.turns.push({ role: 'user', content: text });
+  els.input.value = '';
+  const messages = chat.turns.filter(t => t.content).map(t => ({ role: t.role, content: t.content }));
+  const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, brainName: (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
+  chat.turns.push(turn);
+  renderLog();
+  chatFollow.start();
+  setWriting(true);
+  try {
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}) } });
+    turn.jobId = job.id; chat.jobId = job.id;
+    if (!streams.has(job.id)) streams.set(job.id, '');
+    renderLog();
+  } catch (e) {
+    turn.status = 'failed'; turn.content = ''; turn.error = e.message;
+    setWriting(false);
+    renderLog();
+  }
+}
+
+async function stopChat() {
+  if (!chat.jobId) return;
+  await act(els.stop, () => api(`/api/jobs/${encodeURIComponent(chat.jobId)}/stop`, { method: 'POST' }));
+}
+
+function newChat() {
+  if (chat.jobId) { toast('Wait for the answer to finish, or press Stop first.', true); return; }
+  chat.turns = []; renderLog(); els.input.focus();
+}
+
+function setWriting(on) {
+  els.stop.hidden = !on;
+  els.send.disabled = on || !chat.brainId;
+  if (!on) chat.jobId = null;
+}
+
+function brainWhere(id) { return (live.state?.brains || []).find(b => b.id === id)?.where || ''; }
+
+let tokensExplained = false;
+function metaLine(j) {
+  const bits = [cap(brainWhere(j.brainId)), `tokens in ${num(j.tokensIn)} / out ${num(j.tokensOut)}${tokensExplained ? '' : ' (tokens are pieces of words)'}`,
+    `waited ${dur(j.waitMs)}`, `ran ${dur(j.runMs)}`];
+  if (j.detail) bits.push(j.detail);
+  tokensExplained = true;
+  return bits.filter(Boolean).join(' · ');
+}
+
+function onFinished(j) {
+  if (j.kind === 'image') return onPictureFinished(j);
+  const turn = chat.turns.find(t => t.jobId === j.id);
+  if (!turn) return;
+  const words = j.text ?? streams.get(j.id) ?? '';
+  turn.content = words;
+  turn.status = j.result || j.state;
+  turn.tool = null; turn.toolKey = '';
+  turn.meta = metaLine(j);
+  turn.notes = j.notes || [];
+  turn.ranOn = j.ranOn || '';
+  if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
+  streams.delete(j.id);
+  if (chat.jobId === j.id) setWriting(false);
+  renderLog();
+}
+
+function statusNote(t) {
+  switch (t.status) {
+    case 'queued': return t.reason ? plainReason(t.reason) : 'Waiting for its turn...';
+    case 'loading': return 'Starting the brain...';
+    case 'paused': return 'Paused by the owner. The words so far are kept. Press Open on the Dashboard to carry on.';
+    case 'stopped': return 'Stopped. The words so far are kept.';
+    default: return '';
+  }
+}
+
+/** Says where the work was done when it left this PC through the pool. */
+export const ranOnTag = name => (name ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${name}` })) : null);
+
+const isLive = t => !!t.jobId && streams.has(t.jobId) && chat.jobId === t.jobId;
+
+/**
+ * The words of an answer. While they arrive they are added to one piece of text, never rebuilt,
+ * so text the person has selected stays selected. A finished answer is laid out once.
+ */
+function paintWords(t) {
+  if (!isLive(t) && t.content) {
+    if (t.shown === t.content) return;
+    t.shown = t.content; t.node = null;
+    t.textEl.classList.add('rich');
+    swap(t.textEl, renderMarkdown(t.content, { code: (block, pre) => codeBar(block, pre, { save: saveCopy }) }).el);
+    return;
+  }
+  const text = isLive(t) ? streams.get(t.jobId) || '' : '';
+  if (!t.node || t.node.parentNode !== t.textEl) { t.node = document.createTextNode(''); t.shown = null; t.textEl.classList.remove('rich'); swap(t.textEl, t.node); }
+  if (text.startsWith(t.node.data)) { if (text.length > t.node.data.length) t.node.appendData(text.slice(t.node.data.length)); } else t.node.data = text;
+  const dots = t.textEl.querySelector('.typing');
+  if (!text && t.status !== 'failed') { if (!dots) t.textEl.append(h('span', { class: 'typing', text: '...' })); } else dots?.remove();
+}
+
+/** One turn of the conversation. Its element is made once and then only brought up to date. */
+function bubble(t) {
+  if (t.role === 'user') return (t.el ||= h('div', { class: 'msg user' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.content })));
+  if (!t.el) {
+    t.whoEl = h('div', { class: 'who' }); t.textEl = h('div', { class: 'text' }); t.extraEl = h('div', { class: 'msg-extra' });
+    t.el = h('div', { class: 'msg brain' }, t.whoEl, t.textEl, t.extraEl);
+  }
+  t.el.className = `msg brain${t.status === 'paused' ? ' paused' : ''}${isLive(t) && t.status === 'running' ? ' writing' : ''}`;
+  t.el.dataset.job = t.jobId || '';
+  const whoKey = (t.brainName || '') + '|' + (t.ranOn || '');
+  if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, nameNode(plainBrain(t.brainName || 'Brain', t.ranOn)), ranOnTag(t.ranOn)); }
+  paintWords(t);
+  const note = statusNote(t);
+  const done = !isLive(t) && !!t.content;
+  // What stands under the words is redrawn only when it changes, so a selection in the words is not disturbed.
+  const key = JSON.stringify([note, t.status, t.toolKey || '', (t.used || []).length, t.error || '', t.meta || '', done, t.notes || [], (t.pics || []).length]);
+  if (t.extraKey !== key) {
+    t.extraKey = key;
+    swap(t.extraEl,
+      note ? h('div', { class: `msg-note ${t.status}`, text: note }) : null,
+      toolLine(t.tool),
+      usedLine(t.used),
+      (t.pics || []).map(p => p.el),
+      t.error ? h('div', { class: 'msg-note failed', text: t.error }) : null,
+      !isLive(t) ? notesLines(t.notes) : null,
+      done ? h('div', { class: 'answer-foot' }, copyAnswer(t.content)) : null,
+      t.meta ? h('div', { class: 'meta detail-only', text: t.meta }) : null);
+  }
+  return t.el;
+}
+
+function renderLog() {
+  if (!chat.turns.length) {
+    swap(els.log, h('p', { class: 'empty', text: 'Choose a brain, type a message and press Send. The whole conversation is sent each time, so the brain remembers what was said.' }));
+    return;
+  }
+  keepNodes(els.log, chat.turns.map(bubble));
+  chatFollow.wrote();
+}
+
+function paintStream(jobId) {
+  if (jobId !== chat.jobId) return;
+  const turn = chat.turns.find(t => t.jobId === jobId);
+  if (!turn || !turn.el) { renderLog(); return; }
+  if (turn.status !== 'running' && turn.status !== 'paused') { turn.status = 'running'; renderLog(); return; }
+  paintWords(turn);
+  chatFollow.wrote();
+}
+
+// ---------------- pictures ----------------
+
+async function makePicture() {
+  const prompt = els.prompt.value.trim();
+  if (!prompt) { toast('Describe the picture first.', true); return; }
+  if (!pic.brainId) { toast('Choose a brain that can draw.', true); return; }
+  const body = { brainId: pic.brainId, prompt, width: Number(els.width.value) || 1024, height: Number(els.height.value) || 1024 };
+  if (els.seed.value !== '') body.seed = Number(els.seed.value);
+  pic.error = '';
+  await act(els.make, async () => {
+    const job = await api('/api/picture', { method: 'POST', body });
+    pic.jobId = job.id;
+    els.make.disabled = true;
+    renderPicStatus(live.state);
+  });
+}
+
+function renderPicStatus(st) {
+  if (!pic.jobId) {
+    swap(els.picStatus, pic.error ? h('p', { class: 'note bad', text: pic.error }) : null);
+    return;
+  }
+  const j = st?.jobs?.find(x => x.id === pic.jobId);
+  const stopBtn = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'pic-stop' }, icon('stop', 13), h('span', { text: 'Stop' }));
+  stopBtn.addEventListener('click', () => act(stopBtn, () => api(`/api/jobs/${encodeURIComponent(pic.jobId)}/stop`, { method: 'POST' })));
+  let line, bar = null;
+  if (!j || j.state === 'queued') {
+    const q = st?.queue?.find(x => x.id === pic.jobId);
+    line = q?.reason ? plainReason(q.reason) : 'Waiting for its turn...';
+  } else if (j.state === 'paused') {
+    line = 'Paused by the owner. Press Open on the Dashboard to carry on. The picture starts again with the same seed.';
+  } else if ((st.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) {
+    line = 'Starting the brain...';
+  } else if (j.progress && j.progress.total) {
+    line = stepText(j.progress);
+    bar = stepBar(j.progress);
+  } else line = 'Getting ready...';
+  swap(els.picStatus, h('div', { class: 'row pic-now' }, h('div', { class: 'grow' }, h('div', { class: 'pic-line', text: line }), bar), stopBtn));
+}
+
+const pictureImg = (j, cls, gone) => keptImg(j.id, cls, j.prompt, gone);
+
+function onPictureFinished(j) {
+  if (j.id !== pic.jobId) return;
+  pic.jobId = null;
+  els.make.disabled = !pic.brainId;
+  if (j.result === 'ok') {
+    j.prompt = els.prompt.value.trim();
+    pic.current = j;
+    pic.strip.unshift(j);
+    pic.strip = pic.strip.slice(0, 6);
+  } else {
+    pic.error = j.result === 'stopped' ? 'The picture was stopped.' : (j.detail || 'The picture could not be made.');
+  }
+  renderPicStatus(live.state);
+  renderPicture();
+}
+
+function renderPicture() {
+  const j = pic.current;
+  const actions = j ? pictureActions(j.id) : null;
+  swap(els.picView, j ? [
+    h('div', { class: 'pic-frame' }, pictureImg(j, 'pic-big', () => actions.markGone())),
+    actions,
+    j.ranOn ? h('p', { class: 'meta' }, ranOnTag(j.ranOn)) : null,
+    h('p', { class: 'meta detail-only' }, [j.seed !== undefined ? `Seed ${j.seed}: use the same number to get the same picture again` : null, plainBrain(j.brainName, j.ranOn), `waited ${dur(j.waitMs)}`, `made in ${dur(j.runMs)}`, j.detail || null].filter(Boolean).join(' · ')),
+  ] : h('div', { class: 'pic-frame' }, h('div', { class: 'pic-empty' }, icon('picture', 26), h('span', { text: 'Your picture will appear here.' }))));
+  swap(els.strip, pic.strip.length > 1 ? pic.strip.map(p => {
+    const b = h('button', { type: 'button', class: `thumb${p === j ? ' on' : ''}`, 'aria-label': `Show picture with seed ${p.seed ?? ''}` }, pictureImg(p, 'thumb-img'));
+    b.addEventListener('click', () => { pic.current = p; renderPicture(); });
+    return b;
+  }) : null);
+}

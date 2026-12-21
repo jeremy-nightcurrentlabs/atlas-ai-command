@@ -1,0 +1,214 @@
+// Puts the parts together. Used by the real program (main.ts) and by the tests.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+import { makePaths, writeFileAtomic, type Paths } from './paths.ts';
+import { newEngineKey } from './engines/key.ts';
+import { Store } from './store.ts';
+import { SystemGpu, type Gpu } from './gpu.ts';
+import { ProcessSupervisor, type Supervisor } from './engines/supervisor.ts';
+import { backendOrder, findBuild, LLAMA_BUILD, SD_BUILD, type Backend, type EngineName } from './engines/manifest.ts';
+import { installBuild, installedExe } from './engines/fetch.ts';
+import { BrainRegistry } from './brains/registry.ts';
+import { Governor, type GovernorOpts } from './governor.ts';
+import { Jobs } from './jobs.ts';
+import { OwnerSwitch } from './switch.ts';
+import { log, openLog, closeLog } from './log.ts';
+import { startApi, type Api } from './api.ts';
+import { Safety } from './safety.ts';
+import { Catalog } from './catalog.ts';
+import { Workspaces } from './workspace.ts';
+import { Connectors, type ConnectorEntry } from './connectors.ts';
+import { People } from './people.ts';
+import { Tools } from './tools/registry.ts';
+import { Door } from './door.ts';
+import { Pool } from './pool.ts';
+import type { Part } from './parts.ts';
+
+export { APP_NAME, APP_VERSION } from './app.ts';
+import { APP_NAME, APP_VERSION } from './app.ts';
+
+export type CoreOpts = {
+  dataDir: string;
+  port?: number;                 // 0 = any free port
+  gpu?: Gpu; supervisor?: Supervisor;
+  governor?: Partial<GovernorOpts>;
+  quiet?: boolean;
+  hf?: string;
+  /** For tests: the network addresses the door may choose from. */
+  doorNets?: () => import('./door.ts').NetAddress[];
+  connectorPrograms?: Record<string, { cmd: string; args: string[] }>;   // tests: stand-ins for connector programs
+  connectorSeed?: ConnectorEntry[];
+  askTimeoutMs?: number;         // tests: how long a tool waits for the owner's approval                   // tests: a stand-in for the model site
+  serveApi?: boolean;
+};
+
+export type Core = {
+  rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; door: Door; pool: Pool;
+  /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
+  parts: Record<string, any>; installed: Part[];
+  engineInfo(): Promise<any>;
+  stop(): Promise<void>;
+};
+
+/**
+ * Windows: a data folder outside the user's own profile (as when run from the project folder) can
+ * be read by other accounts on the PC. Limit it to this user, the system and administrators.
+ */
+function lockDownFolder(dir: string) {
+  if (process.platform !== 'win32' || process.env.ATLAS_SKIP_ACL === '1') return;
+  const mark = path.join(dir, '.private');
+  // Done at every start, so permissions that were loosened later are put right again.
+  try {
+    const me = `${process.env.USERDOMAIN ?? os.hostname()}\\${os.userInfo().username}`;
+    execFileSync('icacls', [dir, '/inheritance:r', '/grant:r', `${me}:(OI)(CI)F`, '/grant:r', '*S-1-5-18:(OI)(CI)F', '/grant:r', '*S-1-5-32-544:(OI)(CI)F'], { windowsHide: true, stdio: 'ignore' });
+    fs.writeFileSync(mark, new Date().toISOString());
+  } catch (e) { log('core', 'could not make the data folder private: ' + (e as Error).message); }
+}
+/** Linux and macOS: the data folder is for this user alone. */
+function ownerOnly(dir: string) { if (process.platform !== 'win32') { try { fs.chmodSync(dir, 0o700); } catch { /* not ours to change */ } } }
+
+const PROGRAM_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const inUse = new Set<string>();   // data folders in use by a core in this same process
+
+function pidAlive(pid: number): boolean { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } }
+
+export async function startCore(o: CoreOpts): Promise<Core> {
+  const paths = makePaths(o.dataDir);
+
+  // Only one core may use a data folder at a time.
+  if (inUse.has(paths.root)) throw Object.assign(new Error(`${APP_NAME} is already running on this data. A second copy cannot use the same data.`), { code: 'ALREADY_RUNNING' });
+  if (fs.existsSync(paths.lock)) {
+    const pid = Number(fs.readFileSync(paths.lock, 'utf8').trim());
+    if (pid && pid !== process.pid && pidAlive(pid)) {
+      throw Object.assign(new Error(`${APP_NAME} is already running (process ${pid}). A second copy cannot use the same data.`), { code: 'ALREADY_RUNNING' });
+    }
+  }
+  fs.writeFileSync(paths.lock, String(process.pid));
+  inUse.add(paths.root);
+
+  openLog(paths.logs, { echo: !o.quiet });
+  lockDownFolder(paths.root);
+  ownerOnly(paths.root);
+  const store = new Store(paths.db);
+  const gpu = o.gpu ?? new SystemGpu();
+  const own = o.supervisor ? null : new ProcessSupervisor(path.join(paths.root, 'engines-running.json'));
+  const supervisor = o.supervisor ?? own!;
+  const leftovers = own?.cleanupOrphans() ?? 0;
+  if (leftovers) log('core', `${leftovers} engine(s) left running by an earlier crash were stopped`);
+  const brains = new BrainRegistry(store);
+
+  // The sign-in key. A missing, empty or damaged file never means "no key needed": a new key is made.
+  let token = '';
+  try { token = fs.readFileSync(paths.token, 'utf8').trim(); } catch { /* first start */ }
+  if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) { token = crypto.randomBytes(24).toString('base64url'); writeFileAtomic(paths.token, token); }
+  // Brain requests never go through a proxy named in the environment.
+  for (const k of Object.keys(process.env)) if (/^(https?|all)_proxy$/i.test(k) || k === 'NODE_USE_ENV_PROXY') delete process.env[k];
+  const keyFile = path.join(paths.root, 'engine-key');
+  if (!o.supervisor) newEngineKey(keyFile);
+
+  const resolveExe = async (engine: EngineName): Promise<string> => {
+    const reading = await gpu.measure();
+    const forced = store.getSetting<Backend | 'auto'>(`engine.${engine}.backend`, 'auto');
+    const order = forced !== 'auto' ? [forced] : backendOrder(reading.kind, engine);
+    for (const b of order) { const build = findBuild(engine, b); const exe = build && installedExe(paths, build); if (exe) return exe; }
+    for (const b of order) {
+      const build = findBuild(engine, b);
+      if (!build) continue;
+      return installBuild(paths, build, m => log('engines', m));
+    }
+    throw new Error(`No ${engine === 'llama' ? 'text' : 'picture'} engine is published for this kind of machine (${process.platform} ${process.arch})`);
+  };
+
+  const governor = new Governor({
+    gpu, supervisor, env: { resolveExe, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: brains.get,
+    remembered: id => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
+    remember: (id, mb) => { store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
+    askOthersToUnload: async busy => {
+      let n = 0;
+      for (const b of brains.list()) {
+        if (b.managed || !b.usesLocalGpu || b.row.config.politeUnload !== true || busy.includes(b.row.id) || !b.politeUnload) continue;
+        await b.politeUnload(); n++;
+      }
+      return n;
+    },
+    opts: { idleUnloadMs: store.getSetting('governor.idleUnloadMs', 5 * 60_000), marginMb: store.getSetting('governor.marginMb', 350), ...(o.governor ?? {}) },
+  });
+  const rigName = store.getSetting('rig.name', os.hostname());
+  const picturesDir = path.join(paths.spaces, 'dashboard', 'pictures');
+  fs.mkdirSync(picturesDir, { recursive: true });
+  let core!: Core;
+  // Pictures older than the owner's choice (a week unless changed) are deleted at start and every hour.
+  const safety = new Safety({ store, paths, brains: () => brains.list(), listening: () => core?.url ?? '', picturesDir, programDir: PROGRAM_DIR, setToken: t => { core.token = t; } });
+  const people = new People(store);
+  const tools = new Tools({ store, askTimeoutMs: o.askTimeoutMs });
+  const jobs = new Jobs({ store, governor, brain: brains.get, picturesDir, rig: rigName, tools, person: (userId, brain) => people.check(userId, brain), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+  const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote() });
+  const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed,
+    workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
+  const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf,
+    atlasLoadedMb: () => governor.snapshot().loaded.reduce((n: number, l: any) => n + (l.vramMb ?? l.mb ?? 0), 0) });
+  const ownerSwitch = new OwnerSwitch({ store, governor, jobs, brain: brains.get });
+  // Made before unfinished jobs are put back, so a job that was running on another PC still finds its brain.
+  const pool = new Pool({ store, paths, safety, brains, jobs, governor, people });
+  governor.start();
+  await governor.measure();
+  const recovered = jobs.recover();
+  if (recovered) log('core', `${recovered} unfinished job(s) put back in line`);
+
+  const engineInfo = async () => {
+    const reading = await gpu.measure();
+    const one = (engine: EngineName, build: string) => ({
+      build,
+      backends: (['cuda', 'vulkan', 'metal', 'cpu'] as Backend[]).filter(b => findBuild(engine, b)).map(b => ({ backend: b, installed: !!installedExe(paths, findBuild(engine, b)!) })),
+      preferred: backendOrder(reading.kind, engine)[0],
+    });
+    return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
+  };
+
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, pool, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
+  core.door = new Door(core, o.doorNets);
+  people.liveJobs = id => { let n = 0; for (const j of jobs.live.values()) if (j.userId === id) n++; return n; };
+  safety.door = () => core.door.status();
+  safety.pool = () => ({ on: pool.on(), names: pool.names() });
+  pool.ownLink = () => core.door.status().link;
+  safety.chat = () => { try { return String((core.installed.find(p => p.name === 'channels')?.state?.() as any)?.matrix ?? 'off'); } catch { return 'off'; } };
+
+  if (o.serveApi !== false) {
+    core.api = await startApi(core, o.port ?? store.getSetting('api.port', 0));
+    core.url = core.api.url;
+    fs.writeFileSync(paths.runtime, JSON.stringify({ pid: process.pid, port: core.api.port, url: core.url, startedAt: new Date().toISOString() }));
+  }
+  await core.door.start();
+  pool.start();
+
+  let stopped = false;
+  core.stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    log('core', 'stopping');
+    // Running work keeps its place: it is paused, so the next start can continue it.
+    jobs.closing = true;
+    governor.setOpen(false);                   // nothing new may start while shutting down
+    await jobs.pauseRunning().catch(() => {});
+    tools.close();
+    await core.door.stop().catch(() => {});
+    pool.stop();
+    for (const p of [...core.installed].reverse()) { try { await p.stop?.(); } catch (e) { log('core', `part ${p.name} did not stop cleanly: ${(e as Error).message}`); } }
+    await core.api?.close();
+    safety.close();
+    catalog.stopAll();
+    await connectors.stopAll();
+    await governor.shutdown();
+    try { fs.rmSync(paths.runtime, { force: true }); fs.rmSync(paths.lock, { force: true }); } catch { /* best effort */ }
+    inUse.delete(paths.root);
+    store.close();
+    closeLog();
+  };
+  log('core', `${APP_NAME} ${APP_VERSION} ready`, { url: core.url, data: paths.root });
+  return core;
+}

@@ -1,0 +1,384 @@
+// The Governor: the one place that decides what is loaded on the graphics card and which
+// waiting job runs next. Rules: measure, never assume; fit or wait, never overcommit;
+// higher priority first; equal priority served in turn.
+import { EventEmitter } from 'node:events';
+import type { Gpu, GpuReading } from './gpu.ts';
+import type { Supervisor, EngineProc } from './engines/supervisor.ts';
+import type { Brain, EngineEnv } from './brains/types.ts';
+import { log } from './log.ts';
+
+export type Ticket = {
+  id: string; brainId: string; userId: string; priority: number;
+  front?: boolean;                 // paused work that is being resumed goes first
+  enqueuedAt: number;
+  waitReason: string;
+  resolve: (g: Grant) => void;
+  reject: (e: Error) => void;
+};
+
+export type Grant = { brain: Brain; engineUrl?: string; release(): void };
+
+export type Lease = {
+  brainId: string; name: string; state: 'loading' | 'idle' | 'busy';
+  proc?: EngineProc; vramMb: number; peakMb: number; baselineFreeMb: number;
+  reserveMb: number;       // what this model may take at its busiest; held back even when it is idle
+  loadedAt: number; lastUsed: number; abort?: AbortController;
+};
+
+export type GovernorOpts = {
+  marginMb: number;        // memory always left free on the card
+  idleUnloadMs: number;    // unload a model nobody has used for this long (0 = never)
+  settleMs: number;        // how long to wait for freed memory to show up in measurements
+  externalConcurrency: number;
+};
+
+export const DEFAULT_OPTS: GovernorOpts = { marginMb: 350, idleUnloadMs: 5 * 60_000, settleMs: 2500, externalConcurrency: 2 };
+
+export type GovernorDeps = {
+  gpu: Gpu; supervisor: Supervisor; env: EngineEnv;
+  brain: (id: string) => Brain | undefined;
+  remembered?: (brainId: string) => number | undefined;   // measured memory from an earlier load
+  remember?: (brainId: string, mb: number) => void;
+  /** Ask servers Atlas does not own to give memory back, where the owner allowed that. Returns how many were asked. */
+  askOthersToUnload?: (busyBrainIds: string[]) => Promise<number>;
+  opts?: Partial<GovernorOpts>;
+  now?: () => number;
+};
+
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+const mb = (n: number | undefined) => n === undefined ? '?' : n.toLocaleString('en-US');
+
+export class Governor extends EventEmitter {
+  private d: GovernorDeps;
+  opts: GovernorOpts;
+  private queue: Ticket[] = [];
+  private leases = new Map<string, Lease>();
+  private running = new Map<string, number>();        // brainId -> jobs running on it
+  private lastServed = new Map<string, number>();     // userId -> when last given a turn
+  private open = true;
+  private closed = false;      // shutting down: nothing new is accepted
+  private pumping = false;
+  private again = false;
+  private timer: NodeJS.Timeout | null = null;
+  private served = 0;
+  lastReading: GpuReading | null = null;
+  events: { at: number; what: string }[] = [];        // short history for the dashboard
+
+  constructor(deps: GovernorDeps) {
+    super();
+    this.d = deps;
+    this.opts = { ...DEFAULT_OPTS, ...(deps.opts ?? {}) };
+  }
+
+  private now() { return this.d.now ? this.d.now() : Date.now(); }
+  private note(what: string) {
+    this.events.push({ at: Date.now(), what });
+    if (this.events.length > 100) this.events.shift();
+    log('governor', what);
+    this.emit('change');
+  }
+
+  start() {
+    if (!this.timer) { this.timer = setInterval(() => this.tick().catch(e => log('governor', 'could not check the card: ' + (e as Error).message)), 2000); this.timer.unref(); }
+  }
+  async shutdown() {
+    this.closed = true;
+    this.open = false;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    for (const t of this.queue.splice(0)) t.reject(new Error('The core is shutting down'));
+    await this.stopAllEngines('shutdown');
+  }
+
+  setOpen(open: boolean) { if (this.closed) return; this.open = open; this.emit('change'); if (open) this.pump(); }
+  isOpen() { return this.open; }
+
+  /** Ask for a turn. Resolves when the job may run; the caller must call release() when done. */
+  acquire(req: { id: string; brainId: string; userId: string; priority: number; front?: boolean; since?: number }): Promise<Grant> {
+    return new Promise((resolve, reject) => {
+      if (this.closed) { reject(new Error('The core is shutting down')); return; }
+      // since: a job that comes back into this line (from another PC in the pool) keeps the place its first asking gave it.
+      const { since, ...ticket } = req;
+      this.queue.push({ ...ticket, enqueuedAt: Math.min(since ?? Infinity, this.now()), waitReason: 'waiting for a turn', resolve, reject });
+      this.emit('change');
+      this.pump();
+    });
+  }
+
+  /** Remove a waiting job from the queue. */
+  cancel(ticketId: string, why = 'cancelled') {
+    const i = this.queue.findIndex(t => t.id === ticketId);
+    if (i < 0) return false;
+    const [t] = this.queue.splice(i, 1);
+    t.reject(Object.assign(new Error(why), { cancelled: true }));
+    this.emit('change');
+    return true;
+  }
+
+  snapshot() {
+    return {
+      open: this.open,
+      queue: this.ordered().map(t => ({ id: t.id, brainId: t.brainId, userId: t.userId, priority: t.priority, waitingMs: this.now() - t.enqueuedAt, reason: t.waitReason })),
+      loaded: [...this.leases.values()].map(l => ({ brainId: l.brainId, name: l.name, state: l.state, vramMb: Math.max(l.vramMb, l.peakMb), reserveMb: l.reserveMb, loadedAt: l.loadedAt, lastUsed: l.lastUsed, pid: l.proc?.pid })),
+      gpu: this.lastReading,
+      events: this.events.slice(-30),
+    };
+  }
+
+  loadedCount() { return this.leases.size; }
+  async measure(): Promise<GpuReading | null> {
+    try { return this.lastReading = await this.d.gpu.measure(true); } catch { return this.lastReading; }
+  }
+
+  private ordered(): Ticket[] {
+    return [...this.queue].sort((a, b) =>
+      (Number(!!b.front) - Number(!!a.front)) ||
+      (b.priority - a.priority) ||
+      ((this.lastServed.get(a.userId) ?? 0) - (this.lastServed.get(b.userId) ?? 0)) ||
+      (a.enqueuedAt - b.enqueuedAt));
+  }
+
+  pump() {
+    if (this.pumping) { this.again = true; return; }
+    this.pumping = true;
+    (async () => {
+      do {
+        this.again = false;
+        try { await this.pumpOnce(); } catch (e) { log('governor', 'pump error: ' + (e as Error).message); }
+      } while (this.again);
+      this.pumping = false;
+    })();
+  }
+
+  private setReason(t: Ticket, reason: string) { if (t.waitReason !== reason) { t.waitReason = reason; this.emit('change'); } }
+
+  private async pumpOnce() {
+    if (!this.open) { for (const t of this.queue) this.setReason(t, 'waiting until the owner presses Open'); return; }
+    let blocked = false;       // a job ahead in line is waiting for graphics memory
+    const loading = () => [...this.leases.values()].some(l => l.state === 'loading');
+    for (const t of this.ordered()) {
+      if (!this.queue.includes(t)) continue;
+      const brain = this.d.brain(t.brainId);
+      if (!brain) { this.take(t); t.reject(new Error('That brain no longer exists')); continue; }
+      const busy = this.running.get(t.brainId) ?? 0;
+
+      if (brain.managed) {
+        let lease = this.leases.get(t.brainId);
+        if (lease && lease.state !== 'loading' && lease.proc && !lease.proc.alive) { this.leases.delete(t.brainId); lease = undefined; }   // it died
+        if (lease?.state === 'busy') { this.setReason(t, 'waiting: this brain is answering someone else'); continue; }
+        if (lease?.state === 'loading') { this.setReason(t, 'loading the model'); continue; }
+        if (lease?.state === 'idle') {
+          if (blocked) { this.setReason(t, 'waiting for a turn'); continue; }
+          this.grantManaged(t, brain, lease);
+          continue;
+        }
+        if (blocked || loading()) { this.setReason(t, 'waiting for a turn'); continue; }
+        const room = await this.ensureRoom(brain);
+        if (!this.open) return;
+        if (!this.queue.includes(t)) continue;
+        if (room.ok) { this.beginLoad(t, brain, room.reading); continue; }
+        if (room.never) { this.take(t); t.reject(new Error(room.reason)); continue; }
+        if (room.holdsLine) blocked = true;
+        this.setReason(t, room.reason);
+        continue;
+      }
+
+      const limit = brain.usesLocalGpu ? 1 : this.opts.externalConcurrency;
+      if (busy >= limit) { this.setReason(t, 'waiting: this brain is answering someone else'); continue; }
+      if (brain.usesLocalGpu) {
+        // A server on this machine that Atlas does not own. Make room for it if we can.
+        if (blocked || loading()) { this.setReason(t, 'waiting for a turn'); continue; }
+        const room = await this.ensureRoom(brain);
+        if (!this.open) return;
+        if (!this.queue.includes(t)) continue;
+        const oursBusy = [...this.leases.values()].some(l => l.state !== 'idle');
+        if (!room.ok && oursBusy) { blocked = true; this.setReason(t, room.reason); continue; }
+      }
+      this.grantExternal(t, brain);
+    }
+  }
+
+  private take(t: Ticket) { const i = this.queue.indexOf(t); if (i >= 0) this.queue.splice(i, 1); }
+
+  private served_(t: Ticket) {
+    // A strictly increasing stamp, so "whose turn" never depends on the clock's resolution.
+    this.lastServed.set(t.userId, ++this.served);
+  }
+
+  private grantManaged(t: Ticket, brain: Brain, lease: Lease) {
+    this.take(t);
+    lease.state = 'busy';
+    lease.lastUsed = this.now();
+    this.running.set(t.brainId, 1);
+    this.served_(t);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      this.running.delete(t.brainId);
+      const l = this.leases.get(t.brainId);
+      if (l && l === lease) { l.state = 'idle'; l.lastUsed = this.now(); }
+      this.emit('change');
+      this.pump();
+    };
+    this.emit('change');
+    t.resolve({ brain, engineUrl: lease.proc!.url, release });
+  }
+
+  private grantExternal(t: Ticket, brain: Brain) {
+    this.take(t);
+    this.running.set(t.brainId, (this.running.get(t.brainId) ?? 0) + 1);
+    this.served_(t);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      const n = (this.running.get(t.brainId) ?? 1) - 1;
+      if (n <= 0) this.running.delete(t.brainId); else this.running.set(t.brainId, n);
+      this.emit('change');
+      this.pump();
+    };
+    this.emit('change');
+    t.resolve({ brain, release });
+  }
+
+  /** What a brain is expected to take: its estimate, or more if it was once seen to use more. Never less. */
+  private needOf(brain: Brain): number { return Math.max(brain.needMb(), this.d.remembered?.(brain.row.id) ?? 0); }
+
+  /** Is there measured room for this brain? Unloads idle models (least recently used first) to make room. */
+  private async ensureRoom(brain: Brain): Promise<{ ok: true; reading: GpuReading } | { ok: false; reason: string; reading: GpuReading; holdsLine: boolean; never?: boolean }> {
+    const need = this.needOf(brain);
+    let asked = false;
+    while (true) {
+      const r = this.lastReading = await this.d.gpu.measure(true);
+      // Some engines take their memory only while working. Whatever a loaded model has not yet taken
+      // of its reserve is treated as already spoken for.
+      let spokenFor = 0;
+      for (const l of this.leases.values()) if (l.brainId !== brain.row.id) spokenFor += Math.max(0, l.reserveMb - Math.max(l.vramMb, 0));
+      // A server Atlas does not own that is answering right now may still be loading its model:
+      // count what it is expected to take, since the measurement may not show it yet.
+      for (const id of this.running.keys()) {
+        const other = this.d.brain(id);
+        if (other && !other.managed && other.usesLocalGpu && id !== brain.row.id) spokenFor += other.needMb();
+      }
+      const others = [...this.leases.keys()].some(id => id !== brain.row.id);
+      // Where the numbers are only approximate (no NVIDIA tool), they are not trusted to fit two
+      // models together: one model of ours at a time.
+      const fits = r.exact ? r.freeMb - spokenFor - this.opts.marginMb >= need : !others && spokenFor === 0;
+      if (fits) return { ok: true, reading: r };
+      if (r.exact && need + this.opts.marginMb > r.totalMb) {
+        return { ok: false, never: true, holdsLine: false, reading: r, reason: `This model needs about ${mb(need)} MB of graphics memory and the card has ${mb(r.totalMb)} MB` };
+      }
+      const idle = [...this.leases.values()].filter(l => l.state === 'idle').sort((a, b) => a.lastUsed - b.lastUsed);
+      if (!idle.length) {
+        const ours = this.leases.size > 0;
+        // Nothing of ours is in the way. If another model server on this machine is holding the memory
+        // and the owner allowed it, ask that server (once) to unload, then measure again.
+        if (!ours && !asked && this.d.askOthersToUnload) {
+          asked = true;
+          const n = await this.d.askOthersToUnload([...this.running.keys()]);
+          if (n > 0) { this.note(`Asked ${n} other model server${n > 1 ? 's' : ''} to give graphics memory back`); await this.settle(); continue; }
+        }
+        const reason = !r.exact ? 'waiting: another model is using this machine' : ours ? 'waiting: the graphics card is busy with another model'
+            : `waiting: does not fit right now (needs about ${need} MB, ${r.freeMb} MB free)`;
+        return { ok: false, reason, reading: r, holdsLine: ours };
+      }
+      await this.unload(idle[0].brainId, 'to make room');
+    }
+  }
+
+  private beginLoad(t: Ticket, brain: Brain, before: GpuReading) {
+    const lease: Lease = { brainId: brain.row.id, name: brain.row.name, state: 'loading', vramMb: 0, peakMb: 0,
+      reserveMb: this.needOf(brain),
+      baselineFreeMb: before.freeMb, loadedAt: this.now(), lastUsed: this.now(), abort: new AbortController() };
+    this.leases.set(brain.row.id, lease);
+    this.setReason(t, 'loading the model');
+    this.note(`Loading ${brain.row.name}. ${mb(before.freeMb)} MB free before.`);
+    (async () => {
+      try {
+        const spec = await brain.engineSpec!(this.d.env);
+        const proc = await this.d.supervisor.start(spec, lease.abort!.signal);
+        if (this.leases.get(brain.row.id) !== lease) { await proc.stop(); return; }   // unloaded while starting
+        lease.proc = proc;
+        proc.onExit(expected => {
+          if (this.leases.get(brain.row.id) === lease) {
+            this.leases.delete(brain.row.id);
+            this.running.delete(brain.row.id);
+            if (!expected) this.note(`${brain.row.name} stopped unexpectedly; its memory is counted as free again`);
+            this.emit('engine-exit', brain.row.id, expected);
+            this.pump();
+          }
+        });
+        const after = this.lastReading = await this.d.gpu.measure(true);
+        lease.vramMb = Math.max(0, before.freeMb - after.freeMb);
+        lease.state = 'idle';
+        lease.loadedAt = this.now();
+        this.note(lease.vramMb > 50 ? `${brain.row.name} is loaded and took ${mb(lease.vramMb)} MB. ${mb(after.freeMb)} MB free now.` : `${brain.row.name} is ready. It takes its memory (about ${mb(lease.reserveMb)} MB) only while working.`);
+      } catch (e) {
+        if (this.leases.get(brain.row.id) === lease) this.leases.delete(brain.row.id);
+        const msg = (e as Error).message;
+        if (msg !== 'start cancelled' && !lease.abort!.signal.aborted) {
+          this.note(`${brain.row.name} could not be loaded: ${msg}`);
+          // Fail the job that asked, so nothing waits for ever on a model that cannot start.
+          if (this.queue.includes(t)) { this.take(t); t.reject(new Error(`Could not load ${brain.row.name}: ${msg}`)); }
+        }
+      }
+      this.pump();
+    })();
+  }
+
+  /** Stop one model's engine and wait for the memory to show as free. */
+  async unload(brainId: string, why = 'asked'): Promise<boolean> {
+    const lease = this.leases.get(brainId);
+    if (!lease) return false;
+    this.leases.delete(brainId);
+    this.running.delete(brainId);
+    lease.abort?.abort();
+    const peak = Math.max(lease.vramMb, lease.peakMb);
+    if (lease.proc) await lease.proc.stop();
+    // Remembered use only ever goes up: a low reading (a model unloaded before it did any work) proves nothing.
+    if (this.lastReading?.exact && peak > (this.d.remembered?.(brainId) ?? 0) && peak > 200) this.d.remember?.(brainId, peak);
+    await this.settle();
+    this.note(`Unloaded ${lease.name}: ${why}. ${mb(this.lastReading?.freeMb)} MB free now.`);
+    return true;
+  }
+
+  /** Stop every engine Atlas started. Used by Pause, Stop and shutdown. */
+  async stopAllEngines(why: string): Promise<GpuReading | null> {
+    const ids = [...this.leases.keys()];
+    await Promise.all(ids.map(id => this.unload(id, why)));
+    await this.d.supervisor.stopAll();
+    this.lastReading = await this.d.gpu.measure(true).catch(() => this.lastReading);
+    this.emit('change');
+    return this.lastReading;
+  }
+
+  /** After a stop, wait until measured free memory stops rising. */
+  private async settle() {
+    const end = Date.now() + this.opts.settleMs;
+    let last = -1;
+    while (Date.now() < end) {
+      const r = this.lastReading = await this.d.gpu.measure(true);
+      if (!r.exact || (last >= 0 && r.freeMb <= last + 16)) break;
+      last = r.freeMb;
+      await sleep(Math.min(250, this.opts.settleMs));
+    }
+  }
+
+  private async tick() {
+    const r = this.lastReading = await this.d.gpu.measure(true);
+    // Track the most memory a busy model has used, to remember for next time.
+    const busy = [...this.leases.values()].filter(l => l.state === 'busy');
+    if (r.exact && busy.length === 1 && this.leases.size === 1) {
+      const used = busy[0].baselineFreeMb - r.freeMb;
+      if (used > busy[0].peakMb) busy[0].peakMb = used;
+    }
+    if (this.opts.idleUnloadMs > 0) {
+      for (const l of [...this.leases.values()]) {
+        if (l.state === 'idle' && this.now() - l.lastUsed > this.opts.idleUnloadMs) await this.unload(l.brainId, 'not used for a while');
+      }
+    }
+    this.emit('change');
+    if (this.queue.length) this.pump();
+  }
+}

@@ -1,0 +1,1217 @@
+// Workspace: look at and work on files in folders the owner has chosen.
+// Files on the left, the viewer and editor in the middle, "Ask Atlas" on the right.
+import { h, swap, api, modal, confirmBox, toast, act, plural, bytes, when, plainBrain } from './util.js';
+import { icon } from './icons.js';
+import { toolLine, usedLine, toolNow } from './approvals.js';
+import { makeEditor, languageWord } from './ws-editor.js';
+import { renderMarkdown } from './ws-markdown.js';
+import { makeTerminal } from './ws-terminal.js';
+import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
+import { follow, keepNodes } from './follow.js';
+import { codeBar, copyAnswer, suggestName, notesLines } from './answer-tools.js';
+import { chatPicture } from './picture-keep.js';
+import { splitter } from './splitter.js';
+
+let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
+const els = {};
+let term = null;
+let askFollow = null;
+const splits = {};
+// Which columns are folded away, and whether Ask Atlas has the wide reading layout. Remembered on this PC.
+const cols = { sideShut: false, askShut: false, askWide: false };
+try { Object.assign(cols, JSON.parse(localStorage.getItem('atlas.ws.cols') || '{}')); } catch { /* starts open */ }
+const st = {
+  list: [], git: null, id: '', error: '',
+  side: 'files',                        // 'files' or 'changes'
+  tree: new Map(), open: new Set(['']), sel: null,       // sel: { path, dir }
+  search: null,                         // { q, res, busy, error }
+  tabs: [], cur: '',                    // open files and before/after views
+  status: null, log: [], branches: [], statusError: '',
+  ask: { brainId: '', turns: [], jobId: null },
+};
+const REMEMBER = 'atlas-workspace';
+const ws = () => st.list.find(w => w.id === st.id) || null;
+const canWrite = () => !!ws()?.write;
+const base = () => `/api/workspaces/${st.id}`;
+const q = v => encodeURIComponent(v);
+const nameOf = p => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(p);
+const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const join = (dir, name) => (dir ? `${dir}/${name}` : name);
+const label = (ico, text, size = 17) => [icon(ico, size), h('span', { text })];
+let moreOpen = false;
+const MODE_WORD = { true: 'Look and change', false: 'Look only' };
+const size = n => (n < 1024 ? plural(n, 'byte') : bytes(n));
+const widen = el => { queueMicrotask(() => el.closest('dialog')?.classList.add('wide')); return el; };
+
+export function init(rootEl, liveBus) {
+  root = rootEl; live = liveBus;
+  els.body = h('div', { class: 'ws-body' });
+  swap(root,
+    h('div', { class: 'page-head' }, h('h1', { text: 'Workspace' }),
+      h('p', { class: 'lead', text: 'Look at and work on the files in a folder you choose. Atlas sees no folder until you add it here.' })),
+    els.body);
+  let brainsSeen = '';
+  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); } });
+  live.on('delta', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
+  live.on('reset', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
+  live.on('finished', onAnswer);
+  // Tools: what the brain is using for the answer being written, and whether tools are switched on at all.
+  let toolsSeen;
+  live.on('state', s2 => {
+    if (loaded && s2?.toolsOn !== toolsSeen) { toolsSeen = s2?.toolsOn; renderAskForm(); }
+    const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
+    if (!t || t.done) return;
+    const j = (s2?.jobs || []).find(x => x.id === t.jobId);
+    const now = toolNow(s2, j);
+    const key = now ? `${now.state}:${now.title || now.name}` : '';
+    if ((t.toolKey || '') !== key) { t.toolKey = key; t.tool = now; renderAskLog(); }
+  });
+  live.on('tool', u => {
+    const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
+    if (!t || t.done || (u.userId && u.userId !== 'owner')) return;
+    (t.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '' });
+    // A picture the brain asked for: a card under the answer follows it until it is there.
+    if (u.tool === 'make_picture' && u.ok !== false) (t.pics ||= []).push(chatPicture(live, { space: 'workspace', id: u.pictureJobId, wrote: () => askFollow.wrote() }));
+    renderAskLog();
+    // A tool may have made, changed or removed a file: show the folders as they are now, and say which files.
+    if (st.id && u.ok !== false) filesAfterTool(t, u).catch(() => {});
+  });
+  term = makeTerminal({ live, get: () => ws(), allowChanges: btn => changeMode(btn), onOpen: open => { root.querySelector('.ws')?.classList.toggle('term-open', open); if (open && els.ws) applyCols(); } });
+  window.addEventListener('resize', () => { if (els.ws?.isConnected) applyCols(); });
+  window.addEventListener('beforeunload', e => { if (st.tabs.some(t => t.dirty)) { e.preventDefault(); e.returnValue = ''; } });
+}
+
+export async function show() {
+  try { st.id = st.id || localStorage.getItem(REMEMBER) || ''; } catch { /* no storage */ }
+  await loadList();
+}
+
+async function loadList() {
+  try {
+    const out = await api('/api/workspaces');
+    st.list = out.workspaces || []; st.git = out.git || null; st.error = '';
+  } catch (e) { if (!e.cancelled) st.error = e.message; }
+  if (!ws()) st.id = st.list[0]?.id || '';
+  const first = !loaded;
+  loaded = true;
+  if (first || st.id !== showing) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); }
+}
+
+async function openWorkspace(id, force) {
+  if (!force && id === st.id) return;
+  if (st.tabs.some(t => t.dirty) && !(await confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving'))) { renderPicker(); return; }
+  st.id = id; showing = id;
+  try { localStorage.setItem(REMEMBER, id); } catch { /* no storage */ }
+  st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
+  st.status = null; st.log = []; st.branches = []; st.statusError = '';
+  st.ask.turns = [];
+  layout();
+  if (!id) return;
+  await Promise.all([loadFolder(''), loadGit()]);
+  renderSide();
+}
+
+// ---------------- the frame ----------------
+
+function layout() {
+  if (!st.list.length) {
+    swap(els.body, h('div', { class: 'panel ws-welcome' },
+      st.error ? h('p', { class: 'note bad', text: st.error }) : null,
+      icon('workspace', 44),
+      h('h2', { text: 'Choose a folder to work in' }),
+      h('p', { text: 'A workspace is a folder on this PC that you let Atlas open. You can read the files, change them, and ask a brain about them. Atlas cannot see any other folder.' }),
+      h('div', { class: 'row wrap ws-welcome-go' },
+        h('button', { type: 'button', class: 'btn primary', 'data-key': 'ws-add', onclick: e => addFolder(e.currentTarget) }, label('plus', 'Add a folder')),
+        h('button', { type: 'button', class: 'btn', 'data-key': 'ws-clone', onclick: e => cloneProject(e.currentTarget) }, label('download', 'Get a project from GitHub')))));
+    return;
+  }
+  els.pick = h('div', { class: 'ws-pick' });
+  els.sideTabs = h('div', { class: 'tabs ws-side-tabs', role: 'tablist', 'aria-label': 'Files or changes' });
+  els.side = h('div', { class: 'ws-side-body' });
+  els.tabs = h('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Open files' });
+  els.bar = h('div', { class: 'ws-bar' });
+  els.view = h('div', { class: 'ws-view' });
+  els.askHead = h('div', { class: 'ws-ask-head' });
+  els.askLog = h('div', { class: 'ws-ask-log', role: 'log', 'aria-live': 'polite', tabindex: 0, 'aria-label': 'Questions and answers' });
+  askFollow = follow(els.askLog);
+  els.askForm = h('form', { class: 'ws-ask-form' });
+  els.ws = h('div', { class: 'ws' });
+  makeSplits();
+  const fold = (which, words) => h('button', { type: 'button', class: 'ws-fold', 'data-key': `ws-${which}-shut`, 'aria-label': words, title: words, onclick: () => setCols({ [which + 'Shut']: true }) }, which === 'side' ? [icon('left', 15), h('span', { text: 'Hide' })] : [h('span', { text: 'Hide' }), icon('right', 15)]);
+  const back = (which, ico, words, name) => h('button', { type: 'button', class: 'ws-reopen', 'data-key': `ws-${which}-open`, 'aria-label': words, title: words, onclick: () => setCols({ [which + 'Shut']: false }) }, icon(ico, 20), h('span', { text: name }));
+  els.askFold = fold('ask', 'Hide the Ask Atlas column');
+  swap(els.ws,
+    h('aside', { class: 'panel ws-side', 'aria-label': 'Files' }, back('side', 'folder', 'Show the files column', 'Files'),
+      h('div', { class: 'ws-col-head' }, h('span', { class: 'ws-col-title', text: 'Files' }), fold('side', 'Hide the files column')), els.pick, els.sideTabs, els.side),
+    splits.side.el,
+    h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, els.tabs, els.bar, els.view, splits.term.el, term.el),
+    splits.ask.el,
+    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, els.askLog, els.askForm));
+  swap(els.body, els.ws);
+  els.ws.classList.toggle('term-open', term.isOpen());
+  applyCols();
+  term.refresh();
+  renderPicker(); renderSide(); renderTabs(); renderViewer(); renderAskHead(); renderAskLog(); renderAskForm();
+}
+
+// ---------------- the columns: handles to drag, folding away, the wide reading layout ----------------
+
+const SIDE_MIN = 220, MAIN_MIN = 320, ASK_MIN = 320, HANDLE = 14, STRIP = 48;
+/** True while the three parts sit side by side. In a narrower window they stack, and there are no handles. */
+const sideBySide = () => !!els.ws && getComputedStyle(els.ws).getPropertyValue('--ws-cols').trim() === '3';
+const widthOf = sel => els.ws.querySelector(sel)?.getBoundingClientRect().width || 0;
+
+function makeSplits() {
+  const total = () => els.ws.clientWidth;
+  const askNow = () => (cols.askWide ? ASK_MIN : cols.askShut ? STRIP : Math.max(ASK_MIN, widthOf('.ws-ask')));
+  const sideNow = () => (cols.sideShut ? STRIP : Math.max(SIDE_MIN, widthOf('.ws-side')));
+  splits.side = splitter({ key: 'ws-side', label: 'Width of the files column', start: () => (total() < 1080 ? 250 : 290),
+    limits: () => [SIDE_MIN, Math.max(SIDE_MIN, total() - askNow() - (cols.askWide ? 0 : MAIN_MIN) - 2 * HANDLE)],
+    set: px => els.ws.style.setProperty('--ws-side', px + 'px') });
+  // Ask Atlas may take up to 70% of the width, as long as the other two keep their smallest widths.
+  splits.ask = splitter({ key: 'ws-ask', label: 'Width of the Ask Atlas column', flip: true, start: () => 440,
+    limits: () => [ASK_MIN, Math.max(ASK_MIN, Math.min(Math.round(total() * 0.7), total() - sideNow() - MAIN_MIN - 2 * HANDLE))],
+    set: px => els.ws.style.setProperty('--ws-ask', px + 'px') });
+  // The Commands panel under the editor: drag its top edge up and down.
+  splits.term = splitter({ key: 'ws-term', label: 'Height of the Commands panel', upDown: true, flip: true, start: () => 384,
+    limits: () => [200, Math.max(200, Math.round(window.innerHeight * 0.7))],
+    set: px => els.ws.style.setProperty('--ws-term', px + 'px') });
+}
+
+function applyCols() {
+  if (!els.ws) return;
+  els.ws.classList.toggle('side-shut', cols.sideShut);
+  els.ws.classList.toggle('ask-shut', cols.askShut && !cols.askWide);
+  els.ws.classList.toggle('ask-wide', cols.askWide);
+  if (!sideBySide()) return;
+  // Ask Atlas first, then files, so each is fitted against the room the other leaves.
+  splits.ask.apply(); splits.side.apply(); splits.term.apply();
+}
+
+function setCols(change) {
+  Object.assign(cols, change);
+  if (change.askShut) cols.askWide = false;
+  try { localStorage.setItem('atlas.ws.cols', JSON.stringify(cols)); } catch { /* not remembered */ }
+  applyCols();
+  renderAskHead();
+  // Bring the keyboard to the button that undoes what was just done.
+  const key = change.sideShut === true ? 'ws-side-open' : change.sideShut === false ? 'ws-side-shut' : change.askShut === true ? 'ws-ask-open' : change.askShut === false ? 'ws-ask-shut' : 'ws-ask-wide';
+  els.ws.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
+}
+
+// ---------------- choosing a workspace ----------------
+
+function renderPicker() {
+  if (!els.pick) return;
+  const w = ws();
+  const select = h('select', { id: 'ws-select', 'data-key': 'ws-select', onchange: e => openWorkspace(e.target.value) },
+    st.list.map(x => h('option', { value: x.id, selected: x.id === st.id, text: x.exists ? x.name : `${x.name} (folder not found)` })));
+  swap(els.pick,
+    h('label', { class: 'ws-label', for: 'ws-select', text: 'Workspace' }),
+    select,
+    w ? h('div', { class: 'ws-mode' },
+      h('span', { class: `ws-badge ${w.write ? 'write' : 'look'}` }, icon(w.write ? 'pencil' : 'eye', 15), h('span', { text: MODE_WORD[w.write] })),
+      h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-mode', onclick: e => changeMode(e.currentTarget), text: 'Change' })) : null,
+    h('div', { class: 'ws-pick-go' },
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-add', onclick: e => addFolder(e.currentTarget) }, label('plus', 'Add a folder', 15)),
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-more', 'aria-expanded': String(moreOpen), onclick: () => { moreOpen = !moreOpen; renderPicker(); } }, label(moreOpen ? 'up' : 'down', moreOpen ? 'Less' : 'More', 15))),
+    moreOpen ? h('div', { class: 'ws-pick-more' },
+      w ? h('p', { class: 'ws-where', title: w.path }, h('span', { class: 'ws-label', text: 'Folder: ' }), w.path) : null,
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-clone', onclick: e => cloneProject(e.currentTarget) }, label('download', 'Get a project from GitHub', 15)),
+      w ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'ws-forget', onclick: e => forget(e.currentTarget) }, label('remove', 'Forget this workspace', 15)) : null) : null);
+}
+
+const MODES = [
+  { write: false, name: 'Atlas may look only', sub: 'You can read every file. Nothing in the folder can be changed from here.', tag: 'Safest' },
+  { write: true, name: 'Atlas may look and make changes', sub: 'You can edit and save files here. A copy of the earlier version is kept each time.' },
+];
+function modeOptions(get, set) {
+  const box = h('div', { class: 'options ws-mode-options', role: 'radiogroup', 'aria-label': 'What Atlas may do in this folder' });
+  const draw = () => swap(box, MODES.map(m => h('button', { type: 'button', class: `option${get() === m.write ? ' on' : ''}`, role: 'radio', 'aria-checked': get() === m.write ? 'true' : 'false', 'data-key': 'mode-' + m.write,
+    onclick: () => { set(m.write); draw(); } },
+    h('span', { class: 'option-name' }, m.name, m.tag ? h('span', { class: 'tag', text: m.tag }) : null), h('span', { class: 'option-sub', text: m.sub }))));
+  draw();
+  return box;
+}
+
+async function changeMode(btn) {
+  const w = ws(); if (!w) return;
+  let write = w.write;
+  const ok = await modal(done => [
+    h('h2', { id: 'dialog-title', text: `What may Atlas do in "${w.name}"?` }),
+    modeOptions(() => write, v => { write = v; }),
+    h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => done(true), text: 'Save this choice' })),
+  ], { calm: true });
+  if (!ok || write === w.write) return;
+  await act(btn, async () => {
+    await api(`${base()}`, { method: 'PATCH', body: { write } });
+    toast(write ? 'Saved. Files in this workspace can now be changed.' : 'Saved. This workspace is now look only.');
+    await loadList();
+    for (const t of st.tabs) if (t.editor) t.editor.setReadOnly(!write);
+    renderSide(); renderViewer(); renderAskLog(); term.refresh();
+  });
+}
+
+async function forget(btn) {
+  const w = ws(); if (!w) return;
+  if (!(await confirmBox(`Forget "${w.name}"?`, ['Atlas forgets this workspace. The folder and everything in it stay exactly as they are on your PC.', 'You can add the folder again at any time.'], 'Forget it', false))) return;
+  await act(btn, async () => { await api(base(), { method: 'DELETE' }); st.tabs = []; toast(`Atlas has forgotten "${w.name}". The folder was not touched.`); st.id = ''; loaded = false; await loadList(); });
+}
+
+/** The on-screen folder chooser. Resolves { path, write } or null. */
+export function chooseFolder({ title, intro, okLabel, askMode }) {
+  return modal(done => {
+    let write = false, now = null, busy = false;
+    const crumbs = h('nav', { class: 'fc-crumbs', 'aria-label': 'Where you are' });
+    const list = h('ul', { class: 'fc-list' });
+    const why = h('p', { class: 'fc-why', role: 'status' });
+    const go = h('button', { type: 'button', class: 'btn primary', 'data-key': 'fc-go', disabled: true, onclick: () => done({ path: now.path, write }) }, label('check', okLabel));
+    // A new, empty folder inside the one that is open. The core says in words when it cannot be made.
+    const newBtn = h('button', { type: 'button', class: 'btn small', 'data-key': 'fc-new', disabled: true }, label('plus', 'New folder', 15));
+    const newHelp = h('span', { class: 'fc-new-help', id: 'fc-new-help' });
+    const newBox = h('div', { class: 'fc-new-box', hidden: true });
+    const closeNew = () => { newBox.hidden = true; swap(newBox); newBtn.hidden = false; };
+    newBtn.addEventListener('click', () => {
+      if (!now?.path) return;
+      const input = h('input', { type: 'text', id: 'fc-new-name', 'data-key': 'fc-new-name', maxlength: 80, autocomplete: 'off', spellcheck: 'false', placeholder: 'For example: My project' });
+      const err = h('p', { class: 'note bad', role: 'alert', hidden: true });
+      const make = h('button', { type: 'button', class: 'btn primary small', 'data-key': 'fc-new-make' }, label('check', 'Make', 15));
+      const cancel = h('button', { type: 'button', class: 'btn small', 'data-key': 'fc-new-cancel', onclick: () => { closeNew(); newBtn.focus(); } }, 'Cancel');
+      const doMake = async () => {
+        const name = input.value.trim();
+        if (!name) { err.textContent = 'Type a name for the new folder first.'; err.hidden = false; input.focus(); return; }
+        make.disabled = true;
+        try {
+          const made = await api('/api/folders', { method: 'POST', body: { path: now.path, name }, pinFor: `make the folder ${name}` });
+          closeNew();
+          toast(`Made the folder "${name}". You are in it now.`);
+          await open(made.path);
+          go.focus();
+          return;
+        } catch (e) { if (!e.cancelled) { err.textContent = e.message; err.hidden = false; } }
+        make.disabled = false; input.focus();
+      };
+      make.addEventListener('click', doMake);
+      input.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); doMake(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNew(); newBtn.focus(); }
+      });
+      swap(newBox, h('label', { for: 'fc-new-name', text: 'Name for the new folder' }), h('div', { class: 'fc-new-row' }, input, make, cancel),
+        h('span', { class: 'hint', text: `It is made inside "${nameOf(now.path)}".` }), err);
+      newBox.hidden = false; newBtn.hidden = true; input.focus();
+    });
+    const open = async path => {
+      if (busy) return; busy = true;
+      swap(list, h('li', {}, h('span', { class: 'working', text: 'Opening...' })));
+      try { now = await api('/api/folders' + (path ? `?path=${q(path)}` : '')); } catch (e) { busy = false; if (e.cancelled) { done(null); return; } swap(list, h('li', {}, h('p', { class: 'note bad', text: e.message }))); return; }
+      busy = false;
+      closeNew();
+      newBtn.disabled = !now.path;
+      newHelp.textContent = now.path ? '' : 'Open a folder first, then you can make a new one inside it.';
+      // where you are, as steps you can press
+      const parts = now.path ? now.path.split(/[\\/]/).filter(Boolean) : [];
+      const sep = now.path.includes('\\') ? '\\' : '/';
+      const steps = [{ name: 'Starting places', path: '' }];
+      let acc = now.path.startsWith('/') ? '/' : '';
+      parts.forEach((p, k) => { acc = k === 0 && !acc ? p + (sep === '\\' ? '\\' : '') : acc + (acc.endsWith(sep) ? '' : sep) + p; steps.push({ name: p, path: acc }); });
+      swap(crumbs, steps.map((s2, k) => [k ? h('span', { class: 'fc-sep', 'aria-hidden': 'true' }, icon('right', 13)) : null,
+        k === steps.length - 1 ? h('span', { class: 'fc-here', 'aria-current': 'true', text: s2.name }) : h('button', { type: 'button', class: 'fc-step', onclick: () => open(s2.path), text: s2.name })]));
+      swap(list,
+        now.path ? h('li', {}, h('button', { type: 'button', class: 'fc-row up', 'data-key': 'fc-up', onclick: () => open(now.parent || '') }, icon('up', 20), h('span', { text: 'Up one level' }))) : null,
+        now.folders.map(f => h('li', {}, h('button', { type: 'button', class: 'fc-row', onclick: () => open(f.path) }, icon('folder', 22), h('span', { class: 'grow', text: f.name }), h('span', { class: 'fc-open' }, 'Open', icon('right', 14))))),
+        now.path && !now.folders.length ? h('li', {}, h('p', { class: 'empty', text: 'There are no folders inside this one.' })) : null);
+      const can = askMode ? !!now.canChoose : !!now.path;
+      go.disabled = !can;
+      why.textContent = !now.path ? 'Open a place below, then keep opening folders until you are in the one you want.'
+        : can ? `You are in "${nameOf(now.path)}".` : (now.why || 'This folder cannot be chosen.');
+      why.classList.toggle('no', !!now.path && !can);
+    };
+    open('');
+    return widen(h('div', { class: 'fc' },
+      h('h2', { id: 'dialog-title', text: title }), intro ? h('p', { text: intro }) : null,
+      h('div', { class: 'fc-top' }, crumbs, newBtn), newHelp, newBox, list, why,
+      askMode ? modeOptions(() => write, v => { write = v; }) : null,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go)));
+  }, { calm: true });
+}
+
+async function addFolder(btn) {
+  const pick = await chooseFolder({ title: 'Add a folder', intro: 'Choose the folder Atlas may open. It cannot see anything outside it.', okLabel: 'Choose this folder', askMode: true });
+  if (!pick) return;
+  await act(btn, async () => {
+    const w = await api('/api/workspaces', { method: 'POST', body: { path: pick.path, write: pick.write } });
+    toast(`Added "${w.name}" as ${pick.write ? 'look and change' : 'look only'}.`);
+    st.id = w.id; loaded = false; await loadList();
+  });
+}
+
+async function cloneProject(btn) {
+  const off = st.git && st.git.remoteAllowed === false;
+  if (st.git && !st.git.installed) { await modal(done => [h('h2', { id: 'dialog-title', text: 'Git is needed for this' }), h('p', { text: st.git.message }), h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn primary', onclick: () => done(true), text: 'OK' }))], { calm: true }); return; }
+  let into = '';
+  const out = await modal(done => {
+    const url = h('input', { id: 'clone-url', type: 'url', placeholder: 'https://github.com/name/project', autocomplete: 'off', spellcheck: 'false' });
+    const where = h('span', { class: 'ws-into', text: 'No folder chosen yet' });
+    const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
+    const form = h('form', {},
+      h('h2', { id: 'dialog-title', text: 'Get a project from GitHub' }),
+      h('p', { text: 'Atlas copies the project into a new folder on this PC and adds it as a workspace.' }),
+      off ? h('p', { class: 'note warn' }, icon('warn', 17), h('span', { text: 'Turned off on the Safety screen.' })) : null,
+      h('div', { class: 'field' }, h('label', { for: 'clone-url', text: 'The address of the project' }), url),
+      h('div', { class: 'field' }, h('label', { text: 'The folder to put it in' }),
+        h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn', 'data-key': 'clone-where', onclick: async () => { const p = await chooseFolder({ title: 'Where should the project go?', okLabel: 'Put it in this folder' }); if (p) { into = p.path; where.textContent = `Inside "${nameOf(into)}"`; where.title = into; } } }, label('folder', 'Choose a folder')), where)),
+      st.git?.signIn ? h('p', { class: 'hint', text: st.git.signIn }) : null,
+      error,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }),
+        h('button', { type: 'submit', class: 'btn primary', disabled: off }, label('download', 'Get the project'))));
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const problem = !url.value.trim() ? 'Paste the address of the project first.' : !into ? 'Choose the folder to put it in.' : '';
+      if (problem) { error.textContent = problem; error.hidden = false; return; }
+      done({ url: url.value.trim(), into });
+    });
+    return form;
+  }, { calm: true });
+  if (!out) return;
+  toast('Getting the project. This can take a minute...');
+  await act(btn, async () => {
+    const w = await api('/api/workspaces/clone', { method: 'POST', body: { url: out.url, into: out.into } });
+    toast(`"${w.name}" is ready.`);
+    st.id = w.id; loaded = false; await loadList();
+  });
+}
+
+// ---------------- the file pane ----------------
+
+async function loadFolder(path) {
+  try { const out = await api(`${base()}/tree?path=${q(path)}`); st.tree.set(path, out); st.treeError = ''; }
+  catch (e) { if (path === '') st.treeError = e.message; else toast(e.message, true); st.open.delete(path); }
+}
+
+function renderSide() {
+  if (!els.side) return;
+  const n = st.status?.repo ? st.status.files.length : 0;
+  swap(els.sideTabs,
+    h('button', { type: 'button', class: `tab${st.side === 'files' ? ' on' : ''}`, role: 'tab', 'aria-selected': st.side === 'files' ? 'true' : 'false', 'data-key': 'side-files', onclick: () => { st.side = 'files'; renderSide(); } }, label('folder', 'Files', 16)),
+    h('button', { type: 'button', class: `tab${st.side === 'changes' ? ' on' : ''}`, role: 'tab', 'aria-selected': st.side === 'changes' ? 'true' : 'false', 'data-key': 'side-changes', onclick: () => { st.side = 'changes'; renderSide(); loadGit().then(renderSide); } },
+      label('history', 'Changes', 16), n ? h('span', { class: 'ws-count', text: n, 'aria-label': plural(n, 'file') + ' changed' }) : null));
+  if (st.side === 'changes') renderChanges(); else renderFiles();
+}
+
+function renderFiles() {
+  const top = st.tree.get('');
+  const form = h('form', { class: 'ws-search', role: 'search', onsubmit: e => { e.preventDefault(); runSearch(form.querySelector('input').value); } },
+    h('label', { class: 'sr-only', for: 'ws-q', text: 'Search in the files of this workspace' }),
+    h('input', { id: 'ws-q', type: 'text', 'data-key': 'ws-q', placeholder: 'Search in the files', value: st.search?.q || '', autocomplete: 'off' }),
+    h('button', { type: 'submit', class: 'btn small', 'data-key': 'ws-q-go' }, label('search', 'Search', 15)));
+  if (st.search) { swap(els.side, form, searchResults()); return; }
+  swap(els.side, form,
+    st.treeError ? h('p', { class: 'note bad', text: st.treeError }) : !top ? h('p', { class: 'working', text: 'Opening the folder...' })
+      : top.entries.length ? h('ul', { class: 'ws-tree', role: 'tree', 'aria-label': 'Files in this workspace' }, treeRows(''))
+        : h('p', { class: 'empty', text: 'This folder is empty.' }),
+    top?.more ? h('p', { class: 'hint', text: 'Only the first 3,000 are shown.' }) : null,
+    fileActions());
+}
+
+function treeRows(path) {
+  const node = st.tree.get(path);
+  if (!node) return [h('li', { role: 'none' }, h('span', { class: 'working', text: 'Opening...' }))];
+  if (!node.entries.length) return [h('li', { role: 'none', class: 'ws-none', text: 'Empty folder' })];
+  return node.entries.map(e => {
+    const open = e.dir && st.open.has(e.path);
+    const on = st.sel?.path === e.path;
+    const isCur = !e.dir && st.cur === 'file:' + e.path;
+    const btn = h('button', { type: 'button', role: 'treeitem', class: `ws-row${e.quiet ? ' quiet' : ''}${on ? ' on' : ''}${isCur ? ' cur' : ''}`, 'data-key': 'tree:' + e.path, 'aria-expanded': e.dir ? String(open) : null, 'aria-selected': on ? 'true' : 'false',
+      title: e.dir ? null : `${size(e.size)}, changed ${when(e.changedAt)}`,
+      onclick: () => (e.dir ? toggleFolder(e) : openFile(e.path)) },
+      e.dir ? icon(open ? 'down' : 'right', 14, 'ws-chev') : h('span', { class: 'ws-chev' }),
+      icon(e.dir ? 'folder' : e.kind === 'image' ? 'picture' : 'file', 17),
+      h('span', { class: 'ws-name', text: e.name }),
+      e.sensitive ? h('span', { class: 'ws-private', text: 'private' }) : null,
+      e.link ? h('span', { class: 'ws-private', text: 'link' }) : null);
+    return h('li', { role: 'none' }, btn, open ? h('ul', { class: 'ws-tree', role: 'group' }, treeRows(e.path)) : null);
+  });
+}
+
+async function toggleFolder(e) {
+  st.sel = { path: e.path, dir: true };
+  if (st.open.has(e.path)) st.open.delete(e.path); else { st.open.add(e.path); if (!st.tree.has(e.path)) { renderFiles(); await loadFolder(e.path); } }
+  renderFiles();
+}
+
+function fileActions() {
+  if (!canWrite()) return h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'Look only. To change files, press Change beside "Look only" above.' }));
+  const sel = st.sel;
+  const where = sel ? (sel.dir ? sel.path : dirOf(sel.path)) : '';
+  return h('div', { class: 'ws-actions' },
+    h('p', { class: 'ws-actions-where', text: sel ? `Chosen: ${nameOf(sel.path)}` : 'New things go in the top folder. Press a folder first to put them inside it.' }),
+    h('div', { class: 'ws-actions-grid' },
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-new', onclick: e => newItem(e.currentTarget, where, false) }, label('plus', 'New file', 15)),
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-newdir', onclick: e => newItem(e.currentTarget, where, true) }, label('folder', 'New folder', 15)),
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', disabled: !sel, onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', disabled: !sel, onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))),
+    h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)));
+}
+
+function askName(title, intro, start, okLabel) {
+  return modal(done => {
+    const input = h('input', { id: 'ws-name', type: 'text', value: start || '', autocomplete: 'off', spellcheck: 'false', maxlength: 200 });
+    const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
+    const form = h('form', {}, h('h2', { id: 'dialog-title', text: title }), intro ? h('p', { text: intro }) : null,
+      h('div', { class: 'field' }, h('label', { for: 'ws-name', text: 'Name' }), input), error,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), h('button', { type: 'submit', class: 'btn primary', text: okLabel })));
+    form.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) { error.textContent = 'Type a name first.'; error.hidden = false; return; }
+      if (/[\\/]/.test(v)) { error.textContent = 'A name cannot have a slash in it.'; error.hidden = false; return; }
+      done(v);
+    });
+    queueMicrotask(() => { input.focus(); const dot = input.value.lastIndexOf('.'); input.setSelectionRange(0, dot > 0 ? dot : input.value.length); });
+    return form;
+  }, { calm: true });
+}
+
+async function refreshFolder(dir) { await loadFolder(dir); if (dir) st.open.add(dir); renderFiles(); loadGit().then(() => renderSide()); }
+
+async function newItem(btn, dir, folder) {
+  const name = await askName(folder ? 'New folder' : 'New file', dir ? `It will be made inside "${nameOf(dir)}".` : 'It will be made in the top folder of this workspace.', folder ? '' : 'notes.md', folder ? 'Make the folder' : 'Make the file');
+  if (!name) return;
+  await act(btn, async () => {
+    const path = join(dir, name);
+    if (folder) await api(`${base()}/folder`, { method: 'POST', body: { path } });
+    else await api(`${base()}/file`, { method: 'POST', body: { path, text: '', create: true } });
+    st.sel = { path, dir: folder };
+    await refreshFolder(dir);
+    if (!folder) openFile(path);
+  });
+}
+
+async function renameItem(btn) {
+  const sel = st.sel; if (!sel) return;
+  const name = await askName(`Rename "${nameOf(sel.path)}"`, '', nameOf(sel.path), 'Rename');
+  if (!name || name === nameOf(sel.path)) return;
+  await act(btn, async () => {
+    const to = join(dirOf(sel.path), name);
+    await api(`${base()}/rename`, { method: 'POST', body: { from: sel.path, to } });
+    for (const t of st.tabs) if (t.type === 'file' && (t.path === sel.path || t.path.startsWith(sel.path + '/'))) { t.path = to + t.path.slice(sel.path.length); t.title = nameOf(t.path); if (st.cur === t.key) st.cur = 'file:' + t.path; t.key = 'file:' + t.path; }
+    st.tree.delete(sel.path); st.open.delete(sel.path);
+    st.sel = { path: to, dir: sel.dir };
+    await refreshFolder(dirOf(sel.path));
+    renderTabs(); renderViewer();
+  });
+}
+
+async function deleteItem(btn) {
+  const sel = st.sel; if (!sel) return;
+  if (!(await confirmBox(`Delete "${nameOf(sel.path)}"?`, [sel.dir ? 'The folder and everything in it will be deleted.' : 'The file will be deleted.', 'A copy is kept so you can put it back. Look under "Kept versions".'], 'Delete it'))) return;
+  await act(btn, async () => {
+    await api(`${base()}/delete`, { method: 'POST', body: { path: sel.path } });
+    st.tabs = st.tabs.filter(t => !(t.type !== 'proposal' && (t.path === sel.path || t.path.startsWith(sel.path + '/'))));
+    if (!st.tabs.some(t => t.key === st.cur)) st.cur = st.tabs[0]?.key || '';
+    st.sel = null;
+    toast(`Deleted "${nameOf(sel.path)}". A copy is kept.`);
+    await refreshFolder(dirOf(sel.path));
+    renderTabs(); renderViewer();
+  });
+}
+
+async function keptVersions() {
+  let list;
+  try { list = await api(`${base()}/kept`); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+  const put = await modal(done => widen(h('div', {},
+    h('h2', { id: 'dialog-title', text: 'Kept versions' }),
+    h('p', { text: 'Each time a file is changed or deleted from Atlas, the earlier version is kept here. Putting one back keeps what is there now first, so that can be undone too.' }),
+    list.length ? h('ul', { class: 'ws-kept' }, list.map(k => h('li', {},
+      h('div', { class: 'grow' }, h('div', { class: 'strong', text: k.path }),
+        h('div', { class: 'row-sub', text: `${k.why === 'deleted' ? 'Kept when it was deleted' : 'Kept before it was changed'}, ${when(k.at)}${k.dir ? ', a folder' : `, ${size(k.size)}`}` })),
+      canWrite() ? h('button', { type: 'button', class: 'btn small nowrap', onclick: () => done(k) }, label('history', 'Put back', 15)) : null)))
+      : h('p', { class: 'empty', text: 'Nothing has been kept yet for this workspace.' }),
+    !canWrite() && list.length ? h('p', { class: 'hint', text: 'This workspace is look only, so nothing can be put back until changes are allowed.' }) : null,
+    h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' })))), { calm: true });
+  if (!put) return;
+  await act(null, async () => {
+    const out = await api(`${base()}/restore`, { method: 'POST', body: { kept: put.id } });
+    toast(`Put back "${out.path}".`);
+    st.tree.delete(dirOf(out.path));
+    await refreshFolder(dirOf(out.path));
+    const t = st.tabs.find(x => x.key === 'file:' + out.path);
+    if (t) await reloadTab(t);
+  });
+}
+
+// ---------------- search ----------------
+
+async function runSearch(text) {
+  const qy = text.trim();
+  if (!qy) { st.search = null; renderFiles(); return; }
+  st.search = { q: qy, busy: true };
+  renderFiles();
+  try { st.search.res = await api(`${base()}/search?q=${q(qy)}`); } catch (e) { st.search.error = e.message; }
+  st.search.busy = false;
+  if (st.side === 'files') renderFiles();
+}
+
+function searchResults() {
+  const sr = st.search;
+  const back = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-q-back', onclick: () => { st.search = null; renderFiles(); } }, label('up', 'Back to the files', 15));
+  if (sr.busy) return h('div', { class: 'ws-results' }, back, h('p', { class: 'working', text: 'Searching...' }));
+  if (sr.error) return h('div', { class: 'ws-results' }, back, h('p', { class: 'note bad', text: sr.error }));
+  const by = new Map();
+  for (const hit of sr.res.hits) { if (!by.has(hit.path)) by.set(hit.path, []); by.get(hit.path).push(hit); }
+  const nameOnly = sr.res.names.filter(n => !by.has(n));
+  const total = sr.res.hits.length;
+  return h('div', { class: 'ws-results' }, back,
+    h('p', { class: 'ws-results-sum', role: 'status', text: total || nameOnly.length ? `"${sr.q}": ${plural(total, 'line')} in ${plural(by.size, 'file')}${sr.res.complete ? '' : '. The search stopped early, so there may be more.'}` : `Nothing found for "${sr.q}".` }),
+    nameOnly.length ? h('div', { class: 'ws-hit-file' }, h('div', { class: 'ws-hit-head', text: 'Files with this in their name' }),
+      h('ul', {}, nameOnly.map(n => h('li', {}, h('button', { type: 'button', class: 'ws-hit', onclick: () => openFile(n) }, icon('file', 15), h('span', { text: n })))))) : null,
+    [...by].map(([path, hits]) => h('div', { class: 'ws-hit-file' },
+      h('div', { class: 'ws-hit-head' }, icon('file', 15), h('span', { text: path })),
+      h('ul', {}, hits.slice(0, 20).map(hit => h('li', {}, h('button', { type: 'button', class: 'ws-hit', onclick: () => openFile(path, hit.line) },
+        h('span', { class: 'ws-hit-n', text: `Line ${hit.line}` }), h('span', { class: 'ws-hit-t', text: hit.text })))),
+        hits.length > 20 ? h('li', { class: 'ws-none', text: `and ${hits.length - 20} more in this file` }) : null))));
+}
+
+// ---------------- open files ----------------
+
+const curTab = () => st.tabs.find(t => t.key === st.cur) || null;
+
+async function openFile(path, line) {
+  st.sel = { path, dir: false };
+  let tab = st.tabs.find(t => t.key === 'file:' + path);
+  if (!tab) {
+    let info;
+    try { info = await api(`${base()}/file?path=${q(path)}`); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+    tab = { key: 'file:' + path, type: 'file', path: info.path, title: info.name, info, dirty: false };
+    setText(tab, info);
+    st.tabs.push(tab);
+  }
+  st.cur = tab.key;
+  if (line && tab.info.kind === 'text') tab.mode = 'edit';
+  renderTabs(); renderViewer();
+  if (st.side === 'files' && !st.search) renderFiles();
+  if (line && tab.editor) requestAnimationFrame(() => tab.editor.goTo(line));
+}
+
+function setText(tab, info) {
+  tab.info = info; tab.dirty = false;
+  if (info.kind !== 'text') return;
+  tab.saved = info.text.replace(/\r\n/g, '\n');
+  tab.changedAt = info.changedAt;
+  tab.mode = info.language === 'markdown' || info.language === 'html' ? 'preview' : 'edit';
+  tab.editor = null; tab.finding = false;
+}
+
+async function reloadTab(tab) {
+  try { setText(tab, await api(`${base()}/file?path=${q(tab.path)}`)); } catch (e) { toast(e.message, true); return; }
+  renderTabs(); if (st.cur === tab.key) renderViewer();
+}
+
+async function closeTab(tab) {
+  if (tab.dirty && !(await confirmBox(`Close "${tab.title}" without saving?`, 'Your changes to this file have not been saved. They will be lost.', 'Close without saving'))) return;
+  const k = st.tabs.indexOf(tab);
+  st.tabs.splice(k, 1);
+  if (st.cur === tab.key) st.cur = (st.tabs[k] || st.tabs[k - 1])?.key || '';
+  renderTabs(); renderViewer();
+  if (st.side === 'files' && !st.search) renderFiles();
+}
+
+function renderTabs() {
+  if (!els.tabs) return;
+  swap(els.tabs, st.tabs.map(t => h('button', { type: 'button', role: 'tab', class: `ws-tab${t.key === st.cur ? ' on' : ''}`, 'aria-selected': t.key === st.cur ? 'true' : 'false', 'data-key': 'tab:' + t.key,
+    onclick: () => { st.cur = t.key; renderTabs(); renderViewer(); if (st.side === 'files' && !st.search) renderFiles(); } },
+    icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : 'history', 15),
+    h('span', { text: t.title }),
+    t.dirty ? [h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only', text: ' (not saved)' })] : null)));
+  els.tabs.hidden = !st.tabs.length;
+}
+
+function markDirty(tab) {
+  const dirty = tab.editor ? tab.editor.value() !== tab.saved : false;
+  if (dirty === tab.dirty) return;
+  tab.dirty = dirty;
+  renderTabs();
+  const flag = els.bar.querySelector('.ws-unsaved'); if (flag) flag.hidden = !dirty;
+  const save = els.bar.querySelector('[data-key="ws-save"]'); if (save) save.disabled = !dirty;
+}
+
+/** The middle pane, and the note under "Ask Atlas" that follows the open file. */
+function renderViewer() { drawViewer(); renderAskForm(); }
+
+function drawViewer() {
+  if (!els.view) return;
+  const tab = curTab();
+  if (!tab) {
+    swap(els.bar);
+    els.bar.hidden = true;
+    swap(els.view, h('div', { class: 'ws-blank' }, icon('file', 40),
+      h('p', { class: 'ws-blank-line', text: 'Choose a file on the left to open it here.' }),
+      h('p', { text: canWrite() ? 'You can read it, change it and save it. A copy of the earlier version is always kept.' : 'This workspace is look only, so files open for reading.' })));
+    return;
+  }
+  els.bar.hidden = false;
+  const close = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-close', onclick: () => closeTab(tab) }, label('cross', 'Close', 15));
+  if (tab.type === 'diff' || tab.type === 'proposal') { renderDiffTab(tab, close); return; }
+  const info = tab.info, write = canWrite();
+  const banner = !write ? h('p', { class: 'ws-banner', role: 'note' }, icon('eye', 17), h('span', { text: 'Look only. This workspace is set so that nothing can be changed.' }),
+    h('button', { type: 'button', class: 'btn small', onclick: e => changeMode(e.currentTarget), text: 'Allow changes' })) : null;
+  const where = h('span', { class: 'ws-path', title: info.path }, info.path);
+
+  if (info.kind !== 'text') {
+    swap(els.bar, where, h('span', { class: 'grow' }), close);
+    if (info.kind === 'image') {
+      const dims = h('p', { class: 'ws-pic-size', text: size(info.size) });
+      const img = h('img', { class: 'ws-pic', src: info.raw, alt: `The picture ${info.name}` });
+      img.addEventListener('load', () => { dims.textContent = `${img.naturalWidth} by ${img.naturalHeight} pixels, ${size(info.size)}`; });
+      img.addEventListener('error', () => { dims.textContent = 'This picture could not be shown.'; });
+      swap(els.view, banner, h('div', { class: 'ws-pic-wrap' }, img), dims);
+    } else if (info.kind === 'pdf') {
+      // The core does not let its answers be shown inside a frame, so a PDF opens in a window of its own.
+      swap(els.view, banner, h('div', { class: 'ws-blank' }, icon('file', 40),
+        h('p', { class: 'ws-blank-line', text: 'This is a PDF document.' }),
+        h('p', { text: `${info.name}, ${size(info.size)}. It opens in a window of its own, in the PDF viewer.` }),
+        h('a', { class: 'btn primary', href: info.raw, target: '_blank', rel: 'noopener', 'data-key': 'ws-pdf' }, label('eye', 'Open the PDF'))));
+    } else swap(els.view, banner, h('div', { class: 'ws-blank' }, icon('file', 40), h('p', { class: 'ws-blank-line', text: info.message || 'This file cannot be shown here.' }), h('p', { text: `${info.name}, ${size(info.size)}` })));
+    return;
+  }
+
+  // text and code
+  const twoWay = info.language === 'markdown' || info.language === 'html';
+  const modes = twoWay ? h('div', { class: 'seg-buttons', role: 'group', 'aria-label': 'How to show this file' },
+    [['preview', 'eye', 'Preview'], ['edit', info.language === 'html' ? 'file' : 'pencil', info.language === 'html' ? 'Code' : (write ? 'Edit' : 'Text')]].map(([m, ico, word]) =>
+      h('button', { type: 'button', class: `seg-btn${tab.mode === m ? ' on' : ''}`, 'aria-pressed': tab.mode === m ? 'true' : 'false', 'data-key': 'ws-mode-' + m, onclick: () => { keepDraft(tab); tab.mode = m; renderViewer(); } }, label(ico, word, 15)))) : null;
+  const unsaved = h('span', { class: 'ws-unsaved', hidden: !tab.dirty }, h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), 'Not saved yet');
+  const editing = tab.mode === 'edit';
+  swap(els.bar, where,
+    info.sensitive ? h('span', { class: 'ws-private', text: 'private' }) : null,
+    unsaved, h('span', { class: 'grow' }), modes,
+    editing ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-find', 'aria-pressed': tab.finding ? 'true' : 'false', onclick: () => { tab.finding = !tab.finding; renderViewer(); } }, label('search', 'Find', 15)) : null,
+    write ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'ws-save', title: 'Save (Ctrl+S)', disabled: !tab.dirty, onclick: e => saveTab(tab, e.currentTarget) }, label('save', 'Save', 15)) : null,
+    close);
+
+  if (!editing) {
+    const text = tab.editor ? tab.editor.value() : tab.saved;
+    if (info.language === 'markdown') {
+      const picture = src => (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src) ? null : `${base()}/raw?path=${q(join(dirOf(info.path), src.replace(/^\.\//, '')))}`);
+      swap(els.view, banner, h('div', { class: 'ws-preview', tabindex: 0 }, renderMarkdown(text, { image: picture }).el));
+    } else {
+      const frame = h('iframe', { class: 'ws-html', sandbox: '', title: `Preview of ${info.name}`, referrerpolicy: 'no-referrer' });
+      swap(els.view, banner, h('p', { class: 'ws-preview-note' }, icon('eye', 16), h('span', { text: 'Preview only: scripts are switched off.' })), frame);
+      previewHtml(text, info.path).then(doc => { if (frame.isConnected) frame.srcdoc = doc; });
+    }
+    return;
+  }
+
+  if (!tab.editor) {
+    tab.editor = makeEditor({ text: tab.draft ?? tab.saved, language: info.language, readOnly: !write, label: `The text of ${info.name}`,
+      onChange: () => markDirty(tab), onSave: () => saveTab(tab), onFind: () => { tab.finding = true; renderViewer(); },
+      onCursor: (line, col) => { const p = els.view.querySelector('.ws-linecol'); if (p) p.textContent = `Line ${line}, column ${col}`; } });
+  }
+  tab.editor.setReadOnly(!write);
+  swap(els.view, banner, tab.finding ? findBar(tab) : null, tab.editor.el,
+    h('p', { class: 'ws-keys' },
+      h('span', { class: 'grow', text: write ? 'Ctrl+S saves. Tab moves text in. To leave the editor by keyboard: Escape, then Tab.' : 'This file is open for reading only.' }),
+      h('span', { class: 'ws-pos detail-only', text: languageWord(info.language) }),
+      h('span', { class: 'ws-pos ws-linecol detail-only', text: '' })));
+  if (tab.finding) els.view.querySelector('#ws-find-q')?.focus();
+}
+
+function keepDraft(tab) { if (tab.editor) tab.draft = tab.editor.value(); }
+
+function findBar(tab) {
+  const count = h('span', { class: 'ws-find-count', role: 'status' });
+  const input = h('input', { id: 'ws-find-q', type: 'text', placeholder: 'Find in this file', value: tab.findText || '', autocomplete: 'off', spellcheck: 'false' });
+  const go = step => {
+    tab.findText = input.value;
+    const r = tab.editor.find(input.value, step);
+    count.textContent = !r ? '' : r.total ? `${r.at} of ${r.total}` : 'Not found';
+  };
+  const form = h('form', { class: 'ws-find', role: 'search', onsubmit: e => { e.preventDefault(); go(1); } },
+    h('label', { class: 'sr-only', for: 'ws-find-q', text: 'Find in this file' }), input,
+    h('button', { type: 'submit', class: 'btn small' }, label('down', 'Next', 15)),
+    h('button', { type: 'button', class: 'btn small', onclick: () => go(-1) }, label('up', 'Before', 15)),
+    count,
+    h('button', { type: 'button', class: 'btn small ghost', onclick: () => { tab.finding = false; renderViewer(); tab.editor.focus(); } }, 'Done'));
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); tab.finding = false; renderViewer(); tab.editor.focus(); } });
+  return form;
+}
+
+/**
+ * The page for the preview box. The file is read by the browser's own parser without running
+ * anything; scripts are taken out, and style sheets and pictures that sit beside the file in the
+ * workspace are carried in, because the fenced-off preview cannot fetch them itself.
+ */
+async function previewHtml(text, path) {
+  let doc;
+  try { doc = new DOMParser().parseFromString(text, 'text/html'); } catch { return ''; }
+  for (const el of doc.querySelectorAll('script, base, meta[http-equiv], object, embed, iframe, frame')) el.remove();
+  const local = src => !!src && !/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(src);
+  const inWs = src => join(dirOf(path), src.replace(/^\.\//, '').split(/[?#]/)[0]);
+  const jobs = [];
+  for (const link of doc.querySelectorAll('link[rel~="stylesheet"]')) {
+    const href = link.getAttribute('href');
+    if (!local(href)) { link.remove(); continue; }
+    jobs.push(api(`${base()}/file?path=${q(inWs(href))}`).then(f => { const s2 = doc.createElement('style'); s2.textContent = f.text || ''; link.replaceWith(s2); }).catch(() => link.remove()));
+  }
+  for (const link of doc.querySelectorAll('link:not([rel~="stylesheet"])')) link.remove();
+  for (const img of doc.querySelectorAll('img[src]')) {
+    const src = img.getAttribute('src');
+    if (/^data:image\//i.test(src)) continue;
+    if (!local(src)) { img.removeAttribute('src'); continue; }
+    jobs.push(fetch(`${base()}/raw?path=${q(inWs(src))}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.blob() : null)).then(b => (b && b.size < 2_000_000 ? new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }) : null))
+      .then(data => { if (data) img.setAttribute('src', data); else img.removeAttribute('src'); }).catch(() => img.removeAttribute('src')));
+  }
+  await Promise.all(jobs);
+  return '<!doctype html>' + doc.documentElement.outerHTML;
+}
+
+async function saveTab(tab, btn) {
+  if (!tab.editor || !canWrite()) return;
+  const text = tab.editor.value();
+  if (text === tab.saved) return;
+  const out = h => (tab.info.lineEnding === 'crlf' ? h.replace(/\n/g, '\r\n') : h);
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api(`${base()}/file`, { method: 'POST', body: { path: tab.path, text: out(text), expectChangedAt: tab.changedAt }, pinFor: `save the file ${tab.title}` });
+    tab.saved = text; tab.changedAt = r.changedAt; tab.draft = undefined;
+    markDirty(tab);
+    toast(`Saved ${tab.title}.${r.kept ? ' The earlier version is kept.' : ''}`);
+    loadGit().then(() => renderSide());
+  } catch (e) {
+    if (e.status === 409) await changedOnDisk(tab, text, out);
+    else toast(e.cancelled ? `${tab.title} was not saved, because the PIN was not entered. Your changes are still here.` : e.message, true);
+  }
+  if (btn) btn.disabled = !tab.dirty;
+}
+
+async function changedOnDisk(tab, text, out) {
+  const pick = await modal(done => [
+    h('h2', { id: 'dialog-title', text: 'This file changed on disk' }),
+    h('p', { text: `Another program changed "${tab.title}" after you opened it. Nothing was saved, so nothing is lost.` }),
+    h('p', { text: 'Reload shows the newer version and drops what you typed. Keep mine as a copy saves what you typed in a new file beside it.' }),
+    h('div', { class: 'row end' },
+      h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }),
+      h('button', { type: 'button', class: 'btn', 'data-key': 'disk-reload', onclick: () => done('reload') }, label('refresh', 'Reload')),
+      h('button', { type: 'button', class: 'btn primary', 'data-key': 'disk-copy', onclick: () => done('copy') }, label('save', 'Keep mine as a copy'))),
+  ], { calm: true });
+  if (pick === 'reload') { await reloadTab(tab); toast('Showing the newer version from disk.'); }
+  if (pick === 'copy') {
+    const name = tab.title, dot = name.lastIndexOf('.');
+    const stamp = new Date().toTimeString().slice(0, 8).replace(/:/g, '');
+    const copy = join(dirOf(tab.path), dot > 0 ? `${name.slice(0, dot)} (my copy ${stamp})${name.slice(dot)}` : `${name} (my copy ${stamp})`);
+    try {
+      await api(`${base()}/file`, { method: 'POST', body: { path: copy, text: out(text), create: true } });
+      await reloadTab(tab);
+      await refreshFolder(dirOf(tab.path));
+      toast(`Your version is saved as "${nameOf(copy)}".`);
+      openFile(copy);
+    } catch (e) { if (!e.cancelled) toast(e.message, true); }
+  }
+}
+
+// ---------------- changes (version history) ----------------
+
+async function loadGit() {
+  if (!st.id) return;
+  if (st.git && !st.git.installed) { st.status = null; return; }
+  try {
+    st.status = await api(`${base()}/git`); st.statusError = '';
+    if (st.status.repo) [st.log, st.branches] = await Promise.all([api(`${base()}/git/log`).catch(() => []), api(`${base()}/git/branches`).catch(() => [])]);
+  } catch (e) { st.status = null; st.statusError = e.cancelled ? '' : e.message; }
+}
+
+const fileState = f => (f.unstaged === '?' || f.staged === 'A' ? 'New' : f.staged === 'D' || f.unstaged === 'D' ? 'Deleted' : f.staged === 'R' ? 'Renamed' : f.staged === 'U' ? 'Changed in two places' : 'Changed');
+
+async function gitDo(btn, body, done) {
+  return act(btn, async () => {
+    st.status = await api(`${base()}/git`, { method: 'POST', body });
+    if (st.status.repo) [st.log, st.branches] = await Promise.all([api(`${base()}/git/log`).catch(() => []), api(`${base()}/git/branches`).catch(() => [])]);
+    if (done) toast(done);
+    st.tree = new Map([['', st.tree.get('')]]); await loadFolder(''); for (const p of st.open) if (p) await loadFolder(p);
+    for (const t of [...st.tabs]) { if (t.type === 'diff') { st.tabs.splice(st.tabs.indexOf(t), 1); if (st.cur === t.key) st.cur = st.tabs[0]?.key || ''; } else if (t.type === 'file' && !t.dirty && t.info.kind === 'text') await reloadTab(t); }
+    renderSide(); renderTabs(); renderViewer();
+    return true;
+  });
+}
+
+function renderChanges() {
+  const g = st.git, s2 = st.status, write = canWrite();
+  if (g && !g.installed) { swap(els.side, h('p', { class: 'note', role: 'status' }, icon('info', 17), h('span', { text: g.message }))); return; }
+  if (st.statusError) { swap(els.side, h('p', { class: 'note bad', text: st.statusError })); return; }
+  if (!s2) { swap(els.side, h('p', { class: 'working', text: 'Looking at the history...' })); return; }
+  if (!s2.repo) {
+    swap(els.side,
+      h('p', { class: 'ws-ch-lead', text: s2.message }),
+      h('p', { class: 'hint', text: 'With history, you can save a version whenever you like and go back to it later.' }),
+      write ? h('button', { type: 'button', class: 'btn primary ws-wide', 'data-key': 'git-start', onclick: e => gitDo(e.currentTarget, { action: 'start' }, 'History is being kept for this folder now.') }, label('history', 'Start keeping history'))
+        : h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'This workspace is look only. Allow changes to start keeping history.' })));
+    return;
+  }
+  const off = g && g.remoteAllowed === false;
+  const noName = g && g.installed && g.named === false && write ? h('p', { class: 'note warn' }, icon('warn', 17), h('span', { text: 'Git on this PC has not been told your name yet, so saving a version may be refused. It is set once, in git itself (user.name and user.email).' })) : null;
+  const offLine = off ? h('p', { class: 'ws-foot-note' }, icon('lock', 16), h('span', { text: 'Turned off on the Safety screen.' })) : null;
+  const files = s2.files;
+  const fileRow = (f, staged) => h('li', {},
+    h('button', { type: 'button', class: `ws-ch-file${st.cur === diffKey(f.path, staged) ? ' on' : ''}`, 'data-key': `ch:${staged ? 's' : 'u'}:${f.path}`, title: 'Show before and after', onclick: () => openDiff(f, staged) },
+      icon('file', 15), h('span', { class: 'ws-name', text: f.path }), h('span', { class: `ws-state ${fileState(f).split(' ')[0].toLowerCase()}`, text: fileState(f) })));
+
+  // ---- Simple: plain words ----
+  const noteS = h('textarea', { rows: 2, id: 'ws-note-s', placeholder: 'A short note, for example: added the summer picnic' });
+  const simple = h('div', { class: 'simple-only ws-ch' },
+    h('h3', { class: 'ws-h', text: files.length ? `Your changes (${files.length})` : 'Your changes' }),
+    files.length ? h('ul', { class: 'ws-ch-list' }, files.map(f => fileRow(f, f.unstaged === '.' ))) : h('p', { class: 'empty', text: 'Nothing has changed since the last saved version.' }),
+    files.length ? h('p', { class: 'hint', text: 'Press a file to see it before and after.' }) : null,
+    write ? [h('div', { class: 'field' }, h('label', { for: 'ws-note-s', text: 'What did you change?' }), noteS),
+      h('button', { type: 'button', class: 'btn primary ws-wide', 'data-key': 'git-save-s', disabled: !files.length, onclick: e => gitDo(e.currentTarget, { action: 'save', message: noteS.value, all: true }, 'Saved a version.') }, label('save', 'Save a version'))] : null,
+    h('h3', { class: 'ws-h', text: 'GitHub' }),
+    githubPart(s2, off, write, true), offLine,
+    logPart(5, 'Saved versions'));
+
+  // ---- Detailed: git's own words ----
+  const stagedFiles = files.filter(f => f.staged !== '.' && f.unstaged !== '?'), unstaged = files.filter(f => f.unstaged !== '.');
+  const noteD = h('textarea', { rows: 2, id: 'ws-note-d', placeholder: 'Commit message' });
+  const branchSel = h('select', { 'aria-label': 'Branch', 'data-key': 'git-branch', disabled: !write, onchange: e => gitDo(null, { action: 'switch', name: e.target.value }, `Switched to ${e.target.value}.`) },
+    (st.branches.length ? st.branches : [{ name: s2.branch, current: true }]).map(b => h('option', { value: b.name, selected: b.current, text: b.name })));
+  const stageBtn = (f, staged) => (write ? h('button', { type: 'button', class: 'btn small ws-stage', onclick: e => gitDo(e.currentTarget, { action: staged ? 'unstage' : 'stage', files: [f.path] }) }, staged ? 'Unstage' : 'Stage') : null);
+  const group = (title, list, staged) => [h('h3', { class: 'ws-h', text: `${title} (${list.length})` }),
+    list.length ? h('ul', { class: 'ws-ch-list' }, list.map(f => { const li = fileRow(f, staged); li.classList.add('with-btn'); li.append(stageBtn(f, staged) || ''); return li; })) : h('p', { class: 'empty', text: 'None.' })];
+  const detailed = h('div', { class: 'detail-only ws-ch' },
+    h('div', { class: 'ws-branch' }, icon('branch', 17), h('span', { class: 'ws-label', text: 'Branch' }), branchSel,
+      write ? h('button', { type: 'button', class: 'btn small', 'data-key': 'git-newbranch', onclick: async e => { const btn = e.currentTarget; const n = await askName('New branch', 'A branch is a separate line of versions. Letters, numbers, dashes, dots and slashes.', '', 'Make the branch'); if (n) gitDo(btn, { action: 'branch', name: n }, `Now on the new branch ${n}.`); } }, label('plus', 'New branch', 15)) : null),
+    group('Staged', stagedFiles, true),
+    group('Not staged', unstaged, false),
+    write ? [unstaged.length ? h('button', { type: 'button', class: 'btn small', 'data-key': 'git-stage-all', onclick: e => gitDo(e.currentTarget, { action: 'stage-all' }) }, 'Stage all') : null,
+      h('div', { class: 'field' }, h('label', { for: 'ws-note-d', text: 'Commit message' }), noteD),
+      h('button', { type: 'button', class: 'btn primary ws-wide', 'data-key': 'git-save-d', disabled: !files.length, onclick: e => gitDo(e.currentTarget, { action: 'save', message: noteD.value, all: !stagedFiles.length }, 'Committed.') }, label('save', stagedFiles.length ? 'Commit staged files' : 'Commit all changes'))] : null,
+    h('h3', { class: 'ws-h', text: 'Remote' }),
+    githubPart(s2, off, write, false), offLine,
+    logPart(20, 'History'));
+
+  swap(els.side, noName, simple, detailed,
+    !write ? h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'Look only: versions cannot be saved or sent until changes are allowed.' })) : null);
+}
+
+function githubPart(s2, off, write, simple) {
+  const signIn = st.git?.signIn ? h('p', { class: 'hint', text: st.git.signIn }) : null;
+  if (!s2.remote) {
+    const url = h('input', { type: 'url', placeholder: 'https://github.com/name/project', 'aria-label': 'The address of the project on GitHub', autocomplete: 'off', spellcheck: 'false' });
+    return [h('p', { class: 'ws-ch-lead', text: simple ? 'This project is not connected to GitHub yet. To send it there, paste the address of an empty project you made on GitHub.' : 'No remote named origin. Paste an https address to add one.' }),
+      write ? [h('div', { class: 'field' }, url), h('button', { type: 'button', class: 'btn small', disabled: off, onclick: e => gitDo(e.currentTarget, { action: 'connect', url: url.value }, 'Connected.') }, label('plug', simple ? 'Connect to GitHub' : 'Add remote', 15))] : null,
+      signIn];
+  }
+  const state = s2.ahead || s2.behind
+    ? [s2.ahead ? (simple ? `${plural(s2.ahead, 'saved version')} not sent yet` : `${s2.ahead} ahead`) : '', s2.behind ? (simple ? `${plural(s2.behind, 'newer version')} to get` : `${s2.behind} behind`) : ''].filter(Boolean).join(', ')
+    : s2.upstream ? (simple ? 'Everything is sent and up to date, as far as Atlas knows.' : 'Up to date with ' + s2.upstream) : (simple ? 'Nothing has been sent yet.' : 'No upstream branch yet.');
+  return [h('p', { class: 'ws-remote', title: s2.remote }, icon('plug', 15), h('span', { text: s2.github || s2.remote })),
+    h('p', { class: 'ws-ch-lead', role: 'status', text: state + '.'.repeat(/[.!]$/.test(state) ? 0 : 1) }),
+    h('div', { class: 'ws-gh-go' },
+      h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-push' + (simple ? 's' : 'd'), onclick: e => gitDo(e.currentTarget, { action: 'push' }, simple ? 'Sent to GitHub.' : 'Pushed.') }, label('upload', simple ? 'Send to GitHub' : 'Push', 15)),
+      h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-pull' + (simple ? 's' : 'd'), onclick: e => gitDo(e.currentTarget, { action: 'pull' }, simple ? 'You have the latest.' : 'Pulled.') }, label('download', simple ? 'Get latest' : 'Pull', 15)),
+      simple ? null : h('button', { type: 'button', class: 'btn small', disabled: off || !write, onclick: e => gitDo(e.currentTarget, { action: 'fetch' }, 'Fetched.') }, label('refresh', 'Fetch', 15))),
+    signIn];
+}
+
+function logPart(limit, title) {
+  return [h('h3', { class: 'ws-h', text: title }),
+    st.log.length ? h('ol', { class: 'ws-log' }, st.log.slice(0, limit).map(c => h('li', {},
+      h('div', { class: 'ws-log-what', text: c.subject }),
+      h('div', { class: 'row-sub' }, when(c.at), h('span', { class: 'detail-only', text: `, ${c.author}, ${c.short}` })))))
+      : h('p', { class: 'empty', text: 'No version has been saved yet.' })];
+}
+
+/** Side by side needs room: in a narrow middle pane the lines are stacked instead. */
+const narrowView = () => (els.view?.clientWidth || 0) < 860;
+const diffKey = (path, staged) => `diff:${staged ? 's' : 'u'}:${path}`;
+
+async function openDiff(f, staged) {
+  const key = diffKey(f.path, staged);
+  let tab = st.tabs.find(t => t.key === key);
+  if (!tab) {
+    let out;
+    try { out = await api(`${base()}/git/diff?path=${q(f.path)}${staged ? '&staged=1' : ''}`); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+    tab = { key, type: 'diff', path: f.path, title: `Changes: ${nameOf(f.path)}`, rows: rowsFromUnified(out.diff), cut: out.cut, state: fileState(f), staged, binary: /^Binary files /m.test(out.diff) };
+    st.tabs.push(tab);
+  }
+  st.cur = key;
+  renderTabs(); renderViewer(); if (st.side === 'changes') renderChanges();
+}
+
+function renderDiffTab(tab, close) {
+  const n = countChanges(tab.rows);
+  const sum = `${plural(n.gone, 'line')} taken out, ${plural(n.added, 'line')} put in`;
+  if (tab.type === 'diff') {
+    swap(els.bar, h('span', { class: 'ws-path', title: tab.path }, tab.path), h('span', { class: `ws-state ${tab.state.split(' ')[0].toLowerCase()}`, text: tab.state }), h('span', { class: 'grow' }),
+      h('button', { type: 'button', class: 'btn small', onclick: () => openFile(tab.path) }, label('file', 'Open the file', 15)), close);
+    const undo = canWrite() && tab.state !== 'New' ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'git-undo', onclick: async e => {
+      const btn = e.currentTarget;
+      if (await confirmBox(`Undo your changes to "${nameOf(tab.path)}"?`, ['The file goes back to the last saved version.', 'A copy of how it is now is kept, so you can put it back from "Kept versions".'], 'Undo my changes')) gitDo(btn, { action: 'undo-file', files: [tab.path] }, `"${nameOf(tab.path)}" is back to the last saved version.`);
+    } }, label('history', 'Undo my changes to this file', 15)) : null;
+    swap(els.view,
+      h('div', { class: 'ws-diff-sum' }, h('span', { class: 'grow', text: tab.binary ? 'This is not a text file, so the change cannot be shown line by line.' : `${tab.state === 'New' ? 'A new file. ' : ''}${sum}, compared with the last saved version.` }), undo),
+      tab.binary ? null : diffTable(tab.rows, { before: 'Before (last saved version)', after: 'After (now)', stacked: narrowView() }),
+      tab.cut ? h('p', { class: 'hint', text: 'This change is very long. Only the first part is shown.' }) : null);
+    return;
+  }
+  // a change a brain suggested
+  swap(els.bar, h('span', { class: 'ws-path', title: tab.path }, tab.path), h('span', { class: 'ws-state changed', text: 'Suggested by a brain' }), h('span', { class: 'grow' }),
+    canWrite() ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'prop-apply', onclick: e => applyProposal(tab.turn, e.currentTarget) }, label('check', 'Apply to file', 15)) : null, close);
+  swap(els.view,
+    h('p', { class: 'ws-diff-sum', text: `What the brain suggests for ${nameOf(tab.path)}: ${sum}. Nothing is changed until you press Apply to file.` }),
+    diffTable(tab.rows, { before: 'Before (the file now)', after: 'After (suggested)', stacked: narrowView() }));
+}
+
+// ---------------- Ask Atlas ----------------
+
+let askTools = false;
+try { askTools = localStorage.getItem('atlas.tools.ws') === '1'; } catch { /* stays off */ }
+const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?.text); return [...l.filter(b => !b.pool), ...l.filter(b => b.pool)]; };
+const MAX_SEND = 60_000;
+
+function renderAskHead() {
+  if (!els.askHead) return;
+  const list = texters();
+  if (!list.some(b => b.id === st.ask.brainId)) st.ask.brainId = list[0]?.id || '';
+  swap(els.askHead,
+    h('div', { class: 'panel-head ws-ask-top' }, h('h2', { text: 'Ask Atlas' }),
+      st.ask.turns.length ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ask-new', onclick: () => { if (st.ask.jobId) { toast('Wait for the answer to finish first.', true); return; } st.ask.turns = []; renderAskHead(); renderAskLog(); } }, 'Start again') : null,
+      h('button', { type: 'button', class: 'btn small ws-wide-btn', 'data-key': 'ws-ask-wide', 'aria-pressed': String(cols.askWide), title: cols.askWide ? 'Show the open file again' : 'Give the answers the room of the open file', onclick: () => setCols({ askWide: !cols.askWide, askShut: false }) },
+        label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Make smaller' : 'Make bigger', 15)),
+      els.askFold),
+    list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
+      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
+      : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))));
+}
+
+function askContext() {
+  const tab = curTab();
+  if (!tab || tab.type !== 'file') return { line: 'No file is open, so only your question is sent.' };
+  if (tab.info.kind !== 'text') return { line: `"${tab.title}" is not a text file, so only your question is sent.` };
+  if (tab.info.sensitive) return { line: `"${tab.title}" is marked private because files like it usually hold passwords or keys. Atlas never sends it to a brain, so only your question is sent.`, private: true };
+  const text = tab.editor ? tab.editor.value() : (tab.draft ?? tab.saved);
+  if (text.length > MAX_SEND) return { line: `"${tab.title}" is too long to send whole, so only your question is sent.` };
+  return { tab, text, line: `Your question is sent with the text of "${tab.title}" to the brain you chose.` };
+}
+
+function renderAskForm() {
+  if (!els.askForm) return;
+  const ctx = askContext();
+  const old = els.askForm.querySelector('textarea');
+  const typed = old?.value || '';
+  const had = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;      // typing carries on after a redraw
+  const input = h('textarea', { id: 'ws-ask-q', rows: 2, value: typed, 'data-key': 'ws-ask-q', placeholder: ctx.tab ? 'For example: explain this file' : 'Type your question here', 'aria-label': 'Your question or request' });
+  const send = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'ws-ask-send', disabled: !st.ask.brainId || !!st.ask.jobId }, h('span', { text: 'Send' }), icon('send', 16));
+  // While an answer is being written, Stop stands where Send was: always in sight, however far the answers are scrolled.
+  const running = st.ask.jobId && st.ask.jobId !== 'starting' ? st.ask.jobId : '';
+  const stop = running ? h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'ask-stop', onclick: e => act(e.currentTarget, () => api(`/api/jobs/${q(running)}/stop`, { method: 'POST' })) }, label('stop', 'Stop', 15)) : null;
+  const quick = ctx.tab ? h('div', { class: 'ws-quick' }, ['Explain this file', 'Find mistakes', canWrite() ? 'Tidy it up' : null].filter(Boolean).map(t => h('button', { type: 'button', class: 'btn small', onclick: () => { input.value = t; input.focus(); } }, t))) : null;
+  const toolsOff = live.state?.toolsOn === false;
+  const useLine = h('label', { class: `check-line use-tools${toolsOff ? ' is-off' : ''}`, for: 'ws-ask-tools' },
+    h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; try { localStorage.setItem('atlas.tools.ws', askTools ? '1' : ''); } catch { /* not kept */ } } }),
+    h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are switched off on the Tools screen.'
+      : !canWrite() ? 'This workspace is look only, so Atlas cannot make or change files here. Press Change above to allow it.'
+        : 'It can then look through this workspace itself, and make or change files in it. It asks you first.' })));
+  let hinted = true; try { hinted = localStorage.getItem('atlas.ws.hinted') === '1'; } catch { /* no hint */ }
+  const hint = !hinted && !st.ask.turns.length ? h('p', { class: 'ws-ask-hint', 'data-key': 'ws-ask-hint' }, icon('wand', 15), h('span', { text: 'Ask Atlas to make or change files here, for example: Make a web page called index.html that shows our opening hours.' })) : null;
+  swap(els.askForm,
+    h('p', { class: `ws-ask-ctx${ctx.private ? ' private' : ''}`, role: 'note' }, icon(ctx.private ? 'lock' : 'file', 15), h('span', { text: ctx.line })),
+    quick, hint, input, h('div', { class: 'ws-ask-go' }, useLine, stop || send));
+  if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
+  els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
+}
+
+async function ask(text) {
+  const words = text.trim();
+  if (!words || !st.ask.brainId || st.ask.jobId) return;
+  const ctx = askContext();
+  const lang = ctx.tab?.info.language || '';
+  const content = ctx.tab
+    ? `${words}\n\nThis is the file ${ctx.tab.path}:\n\n\`\`\`${lang === 'text' ? '' : lang}\n${ctx.text}\n\`\`\`\n\nIf you change the file, give the complete new file in one code block, and say in a sentence what you changed.`
+    : words;
+  const messages = st.ask.turns.filter(t => t.done && !t.error).flatMap(t => [{ role: 'user', content: t.sent }, { role: 'assistant', content: t.text }]).slice(-6);
+  const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', brain: texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
+  st.ask.turns.push(turn);
+  try { localStorage.setItem('atlas.ws.hinted', '1'); } catch { /* shown again next time */ }
+  st.ask.jobId = 'starting';
+  const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
+  renderAskHead(); renderAskLog(); renderAskForm();
+  askFollow.start();
+  try {
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(askTools && live.state?.toolsOn !== false ? { tools: true, space: 'workspace', ...(st.id ? { workspaceId: st.id } : {}) } : {}) } });
+    turn.jobId = job.id; st.ask.jobId = job.id;
+    renderAskForm();
+  } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; renderAskLog(); renderAskForm(); }
+}
+
+function onAnswer(j) {
+  const turn = st.ask.turns.find(t => t.jobId === j.id);
+  if (!turn) return;
+  turn.text = j.text ?? turn.text;
+  turn.done = true; turn.tool = null; turn.toolKey = '';
+  turn.ranOn = j.ranOn || '';
+  turn.notes = j.notes || [];
+  if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
+  else if (j.result === 'stopped') turn.note = 'Stopped before the end.';
+  if (st.ask.jobId === j.id) st.ask.jobId = null;
+  renderAskLog(); renderAskForm();
+}
+
+/** Words that just arrived are added to the text that is there, so a selection and the scroll place are kept. */
+function paintAnswer(turn, more) {
+  if (!turn.node || !turn.node.isConnected) { renderAskLog(); return; }
+  if (more !== undefined && turn.node.data + more === turn.text) turn.node.appendData(more); else turn.node.data = turn.text;
+  turn.bodyEl.querySelector('.working')?.remove();
+  askFollow.wrote();
+}
+
+/**
+ * After a tool worked: read the open folders again and say which files were made or changed.
+ * The core's own word is used when it sends one (path, change); otherwise the folders are compared.
+ */
+async function filesAfterTool(turn, u) {
+  const before = new Map();
+  for (const out of st.tree.values()) for (const e of out.entries || []) if (!e.dir) before.set(e.path, e.changedAt);
+  for (const dir of [...st.tree.keys()]) await loadFolder(dir);
+  renderFiles(); loadGit().then(() => renderSide());
+  const found = [];
+  if (u.path) found.push({ path: String(u.path), change: u.change === 'made' || u.change === 'deleted' ? u.change : 'changed' });
+  else for (const out of st.tree.values()) for (const e of out.entries || []) {
+    if (e.dir) continue;
+    if (!before.has(e.path)) found.push({ path: e.path, change: 'made' });
+    else if (before.get(e.path) !== e.changedAt) found.push({ path: e.path, change: 'changed' });
+  }
+  if (!found.length) return;
+  turn.files ||= [];
+  for (const f of found) { const old = turn.files.find(x => x.path === f.path); if (old) { if (old.change !== 'made') old.change = f.change; } else turn.files.push(f); }
+  // A file that is open and has no unsaved changes shows the new text at once.
+  for (const f of found) { const tab = st.tabs.find(x => x.key === 'file:' + f.path); if (tab && !tab.dirty && f.change !== 'deleted') reloadTab(tab).catch(() => {}); }
+  renderAskLog();
+}
+
+/** "Save as a file..." above a piece of code in an answer. */
+async function saveBlock(block, btn, said) {
+  if (!ws()) return;
+  if (!canWrite()) {
+    if (!(await confirmBox('This workspace is look only', ['Allow changes to save files here?', 'Atlas keeps a copy of anything it changes or deletes, so you can put it back.'], 'Allow changes', false))) return;
+    try { await api(base(), { method: 'PATCH', body: { write: true }, pinFor: 'allow changes in this workspace' }); }
+    catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+    toast('Saved. Files in this workspace can now be changed.');
+    await loadList();
+    for (const t of st.tabs) if (t.editor) t.editor.setReadOnly(false);
+    renderSide(); renderViewer(); renderAskLog(); term.refresh();
+  }
+  const dir = st.sel ? (st.sel.dir ? st.sel.path : dirOf(st.sel.path)) : '';
+  const name = await askName('Save as a file', dir ? `It will be saved in the folder "${dir}" of the workspace "${ws().name}".` : `It will be saved in the top folder of the workspace "${ws().name}".`, suggestName(block.language, block.before), 'Save the file');
+  if (!name) return;
+  const path = join(dir, name);
+  const text = block.text.endsWith('\n') ? block.text : block.text + '\n';
+  await act(btn, async () => {
+    try { await api(`${base()}/file`, { method: 'POST', body: { path, text, create: true }, pinFor: `save the file ${name}` }); }
+    catch (e) {
+      if (e.status !== 409) throw e;
+      if (!(await confirmBox(`Replace "${name}"?`, ['A file with that name is already there.', 'Atlas keeps the earlier version, so you can put it back with "Kept versions" under the file list.'], 'Replace it', false))) return;
+      await api(`${base()}/file`, { method: 'POST', body: { path, text }, pinFor: `replace the file ${name}` });
+    }
+    st.sel = { path, dir: false };
+    await refreshFolder(dir);
+    const tab = st.tabs.find(x => x.key === 'file:' + path); if (tab && !tab.dirty) await reloadTab(tab);
+    swap(said, icon('check', 15), h('span', { text: `Saved as ${path}.` }), h('button', { type: 'button', class: 'linkish', 'data-key': 'code-open', onclick: () => openFile(path) }, 'Open it'));
+    toast(`Saved ${name} in ${dir ? `"${dir}"` : 'the top folder'}.`);
+  });
+}
+const SAVE_BLOCK = { words: 'Save as a file...', run: saveBlock };
+
+/** The complete new file in an answer, if there is one: the longest code block. */
+function proposalOf(turn) {
+  if (!turn.done || turn.error || !turn.filePath || turn.fileText === undefined) return null;
+  const blocks = renderMarkdown(turn.text).blocks.filter(b => b.text.trim());
+  if (!blocks.length) return null;
+  const best = blocks.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+  const lines = best.text.split('\n').length, was = turn.fileText.split('\n').length;
+  if (lines < Math.min(3, was) || lines < was * 0.4) return null;      // a snippet, not a whole file
+  return best.text.endsWith('\n') || !turn.fileText.endsWith('\n') ? best.text : best.text + '\n';
+}
+
+function renderAskLog() {
+  if (!els.askLog) return;
+  if (!st.ask.turns.length) {
+    swap(els.askLog, h('div', { class: 'ws-ask-empty' },
+      h('p', { text: 'Ask a brain about the file you have open: what it does, what is wrong with it, or how to change it.' }),
+      h('p', { text: 'A brain can suggest a change. You see it before and after, and nothing is written unless you press Apply.' }),
+      h('p', { text: 'With "Let Atlas use tools" ticked, it can also make new files in this workspace when you ask.' })));
+    return;
+  }
+  // Each turn's element is made once and then only brought up to date, so selected text stays selected
+  // and the place the person scrolled to is not lost when a tool line or a button changes.
+  keepNodes(els.askLog, st.ask.turns.flatMap(t => {
+    t.meEl ||= h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.question }),
+      t.withFile ? h('div', { class: 'ws-turn-file' }, icon('file', 13), h('span', { text: `with ${t.withFile}` })) : null);
+    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.bodyEl, t.extraEl); }
+    const whoKey = t.brain + '|' + (t.ranOn || '');
+    if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, h('span', { text: plainBrain(t.brain, t.ranOn) }), t.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${t.ranOn}` })) : null); }
+    // the words
+    const bodyKey = t.error ? 'error:' + t.error : t.done ? 'done:' + t.text : 'writing';
+    if (t.bodyKey !== bodyKey) {
+      t.bodyKey = bodyKey;
+      if (t.error) swap(t.bodyEl, h('p', { class: 'note bad', text: t.error }));
+      else if (!t.done) { t.node = document.createTextNode(t.text); swap(t.bodyEl, h('div', { class: 'text ws-writing' }, t.node), h('p', { class: 'working', text: 'Thinking...' })); }
+      else { t.node = null; swap(t.bodyEl, renderMarkdown(t.text, { code: (block, pre) => codeBar(block, pre, { save: SAVE_BLOCK }) }).el); }
+    }
+    if (!t.done && !t.error) { const w = t.bodyEl.querySelector('.working'); if (w && (t.text || t.tool)) w.remove(); }
+    // what stands under the words
+    const prop = proposalOf(t);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length]);
+    if (t.extraKey !== extraKey) {
+      t.extraKey = extraKey;
+      swap(t.extraEl,
+        t.done ? null : toolLine(t.tool), usedLine(t.used),
+        t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
+          h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
+          f.change === 'deleted' ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open')))) : null,
+        (t.pics || []).map(p => p.el),
+        t.done ? notesLines(t.notes) : null,
+        t.note ? h('p', { class: 'hint', text: t.note }) : null,
+        t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text)) : null,
+        prop !== null ? h('div', { class: 'ws-prop' },
+          h('p', { class: 'ws-prop-line', text: `This answer has a new version of ${nameOf(t.filePath)}. Look at the change before you use it.` }),
+          h('div', { class: 'row wrap' },
+            h('button', { type: 'button', class: 'btn small', 'data-key': 'prop-show', onclick: () => showProposal(t) }, label('eye', 'Show the change', 15)),
+            canWrite() ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'prop-apply-side', onclick: e => applyProposal(t, e.currentTarget) }, label('check', 'Apply to file', 15))
+              : h('span', { class: 'hint', text: 'Look only: it cannot be applied here.' }))) : null);
+    }
+    return [t.meEl, t.el];
+  }));
+  askFollow.wrote();
+}
+
+function currentTextOf(path, fallback) {
+  const tab = st.tabs.find(x => x.key === 'file:' + path);
+  return tab && tab.info.kind === 'text' ? (tab.editor ? tab.editor.value() : (tab.draft ?? tab.saved)) : fallback;
+}
+
+function showProposal(turn) {
+  const text = proposalOf(turn); if (text === null) return;
+  const key = 'proposal:' + st.ask.turns.indexOf(turn);
+  st.tabs = st.tabs.filter(t => t.key !== key);
+  st.tabs.push({ key, type: 'proposal', path: turn.filePath, title: `Suggested: ${nameOf(turn.filePath)}`, rows: rowsFromTexts(currentTextOf(turn.filePath, turn.fileText), text), turn });
+  st.cur = key;
+  renderTabs(); renderViewer();
+}
+
+async function applyProposal(turn, btn) {
+  const text = proposalOf(turn); if (text === null || !canWrite()) return;
+  await openFile(turn.filePath);
+  const tab = st.tabs.find(x => x.key === 'file:' + turn.filePath);
+  if (!tab || tab.info.kind !== 'text') return;
+  const now = currentTextOf(turn.filePath, tab.saved);
+  if (now !== turn.fileText && !(await confirmBox('The file has changed since you asked', 'The brain worked from an earlier version of this file. Applying its answer replaces what is there now.', 'Apply anyway', false))) return;
+  tab.mode = 'edit';
+  renderViewer();
+  tab.editor.setValue(text);
+  markDirty(tab);
+  await saveTab(tab, btn);
+  st.tabs = st.tabs.filter(t => !(t.type === 'proposal' && t.turn === turn));
+  if (!st.tabs.some(t => t.key === st.cur)) st.cur = tab.key;
+  renderTabs(); renderViewer();
+}

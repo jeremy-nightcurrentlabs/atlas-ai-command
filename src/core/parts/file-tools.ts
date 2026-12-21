@@ -1,0 +1,306 @@
+// File tools: what a brain uses to look at and change files in the owner's workspaces.
+// Each one is a thin wrapper over core.workspaces, which is what keeps every path inside the chosen
+// folder, refuses changes in look-only folders and keeps a copy before anything is changed or deleted.
+// None of that is done again here. What this file adds: files that usually hold passwords are never
+// handed to a brain, answers are plain text, and long answers are cut with a note saying so.
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Core } from '../core.ts';
+import type { Part } from '../parts.ts';
+import type { ToolCtx, ToolDef } from '../tools/types.ts';
+import { Workspaces } from '../workspace.ts';
+
+type Args = Record<string, any>;
+
+const MAX_ENTRIES = 500;          // names in one folder listing
+const MAX_LINES = 4000;           // lines of a file in one answer
+// The registry hands a brain at most 60,000 characters of any answer, so a file is cut a little before
+// that: the note saying where to continue then still arrives.
+const MAX_FILE_CHARS = 56_000;
+const MAX_DIFF_CHARS = 58_000;
+const MAX_SEARCH_CHARS = 50_000;
+const MAX_PATH = 150;             // in tools that change something, so the owner is shown the whole path when asked
+const MAX_NOTE = 200;             // a version's note, for the same reason
+const PRIVATE = 'That file usually holds passwords or keys. Files like that are never handed to a brain.';
+
+const WORKSPACE = { type: 'string', description: 'The name or id of the workspace. Leave out to use the workspace this request is about.' };
+const text = (v: unknown, what: string, max: number): string => {
+  if (typeof v !== 'string' || !v.trim()) throw new Error(`${what} is needed.`);
+  if (v.length > max) throw new Error(`${what} can be up to ${max} characters long.`);
+  return v;
+};
+const shown = (p: unknown) => String(p ?? '').replace(/\\/g, '/').replace(/^\/+/, '').slice(0, MAX_PATH);
+const size = (n: number) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+const lines = (s: string) => { if (!s) return 0; const n = s.split('\n').length; return s.endsWith('\n') ? n - 1 : n; };
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+function tools(core: Core): ToolDef[] {
+  const ws = core.workspaces;
+  const here = () => ws.list().filter(w => w.exists);
+
+  /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
+  const find = (value: unknown, ctx: ToolCtx) => {
+    const all = here();
+    const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
+    const names = all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
+    if (!want) throw new Error(`Say which workspace. ${names}`);
+    const byName = all.filter(w => w.name.toLowerCase() === want.toLowerCase());
+    const w = all.find(x => x.id === want) ?? (byName.length === 1 ? byName[0] : undefined);
+    if (!w && byName.length > 1) throw new Error(`More than one workspace is called "${want}". Use its id instead: ${byName.map(x => x.id).join(', ')}.`);
+    if (!w) throw new Error(`There is no workspace called "${want.slice(0, 80)}". ${names}`);
+    return w;
+  };
+  /** For the sentence shown to the owner: never throws, and says so when the call is going to be refused anyway. */
+  const where = (args: Args, ctx: ToolCtx) => {
+    try { const w = find(args.workspace, ctx); return { name: `"${w.name}"`, w, note: w.write ? '' : ` ("${w.name}" is set to look only, so this will be refused)` }; }
+    catch { return { name: 'a workspace that could not be found', w: null, note: ' (this will be refused)' }; }
+  };
+  const exists = (w: { id: string } | null, p: unknown) => { try { return !!w && fs.existsSync(ws.resolve(ws.get(w.id), p)); } catch { return false; } };
+  const isFolder = (w: { id: string } | null, p: unknown) => { try { return !!w && fs.statSync(ws.resolve(ws.get(w.id), p)).isDirectory(); } catch { return false; } };
+
+  /** Is this one of the files that are never handed to a brain? Looks at the name asked for and at the file it really is
+   *  (a link, or a shortened Windows name, can point at a private file under another name). */
+  const isPrivate = (id: string, p: unknown): boolean => {
+    if (typeof p !== 'string') return false;
+    const names = [p.replace(/[\\/]+$/, '')];
+    try { const full = ws.resolve(ws.get(id), p); names.push(full); if (fs.existsSync(full)) names.push(fs.realpathSync.native(full)); } catch { /* the workspace refuses this path itself, with its own words */ }
+    return names.some(n => Workspaces.describe(path.basename(n), 0).sensitive || Workspaces.inGit(n === names[0] ? n : path.relative(ws.get(id).path, n)));
+  };
+  const notPrivate = (id: string, p: unknown) => { if (isPrivate(id, p)) throw new Error(PRIVATE); };
+
+  const anyWorkspace = () => here().length > 0;
+  const anyChangeable = () => here().some(w => w.write);
+  const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
+  // Change tools are not offered at all while no workspace allows changes, so nothing is asked of the owner for nothing.
+  const change = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'change', available: anyChangeable, ...def });
+
+  return [
+    look({
+      name: 'list_workspaces', title: 'List the workspaces',
+      description: 'Lists the folders on this PC the owner has chosen to share (workspaces), and whether files in each may be changed or only looked at. Use it first when you do not know which workspace to work in.',
+      parameters: { type: 'object', properties: {} },
+      available: () => true,
+      async run() {
+        const all = here();
+        if (!all.length) return 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
+        return `${count(all.length, 'workspace')}:\n` + all.map(w => `- "${w.name}" (id ${w.id}): ${w.write ? 'files may be looked at and changed' : 'look only, nothing may be changed'}`).join('\n');
+      },
+    }),
+
+    look({
+      name: 'list_files', title: 'List the files in a folder',
+      description: 'Lists what is in one folder of a workspace: folders first, then files with their sizes. Use it to find your way around before reading or changing files. Leave "path" out for the top folder.',
+      parameters: { type: 'object', properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The folder inside the workspace, for example "src/pages". Leave out for the top folder.' } } },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const t = ws.tree(w.id, args.path ?? '');
+        const rows = t.entries.slice(0, MAX_ENTRIES).map((e: any) => e.dir ? `folder  ${e.path}/` : `file    ${e.path}  (${size(e.size)}${e.sensitive ? ', private: cannot be read' : ''})`);
+        const more = t.entries.length > MAX_ENTRIES || t.more ? `\n[Only the first ${MAX_ENTRIES} are shown. There are more.]` : '';
+        return `${t.path ? `The folder ${t.path}` : 'The top folder'} of "${w.name}" holds ${count(Math.min(t.entries.length, MAX_ENTRIES), 'item')}${rows.length ? ':' : '.'}\n${rows.join('\n')}${more}`;
+      },
+    }),
+
+    look({
+      name: 'read_file', title: 'Read a file',
+      description: 'Returns the text of one file in a workspace, each line starting with its line number and a colon (the numbers are not part of the file). Use it before changing a file, and to answer questions about code or notes. For a long file, read it in parts with "fromLine" and "toLine". Pictures and other files that are not text cannot be read, and files that usually hold passwords are never returned.',
+      parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file, for example "src/app.js".' },
+        fromLine: { type: 'integer', description: 'The first line to return. 1 if left out.' }, toLine: { type: 'integer', description: 'The last line to return. Left out: as many as fit.' } } },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        notPrivate(w.id, args.path);
+        const f: any = ws.read(w.id, args.path);
+        if (f.sensitive) throw new Error(PRIVATE);
+        if (f.kind === 'image' || f.kind === 'pdf') throw new Error(`${f.path} is a ${f.kind === 'pdf' ? 'PDF' : 'picture'}, not text, so it cannot be read this way.`);
+        if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so there is nothing to read in it.');
+        const all: string[] = f.text.split(/\r?\n/);
+        if (all.length > 1 && all[all.length - 1] === '') all.pop();
+        const from = args.fromLine ?? 1, to = Math.min(args.toLine ?? all.length, all.length);
+        if (from < 1 || (args.toLine !== undefined && args.toLine < from)) throw new Error('"fromLine" starts at 1, and "toLine" cannot be before it.');
+        if (from > all.length) return `${f.path} in "${w.name}" has only ${count(all.length, 'line')}.`;
+        const out: string[] = []; let chars = 0, last = from - 1, cutInLine = false;
+        for (let n = from; n <= to && out.length < MAX_LINES; n++) {
+          let row = `${n}: ${all[n - 1]}`;
+          if (chars + row.length + 1 > MAX_FILE_CHARS) {
+            if (out.length) break;
+            row = row.slice(0, MAX_FILE_CHARS); cutInLine = true;     // one enormous line: give what fits
+          }
+          out.push(row); chars += row.length + 1; last = n;
+        }
+        const head = `${f.path} in "${w.name}", ${from === last ? `line ${from}` : `lines ${from} to ${last}`} of ${all.length}:`;
+        const cut = cutInLine ? `\n[Line ${last} is too long to show whole, so it was cut.]` : last < to ? `\n[Cut here because it is long. Lines ${last + 1} to ${to} were left out: ask again with "fromLine" set to ${last + 1}.]` : '';
+        return `${head}\n${out.join('\n')}${cut}`;
+      },
+    }),
+
+    look({
+      name: 'search_files', title: 'Search the files',
+      description: 'Finds a piece of text in the files of a workspace and in their names, and returns each place with its file and line number. Use it to find where something is defined or mentioned. It looks for the exact text (capitals do not matter), not for patterns. Large generated folders and private files are left out.',
+      parameters: { type: 'object', required: ['query'], properties: { workspace: WORKSPACE, query: { type: 'string', description: 'The text to look for, 2 to 200 characters.' } } },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const r = ws.search(w.id, args.query);
+        if (!r.hits.length && !r.names.length) return `Nothing in "${w.name}" matches "${r.query}".${r.complete ? '' : ' The search stopped early because there are very many files.'}`;
+        const out: string[] = [];
+        if (r.names.length) out.push(`Files with it in their name:\n${r.names.map(n => `- ${n}`).join('\n')}`);
+        if (r.hits.length) out.push(`${count(r.hits.length, 'line')} with it:\n${r.hits.map(h => `${h.path}:${h.line}: ${h.text}`).join('\n')}`);
+        let all = `Search for "${r.query}" in "${w.name}".\n${out.join('\n\n')}`;
+        const cut = all.length > MAX_SEARCH_CHARS;
+        if (cut) all = all.slice(0, all.lastIndexOf('\n', MAX_SEARCH_CHARS));
+        return all + (cut || !r.complete ? '\n[There are more matches than are shown here. Search for something more exact to see the rest.]' : '');
+      },
+    }),
+
+    change({
+      name: 'write_file', title: 'Write a file',
+      description: 'Creates a file in a workspace, or replaces everything in a file that is already there, with the text you give. Use it for new files and for complete rewrites. To change part of a file, use edit_file instead. Folders that are missing are made. A copy of a replaced file is kept, so the owner can put it back.',
+      parameters: { type: 'object', required: ['path', 'content'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file, for example "notes/plan.md".' }, content: { type: 'string', description: 'The whole text of the file.' } } },
+      summary(args, ctx) {
+        const at = where(args, ctx);
+        const how = exists(at.w, args.path) ? 'This replaces the file that is there now. A copy of it is kept.' : 'This creates a new file.';
+        return `Write the file ${shown(args.path)} in ${at.name} (${count(lines(String(args.content ?? '')), 'line')}). ${how}${at.note}`;
+      },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const p = text(args.path, 'The path of the file', MAX_PATH);
+        if (typeof args.content !== 'string') throw new Error('The text of the file is needed.');
+        const r = ws.write(w.id, p, args.content);
+        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}`;
+      },
+    }),
+
+    change({
+      name: 'edit_file', title: 'Change part of a file',
+      description: 'Changes one place in a text file: the text in "find" is replaced by the text in "replace". "find" must be in the file exactly once, so include enough of the surrounding lines to make it the only match, written exactly as in the file (without the line numbers read_file shows). Read the file first. Use this for small changes, and write_file for whole new files. A copy of the earlier version is kept.',
+      parameters: { type: 'object', required: ['path', 'find', 'replace'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file to change.' },
+        find: { type: 'string', description: 'The exact text to replace. It must be in the file exactly once.' }, replace: { type: 'string', description: 'The text to put in its place. Empty to take the text out.' } } },
+      summary(args, ctx) {
+        const at = where(args, ctx);
+        return `Change the file ${shown(args.path)} in ${at.name}: replace ${count(lines(String(args.find ?? '')), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
+      },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const p = text(args.path, 'The path of the file', MAX_PATH);
+        if (typeof args.find !== 'string' || !args.find) throw new Error('The text to find is needed.');
+        if (typeof args.replace !== 'string') throw new Error('The text to put in its place is needed.');
+        if (!w.write) throw new Error(`"${w.name}" is set to look only. The owner must allow changes for this workspace first.`);
+        // Whether a piece of text is in a private file is itself something a brain is not told.
+        notPrivate(w.id, p);
+        const f: any = ws.read(w.id, p);
+        if (f.sensitive) throw new Error(PRIVATE);
+        if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so it cannot be changed this way.');
+        // A file with Windows line endings is matched as it is shown: the brain writes plain line ends.
+        const crlf = f.lineEnding === 'crlf' && !args.find.includes('\r');
+        const find1 = crlf ? args.find.replace(/\n/g, '\r\n') : args.find;
+        const put = crlf ? args.replace.replace(/\r?\n/g, '\r\n') : args.replace;
+        const found = f.text.split(find1).length - 1;
+        if (found === 0) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
+        if (found > 1) throw new Error(`The text to find is in ${f.path} ${found} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
+        const at = f.text.indexOf(find1);
+        const r = ws.write(w.id, p, f.text.slice(0, at) + put + f.text.slice(at + find1.length), { expectChangedAt: f.changedAt });
+        return `Changed ${r.path} in "${w.name}" at line ${f.text.slice(0, at).split('\n').length}. A copy of the earlier version is kept.`;
+      },
+    }),
+
+    change({
+      name: 'make_folder', title: 'Make a folder',
+      description: 'Makes a new, empty folder in a workspace. Use it only when an empty folder is wanted: write_file makes missing folders by itself.',
+      parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The new folder, for example "notes/2025".' } } },
+      summary(args, ctx) { const at = where(args, ctx); return `Make the folder ${shown(args.path)} in ${at.name}.${at.note}`; },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const r = ws.makeFolder(w.id, text(args.path, 'The path of the folder', MAX_PATH));
+        return `Made the folder ${r.path} in "${w.name}".`;
+      },
+    }),
+
+    change({
+      name: 'rename_file', title: 'Rename or move a file',
+      description: 'Gives a file or folder in a workspace a new name, or moves it to another folder of the same workspace. Use it to rename or reorganise. It refuses when something with the new name is already there.',
+      parameters: { type: 'object', required: ['from', 'to'], properties: { workspace: WORKSPACE, from: { type: 'string', description: 'The file or folder as it is now.' }, to: { type: 'string', description: 'Its new path.' } } },
+      summary(args, ctx) { const at = where(args, ctx); return `Rename ${shown(args.from)} to ${shown(args.to)} in ${at.name}.${at.note}`; },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const from = text(args.from, 'The present path', MAX_PATH), to = text(args.to, 'The new path', MAX_PATH);
+        // Under another name a private file would no longer be recognised as private.
+        if (isPrivate(w.id, from)) throw new Error('That file usually holds passwords or keys. Files like that are not renamed by a brain.');
+        const r = ws.rename(w.id, from, to);
+        return `Renamed ${shown(from)} to ${r.path} in "${w.name}".`;
+      },
+    }),
+
+    change({
+      name: 'delete_file', title: 'Delete a file',
+      description: 'Deletes a file, or a folder with everything in it, from a workspace. Use it only when the person asked for something to be removed. A copy is kept by Atlas, so the owner can put it back.',
+      parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file or folder to delete.' } } },
+      summary(args, ctx) {
+        const at = where(args, ctx);
+        return `Delete ${isFolder(at.w, args.path) ? `the folder ${shown(args.path)} and everything in it` : `the file ${shown(args.path)}`} from ${at.name}. A copy is kept, so it can be put back.${at.note}`;
+      },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const p = text(args.path, 'The path', MAX_PATH);
+        ws.delete(w.id, p);
+        return `Deleted ${shown(p)} from "${w.name}". A copy is kept, so the owner can put it back.`;
+      },
+    }),
+
+    look({
+      name: 'file_history', title: 'See what has changed',
+      description: 'Says where a workspace stands in its version history: the branch it is on and which files were added, changed or deleted since the last saved version. Use it before save_version, or to see what work is unsaved. Use show_changes to see the changes inside one file.',
+      parameters: { type: 'object', properties: { workspace: WORKSPACE } },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const s = await ws.gitStatus(w.id);
+        if (!s.repo) return `"${w.name}": ${s.message}`;
+        const word = (f: { staged: string; unstaged: string }) => f.unstaged === '?' ? 'new' : f.staged === 'U' ? 'in conflict' : [f.staged, f.unstaged].includes('D') ? 'deleted' : f.staged === 'A' ? 'new' : f.staged === 'R' ? 'renamed' : 'changed';
+        const sync = [s.ahead ? `${count(s.ahead, 'saved version')} not yet sent to the shared copy` : '', s.behind ? `${count(s.behind, 'newer version')} in the shared copy not yet fetched` : ''].filter(Boolean).join(', ');
+        const head = `"${w.name}" is on the branch ${s.branch || '(none)'}${sync ? ` (${sync})` : ''}.`;
+        if (!s.files.length) return `${head}\nNothing has changed since the last saved version.`;
+        const rows = s.files.slice(0, 300).map(f => `- ${word(f)}: ${f.path}${f.was ? ` (was ${f.was})` : ''}`);
+        return `${head}\n${count(s.files.length, 'file')} changed since the last saved version:\n${rows.join('\n')}${s.files.length > 300 ? '\n[Only the first 300 are shown.]' : ''}`;
+      },
+    }),
+
+    look({
+      name: 'show_changes', title: 'See the changes in a file',
+      description: 'Shows what changed inside one file since the last saved version, as removed lines (starting with -) and added lines (starting with +). Use it to review work before saving a version. Files that usually hold passwords are never shown.',
+      parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file to compare with its last saved version.' } } },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        notPrivate(w.id, args.path);
+        const s = await ws.gitStatus(w.id);
+        if (!s.repo) return `"${w.name}": ${s.message}`;
+        // Only a file the history lists as changed is compared. (A folder is not: that would show every file in it, private ones too.)
+        const rel = path.relative(w.path, ws.resolve(w, args.path)).replace(/\\/g, '/');
+        if (!s.files.some(f => f.path === rel)) return `${rel || 'That'} in "${w.name}" has not changed since the last saved version. Give the path of one changed file: file_history lists them.`;
+        const r = await ws.gitDiff(w.id, rel);
+        if (!r.diff.trim()) return `${r.path} in "${w.name}" has no changes that can be shown as text.`;
+        const cut = r.cut || r.diff.length > MAX_DIFF_CHARS;
+        return `Changes in ${r.path} in "${w.name}" since the last saved version:\n${r.diff.slice(0, MAX_DIFF_CHARS)}${cut ? '\n[Cut here because it is long. The rest of the changes were left out.]' : ''}`;
+      },
+    }),
+
+    change({
+      name: 'save_version', title: 'Save a version',
+      description: 'Saves a version of everything that has changed in a workspace into its version history, with a short note saying what changed (a commit of all changes). Use it when a piece of work is finished and the person wants it kept. It does not send anything anywhere. Use file_history first to see what would be saved.',
+      parameters: { type: 'object', required: ['message'], properties: { workspace: WORKSPACE, message: { type: 'string', description: `A short note saying what changed, up to ${MAX_NOTE} characters.` } } },
+      summary(args, ctx) { const at = where(args, ctx); return `Save a version of everything changed in ${at.name}, with the note: "${String(args.message ?? '').slice(0, MAX_NOTE)}"${at.note}`; },
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const note = text(args.message, 'A short note saying what changed', MAX_NOTE).trim();
+        if (/[\r\n\0]/.test(note)) throw new Error('The note must be one line.');
+        if (!w.write) throw new Error(`"${w.name}" is set to look only. The owner must allow changes for this workspace first.`);
+        const before = await ws.gitStatus(w.id);
+        if (!before.repo) throw new Error(`${before.message} The owner can start it in the Workspace screen.`);
+        if (!before.files.length) return `Nothing has changed in "${w.name}" since the last saved version, so there was nothing to save.`;
+        await ws.gitDo(w.id, { action: 'save', all: true, message: note });
+        return `Saved a version of ${count(before.files.length, 'changed file')} in "${w.name}" with the note "${note}".`;
+      },
+    }),
+  ];
+}
+
+export const part: Part = {
+  name: 'file-tools',
+  install(d) { for (const t of tools(d.core)) d.core.tools.register(t); },
+};
