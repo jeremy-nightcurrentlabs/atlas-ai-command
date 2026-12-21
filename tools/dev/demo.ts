@@ -19,7 +19,7 @@ const slow = ['--delay', '120', '--words', '120', '--load', '1500'];
 const t1 = core.brains.add({ name: 'Writer 9B', kind: 'builtin-text', config: textCfg(5000, slow) });
 const t2 = core.brains.add({ name: 'Quick Helper 4B', kind: 'builtin-text', config: textCfg(1000, slow) });
 const p1 = core.brains.add({ name: 'Painter', kind: 'builtin-image', config: picCfg(5000, ['--delay', '900']) });
-core.store.run("INSERT INTO users (id, name, role, priority) VALUES ('kid', 'Katie', 'member', 3), ('friend', 'Nick', 'adult', 5)");
+core.store.run("INSERT INTO users (id, name, role, priority) VALUES ('kid', 'Maya', 'member', 3), ('friend', 'Leo', 'adult', 5)");
 // Some history so the usage screens are not empty.
 const day = 86_400_000, now = Date.now();
 let n = 0;
