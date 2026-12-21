@@ -1,0 +1,547 @@
+// The pool: several PCs whose owners trust each other share work, with no server in the middle.
+//
+//   - A PC in the pool is a guest at another PC's door, exactly like an invited person: the other
+//     owner makes an invitation, this PC joins with the code and keeps the key. That gives this PC
+//     the right to send requests there. For work to flow both ways, each owner invites the other.
+//   - Off until the owner turns it on. While it is off, nothing is contacted at all.
+//   - Each PC stays the only authority over its own queue and graphics card. This PC only asks.
+//   - One hop only: what arrived here from another PC is never passed on to a third.
+//   - Requests that use tools, and brains that are not on the other PC itself, never go through the pool.
+//   - What another PC answers is text to show, never a tool request and never instructions to Atlas.
+//   - The owner's safety setting for where work may be sent is checked before every request.
+//   - Another PC reports its own load and its own models. Sending work there by itself trusts those reports, so the
+//     owner can switch that off for any one PC, and a request on another PC has limits on how long it may take.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import type { Store } from './store.ts';
+import { writeFileAtomic, type Paths } from './paths.ts';
+import { REACH_WORDS, type Safety } from './safety.ts';
+import type { BrainRegistry } from './brains/registry.ts';
+import type { Brain, BrainRow, ChatMessage, ChatRequest, ImageRequest, Place, RunCtx } from './brains/types.ts';
+import { modelLabel } from './brains/types.ts';
+import type { Jobs, Job } from './jobs.ts';
+import type { Governor } from './governor.ts';
+import type { People } from './people.ts';
+import { log } from './log.ts';
+
+/** A brain another PC lends. model: the short label that says whether two PCs have the same model. */
+export type Lent = { id: string; name: string; kind: 'text' | 'picture'; model: string };
+/** auto: may the shared queue send work to this PC by itself (the owner's choice for this one PC). */
+type Peer = { id: string; name: string; link: string; addedAt: number; brains: Lent[]; auto: boolean };
+/** One request under way on another PC. id: its request there. why: the reason this PC let it go. done: when run() has finished with it. */
+type Line = { peer: Peer; stop: AbortController; id: string; why?: PoolError; done: Promise<void> };
+/** What the last look at another PC found. sent: requests sent there since, which its own count does not show yet. */
+type Seen = { reachable: boolean; usable: boolean; words: string; checkedAt: number; waiting: number; running: number; left: number; sent: number };
+type Deps = { store: Store; paths: Paths; safety: Safety; brains: BrainRegistry; jobs: Jobs; governor: Governor; people: People };
+
+/** A plain sentence for the owner. final: asking again would get the same answer, so the job is not tried a second time. */
+class PoolError extends Error { status: number; final = true; home = false; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+/** The owner ended it (the pool turned off, that PC removed): a job the pool sent away then starts again here, whatever had arrived. */
+const ownerEnded = (msg: string) => Object.assign(new PoolError(409, msg), { home: true });
+const KEYS_BROKEN = 'The private file that holds the keys of your pool cannot be read, so nothing was changed. Put it back from a backup, or delete it and join the other PCs again.';
+
+const SCHEMA = `CREATE TABLE IF NOT EXISTS pool_peers (id TEXT PRIMARY KEY, name TEXT NOT NULL, link TEXT NOT NULL UNIQUE, added_at INTEGER NOT NULL, brains TEXT NOT NULL DEFAULT '[]');`;
+const MAX_PEERS = 20;
+const EVERY_MS = 15_000;         // how often each PC in the pool is asked how it is
+const TIMEOUT_MS = 4000;
+const SMALL = 64_000;            // the most a short answer from another PC may be
+const BIG = 2_000_000;           // the most a whole answer may be
+const PICTURE = 20_000_000;
+
+/** Waits, or stops waiting at once when the signal fires. */
+const nap = (ms: number, signal: AbortSignal) => new Promise<void>(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal.removeEventListener('abort', done); r(); } signal.addEventListener('abort', done, { once: true }); });
+/** Text from another PC, made safe to show: no control characters, no markup, not too long. */
+const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\0-\x1f<>]/g, ' ').trim().slice(0, max) : '');
+const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? Math.min(v as number, 100_000) : 0);
+const brainId = (peer: Peer, b: Lent) => `pool-${peer.id}-${b.id}`;
+
+/**
+ * The link of another PC's door. Only plain http to a numeric private address with a port is taken:
+ * this PC itself, 10.x, 172.16 to 172.31, 192.168.x, and 100.64 to 100.127 (Tailscale). No names, so
+ * nothing is ever looked up, no sign-in details in the link, and never a public address.
+ */
+export function peerLink(v: unknown): string {
+  const no = new PoolError(400, 'Type the link exactly as the other PC shows it, for example http://100.64.0.2:47800/. It starts with http:// and has numbers and a port, not a name.');
+  const m = typeof v === 'string' ? /^http:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{1,5})\/?$/.exec(v.trim()) : null;
+  if (!m) throw no;
+  const parts = m.slice(1, 5), port = Number(m[5]);
+  if (parts.some(p => Number(p) > 255 || (p.length > 1 && p[0] === '0')) || m[5][0] === '0' || port > 65535) throw no;
+  const [a, b] = parts.map(Number);
+  const isPrivate = a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  if (!isPrivate) throw new PoolError(400, 'That address is not on a private network. A pool works over Tailscale, a VPN or your home network, never over the open internet.');
+  return `http://${parts.join('.')}:${port}/`;
+}
+
+/** What another PC's refusal means, in this PC's own words. The other PC's words are only looked at, never shown. */
+function refusal(name: string, status: number, words: string): PoolError {
+  return new PoolError(status,
+    status === 401 ? `${name} is not letting this PC in. Its owner may have paused or removed this PC`
+    : status === 429 ? (/limit/i.test(words) ? `${name} has reached today's limit for you` : `${name} is busy with your earlier requests. Try again in a moment`)
+    : status === 403 ? (/not taking requests/i.test(words) ? `${name} is not taking requests from other PCs right now` : `${name} does not lend that brain to this PC`)
+    : status === 404 ? `${name} no longer has that brain or that request`
+    : `${name} could not take the request`);
+}
+
+async function readCapped(res: Response, max: number): Promise<Buffer> {
+  const reader = res.body?.getReader(); if (!reader) return Buffer.alloc(0);
+  const chunks: Buffer[] = []; let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > max) { await reader.cancel().catch(() => {}); throw new Error('too much'); }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks);
+}
+
+/** A brain that runs on another PC in the pool. It takes no room on this PC's graphics card. */
+class PoolBrain implements Brain {
+  row: BrainRow; managed = false; place: Place = 'pool'; usesLocalGpu = false;
+  caps: { text: boolean; image: boolean; canContinue: boolean };
+  pool: { peerId: string; peerName: string; brainId: string; name: string };
+  private p: Pool;
+  constructor(p: Pool, peer: Peer, b: Lent) {
+    this.p = p;
+    this.pool = { peerId: peer.id, peerName: peer.name, brainId: b.id, name: b.name };
+    // tools: false, because a request that leaves this PC is never offered this PC's tools.
+    this.row = { id: brainId(peer, b), name: `${b.name} on ${peer.name}`, kind: 'pool', config: { url: peer.link, model: b.model, tools: false } };
+    // A paused request cannot be carried on over there: it is asked again from the start.
+    this.caps = { text: b.kind === 'text', image: b.kind === 'picture', canContinue: false };
+  }
+  needMb() { return 0; }
+  async chat(req: ChatRequest, ctx: RunCtx) { await this.p.run(this.pool, { messages: req.messages }, ctx); }
+  async image(req: ImageRequest, ctx: RunCtx) { return await this.p.run(this.pool, { image: req }, ctx) as Buffer; }
+}
+
+export class Pool extends EventEmitter {
+  /** Set by the core: the link of this PC's own door, so that a PC is never added to its own pool. */
+  ownLink: (() => string) | null = null;
+  private d: Deps;
+  private list: Peer[];
+  private seen = new Map<string, Seen>();
+  private made: Map<string, PoolBrain> | null = null;   // the brains on offer, made again when what a PC lends changes
+  private lines = new Set<Line>();                      // requests under way on other PCs
+  /**
+   * How long a request on another PC may take, so that no PC can hold a job for ever: without real progress before
+   * the first word, without real progress after it, and in all for an answer and for a picture.
+   */
+  limits = { firstMs: 90_000, quietMs: 120_000, textMs: 30 * 60_000, pictureMs: 15 * 60_000 };
+  private timer: NodeJS.Timeout | null = null;
+  private closing = new AbortController();
+  private looking: Promise<void> | null = null;
+
+  constructor(d: Deps) {
+    super(); this.d = d;
+    d.store.db.exec(SCHEMA);
+    if (!d.store.all<{ name: string }>('PRAGMA table_info(pool_peers)').some(c => c.name === 'auto')) d.store.db.exec('ALTER TABLE pool_peers ADD COLUMN auto INTEGER NOT NULL DEFAULT 1');
+    this.list = d.store.all<any>('SELECT * FROM pool_peers ORDER BY added_at').map(r => {
+      let brains: Lent[] = []; try { brains = JSON.parse(r.brains); } catch { /* learnt again at the next look */ }
+      return { id: r.id, name: r.name, link: r.link, addedAt: r.added_at, brains: Array.isArray(brains) ? brains : [], auto: r.auto !== 0 };
+    });
+    // Brains lent by a PC that answers are offered next to the owner's own. One that does not answer just now is
+    // still known by its id, so a request that was meant for it fails with plain words instead of vanishing.
+    d.brains.extra = {
+      get: id => (id.startsWith('pool-') && this.on() ? this.offered().get(id) : undefined),
+      list: () => (this.on() ? [...this.offered().values()].filter(b => this.seen.get(b.pool.peerId)?.reachable) : []),
+    };
+  }
+
+  // ---------- the owner's choices
+
+  on(): boolean { return this.d.store.getSetting('pool.on', false) === true; }
+  /** Send the owner's own requests to a free PC in the pool by themselves. */
+  auto(): boolean { return this.d.store.getSetting('pool.auto', false) === true; }
+  /** Requests from people the owner invited may be passed on as well. */
+  members(): boolean { return this.d.store.getSetting('pool.members', false) === true; }
+  names(): string[] { return this.list.map(p => p.name); }
+
+  async set(b: { on?: unknown; auto?: unknown; members?: unknown }) {
+    for (const k of ['on', 'auto', 'members'] as const) if (b?.[k] !== undefined && typeof b[k] !== 'boolean') throw new PoolError(400, 'Yes or no is needed');
+    // Turning off: the other PCs are told to stop first, while this PC may still speak to them.
+    if (b?.on === false && this.on()) await this.letGo([...this.lines], ownerEnded('Sharing work with other PCs was turned off'));
+    for (const k of ['on', 'auto', 'members'] as const) if (b?.[k] !== undefined) this.d.store.setSetting(`pool.${k}`, b[k]);
+    if (!this.on()) {
+      // Off means off: nothing more is asked, and jobs that were waiting for a brain on another PC are settled.
+      this.seen.clear();
+      for (const l of this.lines) this.cut(l, ownerEnded('Sharing work with other PCs was turned off'));
+      this.d.governor.pump();
+    } else await this.checkAll();
+    this.emit('change');
+    return this.view();
+  }
+
+  private peerView(p: Peer) {
+    const s = this.seen.get(p.id);
+    return { id: p.id, name: p.name, link: p.link, addedAt: p.addedAt, reachable: !!s?.reachable, words: s?.words ?? (this.on() ? 'Not checked yet' : 'The pool is turned off'), checkedAt: s?.checkedAt ?? 0, auto: p.auto,
+      waiting: s?.waiting ?? 0, running: s?.running ?? 0, brains: p.brains.map(b => ({ ...b, brainId: brainId(p, b) })) };
+  }
+  /** Everything the screens show about the pool. Keys are never part of it. */
+  view() { return { on: this.on(), auto: this.auto(), members: this.members(), most: MAX_PEERS, peers: this.list.map(p => this.peerView(p)) }; }
+  /** The few facts every screen gets. */
+  brief() { return { on: this.on(), auto: this.auto(), members: this.members(), peers: this.list.length, reachable: this.list.filter(p => this.seen.get(p.id)?.reachable).length }; }
+
+  // ---------- keys: one private file in the data folder, like the keys of connectors
+
+  private keyFile() { return path.join(this.d.paths.root, 'pool-keys.json'); }
+  /** No file yet means no keys. A file that is there but cannot be read is never taken for empty: writing would lose every key in it. */
+  private keys(): Record<string, string> {
+    let text: string;
+    try { text = fs.readFileSync(this.keyFile(), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}; throw new PoolError(500, KEYS_BROKEN); }
+    try { const k = JSON.parse(text); if (!k || typeof k !== 'object' || Array.isArray(k)) throw 0; return k; } catch { throw new PoolError(500, KEYS_BROKEN); }
+  }
+  private setKey(id: string, key: string | null) { const k = this.keys(); if (key === null) delete k[id]; else k[id] = key; writeFileAtomic(this.keyFile(), JSON.stringify(k)); }
+
+  // ---------- talking to another PC
+
+  /**
+   * One request to another PC, as far as the first part of its answer. Nothing is sent while the pool is off, or
+   * further than the owner's safety setting allows. Redirects are never followed. key '': a request without a key (joining).
+   */
+  private async open(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; key?: string; signal?: AbortSignal } = {}): Promise<{ res: Response; cut: AbortController; timer: NodeJS.Timeout }> {
+    if (!this.on()) throw new PoolError(409, 'Sharing work with other PCs is turned off');
+    try { await this.d.safety.allowUrl(peer.link); }
+    catch { throw new PoolError(403, `${peer.name} is another computer, and your safety setting allows ${REACH_WORDS[this.d.safety.reach()]}. Nothing was sent. You can change this on the Safety screen`); }
+    const key = o.key ?? this.keys()[peer.id];
+    if (key === undefined) throw new PoolError(409, `${peer.name} is no longer in your pool`);
+    const cut = new AbortController();
+    const timer = setTimeout(() => cut.abort(), o.ms ?? TIMEOUT_MS);
+    try {
+      const res = await fetch(peer.link + p, { method, redirect: 'error', signal: AbortSignal.any([cut.signal, this.closing.signal, ...(o.signal ? [o.signal] : [])]),
+        headers: { ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+      return { res, cut, timer };
+    } catch { clearTimeout(timer); throw new PoolError(502, `${peer.name} is not answering`); }
+  }
+  /** A request and its whole answer, which may not be longer than the cap. */
+  private async ask(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; cap?: number; key?: string; signal?: AbortSignal; raw?: boolean } = {}): Promise<any> {
+    const { res, timer } = await this.open(peer, method, p, body, o);
+    try {
+      if (!res.ok) {
+        const words = await readCapped(res, 4000).then(b => { try { return String(JSON.parse(b.toString('utf8')).error ?? ''); } catch { return ''; } }, () => '');
+        throw refusal(peer.name, res.status, words);
+      }
+      try { const buf = await readCapped(res, o.cap ?? SMALL); return o.raw ? buf : JSON.parse(buf.toString('utf8')); }
+      catch { throw new PoolError(502, `${peer.name} did not answer in the expected way`); }
+    } finally { clearTimeout(timer); }
+  }
+
+  // ---------- knowing the other PCs
+
+  start() {
+    this.timer = setInterval(() => { void this.checkAll(); }, EVERY_MS); this.timer.unref();
+    void this.checkAll();
+  }
+  stop() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.closing.abort();
+    for (const l of this.lines) l.stop.abort();
+  }
+
+  /** Lets go of one request on another PC. From this moment nothing more from it is accepted. */
+  private cut(l: Line, why: PoolError) { l.why ??= why; l.stop.abort(); }
+  /** Lets go of requests and waits a moment for the other PCs to be told to stop (run() tells them as it ends). */
+  private async letGo(lines: Line[], why: PoolError) {
+    for (const l of lines) this.cut(l, why);
+    if (lines.length) await Promise.race([Promise.all(lines.map(l => l.done)), new Promise(r => setTimeout(r, 2500))]);
+  }
+
+  /** Asks one PC what it lends and how busy it is. */
+  private async look(p: Peer) {
+    const at = { checkedAt: Date.now(), sent: 0 };
+    try {
+      const me = await this.ask(p, 'GET', 'api/me'); const q = await this.ask(p, 'GET', 'api/queue');
+      // Only brains that run on that PC itself are taken. One that reaches the internet from there is never pooled.
+      const lent: Lent[] = [];
+      for (const b of Array.isArray(me?.brains) ? me.brains.slice(0, 50) : []) {
+        if (typeof b?.id !== 'string' || !/^[\w-]{1,40}$/.test(b.id) || b.here !== true || !clean(b.name, 60)) continue;
+        lent.push({ id: b.id, name: clean(b.name, 60), kind: b.makes === 'pictures' ? 'picture' : 'text', model: clean(b.model, 80).replace(/[\\/]/g, '').toLowerCase() });
+      }
+      if (JSON.stringify(lent) !== JSON.stringify(p.brains)) {
+        p.brains = lent; this.made = null; this.d.store.run('UPDATE pool_peers SET brains = ? WHERE id = ?', JSON.stringify(lent), p.id);
+        this.d.governor.pump();       // a job waiting for a brain that is no longer lent is settled now
+      }
+      const left = Math.max(0, count(me?.dailyLimit) - count(me?.today));
+      const words = me?.taking !== true ? `${p.name} is not taking requests from other PCs right now` : me?.rigState !== 'open' ? `${p.name} is paused by its owner right now` : left < 1 ? `${p.name} has reached today's limit for you` : 'Reachable';
+      this.seen.set(p.id, { reachable: true, usable: words === 'Reachable', words, waiting: count(q?.waiting), running: count(q?.running), left, ...at });
+    } catch (e) {
+      this.seen.set(p.id, { reachable: false, usable: false, words: (e as Error).message, waiting: 0, running: 0, left: 0, ...at });
+    }
+  }
+  /** Looks at every PC in the pool. Does nothing, and contacts nothing, while the pool is off. */
+  checkAll(): Promise<void> {
+    if (!this.on() || !this.list.length) return Promise.resolve();
+    return this.looking ??= (async () => {
+      try {
+        await Promise.all(this.list.map(p => this.look(p)));
+        // The shared queue: with fresh news, a job waiting here may now have a free PC to go to.
+        if (this.auto()) this.d.jobs.reconsider();
+        this.emit('change');
+      } finally { this.looking = null; }
+    })();
+  }
+  private need(id: string): Peer { const p = this.list.find(x => x.id === id); if (!p) throw new PoolError(404, 'That PC is not in your pool'); return p; }
+  async check(id: string) { const p = this.need(id); await this.look(p); this.emit('change'); return this.peerView(p); }
+
+  // ---------- adding and removing a PC
+
+  /** Joins another PC with its link and a one-time invitation code from its owner, and keeps the key it gives. */
+  async add(b: { name?: unknown; link?: unknown; code?: unknown }) {
+    if (!this.on()) throw new PoolError(409, 'Turn on sharing work with other PCs first');
+    if (typeof b?.name !== 'string' || !b.name.trim() || b.name.trim().length > 40 || /[\0-\x1f<>]/.test(b.name)) throw new PoolError(400, 'Give the other PC a name of up to 40 letters');
+    const held = this.keys();      // a key file that cannot be read is found out now, before an invitation is used up
+    let id = crypto.randomBytes(4).toString('hex');
+    while (this.list.some(p => p.id === id) || held[id] !== undefined) id = crypto.randomBytes(4).toString('hex');
+    const peer: Peer = { id, name: b.name.trim(), link: peerLink(b.link), addedAt: Date.now(), brains: [], auto: true };
+    if (typeof b.code !== 'string' || !b.code.trim() || b.code.length > 40) throw new PoolError(400, 'Type the invitation code the owner of the other PC gave you');
+    if (this.list.length >= MAX_PEERS) throw new PoolError(409, 'That is a lot of PCs. Remove one first.');
+    if (this.list.some(p => p.link === peer.link)) throw new PoolError(409, 'That PC is already in your pool. Remove it first to join it again.');
+    if (peer.link === this.ownLink?.()) throw new PoolError(400, 'That is the link of this PC itself');
+    let key: unknown;
+    try { key = (await this.ask(peer, 'POST', 'api/join', { code: b.code.trim(), device: 'A PC in a pool', pool: true }, { key: '', ms: 8000 }))?.key; }
+    catch (e) {
+      const s = (e as PoolError).status;
+      if (s === 409 || (s === 403 && /safety setting/.test((e as Error).message))) throw e;
+      throw new PoolError(s === 502 ? 502 : 400, s === 502 ? 'Nothing answered at that link. Check it, and that the door of the other PC is open.'
+        : s === 429 ? 'Too many wrong codes were tried at that PC. Wait a minute and try again.'
+        : 'That invitation code is not right, or it has run out. Ask the owner of the other PC for a new one.');
+    }
+    if (typeof key !== 'string' || !/^atlas_[\w-]{40,50}$/.test(key)) throw new PoolError(502, 'That link did not answer like the door of another PC.');
+    // The row and the key belong together: if the key cannot be written, the row goes again.
+    this.d.store.run('INSERT INTO pool_peers (id, name, link, added_at, brains) VALUES (?,?,?,?,?)', peer.id, peer.name, peer.link, peer.addedAt, '[]');
+    try { this.setKey(peer.id, key); } catch (e) { this.d.store.run('DELETE FROM pool_peers WHERE id = ?', peer.id); throw e; }
+    this.list.push(peer); this.made = null;
+    this.d.store.logChange('owner', `A PC was added to your pool: ${peer.name}`, null, null);
+    log('pool', 'a PC was added');
+    await this.look(peer);
+    this.emit('change');
+    return this.peerView(peer);
+  }
+  /** The owner's choices for one PC: its name here, and whether the shared queue may send work to it by itself. */
+  update(id: string, b: { name?: unknown; auto?: unknown }) {
+    const p = this.need(id);
+    if (b?.auto !== undefined && typeof b.auto !== 'boolean') throw new PoolError(400, 'Yes or no is needed');
+    if (b?.name !== undefined && (typeof b.name !== 'string' || !b.name.trim() || b.name.trim().length > 40 || /[\0-\x1f<>]/.test(b.name))) throw new PoolError(400, 'Give the other PC a name of up to 40 letters');
+    if (b?.auto !== undefined && b.auto !== p.auto) {
+      p.auto = b.auto as boolean;
+      this.d.store.logChange('owner', `Sending work by itself to a PC in your pool was turned ${p.auto ? 'on' : 'off'}: ${p.name}`, null, null);
+    }
+    if (typeof b?.name === 'string' && b.name.trim() !== p.name) {
+      this.d.store.logChange('owner', `A PC in your pool was renamed: ${p.name}`, null, null);
+      p.name = b.name.trim(); this.made = null;
+    }
+    this.d.store.run('UPDATE pool_peers SET name = ?, auto = ? WHERE id = ?', p.name, p.auto ? 1 : 0, id);
+    this.emit('change');
+    return this.peerView(p);
+  }
+  /** Takes a PC out of the pool: what it was doing for this PC is let go, its key is thrown away here, and it is told this PC has signed out. */
+  async remove(id: string) {
+    const p = this.need(id);
+    this.keys();                   // a key file that cannot be read: nothing is changed
+    // Off the list first, so that none of its brains is on offer from this moment and nothing new starts there.
+    this.list = this.list.filter(x => x !== p); this.seen.delete(id); this.made = null;
+    await this.letGo([...this.lines].filter(l => l.peer === p), ownerEnded(`${p.name} is no longer in your pool`));
+    await this.ask(p, 'POST', 'api/sign-out', {}).catch(() => { /* off, or not answering: the key is thrown away all the same */ });
+    this.setKey(id, null);
+    this.d.store.run('DELETE FROM pool_peers WHERE id = ?', id);
+    this.d.store.logChange('owner', `A PC was removed from your pool: ${p.name}`, null, null);
+    this.d.governor.pump();        // jobs that were waiting for one of its brains are settled now
+    this.emit('change');
+  }
+
+  // ---------- brains on other PCs
+
+  private offered(): Map<string, PoolBrain> {
+    if (this.made) return this.made;
+    const m = new Map<string, PoolBrain>();
+    for (const p of this.list) for (const b of p.brains) m.set(brainId(p, b), new PoolBrain(this, p, b));
+    return this.made = m;
+  }
+
+  /**
+   * Runs one request on another PC and follows it to the end. Words are handed on as they arrive; a picture is
+   * fetched when it is done. Stop and Pause here end the work there. The other PC cannot hold the job for ever:
+   * only real progress (words, a change of state, the end) counts against the limits.
+   */
+  async run(at: { peerId: string; brainId: string }, what: { messages?: ChatMessage[]; image?: ImageRequest }, ctx: RunCtx): Promise<Buffer | void> {
+    const peer = this.list.find(p => p.id === at.peerId);
+    if (!peer) throw new PoolError(409, 'That PC is no longer in your pool');
+    const name = peer.name;
+    const stop = new AbortController();
+    let finished = () => {};
+    const line: Line = { peer, stop, id: '', done: new Promise<void>(r => { finished = r; }) };
+    this.lines.add(line);
+    const onAbort = () => stop.abort();
+    ctx.signal.addEventListener('abort', onAbort, { once: true });
+    /** Nothing more is accepted once this PC has let the request go. */
+    const live = () => { if (stop.signal.aborted) throw line.why ?? new PoolError(409, `The request on ${name} was let go`); };
+    const began = Date.now(); let moved = began, words = false, state = '', step = -1;
+    const watch = setInterval(() => {
+      const now = Date.now(), L = this.limits;
+      if (now - began > (what.image ? L.pictureMs : L.textMs)) this.cut(line, new PoolError(504, `${name} took too long, so the request was stopped there`));
+      else if (now - moved > (words ? L.quietMs : L.firstMs)) this.cut(line, new PoolError(504, `${name} went quiet, so the request was stopped there`));
+    }, 250);
+    watch.unref();
+    let events: { res: Response; cut: AbortController } | null = null;
+    try {
+      // A fresh look first: a PC that is paused or away is not sent anything.
+      if (Date.now() - (this.seen.get(peer.id)?.checkedAt ?? 0) > 5000) await this.look(peer);
+      const s = this.seen.get(peer.id);
+      if (!s?.usable) throw new PoolError(503, s?.words ?? `${name} is not answering`);
+      // Only what the door takes is sent: the turns of the conversation that have words, or the picture's description and size.
+      const turns = (what.messages ?? []).filter(m => m.role !== 'tool' && m.content.trim()).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+      if (!what.image && !turns.length) throw new PoolError(400, 'There are no words in this request to send to another PC');
+      // Listen first, then ask, so that nothing the other PC says is missed.
+      const o = await this.open(peer, 'GET', 'api/events', undefined, { signal: stop.signal });
+      clearTimeout(o.timer);
+      if (o.res.status === 401) throw refusal(name, 401, '');
+      if (o.res.ok && o.res.body) events = o; else await o.res.body?.cancel().catch(() => {});   // too many lines open there: ask now and then instead
+      const first = what.image
+        ? await this.ask(peer, 'POST', 'api/picture', { brainId: at.brainId, prompt: what.image.prompt, width: what.image.width, height: what.image.height }, { ms: 15_000 })
+        : await this.ask(peer, 'POST', 'api/chat', { brainId: at.brainId, messages: turns }, { ms: 15_000 });
+      if (typeof first?.id !== 'string' || !/^[\w-]{36}$/.test(first.id)) throw new PoolError(502, `${name} did not answer in the expected way`);
+      const id = line.id = first.id;
+      live();
+
+      let text = '';     // the words handed on so far
+      const more = (t: string) => {
+        live();
+        if (!t) return;
+        if (text.length + t.length > BIG) throw new PoolError(502, `${name} sent more than an answer may hold`);
+        text += t; words = true; moved = Date.now(); ctx.onDelta?.(t);
+      };
+      const whole = (t: unknown) => {
+        live();
+        if (typeof t !== 'string' || t === text) return;
+        if (t.length > BIG) throw new PoolError(502, `${name} sent more than an answer may hold`);
+        // The other PC began its answer again (it used a tool of its own, perhaps): what was shown is replaced.
+        if (t.startsWith(text)) ctx.onDelta?.(t.slice(text.length)); else { ctx.onReset?.(); if (t) ctx.onDelta?.(t); }
+        text = t; words = true; moved = Date.now();
+      };
+      const show = (v: any) => {
+        live();
+        if (v?.state === 'paused') throw new PoolError(503, `${name} was paused by its owner before the answer was finished`);
+        // Real progress: the request changed state there, or a picture got a step further. A repeat of the same news is not.
+        const done = v?.progress && typeof v.progress === 'object' ? count(v.progress.done) : -1;
+        if ((typeof v?.state === 'string' && v.state !== state) || done > step) moved = Date.now();
+        if (typeof v?.state === 'string') state = v.state;
+        step = Math.max(step, done);
+        if (v?.thinking === true) ctx.onThinking?.();
+        if (done >= 0) ctx.onProgress?.(done, count(v.progress.total), clean(v.progress.stage, 40));
+      };
+      let end: any = first.result ? first : null;
+      if (events && !end) end = await this.hear(events.res, id, stop.signal, more, show);
+      live();
+      // The line broke, or could not be opened: ask how the request is doing, once a second.
+      for (let misses = 0; !end;) {
+        await nap(1000, stop.signal);
+        live();
+        try { const v = await this.ask(peer, 'GET', `api/jobs/${id}`, undefined, { cap: BIG + SMALL, signal: stop.signal }); misses = 0; show(v); whole(v?.text); if (v?.result) end = v; }
+        catch (e) { live(); if ((e as PoolError).status !== 502 || ++misses >= 3) throw e; }
+      }
+      if (end.result !== 'ok') { line.id = ''; throw new PoolError(502, end.result === 'stopped' ? `The request was stopped on ${name}` : `${name} could not finish the request`); }
+      if (!what.image) return void whole(end.text);
+      const png = await this.ask(peer, 'GET', `api/pictures/${id}.png`, undefined, { raw: true, cap: PICTURE, ms: 30_000, signal: stop.signal }) as Buffer;
+      live();
+      // A real PNG of a sensible size: the eight bytes every PNG starts with, then its first part saying how wide and high it is.
+      const isPng = png.length >= 33 && png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) && png.readUInt32BE(8) === 13 && png.toString('latin1', 12, 16) === 'IHDR'
+        && png.readUInt32BE(16) >= 1 && png.readUInt32BE(16) <= 8192 && png.readUInt32BE(20) >= 1 && png.readUInt32BE(20) <= 8192;
+      if (!isPng) throw new PoolError(502, `${name} did not send a proper picture`);
+      line.id = '';
+      return png;
+    } catch (e) {
+      // Whatever went wrong here, the other PC is told to stop, so it does not go on working for nobody.
+      if (line.id) await this.ask(peer, 'POST', `api/jobs/${line.id}/stop`, {}, { ms: 1500 }).catch(() => {});
+      if (ctx.signal.aborted) throw ctx.signal.reason ?? e;
+      if (line.why) throw line.why;
+      // A refusal is news about that PC: look again, so the screens say what is the matter.
+      if (e instanceof PoolError && this.on() && this.list.includes(peer)) void this.look(peer).then(() => this.emit('change'));
+      throw e;
+    } finally {
+      clearInterval(watch);
+      ctx.signal.removeEventListener('abort', onAbort);
+      stop.abort(); events?.cut.abort(); this.lines.delete(line);
+      finished();
+    }
+  }
+
+  /** Reads the line of events until the request is finished. null when the line broke first, or was let go. */
+  private async hear(res: Response, id: string, gone: AbortSignal, onText: (t: string) => void, onJob: (v: any) => void): Promise<any | null> {
+    const reader = res.body!.getReader(); const dec = new TextDecoder();
+    let buf = '', event = '';
+    try {
+      while (true) {
+        let chunk: ReadableStreamReadResult<Uint8Array>;
+        try { chunk = await reader.read(); } catch { return null; }
+        if (chunk.done || gone.aborted) return null;
+        buf += dec.decode(chunk.value, { stream: true });
+        if (buf.length > BIG * 2) return null;
+        let i: number;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const l = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1);
+          if (l.startsWith('event:')) { event = l.slice(6).trim(); continue; }
+          if (!l.startsWith('data:')) continue;      // a line that only says "still here" is not progress
+          let d: any; try { d = JSON.parse(l.slice(5)); } catch { continue; }
+          if (d?.id !== id) continue;
+          if (event === 'delta' && typeof d.text === 'string') onText(d.text);
+          else if (event === 'finished') return d;
+          else if (event === 'job') onJob(d);
+        }
+      }
+    } finally { reader.cancel().catch(() => {}); }
+  }
+
+
+  // ---------- the shared queue
+
+  /** How many requests are ahead of this one on this PC's own card: those running, and those waiting before it. */
+  private ahead(job: Job): number {
+    const { brains, governor, jobs } = this.d;
+    const here = (id: string) => { const b = brains.get(id); return !!b && (b.managed || b.usesLocalGpu); };
+    const q = governor.snapshot().queue; const at = q.findIndex(t => t.id === job.id);
+    return (at < 0 ? q : q.slice(0, at)).filter(t => here(t.brainId)).length + jobs.runningJobs().filter(j => j.id !== job.id && !j.awayId && here(j.brainId)).length;
+  }
+
+  /**
+   * Should this job run on another PC instead of waiting here? Gives the brain there, or null to stay.
+   * Decided only by what this PC itself knows about the job: whose it is and how it came in.
+   */
+  route(job: Job): string | null {
+    const { brains, governor, jobs, people } = this.d;
+    // The owner's own switch is never routed around: while this PC is paused or held, its work waits here.
+    if (!this.on() || !this.auto() || !governor.isOpen()) return null;
+    if (job.userId !== 'owner') {
+      if (!this.members()) return null;
+      const who = people.get(job.userId);
+      if (!who || who.pc) return null;              // one hop only: what another PC sent here goes no further
+    }
+    const brain = brains.get(job.brainId);
+    // Only work that waits for this PC's own card. A brain at another address, or on the internet, is never passed on.
+    if (!brain || brain.pool || !(brain.managed || brain.usesLocalGpu)) return null;
+    // An invited person is only ever offered the few harmless tools everyone gets, and the other PC offers its own of those,
+    // so their request may go as long as no tool has been used in it yet. The owner's requests with tools always stay here.
+    if (job.workspaceId || (job.userId === 'owner' ? jobs.usesTools(job) : !!job.toolSteps || !!job.messages?.some(m => m.role === 'tool' || m.toolCalls?.length))) return null;
+    if (job.kind === 'image' && job.image?.negative) return null;       // the door of another PC takes no "leave out" words
+    const model = modelLabel(brain.row);
+    const ahead = this.ahead(job);
+    if (!model || ahead < 1) return null;
+    let best: { id: string; load: number; s: Seen } | null = null;
+    for (const p of this.list) {
+      const s = this.seen.get(p.id);
+      if (!p.auto || !s?.reachable || !s.usable) continue;      // the owner may have said: never by itself to this PC
+      const load = s.waiting + s.running + s.sent;
+      const b = p.brains.find(x => x.model === model && (x.kind === 'picture') === (job.kind === 'image'));
+      if (b && load < ahead && (!best || load < best.load)) best = { id: brainId(p, b), load, s };
+    }
+    if (!best) return null;
+    best.s.sent++;
+    return best.id;
+  }
+  /** A job that route() gave a brain for stayed on this PC after all: it is not counted as sent. */
+  unsend(id: string) {
+    const s = this.seen.get(this.offered().get(id)?.pool.peerId ?? '');
+    if (s && s.sent > 0) s.sent--;
+  }
+}

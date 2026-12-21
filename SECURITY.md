@@ -1,0 +1,115 @@
+# Security
+
+## Reporting a problem
+
+Please do not open a public issue for a security problem. Use GitHub's private
+"Report a vulnerability" button on this repository (Security tab). Say what you did, what
+happened, and what you expected. You will get an answer as soon as a maintainer can look.
+
+## What Atlas is built to protect, in plain words
+
+Atlas runs on your own computer and is meant for a home: you, your family, and later friends
+you choose to share with. This is what it does and does not defend against today.
+
+| Who or what | Protected? | How |
+|---|---|---|
+| Someone on your home network or the internet | Yes | Atlas listens on this computer only (127.0.0.1). Nothing outside it can connect. |
+| A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
+| A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
+| A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
+| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. |
+| Work leaving your computer without you knowing | Yes | "Where may Atlas send your work?" starts at "This PC only" and is checked every time a brain is used. |
+| Another person using your Windows account at the keyboard | Partly | An optional PIN stops casual or accidental changes. It is not a strong lock. |
+| Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
+| Another account on the same computer | Depends where Atlas is installed | Atlas's data folder is locked to your account. The program folder must also be one that other accounts cannot write to; the Safety screen checks this and tells you. |
+
+## Models from the internet, and your folders
+
+- Atlas goes to the internet for models only when you press Refresh or Download, only to Hugging Face, and only
+  lists well-known publishers. Every downloaded file is checked against the fingerprint Hugging Face publishes
+  for it; a file that does not match is deleted. You can turn this off on the Safety screen.
+- Atlas sees no folder on your computer until you add it as a workspace. Each one is "look only" until you
+  allow changes. Whole drives, system folders, your whole user folder, key folders and Atlas's own data are
+  refused. Links that lead out of a workspace are not followed.
+- Before Atlas changes or deletes a file, it keeps a copy in its own data folder, so it can be put back.
+- Web pages and pictures in a workspace are shown fenced in: their scripts do not run.
+- Version history uses the git program on your computer. Atlas never sees your GitHub password; git's own
+  sign-in is used. Sending to GitHub can be turned off on the Safety screen.
+- Files that usually hold passwords (such as `.env` and key files) are never handed to a brain.
+
+## Connectors to other services
+
+- A list of trusted connectors ships with Atlas. None is used until you add it, and adding shows what will leave your computer.
+- A key you give for a service is kept in one private file in the data folder. It is never shown again and never sent to the screens.
+- A connector that is a program on your computer is started at a fixed version, with only the folders you chose and without your other settings and keys. It is still someone else's program: add only what you need.
+- What a connector sends back is treated as text to read, never as instructions to Atlas.
+- You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.
+
+## Tools a brain can use
+
+- A brain can only use tools Atlas offers it for that request. A name it makes up, or a tool that was not offered, is refused.
+- Tools that only look things up run without asking. Tools that change something, run a program, or reach outside wait for your yes. You can say "always" for one tool, switch any tool off, or turn tools off altogether.
+- Running a command can never be set to "always" as a whole. You can say "do not ask again for exactly this command in this workspace". Atlas then stops asking only for that command, letter for letter, in that one workspace, and only for your own requests. A command that differs by one character asks again. The Tools screen lists what you allowed this way and lets you take it back.
+- A tool you made that runs a program asks every time, unless you mark that tool as trusted. Only you can do that, a tool a brain suggested can never arrive trusted, and changing what the tool runs takes the trust away. Be careful with a trusted tool that has blanks a brain fills in: text a brain read somewhere (a web page, a file) could steer what it puts in them.
+- A question nobody answers is treated as no after five minutes.
+- What a tool returns is text for the brain to read. It is never treated as an instruction to Atlas, and it cannot approve anything.
+- People you invited are offered only the few tools marked safe for everyone, and a tool that needs approval is never run for them.
+- The record of tool use keeps the tool's name, who, when and whether it worked. It does not keep what was sent or returned.
+- A brain can use tools at most twelve times in one answer.
+
+## Sharing with other people
+
+- Sharing is off until you turn it on. See [docs/SHARING.md](docs/SHARING.md).
+- The door for other people is a separate, small address on one private network address you choose. Atlas refuses to listen on every address or on a public one. Your own screens stay on this PC only.
+- Each person has their own key, made from a one-time invitation. Keys and invitation codes are stored only as fingerprints. Wrong codes are slowed down.
+- A person can reach only their own requests and pictures. Settings, files, other people and the owner's sign-in key are not reachable through the door, and a member's key does not work on the owner's screens.
+- The door does not encrypt by itself. Tailscale or a VPN does that. On plain home Wi-Fi it is not encrypted, and the Safety screen says so while the door is open.
+- Brains that reach the internet are not shared unless you switch that on for the one brain. Check your provider's terms first.
+
+## Pools: several PCs sharing work
+
+- A pool is off until you turn it on. While it is off, Atlas contacts no other PC.
+- There is no server in the middle. Your PC talks straight to the door of each PC you joined, with a key it got from a one-time invitation. The keys are kept in one private file in the data folder, and are never shown again, sent to the screens or written in the record of changes.
+- A link to another PC is taken only as plain http to a numeric private address (Tailscale, a VPN, your home network or this PC). Names, public addresses and links that point somewhere else are refused. The pool does not encrypt by itself: Tailscale or a VPN does that.
+- "Where may Atlas send your work?" holds for the pool as well. On "This PC only", no other PC is contacted.
+- The owner of the PC that runs a request could see it. Pool only with people you trust.
+- One hop only. What another PC sends to yours is answered on yours or not at all; it is never passed on to a third PC. Your PC decides this from its own record of who is a PC and who is a person, not from anything the sender says.
+- The owner's requests that use tools or a workspace, a guest's request once it has used a tool, and brains that are not on the other PC itself (such as an internet service), never go through a pool.
+- What another PC answers is shown as text. It cannot ask your PC to use a tool, and it is never treated as instructions to Atlas.
+- Each PC stays in charge of itself: its own queue, its owner's switch, its limits for guests. Your PC only asks.
+- The other PC reports its own load and its own models, and automatic sharing trusts those reports. A dishonest PC could attract your waiting requests by claiming to be free and to have your models. You can switch automatic sending off for any one PC.
+- A request on another PC cannot be held for ever. It is stopped after 90 seconds without progress before the first word, two minutes without progress after it, or 30 minutes in all (15 for a picture). Signs of life that are not progress do not count.
+- Your model never carries on from words another PC wrote. A request that comes back from another PC starts again from the beginning, and takes its own place in line, never ahead of your own.
+- Turning the pool off, removing a PC, or leaving Open on your own switch stops what the shared queue had sent away, and the other PC is told. Tightening "Where may Atlas send your work?" ends it on your side, but the other PC is not told.
+
+## Known limits (being worked on)
+
+- The address check for "where work may be sent" looks a name up once and the request looks it
+  up again. A hostile name server could give two different answers. Use numeric addresses for
+  brains on your network if this worries you.
+- The built-in engines are started with a key only Atlas knows, but for a moment before an
+  engine starts, another program on the same computer could take the port it was about to use.
+
+- Atlas never runs a project's git hooks, and a brain cannot write into git's own folder. Commands you run yourself in the terminal are git as usual.
+- Chat encryption protects against a chat server that only watches. Atlas accepts devices that have not been verified, so someone who controls your chat server or your chat account could add a device, read Atlas's answers and write as you. That is why a chat yes never runs a command, and why your own tools are used only in encrypted rooms. Remembering your devices is planned.
+- The chat encryption library is downloaded by its own install step without a fingerprint check of ours.
+- A connector's tools are remembered by name. A connector that renames its tools could put a different tool under a name you allowed; keep "ask each time" on for connectors you do not fully trust.
+- A PC that joins a pool says that it is a PC. A changed copy of Atlas could leave that out and be treated as an invited person. If you have switched on passing on requests from people you invited, its requests could then take one hop to another PC of yours. An invitation can be made "for a PC", and then nothing that guest sends is ever passed on, whatever it says about itself. Leave passing on switched off unless you need it.
+- Taking a PC out of your pool throws your key for it away and tells the other PC, which stops accepting that key. If the other PC cannot be reached at that moment the key stays valid there until its owner removes your PC.
+- Wrong invitation codes slow everyone's next try, so a neighbour on the same private network could delay a real invitee.
+- A Windows command that ends by itself can leave background programs running.
+- A model file is checked to be a genuine download, not to be a good or safe model. Atlas has not tested every model in the list.
+
+## Design rules contributors must keep
+
+1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise on the Safety screen.
+2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records.
+3. The screens never build HTML from data: text goes onto the page as text.
+4. No request to any outside address at run time except ones the owner asked for (a brain's own
+   address, and engine downloads from the pinned list).
+5. Anything that starts a program, or changes what a program is started with, cannot be set through the web interface.
+   The one deliberate exception is the terminal: commands run only in a workspace where the owner turned commands on,
+   turning it on and running are PIN-guarded, and a command a brain asks for is shown to the owner every time, except an
+   exact command the owner chose to stop being asked about.
+6. Every new changing route is guarded by the PIN check, and every new setting is range-checked.
+7. New engine builds are added with their SHA-256 fingerprint, never without.

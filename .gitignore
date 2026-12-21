@@ -1,0 +1,30 @@
+node_modules/
+dist/
+build/
+out/
+*.log
+.env
+.env.*
+# secrets and local runtime data never go in the repository
+secrets/
+data/
+models/
+*.key
+*.gguf
+*.safetensors
+.DS_Store
+Thumbs.db
+
+# local data (models, engines, database) for development runs
+.data/
+node_modules/
+evidence/tmp/
+
+# the model engines shipped inside the app are fetched by npm install, not stored in git
+/engines/
+
+# working papers kept on the owner's PC only (their own history is inside that folder)
+/private/
+
+# output of real-card proof runs (carries this PC's details)
+/evidence/stage1/

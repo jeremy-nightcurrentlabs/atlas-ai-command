@@ -1,0 +1,362 @@
+// Small helpers shared by every screen: building elements, talking to the core, formatting numbers.
+
+/** Build an element. attrs: class, text, on<Event>, dataset keys via data-*, anything else as attribute. */
+export function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked' || k === 'disabled' || k === 'selected') el[k] = !!v;
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const c of children) {
+    if (c === undefined || c === null || c === false) continue;
+    if (Array.isArray(c)) append(el, c);
+    else el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+export function s(tag, attrs = {}, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+  for (const c of children.flat()) if (c) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+}
+
+/**
+ * Replace the children of a container, keeping keyboard focus on the element with the same
+ * data-key if there was one (screens re-draw often from live updates).
+ */
+export function swap(container, ...children) {
+  const active = document.activeElement;
+  const key = active && container.contains(active) ? active.dataset.key : null;
+  container.replaceChildren();
+  append(container, children);
+  if (key) {
+    const again = container.querySelector(`[data-key="${CSS.escape(key)}"]`);
+    if (again) again.focus({ preventScroll: true });
+  }
+}
+
+// ---- the PIN: a ticket for this screen only, kept in memory only (never in storage) ----
+const lock = { ticket: '', until: 0, timer: 0 };
+const lockWatchers = [];
+export const isUnlocked = () => !!lock.ticket && Date.now() < lock.until;
+export const unlockedUntil = () => (isUnlocked() ? lock.until : 0);
+export function onLockChange(fn) { lockWatchers.push(fn); }
+function setTicket(ticket, until) {
+  lock.ticket = ticket || ''; lock.until = Number(until) || 0;
+  clearTimeout(lock.timer);
+  if (lock.ticket) lock.timer = setTimeout(() => setTicket('', 0), Math.max(1000, lock.until - Date.now()));
+  for (const fn of lockWatchers) { try { fn(); } catch (e) { console.warn(e); } }
+}
+/** Keep the ticket the core hands back when a PIN is entered, set or changed. */
+export function keepTicket(out) { if (out && out.ticket) setTicket(out.ticket, out.unlockedUntil); return out; }
+export function forgetTicket() { setTicket('', 0); }
+/** Lock every screen again. */
+export async function lockNow() {
+  setTicket('', 0);
+  try { await send('/api/safety/lock', { method: 'POST' }); } catch { /* it is locked here either way */ }
+}
+
+async function send(path, opts = {}) {
+  const init = { method: opts.method || 'GET', headers: {}, credentials: 'same-origin' };
+  if (opts.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
+  if (isUnlocked()) init.headers['X-Atlas-Unlock'] = lock.ticket;
+  let res;
+  try { res = await fetch(path, init); } catch { throw new Error('Atlas is not answering. Is it still running?'); }
+  let data = null;
+  try { data = await res.json(); } catch { /* empty answer */ }
+  return { ok: res.ok, status: res.status, data };
+}
+
+/**
+ * Talk to the core. Throws an Error carrying the plain text the core sent back (and .status).
+ * If the core says the PIN is needed (423), the PIN is asked for here, once, and the same
+ * request is then sent again by itself, so nobody has to press their button twice.
+ */
+export async function api(path, opts = {}) {
+  let r = await send(path, opts);
+  if (r.status === 423 && !opts.noPin) {
+    if (lock.ticket) setTicket('', 0);
+    if (!(await askPin(opts.pinFor))) {
+      const stop = new Error('Nothing was changed, because the PIN was not entered.');
+      stop.status = 423; stop.cancelled = true;
+      throw stop;
+    }
+    r = await send(path, opts);
+  }
+  if (!r.ok) {
+    const err = new Error((r.data && r.data.error) || `Something went wrong (${r.status}).`);
+    err.status = r.status;
+    throw err;
+  }
+  return r.data;
+}
+
+// ---- numbers for people ----
+const nf = new Intl.NumberFormat('en-US');
+export const num = n => nf.format(Math.round(Number(n) || 0));
+export const mb = n => `${num(n)} MB`;
+export function gb(nMb) {
+  const g = (Number(nMb) || 0) / 1024;
+  return `${g >= 10 ? g.toFixed(0) : g.toFixed(1)} GB`;
+}
+/** Memory: MB below 1 GB, otherwise both readable forms are too much, so GB with one decimal. */
+export const mem = nMb => (nMb >= 1024 ? gb(nMb) : mb(nMb));
+export function bytes(b) {
+  const n = Number(b) || 0;
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n >= 1024 ** 2) return `${num(n / 1024 ** 2)} MB`;
+  return `${num(n / 1024)} KB`;
+}
+
+export function dur(ms) {
+  const n = Math.max(0, Number(ms) || 0);
+  if (n < 1000) return n === 0 ? '0 s' : 'under 1 s';
+  const sec = Math.round(n / 1000);
+  if (sec < 60) return `${sec} s`;
+  const min = Math.floor(sec / 60), rs = sec % 60;
+  if (min < 60) return rs ? `${min} min ${rs} s` : `${min} min`;
+  const hr = Math.floor(min / 60), rm = min % 60;
+  return rm ? `${hr} h ${rm} min` : `${hr} h`;
+}
+
+export function ago(at) {
+  const d = Date.now() - Number(at);
+  if (!at || d < 0) return 'just now';
+  const sec = Math.round(d / 1000);
+  if (sec < 10) return 'just now';
+  if (sec < 60) return `${sec} seconds ago`;
+  const min = Math.round(sec / 60);
+  if (min < 60) return min === 1 ? '1 minute ago' : `${min} minutes ago`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return hr === 1 ? '1 hour ago' : `${hr} hours ago`;
+  const days = Math.round(hr / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  return new Date(at).toLocaleDateString();
+}
+
+export function clock(at) {
+  return new Date(Number(at)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+export function when(at) {
+  const d = new Date(Number(at)), today = new Date();
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === today.toDateString()) return `Today ${time}`;
+  const y = new Date(today); y.setDate(today.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+}
+
+export const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
+export const cap = t => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
+/** The core says who by user id (owner, kid). Show it as a name. */
+export const who = id => cap(id || 'owner');
+export const kindWord = k => (k === 'image' ? 'Picture' : 'Answer');
+
+/** A waiting reason from the core, as a sentence. */
+export function plainReason(r) {
+  if (!r) return 'Waiting in line';
+  const t = String(r).replace(/^waiting:\s*/i, 'Waiting: ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** Picture stages in plain words. Unknown stages are left out. */
+const STAGES = [
+  [/load/i, 'loading the model'],
+  [/encod|condition|prompt|text/i, 'reading the description'],
+  [/sampl|denois|diffus|step/i, 'drawing'],
+  [/vae|decod|sav|finish|upscal/i, 'finishing the picture'],
+];
+export function stageWord(stage) {
+  if (!stage) return '';
+  for (const [re, word] of STAGES) if (re.test(stage)) return word;
+  return '';
+}
+/** Picture progress as a row of steps (or a plain bar when there are very many). */
+export function stepBar(p) {
+  const total = Math.max(1, Number(p.total) || 1), done = Math.max(0, Math.min(total, Number(p.done) || 0));
+  const attrs = { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': p.total, 'aria-valuenow': p.done };
+  if (total <= 40) return h('div', { class: 'steps', ...attrs }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null })));
+  return h('div', { class: 'bar', ...attrs }, h('span', { style: { width: `${(done / total) * 100}%` } }));
+}
+export function stepText(p) {
+  const st = stageWord(p.stage);
+  return `Step ${p.done} of ${p.total}${st ? ', ' + st : ''}`;
+}
+
+/** "huihui_ai/qwen3.5-abliterated:4B" -> "Qwen3.5 Abliterated 4B". */
+export function friendlyName(id) {
+  const raw = String(id || '').split(/[\\/]/).pop().replace(/\.(gguf|safetensors|bin)$/i, '');
+  const [base, tag] = raw.split(':');
+  const word = w => (/^\d+(\.\d+)?[bkm]$/i.test(w) ? w.toUpperCase() : /^[a-z]/i.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : w);
+  const parts = base.split(/[-_ ]+/).filter(Boolean).map(word);
+  if (tag && tag.toLowerCase() !== 'latest') {
+    if (/^\d+(\.\d+)?[bkm]$/i.test(tag)) parts.push(tag.toUpperCase());
+    else return `${parts.join(' ')} (${tag})`;
+  }
+  return parts.join(' ') || raw;
+}
+
+/** A brain name that never breaks inside its bracket part ("(5 GB)"). */
+export function nameNode(name) {
+  const m = /^(.*?)\s*(\([^()]*\))\s*$/.exec(String(name || ''));
+  if (!m || !m[1]) return h('span', { class: 'bname', text: name || '' });
+  return h('span', { class: 'bname' }, m[1] + ' ', h('span', { class: 'nowrap', text: m[2] }));
+}
+
+export const TOKENS_HINT = 'Tokens are pieces of words. Brains read and write in tokens.';
+
+export const BRAIN_KIND = {
+  'builtin-text': 'Built-in text model',
+  'builtin-image': 'Built-in picture model',
+  ollama: 'Model server',
+  openai: 'Model server (/v1)',
+};
+
+export const VARIANT = { cuda: 'NVIDIA cards', vulkan: 'AMD, Intel and other cards', metal: 'Apple chips', cpu: 'processor only' };
+
+// ---- dialogs ----
+// One helper for every box that asks something. The browser's own dialog keeps the keyboard
+// inside the box, closes on Escape, and puts focus back on the button that opened it.
+/** build(done) returns the children. done(value) closes the box and gives the value back. */
+export function modal(build, { calm = false, label = 'dialog-title' } = {}) {
+  return new Promise(resolve => {
+    const box = h('dialog', { class: 'confirm', 'aria-labelledby': label });
+    const opener = document.activeElement;
+    let finished = false;
+    const done = v => {
+      if (finished) return;
+      finished = true;
+      box.close(); box.remove();
+      if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+      resolve(v);
+    };
+    append(box, [h('div', { class: `confirm-mark${calm ? ' calm' : ''}`, 'aria-hidden': 'true' }), build(done)]);
+    box.addEventListener('cancel', e => { e.preventDefault(); done(null); });
+    document.body.append(box);
+    box.showModal();
+    const first = box.querySelector('[autofocus], input, .btn');
+    if (first) first.focus();
+  });
+}
+
+/** A gentle question with Cancel and one plainly named answer. Resolves true or false. */
+export function confirmBox(title, text, okLabel = 'Yes', danger = true) {
+  return modal(done => [
+    h('h2', { id: 'dialog-title', text: title }),
+    [].concat(text).map(t => h('p', { text: t })),
+    h('div', { class: 'row end' },
+      h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }),
+      h('button', { type: 'button', class: danger ? 'btn danger' : 'btn primary', onclick: () => done(true), text: okLabel })),
+  ], { calm: !danger }).then(v => v === true);
+}
+
+/** A box to type a PIN in, with Show and Hide in words. */
+export function pinField(id, label, hint) {
+  const input = h('input', { id, type: 'password', autocomplete: 'off', inputmode: 'text', spellcheck: 'false', maxlength: 64 });
+  const eye = h('button', { type: 'button', class: 'btn', 'aria-controls': id, text: 'Show' });
+  eye.addEventListener('click', () => { const hide = input.type === 'text'; input.type = hide ? 'password' : 'text'; eye.textContent = hide ? 'Show' : 'Hide'; input.focus(); });
+  return { input, el: h('div', { class: 'field' }, h('label', { for: id, text: label }), h('div', { class: 'pin-row' }, input, eye), hint ? h('span', { class: 'hint', text: hint }) : null) };
+}
+
+let asking = null;
+/**
+ * Ask for the PIN. Resolves true once this screen is unlocked, false if the person cancels.
+ * `then` is an optional plain line naming what the PIN is for ("save the file notes.md").
+ */
+export function askPin(then = '') {
+  if (asking) return asking;
+  asking = modal(done => {
+    const f = pinField('pin-ask', 'Your PIN');
+    const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
+    const go = h('button', { type: 'submit', class: 'btn primary', text: 'Unlock' });
+    const form = h('form', {},
+      h('h2', { id: 'dialog-title', text: 'Enter your PIN' }),
+      then ? h('p', { class: 'pin-then' }, h('span', { text: 'Then Atlas will: ' }), h('strong', { text: then })) : null,
+      h('p', { text: 'A PIN is asked for before changes on this PC. Once it is entered, this screen stays unlocked for ten minutes.' }),
+      f.el, error,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!f.input.value) { error.textContent = 'Type your PIN first.'; error.hidden = false; f.input.focus(); return; }
+      go.disabled = true;
+      try {
+        const r = await send('/api/safety/unlock', { method: 'POST', body: { pin: f.input.value } });
+        if (r.ok && r.data && r.data.ticket) { keepTicket(r.data); done(true); return; }
+        // The core's own words: they also say how long to wait after too many tries.
+        error.textContent = (r.data && r.data.error) || 'That did not work. Try again.';
+      } catch (err) { error.textContent = err.message; }
+      error.hidden = false; go.disabled = false; f.input.select(); f.input.focus();
+    });
+    return form;
+  }, { calm: true }).then(v => { asking = null; return v === true; });
+  return asking;
+}
+
+// ---- a quiet message at the bottom of the window ----
+let toastEl = null, toastTimer = 0;
+export function toast(text, bad = false) {
+  if (!toastEl) {
+    toastEl = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
+    document.body.append(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.classList.toggle('bad', bad);
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), bad ? 7000 : 3500);
+}
+/** Take the quiet message away at once, so it does not sit over a question that has just opened. */
+export function clearToast() { clearTimeout(toastTimer); if (toastEl) toastEl.classList.remove('show'); }
+
+// ---- a message that stays until it is dismissed (a reminder that has come due) ----
+let noticesEl = null;
+/** Shows a card at the bottom corner of the window. It stays until the person presses the button. */
+export function notice(title, lines, { ico = null, okLabel = 'Dismiss', key = '' } = {}) {
+  if (!noticesEl) {
+    noticesEl = h('div', { class: 'notices', role: 'region', 'aria-label': 'Messages that are waiting for you' });
+    document.body.append(noticesEl);
+  }
+  if (key) noticesEl.querySelector(`[data-notice="${CSS.escape(key)}"]`)?.remove();
+  const card = h('div', { class: 'notice-card', role: 'alert', 'data-notice': key || '' },
+    h('div', { class: 'notice-head' }, ico, h('strong', { text: title })),
+    [].concat(lines).filter(Boolean).map(t => h('p', { text: t })),
+    h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn small', onclick: () => card.remove(), text: okLabel })));
+  const cards = () => [...noticesEl.querySelectorAll('.notice-card')];
+  const tidy = () => {
+    noticesEl.querySelector('.notice-all')?.remove();
+    const n = cards().length;
+    if (n > 1) noticesEl.prepend(h('button', { type: 'button', class: 'btn small notice-all', onclick: () => { for (const c of cards()) c.remove(); tidy(); }, text: `Dismiss all ${n}` }));
+  };
+  card.querySelector('.btn').addEventListener('click', tidy);
+  noticesEl.append(card);
+  // Never more than three cards at once: the oldest makes room.
+  while (cards().length > 3) cards()[0].remove();
+  tidy();
+  return card;
+}
+
+/** Run an action from a button: disable it while busy, show any error plainly. */
+export const conn = { online: true };
+export async function act(button, fn) {
+  if (!conn.online) { toast('Atlas is not answering, so this cannot be done right now.', true); return undefined; }
+  if (button) button.disabled = true;
+  try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally { if (button) button.disabled = false; }
+}
+
+/** A pool brain is called "Writer on Sam's PC". Beside a "Ran on Sam's PC" tag the plain name is enough. */
+export const plainBrain = (name, pc) => (pc && typeof name === 'string' && name.endsWith(` on ${pc}`) ? name.slice(0, -(` on ${pc}`).length) : name);

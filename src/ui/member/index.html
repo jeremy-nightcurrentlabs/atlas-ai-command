@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Atlas</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="member.css">
+</head>
+<body>
+<header class="bar">
+  <picture class="mark">
+    <source srcset="mark-day.svg" media="(prefers-color-scheme: light)">
+    <img src="mark.svg" width="40" height="40" alt="">
+  </picture>
+  <div class="names">
+    <svg class="wordmark" viewBox="0 0 129 20" width="90" height="14" role="img" aria-label="Atlas"><path d="M.18 24 11 2.6 21.82 24M26 2h22M37 0v20M58 0v18h17M79.48 24 90.3 2.6 101.12 24M126.6 2h-14a4 4 0 0 0 0 8h10a4 4 0 0 1 0 8h-14" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="miter" stroke-miterlimit="8"/></svg>
+    <div class="rig" id="rig"></div>
+  </div>
+  <div class="who" id="who" hidden><span class="who-name" id="who-name"></span><button class="quiet" id="sign-out" type="button">Sign out</button></div>
+</header>
+
+<main>
+  <section id="join" class="card" hidden>
+    <picture class="hero">
+      <source srcset="mark-day.svg" media="(prefers-color-scheme: light)">
+      <img src="mark.svg" width="84" height="84" alt="">
+    </picture>
+    <h1>Welcome</h1>
+    <p class="lead">You were invited to use Atlas, an AI that runs on a private computer.</p>
+    <p>Type the invitation code you were given. You only need to do this once on this device.</p>
+    <form id="join-form">
+      <label for="code">Invitation code</label>
+      <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" required>
+      <p class="hint">Capital letters or small letters both work. Type the dashes too.</p>
+      <button class="primary" type="submit">Join</button>
+      <p class="problem" id="join-problem" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="room" hidden>
+    <div class="status" id="status" role="status"></div>
+    <div class="talk" id="talk" aria-live="polite"></div>
+    <form id="ask" class="ask">
+      <div class="row">
+        <label class="small" for="brain">Answered by</label>
+        <select id="brain"></select>
+      </div>
+      <label class="sr" for="text">Your message</label>
+      <textarea id="text" rows="3" placeholder="Type your message, or describe a picture" required></textarea>
+      <div class="row end">
+        <span class="small left" id="left"></span>
+        <button class="quiet" id="new" type="button">Start over</button>
+        <button class="stop" id="stop" type="button" hidden>Stop</button>
+        <button class="primary" id="send" type="submit">Send</button>
+      </div>
+      <p class="problem" id="ask-problem" role="alert"></p>
+    </form>
+  </section>
+</main>
+<script src="member.js"></script>
+</body>
+</html>

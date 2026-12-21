@@ -1,0 +1,230 @@
+// Reminders and scheduled requests. The clock is a pretend one, so nothing here waits for real time to pass.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeRig, tmpDir, until } from './helpers.ts';
+import { nextDue, parseLocal, plainWhen, localIso } from '../src/core/reminders.ts';
+
+const J = { 'Content-Type': 'application/json' };
+const api = (rig: any) => async (p: string, body?: unknown, method?: string, ticket?: string) => {
+  const r = await fetch(rig.core.url + p, { method: method ?? (body === undefined ? 'GET' : 'POST'), headers: { Authorization: 'Bearer ' + rig.core.token, ...J, ...(ticket ? { 'X-Atlas-Unlock': ticket } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, body: await r.json().catch(() => null) as any };
+};
+const ctx = (userId = 'owner', space = 'dashboard') => ({ userId, isOwner: userId === 'owner', space, signal: new AbortController().signal });
+const MIN = 60_000, DAY = 86_400_000;
+let n = 0;
+const use = (rig: any, name: string, args: any, c = ctx()) => rig.core.tools.call({ id: String(++n), name, args }, c);
+const join = async (rig: any, name: string, groupId?: string) => (await rig.core.people.accept(rig.core.people.invite({ name, groupId }).code)).person;
+/** A pretend clock the test moves by hand. */
+function clock(rig: any, start = Date.now()) { const c = { t: start }; rig.core.parts.reminders.setClock(() => c.t); return c; }
+
+test('a reminder a brain sets for a person fires when its time comes, and reaches a listener with that person and place', async () => {
+  const rig = await makeRig(); const R = rig.core.parts.reminders;
+  try {
+    const c = clock(rig);
+    const sam = await join(rig, 'Sam');
+    const got: any[] = []; R.onDue((x: any) => got.push(x));
+    const set = await use(rig, 'set_reminder', { text: 'Water the tomatoes', inMinutes: 20 }, ctx(sam.id, 'chat:garden-room'));
+    assert.equal(set.ok, true, set.text);
+    assert.ok(set.text.includes(`Reminder set for ${plainWhen(c.t + 20 * MIN)}`), set.text);
+    assert.match(set.text, /set for (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day \d{1,2} [A-Z][a-z]+ \d{4} at \d\d:\d\d/);
+    R.tick(); assert.equal(got.length, 0, 'not before its time');
+    c.t += 19 * MIN; R.tick(); assert.equal(got.length, 0);
+    c.t += MIN + 1000; R.tick();
+    assert.equal(got.length, 1);
+    assert.equal(got[0].reminder.userId, sam.id); assert.equal(got[0].reminder.space, 'chat:garden-room');
+    assert.equal(got[0].reminder.text, 'Water the tomatoes'); assert.equal(got[0].late, false); assert.equal(got[0].answer, undefined);
+    R.tick(); c.t += DAY; R.tick();
+    assert.equal(got.length, 1, 'a reminder that does not repeat fires once');
+    // A date and time in the PC's own time works as well, and the owner's screen shows what was delivered.
+    const when = localIso(c.t + 2 * DAY);
+    const set2 = await use(rig, 'set_reminder', { text: 'Bins out', when }, ctx(sam.id, 'chat:garden-room'));
+    assert.ok(set2.text.includes(plainWhen(parseLocal(when))), set2.text);
+    const seen = (await api(rig)('/api/reminders')).body;
+    assert.equal(seen.reminders.find((r: any) => r.text === 'Bins out').userName, 'Sam');
+    assert.equal(seen.delivered.length, 1); assert.equal(seen.delivered[0].text, 'Water the tomatoes'); assert.equal(seen.delivered[0].userId, sam.id);
+    // The summary every screen gets holds counts for the owner only, never the words.
+    const state = (await api(rig)('/api/state')).body;
+    assert.deepEqual(state.parts.reminders, { open: 0, nextAt: null });
+    assert.ok(!JSON.stringify(state).includes('Bins out'));
+  } finally { await rig.close(); }
+});
+
+test('a repeating reminder moves forward, and a PC that was off for a week reminds once, not seven times', async () => {
+  const rig = await makeRig(); const R = rig.core.parts.reminders;
+  try {
+    const c = clock(rig);
+    const got: any[] = []; R.onDue((x: any) => got.push(x));
+    const first = c.t + 60 * MIN;
+    await use(rig, 'set_reminder', { text: 'Take the tablets', inMinutes: 60, repeat: 'daily' });
+    c.t += 7 * DAY + 2 * 60 * MIN;
+    R.tick(); R.tick();
+    assert.equal(got.length, 1); assert.equal(got[0].late, true); assert.equal(got[0].dueAt, first);
+    const [open] = R.open('owner');
+    assert.ok(open.dueAt > c.t && open.dueAt <= c.t + DAY, 'the next one is within a day from now');
+    assert.equal(new Date(open.dueAt).getMinutes(), new Date(first).getMinutes(), 'at the same time of day');
+    assert.equal(new Date(open.dueAt).getHours(), new Date(first).getHours());
+    c.t = open.dueAt + 1000; R.tick();
+    assert.equal(got.length, 2); assert.equal(got[1].late, false);
+    assert.equal(R.open('owner').length, 1, 'and it is still waiting for the day after');
+    assert.match((await use(rig, 'list_reminders', {})).text, /repeats daily: Take the tablets/);
+  } finally { await rig.close(); }
+});
+
+test('the next time of a repeating reminder: weekdays skip the weekend, and "the 31st" stays the 31st after a short month', () => {
+  const at = (y: number, m: number, d: number, h = 9) => new Date(y, m - 1, d, h, 0).getTime();
+  assert.equal(nextDue(at(2026, 12, 18), 'weekdays', at(2026, 12, 18, 10)), at(2026, 12, 21), 'Friday to Monday');
+  assert.equal(nextDue(at(2026, 12, 14), 'weekdays', at(2026, 12, 19, 12)), at(2026, 12, 21), 'a week missed, then the next working day');
+  assert.equal(nextDue(at(2026, 12, 18), 'weekly', at(2027, 1, 9, 10)), at(2027, 1, 15));
+  assert.equal(nextDue(at(2026, 12, 18), 'daily', at(2027, 6, 1, 8)), at(2027, 6, 1), 'half a year missed: today, later on');
+  assert.equal(nextDue(at(2026, 12, 18), 'daily', at(2027, 6, 1, 10)), at(2027, 6, 2));
+  const feb = nextDue(at(2027, 1, 31), 'monthly', at(2027, 1, 31, 10), 31);
+  assert.equal(feb, at(2027, 2, 28));
+  assert.equal(nextDue(feb, 'monthly', feb + 1000, 31), at(2027, 3, 31));
+  assert.equal(parseLocal('2026-12-24T09:00'), at(2026, 12, 24));
+  assert.equal(parseLocal('2026-12-24'), at(2026, 12, 24), 'a date alone means nine in the morning');
+  for (const bad of ['2026-12-24T09:00Z', '2026-12-24T09:00+01:00', '2027-02-30T10:00', '2026-12-24T25:00', 'tomorrow', 5]) assert.throws(() => parseLocal(bad), /time/, String(bad));
+});
+
+test('a reminder that came due while Atlas was closed fires once at the next start, marked as late', async () => {
+  const dir = tmpDir('reminders-late');
+  let rig = await makeRig({ dir });
+  let dueAt = 0;
+  try {
+    // Made an hour ago, for a minute later: its time passes while Atlas is closed.
+    const c = clock(rig, Date.now() - 60 * MIN);
+    dueAt = rig.core.parts.reminders.create('owner', { text: 'Ring the plumber', inMinutes: 1, space: 'chat:home' }).dueAt;
+    assert.equal(dueAt, c.t + MIN);
+  } finally { await rig.close(); }
+  rig = await makeRig({ dir });
+  try {
+    const R = rig.core.parts.reminders;
+    const got: any[] = []; R.onDue((x: any) => got.push(x));
+    R.tick(); R.tick();
+    assert.equal(got.length, 1);
+    assert.equal(got[0].late, true); assert.equal(got[0].dueAt, dueAt); assert.equal(got[0].reminder.text, 'Ring the plumber'); assert.equal(got[0].reminder.space, 'chat:home');
+    assert.equal(R.open().length, 0);
+  } finally { await rig.close(); }
+});
+
+test('a person only ever sees and cancels their own reminders', async () => {
+  const rig = await makeRig(); const R = rig.core.parts.reminders;
+  try {
+    clock(rig);
+    const sam = await join(rig, 'Sam');
+    const mine = await use(rig, 'set_reminder', { text: 'Call the dentist', inMinutes: 30 });
+    const id = /id is ([0-9a-f]{12})/.exec(mine.text)![1];
+    await use(rig, 'set_reminder', { text: 'Feed the cat', inMinutes: 45 }, ctx(sam.id, 'chat:sam'));
+    const samSees = await use(rig, 'list_reminders', {}, ctx(sam.id));
+    assert.match(samSees.text, /Feed the cat/); assert.ok(!samSees.text.includes('dentist'));
+    const byId = await use(rig, 'cancel_reminder', { id }, ctx(sam.id));
+    assert.equal(byId.ok, false); assert.match(byId.text, /No waiting reminder/);
+    assert.equal((await use(rig, 'cancel_reminder', { text: 'dentist' }, ctx(sam.id))).ok, false);
+    assert.equal(R.open('owner').length, 1, 'the owner\'s reminder is untouched');
+    const ownerSees = await use(rig, 'list_reminders', {});
+    assert.match(ownerSees.text, /Call the dentist/); assert.ok(!ownerSees.text.includes('Feed the cat'));
+    // Their own: by some of its words, unless that is not clear enough.
+    await use(rig, 'set_reminder', { text: 'Feed the fish', inMinutes: 50 }, ctx(sam.id));
+    const unclear = await use(rig, 'cancel_reminder', { text: 'feed' }, ctx(sam.id));
+    assert.equal(unclear.ok, false); assert.match(unclear.text, /2 reminders match/);
+    const gone = await use(rig, 'cancel_reminder', { text: 'the CAT' }, ctx(sam.id));
+    assert.equal(gone.ok, true, gone.text); assert.match(gone.text, /Cancelled the reminder "Feed the cat"/);
+    assert.deepEqual(R.open(sam.id).map((r: any) => r.text), ['Feed the fish']);
+    assert.equal((await use(rig, 'cancel_reminder', {}, ctx(sam.id))).ok, false);
+    // When a person is removed, what they left is removed with them.
+    rig.core.people.remove(sam.id);
+    assert.equal(R.open(sam.id).length, 0); assert.equal(R.open().length, 1);
+  } finally { await rig.close(); }
+});
+
+test('a scheduled request is given to a brain at its time, and the answer is delivered to the same place', async () => {
+  const rig = await makeRig({ words: 6 }); const R = rig.core.parts.reminders; const call = api(rig);
+  try {
+    const c = clock(rig);
+    const got: any[] = []; R.onDue((x: any) => got.push(x));
+    const made = await call('/api/reminders', { text: 'Look for a second-hand estate car', inMinutes: 10, kind: 'ask', brainId: rig.text2, space: 'chat:cars' });
+    assert.equal(made.status, 200, JSON.stringify(made.body)); assert.equal(made.body.kind, 'ask');
+    c.t += 11 * MIN; R.tick();
+    assert.equal(got.length, 0, 'nothing is delivered until the brain has answered');
+    await until(() => got.length === 1, 15000, 'the answer');
+    assert.match(got[0].answer, /^w1 w2 w3/); assert.equal(got[0].reminder.space, 'chat:cars'); assert.equal(got[0].reminder.text, 'Look for a second-hand estate car');
+    const job = rig.core.jobs.recent()[0];
+    assert.equal(job.brainId, rig.text2); assert.equal(job.userId, 'owner'); assert.equal(job.space, 'chat:cars'); assert.equal(job.result, 'ok');
+    // Set through the tool with no brain named: the first text brain the person may use answers.
+    // A brain cannot make a scheduled request by itself: the plain reminder tool does not take one, and the tool that does always asks the owner first.
+    const sneaky = await use(rig, 'set_reminder', { text: 'Do something later', inMinutes: 5, ask: true }, ctx('owner', 'chat:news'));
+    assert.doesNotMatch(sneaky.text, /^Scheduled request/); assert.ok(!R.open('owner').some((r: any) => r.kind === 'ask' && r.text === 'Do something later'));
+    for (const r of R.open('owner')) if (r.text === 'Do something later') R.remove(r.id);
+    assert.throws(() => rig.core.tools.setPolicy('schedule_request', 'allow'), /always asks/);
+    const asking = use(rig, 'schedule_request', { text: 'Summarise the news', inMinutes: 5 }, ctx('owner', 'chat:news'));
+    await until(() => rig.core.tools.approvals().length === 1, 5000, 'the owner to be asked');
+    assert.match(rig.core.tools.approvals()[0].summary, /in 5 minutes, once.*"Summarise the news"/);
+    rig.core.tools.answer(rig.core.tools.approvals()[0].id, true);
+    const viaTool = await asking;
+    assert.match(viaTool.text, /^Scheduled request set for /);
+    c.t += 6 * MIN; R.tick();
+    await until(() => got.length === 2, 15000, 'the second answer');
+    assert.match(got[1].answer, /^w1 w2/); assert.equal(rig.core.jobs.recent()[0].brainId, rig.text);
+    // A person whose group may use no brain is told so plainly, at once.
+    const none = rig.core.people.addGroup({ name: 'No brains', brains: [] });
+    const kit = await join(rig, 'Kit', none.id);
+    assert.ok(!rig.core.tools.offer(ctx(kit.id, 'chat:kit')).some((t: any) => t.name === 'schedule_request'), 'only the owner\'s brain is offered scheduling');
+    R.create(kit.id, { text: 'Anything', inMinutes: 5, ask: true, space: 'chat:kit' });
+    c.t += 6 * MIN; R.tick();
+    assert.equal(got.length, 3); assert.match(got[2].answer, /no brain you may use/); assert.equal(got[2].reminder.userId, kit.id);
+    // A brain that fails: the reason is delivered in plain words instead of an answer.
+    rig.core.store.setSetting('safety.reach', 'pc');
+    const away = rig.core.brains.add({ name: 'Far away', kind: 'ollama', config: { url: 'http://8.8.8.8:11434', model: 'm' } }).row.id;
+    await call('/api/reminders', { text: 'Will not work', inMinutes: 5, kind: 'ask', brainId: away });
+    c.t += 6 * MIN; R.tick();
+    await until(() => got.length === 4, 15000, 'the failure');
+    assert.match(got[3].answer, /could not be answered: .*safety setting/);
+  } finally { await rig.close(); }
+});
+
+test('reminders have limits: 200 waiting per person, a time in the future within five years, 2,000 letters', async () => {
+  const rig = await makeRig(); const R = rig.core.parts.reminders;
+  try {
+    const c = clock(rig);
+    const refused = async (args: any, why: RegExp) => { const r = await use(rig, 'set_reminder', args); assert.equal(r.ok, false, JSON.stringify(args)); assert.match(r.text, why, JSON.stringify(args)); };
+    await refused({ text: 'Too late', when: '2020-01-01T09:00' }, /already passed/);
+    await refused({ text: 'Too late', when: localIso(c.t - 5 * MIN) }, /already passed/);
+    await refused({ text: 'Too late', inMinutes: 0 }, /more than zero/);
+    await refused({ text: 'Too far', inMinutes: 6 * 366 * 24 * 60 }, /five years/);
+    await refused({ text: 'Which', when: localIso(c.t + DAY), inMinutes: 5 }, /Say when/);
+    await refused({ text: 'No time' }, /Say when/);
+    await refused({ text: 'Zone', when: '2030-01-01T09:00Z' }, /no time zone/);
+    await refused({ text: 'x'.repeat(2001), inMinutes: 5 }, /2000 letters/);
+    await refused({ text: '   ', inMinutes: 5 }, /needs some words/);
+    await refused({ text: 'Odd', inMinutes: 5, repeat: 'hourly' }, /repeat/);
+    assert.equal(R.open().length, 0, 'nothing refused was kept');
+    for (let i = 0; i < 200; i++) R.create('owner', { text: 'Reminder ' + i, inMinutes: 10 + i });
+    await refused({ text: 'One too many', inMinutes: 5 }, /200 reminders waiting/);
+    const sam = await join(rig, 'Sam');
+    assert.equal((await use(rig, 'set_reminder', { text: 'Sam has room', inMinutes: 5 }, ctx(sam.id))).ok, true, 'the limit is each person\'s own');
+  } finally { await rig.close(); }
+});
+
+test('the owner\'s screen can make, change and delete reminders, and needs the PIN to do so when one is set', async () => {
+  const rig = await makeRig(); const call = api(rig); const R = rig.core.parts.reminders;
+  try {
+    const c = clock(rig);
+    const sam = await join(rig, 'Sam');
+    const made = await call('/api/reminders', { text: 'Pay the window cleaner', inMinutes: 30, userId: sam.id, repeat: 'monthly' });
+    assert.equal(made.status, 200); assert.equal(made.body.userId, sam.id); assert.equal(made.body.repeat, 'monthly');
+    assert.equal((await call('/api/reminders', { text: 'Nobody', inMinutes: 30, userId: 'p-000000000000' })).status, 404);
+    assert.equal((await call('/api/reminders', { text: 'Past', dueAt: c.t - 1000 })).status, 400);
+    const changed = await call(`/api/reminders/${made.body.id}`, { text: 'Pay the gardener', inMinutes: 90, repeat: 'none' }, 'PATCH');
+    assert.equal(changed.body.text, 'Pay the gardener'); assert.equal(changed.body.dueAt, c.t + 90 * MIN); assert.equal(changed.body.repeat, 'none');
+    assert.equal((await call('/api/reminders/000000000000', { text: 'x' }, 'PATCH')).status, 404);
+    // With a PIN set, the three routes that change something are refused until it is entered.
+    const pin = await call('/api/safety/pin', { pin: '4071' });
+    assert.equal((await call('/api/reminders', { text: 'Locked', inMinutes: 5 })).status, 423);
+    assert.equal((await call(`/api/reminders/${made.body.id}`, { text: 'Locked' }, 'PATCH')).status, 423);
+    assert.equal((await call(`/api/reminders/${made.body.id}`, undefined, 'DELETE')).status, 423);
+    assert.equal((await call('/api/reminders')).status, 200, 'looking does not need the PIN');
+    assert.equal(R.open(sam.id)[0].text, 'Pay the gardener');
+    assert.equal((await call(`/api/reminders/${made.body.id}`, undefined, 'DELETE', pin.body.ticket)).status, 200);
+    assert.equal((await call(`/api/reminders/${made.body.id}`, undefined, 'DELETE', pin.body.ticket)).status, 404);
+    assert.equal(R.open().length, 0);
+  } finally { await rig.close(); }
+});

@@ -1,0 +1,104 @@
+/* The page invited people see: the Atlas look in a small space, phone first, large text.
+   Night or Day follows the device. Everything it needs is in this folder. */
+@font-face { font-family: "Inter"; src: url("InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --bg: #080d1a; --bar: #060a15; --surface: #0d1426; --surface-2: #121b31; --line: #1c2742; --line-2: #2c3a5c;
+  --text: #e8edf7; --text-2: #a9b6cf; --text-3: #8391ad;
+  --brass: #d8b46a; --brass-fill: #d8b46a; --primary-bg: #d8b46a; --primary-ink: #171104;
+  --go: #3dd598; --pause: #ff8f40; --stop: #f4587c; --stop-wash: rgba(244, 88, 124, .11);
+  --field: #050914; --field-line: #62739c; --focus: #d8b46a;
+  --font: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3eee2; --bar: #ebe4d4; --surface: #fbf8f0; --surface-2: #f4efe3; --line: #ddd4c0; --line-2: #bfb49b;
+    --text: #0e1a33; --text-2: #414c66; --text-3: #596276;
+    --brass: #7d580c; --brass-fill: #b08422; --primary-bg: #0e1a33; --primary-ink: #fbf8f0;
+    --go: #0a6e46; --pause: #a04506; --stop: #a81846; --stop-wash: rgba(168, 24, 70, .08);
+    --field: #fffdf8; --field-line: #877f6c; --focus: #7d580c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 18px/1.5 var(--font); display: flex; flex-direction: column; -webkit-text-size-adjust: 100%; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--bar); min-height: 64px; }
+.mark, .mark img { display: block; width: 40px; height: 40px; flex: none; }
+.names { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.wordmark { display: block; color: var(--text); }
+.rig { color: var(--text-2); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who { display: flex; align-items: center; gap: 12px; font-size: 16px; color: var(--text-2); min-width: 0; }
+.who-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34vw; font-weight: 600; color: var(--text); }
+
+main { flex: 1; width: 100%; max-width: 780px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; min-height: 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--brass-fill); border-radius: 10px; padding: 24px 22px; margin-top: 5vh; }
+.hero, .hero img { display: block; width: 84px; height: 84px; margin-bottom: 14px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; font-weight: 700; }
+p { margin: 0 0 12px; color: var(--text-2); }
+p.lead { color: var(--text); font-size: 19px; }
+label { display: block; font-weight: 650; margin: 14px 0 6px; }
+.hint { font-size: 16px; margin: 8px 0 0; }
+input, textarea, select { width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--field-line); border-radius: 8px; padding: 13px 14px; min-height: 52px; }
+input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
+select { width: auto; flex: 1; min-width: 0; padding: 10px 12px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+#code { font-size: clamp(15px, 4.7vw, 22px); letter-spacing: .02em; padding-left: 10px; padding-right: 10px; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+button { font: inherit; font-weight: 650; border-radius: 8px; padding: 11px 20px; min-height: 52px; cursor: pointer; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); }
+button.primary { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
+button.stop { border-color: var(--stop); color: var(--stop); background: transparent; }
+button.quiet { background: transparent; }
+button:disabled { opacity: .5; cursor: default; }
+#join-form button { margin-top: 18px; width: 100%; }
+.problem { color: var(--stop); margin: 12px 0 0; font-weight: 600; }
+.problem:empty { display: none; }
+.problem:not(:empty) { background: var(--stop-wash); border: 1px solid var(--stop); border-radius: 8px; padding: 10px 14px; }
+
+#room { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 12px; }
+.status { font-size: 17px; color: var(--text-2); min-height: 1.5em; font-weight: 600; padding-left: 18px; position: relative; }
+.status::before { content: ""; position: absolute; left: 0; top: .55em; width: 10px; height: 10px; border-radius: 50%; background: var(--go); }
+.status:empty::before { display: none; }
+.status.wait { color: var(--pause); }
+.status.wait::before { background: var(--pause); }
+.talk { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; min-height: 120px; }
+.talk:empty::before { content: "Ask a question below, or describe a picture you would like."; color: var(--text-3); margin: auto; text-align: center; max-width: 26ch; }
+.say { max-width: 90%; padding: 12px 16px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); }
+.say.me { align-self: flex-end; background: var(--surface-2); border-color: var(--line-2); }
+.say.atlas { align-self: flex-start; background: var(--surface); border-left: 3px solid var(--brass-fill); }
+.say.atlas:empty::before { content: "..."; color: var(--text-3); }
+.say.note { align-self: center; border: 0; color: var(--text-2); font-size: 16px; text-align: center; }
+.say img { display: block; max-width: 100%; border-radius: 8px; }
+.ask { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.row.end { justify-content: flex-end; margin: 8px 0 0; flex-wrap: wrap; }
+.small { font-size: 16px; color: var(--text-2); margin: 0; font-weight: 500; }
+.left { margin-right: auto; }
+textarea { resize: vertical; min-height: 84px; }
+
+@media (min-width: 700px) {
+  body { font-size: 18px; }
+  .bar { padding: 12px 24px; }
+  main { padding: 24px; }
+  .card { padding: 32px; max-width: 560px; width: 100%; margin-left: auto; margin-right: auto; }
+  #join-form button { width: auto; min-width: 180px; }
+}
+@media (prefers-reduced-motion: no-preference) { .say { animation: rise .18s ease-out; } }
+@keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.talk { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+.names { min-width: 92px; }
+.who { flex: none; max-width: 62%; }
+@media (max-width: 520px) { .who-name { max-width: 24vw; font-size: 15px; } .who { gap: 8px; } .who button { padding: 8px 12px; } }
+
+/* On a phone nothing is cut off: a long name or brain name wraps or shrinks to fit. */
+@media (max-width: 520px) {
+  .bar { flex-wrap: wrap; }
+  .who { max-width: 100%; flex: 1 1 auto; justify-content: flex-end; }
+  .who-name { max-width: none; white-space: normal; overflow-wrap: anywhere; text-align: right; }
+  select { flex: 1 1 100%; width: 100%; max-width: 100%; }
+}
+@media (max-width: 520px) { .ask .row { flex-wrap: wrap; } }
+
+/* ---- "New words below": shown when the person has scrolled up and more has been written ---- */
+.new-below { align-self: center; margin: -46px 0 8px; position: relative; z-index: 2; min-height: 38px; padding: 6px 16px; border-radius: 19px; border: 1px solid var(--brass-fill); background: var(--surface); color: var(--text); font: 650 15px/1.2 var(--font); cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / .28); }
+.new-below[hidden] { display: none; }

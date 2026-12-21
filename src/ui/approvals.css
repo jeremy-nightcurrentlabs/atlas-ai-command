@@ -1,0 +1,121 @@
+/* The approval prompt, the line that keeps a waiting question in sight, risk tags, and messages that stay. */
+
+/* ---- risk tags: always a sign and words ---- */
+.risk-tag { display: inline-flex; align-items: center; gap: 6px; font: 650 13.5px/1.2 var(--font-body); padding: 5px 9px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--text-2); background: var(--surface-2); }
+.risk-tag.change { color: var(--brass); border-color: color-mix(in srgb, var(--brass-fill) 55%, var(--line-2)); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); }
+.risk-tag.outside { color: var(--pause); border-color: color-mix(in srgb, var(--pause) 50%, var(--line-2)); background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface-2); }
+.risk-tag.run { color: var(--stop); border-color: color-mix(in srgb, var(--stop) 55%, var(--line-2)); background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--surface-2); }
+
+/* ---- the prompt ---- */
+dialog.confirm.approval { width: min(620px, calc(var(--vw) - 24px)); max-width: none; }
+dialog.confirm.approval[data-risk="outside"] .confirm-mark { background: var(--pause); }
+dialog.confirm.approval[data-risk="run"] .confirm-mark { background: var(--stop); height: 8px; }
+dialog.confirm.approval[data-risk="run"] { border-color: color-mix(in srgb, var(--stop) 60%, var(--line-2)); }
+.approval-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.approval-kicker { font: 650 14px/1.2 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.approval-count { font: 600 14px/1 var(--font-mono); color: var(--text); padding: 5px 9px; border-radius: 20px; background: var(--surface-3); border: 1px solid var(--line-2); white-space: nowrap; }
+dialog.confirm.approval h2 { font-size: 24px; line-height: 1.25; margin-bottom: 12px; outline: none; }
+.approval-risk { display: grid; gap: 8px; justify-items: start; margin-bottom: 14px; }
+.approval-risk p { margin: 0; color: var(--text); font-size: 16px; }
+dialog.confirm.approval[data-risk="run"] .approval-risk p { font-weight: 600; }
+.approval-summary {
+  font-size: 17px; line-height: 1.5; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-left: 4px solid var(--brass-fill);
+  border-radius: var(--r-ctl); padding: 13px 15px; max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.approval-summary.mono { font: 500 15.5px/1.55 var(--font-mono); border-left-color: var(--stop); }
+dialog.confirm.approval[data-risk="outside"] .approval-summary { border-left-color: var(--pause); }
+dialog.confirm.approval p.approval-who { margin: 12px 0 0; color: var(--text-2); font-size: 15px; }
+.approval-who strong { color: var(--text); font-weight: 650; }
+dialog.confirm.approval p.approval-note { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+/* No first, and the two answers the same size and weight at every width. Neither is the filled main button. */
+.approval-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 20px; }
+.approval-buttons .btn { min-height: 52px; font-size: 16.5px; font-weight: 650; justify-content: center; border-width: 2px; border-color: var(--text-2); color: var(--text); background: var(--surface-2); }
+.approval-buttons .btn.outline-run { border-color: var(--stop); color: var(--stop); }
+.approval-buttons .btn.outline-outside { border-color: var(--pause); color: var(--pause); }
+.approval-always { margin-top: 12px; align-items: flex-start; }
+.approval-always input { margin-top: 2px; }
+.approval-nodetail { margin: 0; color: var(--text-2); font-size: 15px; }
+.approval-buttons .btn:disabled { opacity: .75; }
+.approval-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--text-2); }
+.approval-foot .bad { color: var(--stop); font-weight: 600; }
+.linkish { font: 600 15px/1.3 var(--font-body); color: var(--brass); background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+.linkish:hover:not(:disabled) { color: var(--text); }
+.linkish:disabled { color: var(--text-3); cursor: default; text-decoration: none; }
+
+/* ---- the line that keeps a waiting question in sight ---- */
+.approval-banner {
+  position: sticky; top: calc(var(--bar-h) + 8px); z-index: 16; margin: 0 0 14px; padding: 10px 12px 10px 16px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 16px; color: var(--text);
+  background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border: 1px solid var(--brass-fill); border-left-width: 4px; border-radius: var(--r-ctl); box-shadow: var(--shadow);
+}
+.approval-banner[hidden] { display: none; }
+.approval-banner > .ico { color: var(--brass); flex: none; }
+.approval-banner .grow { min-width: 200px; flex: 1; }
+.approval-banner-sub { color: var(--text-2); }
+
+/* ---- "Let Atlas use tools", and the line that says a tool is in use ---- */
+.check-line { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: 15.5px; }
+.check-line input { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--brass-fill); cursor: pointer; padding: 0; }
+.check-line .check-sub { display: block; font-weight: 400; font-size: 14px; color: var(--text-2); }
+.use-tools { margin: 2px 0 4px; align-items: flex-start; }
+.use-tools input { margin-top: 2px; }
+.tool-now { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 8px 11px; border-radius: var(--r-ctl); font-size: 15px; font-weight: 600; color: var(--text); background: var(--star-wash); border: 1px solid var(--line-2); }
+.tool-now .ico { color: var(--star); flex: none; }
+.tool-now.asking { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-color: var(--brass-fill); }
+.tool-now.asking .ico { color: var(--brass); }
+.tools-used-line { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 14px; color: var(--text-2); }
+.tools-used-line span { display: inline-flex; align-items: center; gap: 5px; }
+.tools-used-line .bad { color: var(--stop); }
+
+/* ---- messages that stay until dismissed ---- */
+.notices { position: fixed; right: 18px; bottom: 18px; left: auto; z-index: 55; display: grid; gap: 10px; justify-items: stretch; width: min(400px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - 36px); overflow: auto; }
+.notices:empty { display: none; }
+.notice-all { justify-self: end; background: var(--surface-3); }
+.notice-card { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-left: 4px solid var(--brass-fill); border-radius: var(--r-ctl); padding: 13px 15px 12px; box-shadow: var(--shadow); animation: rise .22s var(--ease); }
+.notice-head { display: flex; align-items: center; gap: 9px; font-size: 16px; margin-bottom: 4px; }
+.notice-head .ico { color: var(--brass); flex: none; }
+.notice-card p { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+.notice-card p + p { color: var(--text-2); font-size: 15px; }
+.notice-card .row { margin-top: 8px; }
+
+/* ---- tabs inside a menu item ---- */
+.subnav { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 18px; padding: 0 0 0; border-bottom: 1px solid var(--line-2); }
+.subnav[hidden] { display: none; }
+.subnav a {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; margin-bottom: -1px; text-decoration: none; white-space: nowrap;
+  font: 600 16px/1.2 var(--font-body); color: var(--text-2); border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0;
+}
+.subnav a:hover { color: var(--text); background: var(--surface-2); }
+.subnav a[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--line-2); border-bottom-color: var(--brass-fill); }
+.subnav a[aria-current="page"] .ico { color: var(--brass); }
+.subscreen[hidden] { display: none; }
+
+:root.le720 {
+  .approval-buttons { grid-template-columns: minmax(0, 1fr); }
+  dialog.confirm.approval h2 { font-size: 21px; }
+  .notices { right: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
+  /* every tab stays in sight on a phone: two to a row, none hidden off the edge */
+  .subnav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; border-bottom: 0; margin-bottom: 14px; }
+  .subnav a { padding: 0 10px; font-size: 15px; margin: 0; border: 1px solid var(--line-2); border-radius: 8px; white-space: normal; line-height: 1.15; }
+  .subnav a[aria-current="page"] { border-color: var(--brass-fill); border-bottom-width: 3px; background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface); }
+  /* two rows of menu items: the open one is marked by its own tint, not by a line that sits under the row above */
+  .nav a::after { display: none; }
+  .nav a[aria-current="page"] { background: var(--brass-wash); border-radius: 8px; }
+  .approval-banner { top: calc(var(--bar-h) + 6px); }
+  .approval-banner .btn { width: 100%; }
+}
+.use-tools.is-off { color: var(--text-2); cursor: default; }
+.check-line input[type="checkbox"] { appearance: none; border: 2px solid var(--text-2); border-radius: 5px; background: var(--inset); display: inline-grid; place-content: center; margin: 0; }
+.check-line input[type="checkbox"]:checked { background: var(--brass-fill); border-color: var(--brass-fill); }
+.check-line input[type="checkbox"]:checked::after { content: ""; width: 7px; height: 13px; border: solid var(--on-brass); border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.check-line input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
+.chat-form .use-tools, .ws-ask .use-tools { margin-top: 10px; }
+.notice-card { border-color: var(--brass-fill); }
+.risk-tag { white-space: nowrap; }
+
+/* ---- everything a tool would send, and why a tool did not work ---- */
+.approval-detail { margin: 10px 0 0; max-height: 40vh; overflow: auto; padding: 12px 14px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); font: 500 14.5px/1.55 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
+.approval-detail:focus-visible { outline: 2px solid var(--brass-fill); outline-offset: 2px; }
+.approval-detail-note { margin: 6px 0 0; font-size: 14.5px; color: var(--text-2); }
+.tools-used-why { margin: 6px 0 0; padding: 8px 11px; font-size: 14.5px; color: var(--text); background: var(--surface-2); border-left: 3px solid var(--stop); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; overflow-wrap: anywhere; }
+.tools-used-line .linkish { font-size: 14px; }

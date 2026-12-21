@@ -1,0 +1,232 @@
+// The Commands panel under the editor on the Workspace screen: run a program in the workspace
+// folder by typing its command, and read what it prints. Output is shown as plain text only.
+import { h, swap, api, confirmBox, toast, act, when, dur } from './util.js';
+import { icon } from './icons.js';
+import { follow } from './follow.js';
+
+const KEEP = 200_000;            // characters of output kept on the page for one run
+const POLL_MS = 700;
+
+/** What a program printed, as plain text: colour codes and other control sequences are taken out. */
+export function plainOutput(text) {
+  return String(text)
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')          // window titles and links
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')                    // colours and cursor moves
+    .replace(/\x1b[PX^_][^\x1b]*\x1b\\/g, '')
+    .replace(/\x1b[@-Z\\-_]/g, '')
+    .replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+}
+
+/** How a command ended, in words. */
+export function endWords(r) {
+  if (r.state === 'running') return 'Running now';
+  if (r.state === 'done') return 'Finished. It worked.';
+  if (r.state === 'stopped') return 'Stopped before it ended.';
+  if (r.state === 'timed-out') return 'Stopped by Atlas, because it took too long.';
+  if (r.exitCode === null || r.exitCode === undefined) return 'It could not be run.';
+  return window.atlasLook?.view() === 'detailed' ? `Ended and reported a problem (exit code ${r.exitCode}).` : 'Ended and reported a problem.';
+}
+const TONE = { running: 'star', done: 'go', failed: 'stop', stopped: 'grey', 'timed-out': 'pause' };
+
+/**
+ * Makes the panel. `get` answers { id, name, write } for the workspace on screen (or null).
+ * `onOpen(open)` lets the screen give the panel room.
+ */
+export function makeTerminal({ live, get, onOpen, allowChanges }) {
+  const st = { open: false, over: null, error: '', cur: '', runs: new Map(), typed: '', answer: '', timer: 0, loading: false, wsId: '' };
+  const head = h('button', { type: 'button', class: 'ws-term-head', 'aria-expanded': 'false', 'data-key': 'term-toggle' });
+  const body = h('div', { class: 'ws-term-body', hidden: true });
+  const el = h('div', { class: 'ws-term' }, head, body);
+  let outEl = null, outFollow = null;
+
+  const wsNow = () => get() || null;
+  const mine = () => (st.over?.runs || []).filter(r => r.workspaceId === wsNow()?.id);
+  const allowed = () => !!(st.over?.workspaces || []).find(w => w.id === wsNow()?.id)?.allowed;
+  const buf = id => { if (!st.runs.has(id)) st.runs.set(id, { text: '', next: 0, missed: false, info: null }); return st.runs.get(id); };
+  const curInfo = () => mine().find(r => r.id === st.cur) || buf(st.cur).info;
+
+  function drawHead() {
+    const running = mine().filter(r => r.state === 'running').length;
+    swap(head, icon('terminal', 18), h('span', { class: 'ws-term-title', text: 'Commands' }),
+      h('span', { class: 'ws-term-sum', text: running ? `${running} running now` : st.open ? '' : 'Run a program in this folder' }),
+      h('span', { class: 'ws-term-show', text: st.open ? 'Hide' : 'Show' }), icon(st.open ? 'down' : 'right', 16));
+    head.setAttribute('aria-expanded', st.open ? 'true' : 'false');
+  }
+
+  async function load() {
+    try { st.over = await api('/api/terminal'); st.error = ''; } catch (e) { if (!e.cancelled) st.error = e.message; }
+  }
+
+  async function read(id) {
+    const b = buf(id);
+    if (b.busy) return;
+    b.busy = true;
+    try {
+      for (let i = 0; i < 20; i++) {
+        const out = await api(`/api/terminal/runs/${id}?from=${b.next}`);
+        if (out.missed) b.missed = true;
+        if (out.text) b.text = (b.text + plainOutput(out.text)).slice(-KEEP);
+        b.next = out.next;
+        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId };
+        if (out.next >= out.total) break;
+      }
+    } catch (e) { if (e.status === 404) b.gone = true; }
+    b.busy = false;
+    if (id === st.cur) paintOutput();
+  }
+
+  function tick() {
+    clearTimeout(st.timer);
+    const r = curInfo();
+    if (!st.open || !st.cur || !r || r.state !== 'running') return;
+    st.timer = setTimeout(async () => { await read(st.cur); tick(); }, POLL_MS);
+  }
+
+  function paintOutput() {
+    if (!outEl) return;
+    const b = buf(st.cur);
+    const r = curInfo();
+    const text = (b.missed ? '(The oldest lines are no longer kept.)\n' : '') + b.text;
+    const want = text || (r && r.state === 'running' ? 'Nothing printed yet.' : r ? 'It printed nothing.' : '');
+    // New lines are added to what is there, so a selection and the place the person scrolled to are kept.
+    const node = outEl.firstChild && outEl.firstChild.nodeType === 3 ? outEl.firstChild : null;
+    if (node && want !== node.data && want.startsWith(node.data)) { node.appendData(want.slice(node.data.length)); outFollow.wrote(); }
+    else if (!node || want !== node.data) { const t = document.createTextNode(want); if (node) node.replaceWith(t); else outEl.prepend(t); outFollow.wrote(); }
+    const stateEl = body.querySelector('.ws-term-state');
+    if (stateEl && r) { stateEl.className = `ws-term-state pill ${TONE[r.state] || 'grey'}`; stateEl.textContent = endWords(r) + (r.endedAt ? ` Took ${dur(r.endedAt - r.startedAt)}.` : ''); }
+    const live2 = body.querySelector('.ws-term-live');
+    if (live2) live2.hidden = !(r && r.state === 'running');
+  }
+
+  function keep() {
+    const c = body.querySelector('#term-command'); if (c) st.typed = c.value;
+    const a = body.querySelector('#term-answer'); if (a) st.answer = a.value;
+  }
+
+  function draw() {
+    drawHead();
+    body.hidden = !st.open;
+    if (!st.open) return;
+    keep();
+    const w = wsNow();
+    const what = h('p', { class: 'ws-term-what', text: 'Here you can start a program in this folder by typing its command, and read what it prints. A command can change or delete files, so only run one you understand.' });
+    if (st.error) { swap(body, what, h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: st.error }))); outEl = null; return; }
+    if (!st.over || !w) { swap(body, what, h('p', { class: 'working', text: 'Looking...' })); outEl = null; return; }
+    if (!allowed()) {
+      const go = w.write
+        ? h('button', { type: 'button', class: 'btn primary', 'data-key': 'term-allow' }, icon('terminal', 17), h('span', { text: 'Allow commands in this workspace' }))
+        : h('button', { type: 'button', class: 'btn', 'data-key': 'term-allow-changes' }, icon('pencil', 17), h('span', { text: 'Allow changes in this workspace first' }));
+      go.addEventListener('click', async () => {
+        if (!w.write) { allowChanges?.(go); return; }
+        if (!(await confirmBox(`Allow commands in "${w.name}"?`, ['You, and a brain you say yes to, will be able to run programs in this folder. A program can do anything you can do on this PC.', 'You can stop allowing it here at any time.'], 'Yes, allow commands', false))) return;
+        await act(go, async () => { st.over = await api('/api/terminal/allow', { method: 'POST', body: { workspaceId: w.id, allow: true } }); toast(`Commands are allowed in ${w.name}.`); draw(); });
+      });
+      swap(body, what,
+        h('p', { class: 'ws-term-off' }, icon('lock', 17), h('span', { text: w.write ? ' Commands are not allowed in this workspace yet.' : ' Commands are not allowed here, because this workspace is set to look only.' })),
+        h('p', { class: 'hint detail-only', text: st.over.note || '' }),
+        h('div', { class: 'row wrap' }, go));
+      outEl = null;
+      return;
+    }
+    const runs = mine();
+    if (st.cur && !runs.find(r => r.id === st.cur) && !buf(st.cur).info) st.cur = '';
+    if (!st.cur && runs[0]) { st.cur = runs[0].id; read(st.cur); }
+    const cur = curInfo();
+    const detailed = window.atlasLook?.view() === 'detailed';
+
+    const input = h('input', { type: 'text', id: 'term-command', class: 'ws-term-input', value: st.typed, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'off', maxlength: 8000, 'aria-describedby': 'term-example', 'data-key': 'term-command' });
+    const run = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'term-run' }, icon('open', 16), h('span', { text: 'Run' }));
+    const problem = h('p', { class: 'note bad ws-term-problem', role: 'alert', hidden: true });
+    const form = h('form', { class: 'ws-term-form' }, h('label', { for: 'term-command', text: 'Command' }), h('div', { class: 'ws-term-line' }, input, run), h('span', { class: 'hint', id: 'term-example', text: 'For example: node --version' }));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const command = input.value;
+      if (!command.trim()) { problem.textContent = 'Type a command first.'; problem.hidden = false; input.focus(); return; }
+      problem.hidden = true;
+      await act(run, async () => {
+        try {
+          const r = await api('/api/terminal/run', { method: 'POST', body: { workspaceId: w.id, command }, pinFor: `run the command ${command.trim().slice(0, 80)}` });
+          st.typed = ''; input.value = ''; st.cur = r.id; buf(r.id).info = r;
+          await load(); draw(); read(r.id).then(tick);
+        } catch (err) {
+          // What was typed stays in the box, and the reason is said beside it.
+          problem.textContent = err.cancelled ? 'The command was not run, because the PIN was not entered. It is still typed above.' : err.message; problem.hidden = false; input.focus();
+        }
+      });
+    });
+
+    outEl = h('pre', { class: 'ws-term-out', role: 'log', 'aria-live': 'off', tabindex: 0, 'aria-label': 'What the command printed' });
+    outFollow = follow(outEl, { words: 'New lines below' });
+    const answer = h('input', { type: 'text', id: 'term-answer', class: 'ws-term-input', value: st.answer, autocomplete: 'off', spellcheck: 'false', 'data-key': 'term-answer' });
+    const sendBtn = h('button', { type: 'submit', class: 'btn', 'data-key': 'term-send' }, icon('send', 16), h('span', { text: 'Send answer' }));
+    const stop = h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'term-stop' }, icon('stop', 16), h('span', { text: 'Stop it' }));
+    stop.addEventListener('click', () => act(stop, async () => { try { await api(`/api/terminal/runs/${st.cur}/stop`, { method: 'POST' }); } catch (err) { toast(err.message, true); } await load(); await read(st.cur); draw(); }));
+    const answerForm = h('form', { class: 'ws-term-answer' },
+      h('label', { for: 'term-answer', text: 'If the program asks you something, type your answer here' }),
+      h('div', { class: 'ws-term-line' }, answer, sendBtn, stop));
+    answerForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      await act(sendBtn, async () => {
+        try { await api(`/api/terminal/runs/${st.cur}/input`, { method: 'POST', body: { text: answer.value + '\n' } }); const b = buf(st.cur); b.text += answer.value + '\n'; paintOutput(); st.answer = ''; answer.value = ''; setTimeout(() => read(st.cur), 250); }
+        catch (err) { if (!err.cancelled) toast(err.message, true); }
+        answer.focus();
+      });
+    });
+
+    const earlier = runs.filter(r => r.id !== st.cur).slice(0, detailed ? 30 : 4);
+    const list = earlier.length ? h('div', { class: 'ws-term-earlier' },
+      h('h3', { text: 'Earlier commands' }),
+      h('ul', {}, earlier.map(r => {
+        const b = h('button', { type: 'button', class: 'ws-term-run', 'data-key': 'term-earlier' },
+          h('span', { class: 'ws-term-cmd', text: r.command }),
+          h('span', { class: `pill ${TONE[r.state] || 'grey'}`, text: endWords(r) }),
+          h('span', { class: 'ws-term-when', text: when(r.startedAt) }));
+        b.addEventListener('click', () => { keep(); st.cur = r.id; draw(); read(r.id).then(tick); });
+        return h('li', {}, b);
+      }))) : null;
+
+    const off = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'term-disallow', text: 'Stop allowing commands here' });
+    off.addEventListener('click', () => act(off, async () => { st.over = await api('/api/terminal/allow', { method: 'POST', body: { workspaceId: w.id, allow: false } }); toast(`Commands are no longer allowed in ${w.name}.`); draw(); }));
+
+    swap(body, what, form, problem,
+      cur ? h('div', { class: 'ws-term-now' },
+        h('div', { class: 'ws-term-now-head' }, h('span', { class: 'ws-term-cmd', text: cur.command }), h('span', { class: 'ws-term-state pill grey', role: 'status' })),
+        outEl, h('div', { class: 'ws-term-live', hidden: true }, answerForm))
+        : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
+      list,
+      h('div', { class: 'ws-term-foot' }, h('span', { class: 'hint detail-only', text: st.over.note || '' }), off));
+    if (!cur) outEl = null;
+    paintOutput();
+    tick();
+  }
+
+  async function setOpen(open) {
+    st.open = open;
+    onOpen?.(open);
+    draw();
+    if (open) { await load(); draw(); if (st.cur) read(st.cur).then(tick); } else clearTimeout(st.timer);
+  }
+  head.addEventListener('click', () => setOpen(!st.open));
+
+  // A command started or ended somewhere (here, or by a brain): look again, and read the rest of what it printed.
+  live.on('terminal', async ev => {
+    if (!st.open && !st.over) return;
+    await load();
+    if (ev?.id && (ev.id === st.cur || !st.cur)) { if (!st.cur && mine().find(r => r.id === ev.id)) st.cur = ev.id; await read(ev.id); }
+    if (st.open) draw(); else drawHead();
+  });
+  window.addEventListener('atlas-look', () => { if (st.open) draw(); });
+
+  drawHead();
+  return {
+    el,
+    /** The workspace on screen changed, or its look-only setting did. */
+    async refresh() {
+      const id = wsNow()?.id || '';
+      if (id !== st.wsId) { st.wsId = id; st.cur = ''; st.typed = ''; st.answer = ''; }
+      if (st.open) { await load(); draw(); } else drawHead();
+    },
+    isOpen: () => st.open,
+  };
+}

@@ -1,0 +1,206 @@
+// One adapter per kind of brain.
+import { engineAuth } from '../engines/key.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx } from './types.ts';
+import { httpError, streamLines } from './types.ts';
+import { openAiChat } from './openaiStyle.ts';
+import type { EngineSpec } from '../engines/supervisor.ts';
+
+const fileMb = (p?: string) => { try { return p ? Math.ceil(fs.statSync(p).size / 1048576) : 0; } catch { return 0; } };
+const isLocalUrl = (u: string) => { try { return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
+
+/** Built-in text model: llama-server started by the Governor. */
+export class BuiltinTextBrain implements Brain {
+  row: BrainRow; managed = true; place: Place = 'this-pc'; usesLocalGpu = true;
+  caps = { text: true, image: false, canContinue: true };
+  constructor(row: BrainRow) { this.row = row; }
+  needMb() {
+    const c = this.row.config;
+    if (c.vramEstimateMb) return c.vramEstimateMb;
+    const ctx = c.ctx ?? 8192;
+    return Math.ceil(fileMb(c.modelPath) * 1.08 + fileMb(c.mmprojPath) + ctx / 1024 * 45 + 350);
+  }
+  async engineSpec(env: EngineEnv): Promise<EngineSpec> {
+    const c = this.row.config;
+    const log = path.join(env.logDir, `engine-${this.row.id}.log`);
+    if (Array.isArray(c.engineCmd)) {   // a stand-in engine, used by tests
+      return { label: this.row.name, cmd: c.engineCmd[0], args: c.engineCmd.slice(1), healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
+    }
+    const args = ['-m', c.modelPath, '--host', '127.0.0.1', '--port', '{port}', '-c', String(c.ctx ?? 8192),
+      '-ngl', String(c.gpuLayers ?? 999), '-np', '1', '--no-webui', '--jinja'];
+    if (env.keyFile) args.push('--api-key-file', env.keyFile);
+    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath);
+    if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
+    return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 240_000 };
+  }
+  chat(req: ChatRequest, ctx: RunCtx) {
+    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking }, req, ctx);
+  }
+}
+
+/** Built-in picture model: sd-server started by the Governor. */
+export class BuiltinImageBrain implements Brain {
+  row: BrainRow; managed = true; place: Place = 'this-pc'; usesLocalGpu = true;
+  caps = { text: false, image: true, canContinue: false };
+  constructor(row: BrainRow) { this.row = row; }
+  needMb() {
+    const c = this.row.config;
+    if (c.vramEstimateMb) return c.vramEstimateMb;
+    const parts = [fileMb(c.diffusionModel ?? c.model), fileMb(c.llm), fileMb(c.vae)];
+    // With "keep weights in system memory", only the largest part is on the card at one time.
+    return Math.ceil((c.offloadToCpu !== false ? Math.max(...parts) : parts.reduce((a, b) => a + b, 0)) + 1400);
+  }
+  async engineSpec(env: EngineEnv): Promise<EngineSpec> {
+    const c = this.row.config;
+    const log = path.join(env.logDir, `engine-${this.row.id}.log`);
+    if (Array.isArray(c.engineCmd)) {
+      return { label: this.row.name, cmd: c.engineCmd[0], args: c.engineCmd.slice(1), healthPath: '/sdcpp/v1/capabilities', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
+    }
+    const args = ['--listen-ip', '127.0.0.1', '--listen-port', '{port}', '--no-media-view'];
+    if (env.keyFile) args.push('--api-key-file', env.keyFile);
+    if (c.model) args.push('-m', c.model);
+    if (c.diffusionModel) args.push('--diffusion-model', c.diffusionModel);
+    if (c.llm) args.push('--llm', c.llm);
+    if (c.vae) args.push('--vae', c.vae);
+    args.push('--cfg-scale', String(c.cfg ?? 1), '--steps', String(c.steps ?? 8));
+    if (c.offloadToCpu !== false) args.push('--offload-to-cpu');
+    if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
+    return { label: this.row.name, cmd: await env.resolveExe('sd'), args, healthPath: '/sdcpp/v1/capabilities', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 300_000 };
+  }
+  async image(req: ImageRequest, ctx: RunCtx): Promise<Buffer> {
+    const c = this.row.config;
+    const base = ctx.engineUrl!;
+    const sample: Record<string, unknown> = { sample_steps: req.steps, guidance: { txt_cfg: req.cfg } };
+    if (c.sampler) sample.sample_method = c.sampler;
+    if (c.scheduler) sample.scheduler = c.scheduler;
+    if (typeof c.flowShift === 'number') sample.flow_shift = c.flowShift;
+    const res = await fetch(base + '/sdcpp/v1/img_gen', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...engineAuth() }, signal: ctx.signal,
+      body: JSON.stringify({ prompt: req.prompt, negative_prompt: req.negative ?? '', width: req.width, height: req.height,
+        seed: req.seed, batch_count: 1, sample_params: sample, output_format: 'png', embed_image_metadata: false }),
+    });
+    if (!res.ok) throw await httpError(res, 'The picture engine');
+    const { id } = await res.json() as { id: string };
+    const cancel = () => { fetch(`${base}/sdcpp/v1/jobs/${id}/cancel`, { method: 'POST', headers: engineAuth() }).catch(() => {}); };
+    ctx.signal.addEventListener('abort', cancel, { once: true });
+    try {
+      while (true) {
+        if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('aborted');
+        await new Promise(r => setTimeout(r, 300));
+        const jr = await fetch(`${base}/sdcpp/v1/jobs/${id}`, { headers: engineAuth(), signal: AbortSignal.timeout(10_000) });
+        if (!jr.ok) throw await httpError(jr, 'The picture engine');
+        const j: any = await jr.json();
+        const p = j.progress;
+        if (p) ctx.onProgress?.(p.completed ?? 0, p.total ?? 0, String(p.stage ?? j.status));
+        if (j.status === 'completed') {
+          const b64 = j.result?.images?.[0]?.b64_json;
+          if (!b64) throw new Error('The picture engine finished without a picture');
+          return Buffer.from(b64, 'base64');
+        }
+        if (j.status === 'failed') throw new Error('The picture engine failed' + (j.error?.code ? ` (${String(j.error.code).slice(0, 40)})` : ''));
+        if (j.status === 'cancelled') throw ctx.signal.reason ?? new Error('cancelled');
+      }
+    } finally {
+      ctx.signal.removeEventListener('abort', cancel);
+    }
+  }
+}
+
+/** An Ollama server you already run. Atlas never starts or stops it. */
+export class OllamaBrain implements Brain {
+  row: BrainRow; managed = false; place: Place; usesLocalGpu: boolean;
+  caps = { text: true, image: false, canContinue: true };
+  constructor(row: BrainRow) {
+    this.row = row;
+    const local = isLocalUrl(row.config.url);
+    this.place = local ? 'this-pc' : 'network';
+    this.usesLocalGpu = local;
+  }
+  needMb() { return this.row.config.vramEstimateMb ?? Math.ceil((this.row.config.sizeBytes ?? 0) / 1048576 * 1.1 + 500); }
+  async chat(req: ChatRequest, ctx: RunCtx) {
+    const c = this.row.config;
+    const messages: Record<string, unknown>[] = req.messages.map(m => m.role === 'tool' ? { role: 'tool', content: m.content, tool_name: m.name }
+      : m.toolCalls?.length ? { role: 'assistant', content: m.content ?? '', tool_calls: m.toolCalls.map(t => ({ function: { name: t.name, arguments: t.args ?? {} } })) }
+      : { role: m.role, content: m.content });
+    const continuing = req.partial.length > 0;
+    if (continuing) messages.push({ role: 'assistant', content: req.partial });
+    const body: Record<string, unknown> = { model: c.model, messages, stream: true };
+    if (req.tools?.length) body.tools = req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
+    const asked: { id: string; name: string; args: Record<string, any> }[] = [];
+    if (continuing || c.think === false) body.think = false;
+    const options: Record<string, unknown> = {};
+    if (req.maxTokens) options.num_predict = req.maxTokens;
+    if (req.temperature !== undefined) options.temperature = req.temperature;
+    if (c.numCtx) options.num_ctx = c.numCtx;
+    if (Object.keys(options).length) body.options = options;
+    if (c.keepAlive !== undefined) body.keep_alive = c.keepAlive;
+    const res = await fetch(c.url.replace(/\/$/, '') + '/api/chat', { redirect: 'error',
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctx.signal,
+    });
+    if (!res.ok) throw await httpError(res, 'Ollama');
+    let chunks = 0, tin = 0;
+    for await (const line of streamLines(res)) {
+      let j: any;
+      try { j = JSON.parse(line); } catch { continue; }
+      if (j.error) throw new Error('Ollama reported an error');
+      if (j.message?.thinking) ctx.onThinking?.();
+      if (Array.isArray(j.message?.tool_calls)) for (const t of j.message.tool_calls) {
+        const a = t?.function?.arguments;
+        if (typeof t?.function?.name === 'string' && asked.length < 8) asked.push({ id: 'call_' + asked.length + '_' + Date.now().toString(36), name: t.function.name.slice(0, 64), args: a && typeof a === 'object' && !Array.isArray(a) ? a : {} });
+      }
+      if (j.message?.content) { chunks++; ctx.onDelta?.(j.message.content); ctx.onUsage?.(tin, chunks); }
+      if (j.done && j.done_reason === 'length') ctx.onNote?.('reached the length limit');
+      if (j.done) { tin = j.prompt_eval_count ?? tin; ctx.onUsage?.(tin, j.eval_count ?? chunks); }
+    }
+    if (asked.length && req.tools?.length) ctx.onToolCalls?.(asked);
+  }
+  async politeUnload() {
+    const c = this.row.config;
+    await fetch(c.url.replace(/\/$/, '') + '/api/generate', { redirect: 'error',
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: c.model, keep_alive: 0 }), signal: AbortSignal.timeout(15_000),
+    }).then(r => r.arrayBuffer()).catch(() => {});
+  }
+}
+
+/** Any other server that speaks the OpenAI-style API (LM Studio and others). */
+export class OpenAiStyleBrain implements Brain {
+  row: BrainRow; managed = false; place: Place; usesLocalGpu: boolean; caps;
+  constructor(row: BrainRow) {
+    this.row = row;
+    const local = isLocalUrl(row.config.url);
+    this.place = local ? 'this-pc' : 'network';   // from the address, never from what the brain was labelled
+    this.usesLocalGpu = local;
+    this.caps = { text: true, image: false, canContinue: row.config.canContinue === true };
+  }
+  needMb() { return this.row.config.vramEstimateMb ?? 0; }
+  chat(req: ChatRequest, ctx: RunCtx) {
+    const c = this.row.config;
+    return openAiChat({ baseUrl: c.url, model: c.model, apiKey: c.apiKeyEnv ? process.env[c.apiKeyEnv] : undefined }, req, ctx);
+  }
+}
+
+export function makeBrain(row: BrainRow): Brain {
+  switch (row.kind) {
+    case 'builtin-text': return new BuiltinTextBrain(row);
+    case 'builtin-image': return new BuiltinImageBrain(row);
+    case 'ollama': return new OllamaBrain(row);
+    case 'openai': return new OpenAiStyleBrain(row);
+    default: throw new Error(`Unknown kind of brain: ${(row as any).kind}`);
+  }
+}
+
+export async function ollamaList(url: string): Promise<{ name: string; sizeBytes: number }[]> {
+  const res = await fetch(url.replace(/\/$/, '') + '/api/tags', { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw await httpError(res, 'Ollama');
+  const j: any = await res.json();
+  return (j.models ?? []).map((m: any) => ({ name: String(m.name), sizeBytes: Number(m.size ?? 0) }));
+}
+
+export async function ollamaLoaded(url: string): Promise<string[]> {
+  const res = await fetch(url.replace(/\/$/, '') + '/api/ps', { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  if (!res.ok) return [];
+  const j: any = await res.json();
+  return (j.models ?? []).map((m: any) => String(m.name));
+}

@@ -1,0 +1,327 @@
+// Atlas AI Command screens: live connection to the core, navigation, the look of the screens, and the footer.
+import { h, swap, api, conn, isUnlocked, onLockChange, lockNow, askPin, toast, notice, who, when } from './util.js';
+import { icon, mark, wordmark } from './icons.js';
+import * as dashboard from './dashboard.js';
+import * as tryIt from './try.js';
+import * as brains from './brains.js';
+import * as models from './models.js';
+import * as workspace from './workspace.js';
+import * as connectors from './connectors.js';
+import * as people from './people.js';
+import * as peopleChat from './people-chat.js';
+import * as peoplePool from './people-pool.js';
+import * as tools from './tools.js';
+import * as ownTools from './own-tools.js';
+import * as reminders from './reminders.js';
+import * as approvals from './approvals.js';
+import * as setup from './setup.js';
+import * as activity from './activity.js';
+import * as usage from './usage.js';
+import * as safety from './safety.js';
+
+/** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
+export const live = {
+  state: null,
+  connected: false,
+  safety: null,          // the last answer of GET /api/safety, for the verdict shown on every screen
+  handlers: { state: [], delta: [], reset: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [] },
+  on(ev, fn) { this.handlers[ev].push(fn); },
+  emit(ev, data) { for (const fn of this.handlers[ev]) { try { fn(data); } catch (e) { console.warn(e); } } },
+  /** Ask the core for the Safety picture again (never asks for the PIN by itself). */
+  async checkSafety() {
+    try { this.setSafety(await api('/api/safety', { noPin: true })); } catch { /* the banner already says when Atlas is not answering */ }
+    return this.safety;
+  },
+  setSafety(view) { if (view && view.checks) { this.safety = view; this.emit('safety', view); } },
+};
+
+// The menu has at most nine items. An item is one screen (mod), or a few screens side by side as
+// tabs. A tab is addressed as #/<item>/<tab id>; the first tab has the empty id, so #/<item> opens it.
+// Each tab is a screen module of its own, drawn into <div id="screen-<key>"> inside the item's section.
+// To add a tab: add { id, key, label, title, mod } to the item's list here. Nothing else is needed.
+const SCREENS = {
+  dashboard: { title: 'Dashboard', mod: dashboard },
+  try: { title: 'Try it', mod: tryIt },
+  brains: { title: 'Brains', mod: brains },
+  models: { title: 'Models', mod: models },
+  workspace: { title: 'Workspace', mod: workspace },
+  people: { title: 'People', tabs: [
+    { id: '', key: 'people', label: 'People', title: 'People', mod: people },
+    { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat', title: 'Chat', mod: peopleChat },
+    { id: 'pool', key: 'people-pool', ico: 'server', label: 'Pool', title: 'Pool', mod: peoplePool },
+  ] },
+  tools: { title: 'Tools', tabs: [
+    { id: '', key: 'tools', label: 'Tools', title: 'Tools', mod: tools },
+    { id: 'own', key: 'own-tools', ico: 'pencil', label: 'Your own tools', title: 'Your own tools', mod: ownTools },
+    { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
+    { id: 'connectors', key: 'connectors', label: 'Connectors', title: 'Connectors', mod: connectors },
+  ] },
+  activity: { title: 'Activity', tabs: [
+    { id: '', key: 'activity', label: 'Activity', title: 'Activity', mod: activity },
+    { id: 'usage', key: 'usage', label: 'Usage', title: 'Usage', mod: usage },
+  ] },
+  safety: { title: 'Safety', mod: safety },
+};
+// Addresses from before the screens were grouped still work.
+const MOVED = { connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'tools/reminders' };
+
+let current = null;
+let showing = new Set();
+
+function where() {
+  let path = location.hash.replace(/^#\/?/, '') || 'dashboard';
+  const first = path.split('/')[0];
+  if (MOVED[first]) path = MOVED[first];
+  const [name, sub = ''] = path.split('/');
+  const key = SCREENS[name] ? name : 'dashboard';
+  const sc = SCREENS[key];
+  const tab = sc.tabs ? (sc.tabs.find(t => t.id === sub) || sc.tabs[0]) : null;
+  return { key, sc, tab };
+}
+
+function route() {
+  const { key, sc, tab } = where();
+  for (const a of document.querySelectorAll('.nav a')) {
+    if (a.dataset.screen === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
+  for (const sec of document.querySelectorAll('main > section')) sec.hidden = sec.id !== 'screen-' + key;
+  // Tabs of every item: only the chosen tab of the open item is not hidden, so a screen can tell by its own root.
+  for (const [k, s] of Object.entries(SCREENS)) for (const t of s.tabs || []) {
+    const on = k === key && t === tab;
+    document.getElementById('part-' + t.key).hidden = !on;
+    const link = document.getElementById('tab-' + t.key);
+    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
+  document.title = `${tab ? tab.title : sc.title} - Atlas AI Command`;
+  const now = key + '/' + (tab ? tab.id : '');
+  const changed = current !== now;
+  current = now;
+  showing = new Set([key, tab ? tab.key : key]);
+  if (changed) {
+    window.scrollTo(0, 0);
+    document.getElementById('main').scrollTop = 0;
+    (tab ? tab.mod : sc.mod).show?.(live.state);
+    applyOffline();
+  }
+}
+
+/** Is this screen (a menu item, or one of its tabs, by key) the one in front right now? */
+export const isShowing = key => showing.has(key);
+
+/** Draws the tab strip of a menu item and a root for each of its tabs. */
+function buildTabs(key, sc) {
+  const sec = document.getElementById('screen-' + key);
+  const strip = h('nav', { class: 'subnav', 'aria-label': `Parts of ${sc.title}`, hidden: sc.tabs.length < 2 },
+    sc.tabs.map(t => h('a', { id: 'tab-' + t.key, href: `#/${key}${t.id ? '/' + t.id : ''}`, 'data-key': 'tab-' + t.key }, icon(t.ico || t.key, 17), h('span', { text: t.label }))));
+  sec.append(strip, ...sc.tabs.map(t => h('div', { id: 'part-' + t.key, class: 'subscreen', hidden: true })));
+}
+
+// The way back into the first-time setup, at the bottom of every screen.
+const setupAgain = h('button', { type: 'button', class: 'foot-item foot-setup', 'data-key': 'setup-again' }, icon('wand', 16), h('span', { text: 'Run setup again' }));
+setupAgain.addEventListener('click', () => setup.runAgain(setupAgain));
+
+function renderFooter(st) {
+  const el = document.getElementById('footer');
+  if (!st) return;
+  swap(el,
+    h('span', { class: 'app-name', text: `${st.app.name}` }),
+    h('span', { class: 'foot-item', text: `Version ${st.app.version}` }),
+    h('span', { class: 'foot-item detail-only' }, 'This computer: ', h('span', { class: 'foot-strong', text: st.app.rig })),
+    setupAgain,
+    st.door?.open
+      ? h('span', { class: 'foot-item foot-lock' }, icon('people', 15), 'Your screens stay on this PC. Invited people can reach Atlas.')
+      : h('span', { class: 'foot-item foot-lock' }, icon('lock', 15), 'Only this PC can reach Atlas'));
+  renderLamp();
+  renderPadlock();
+}
+
+// ---- the parts of the window that are always there: the brand, the menu, the lamp, the look ----
+
+const LAMP = { open: 'Open', paused: 'Paused', draining: 'Finishing', held: 'Held', off: 'No answer' };
+
+/** The lamp in the top bar: the position of the owner switch, on every screen. */
+function renderLamp() {
+  const el = document.getElementById('lamp');
+  const state = live.connected && live.state ? (live.state.switch?.state || 'open') : 'off';
+  if (el.dataset.state === state && el.dataset.drawn) return;
+  el.dataset.state = state; el.dataset.drawn = '1';
+  swap(document.getElementById('lamp-glyph'), icon(state, 15));
+  document.getElementById('lamp-word').textContent = LAMP[state] || LAMP.open;
+  el.setAttribute('aria-label', state === 'off' ? 'Atlas is not answering' : `Owner switch: ${LAMP[state]}. Go to the Dashboard to change it.`);
+}
+
+/** The padlock: shown only when a PIN is set. Closed means the PIN will be asked for before changes. */
+function renderPadlock() {
+  const el = document.getElementById('padlock');
+  const pinSet = !!live.state?.safety?.pinSet;
+  el.hidden = !pinSet;
+  if (!pinSet) return;
+  const open = isUnlocked();
+  el.classList.toggle('open', open);
+  swap(el, icon(open ? 'unlock' : 'lock', 17), h('span', { class: 'word', text: open ? 'Lock now' : 'Locked' }));
+  el.setAttribute('aria-label', open ? 'Changes are unlocked on this screen. Press to lock now.' : 'Changes are locked. Press to enter your PIN.');
+}
+
+/** The Safety sign: only when something needs attention. */
+function renderSafetySign() {
+  const el = document.getElementById('safety-sign');
+  // The core says how many things need attention with every state, so nothing is fetched for this sign.
+  const brief = live.state?.safety;
+  const n = typeof brief?.attention === 'number' ? brief.attention : (live.safety?.checks || []).filter(c => c.state === 'attention').length;
+  if (el.dataset.n === String(n)) return;
+  el.dataset.n = String(n);
+  el.hidden = n === 0;
+  if (n) swap(el, icon('warn', 17), h('span', { class: 'long', text: n === 1 ? '1 thing needs attention' : `${n} things need attention` }), h('span', { class: 'short', text: 'Attention' }));
+  if (n) el.setAttribute('aria-label', `Safety: ${n === 1 ? '1 thing needs' : n + ' things need'} your attention. Go to the Safety screen.`);
+}
+
+const SYSTEM = /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : 'this computer';
+const THEMES = [['night', 'Night', 'Always dark'], ['day', 'Day', 'Always light'], ['auto', 'Auto', `Follows ${SYSTEM}`]];
+const SIZES = [['normal', 'Normal', 14], ['large', 'Large', 17], ['larger', 'Larger', 20]];
+const VIEWS = [['simple', 'Simple', 'Shows what you need'], ['detailed', 'Detailed', 'Adds the figures and logs']];
+
+function seg(id, items, now, pick, inside) {
+  swap(document.getElementById(id), items.map(([key, label, extra]) => h('button', {
+    type: 'button', class: `seg-btn${now === key ? ' on' : ''}`, 'aria-pressed': now === key ? 'true' : 'false', 'data-key': `${id}-${key}`,
+    'aria-label': typeof extra === 'string' ? `${label}. ${extra}` : label,
+    onclick: () => pick(key),
+  }, inside ? inside(key, extra) : null, h('span', { text: label }))));
+}
+
+function renderLook() {
+  const look = window.atlasLook;
+  seg('look-view', VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
+  seg('look-size', SIZES, look.size(), v => look.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
+  seg('theme', THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
+  // On a wide window the three choices are always in sight. On a phone they fold under one line.
+  const strip = document.getElementById('look');
+  const narrow = document.documentElement.classList.contains('le720');
+  if (strip.dataset.narrow !== String(narrow)) { strip.dataset.narrow = String(narrow); setLookOpen(!narrow); }
+}
+
+function setLookOpen(open) {
+  document.getElementById('look').classList.toggle('open', open);
+  document.getElementById('look-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function drawChrome() {
+  document.getElementById('look-toggle').addEventListener('click', () => setLookOpen(!document.getElementById('look').classList.contains('open')));
+  document.getElementById('brand').prepend(mark(38));
+  document.getElementById('brand-words').prepend(wordmark(15));
+  for (const a of document.querySelectorAll('.nav a')) a.prepend(icon(a.dataset.screen, 18));
+  document.getElementById('offline-icon').append(icon('warn', 20));
+  document.getElementById('padlock').addEventListener('click', async () => {
+    if (isUnlocked()) { await lockNow(); toast('Locked. Your PIN will be asked for before the next change.'); } else if (await askPin()) toast('Unlocked on this screen for ten minutes.');
+  });
+  renderLook();
+  renderLamp();
+  window.addEventListener('atlas-look', () => {
+    renderLook();
+    live.emit('look');
+    if (live.state) live.emit('state', live.state);
+    window.dispatchEvent(new Event('resize'));
+  });
+  window.addEventListener('resize', renderLook);
+  onLockChange(() => { renderPadlock(); live.emit('safety', live.safety); });
+  live.on('safety', renderSafetySign);
+  live.on('state', renderSafetySign);
+}
+
+// ---- a reminder has come due: a message that stays until it is dismissed ----
+function onReminder(r) {
+  const mine = !r.userId || r.userId === 'owner';
+  const title = r.kind === 'ask' ? (mine ? 'Your scheduled request has been answered' : `A scheduled request for ${approvals.personName(r.userId)} has been answered`) : (mine ? 'Reminder' : `Reminder for ${approvals.personName(r.userId)}`);
+  notice(title, [r.text, r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
+    { ico: icon('bell', 20), okLabel: 'Dismiss', key: `${r.id}:${r.dueAt}` });
+}
+
+// ---- when Atlas stops answering ----
+// Every control on the screens is switched off while the core is unreachable, so nothing
+// looks live when it is not. Only controls we switched off are switched back on.
+function applyOffline() {
+  const off = !live.connected;
+  conn.online = !off;
+  document.body.classList.toggle('offline', off);
+  document.getElementById('offline').hidden = !off;
+  const scope = document.querySelectorAll('main > section');
+  for (const sec of scope) {
+    if (off) {
+      for (const el of sec.querySelectorAll('button, input, select, textarea')) {
+        if (!el.disabled) { el.disabled = true; el.dataset.offline = '1'; }
+      }
+    } else {
+      for (const el of sec.querySelectorAll('[data-offline]')) { el.disabled = false; delete el.dataset.offline; }
+    }
+  }
+}
+
+function setConnected(on) {
+  if (live.connected === on) return;
+  live.connected = on;
+  renderLamp();
+  live.emit('connection', on);
+  applyOffline();
+  if (on) live.checkSafety();
+}
+
+let lastHeard = Date.now();
+let es = null;
+let safetyKey = '';
+
+function connect() {
+  es = new EventSource('/api/events');
+  es.addEventListener('open', () => { lastHeard = Date.now(); });
+  es.addEventListener('error', () => {
+    setConnected(false);
+    // A closed stream (for example after a refusal) does not retry by itself.
+    if (es.readyState === EventSource.CLOSED) setTimeout(connect, 3000);
+  });
+  es.addEventListener('state', e => {
+    lastHeard = Date.now();
+    live.state = JSON.parse(e.data);
+    setConnected(true);
+    renderFooter(live.state);
+    live.emit('state', live.state);
+    applyOffline();
+    // A change of the Safety choices, the verdict or the list of brains: read the full Safety picture once
+    // (the Dashboard card and the Safety screen show its sentences). Nothing is asked on a timer.
+    const key = JSON.stringify([live.state.safety, (live.state.brains || []).map(b => b.id)]);
+    if (key !== safetyKey) { safetyKey = key; live.checkSafety(); }
+  });
+  for (const ev of ['delta', 'reset', 'finished', 'tool', 'reminder', 'terminal']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+}
+
+async function start() {
+  drawChrome();
+  for (const [key, sc] of Object.entries(SCREENS)) {
+    if (!sc.tabs) { sc.mod.init(document.getElementById('screen-' + key), live); continue; }
+    buildTabs(key, sc);
+    for (const t of sc.tabs) t.mod.init(document.getElementById('part-' + t.key), live);
+  }
+  setup.init(document.getElementById('setup'), live);
+  approvals.init(live, document.getElementById('approval-banner'));
+  live.on('reminder', onReminder);
+  window.addEventListener('hashchange', route);
+  try {
+    live.state = await api('/api/state');
+    live.connected = true;
+    renderFooter(live.state);
+    live.emit('state', live.state);
+  } catch (e) {
+    live.connected = false;
+    document.getElementById('footer').textContent = e.message;
+  }
+  renderLamp();
+  route();
+  applyOffline();
+  connect();
+  live.checkSafety();
+  setInterval(() => {
+    // The core sends the state at least every 5 seconds. Silence for longer means it is gone.
+    if (live.connected && Date.now() - lastHeard > 12000) { setConnected(false); es.close(); connect(); }
+    // Keep "2 minutes ago" and "idle for" fresh, but freeze the counters while offline.
+    if (live.connected && live.state) { live.emit('state', live.state); applyOffline(); }
+  }, 5000);
+}
+
+start();

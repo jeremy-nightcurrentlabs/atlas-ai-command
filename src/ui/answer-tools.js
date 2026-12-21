@@ -1,0 +1,90 @@
+// What can be done with an answer from a brain: copy it, copy one piece of code, save code as a file.
+// Used by Try it and by "Ask Atlas" on the Workspace screen.
+import { h, toast } from './util.js';
+import { icon } from './icons.js';
+import { languageWord } from './ws-editor.js';
+
+/** Copies text, with a second way for windows where the first is not allowed. */
+export async function copyText(text, what = 'Copied') {
+  try { await navigator.clipboard.writeText(text); toast(`${what}. You can paste it anywhere.`); return true; }
+  catch {
+    const t = h('textarea', { class: 'sr-only', 'aria-hidden': 'true' }); t.value = text; document.body.append(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch { /* not allowed here */ }
+    t.remove();
+    toast(ok ? `${what}. You can paste it anywhere.` : 'Copying did not work here. Select the text with the mouse and press Ctrl and C.', !ok);
+    return ok;
+  }
+}
+
+/** Saves text through the window's own "save" box, under a suggested name. Nothing is sent anywhere. */
+export function downloadText(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  const a = h('a', { href: url, download: name, hidden: true });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+const NAMES = { html: 'page.html', javascript: 'script.js', typescript: 'script.ts', css: 'styles.css', markdown: 'notes.md', json: 'data.json', python: 'script.py', shell: 'script.sh', powershell: 'script.ps1', yaml: 'settings.yml', csv: 'table.csv', sql: 'query.sql', xml: 'data.xml', svg: 'picture.svg' };
+const SAFE_NAME = /^[\w][\w .\-()]{0,78}\.[A-Za-z0-9]{1,8}$/;
+
+/**
+ * A file name for a piece of code: the name the answer gave in `backticks` just before it, if it
+ * gave one; otherwise a plain name that suits the language.
+ */
+export function suggestName(language, before = '') {
+  const tail = String(before).slice(-240);
+  const named = [...tail.matchAll(/`([^`\n]{1,80})`/g)].map(m => m[1].trim().split(/[\\/]/).pop()).filter(n => SAFE_NAME.test(n));
+  if (named.length) return named[named.length - 1];
+  return NAMES[language] || 'notes.txt';
+}
+
+/**
+ * The small bar above a piece of code: what language it is, Copy, and a way to save it.
+ * o.save: { words, run(block, btn, bar) }. The bar has a line underneath for what happened.
+ */
+export function codeBar(block, pre, o = {}) {
+  const said = h('div', { class: 'code-said', role: 'status' });
+  const copy = h('button', { type: 'button', class: 'code-btn', 'data-key': 'code-copy' }, icon('file', 14), h('span', { text: 'Copy' }));
+  copy.addEventListener('click', async () => { if (await copyText(block.text, 'Code copied')) { copy.lastChild.textContent = 'Copied'; setTimeout(() => { copy.lastChild.textContent = 'Copy'; }, 2500); } });
+  const save = o.save ? h('button', { type: 'button', class: 'code-btn', 'data-key': 'code-save' }, icon('download', 14), h('span', { text: o.save.words })) : null;
+  const wrap = h('div', { class: 'code-wrap' },
+    h('div', { class: 'code-bar' }, h('span', { class: 'code-lang', text: block.language ? languageWord(block.language) : 'Code' }), h('span', { class: 'grow' }), copy, save),
+    pre, said);
+  if (save) save.addEventListener('click', () => o.save.run(block, save, said));
+  return wrap;
+}
+
+/** "Copy answer", for the end of a finished answer. */
+export function copyAnswer(text) {
+  const b = h('button', { type: 'button', class: 'code-btn copy-answer', 'data-key': 'copy-answer' }, icon('file', 14), h('span', { text: 'Copy answer' }));
+  b.addEventListener('click', async () => { if (await copyText(text, 'Answer copied')) { b.lastChild.textContent = 'Copied'; setTimeout(() => { b.lastChild.textContent = 'Copy answer'; }, 2500); } });
+  return b;
+}
+
+/** In Try it there is no folder, so code is saved through the window's own save box. */
+export const saveCopy = { words: 'Save a copy as...', run(block, _btn, said) { const name = suggestName(block.language, block.before); downloadText(name, block.text); said.textContent = `Saved as a download named ${name}.`; } };
+
+/**
+ * What the core noted about an answer, in plain words. "Left out some tools" gets a "Why?".
+ * Notes that only say where the work ran are shown elsewhere and are passed over here.
+ */
+export function notesLines(notes) {
+  const out = [];
+  for (const n of notes || []) {
+    const left = /^left out some tools to fit this model's memory:\s*(.+)$/i.exec(n);
+    if (left) {
+      const why = h('p', { class: 'answer-note-why', hidden: true, text: 'A model can only keep so much in mind at once, and describing each tool takes some of that room. To leave more room, switch off connectors you do not need on the Tools screen, or use a brain with more memory.' });
+      const ask = h('button', { type: 'button', class: 'linkish', 'data-key': 'note-why', 'aria-expanded': 'false', text: 'Why?' });
+      ask.addEventListener('click', () => { why.hidden = !why.hidden; ask.setAttribute('aria-expanded', String(!why.hidden)); });
+      out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: `To fit this model, Atlas left out some tools this time: ${left[1].replace(/\.$/, '')}. ` }), ask), why));
+      continue;
+    }
+    const rounds = /^stopped using tools after (\d+) rounds/i.exec(n);
+    const words = /^this brain cannot use tools/i.test(n) ? 'This brain cannot use tools, so it answered without them.'
+      : /^the conversation is too long for this model to use tools/i.test(n) ? 'The conversation is too long for this model to use tools as well. Start a new conversation to use tools again.'
+        : rounds ? `Atlas stopped using tools after ${rounds[1]} rounds, so the answer may not be finished.`
+          : /could not take it, so it ran here$|^started again on this PC$|^stopped on .* at the pause/i.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) + '.' : '';
+    if (words) out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: words }))));
+  }
+  return out;
+}
