@@ -9,6 +9,7 @@
   },
   "main": "src/desktop/main.cjs",
   "scripts": {
+    "prestart": "node tools/before-start.mjs",
     "start": "electron .",
     "core": "node src/core/main.ts",
     "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
