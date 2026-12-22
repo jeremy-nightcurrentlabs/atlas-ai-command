@@ -1,0 +1,148 @@
+// The code map part: three tools a brain uses to ask about the code in a workspace (where is this
+// defined and used, what would a change affect, what is in this file or folder) instead of reading
+// files one by one, and two routes for the screens. The map itself is built in ../codemap.ts.
+import type { Core } from '../core.ts';
+import type { Part } from '../parts.ts';
+import type { ToolCtx, ToolDef } from '../tools/types.ts';
+import { Workspaces } from '../workspace.ts';
+import { CodeMaps, answerFind, answerImpact, answerOutline, countNames, languages } from '../codemap.ts';
+
+// One per running core. (The real program has one core; the tests may have two at once.)
+const live = new Map<Core, CodeMaps>();
+/** For tests: the maps of one core. */
+export const mapsOf = (core: Core) => live.get(core);
+/** How long after the core starts the maps are brought up to date in the background. Tests may shorten it. */
+export const warmUp = { delayMs: 5000 };
+const timers = new Map<Core, NodeJS.Timeout>();
+
+const WORKSPACE = { type: 'string', description: 'Workspace name or id. Leave out for the one this request is about.' };
+const PRIVATE = 'That file usually holds passwords or keys. Files like that are never handed to a brain, and are not in the code map.';
+
+/** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
+function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
+  const all = core.workspaces.list().filter(w => w.exists);
+  const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
+  const names = all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
+  if (!want) throw new Error(`Say which workspace. ${names}`);
+  const byName = all.filter(w => w.name.toLowerCase() === want.toLowerCase());
+  const w = all.find(x => x.id === want) ?? (byName.length === 1 ? byName[0] : undefined);
+  if (!w && byName.length > 1) throw new Error(`More than one workspace is called "${want}". Use its id instead: ${byName.map(x => x.id).join(', ')}.`);
+  if (!w) throw new Error(`There is no workspace called "${want.slice(0, 80)}". ${names}`);
+  return w;
+}
+
+const textArg = (v: unknown, what: string): string | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string' || !v.trim()) throw new Error(`${what} must be text.`);
+  if (v.length > 300) throw new Error(`${what} can be up to 300 characters long.`);
+  return v.trim();
+};
+const privateName = (p: string) => Workspaces.describe(p.replace(/\\/g, '/').split('/').pop() ?? '', 0).sensitive || Workspaces.inGit(p);
+
+function tools(core: Core, maps: CodeMaps): ToolDef[] {
+  const base = { group: 'Code map', risk: 'look' as const, usual: 'allow' as const, available: () => core.workspaces.list().some(w => w.exists) };
+  const mapFor = async (args: Record<string, any>, ctx: ToolCtx) => {
+    const w = findWorkspace(core, args.workspace, ctx);
+    return { w, m: await maps.get(w, { signal: ctx.signal }) };
+  };
+  return [
+    {
+      ...base, name: 'code_find', title: 'Find in the code map',
+      description: 'Finds where a function, class, type or file is defined in a workspace, and every place it is used (file, line, and the function each use is in). Much quicker than searching file by file. Matching is by name, so different things with the same name are listed together.',
+      parameters: { type: 'object', required: ['name'], properties: { workspace: WORKSPACE, name: { type: 'string', description: 'A name such as loadConfig, or a file such as src/app.ts. Part of a name works too.' } } },
+      async run(args, ctx) {
+        const name = textArg(args.name, 'The name');
+        if (!name) throw new Error('Give the name of a function, class, type or file.');
+        if (privateName(name)) throw new Error(PRIVATE);
+        const { w, m } = await mapFor(args, ctx);
+        return answerFind(m, w.name, name);
+      },
+    },
+    {
+      ...base, name: 'code_impact', title: 'See what a change could affect',
+      description: 'Before changing code, shows what could break: the code that uses a name directly, the code that uses that, the files that import its file, and the test files that touch any of these. Give a name (function, class, type) or a file. Matching is by name only.',
+      parameters: { type: 'object', properties: { workspace: WORKSPACE, name: { type: 'string', description: 'A function, class or type name.' }, file: { type: 'string', description: 'Or a file, such as src/app.ts.' } } },
+      async run(args, ctx) {
+        const name = textArg(args.name, 'The name'), file = textArg(args.file, 'The file');
+        if (!name && !file) throw new Error('Give a "name" or a "file".');
+        if (file && privateName(file)) throw new Error(PRIVATE);
+        const { w, m } = await mapFor(args, ctx);
+        return answerImpact(m, w.name, name ? { name } : { file });
+      },
+    },
+    {
+      ...base, name: 'code_outline', title: 'Outline the code',
+      description: 'With a file: the functions, classes and other names in it, in order, with line numbers. Without a file: an overview of the workspace code (languages, main folders, most-used names, likely starting points). Use it to find your way around before reading files.',
+      parameters: { type: 'object', properties: { workspace: WORKSPACE, file: { type: 'string', description: 'A file such as src/app.ts. Leave out for an overview.' } } },
+      async run(args, ctx) {
+        const file = textArg(args.file, 'The file');
+        if (file && privateName(file)) throw new Error(PRIVATE);
+        const { w, m } = await mapFor(args, ctx);
+        return answerOutline(m, w.name, file);
+      },
+    },
+  ];
+}
+
+export const part: Part = {
+  name: 'code-map',
+
+  install(d) {
+    const core = d.core;
+    const maps = new CodeMaps({
+      workspaces: core.workspaces, root: core.paths.root,
+      // Screens are told that a map is being built or is ready, never what is in it.
+      onEvent: e => { d.send('codemap', e); d.changed(); },
+    });
+    live.set(core, maps);
+    maps.prune();
+
+    /** Builds a map in the background unless it is already being built. A tool asking meanwhile waits for that same build. */
+    const quietly = (w: { id: string }) => { const ws = core.workspaces.list().find(x => x.id === w.id && x.exists); if (ws && !maps.stopped) return maps.get(ws).catch(() => null); return Promise.resolve(null); };
+    // Shortly after starting, every workspace's map is built or refreshed, one workspace at a time.
+    const timer = setTimeout(async () => {
+      timers.delete(core);
+      for (const w of core.workspaces.list()) { if (maps.stopped) return; await quietly(w); }
+    }, warmUp.delayMs);
+    timer.unref?.();
+    timers.set(core, timer);
+
+    const overview = () => core.workspaces.list().map(w => {
+      const m = maps.peek(w.id);
+      return { workspaceId: w.id, name: w.name, files: m ? Object.keys(m.files).length : 0, names: m ? countNames(m) : 0, languages: m ? languages(m) : {},
+        updatedAt: m?.updatedAt ?? null, checkedAt: m?.checkedAt ?? null, capped: !!m?.capped, notes: m?.notes ?? [], skipped: m?.skipped ?? [], building: maps.building(w.id) };
+    });
+
+    Object.assign(d.routes, {
+      'GET /api/codemap': () => {
+        // A workspace with no map yet has one started now; the answer does not wait for it.
+        for (const w of core.workspaces.list()) if (w.exists && !maps.peek(w.id) && !maps.building(w.id)) void quietly(w);
+        return { workspaces: overview(), note: 'The code map lists names, line numbers and one-line signatures, kept on this PC only. It matches by name, so it is a guide, not an exact answer.' };
+      },
+      'POST /api/codemap/rebuild': async (req: any) => {
+        d.pin(req);
+        const b = await d.readJson(req);
+        if (typeof b?.workspaceId !== 'string') throw d.fail(400, 'Choose a workspace');
+        const w = core.workspaces.list().find(x => x.id === b.workspaceId);
+        if (!w) throw d.fail(404, 'That workspace does not exist');
+        if (!w.exists) throw d.fail(404, `The folder of "${w.name}" is no longer there`);
+        // Started here, finished in the background: the screen is told when it is ready.
+        maps.get(w, { force: true }).catch(() => { /* told to the screens as "failed" */ });
+        return { ok: true, building: true };
+      },
+    });
+
+    for (const t of tools(core, maps)) core.tools.register(t);
+  },
+
+  state() {
+    let building = 0; for (const m of live.values()) building += m.buildingCount();
+    return { building };
+  },
+
+  async stop() {
+    // The core that is closing has marked itself as closing: stop that one's map building and leave any other alone.
+    const closing = [...live].filter(([c]) => c.jobs.closing);
+    for (const [c, m] of closing.length ? closing : [...live]) { clearTimeout(timers.get(c)); timers.delete(c); live.delete(c); await m.stop(); }
+  },
+};
