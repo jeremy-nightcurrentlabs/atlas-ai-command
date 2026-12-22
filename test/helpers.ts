@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import https from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import type { Gpu, GpuReading } from '../src/core/gpu.ts';
 import { ProcessSupervisor, type EngineProc, type EngineSpec, type Supervisor } from '../src/core/engines/supervisor.ts';
 import { startCore, type Core } from '../src/core/core.ts';
@@ -101,6 +104,67 @@ export function finished(core: Core, id: string, ms = 15000): Promise<any> {
     const on = (job: any) => { if (job.id === id) { clearTimeout(t); core.jobs.off('finished', on); resolve(job); } };
     core.jobs.on('finished', on);
   });
+}
+
+/** openssl: on PATH, or the copy that comes with Git for Windows. Null when there is none. */
+export function opensslPath(): string | null {
+  const tries = ['openssl'];
+  if (process.platform === 'win32') {
+    try { const exec = execFileSync('git', ['--exec-path'], { windowsHide: true }).toString().trim(); tries.push(path.join(exec, '..', '..', 'bin', 'openssl.exe'), path.join(exec, '..', '..', '..', 'usr', 'bin', 'openssl.exe')); } catch { /* no git */ }
+  }
+  for (const t of tries) { try { execFileSync(t, ['version'], { stdio: 'ignore', windowsHide: true }); return t; } catch { /* not this one */ } }
+  return null;
+}
+
+/**
+ * A stand-in remote for tests, on this PC only: git's own http-backend behind a small https server listening on
+ * 127.0.0.1, serving the bare repositories in `base` at https://127.0.0.1:<port>/<name>. Its certificate is made up
+ * for the test, so git is told not to check it (GIT_SSL_NO_VERIFY) while the server runs. close() ends the server and
+ * every program it started, and puts the environment back.
+ */
+export async function gitServer(base: string): Promise<{ url: (name: string) => string; close: () => Promise<void> }> {
+  const ssl = opensslPath();
+  if (!ssl) throw new Error('openssl is needed for the stand-in remote');
+  const certDir = tmpDir('git-server-cert');
+  const key = path.join(certDir, 'key.pem'), cert = path.join(certDir, 'cert.pem');
+  execFileSync(ssl, ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore', windowsHide: true });
+  const kids = new Set<ChildProcess>();
+  const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
+    const u = new URL(req.url ?? '/', 'https://127.0.0.1');
+    const env = { ...process.env, GIT_PROJECT_ROOT: base, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: decodeURIComponent(u.pathname), QUERY_STRING: u.search.slice(1), REQUEST_METHOD: req.method ?? 'GET',
+      CONTENT_TYPE: String(req.headers['content-type'] ?? ''), REMOTE_USER: 'test', REMOTE_ADDR: '127.0.0.1', GIT_PROTOCOL: String(req.headers['git-protocol'] ?? ''), HTTP_CONTENT_ENCODING: String(req.headers['content-encoding'] ?? '') };
+    const cgi = spawn('git', ['http-backend'], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    kids.add(cgi); cgi.once('close', () => kids.delete(cgi));
+    req.pipe(cgi.stdin!); cgi.stdin!.on('error', () => { /* ended early */ });
+    let head = Buffer.alloc(0), started = false;
+    cgi.stdout!.on('data', (d: Buffer) => {
+      if (started) { res.write(d); return; }
+      head = Buffer.concat([head, d]);
+      const at = head.indexOf('\r\n\r\n');
+      if (at < 0) return;
+      started = true;
+      let status = 200;
+      for (const line of head.subarray(0, at).toString().split('\r\n')) { const i = line.indexOf(':'); const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim(); if (/^status$/i.test(k)) status = parseInt(v, 10); else if (k) res.setHeader(k, v); }
+      res.writeHead(status);
+      res.write(head.subarray(at + 4));
+    });
+    cgi.stdout!.on('end', () => { if (!started) res.writeHead(500); res.end(); });
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as AddressInfo).port;
+  const before = { verify: process.env.GIT_SSL_NO_VERIFY, noProxy: process.env.NO_PROXY };
+  process.env.GIT_SSL_NO_VERIFY = '1';
+  process.env.NO_PROXY = ['127.0.0.1', before.noProxy].filter(Boolean).join(',');
+  return {
+    url: name => `https://127.0.0.1:${port}/${name}`,
+    close: async () => {
+      for (const k of kids) k.kill();
+      server.closeAllConnections();
+      await new Promise<void>(r => server.close(() => r()));
+      for (const [k, v] of [['GIT_SSL_NO_VERIFY', before.verify], ['NO_PROXY', before.noProxy]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+      fs.rmSync(certDir, { recursive: true, force: true });
+    },
+  };
 }
 
 /**

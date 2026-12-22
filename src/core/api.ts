@@ -343,6 +343,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     [`GET ${W}/git/log`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitLog(m[1]),
     [`GET ${W}/git/branches`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitBranches(m[1]),
     [`POST ${W}/git`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.gitDo(m[1], b); },
+    // Where Send goes: { url } as https, ssh, git or user@host:path. Atlas remembers it (see workspace.ts).
+    [`POST ${W}/remote`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.gitSetAddress(m[1], b?.url); },
   });
   // ---------- connectors: links to other services and tools
   const C = '/api/connectors/([\\w-]{1,60})';

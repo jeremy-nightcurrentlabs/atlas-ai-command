@@ -40,7 +40,7 @@ export const CAREFUL_MODES: CarefulMode[] = ['brains', 'all', 'off'];
 export const CAREFUL_NOTE = 'This command ran with reduced rights, so it could change files only in its workspace folder; if it needs more, the owner can allow full rights for this workspace on the Workspace screen.';
 /** Shown while a workspace folder is made ready the first time. */
 export const PREPARING_NOTE = 'Getting this workspace folder ready for careful commands. This is done once, and can take a while for a big folder.';
-/** Shown while a careful command waits for Atlas to finish fetching or sending version history with full rights. */
+/** Shown while a careful command waits for Atlas to finish fetching or sending version history. */
 export const WAITING_NOTE = 'Getting ready: waiting for Atlas to finish fetching or sending version history in this folder.';
 
 const WIN = process.platform === 'win32';
@@ -225,131 +225,88 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
     note: 'Runs in a macOS sandbox: changes only in the workspace, scratch and temporary folders, and Atlas\'s own data cannot be read.' };
 }
 
-// ---------- a project's own git settings
+// ---------- version history in a folder where careful commands have run
 //
-// A careful command can change its workspace, and so the file .git/config in it. That file can name programs git
-// runs (a filter, an ssh command, a sign-in helper, an alias, an include...). Atlas's own git calls run with full
-// rights, so before each one the settings are read here, by Atlas itself, and only a short list of harmless
-// settings is accepted. Anything else means the call is run with reduced rights, or not at all.
+// A careful command can change anything in its workspace, git's own files included, and a git file can name a
+// program for git to run. So in such a folder Atlas never runs git with full rights: its own git calls there run with
+// reduced rights. Sending and getting the latest need the owner's saved sign-in, so they go through a private copy
+// of the history that Atlas keeps in its own data folder (the "relay"), to an address Atlas itself remembered. The
+// pieces that decide what is accepted are here; the work is done in workspace.ts.
 
-const GIT_ALLOWED: Record<string, { sub: boolean; keys: string[]; urls?: string[] }> = {
-  core: { sub: false, keys: ['repositoryformatversion', 'filemode', 'bare', 'logallrefupdates', 'symlinks', 'ignorecase', 'precomposeunicode', 'autocrlf', 'eol', 'safecrlf', 'longpaths'] },
-  remote: { sub: true, keys: ['url', 'fetch', 'pushurl'], urls: ['url', 'pushurl'] },
-  branch: { sub: true, keys: ['remote', 'merge', 'rebase', 'vscode-merge-base', 'github-pr-owner-number', 'description'], urls: ['remote'] },
-  user: { sub: false, keys: ['name', 'email'] },
-  init: { sub: false, keys: ['defaultbranch'] },
-  pull: { sub: false, keys: ['rebase', 'ff'] },
-  push: { sub: false, keys: ['default', 'autosetupremote'] },
-  fetch: { sub: false, keys: ['prune'] },
-  submodule: { sub: true, keys: ['url', 'active'], urls: ['url'] },
-};
-const GIT_CONFIG_MAX = 200 * 1024;
-
-/** A remote address Atlas may fetch from or send to with full rights: https, ssh, git or user@host:path; never a path on this PC, file://, another transport, or a leading dash. */
-export function plainGitUrl(u: string): boolean {
-  if (!u || u.startsWith('-') || u.includes('::') || /[\0\r\n]/.test(u)) return false;
-  if (/^(https|ssh|git):\/\/[^\s]+$/i.test(u)) return true;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return false;                       // any other scheme (http, file, ext...)
+/** A remote address Atlas sends to and fetches from: https, ssh, git or user@host:path; never a path on this PC, another kind, or a host starting with a dash. */
+export function plainGitUrl(u: unknown): u is string {
+  if (typeof u !== 'string' || !u || u.length > 1000 || u.startsWith('-') || u.includes('::') || /[\0-\x20\x7f"'`\\]/.test(u)) return false;
+  const net = /^(?:https|ssh|git):\/\/(?:[^@/?#]*@)?([^/?#]+)(?:[/?#].*)?$/i.exec(u);
+  if (net) return !/^\[?-/.test(net[1]);
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return false;                       // any other kind (http, file, ext...)
   // user@host:path. Never a path on this PC: a repository there brings its own hooks.
-  return /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]*$/.test(u);
+  const scp = /^[A-Za-z0-9._-]+@([A-Za-z0-9.-]+):(.*)$/.exec(u);
+  return !!scp && !scp[1].startsWith('-');
 }
 
-/** Checks the text of one git settings file. Answers null when every setting is on the short list, otherwise the first other one, by name. */
-export function gitConfigFirstProblem(text: string): string | null {
-  let section: string | null = null, sub: string | null = null, bad: string | null = null;
+/** A branch name as git's own rules allow it, and never one that could be read as an option. */
+export function gitBranchOk(b: unknown): b is string {
+  if (typeof b !== 'string' || !b || b.length > 200 || b.startsWith('-') || b === '@' || b === 'HEAD') return false;
+  if (/[\0-\x20\x7f~^:?*[\\]/.test(b) || b.includes('..') || b.includes('@{') || b.includes('//') || b.startsWith('/') || b.endsWith('/') || b.endsWith('.')) return false;
+  return b.split('/').every(c => !!c && !c.startsWith('.') && !c.toLowerCase().endsWith('.lock'));
+}
+
+/** The address of the remote called origin in the text of a git settings file, when it is a plain one; otherwise null. Read by Atlas itself, never by git. */
+export function originInConfig(text: string): string | null {
+  let inOrigin = false, url: string | null = null;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith('#') || line.startsWith(';')) continue;
-    const head = /^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]\s*(?:[#;].*)?$/.exec(line);
-    if (head) {
-      if (bad) return bad;
-      const name = head[1].toLowerCase();
-      section = name; sub = head[2] ?? null;
-      const rule = GIT_ALLOWED[section];
-      // Not on the list (or the old dotted way of naming a part): named with its first setting, as git would name it.
-      if (name.includes('.') || !rule || rule.sub !== (sub !== null)) bad = sub !== null ? `${head[1]}.${sub}` : head[1];
+    if (line.startsWith('[')) {
+      const head = /^\[\s*([A-Za-z0-9.-]+)(?:\s+"([^"\\]*)")?\s*\]\s*(?:[#;].*)?$/.exec(line);
+      inOrigin = !!head && head[1].toLowerCase() === 'remote' && head[2] === 'origin';
       continue;
     }
-    if (line.startsWith('[')) return line.slice(0, 60);
-    if (!section) return line.slice(0, 60);
-    const kv = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$/.exec(line);
-    const name = `${section}${sub !== null ? `.${sub}` : ''}`;
-    if (bad) return kv ? `${bad}.${kv[1]}` : bad;
-    if (!kv) return `${name} (a line Atlas cannot read)`;
-    const key = kv[1].toLowerCase(), value = (kv[2] ?? '').replace(/\s+[#;].*$/, '').trim();
-    const rule = GIT_ALLOWED[section];
-    if (!rule.keys.includes(key)) return `${name}.${kv[1]}`;
-    if (value.endsWith('\\')) return `${name}.${kv[1]} (a line Atlas cannot read)`;
-    if (rule.urls?.includes(key)) {
-      // Quotes and escapes other than a doubled backslash are not accepted in an address.
-      if (value.includes('"') || /\\(?!\\)/.test(value.replace(/\\\\/g, ''))) return `${name}.${kv[1]}`;
-      const url = value.replace(/\\\\/g, '\\');
-      // A branch may name its remote by name ("origin") or by address.
-      if (!(section === 'branch' && /^[A-Za-z0-9._-]+$/.test(url)) && !plainGitUrl(url)) return `${name}.${kv[1]}`;
-    }
+    const kv = /^url\s*=\s*(.*)$/i.exec(line);
+    if (inOrigin && kv && url === null) url = kv[1].replace(/\s+[#;].*$/, '').trim();
   }
-  return bad;
+  if (url && /^"[^"\\]*"$/.test(url)) url = url.slice(1, -1);
+  return plainGitUrl(url) ? url : null;
 }
 
-/**
- * Whether the git settings that apply in this folder are plain (only the short list). Looks for the repository
- * the way git does, from the folder upward. Answers { plain: true }, or { plain: false, first } naming what was found.
- */
-export function gitSettingsCheck(folder: string): { plain: true } | { plain: false; first: string } {
-  let dir = path.resolve(folder);
-  for (;;) {
-    const dotgit = path.join(dir, '.git');
-    let st: fs.Stats | null = null;
-    try { st = fs.lstatSync(dotgit); } catch { /* not here */ }
-    // git also takes a folder that itself looks like its own folder (HEAD, objects, refs) as the repository.
-    if (!st && looksLikeGitFolder(dir)) return { plain: false, first: `the folder ${dir} itself is laid out as a version history folder` };
-    if (st) {
-      if (!st.isDirectory()) return { plain: false, first: '.git is a file or link, not a folder' };
-      for (const extra of ['commondir', 'config.worktree']) if (fs.existsSync(path.join(dotgit, extra))) return { plain: false, first: `.git/${extra}` };
-      const cfg = path.join(dotgit, 'config');
-      if (!fs.existsSync(cfg)) return { plain: true };
-      let text: string;
-      try { if (fs.statSync(cfg).size > GIT_CONFIG_MAX) return { plain: false, first: 'a .git/config file that is too big' }; text = fs.readFileSync(cfg, 'utf8'); }
-      catch { return { plain: false, first: 'a .git/config file Atlas cannot read' }; }
-      const first = gitConfigFirstProblem(text);
-      if (first) return { plain: false, first };
-      // A project inside the project (a "submodule") makes git run inside it too, with its own settings.
-      const links = gitlinksIn(path.join(dotgit, 'index'));
-      if (links === null) return { plain: false, first: 'a .git/index file Atlas cannot read' };
-      if (links > 0) return { plain: false, first: 'a project inside this project (a submodule)' };
-      return { plain: true };
-    }
-    const up = path.dirname(dir);
-    if (up === dir) return { plain: true };
-    dir = up;
-  }
+/** The origin address in a folder's own .git/config, read as text, or null when there is none or it is not plain. */
+export function readOrigin(folder: string): string | null {
+  try {
+    const dot = path.join(folder, '.git');
+    const st = fs.lstatSync(dot);
+    if (!st.isDirectory() || st.isSymbolicLink()) return null;
+    const cfg = path.join(dot, 'config');
+    const c = fs.lstatSync(cfg);
+    if (!c.isFile() || c.size > 256 * 1024) return null;
+    return originInConfig(fs.readFileSync(cfg, 'utf8'));
+  } catch { return null; }
 }
 
-/** git's own test for a folder that is a repository folder: HEAD, objects and refs. */
-export function looksLikeGitFolder(dir: string): boolean {
-  try { return fs.statSync(path.join(dir, 'HEAD')).isFile() && fs.statSync(path.join(dir, 'objects')).isDirectory() && fs.statSync(path.join(dir, 'refs')).isDirectory(); } catch { return false; }
+/** Where Atlas sends to for each workspace (by id): an address, null when none is known, missing when never recorded. Kept in Atlas's own store. */
+export const SEND_TO = 'git.sendTo';
+export function sendAddress(store: Store, workspaceId: string): string | null | undefined {
+  const v = store.getSetting<unknown>(SEND_TO, {});
+  if (!v || typeof v !== 'object' || Array.isArray(v) || !Object.hasOwn(v, workspaceId)) return undefined;
+  const a = (v as Record<string, unknown>)[workspaceId];
+  return plainGitUrl(a) ? a : null;
+}
+export function setSendAddress(store: Store, workspaceId: string, url: string | null, who = 'atlas') {
+  const v = store.getSetting<unknown>(SEND_TO, {});
+  const all: Record<string, string | null> = v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, string | null>) } : {};
+  all[workspaceId] = url !== null && plainGitUrl(url) ? url : null;
+  store.setSetting(SEND_TO, all, who);
 }
 
-/** How many entries of git's index are projects inside the project (type 160000). 0 when there is no index; null when it cannot be told. */
-export function gitlinksIn(indexFile: string): number | null {
-  let b: Buffer;
-  try { if (!fs.existsSync(indexFile)) return 0; if (fs.statSync(indexFile).size > 256 * 1024 * 1024) return null; b = fs.readFileSync(indexFile); } catch { return null; }
-  if (b.length < 12 || b.toString('latin1', 0, 4) !== 'DIRC') return null;
-  const version = b.readUInt32BE(4), count = b.readUInt32BE(8);
-  if (version !== 2 && version !== 3) return null;               // version 4 packs names differently: not read here
-  let at = 12, links = 0;
-  for (let i = 0; i < count; i++) {
-    if (at + 62 > b.length) return null;
-    const mode = b.readUInt32BE(at + 24);
-    if ((mode & 0o170000) === 0o160000) links++;
-    const flags = b.readUInt16BE(at + 60);
-    const head = version === 3 && (flags & 0x4000) ? 64 : 62;
-    let nameLen = flags & 0x0fff;
-    if (nameLen === 0x0fff) { const end = b.indexOf(0, at + head); if (end < 0) return null; nameLen = end - at - head; }
-    at += Math.floor((head + nameLen + 8) / 8) * 8;
-  }
-  return links;
+/** A folder path as the file system really spells it (links followed, short names made long), or the path itself when it is not there. */
+export function realNative(p: string): string { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } }
+const foldCase = (p: string) => (WIN || MAC ? p.toLowerCase() : p);
+/** a is b, or inside b, whatever the capitals on Windows and macOS. */
+export function insideFolder(a: string, b: string): boolean {
+  const r = path.relative(foldCase(path.resolve(b)), foldCase(path.resolve(a)));
+  return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
 }
+/** One folder is the other, or inside it, or around it. */
+export const overlapping = (a: string, b: string) => insideFolder(a, b) || insideFolder(b, a);
 
 /** The plain refusal when one of Atlas's own git calls must run with reduced rights and cannot. */
 export function gitRefusal(why: string): string {
@@ -484,6 +441,16 @@ export class Careful {
       try { folder = fs.realpathSync(w.path); } catch { throw new Error(`the folder ${w.path} is no longer there`); }
       if (!sameFolder(folder, w.path)) throw new Error('the workspace folder was moved or replaced by a link since it was added');
       folder = w.path;
+      // The first time: the address to send to is read from the folder's own settings now, before anything with
+      // reduced rights has run there, and kept by Atlas. Not when a folder inside or around it was marked before:
+      // then those settings may already have been changed.
+      if (!this.marked().includes(w.id)) {
+        const real = realNative(folder);
+        const before = this.markedFolders().some(f => overlapping(real, f));
+        const found = before ? null : readOrigin(folder);
+        // An address the owner set through Atlas earlier is kept when the folder's own settings give no plain one.
+        if (found || !sendAddress(this.d.store, w.id)) setSendAddress(this.d.store, w.id, found);
+      }
       this.mark(w.id, folder);
       const scratch = this.scratchOf(w.id);
       fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
@@ -512,11 +479,47 @@ export class Careful {
   mark(workspaceId: string, folder?: string) {
     const m = this.marked(); if (!m.includes(workspaceId)) this.d.store.setSetting('commands.marked', [...m, workspaceId], 'atlas');
     // The folder is remembered too, and never forgotten: removing a workspace and adding the same folder again does not make it trusted.
-    if (folder) { const f = this.markedFolders(); if (!f.includes(folder)) this.d.store.setSetting('commands.markedFolders', [...f, folder].slice(-1000), 'atlas'); }
+    // It is kept as the file system really spells it, so another spelling of the same folder is still found.
+    if (folder) { const real = realNative(folder); const f = this.markedFolders(); if (!f.some(x => foldCase(x) === foldCase(real))) this.d.store.setSetting('commands.markedFolders', [...f, real].slice(-1000), 'atlas'); }
   }
-  markedFolders(): string[] { const v = this.d.store.getSetting<unknown>('commands.markedFolders', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
-  /** Only for workspaces that were removed. */
-  forgetMarks(keep: Set<string>) { const m = this.marked(); const next = m.filter(id => keep.has(id)); if (next.length !== m.length) this.d.store.setSetting('commands.marked', next, 'atlas'); }
+  /** The marked folders, each as the file system really spells it. Entries kept in another spelling (by older versions) are resolved again here, and the new spelling is kept as well. */
+  markedFolders(): string[] {
+    const v = this.d.store.getSetting<unknown>('commands.markedFolders', []);
+    const stored = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    const out: string[] = [];
+    for (const f of stored) for (const p of [realNative(f), f]) if (!out.some(x => foldCase(x) === foldCase(p))) out.push(p);
+    if (out.length !== stored.length || out.some((p, i) => p !== stored[i])) this.d.store.setSetting('commands.markedFolders', out.slice(-1000), 'atlas');
+    return out;
+  }
+  /** Only for workspaces that were removed: their mark, their remembered address and their private copy of the history are forgotten. */
+  forgetMarks(keep: Set<string>) {
+    const m = this.marked(); const next = m.filter(id => keep.has(id)); if (next.length !== m.length) this.d.store.setSetting('commands.marked', next, 'atlas');
+    const v = this.d.store.getSetting<unknown>(SEND_TO, {});
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const gone = Object.keys(v).filter(id => !keep.has(id));
+      if (gone.length) {
+        this.d.store.setSetting(SEND_TO, Object.fromEntries(Object.entries(v).filter(([id]) => keep.has(id))), 'atlas');
+        for (const id of gone) if (/^[0-9a-f]{12}$/.test(id)) fs.rmSync(path.join(this.d.dataDir, 'git-relay', id), { recursive: true, force: true });
+      }
+    }
+  }
+
+  /**
+   * A new, empty file in a workspace's scratch folder, for Atlas to write into with full rights. A careful command can
+   * change the scratch folder, so the folder is checked to be the real one Atlas made (not a link), and the file is
+   * made under a fresh random name and must not exist yet, so nothing planted there can send the writing elsewhere.
+   */
+  freshScratchFile(workspaceId: string, prefix: string): { file: string; fd: number } {
+    const scratch = this.scratchOf(workspaceId);
+    const st = fs.lstatSync(scratch);
+    if (!st.isDirectory() || st.isSymbolicLink()) throw new Error('the scratch folder is not the folder Atlas made');
+    const real = fs.realpathSync.native(scratch);
+    const expected = path.join(fs.realpathSync.native(path.join(this.root, 'scratch')), path.basename(scratch));
+    if (foldCase(real) !== foldCase(expected)) throw new Error('the scratch folder is not the folder Atlas made');
+    const file = path.join(real, `${prefix}-${crypto.randomBytes(8).toString('hex')}.bundle`);
+    const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW ?? 0), 0o600);
+    return { file, fd };
+  }
 
   private async closeFolder(folder: string) {
     if (!WIN || !fs.existsSync(folder)) return;

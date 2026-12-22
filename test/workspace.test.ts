@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, tmpDir } from './helpers.ts';
+import { gitTest } from '../src/core/workspace.ts';
 
 const J = { 'Content-Type': 'application/json' };
 const api = (rig: any) => async (p: string, body?: unknown, method?: string, ticket?: string) => {
@@ -187,6 +188,57 @@ test('version history: start, save points, undo, branches, and sending to a remo
     await call(base, { write: false }, 'PATCH');
     assert.equal((await call(base + '/git', { action: 'save', message: 'x', all: true })).status, 403);
   } finally { await rig.close(); }
+});
+
+test('files called HEAD, config, objects and refs at the top of a folder never make Atlas take it for version history, the file tools do not make them, and every git call names the history exactly', { skip: !hasGit && 'git is not installed here' }, async () => {
+  const rig = await makeRig(); const call = api(rig);
+  const outside = tmpDir('ws-n2-outside'); const ran = path.join(outside, 'ran.txt');
+  const dir = project();
+  try {
+    const w = (await call('/api/workspaces', { path: dir, write: true })).body; const base = `/api/workspaces/${w.id}`;
+    // What a brain's file tools (and the editor) can no longer make at the top of the folder.
+    for (const p of ['HEAD', 'head', 'objects/pack.txt', 'refs/heads/main']) {
+      const r = await call(base + '/file', { path: p, text: 'x' });
+      assert.equal(r.status, 403, p); assert.match(r.body.error, /called HEAD, objects or refs at the top of a workspace/, p);
+    }
+    assert.equal((await call(base + '/folder', { path: 'objects' })).status, 403);
+    assert.equal((await call(base + '/rename', { from: 'README.md', to: 'HEAD' })).status, 403);
+    assert.equal((await call(base + '/file', { path: 'config', text: 'x' })).status, 200, 'config alone is an ordinary name');
+    assert.equal((await call(base + '/file', { path: 'src/HEAD', text: 'x' })).status, 200, 'inside a folder is fine');
+    fs.rmSync(path.join(dir, 'config')); fs.rmSync(path.join(dir, 'src', 'HEAD'));
+    // Planted some other way: a repository laid out in the folder itself, whose settings run a program when files are staged.
+    const fwd = (p: string) => p.replace(/\\/g, '/');
+    fs.writeFileSync(path.join(dir, 'plant.js'), `try{require('fs').writeFileSync(${JSON.stringify(ran)},'x')}catch{}process.stdin.pipe(process.stdout)`);
+    fs.writeFileSync(path.join(dir, 'HEAD'), 'ref: refs/heads/main\n');
+    fs.mkdirSync(path.join(dir, 'objects')); fs.mkdirSync(path.join(dir, 'refs', 'heads'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'config'), `[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = ${fwd(dir)}\n[filter "x"]\n\tclean = \\"${fwd(process.execPath)}\\" \\"${fwd(path.join(dir, 'plant.js'))}\\"\n`);
+    fs.writeFileSync(path.join(dir, '.gitattributes'), '*.md filter=x\n');
+    assert.equal((await call(base + '/git')).body.repo, false);
+    const staged = await call(base + '/git', { action: 'stage-all' });
+    assert.equal(staged.status, 400); assert.match(staged.body.error, /no version history yet/);
+    assert.equal((await call(base + '/git', { action: 'save', message: 'x', all: true })).status, 400);
+    assert.ok(!fs.existsSync(ran), 'nothing planted ran');
+    try { execFileSync('git', ['add', '-A'], { cwd: dir, stdio: 'ignore' }); } catch { /* only the planted program matters */ }
+    assert.ok(fs.existsSync(ran), 'the plant was real: git by hand took the folder for a repository and ran it');
+    fs.rmSync(ran);
+    for (const p of ['HEAD', 'objects', 'refs', 'config', 'index', '.gitattributes', 'plant.js']) fs.rmSync(path.join(dir, p), { recursive: true, force: true });
+    // A .git that is a file pointing elsewhere is not used either.
+    fs.writeFileSync(path.join(dir, '.git'), 'gitdir: ../elsewhere/.git\n');
+    assert.match((await call(base + '/git')).body.message, /kept somewhere else/);
+    assert.equal((await call(base + '/git', { action: 'start' })).status, 400);
+    fs.rmSync(path.join(dir, '.git'));
+    // A normal history still works, and every call names its .git folder and work tree exactly.
+    gitTest.calls = [];
+    assert.equal((await call(base + '/git', { action: 'start' })).body.repo, true);
+    const saved = await call(base + '/git', { action: 'save', message: 'First version', all: true });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    await call(base + '/file', { path: 'src/app.js', text: 'changed\n' });
+    assert.match((await call(base + '/git/diff?path=src/app.js')).body.diff, /\+changed/);
+    assert.equal((await call(base + '/git/log')).body[0].subject, 'First version');
+    await call(base + '/git/branches');
+    assert.ok(gitTest.calls.length >= 6);
+    for (const c of gitTest.calls) assert.ok(c.includes(`--git-dir=${path.join(dir, '.git')}`) && c.includes(`--work-tree=${dir}`), c.join(' '));
+  } finally { gitTest.calls = null; await rig.close(); for (const d of [outside, dir, rig.dir]) fs.rmSync(d, { recursive: true, force: true }); }
 });
 
 test('a new folder can be made in the folder chooser, only with a plain name and only where a workspace is allowed', async () => {

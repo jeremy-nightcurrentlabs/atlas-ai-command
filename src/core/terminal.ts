@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Workspace, Workspaces } from './workspace.ts';
-import { Careful, CAREFUL_MODES, CAREFUL_NOTE, PREPARING_NOTE, WAITING_NOTE, canConfine, confine, type CarefulMode, type How } from './confine.ts';
+import { Careful, CAREFUL_MODES, CAREFUL_NOTE, PREPARING_NOTE, WAITING_NOTE, canConfine, confine, insideFolder, overlapping, realNative, type CarefulMode, type How } from './confine.ts';
 import { log } from './log.ts';
 import { inServiceMode } from './startup.ts';
 
@@ -114,8 +114,6 @@ type Live = RunInfo & {
 const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId, careful: r.careful, how: r.how, note: r.note });
 const realOr = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
 const samePath = (a: string, b: string) => (WIN || process.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b);
-/** a is b, or inside b. */
-const insidePath = (a: string, b: string) => { const r = path.relative(b, a); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
 /** Emits 'start', 'prepare' (a careful command's folder is being made ready, or is ready) and 'end' with the run (never with any output). */
 export class Terminal extends EventEmitter {
@@ -172,56 +170,83 @@ export class Terminal extends EventEmitter {
   private carefulPrograms = new Map<() => void, string>();
   /** Confined git calls running now, by workspace id. */
   private confinedGit = new Map<string, number>();
-  /** Workspaces where a full-rights fetch or send is running: nothing with reduced rights may start there until it ends. */
-  private fullGit = new Map<string, Promise<void>>();
+  /**
+   * Workspaces where Atlas is sending or getting the latest through its private copy of the history. Nothing with
+   * reduced rights may start in that folder, or in a folder inside or around it, until it ends; the confined steps
+   * of that work itself carry the token.
+   */
+  private relayLocks = new Map<string, { done: Promise<void>; token: object }>();
   /** How many of Atlas's own git calls ran with reduced rights (for tests and the record). */
   gitConfinedCalls = 0;
-  /** How many fetches and sends ran with full rights in a marked workspace (for tests and the record). */
-  gitFullRemoteCalls = 0;
+  /** How many times Atlas sent or got the latest through its private copy in a marked workspace (for tests and the record). */
+  gitRelayCalls = 0;
 
   /** The workspace this folder is, or is inside (the closest one). */
   private workspaceOf(cwd: string): (Workspace & { exists: boolean }) | undefined {
-    const real = realOr(cwd);
-    return this.d.workspaces.list().filter(w => w.exists && insidePath(real, realOr(w.path))).sort((x, y) => y.path.length - x.path.length)[0];
+    const real = realNative(cwd);
+    return this.d.workspaces.list().map(w => ({ w, r: realNative(w.path) })).filter(x => x.w.exists && insideFolder(real, x.r)).sort((x, y) => y.r.length - x.r.length)[0]?.w;
+  }
+  /** This workspace and every workspace whose folder is inside or around its folder: a command in any of them can change the others' files. */
+  private related(w: Workspace): Set<string> {
+    const real = realNative(w.path);
+    return new Set([w.id, ...this.d.workspaces.list().filter(x => x.exists && overlapping(real, realNative(x.path))).map(x => x.id)]);
   }
   /** A command has run with reduced rights in the workspace this folder belongs to: its version history is no longer trusted. */
   marked(cwd: string): boolean {
     if (!this.careful) return false;
     const m = new Set(this.careful.marked());
-    const real = realOr(cwd);
+    const real = realNative(cwd);
     // Also by folder: a folder that was marked once stays untrusted, whatever workspace it is in now, and so does a folder around it.
-    if (this.careful.markedFolders().some(f => { const r = realOr(f); return insidePath(real, r) || insidePath(r, real); })) return true;
+    if (this.careful.markedFolders().some(f => overlapping(real, f))) return true;
     if (!m.size) return false;
-    return this.d.workspaces.list().some(w => m.has(w.id) && insidePath(real, realOr(w.path)));
+    return this.d.workspaces.list().some(w => m.has(w.id) && insideFolder(real, realNative(w.path)));
   }
-  /** Is a reduced-rights command, program or git call running (or waiting to start) in this folder's workspace? */
+  private busyIn(ids: Set<string>): boolean {
+    if ([...this.runs.values()].some(r => r.state === 'running' && r.careful && ids.has(r.workspaceId))) return true;
+    if ([...this.carefulPrograms.values()].some(id => ids.has(id))) return true;
+    return [...this.confinedGit.entries()].some(([id, n]) => n > 0 && ids.has(id));
+  }
+  /** Is a reduced-rights command, program or git call running (or waiting to start) in this folder's workspace, or in one inside or around it? */
   busy(cwd: string): boolean {
     const w = this.workspaceOf(cwd);
-    if (!w) return false;
-    if ([...this.runs.values()].some(r => r.state === 'running' && r.careful && r.workspaceId === w.id)) return true;
-    if ([...this.carefulPrograms.values()].includes(w.id)) return true;
-    return (this.confinedGit.get(w.id) ?? 0) > 0;
+    return !!w && this.busyIn(this.related(w));
   }
-  /** Runs fn (a full-rights fetch or send) while nothing with reduced rights can start in this workspace. Null when something is running there now. */
-  exclusive<T>(cwd: string, fn: () => Promise<T>): Promise<T> | null {
+  /**
+   * Runs fn (sending or getting the latest) while nothing with reduced rights can start in this folder's workspace or
+   * in one inside or around it. fn is given a token for its own confined git calls. Null when something runs there now.
+   */
+  exclusive<T>(cwd: string, fn: (token: object) => Promise<T>): Promise<T> | null {
     const w = this.workspaceOf(cwd);
-    if (!w || this.busy(cwd) || this.fullGit.has(w.id)) return null;
+    if (!w) return null;
+    const ids = this.related(w);
+    if (this.busyIn(ids) || [...ids].some(id => this.relayLocks.has(id))) return null;
     let release!: () => void;
-    const lock = new Promise<void>(r => { release = r; });
-    this.fullGit.set(w.id, lock);
-    this.gitFullRemoteCalls++;
+    const token = {};
+    this.relayLocks.set(w.id, { done: new Promise<void>(r => { release = r; }), token });
+    this.gitRelayCalls++;
     let out: Promise<T>;
-    try { out = fn(); } catch (e) { out = Promise.reject(e); }
-    void out.catch(() => undefined).finally(() => { if (this.fullGit.get(w.id) === lock) this.fullGit.delete(w.id); release(); });
+    try { out = fn(token); } catch (e) { out = Promise.reject(e); }
+    void out.catch(() => undefined).finally(() => { if (this.relayLocks.get(w.id)?.token === token) this.relayLocks.delete(w.id); release(); });
     return out;
   }
-  /** Waits while a full-rights fetch or send runs in this workspace. */
-  private async afterFullGit(workspaceId: string, waiting?: () => void) {
+  /** Waits while Atlas sends or gets the latest in this workspace, or in one inside or around it (except the work that holds `token`). */
+  private async afterRelay(workspaceId: string, waiting?: () => void, token?: object) {
     let told = false;
-    for (let lock = this.fullGit.get(workspaceId); lock; lock = this.fullGit.get(workspaceId)) { if (!told && waiting) { waiting(); told = true; } await lock; }
+    for (;;) {
+      let w: Workspace;
+      try { w = this.d.workspaces.get(workspaceId); } catch { return; }
+      const ids = this.related(w);
+      const lock = [...this.relayLocks.entries()].find(([id, l]) => ids.has(id) && l.token !== token)?.[1];
+      if (!lock) return;
+      if (!told && waiting) { waiting(); told = true; }
+      await lock.done;
+    }
   }
-  /** Runs one of Atlas's own git calls with reduced rights. Never with full rights: when that is not possible, `refused` says why. */
-  async runGit(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string> }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string }> {
+  /**
+   * Runs one of Atlas's own git calls with reduced rights. Never with full rights: when that is not possible, `refused`
+   * says why. With `out`, what git prints is written to that open file, up to `max` bytes (`tooBig` when it was more).
+   */
+  async runGit(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string>; token?: object; out?: { fd: number; max: number } }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string; tooBig?: boolean }> {
     const w = this.workspaceOf(cwd);
     if (!w) return { code: null, stdout: '', stderr: '', refused: 'this folder is not a workspace' };
     this.confinedGit.set(w.id, (this.confinedGit.get(w.id) ?? 0) + 1);
@@ -231,20 +256,31 @@ export class Terminal extends EventEmitter {
       if (why) return { code: null, stdout: '', stderr: '', refused: why };
       let child: ChildProcess, where: string;
       try {
-        await this.afterFullGit(w.id);
+        await this.afterRelay(w.id, undefined, o.token);
         const ready = await this.careful!.prepare(w, () => { /* the first time only */ });
-        where = path.join(ready.folder, path.relative(realOr(w.path), realOr(cwd)));
+        where = path.join(ready.folder, path.relative(realNative(w.path), realNative(cwd)));
         const plan = confine({ program, args, cwd: where, env: { ...commandEnv(), ...o.env }, workspace: ready.folder, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher });
         child = spawn(plan.program, plan.args, { cwd: where, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { return { code: null, stdout: '', stderr: '', refused: `Atlas could not set up reduced rights for it: ${(e as Error).message}` }; }
       this.gitConfinedCalls++;
       return await new Promise(resolve => {
-        let stdout = '', stderr = '', live = true;
+        let stdout = '', stderr = '', live = true, written = 0, tooBig = false, writeFailed = '';
         const outDec = new StringDecoder('utf8'), errDec = new StringDecoder('utf8');
-        child.stdout!.on('data', (b: Buffer) => { if (stdout.length < 8 * 1024 * 1024) stdout += outDec.write(b); });
+        child.stdout!.on('data', (b: Buffer) => {
+          if (!o.out) { if (stdout.length < 8 * 1024 * 1024) stdout += outDec.write(b); return; }
+          if (tooBig || writeFailed) return;
+          written += b.length;
+          if (written > o.out.max) { tooBig = true; killTree(child, () => live); return; }
+          try { for (let at = 0; at < b.length;) at += fs.writeSync(o.out.fd, b, at, b.length - at); } catch (e) { writeFailed = (e as Error).message; killTree(child, () => live); }
+        });
         child.stderr!.on('data', (b: Buffer) => { if (stderr.length < 64 * 1024) stderr += errDec.write(b); });
         const timer = setTimeout(() => { killTree(child, () => live); stderr += '\nGit took too long and was stopped.'; }, o.timeout);
-        const end = (code: number | null, problem?: string) => { if (!live) return; live = false; clearTimeout(timer); resolve(problem ? { code: null, stdout: '', stderr: '', refused: problem } : { code, stdout, stderr }); };
+        const end = (code: number | null, problem?: string) => {
+          if (!live) return; live = false; clearTimeout(timer);
+          if (problem) return resolve({ code: null, stdout: '', stderr: '', refused: problem });
+          if (writeFailed) return resolve({ code: null, stdout: '', stderr: `Atlas could not write what git sent: ${writeFailed}` });
+          resolve({ code: tooBig ? null : code, stdout, stderr, ...(tooBig ? { tooBig } : {}) });
+        };
         child.once('error', err => end(null, `Atlas could not start git with reduced rights: ${err.message}`));
         child.once('close', code => end(code));
       });
@@ -252,6 +288,16 @@ export class Terminal extends EventEmitter {
       const n = (this.confinedGit.get(w.id) ?? 1) - 1;
       if (n > 0) this.confinedGit.set(w.id, n); else this.confinedGit.delete(w.id);
     }
+  }
+  /** A new file in this workspace's scratch folder for Atlas to write into (see Careful.freshScratchFile). The folders are made ready first. */
+  async scratchFile(cwd: string, prefix: string): Promise<{ file: string; fd: number }> {
+    const w = this.workspaceOf(cwd);
+    if (!w || !this.careful) throw new Error('this folder is not a workspace');
+    this.checkPlace(w);
+    const why = this.carefulWhyNot(w);
+    if (why) throw new Error(why);
+    await this.careful.prepare(w, () => { /* the first time only */ });
+    return this.careful.freshScratchFile(w.id, prefix);
   }
 
   /** The workspace folder must still be the folder that was checked when it was added: not moved, and not replaced by a link. */
@@ -396,7 +442,7 @@ export class Terminal extends EventEmitter {
   private async startCareful(run: Live, w: Workspace, sh: { program: string; args: string[]; verbatim?: boolean }, ms: number) {
     let child: ChildProcess;
     try {
-      await this.afterFullGit(w.id, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
+      await this.afterRelay(w.id, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
       if (run.state !== 'running') return;                     // stopped while waiting
       const ready = await this.careful!.prepare(w, () => { run.note = PREPARING_NOTE; this.emit('prepare', view(run)); });
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
@@ -550,7 +596,7 @@ export class Terminal extends EventEmitter {
       void (async () => {
         let c: ChildProcess;
         try {
-          await this.afterFullGit(w.id);
+          await this.afterRelay(w.id);
           if (!live) return;
           const ready = await this.careful!.prepare(w, () => { /* the screen hears of it through the command list */ });
           if (!live) return;

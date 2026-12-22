@@ -90,13 +90,13 @@ export const part: Part = {
     });
 
     // In a workspace where a command has run with reduced rights, Atlas's own git calls run with reduced rights too (see workspace.ts).
-    core.workspaces.gitGuard = { marked: cwd => term.marked(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o), exclusive: (cwd, fn) => term.exclusive(cwd, fn) };
+    core.workspaces.gitGuard = { marked: cwd => term.marked(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o), exclusive: (cwd, fn) => term.exclusive(cwd, fn), scratchFile: (cwd, prefix) => term.scratchFile(cwd, prefix) };
 
     core.parts.terminal = {
       allowed: (workspaceId: string) => term.allowed(workspaceId),
       /** One program, a list of arguments, no shell. Answers { exitCode, output, state }; exitCode is null when it was stopped or ran out of time. */
       gitConfinedCalls: () => term.gitConfinedCalls,
-      gitFullRemoteCalls: () => term.gitFullRemoteCalls,
+      gitRelayCalls: () => term.gitRelayCalls,
       runAndWait: (workspaceId: string, program: string, args: string[], opts: { timeoutMs?: number; signal?: AbortSignal } = {}) => term.runProgram(workspaceId, program, args, opts),
     };
 
