@@ -102,3 +102,17 @@ export function finished(core: Core, id: string, ms = 15000): Promise<any> {
     core.jobs.on('finished', on);
   });
 }
+
+/**
+ * Linux: whether any process is still running the given script. A boxed command sees its own private
+ * process numbers, so the numbers it prints say nothing outside the box; this looks at the real processes.
+ * On other systems the answer is null and the caller checks the process numbers.
+ */
+export function runningScript(script: string): boolean | null {
+  if (process.platform !== 'linux') return null;
+  for (const name of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(name) || Number(name) === process.pid) continue;
+    try { if (fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').includes(script)) return true; } catch { /* ended meanwhile, or not ours to read */ }
+  }
+  return false;
+}
