@@ -6,5 +6,7 @@ import { part as reminders } from './reminders.ts';
 import { part as ownTools } from './own-tools.ts';
 import { part as handyTools } from './handy-tools.ts';
 import { part as channels } from './channels.ts';
+import { part as startup } from './startup.ts';
+import { part as codeMap } from './code-map.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels];
+export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap];

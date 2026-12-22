@@ -16,7 +16,8 @@
     "evidence": "node tools/evidence.ts",
     "postinstall": "node tools/setup-engines.ts",
     "engine-check": "node tools/engine-check.ts",
-    "check-public": "node tools/check-public.ts"
+    "check-public": "node tools/check-public.ts",
+    "service": "node tools/service.ts"
   },
   "license": "MIT",
   "devDependencies": {

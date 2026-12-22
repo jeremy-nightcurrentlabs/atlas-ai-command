@@ -323,9 +323,24 @@ export class Safety {
   private folderPrivate(): 'yes' | 'no' | 'unknown' {
     const root = this.d.paths.root;
     try {
+      if (process.env.ATLAS_SERVICE === '1' && process.platform !== 'win32') return this.serviceFolderPrivate(root);
       if (process.platform === 'win32') return this.everybody(root).any ? 'no' : 'yes';
       return (fs.statSync(root).mode & 0o077) === 0 ? 'yes' : 'no';
     } catch { return 'unknown'; }
+  }
+  /**
+   * Linux and macOS, background service: the folder belongs to the service account; its group (the owners)
+   * may only pass through it, and the only files anyone else may read are the sign-in key and the address
+   * (for the owners group) and the service file (which holds no secret).
+   */
+  private serviceFolderPrivate(root: string): 'yes' | 'no' {
+    const st = fs.statSync(root);
+    if (st.uid !== process.getuid?.() || (st.mode & 0o067) !== 0) return 'no';      // the owners group may pass through (--x), nothing more
+    for (const name of fs.readdirSync(root)) {
+      const m = fs.lstatSync(path.join(root, name)).mode & 0o077;
+      if (name === 'service.json' ? (m & 0o022) !== 0 : name === 'token' || name === 'runtime.json' ? (m & ~0o040) !== 0 : m !== 0) return 'no';
+    }
+    return 'yes';
   }
   /** Can another account on this PC change the program itself? If so it could make Atlas do anything at the next start. */
   private programSafe(): 'yes' | 'no' | 'unknown' {
@@ -375,8 +390,11 @@ export class Safety {
         detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'The pool is on, and no other PC has been added yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn the pool off at any time.' } as Check] : []),
       ...(this.chat && this.chat() !== 'off' ? [{ id: 'chat', state: 'info', title: 'Atlas answers in your chat rooms', detail: 'Chat through Matrix is on. Answers to people you linked are sent to your chat server, also when work otherwise stays on this PC. In encrypted rooms only the people in the room can read them. Turn it off under People.' } as Check] : []),
       { id: 'key', state: 'good', title: 'A sign-in key is needed', detail: 'Every screen and every action needs the sign-in key. The desktop app uses it for you.' },
+      ...(process.env.ATLAS_SERVICE === '1' ? [{ id: 'service', state: 'info', title: 'Atlas runs as a background service, under its own account', detail: 'It starts with the computer, before anyone signs in. Its account cannot open your own files, only the folders you said yes to, and your account can read only its sign-in key and address. Administrators of this PC can still read and change everything Atlas keeps.' } as Check] : []),
+      ...(process.env.ATLAS_SERVICE === '1' ? [{ id: 'folder', state: priv === 'yes' ? 'good' : priv === 'no' ? 'attention' : 'info', title: priv === 'no' ? 'Other accounts on this PC may be able to read Atlas data' : 'Atlas data is private to the Atlas service',
+        detail: priv === 'yes' ? 'Only the Atlas service, the system and this PC\'s administrators can open the data folder. Your own account can read just two files in it: the sign-in key and the address Atlas listens on.' : priv === 'no' ? 'The data folder of the Atlas service can be opened by other accounts on this PC. Ask an administrator to remove the service and set it up again (npm run service -- remove, then install); your data is kept.' : 'This could not be checked just now.' } as Check] : [
       { id: 'folder', state: priv === 'yes' ? 'good' : priv === 'no' ? 'attention' : 'info', title: priv === 'no' ? 'Other accounts on this PC may be able to read Atlas data' : 'Atlas data is private to your account',
-        detail: priv === 'yes' ? 'Only your Windows account, and this PC\'s administrators, can open the data folder.' : priv === 'no' ? 'The data folder can be opened by other accounts on this PC. Quit Atlas and start it again; if this stays, ask for help.' : 'This could not be checked just now.' },
+        detail: priv === 'yes' ? 'Only your Windows account, and this PC\'s administrators, can open the data folder.' : priv === 'no' ? 'The data folder can be opened by other accounts on this PC. Quit Atlas and start it again; if this stays, ask for help.' : 'This could not be checked just now.' } as Check]),
       { id: 'program', state: prog === 'yes' ? 'good' : prog === 'no' ? 'attention' : 'info', title: prog === 'no' ? 'Other accounts on this PC can change the Atlas program' : 'The Atlas program can only be changed by you',
         detail: prog === 'yes' ? 'Other accounts on this PC cannot alter the program files.' : prog === 'no' ? 'The folder Atlas runs from can be written to by other accounts on this PC. Someone using another account could alter Atlas. Keep Atlas in a folder inside your own user folder, or ask for help.' : 'This could not be checked just now.' },
       { id: 'content', state: 'good', title: 'What you ask and what Atlas answers is not kept',

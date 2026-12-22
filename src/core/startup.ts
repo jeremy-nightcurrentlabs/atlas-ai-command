@@ -1,0 +1,520 @@
+// Two ways for Atlas to start by itself, and the checks that keep them safe.
+//  1. "Start Atlas when I sign in": for the owner's own account only. No administrator rights.
+//  2. "Run Atlas as a background service under its own account": from the moment the computer
+//     starts, before anyone signs in, under an account that cannot read the owner's own files.
+//     Set up once by an administrator with tools/service.ts.
+// Everything system-specific about both is here, so the core, the desktop app and the
+// command-line tool all agree. Node built-ins only.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export type Sys = 'win32' | 'linux' | 'darwin';
+export const SYS: Sys = process.platform === 'win32' ? 'win32' : process.platform === 'darwin' ? 'darwin' : 'linux';
+export const PROGRAM_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const CORE_SCRIPT = path.join(PROGRAM_DIR, 'src', 'core', 'main.ts');
+
+export const SIGN_IN = {
+  runKey: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+  value: 'Atlas AI Command',
+  desktopFile: 'atlas-ai-command.desktop',
+  agentLabel: 'com.atlas-ai-command.app',
+};
+export const SERVICE = {
+  name: 'AtlasAICommand',
+  display: 'Atlas AI Command',
+  winAccount: 'NT SERVICE\\AtlasAICommand',
+  unit: 'atlas-ai-command.service',
+  linuxUser: 'atlas-ai',
+  macUser: '_atlasai',
+  group: 'atlas-ai-owners',
+  daemonLabel: 'com.atlas-ai-command.service',
+  marker: 'service.json',
+};
+
+/**
+ * Windows: system programs are always run from the Windows folder by their full name, never found
+ * through the search path, where another program of the same name could be waiting.
+ */
+export const winTool = (exe: string) => path.win32.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', exe);
+export const POWERSHELL = () => path.win32.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+
+const run = (program: string, args: string[], timeout = 15000) => new Promise<{ code: number; out: string; err: string }>(resolve => {
+  execFile(program, args, { windowsHide: true, timeout, encoding: 'utf8' }, (e, out, err) => {
+    resolve({ code: e ? (typeof (e as any).code === 'number' ? (e as any).code : 1) : 0, out: String(out ?? ''), err: String(err ?? '') });
+  });
+});
+
+// ---------- writing a command line for each system
+
+/** One argument for a Windows command line, as Windows programs read it back. Paths with spaces are certain. */
+export function winQuote(a: string): string {
+  if (/[\0\r\n]/.test(a)) throw new Error('A part of the command holds a line break');
+  if (a && !/[\s"]/.test(a)) return a;
+  let out = '"', slashes = 0;
+  for (const ch of a) {
+    if (ch === '\\') { slashes++; continue; }
+    if (ch === '"') { out += '\\'.repeat(slashes * 2 + 1) + '"'; slashes = 0; continue; }
+    out += '\\'.repeat(slashes) + ch; slashes = 0;
+  }
+  return out + '\\'.repeat(slashes * 2) + '"';
+}
+export const winCommandLine = (cmd: string[]) => cmd.map(winQuote).join(' ');
+
+/** One argument for the Exec line of a Linux .desktop file (the Desktop Entry rules). */
+export function desktopQuote(a: string): string {
+  if (/[\0\r\n]/.test(a)) throw new Error('A part of the command holds a line break');
+  let s = a === '' || /[\s"'\\><~|&;$*?#()`]/.test(a) ? '"' + a.replace(/(["`$\\])/g, '\\$1') + '"' : a;
+  s = s.replace(/\\/g, '\\\\');           // the file's own rule for backslashes applies on top of the quoting rule
+  return s.replace(/%/g, '%%');
+}
+
+/** One argument for a systemd unit file line such as ExecStart=. */
+export function systemdQuote(a: string): string {
+  if (/[\0\r\n]/.test(a)) throw new Error('A part of the command holds a line break');
+  const e = a.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%').replace(/\$/g, '$$$$');
+  return a === '' || /[\s"'\\;]/.test(a) ? `"${e}"` : e;
+}
+
+export const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+const PLIST_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n';
+const plistArgs = (cmd: string[]) => `  <key>ProgramArguments</key>\n  <array>\n${cmd.map(a => `    <string>${xml(a)}</string>`).join('\n')}\n  </array>\n`;
+
+/** The Linux sign-in file. */
+export function desktopEntry(cmd: string[]): string {
+  return ['[Desktop Entry]', 'Type=Application', 'Name=Atlas AI Command', 'Comment=Starts Atlas AI Command when you sign in',
+    `Exec=${cmd.map(desktopQuote).join(' ')}`, 'Terminal=false', 'X-GNOME-Autostart-enabled=true', ''].join('\n');
+}
+
+/** The macOS sign-in file. NOT TESTED ON A MAC: there was none to test on. */
+export function launchAgentPlist(cmd: string[]): string {
+  return PLIST_HEAD + `  <key>Label</key>\n  <string>${SIGN_IN.agentLabel}</string>\n` + plistArgs(cmd)
+    + '  <key>RunAtLoad</key>\n  <true/>\n  <key>ProcessType</key>\n  <string>Interactive</string>\n</dict>\n</plist>\n';
+}
+
+export type ServicePlan = { node: string; script: string; program: string; dataDir: string; account: string; group?: string; owners?: string[]; extraGroups?: string[]; runAsNode?: boolean };
+
+/** The Linux service. */
+export function systemdUnit(p: ServicePlan): string {
+  const env = (k: string, v: string) => `Environment=${systemdQuote(`${k}=${v}`)}`;
+  return [
+    '# Atlas AI Command as a background service. Written by tools/service.ts; remove with "npm run service -- remove".',
+    '[Unit]',
+    'Description=Atlas AI Command',
+    'After=network-online.target',
+    'Wants=network-online.target',
+    // At most five restarts an hour, then it stays stopped until someone looks.
+    'StartLimitIntervalSec=3600',
+    'StartLimitBurst=5',
+    '',
+    '[Service]',
+    'Type=simple',
+    `User=${p.account}`,
+    `Group=${p.group ?? SERVICE.group}`,
+    ...(p.extraGroups?.length ? [`SupplementaryGroups=${p.extraGroups.join(' ')}`] : []),
+    `WorkingDirectory=${p.program.replace(/%/g, '%%')}`,
+    `ExecStart=${[p.node, p.script].map(systemdQuote).join(' ')}`,
+    env('ATLAS_DATA_DIR', p.dataDir),
+    env('ATLAS_SERVICE', '1'),
+    env('ATLAS_SERVICE_ACCOUNT', p.account),
+    env('ATLAS_OWNER_GROUP', p.group ?? SERVICE.group),
+    env('NODE_NO_WARNINGS', '1'),
+    // The data folder: made and owned by the service account; the owners group may pass through
+    // it to the two files it is given, and nothing else (new files are private to the service).
+    'StateDirectory=atlas-ai-command',
+    'StateDirectoryMode=0710',
+    'UMask=0077',
+    'NoNewPrivileges=yes',
+    'ProtectSystem=full',
+    'PrivateTmp=yes',
+    'Restart=on-failure',
+    'RestartSec=10',
+    // The stop request goes to the core alone, which stops its own engines; the rest are ended after 30 seconds.
+    'KillMode=mixed',
+    'TimeoutStopSec=30',
+    '',
+    '[Install]',
+    'WantedBy=multi-user.target',
+    '',
+  ].join('\n');
+}
+
+/** The macOS service. NOT TESTED ON A MAC: there was none to test on. */
+export function launchDaemonPlist(p: ServicePlan): string {
+  const envs: [string, string][] = [['ATLAS_DATA_DIR', p.dataDir], ['ATLAS_SERVICE', '1'], ['ATLAS_SERVICE_ACCOUNT', p.account], ['ATLAS_OWNER_GROUP', p.group ?? SERVICE.group], ['NODE_NO_WARNINGS', '1'], ...(p.runAsNode ? [['ELECTRON_RUN_AS_NODE', '1'] as [string, string]] : [])];
+  return PLIST_HEAD
+    + `  <key>Label</key>\n  <string>${SERVICE.daemonLabel}</string>\n`
+    + `  <key>UserName</key>\n  <string>${xml(p.account)}</string>\n`
+    + `  <key>GroupName</key>\n  <string>${xml(p.group ?? SERVICE.group)}</string>\n`
+    + plistArgs([p.node, p.script])
+    + `  <key>WorkingDirectory</key>\n  <string>${xml(p.program)}</string>\n`
+    + `  <key>EnvironmentVariables</key>\n  <dict>\n${envs.map(([k, v]) => `    <key>${k}</key>\n    <string>${xml(v)}</string>`).join('\n')}\n  </dict>\n`
+    + '  <key>RunAtLoad</key>\n  <true/>\n'
+    + '  <key>KeepAlive</key>\n  <dict>\n    <key>SuccessfulExit</key>\n    <false/>\n  </dict>\n'
+    + '  <key>ThrottleInterval</key>\n  <integer>60</integer>\n'
+    + '  <key>Umask</key>\n  <integer>63</integer>\n'
+    + '  <key>ExitTimeOut</key>\n  <integer>30</integer>\n'
+    + `  <key>StandardErrorPath</key>\n  <string>${xml(path.posix.join(p.dataDir, 'logs', 'service.log'))}</string>\n`
+    + '</dict>\n</plist>\n';
+}
+
+/** The settings file the small Windows service program reads (tools/service/AtlasService.cs). */
+export function windowsServiceConf(p: ServicePlan): string {
+  for (const v of [p.node, p.script, p.program, p.dataDir, p.account, ...(p.owners ?? [])]) if (/[\r\n]/.test(v)) throw new Error('A setting holds a line break');
+  return ['# Settings for the Atlas background service. Written by tools/service.ts; run it again to change them.',
+    `node=${p.node}`, `script=${p.script}`, `program=${p.program}`, `data=${p.dataDir}`, `account=${p.account}`,
+    `owners=${(p.owners ?? []).join(';')}`, `runAsNode=${p.runAsNode ? 1 : 0}`, ''].join('\r\n');
+}
+
+// ---------- "Start Atlas when I sign in"
+
+export type SignInOpts = { sys?: Sys; env?: NodeJS.ProcessEnv; home?: string; testDir?: string; valueName?: string };
+
+function resolve(o: SignInOpts) {
+  const env = o.env ?? process.env;
+  const testDir = o.testDir ?? env.ATLAS_STARTUP_TEST_DIR ?? '';
+  const sys: Sys = o.sys ?? (testDir && ['win32', 'linux', 'darwin'].includes(env.ATLAS_STARTUP_TEST_SYSTEM ?? '') ? env.ATLAS_STARTUP_TEST_SYSTEM as Sys : SYS);
+  return { env, testDir, sys, home: o.home ?? os.homedir(), value: o.valueName ?? SIGN_IN.value };
+}
+
+/** Where the sign-in entry lives. null means the Windows registry (the real thing, not a test). */
+export function signInFile(o: SignInOpts = {}): string | null {
+  const { env, testDir, sys, home, value } = resolve(o);
+  if (testDir) return path.join(testDir, sys === 'win32' ? `${value}.run.txt` : sys === 'darwin' ? `${SIGN_IN.agentLabel}.plist` : SIGN_IN.desktopFile);
+  if (sys === 'win32') return null;
+  if (sys === 'darwin') return path.join(home, 'Library', 'LaunchAgents', `${SIGN_IN.agentLabel}.plist`);
+  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'autostart', SIGN_IN.desktopFile);
+}
+
+/** The text that is put in place for a command. */
+export function signInText(sys: Sys, cmd: string[]): string {
+  return sys === 'win32' ? winCommandLine(cmd) : sys === 'darwin' ? launchAgentPlist(cmd) : desktopEntry(cmd);
+}
+
+/** What is in place now, read from the system each time: the command line text, or null when there is none. */
+export async function readSignIn(o: SignInOpts = {}): Promise<string | null> {
+  const file = signInFile(o);
+  if (file) { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } }
+  const { value } = resolve(o);
+  const r = await run(winTool('reg.exe'), ['query', SIGN_IN.runKey, '/v', value]);
+  if (r.code !== 0) return null;
+  for (const line of r.out.split(/\r?\n/)) {
+    const m = /^\s+(.+?)\s{4}REG_(?:EXPAND_)?SZ\s{4}(.*)$/.exec(line);
+    if (m && m[1].toLowerCase() === value.toLowerCase()) return m[2];
+  }
+  return null;
+}
+
+/** Puts the entry in place (a command) or takes it away (null). */
+export async function writeSignIn(o: SignInOpts, cmd: string[] | null): Promise<void> {
+  const { sys, value } = resolve(o);
+  const file = signInFile(o);
+  if (file) {
+    if (!cmd) { fs.rmSync(file, { force: true }); return; }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, signInText(sys, cmd), { mode: 0o644 });
+    fs.renameSync(tmp, file);
+    return;
+  }
+  const r = cmd
+    ? await run(winTool('reg.exe'), ['add', SIGN_IN.runKey, '/v', value, '/t', 'REG_SZ', '/d', winCommandLine(cmd), '/f'])
+    : await run(winTool('reg.exe'), ['delete', SIGN_IN.runKey, '/v', value, '/f']);
+  // Removing a value that is not there is not a fault.
+  if (r.code !== 0 && cmd) throw new Error('Windows did not accept the change: ' + (r.err || r.out).trim().slice(0, 200));
+}
+
+/**
+ * What starts at sign-in. The desktop app tells the core how it was itself started (ATLAS_APP_COMMAND,
+ * a JSON list); a core started without the app is started again the same way it runs now.
+ */
+export function signInCommand(env: NodeJS.ProcessEnv = process.env): { how: 'app' | 'core'; cmd: string[] } {
+  try {
+    const list = JSON.parse(env.ATLAS_APP_COMMAND ?? '');
+    if (Array.isArray(list) && list.length && list.every(x => typeof x === 'string' && x && !/[\0\r\n]/.test(x)) && path.isAbsolute(list[0])) return { how: 'app', cmd: list };
+  } catch { /* not started by the app */ }
+  return { how: 'core', cmd: [process.execPath, CORE_SCRIPT] };
+}
+
+// ---------- the background service, seen from inside the core
+
+export const inServiceMode = (env: NodeJS.ProcessEnv = process.env) => env.ATLAS_SERVICE === '1';
+
+/** Windows: the accounts (SIDs or plain names) that may read the sign-in key. Anything odd is left out. */
+export function ownerAccounts(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.ATLAS_OWNER_ACCOUNTS ?? '').split(/[;,]/).map(s => s.trim())
+    .filter(s => /^S-1-/i.test(s) ? /^S-1-(5-21|12-1)(-\d+)+$/.test(s) : /^[A-Za-z0-9 ._-]{1,64}(\\[A-Za-z0-9 ._-]{1,64})?$/.test(s));
+}
+
+function groupId(name: string): number | null {
+  try {
+    for (const line of fs.readFileSync('/etc/group', 'utf8').split('\n')) { const f = line.split(':'); if (f[0] === name && /^\d+$/.test(f[2] ?? '')) return Number(f[2]); }
+  } catch { /* no such file */ }
+  return null;
+}
+function userId(name: string): number | null {
+  try {
+    for (const line of fs.readFileSync('/etc/passwd', 'utf8').split('\n')) { const f = line.split(':'); if (f[0] === name && /^\d+$/.test(f[2] ?? '')) return Number(f[2]); }
+  } catch { /* no such file */ }
+  return null;
+}
+
+/**
+ * In service mode the owner's own window must be able to read exactly two files: the sign-in key and
+ * runtime.json (where the core is listening). Called each time the core writes either of them, because a
+ * newly written file starts with the folder's permissions only.
+ */
+export function shareWithOwners(files: string[], env: NodeJS.ProcessEnv = process.env, note: (m: string) => void = () => {}) {
+  if (!inServiceMode(env)) return;
+  if (SYS === 'win32') {
+    const who = ownerAccounts(env);
+    for (const f of files) for (const w of who) {
+      if (!fs.existsSync(f)) continue;
+      try { execFileSync(winTool('icacls.exe'), [f, '/grant', `${w.startsWith('S-1-') ? '*' + w : w}:(R)`], { windowsHide: true, stdio: 'ignore', timeout: 10000 }); }
+      catch (e) { note(`could not let ${w} read ${path.basename(f)}: ${(e as Error).message}`); }
+    }
+    return;
+  }
+  const group = env.ATLAS_OWNER_GROUP;
+  if (!group || !/^[a-z_][a-z0-9_-]{0,31}$/.test(group)) return;
+  const gid = groupId(group);
+  if (gid === null) { note(`the group ${group} was not found`); return; }
+  for (const f of files) {
+    if (!fs.existsSync(f)) continue;
+    try { fs.chownSync(f, -1, gid); fs.chmodSync(f, 0o640); } catch (e) { note(`could not let the ${group} group read ${path.basename(f)}: ${(e as Error).message}`); }
+  }
+}
+
+const accessSeen = new Map<string, number>();
+/** Can the core itself read (and, if needed, change) this folder? Only a refusal counts: a missing folder is not a need. */
+export function canUseFolder(dir: string, write: boolean): boolean {
+  if ((accessSeen.get(dir + '|' + write) ?? 0) > Date.now() - 10 * 60_000) return true;
+  const denied = (e: unknown) => ['EACCES', 'EPERM'].includes((e as NodeJS.ErrnoException).code ?? '');
+  try { fs.readdirSync(dir); } catch (e) { return !denied(e); }
+  if (write) {
+    if (SYS !== 'win32') { try { fs.accessSync(dir, fs.constants.W_OK); } catch (e) { return !denied(e); } }
+    else {
+      // On Windows the only true answer is to try: a tiny empty folder, made and removed at once.
+      try { fs.rmdirSync(fs.mkdtempSync(path.join(dir, '.atlas-access-check-'))); } catch (e) { return !denied(e); }
+    }
+  }
+  accessSeen.set(dir + '|' + write, Date.now());
+  return true;
+}
+
+// ---------- the background service, seen from the owner's desktop app
+
+/** The shared data folder for service mode. */
+export function serviceDataDir(sys: Sys = SYS, env: NodeJS.ProcessEnv = process.env): string {
+  if (sys === 'win32') return path.win32.join(env.ProgramData || env.ALLUSERSPROFILE || 'C:\\ProgramData', 'Atlas AI Command');
+  if (sys === 'darwin') return '/Library/Application Support/Atlas AI Command';
+  return '/var/lib/atlas-ai-command';
+}
+export const serviceAccount = (sys: Sys = SYS) => sys === 'win32' ? SERVICE.winAccount : sys === 'darwin' ? SERVICE.macUser : SERVICE.linuxUser;
+
+/** The security number Windows gives the account of a service (NT SERVICE\<name>): worked out, not looked up. */
+export function serviceSid(name: string): string {
+  const h = crypto.createHash('sha1').update(Buffer.from(name.toUpperCase(), 'utf16le')).digest();
+  return 'S-1-5-80-' + [0, 4, 8, 12, 16].map(i => h.readUInt32LE(i)).join('-');
+}
+export const TRUSTED_INSTALLER = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464';
+/** Who may own or change the shared data folder on Windows: the system, administrators, Windows' installer, and the service. */
+export const windowsTrusted = () => ['SY', 'S-1-5-18', 'BA', 'S-1-5-32-544', TRUSTED_INSTALLER, serviceSid(SERVICE.name)];
+
+const RIGHTS: Record<string, number> = {
+  GA: 0x10000000, GR: 0x80000000, GW: 0x40000000, GX: 0x20000000, RC: 0x20000, SD: 0x10000, WD: 0x40000, WO: 0x80000,
+  CC: 0x1, DC: 0x2, LC: 0x4, SW: 0x8, RP: 0x10, WP: 0x20, DT: 0x40, LO: 0x80, CR: 0x100,
+  FA: 0x1f01ff, FR: 0x120089, FW: 0x120116, FX: 0x1200a0,
+};
+// Writing data, adding files or folders, changing attributes, deleting, changing permissions or owner, and the "all"/"write" forms.
+const WRITE = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000 | 0x2000000 | 0x1000000;
+
+function rightsMask(r: string): number | null {
+  if (/^0x[0-9a-f]+$/i.test(r)) return parseInt(r, 16);
+  if (r.length % 2) return null;
+  let m = 0;
+  for (let i = 0; i < r.length; i += 2) { const v = RIGHTS[r.slice(i, i + 2).toUpperCase()]; if (v === undefined) return null; m |= v; }
+  return m >>> 0;
+}
+
+/**
+ * Windows: reads a permission description (SDDL, as Get-Acl gives it). Answers a plain reason when the
+ * item is owned by, or can be changed by, anyone other than the trusted accounts; null when it is safe.
+ */
+export function sddlProblem(sddl: string, trusted: string[] = windowsTrusted()): string | null {
+  const ok = (sid: string) => trusted.some(t => t.toUpperCase() === sid.toUpperCase());
+  const owner = /^O:([A-Z]{2}|S-1-[\d-]+)/i.exec(sddl.trim());
+  if (!owner) return 'its owner could not be read';
+  if (!ok(owner[1])) return 'it is owned by an account that is not the system, the administrators or the Atlas service';
+  const d = /D:([A-Z]*)((?:\([^)]*\))*)/i.exec(sddl);
+  if (!d || /NO_ACCESS_CONTROL/i.test(sddl)) return 'it has no permissions set, so anyone may change it';
+  for (const ace of d[2].match(/\([^)]*\)/g) ?? []) {
+    const f = ace.slice(1, -1).split(';');
+    if (f.length < 6) return 'its permissions could not be read';
+    const [type, , rights, , , sid] = f;
+    if (/^(D|OD|XD|AU|AL|OU|OL|ML)$/i.test(type)) continue;              // refusals, auditing and labels give nobody anything
+    const mask = rightsMask(rights);
+    if (mask === null) return 'its permissions could not be read';
+    if ((mask & WRITE) && !ok(sid)) return 'another account on this PC may change it';
+  }
+  return null;
+}
+
+/** Windows: the permission descriptions of some files or folders, in the same order. Empty text for one that could not be read. */
+export async function windowsAcl(paths: string[]): Promise<string[]> {
+  const script = "$ErrorActionPreference='SilentlyContinue'; foreach ($p in ($env:ATLAS_ACL_PATHS -split '\\|')) { $a = Get-Acl -LiteralPath $p; if ($a) { $a.Sddl } else { '-' } }";
+  return new Promise(resolve => {
+    execFile(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', script],
+      { windowsHide: true, timeout: 20000, encoding: 'utf8', env: { ...process.env, ATLAS_ACL_PATHS: paths.join('|') } },
+      (_e, out) => { const lines = String(out ?? '').split(/\r?\n/).filter(Boolean); resolve(paths.map((_, i) => lines[i] && lines[i] !== '-' ? lines[i] : '')); });
+  });
+}
+
+/**
+ * Linux and macOS: a file or folder is safe when it, and every folder above it, is owned by the system
+ * administrator (or, for the item itself, by the service account) and cannot be written by groups or others.
+ */
+export function unixProblem(p: string, serviceUid: number | null, serviceLevels = 1): string | null {
+  let cur = path.resolve(p), level = 0;
+  for (;;) {
+    let st: fs.Stats;
+    try { st = fs.lstatSync(cur); } catch { return 'it could not be checked'; }
+    if (st.isSymbolicLink()) return 'it goes through a link to somewhere else';
+    // The service account may own the data folder (and what is in it); every folder above must belong to the system administrator.
+    const ownerOk = st.uid === 0 || (level < serviceLevels && serviceUid !== null && st.uid === serviceUid);
+    if (!ownerOk) return level === 0 ? 'it is owned by an account that is not the system administrator or the Atlas service' : `the folder ${cur} above it is owned by an ordinary account`;
+    if (st.mode & 0o022) return level === 0 ? 'other accounts on this PC may change it' : `other accounts on this PC may change the folder ${cur} above it`;
+    const up = path.dirname(cur);
+    if (up === cur) return null;
+    cur = up; level++;
+  }
+}
+
+export type Marker = { dataDir: string; account: string; owners: string[]; installedAt: string };
+export type MarkerAnswer = { state: 'none' } | { state: 'ok'; marker: Marker } | { state: 'unsafe'; why: string };
+
+/**
+ * The desktop app asks: does this PC run Atlas as a background service? The answer is believed only when
+ * the marker file and its folder cannot have been put there or changed by an ordinary account, because a
+ * planted marker could otherwise point the owner's window at a different program.
+ */
+export async function readMarker(o: { sys?: Sys; env?: NodeJS.ProcessEnv; dir?: string; acl?: (paths: string[]) => Promise<string[]> } = {}): Promise<MarkerAnswer> {
+  const sys = o.sys ?? SYS;
+  const dir = o.dir ?? serviceDataDir(sys, o.env);
+  const file = path.join(dir, SERVICE.marker);
+  if (!fs.existsSync(file)) return { state: 'none' };
+  let m: Marker;
+  try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return { state: 'unsafe', why: 'The service file could not be read.' }; }
+  if (!m || typeof m.dataDir !== 'string' || path.resolve(m.dataDir).toLowerCase() !== path.resolve(dir).toLowerCase()) return { state: 'unsafe', why: 'The service file names a different data folder.' };
+  if (m.account !== serviceAccount(sys)) return { state: 'unsafe', why: 'The service file names an unexpected account.' };
+  if (sys === 'win32') {
+    const [folder, marker] = await (o.acl ?? windowsAcl)([dir, file]);
+    const why = !folder || !marker ? 'its permissions could not be read' : sddlProblem(folder) ?? sddlProblem(marker);
+    if (why) return { state: 'unsafe', why: `The service folder ${dir} was not used because ${why}.` };
+  } else {
+    const uid = userId(serviceAccount(sys));
+    const why = unixProblem(dir, uid, 1) ?? unixProblem(file, uid, 2);
+    if (why) return { state: 'unsafe', why: `The service folder ${dir} was not used because ${why}.` };
+  }
+  return { state: 'ok', marker: { dataDir: dir, account: m.account, owners: Array.isArray(m.owners) ? m.owners.map(String) : [], installedAt: String(m.installedAt ?? '') } };
+}
+
+const same = (a: string, b: string, win: boolean) => win ? a.toLowerCase() === b.toLowerCase() : a === b;
+const within = (parent: string, child: string, win: boolean) => {
+  const rel = (win ? path.win32 : path.posix).relative(win ? parent.toLowerCase() : parent, win ? child.toLowerCase() : child);
+  return rel === '' || (!rel.startsWith('..') && !(win ? path.win32 : path.posix).isAbsolute(rel));
+};
+
+/**
+ * Folders the Atlas service is never given, whatever the owner answers: whole drives, the user folder
+ * itself and the folder of all users, system folders, hidden settings folders, and Atlas's own data.
+ * Answers a plain reason, or null when the folder may be offered.
+ */
+export function folderRefusal(folder: string, o: { sys?: Sys; home?: string; env?: NodeJS.ProcessEnv; dataDir?: string; usersRoot?: string } = {}): string | null {
+  const sys = o.sys ?? SYS, win = sys === 'win32', P = win ? path.win32 : path.posix, env = o.env ?? process.env;
+  if (typeof folder !== 'string' || !folder || folder.length > 1024 || /[\0\r\n]/.test(folder) || !P.isAbsolute(folder) || /^[\\/]{2}/.test(folder) || folder.split(/[\\/]/).includes('..')) return 'That is not a folder on this PC.';
+  const f = P.resolve(folder);
+  // The homes to protect: this account's own, and (for the service, whose own home is not the owner's)
+  // whichever person's folder this one is inside, under the folder that holds every user's folder.
+  const homes = [P.resolve(o.home ?? os.homedir())];
+  const users = o.usersRoot ? P.resolve(o.usersRoot) : null;
+  if (users && within(users, f, win) && !same(users, f, win)) homes.push(P.join(users, P.relative(users, f).split(P.sep)[0]));
+  if (P.parse(f).root === f || (win && /^[a-z]:\\?$/i.test(f))) return 'A whole drive cannot be given to the Atlas service. Choose a folder inside it.';
+  for (const home of homes) {
+    if (same(f, home, win)) return 'A whole user folder cannot be given to the Atlas service. Choose a folder inside it.';
+    if (same(f, P.dirname(home), win)) return 'That folder holds every user folder on this PC. Choose a folder of your own.';
+  }
+  const system = win
+    ? [env.SystemRoot || env.windir || 'C:\\Windows', env.ProgramFiles || 'C:\\Program Files', env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', env.ProgramData || 'C:\\ProgramData', ...homes.map(h => P.join(h, 'AppData'))]
+    : ['/bin', '/sbin', '/usr', '/etc', '/boot', '/dev', '/proc', '/sys', '/lib', '/lib32', '/lib64', '/var', '/run', '/root', '/snap', '/opt', '/srv', '/System', '/Library', '/private', '/Applications', ...homes.map(h => P.join(h, 'Library'))];
+  for (const s of system) if (within(P.resolve(s), f, win)) return 'That is a system folder. The Atlas service is never given system folders.';
+  for (const home of homes) if (within(home, f, win) && P.relative(home, f).split(P.sep)[0].startsWith('.')) return 'That is a hidden settings folder, where programs keep keys and passwords. It cannot be given to the Atlas service.';
+  if (o.dataDir && (within(P.resolve(o.dataDir), f, win) || within(f, P.resolve(o.dataDir), win))) return "That folder holds Atlas's own data. Choose a different folder.";
+  return null;
+}
+
+/** The folder that holds every person's own folder: C:\\Users on Windows, /Users on a Mac, /home on Linux. */
+export function usersRoot(sys: Sys = SYS, env: NodeJS.ProcessEnv = process.env): string {
+  if (sys === 'win32') return path.win32.dirname(env.PUBLIC || path.win32.join((env.SystemDrive || 'C:') + '\\', 'Users', 'Public'));
+  return sys === 'darwin' ? '/Users' : '/home';
+}
+
+/**
+ * The commands that give the Atlas service one folder (and what is inside it). Run as the owner, never as
+ * an administrator. Linux also needs the service to be allowed to pass through the folders above it
+ * (without looking inside them); those are listed separately.
+ */
+export function grantCommands(folder: string, write: boolean, sys: Sys = SYS): { program: string; args: string[] }[] {
+  if (sys === 'win32') return [{ program: winTool('icacls.exe'), args: [folder, '/grant', `${SERVICE.winAccount}:(OI)(CI)${write ? 'M' : 'RX'}`] }];
+  if (sys === 'darwin') {
+    const perms = (write ? 'list,add_file,search,add_subdirectory,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,read,write,append,execute,delete' : 'list,search,readattr,readextattr,readsecurity,read,execute') + ',file_inherit,directory_inherit';
+    return [{ program: 'chmod', args: ['-R', '+a', `user:${SERVICE.macUser} allow ${perms}`, folder] }];
+  }
+  const p = `u:${SERVICE.linuxUser}:${write ? 'rwX' : 'rX'}`;
+  return [{ program: 'setfacl', args: ['-R', '-m', p, folder] }, { program: 'find', args: [folder, '-type', 'd', '-exec', 'setfacl', '-d', '-m', p, '{}', '+'] }];
+}
+
+/** Linux: folders above a workspace the service account would have to pass through, and cannot yet. */
+export function passThroughNeeded(folder: string): string[] {
+  const out: string[] = [];
+  let cur = path.dirname(path.resolve(folder));
+  for (;;) {
+    try { const st = fs.statSync(cur); if (!(st.mode & 0o001)) out.push(cur); } catch { out.push(cur); }
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return out;
+}
+
+/** Gives the Atlas service one folder, after the owner said yes. Answers what happened, in plain words. */
+export async function grantFolder(folder: string, write: boolean, o: { sys?: Sys; dataDir?: string } = {}): Promise<{ ok: boolean; message: string }> {
+  const sys = o.sys ?? SYS;
+  let real: string;
+  try { real = fs.realpathSync(folder); } catch { return { ok: false, message: `The folder ${folder} was not found.` }; }
+  const no = folderRefusal(real, { sys, dataDir: o.dataDir, usersRoot: usersRoot(sys) });
+  if (no) return { ok: false, message: no };
+  const steps = grantCommands(real, write, sys);
+  const typed = (s: { program: string; args: string[] }) => [s.program, ...s.args].map(a => /[\s"'$`\\]/.test(a) ? `'${a.replace(/'/g, "'\\''")}'` : a).join(' ');
+  if (sys === 'linux') {
+    const which = await run('setfacl', ['--version']);
+    if (which.code !== 0) {
+      const through = passThroughNeeded(real).map(up => typed({ program: 'setfacl', args: ['-m', `u:${SERVICE.linuxUser}:x`, up] }));
+      return { ok: false, message: 'The setfacl program is not installed, so Atlas cannot do this for you. Install the "acl" package, or run these commands yourself'
+        + (through.length ? ' (the first ones let the service pass through the folders above, without looking inside them; a folder you do not own needs sudo in front)' : '') + ':\n\n' + [...through, ...steps.map(typed)].join('\n') };
+    }
+    for (const up of passThroughNeeded(real)) {
+      const r = await run('setfacl', ['-m', `u:${SERVICE.linuxUser}:x`, up]);
+      if (r.code !== 0) return { ok: false, message: `The Atlas service cannot pass through the folder ${up}, and Atlas could not allow it. Run this yourself (it lets the service pass through, not look inside):\n\nsudo setfacl -m u:${SERVICE.linuxUser}:x '${up}'` };
+    }
+  }
+  for (const s of steps) {
+    const r = await run(s.program, s.args, 120000);
+    if (r.code !== 0) return { ok: false, message: `That did not work: ${(r.err || r.out).trim().slice(0, 300)}\n\nThe command was:\n${typed(s)}` };
+  }
+  return { ok: true, message: `The Atlas service may now ${write ? 'read and change' : 'read'} files in ${real}.` };
+}
