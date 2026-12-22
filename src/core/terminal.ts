@@ -15,10 +15,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Workspace, Workspaces } from './workspace.ts';
+import { Careful, CAREFUL_MODES, CAREFUL_NOTE, PREPARING_NOTE, canConfine, confine, type CarefulMode, type How } from './confine.ts';
+import { log } from './log.ts';
 
 export type RunState = 'running' | 'done' | 'failed' | 'stopped' | 'timed-out';
-export type RunInfo = { id: string; workspaceId: string; command: string; startedAt: number; endedAt: number | null; exitCode: number | null; state: RunState; userId: string };
-export type ProgramResult = { exitCode: number | null; output: string; state: Exclude<RunState, 'running'> };
+/**
+ * `careful` says the command runs with reduced rights (see confine.ts), and `how`. `note` is a plain sentence for
+ * the screen: while a workspace folder is made ready the first time, and when a careful command reported a problem.
+ */
+export type RunInfo = { id: string; workspaceId: string; command: string; startedAt: number; endedAt: number | null; exitCode: number | null; state: RunState; userId: string; careful: boolean; how: How; note: string | null };
+export type ProgramResult = { exitCode: number | null; output: string; state: Exclude<RunState, 'running'>; careful?: boolean; note?: string };
 
 class TermError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
@@ -99,15 +105,81 @@ function limitMs(v: unknown, fallback: number): number {
   return Math.round(v);
 }
 
-type Live = RunInfo & { child: ChildProcess; buf: string; base: number; ended: Promise<RunInfo>; stopAsked: boolean; timedOut: boolean };
-const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId });
+type Live = RunInfo & {
+  child: ChildProcess | null;          // null while a careful command's folder is still being made ready
+  buf: string; base: number; ended: Promise<RunInfo>; done: (r: RunInfo) => void;
+  stopAsked: boolean; timedOut: boolean; input: string[]; timer?: NodeJS.Timeout; late?: NodeJS.Timeout;
+};
+const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId, careful: r.careful, how: r.how, note: r.note });
+const realOr = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
 
-/** Emits 'start' and 'end' with the run (never with any output). */
+/** Emits 'start', 'prepare' (a careful command's folder is being made ready, or is ready) and 'end' with the run (never with any output). */
 export class Terminal extends EventEmitter {
-  private d: { store: Store; workspaces: Workspaces };
+  private d: { store: Store; workspaces: Workspaces; dataDir?: string };
   private runs = new Map<string, Live>();
   private programs = new Set<() => void>();
-  constructor(d: { store: Store; workspaces: Workspaces }) { super(); this.d = d; }
+  private careful: Careful | null;
+  private undoing = new Set<string>();
+  constructor(d: { store: Store; workspaces: Workspaces; dataDir?: string }) {
+    super(); this.d = d;
+    this.careful = d.dataDir ? new Careful({ store: d.store, dataDir: d.dataDir }) : null;
+  }
+
+  // ---------- careful commands (reduced rights; see confine.ts)
+
+  carefulMode(): CarefulMode { const v = this.d.store.getSetting<unknown>('commands.careful', 'brains'); return CAREFUL_MODES.includes(v as CarefulMode) ? v as CarefulMode : 'brains'; }
+  fullRights(): string[] { const v = this.d.store.getSetting<unknown>('commands.fullRights', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
+  /** Whether a command in this workspace should run with reduced rights, before asking whether this PC can. */
+  wantsCareful(workspaceId: string, forBrain: boolean): boolean {
+    const mode = this.carefulMode();
+    if (mode === 'off' || this.fullRights().includes(workspaceId)) return false;
+    return mode === 'all' || forBrain;
+  }
+  /** Whether it really will: wanted, possible on this PC, and possible for this folder. */
+  private carefulFor(w: Workspace, forBrain: boolean): boolean {
+    return !!this.careful && this.wantsCareful(w.id, forBrain) && canConfine().can && this.careful.folderWhy(realOr(w.path)) === null;
+  }
+  /** For the Commands screen: the setting, whether this PC can do it and, if not, why in plain words. */
+  carefulInfo() {
+    const c = canConfine();
+    const can = c.can && !!this.careful;
+    const full = new Set(this.fullRights());
+    const notPossible = this.careful ? this.d.workspaces.list().filter(w => w.exists && w.write && !full.has(w.id)).map(w => ({ workspaceId: w.id, why: this.careful!.folderWhy(realOr(w.path)) })).filter((x): x is { workspaceId: string; why: string } => !!x.why) : [];
+    return { mode: this.carefulMode(), can, how: c.how, why: can ? null : (this.careful ? c.why ?? 'Careful commands are not possible on this PC.' : 'Careful commands are not possible here.'), fullRights: [...full], notPossible };
+  }
+  /** Changes the setting ({ mode }) or one workspace's choice ({ workspaceId, fullRights }). Answers what changed, in plain words. */
+  setCareful(b: { mode?: unknown; workspaceId?: unknown; fullRights?: unknown }): string {
+    if (b.mode !== undefined) {
+      if (!CAREFUL_MODES.includes(b.mode as CarefulMode)) throw new TermError(400, 'Choose brains, all or off');
+      this.d.store.setSetting('commands.careful', b.mode);
+      this.sweep();
+      return b.mode === 'off' ? 'Careful commands were turned off: every command runs with full rights' : b.mode === 'all' ? 'Every command now runs with reduced rights, also the ones the owner types' : 'Commands a brain asks for now run with reduced rights';
+    }
+    if (typeof b.workspaceId !== 'string') throw new TermError(400, 'Choose a workspace');
+    if (typeof b.fullRights !== 'boolean') throw new TermError(400, 'Yes or no is needed');
+    const w = this.d.workspaces.get(b.workspaceId);
+    const known = new Set(this.d.workspaces.list().map(x => x.id));
+    const next = this.fullRights().filter(id => id !== w.id && known.has(id));
+    if (b.fullRights) next.push(w.id);
+    this.d.store.setSetting('commands.fullRights', next);
+    this.sweep();
+    return b.fullRights ? `Commands in "${w.name}" now run with full rights` : `Commands a brain asks for in "${w.name}" now run with reduced rights again`;
+  }
+  /** Folders made ready for careful commands that no longer need it are put back the way they were. */
+  private sweep() {
+    if (!this.careful) return;
+    const mode = this.carefulMode(), full = new Set(this.fullRights()), on = new Set(this.ids());
+    const live = new Map(this.d.workspaces.list().map(w => [w.id, w]));
+    for (const id of Object.keys(this.careful.prepared())) {
+      const w = live.get(id);
+      const keep = mode !== 'off' && on.has(id) && !full.has(id) && !!w && w.exists && w.write;
+      if (keep || this.undoing.has(id)) continue;
+      this.undoing.add(id);
+      this.careful.undo(id).catch(e => log('terminal', 'could not put a workspace folder back after careful commands: ' + (e as Error).message)).finally(() => this.undoing.delete(id));
+    }
+  }
+  /** Waits for folder changes still under way (for tests and for closing). */
+  settle(): Promise<void> { return this.careful ? this.careful.settle() : Promise.resolve(); }
 
   // ---------- where commands may be run
 
@@ -119,11 +191,11 @@ export class Terminal extends EventEmitter {
     this.forget(workspaceId);          // set to look only, or removed: the permission is gone for good, not just hidden
     return false;
   }
-  private forget(id: string) { this.d.store.setSetting('terminal.workspaces', this.ids().filter(x => x !== id));
-  }
+  private forget(id: string) { this.d.store.setSetting('terminal.workspaces', this.ids().filter(x => x !== id)); this.sweep(); }
   /** Every workspace, with whether commands may be run in it. */
   where() {
     for (const id of this.ids()) this.allowed(id);          // drops permissions for folders that became look only
+    this.sweep();                                           // and puts back folders of workspaces that were removed
     const on = new Set(this.ids());
     return this.d.workspaces.list().map(w => ({ id: w.id, name: w.name, write: w.write, allowed: on.has(w.id) && w.write && w.exists }));
   }
@@ -139,6 +211,7 @@ export class Terminal extends EventEmitter {
     const next = this.ids().filter(id => id !== workspaceId && known.has(id));
     if (allow) next.push(workspaceId);
     this.d.store.setSetting('terminal.workspaces', next);
+    this.sweep();
   }
   private need(workspaceId: unknown): Workspace {
     if (typeof workspaceId !== 'string') throw new TermError(400, 'Choose a workspace');
@@ -155,7 +228,12 @@ export class Terminal extends EventEmitter {
   list(): RunInfo[] { return [...this.runs.values()].map(view).reverse(); }
   running(): number { let n = 0; for (const r of this.runs.values()) if (r.state === 'running') n++; return n; }
 
-  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number }): RunInfo {
+  /**
+   * Starts a command line. `forBrain` says it was asked for by a brain (the run_command tool): with the usual
+   * setting those run with reduced rights. A careful command whose workspace folder must first be made ready
+   * is already 'running' (and can be stopped or sent text) while that happens.
+   */
+  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean }): RunInfo {
     const w = this.need(workspaceId);
     if (typeof commandLine !== 'string' || !commandLine.trim()) throw new TermError(400, 'Type a command');
     if (commandLine.length > MAX_LINE) throw new TermError(400, `A command can be up to ${MAX_LINE.toLocaleString('en-US')} characters long`);
@@ -163,45 +241,79 @@ export class Terminal extends EventEmitter {
     const ms = limitMs(o.timeoutMs, DEFAULT_LIMIT_MS);
     if (this.running() >= MAX_RUNNING) throw new TermError(429, `${MAX_RUNNING} commands are already running. Wait for one to end, or stop one.`);
     const sh = shellFor(commandLine);
-    let child: ChildProcess;
-    try {
-      child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env: commandEnv(), shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
-    } catch (e) { throw new TermError(500, `The command could not be started: ${(e as Error).message}`); }
+    const careful = this.carefulFor(w, o.forBrain === true);
 
     let done!: (r: RunInfo) => void;
     const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80),
-      child, buf: '', base: 0, ended: new Promise<RunInfo>(res => { done = res; }), stopAsked: false, timedOut: false };
-    this.runs.set(run.id, run);
+      careful, how: careful ? canConfine().how : 'none', note: null,
+      child: null, buf: '', base: 0, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [] };
 
-    const add = (text: string) => {
-      if (!text) return;
-      run.buf += text;
-      if (run.buf.length > MAX_OUTPUT) { const cut = run.buf.length - Math.floor(MAX_OUTPUT * 0.9); run.buf = run.buf.slice(cut); run.base += cut; }
-    };
-    const timer = setTimeout(() => { run.timedOut = true; killTree(child, () => run.state === 'running'); }, ms);
-    let late: NodeJS.Timeout | undefined;
-    const finish = (code: number | null, problem?: Error) => {
-      if (run.state !== 'running') return;
-      clearTimeout(timer); clearTimeout(late);
-      if (problem) add(`\nThe command could not be started: ${problem.message}\n`);
-      run.endedAt = Date.now();
-      run.state = run.timedOut ? 'timed-out' : run.stopAsked ? 'stopped' : code === 0 ? 'done' : 'failed';
-      run.exitCode = run.state === 'done' || run.state === 'failed' ? code : null;
-      child.stdout?.destroy(); child.stderr?.destroy(); child.stdin?.destroy();
-      this.prune();
-      this.emit('end', view(run));
-      done(view(run));
-    };
-    for (const stream of [child.stdout!, child.stderr!]) { const dec = new StringDecoder('utf8'); stream.on('data', (b: Buffer) => { if (run.state === 'running') add(dec.write(b)); }); stream.on('error', () => { /* a closed pipe */ }); }
+    if (!careful) {
+      let child: ChildProcess;
+      try {
+        child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env: commandEnv(), shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
+      } catch (e) { throw new TermError(500, `The command could not be started: ${(e as Error).message}`); }
+      this.runs.set(run.id, run);
+      this.attach(run, child, ms, 'The command could not be started');
+      this.emit('start', view(run));
+      return view(run);
+    }
+
+    this.runs.set(run.id, run);
+    this.emit('start', view(run));
+    void this.startCareful(run, w, sh, ms);
+    return view(run);
+  }
+
+  /** Makes the folders ready, then starts the command confined. Never starts it with full rights instead. */
+  private async startCareful(run: Live, w: Workspace, sh: { program: string; args: string[]; verbatim?: boolean }, ms: number) {
+    let child: ChildProcess;
+    try {
+      const ready = await this.careful!.prepare(w, () => { run.note = PREPARING_NOTE; this.emit('prepare', view(run)); });
+      if (run.state !== 'running') return;                     // stopped while the folder was made ready
+      if (run.note === PREPARING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
+      const cwd = fs.realpathSync(w.path);
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher }, run.how);
+      child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
+    } catch (e) {
+      this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
+      return;
+    }
+    this.attach(run, child, ms, 'The command was not run, because Atlas could not start it with reduced rights');
+  }
+
+  private add(run: Live, text: string) {
+    if (!text) return;
+    run.buf += text;
+    if (run.buf.length > MAX_OUTPUT) { const cut = run.buf.length - Math.floor(MAX_OUTPUT * 0.9); run.buf = run.buf.slice(cut); run.base += cut; }
+  }
+
+  private attach(run: Live, child: ChildProcess, ms: number, cannot: string) {
+    run.child = child;
+    run.timer = setTimeout(() => { run.timedOut = true; killTree(child, () => run.state === 'running'); }, ms);
+    for (const stream of [child.stdout!, child.stderr!]) { const dec = new StringDecoder('utf8'); stream.on('data', (b: Buffer) => { if (run.state === 'running') this.add(run, dec.write(b)); }); stream.on('error', () => { /* a closed pipe */ }); }
     child.stdin!.on('error', () => { /* the command stopped reading */ });
-    child.once('error', err => finish(null, err));
+    for (const text of run.input.splice(0)) child.stdin!.write(text);   // sent while the folder was made ready
+    child.once('error', err => this.finish(run, null, `${cannot}: ${err.message}`));
     // 'close' comes when the last of the output has arrived. Something left running in the background can hold
     // the output open for ever, so after the shell itself has ended we wait only a moment for it.
-    child.once('exit', code => { sweepGroup(child); late = setTimeout(() => finish(code), 400); });
-    child.once('close', code => finish(code));
+    child.once('exit', code => { sweepGroup(child); run.late = setTimeout(() => this.finish(run, code), 400); });
+    child.once('close', code => this.finish(run, code));
+  }
 
-    this.emit('start', view(run));
-    return view(run);
+  private finish(run: Live, code: number | null, problem?: string) {
+    if (run.state !== 'running') return;
+    clearTimeout(run.timer); clearTimeout(run.late);
+    if (problem) this.add(run, `\n${problem}\n`);
+    run.endedAt = Date.now();
+    run.state = run.timedOut ? 'timed-out' : run.stopAsked ? 'stopped' : code === 0 ? 'done' : 'failed';
+    run.exitCode = run.state === 'done' || run.state === 'failed' ? code : null;
+    run.note = run.careful && run.state === 'failed' && run.exitCode !== null ? CAREFUL_NOTE : null;
+    const c = run.child;
+    c?.stdout?.destroy(); c?.stderr?.destroy(); c?.stdin?.destroy();
+    this.prune();
+    this.emit('end', view(run));
+    run.done(view(run));
   }
   private prune() {
     const finished = [...this.runs.values()].filter(r => r.state !== 'running');
@@ -228,14 +340,18 @@ export class Terminal extends EventEmitter {
   write(id: string, text: unknown) {
     const r = this.get(id);
     if (typeof text !== 'string' || !text || text.length > MAX_LINE || text.includes('\0')) throw new TermError(400, `Text of up to ${MAX_LINE.toLocaleString('en-US')} characters is needed`);
-    if (r.state !== 'running' || !r.child.stdin || r.child.stdin.destroyed) throw new TermError(409, 'That command has already ended');
+    if (r.state === 'running' && !r.child) { r.input.push(text); return; }     // still getting ready: sent once it starts
+    if (r.state !== 'running' || !r.child?.stdin || r.child.stdin.destroyed) throw new TermError(409, 'That command has already ended');
     r.child.stdin.write(text);
   }
 
   /** Ends a command and everything it started. Resolves when it is gone. */
   stop(id: string): Promise<RunInfo> {
     const r = this.get(id);
-    if (r.state === 'running') { r.stopAsked = true; killTree(r.child, () => r.state === 'running'); }
+    if (r.state === 'running') {
+      r.stopAsked = true;
+      if (r.child) killTree(r.child, () => r.state === 'running'); else this.finish(r, null);
+    }
     return r.ended;
   }
   async stopAll() {
@@ -245,7 +361,10 @@ export class Terminal extends EventEmitter {
 
   // ---------- running one program, with no shell (for tools the owner defines)
 
-  /** Starts ONE program with a list of arguments. No shell reads them, so nothing in an argument can start anything else. */
+  /**
+   * Starts ONE program with a list of arguments. No shell reads them, so nothing in an argument can start anything else.
+   * Programs started this way are started for a brain (own tools), so with the usual setting they run with reduced rights.
+   */
   runProgram(workspaceId: unknown, program: unknown, args: unknown, o: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<ProgramResult> {
     return new Promise((resolve, reject) => {
       const w = this.need(workspaceId);
@@ -254,34 +373,62 @@ export class Terminal extends EventEmitter {
       const ms = limitMs(o.timeoutMs, PROGRAM_LIMIT_MS);
       if (o.signal?.aborted) return resolve({ exitCode: null, output: '', state: 'stopped' });
       if (this.programs.size >= MAX_PROGRAMS) throw new TermError(429, 'Too many programs are running at once. Wait for one to end.');
-      let child: ChildProcess;
-      try { child = spawn(program, args as string[], { cwd: fs.realpathSync(w.path), env: commandEnv(), shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] }); }
-      catch (e) { throw new TermError(400, `The program "${program.slice(0, 80)}" could not be started: ${(e as Error).message}`); }
+      const careful = this.carefulFor(w, true);
+      const name = program.slice(0, 80);
 
+      let child: ChildProcess | null = null;
       let output = '', over = false, live = true, why: 'stopped' | 'timed-out' | null = null;
-      let late: NodeJS.Timeout | undefined;
-      const end = (reason: 'stopped' | 'timed-out') => { if (live && !why) { why = reason; killTree(child, () => live); } };
+      let late: NodeJS.Timeout | undefined, timer: NodeJS.Timeout | undefined;
+      const end = (reason: 'stopped' | 'timed-out') => { if (live && !why) { why = reason; if (child) { const c = child; killTree(c, () => live); } else finish(null); } };
       const stopNow = () => end('stopped');
-      const timer = setTimeout(() => end('timed-out'), ms);
-      const finish = (code: number | null, problem?: NodeJS.ErrnoException) => {
+      const finish = (code: number | null, problem?: NodeJS.ErrnoException | string) => {
         if (!live) return;
         live = false; clearTimeout(timer); clearTimeout(late);
         o.signal?.removeEventListener('abort', stopNow); this.programs.delete(stopNow);
-        child.stdout?.destroy(); child.stderr?.destroy();
-        if (problem) return reject(new TermError(400, problem.code === 'ENOENT' ? `The program "${program.slice(0, 80)}" was not found on this PC.` : `The program "${program.slice(0, 80)}" could not be started: ${problem.message}`));
+        child?.stdout?.destroy(); child?.stderr?.destroy();
+        if (typeof problem === 'string') return reject(new TermError(500, problem));
+        if (problem) return reject(new TermError(400, problem.code === 'ENOENT' ? `The program "${name}" was not found on this PC.` : `The program "${name}" could not be started: ${problem.message}`));
         if (over) output = '[The earlier output was left out because it is too long.]\n' + output;
-        resolve({ exitCode: why ? null : code, output, state: why ?? (code === 0 ? 'done' : 'failed') });
+        const state = why ?? (code === 0 ? 'done' : 'failed');
+        const exitCode = why ? null : code;
+        if (careful && state === 'failed' && exitCode !== null) { output += (output && !output.endsWith('\n') ? '\n' : '') + CAREFUL_NOTE + '\n'; return resolve({ exitCode, output, state, careful, note: CAREFUL_NOTE }); }
+        resolve({ exitCode, output, state, careful });
+      };
+      const attach = (c: ChildProcess, cannot?: string) => {
+        child = c;
+        timer = setTimeout(() => end('timed-out'), ms);
+        for (const stream of [c.stdout!, c.stderr!]) {
+          const dec = new StringDecoder('utf8');
+          stream.on('data', (b: Buffer) => { output += dec.write(b); if (output.length > PROGRAM_OUTPUT) { output = output.slice(-PROGRAM_OUTPUT); over = true; } });
+          stream.on('error', () => { /* a closed pipe */ });
+        }
+        c.once('error', err => finish(null, cannot ? `${cannot}: ${err.message}` : err));
+        c.once('exit', code => { sweepGroup(c); late = setTimeout(() => finish(code), 400); });
+        c.once('close', code => finish(code));
       };
       this.programs.add(stopNow);
       o.signal?.addEventListener('abort', stopNow);
-      for (const stream of [child.stdout!, child.stderr!]) {
-        const dec = new StringDecoder('utf8');
-        stream.on('data', (b: Buffer) => { output += dec.write(b); if (output.length > PROGRAM_OUTPUT) { output = output.slice(-PROGRAM_OUTPUT); over = true; } });
-        stream.on('error', () => { /* a closed pipe */ });
+
+      if (!careful) {
+        try { attach(spawn(program, args as string[], { cwd: fs.realpathSync(w.path), env: commandEnv(), shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] })); }
+        catch (e) { this.programs.delete(stopNow); o.signal?.removeEventListener('abort', stopNow); throw new TermError(400, `The program "${name}" could not be started: ${(e as Error).message}`); }
+        return;
       }
-      child.once('error', err => finish(null, err));
-      child.once('exit', code => { sweepGroup(child); late = setTimeout(() => finish(code), 400); });
-      child.once('close', code => finish(code));
+      // Careful: the folders are made ready first. If that or the start fails, the program is not run at all.
+      void (async () => {
+        let c: ChildProcess;
+        try {
+          const ready = await this.careful!.prepare(w, () => { /* the screen hears of it through the command list */ });
+          if (!live) return;
+          const cwd = fs.realpathSync(w.path);
+          const plan = confine({ program, args: args as string[], cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher });
+          c = spawn(plan.program, plan.args, { cwd, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') return finish(null, e as NodeJS.ErrnoException);
+          return finish(null, `The program "${name}" was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
+        }
+        attach(c, `The program "${name}" was not run, because Atlas could not start it with reduced rights`);
+      })();
     });
   }
 }

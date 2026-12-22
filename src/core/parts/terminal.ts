@@ -4,6 +4,7 @@ import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Terminal, TERMINAL_NOTE, type RunInfo } from '../terminal.ts';
+import { PREPARING_NOTE } from '../confine.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
 const live = new Map<Core, Terminal>();
@@ -33,8 +34,10 @@ function said(r: RunInfo, seconds: number, output: string): string {
     : r.state === 'done' ? 'The command ended with exit code 0, which means it worked.'
     : r.exitCode === null ? 'The command could not be run.'
     : `The command ended with exit code ${r.exitCode}, which means it reported a problem.`;
-  if (!output.trim()) return `${how}\nIt printed nothing.`;
-  return `${how}\n${output.length >= TAIL ? `The last ${TAIL.toLocaleString('en-US')} characters of what it printed:` : 'What it printed:'}\n${output}`;
+  // A careful command that reported a problem: one sentence, in case the problem was the reduced rights.
+  const note = r.note ? `\n${r.note}` : '';
+  if (!output.trim()) return `${how}\nIt printed nothing.${note}`;
+  return `${how}\n${output.length >= TAIL ? `The last ${TAIL.toLocaleString('en-US')} characters of what it printed:` : 'What it printed:'}\n${output}${note}`;
 }
 
 export const part: Part = {
@@ -42,17 +45,27 @@ export const part: Part = {
 
   install(d) {
     const core = d.core;
-    const term = new Terminal({ store: core.store, workspaces: core.workspaces });
+    const term = new Terminal({ store: core.store, workspaces: core.workspaces, dataDir: core.paths.root });
     live.set(core, term);
-    // Screens are told that a command started or ended, never what it printed.
-    const tell = (r: RunInfo) => { d.changed(); d.send('terminal', { id: r.id, state: r.state }); };
-    term.on('start', tell); term.on('end', tell);
+    // Screens are told that a command started or ended, never what it printed. `preparing` says a careful
+    // command's workspace folder is being made ready the first time (the run's `note` says so in words).
+    const tell = (r: RunInfo) => { d.changed(); d.send('terminal', { id: r.id, state: r.state, preparing: r.note === PREPARING_NOTE }); };
+    term.on('start', tell); term.on('prepare', tell); term.on('end', tell);
 
-    const overview = () => ({ workspaces: term.where(), runs: term.list(), running: term.running(), note: TERMINAL_NOTE });
+    const overview = () => ({ workspaces: term.where(), runs: term.list(), running: term.running(), note: TERMINAL_NOTE, careful: term.carefulInfo() });
 
     Object.assign(d.routes, {
       'GET /api/terminal': () => overview(),
       'POST /api/terminal/allow': async (req: any) => { d.pin(req); const b = await d.readJson(req); term.setAllowed(b?.workspaceId, b?.allow); d.changed(); return overview(); },
+      // Careful commands: { mode: 'brains' | 'all' | 'off' }, or { workspaceId, fullRights: true | false } for one workspace.
+      'POST /api/terminal/careful': async (req: any) => {
+        d.pin(req);
+        const b = await d.readJson(req);
+        const said = term.setCareful({ mode: b?.mode, workspaceId: b?.workspaceId, fullRights: b?.fullRights });
+        core.store.logChange('owner', said, null, null);
+        d.changed();
+        return overview();
+      },
       'POST /api/terminal/run': async (req: any) => {
         d.pin(req);
         const b = await d.readJson(req);
@@ -88,7 +101,8 @@ export const part: Part = {
       alwaysAsk: true,          // a command can read and send anything the owner's account can: every one is shown first
       description: 'Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed. Use it to run tests, builds, installers or scripts for the project you are working on. '
         + `It is run by ${process.platform === 'win32' ? 'Windows PowerShell' : 'the sh or bash shell'}, with the workspace folder as the working folder. The owner is shown the exact command and approves it first, so keep it short and say plainly what it does. `
-        + 'It cannot answer questions a program asks and cannot show full-screen programs, so use options that need no answers. To read or change files, use the file tools instead.',
+        + 'It cannot answer questions a program asks and cannot show full-screen programs, so use options that need no answers. To read or change files, use the file tools instead. '
+        + 'Unless the owner chose otherwise, it runs with reduced rights: it can change files only in the workspace folder, and temporary files go to a scratch folder of its own.',
       parameters: { type: 'object', required: ['command'], properties: {
         workspace: { type: 'string', description: 'The name or id of the workspace to run in. Leave out to use the workspace this request is about.' },
         command: { type: 'string', description: 'The command line, exactly as it would be typed.' },
@@ -112,7 +126,7 @@ export const part: Part = {
         const seconds = args.timeoutSeconds ?? 120;
         if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
-        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: seconds * 1000 });
+        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: seconds * 1000, forBrain: true });
         const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
         ctx.signal.addEventListener('abort', onAbort);
         try {

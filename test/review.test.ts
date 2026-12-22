@@ -1,11 +1,24 @@
 // Holes found by the independent security review, each kept closed by a test.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeRig, finished, until, tmpDir } from './helpers.ts';
+import { execFileSync } from 'node:child_process';
+import { makeRig as makeRigFirst, finished, until, tmpDir as tmpDirFirst } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
 import { privateAddresses } from '../src/core/door.ts';
+
+// A brain's commands run with reduced rights (see confine.test.ts). On Windows that marks the test folders; the marks are taken off again here.
+const marked: string[] = [];
+const makeRig = async (o?: Parameters<typeof makeRigFirst>[0]) => { const r = await makeRigFirst(o); marked.push(r.dir); return r; };
+const tmpDir = (name: string) => { const d = tmpDirFirst(name); marked.unshift(d); return d; };
+after(() => {
+  if (process.platform !== 'win32') return;
+  const exe = marked.map(d => path.join(d, 'confine', 'atlas-low.exe')).find(f => fs.existsSync(f));
+  if (!exe) return;
+  const home = path.dirname(path.dirname(exe));
+  for (const d of [...marked.filter(x => x !== home), home]) if (fs.existsSync(d)) { try { execFileSync(exe, ['--close', d], { windowsHide: true }); } catch { /* already gone */ } }
+});
 
 const J = { 'Content-Type': 'application/json' };
 const owner = () => ({ userId: 'owner', isOwner: true, space: 'test', signal: new AbortController().signal });

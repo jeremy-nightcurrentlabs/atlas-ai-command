@@ -1,13 +1,24 @@
 // The terminal: running commands in a workspace, from the screen and from a brain's tool.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { makeRig, tmpDir, until, ROOT, type Rig } from './helpers.ts';
+import { spawn, execFileSync } from 'node:child_process';
+import { makeRig as makeRigFirst, tmpDir, until, ROOT, type Rig } from './helpers.ts';
 import { endOrphans } from '../src/core/terminal.ts';
 
 const WIN = process.platform === 'win32';
+
+// A brain's commands run with reduced rights (see confine.test.ts). On Windows that marks the test folders; the marks are taken off again here.
+const marked: string[] = [];
+const makeRig = async () => { const r = await makeRigFirst(); marked.push(r.dir); return r; };
+after(() => {
+  if (!WIN) return;
+  const exe = marked.map(d => path.join(d, 'confine', 'atlas-low.exe')).find(f => fs.existsSync(f));
+  if (!exe) return;
+  const home = path.dirname(path.dirname(exe));
+  for (const d of [...marked.filter(x => x !== home), home]) if (fs.existsSync(d)) { try { execFileSync(exe, ['--close', d], { windowsHide: true }); } catch { /* already gone */ } }
+});
 const J = { 'Content-Type': 'application/json' };
 const api = (rig: Rig) => async (p: string, body?: unknown, ticket?: string) => {
   const r = await fetch(rig.core.url + p, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + rig.core.token, ...J, ...(ticket ? { 'X-Atlas-Unlock': ticket } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -23,6 +34,7 @@ const owner = (signal = new AbortController().signal, workspaceId?: string) => (
 /** A workspace where changes are allowed, with commands turned on unless asked otherwise. */
 function workspace(rig: Rig, o: { write?: boolean; allow?: boolean; name?: string } = {}) {
   const dir = tmpDir('term');
+  marked.unshift(dir);
   fs.writeFileSync(path.join(dir, 'marker.txt'), 'the right folder\n');
   const w = rig.core.workspaces.add(dir, o.write !== false, o.name ?? 'garden-club-site');
   if (o.allow !== false && o.write !== false) rig.core.store.setSetting('terminal.workspaces', [...rig.core.store.getSetting<string[]>('terminal.workspaces', []), w.id]);
