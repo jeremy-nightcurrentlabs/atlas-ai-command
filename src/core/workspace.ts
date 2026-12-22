@@ -8,11 +8,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { gitSettingsCheck, gitRefusal } from './confine.ts';
-
-/** Said when a fetch or send had to run with reduced rights and did not work. */
-const SIGN_IN_NOTE = 'With reduced rights git cannot use your saved sign-in, which may be why this did not work.';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress } from './confine.ts';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
@@ -35,6 +32,21 @@ const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpe
 const LANG: Record<string, string> = { '.md': 'markdown', '.markdown': 'markdown', '.html': 'html', '.htm': 'html', '.css': 'css', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
   '.ts': 'typescript', '.tsx': 'typescript', '.json': 'json', '.py': 'python', '.rs': 'rust', '.go': 'go', '.java': 'java', '.cs': 'csharp', '.c': 'c', '.h': 'c', '.cpp': 'cpp', '.hpp': 'cpp', '.php': 'php', '.rb': 'ruby',
   '.sh': 'shell', '.ps1': 'powershell', '.bat': 'batch', '.sql': 'sql', '.yml': 'yaml', '.yaml': 'yaml', '.toml': 'toml', '.xml': 'xml', '.txt': 'text', '.csv': 'csv', '.ini': 'ini', '.swift': 'swift', '.kt': 'kotlin', '.lua': 'lua', '.vue': 'html', '.svelte': 'html' };
+
+/** For tests only: when set to a list, the arguments of every git call Atlas makes are added to it. */
+export const gitTest: { calls: string[][] | null } = { calls: null };
+
+/** Names that, made together at the top of a workspace, would make git take the whole folder for its own files. */
+const REPO_PART = /^(head|objects|refs)$/i;
+const REPO_PART_WORDS = 'Atlas does not make a file or folder called HEAD, objects or refs at the top of a workspace, because together they would make git take the whole folder for its own files. Use another name, or put it inside a folder.';
+// Sending and getting the latest in a folder where commands with reduced rights have run (see confine.ts).
+const MAX_BUNDLE = 2 * 1024 * 1024 * 1024;
+const TOO_BIG = 'This is too big to send or get this way (over 2 GB), so Atlas stopped.';
+const NO_ADDRESS = 'Atlas has no address to send to for this folder, so it cannot send or get the latest here. Connect the folder to its repository on the Workspace screen, and Atlas will remember that address.';
+const RELAY_BUSY = 'Atlas cannot send or get the latest right now, because a command with reduced rights is running in this folder or in a folder inside or around it. Try again when it has ended.';
+const differs = (own: string, kept: string) => `This folder's own settings name a different address (${own}), which Atlas ignores: it sends to ${kept}, the address it remembered, until you connect the folder again on the Workspace screen.`;
+/** An address as shown: never a name or key kept in it. */
+const shown = (u: string) => u.replace(/\/\/[^/@]+@/, '//');
 
 const inside = (root: string, p: string) => { const r = path.relative(root, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 const same = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
@@ -205,6 +217,11 @@ export class Workspaces {
     let probe = full; while (!fs.existsSync(probe)) { const up = path.dirname(probe); if (up === probe) break; probe = up; }
     try { parts.push(...path.relative(fs.realpathSync.native(w.path), fs.realpathSync.native(probe)).split(/[\\/]/)); } catch { /* the asked-for name is still checked */ }
     if (parts.some(GIT_PART)) throw new WsError(403, "Git's own files are not changed by hand. Use the version history buttons.");
+    // HEAD, objects and refs at the top of the folder, together, would make git take the folder itself for its own
+    // files (with a settings file there that can run programs). So none of them is made there when it is not there yet.
+    // The file tools a brain uses and the owner's editor come through here alike, so this holds for both.
+    const top = this.rel(w, full).split('/')[0];
+    if (top && REPO_PART.test(top) && !fs.existsSync(path.join(w.path, top))) throw new WsError(403, REPO_PART_WORDS);
   }
 
   // ---------- looking
@@ -364,49 +381,84 @@ export class Workspaces {
 
   /**
    * Set by the terminal part. A command with reduced rights could leave anything in its workspace, including git
-   * settings and hooks that run programs. So once that has happened in a workspace ("marked"), every one of Atlas's
-   * own git calls there runs with reduced rights through here, or is refused. Unmarked workspaces: git as always.
+   * settings and hooks that run programs. So once that has happened in a workspace ("marked"), Atlas never runs git
+   * with full rights on that folder again: every one of its own git calls there runs with reduced rights through here,
+   * or is refused. Sending and getting the latest go through a private copy of the history in Atlas's own data
+   * folder, to an address Atlas remembered (see relaySend and relayGet). Unmarked workspaces: git as always.
    */
   gitGuard: null | {
     marked(cwd: string): boolean;
-    run(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string> }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string }>;
-    /** Runs fn with full rights while no reduced-rights command or git call can run in that folder; null when one is running now. */
-    exclusive<T>(cwd: string, fn: () => Promise<T>): Promise<T> | null;
+    run(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string>; token?: object; out?: { fd: number; max: number } }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string; tooBig?: boolean }>;
+    /** Runs fn while no reduced-rights command or git call can run in that folder, or in one inside or around it; null when one is running now. */
+    exclusive<T>(cwd: string, fn: (token: object) => Promise<T>): Promise<T> | null;
+    /** A new file, made by Atlas, in the workspace's scratch folder (which reduced-rights commands can read). */
+    scratchFile(cwd: string, prefix: string): Promise<{ file: string; fd: number }>;
   } = null;
 
+  private static gitEnv() { return { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', GIT_PAGER: 'cat', GIT_EDITOR: 'true', GIT_ASKPASS: process.env.GIT_ASKPASS ?? '' }; }
+  private static lastLines(text: string) { return shown(text.trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ')).slice(0, 600) || 'Git could not do that'; }
+
   /** Runs the git program with fixed arguments. No shell is involved, and settings inside a folder cannot make git run other programs for a look. */
-  private git(cwd: string, args: string[], o: { timeout?: number; ok?: number[]; full?: boolean } = {}): Promise<string> {
+  private git(cwd: string, args: string[], o: { timeout?: number; ok?: number[]; token?: object; out?: { fd: number; max: number } } = {}): Promise<string> {
     const safe = ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'credential.interactive=auto', '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=user',
       // Atlas never runs a project's git hooks: a hook is a program, and a project (or a brain editing it) could plant one.
       '-c', `core.hooksPath=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`];
-    const gitEnv = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', GIT_PAGER: 'cat', GIT_EDITOR: 'true', GIT_ASKPASS: process.env.GIT_ASKPASS ?? '' };
-    if (!o.full && this.gitGuard?.marked(cwd)) {
-      return this.gitGuard.run(cwd, this.d.git ?? 'git', [...safe, ...args], { timeout: o.timeout ?? 20_000, env: gitEnv }).then(r => {
+    gitTest.calls?.push([...safe, ...args]);
+    if (this.gitGuard?.marked(cwd)) {
+      return this.gitGuard.run(cwd, this.d.git ?? 'git', [...safe, ...args], { timeout: o.timeout ?? 20_000, env: Workspaces.gitEnv(), token: o.token, out: o.out }).then(r => {
         if (r.refused) throw new WsError(403, gitRefusal(r.refused));
-        if (r.code !== 0 && !(o.ok ?? []).includes(r.code as number)) throw new WsError(400, (String(r.stderr || r.stdout).trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ') || 'Git could not do that').slice(0, 600));
+        if (r.tooBig) throw new WsError(413, TOO_BIG);
+        if (r.code !== 0 && !(o.ok ?? []).includes(r.code as number)) throw new WsError(400, Workspaces.lastLines(String(r.stderr || r.stdout)));
         return r.stdout;
       });
     }
+    if (o.out) return Promise.reject(new WsError(500, 'Atlas meant to run this with reduced rights, so it did not run it'));
     return new Promise((resolve, reject) => {
       execFile(this.d.git ?? 'git', [...safe, ...args], { cwd, timeout: o.timeout ?? 20_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
-        env: { ...process.env, ...gitEnv } },
+        env: { ...process.env, ...Workspaces.gitEnv() } },
         (err, stdout, stderr) => {
           if (err && (err as any).code === 'ENOENT') return reject(new WsError(501, 'Git is not installed on this PC. Install "Git" (git-scm.com) to use version history and GitHub.'));
-          if (err && !(o.ok ?? []).includes((err as any).code)) return reject(new WsError(400, (String(stderr || stdout || err.message).trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ') || 'Git could not do that').slice(0, 600)));
+          if (err && !(o.ok ?? []).includes((err as any).code)) return reject(new WsError(400, Workspaces.lastLines(String(stderr || stdout || err.message))));
           resolve(String(stdout));
         });
     });
   }
 
+  /**
+   * The workspace's own version history: a real .git folder (not a file, not a link) at the top of the workspace that
+   * has what git needs. Git is always told to use exactly that folder, so it never takes anything else for one (such
+   * as files called HEAD, config, objects and refs at the top of the workspace).
+   */
+  private repoOf(w: Workspace): { ok: true; gitDir: string } | { ok: false; message: string } {
+    const gitDir = path.join(w.path, '.git');
+    let st: fs.Stats | null = null;
+    try { st = fs.lstatSync(gitDir); } catch { /* none */ }
+    if (!st) {
+      for (let up = path.dirname(w.path); up !== path.dirname(up); up = path.dirname(up)) if (fs.existsSync(path.join(up, '.git'))) return { ok: false, message: 'This folder is part of a larger project with its own history. Add that whole project as the workspace to use version history.' };
+      return { ok: false, message: 'This folder has no version history yet.' };
+    }
+    if (!st.isDirectory() || st.isSymbolicLink()) return { ok: false, message: 'This folder\'s version history is kept somewhere else (its .git is a file or a link, not a folder), and Atlas does not use it from here. Add the folder that holds the history itself as the workspace to use version history.' };
+    const is = (name: string, dir: boolean) => { try { const s = fs.lstatSync(path.join(gitDir, name)); return !s.isSymbolicLink() && (dir ? s.isDirectory() : s.isFile()); } catch { return false; } };
+    if (!is('HEAD', false) || !is('config', false) || !is('objects', true) || !is('refs', true)) return { ok: false, message: 'This folder\'s .git folder is missing parts of a version history, so Atlas does not use it.' };
+    return { ok: true, gitDir };
+  }
+  /** git on a workspace's own history, named exactly (see repoOf). */
+  private gitIn(w: Workspace, args: string[], o: { timeout?: number; ok?: number[]; token?: object; out?: { fd: number; max: number } } = {}): Promise<string> {
+    const r = this.repoOf(w);
+    if (!r.ok) return Promise.reject(new WsError(400, r.message));
+    return this.git(w.path, [`--git-dir=${r.gitDir}`, `--work-tree=${w.path}`, ...args], o);
+  }
+  private marked(w: Workspace) { return !!this.gitGuard?.marked(w.path); }
+
   /** Where the folder stands: branch, what changed, and how it compares with GitHub. */
   async gitStatus(id: string) {
     const w = this.get(id);
+    const r = this.repoOf(w);
+    if (!r.ok) return { repo: false as const, message: r.message };
     let out: string;
-    try { out = await this.git(w.path, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']); }
+    try { out = await this.gitIn(w, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']); }
     catch (e) { if ((e as WsError).status === 501 || (e as WsError).status === 403) throw e; return { repo: false as const, message: 'This folder has no version history yet.' }; }
-    const top = (await this.git(w.path, ['rev-parse', '--show-toplevel'])).trim();
-    if (!same(path.resolve(top), fs.realpathSync(w.path)) && !same(path.resolve(top), w.path)) return { repo: false as const, message: 'This folder is part of a larger project with its own history. Add that whole project as the workspace to use version history.' };
-    const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };
+    const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', sendsTo: '', sendsToNote: null as string | null, files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };
     const parts = out.split('\0');
     for (let i = 0; i < parts.length; i++) {
       const l = parts[i]; if (!l) continue;
@@ -418,26 +470,32 @@ export class Workspaces {
       else if (l[0] === 'u') { const f = l.split(' '); info.files.push({ path: f.slice(10).join(' '), staged: 'U', unstaged: 'U' }); }
       else if (l[0] === '?') info.files.push({ path: l.slice(2), staged: '.', unstaged: '?' });
     }
-    info.remote = (await this.git(w.path, ['remote', 'get-url', 'origin']).catch(() => '')).trim().replace(/\/\/[^/@]+@/, '//');   // never show a name or key kept in the address
-    const gh = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(\.git)?$/.exec(info.remote);
+    info.remote = shown((await this.gitIn(w, ['remote', 'get-url', 'origin']).catch(() => '')).trim()).slice(0, 300);   // never show a name or key kept in the address
+    // Where "Send" goes. In a folder where reduced-rights commands have run: the address Atlas remembered, never the folder's own setting.
+    if (this.marked(w)) {
+      const kept = sendAddress(this.d.store, w.id);
+      info.sendsTo = kept ? shown(kept) : '';
+      info.sendsToNote = !kept ? NO_ADDRESS : info.remote && info.remote !== info.sendsTo ? differs(info.remote, info.sendsTo) : null;
+    } else info.sendsTo = info.remote;
+    const gh = /github\.com[:/]([\w.-]+)\/([\w.-]+?)(\.git)?$/.exec(info.sendsTo);
     if (gh) info.github = `https://github.com/${gh[1]}/${gh[2]}`;
     return info;
   }
   async gitDiff(id: string, rel: unknown, staged = false) {
     const w = this.get(id); const full = this.resolve(w, rel);
     const args = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', ...(staged ? ['--cached'] : []), '--', this.rel(w, full)];
-    let diff = await this.git(w.path, args);
-    if (!diff && fs.existsSync(full) && !staged) diff = await this.git(w.path, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-index', '--', process.platform === 'win32' ? 'NUL' : '/dev/null', this.rel(w, full)], { ok: [1] }).catch(() => '');
+    let diff = await this.gitIn(w, args);
+    if (!diff && fs.existsSync(full) && !staged) diff = await this.gitIn(w, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-index', '--', process.platform === 'win32' ? 'NUL' : '/dev/null', this.rel(w, full)], { ok: [1] }).catch(() => '');
     return { path: this.rel(w, full), diff: diff.slice(0, 400_000), cut: diff.length > 400_000 };
   }
   async gitLog(id: string, limit = 50) {
     const w = this.get(id);
-    const out = await this.git(w.path, ['log', `-${Math.max(1, Math.min(200, limit))}`, '--pretty=format:%H%x1f%an%x1f%at%x1f%s%x1e']).catch(() => '');
+    const out = await this.gitIn(w, ['log', `-${Math.max(1, Math.min(200, limit))}`, '--pretty=format:%H%x1f%an%x1f%at%x1f%s%x1e']).catch(() => '');
     return out.split('\x1e').map(s => s.trim()).filter(Boolean).map(s => { const [hash, author, at, subject] = s.split('\x1f'); return { hash, short: hash.slice(0, 7), author, at: Number(at) * 1000, subject }; });
   }
   async gitBranches(id: string) {
     const w = this.get(id);
-    return (await this.git(w.path, ['branch', '--format=%(refname:short)%09%(HEAD)'])).split('\n').filter(Boolean).map(l => { const [name, head] = l.split('\t'); return { name, current: head === '*' }; });
+    return (await this.gitIn(w, ['branch', '--format=%(refname:short)%09%(HEAD)'])).split('\n').filter(Boolean).map(l => { const [name, head] = l.split('\t'); return { name, current: head === '*' }; });
   }
 
   /** Changes to the history. Sending to and fetching from GitHub can be turned off on the Safety screen. */
@@ -445,62 +503,187 @@ export class Workspaces {
     const w = this.get(id);
     if (!w.write) throw new WsError(403, `"${w.name}" is set to look only. Allow changes for this workspace first.`);
     const files = (v: unknown) => { if (!Array.isArray(v) || !v.length || v.length > 2000) throw new WsError(400, 'Choose the files'); return v.map(f => this.rel(w, this.resolve(w, f))); };
-    const branch = (v: unknown) => { if (typeof v !== 'string' || !/^(?!-)[\w./-]{1,100}$/.test(v) || v.includes('..')) throw new WsError(400, 'A branch name may use letters, numbers, dashes, dots and slashes'); return v; };
+    const branch = (v: unknown) => { if (typeof v !== 'string' || !/^(?!-)[\w./-]{1,100}$/.test(v) || v.includes('..') || !gitBranchOk(v)) throw new WsError(400, 'A branch name may use letters, numbers, dashes, dots and slashes'); return v; };
     const remote = () => { if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off on the Safety screen.'); };
     switch (b?.action) {
-      case 'start': await this.git(w.path, ['init', '-b', 'main']); return this.gitStatus(id);
-      case 'stage': await this.git(w.path, ['add', '--', ...files(b.files)]); return this.gitStatus(id);
-      case 'stage-all': await this.git(w.path, ['add', '-A']); return this.gitStatus(id);
-      case 'unstage': await this.git(w.path, ['reset', '-q', '--', ...files(b.files)], { ok: [1] }); return this.gitStatus(id);
+      case 'start': {
+        // Only ever a .git folder at the top of the workspace, made new or made again.
+        let st: fs.Stats | null = null; try { st = fs.lstatSync(path.join(w.path, '.git')); } catch { /* none yet */ }
+        if (st && (!st.isDirectory() || st.isSymbolicLink())) throw new WsError(400, 'This folder\'s version history is kept somewhere else (its .git is a file or a link, not a folder), so Atlas does not start one here.');
+        await this.git(w.path, [`--git-dir=${path.join(w.path, '.git')}`, `--work-tree=${w.path}`, 'init', '-b', 'main']);
+        return this.gitStatus(id);
+      }
+      case 'stage': await this.gitIn(w, ['add', '--', ...files(b.files)]); return this.gitStatus(id);
+      case 'stage-all': await this.gitIn(w, ['add', '-A']); return this.gitStatus(id);
+      case 'unstage': await this.gitIn(w, ['reset', '-q', '--', ...files(b.files)], { ok: [1] }); return this.gitStatus(id);
       case 'save': {      // a commit: a saved point in the history
         if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 5000) throw new WsError(400, 'Write a short note saying what changed');
-        if (b.all === true) await this.git(w.path, ['add', '-A']);
-        await this.git(w.path, ['commit', '-m', b.message.trim()], { timeout: 60_000 });
+        if (b.all === true) await this.gitIn(w, ['add', '-A']);
+        await this.gitIn(w, ['commit', '-m', b.message.trim()], { timeout: 60_000 });
         return this.gitStatus(id);
       }
       case 'undo-file': {  // back to the last saved point; the present version is kept first
-        for (const f of files(b.files)) { const full = this.resolve(w, f); this.keep(w, full, 'changed'); await this.git(w.path, ['checkout', 'HEAD', '--', f]); }
+        for (const f of files(b.files)) { const full = this.resolve(w, f); this.keep(w, full, 'changed'); await this.gitIn(w, ['checkout', 'HEAD', '--', f]); }
         return this.gitStatus(id);
       }
-      case 'branch': await this.git(w.path, ['switch', '-c', branch(b.name)]); return this.gitStatus(id);
-      case 'switch': await this.git(w.path, ['switch', branch(b.name)]); return this.gitStatus(id);
-      case 'fetch': remote(); await this.gitRemote(w, ['fetch', '--prune', '--no-recurse-submodules', 'origin'], 120_000); return this.gitStatus(id);
-      case 'pull': {       // get the latest: fetched (with the saved sign-in where that is safe), then moved forward
+      case 'branch': await this.gitIn(w, ['switch', '-c', branch(b.name)]); return this.gitStatus(id);
+      case 'switch': await this.gitIn(w, ['switch', branch(b.name)]); return this.gitStatus(id);
+      case 'fetch':
         remote();
-        if (!this.gitGuard?.marked(w.path)) { await this.git(w.path, ['pull', '--ff-only', '--no-recurse-submodules'], { timeout: 180_000 }); return this.gitStatus(id); }
-        await this.gitRemote(w, ['fetch', '--no-recurse-submodules'], 180_000);
-        await this.git(w.path, ['merge', '--ff-only', '@{u}'], { timeout: 60_000 });
+        if (this.marked(w)) return this.relayGet(w, false);
+        await this.gitIn(w, ['fetch', '--prune', '--no-recurse-submodules', 'origin'], { timeout: 120_000 });
         return this.gitStatus(id);
-      }
+      case 'pull':         // get the latest: fetched, then moved forward
+        remote();
+        if (this.marked(w)) return this.relayGet(w, true);
+        await this.gitIn(w, ['pull', '--ff-only', '--no-recurse-submodules'], { timeout: 180_000 });
+        return this.gitStatus(id);
       case 'push': {
         remote();
+        if (this.marked(w)) return this.relaySend(w);
         const s = await this.gitStatus(id); if (!s.repo) throw new WsError(400, s.message);
-        await this.gitRemote(w, s.upstream ? ['push', '--no-recurse-submodules'] : ['push', '--no-recurse-submodules', '-u', 'origin', branch(s.branch)], 180_000);
+        await this.gitIn(w, s.upstream ? ['push', '--no-recurse-submodules'] : ['push', '--no-recurse-submodules', '-u', 'origin', branch(s.branch)], { timeout: 180_000 });
         return this.gitStatus(id);
       }
-      case 'connect': {    // point this folder at a GitHub repository
-        const url = this.remoteUrl(b.url);
-        const has = await this.git(w.path, ['remote']).then(r => r.split('\n').includes('origin'));
-        await this.git(w.path, has ? ['remote', 'set-url', 'origin', url] : ['remote', 'add', 'origin', url]);
-        return this.gitStatus(id);
-      }
+      case 'connect': return this.setRemote(w, this.remoteUrl(b.url));   // point this folder at a GitHub repository
       default: throw new WsError(400, 'Unknown action');
     }
   }
-  /**
-   * Fetching and sending. In a marked workspace they keep the owner's saved sign-in (full rights) only when the
-   * settings are plain (which also means every remote address is https, ssh, git or user@host:path, never a folder on
-   * this PC), submodules are not followed, hooks are off as always, and no reduced-rights command or git call is
-   * running there (none can start until it ends). Otherwise they run with reduced rights.
-   */
-  private async gitRemote(w: Workspace, args: string[], timeout: number): Promise<string> {
-    const guard = this.gitGuard;
-    if (!guard || !guard.marked(w.path)) return this.git(w.path, args, { timeout });
-    if (args.includes('--no-recurse-submodules') && gitSettingsCheck(w.path).plain) {
-      const full = guard.exclusive(w.path, () => this.git(w.path, args, { timeout, full: true }));
-      if (full) return full;
+
+  /** The owner sets where this workspace sends to: https, ssh, git or user@host:path. Atlas remembers it, and sets it in the folder's own history too. */
+  async gitSetAddress(id: string, urlIn: unknown) {
+    const w = this.get(id);
+    if (!w.write) throw new WsError(403, `"${w.name}" is set to look only. Allow changes for this workspace first.`);
+    const url = typeof urlIn === 'string' ? urlIn.trim() : '';
+    if (!plainGitUrl(url)) throw new WsError(400, 'Use an address that starts with https://, ssh:// or git://, or one like git@github.com:name/project.git');
+    return this.setRemote(w, url);
+  }
+  private async setRemote(w: Workspace, url: string) {
+    if (this.repoOf(w).ok) {
+      const has = await this.gitIn(w, ['remote']).then(r => r.split(/\r?\n/).includes('origin'));
+      await this.gitIn(w, has ? ['remote', 'set-url', 'origin', url] : ['remote', 'add', 'origin', url]);
+    } else if (!this.marked(w)) throw new WsError(400, 'This folder has no version history yet. Start it first.');
+    setSendAddress(this.d.store, w.id, url, 'owner');
+    return this.gitStatus(w.id);
+  }
+
+  // ---------- sending and getting the latest where reduced-rights commands have run
+  //
+  // The folder's history is untrusted, so git with full rights (needed for the owner's saved sign-in) works only in
+  // a private copy of the history kept in Atlas's own data folder, which reduced-rights commands can neither read
+  // nor change. What moves between that copy and the folder moves as a "bundle" file, made or read in the folder by
+  // git with reduced rights. The address is the one Atlas remembered, never one read from the folder at the time.
+
+  private relayBase() { return path.join(this.d.paths.root, 'git-relay'); }
+  /** An empty folder Atlas made, given to git as the place for hooks, so it finds none. */
+  private noHooks(): string {
+    const d = path.join(this.relayBase(), 'no-hooks');
+    let ok = false;
+    try { const st = fs.lstatSync(d); ok = st.isDirectory() && !st.isSymbolicLink() && fs.readdirSync(d).length === 0; } catch { /* not made yet */ }
+    if (!ok) { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); }
+    return d;
+  }
+  /** git with full rights, only ever in Atlas's private copy: named exactly, never with the workspace as its folder, hooks and submodules off. */
+  private relayGit(dir: string, args: string[], o: { timeout?: number; bundle?: boolean; out?: { fd: number; max: number } } = {}): Promise<string> {
+    const full = ['-c', `core.hooksPath=${this.noHooks()}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', `protocol.file.allow=${o.bundle ? 'user' : 'never'}`,
+      '-c', 'credential.interactive=auto', '-c', 'core.pager=cat', '-c', 'submodule.recurse=false', '-c', 'fetch.recurseSubmodules=false', '-c', 'push.recurseSubmodules=no', `--git-dir=${dir}`, ...args];
+    gitTest.calls?.push(full);
+    const env: Record<string, string | undefined> = { ...process.env, ...Workspaces.gitEnv() };
+    for (const k of Object.keys(env)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|COMMON_DIR|NAMESPACE|CEILING_DIRECTORIES|CONFIG_PARAMETERS|CONFIG_COUNT|CONFIG_KEY_\d+|CONFIG_VALUE_\d+)$/i.test(k)) delete env[k];
+    return new Promise((resolve, reject) => {
+      let child: ChildProcess;
+      try { child = spawn(this.d.git ?? 'git', full, { cwd: dir, env, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { return reject(new WsError(500, (e as Error).message)); }
+      let stdout = '', stderr = '', written = 0, tooBig = false, failed = '', live = true;
+      child.stdout!.on('data', (b: Buffer) => {
+        if (!o.out) { if (stdout.length < 1024 * 1024) stdout += b.toString('utf8'); return; }
+        if (tooBig || failed) return;
+        written += b.length;
+        if (written > o.out.max) { tooBig = true; child.kill(); return; }
+        try { for (let at = 0; at < b.length;) at += fs.writeSync(o.out.fd, b, at, b.length - at); } catch (e) { failed = (e as Error).message; child.kill(); }
+      });
+      child.stderr!.on('data', (b: Buffer) => { if (stderr.length < 64 * 1024) stderr += b.toString('utf8'); });
+      const timer = setTimeout(() => { stderr += '\nGit took too long and was stopped.'; child.kill(); }, o.timeout ?? 120_000);
+      child.once('error', (err: NodeJS.ErrnoException) => { if (!live) return; live = false; clearTimeout(timer); reject(err.code === 'ENOENT' ? new WsError(501, 'Git is not installed on this PC. Install "Git" (git-scm.com) to use version history and GitHub.') : new WsError(500, err.message)); });
+      child.once('close', code => {
+        if (!live) return; live = false; clearTimeout(timer);
+        if (tooBig) return reject(new WsError(413, TOO_BIG));
+        if (failed) return reject(new WsError(500, `Atlas could not write what git sent: ${failed}`));
+        if (code !== 0) return reject(new WsError(400, Workspaces.lastLines(stderr || stdout)));
+        resolve(stdout);
+      });
+    });
+  }
+  /** The private copy for this workspace, made the first time: a bare repository with no hooks, its settings written by Atlas's own git init only. */
+  private async relayRepo(w: Workspace): Promise<string> {
+    if (!/^[0-9a-f]{12}$/.test(w.id)) throw new WsError(400, 'This workspace cannot send from here');
+    const dir = path.join(this.relayBase(), w.id);
+    let st: fs.Stats | null = null; try { st = fs.lstatSync(dir); } catch { /* not made yet */ }
+    if (st && (!st.isDirectory() || st.isSymbolicLink())) { fs.rmSync(dir, { recursive: true, force: true }); st = null; }
+    if (!st || !fs.existsSync(path.join(dir, 'HEAD'))) {
+      fs.mkdirSync(dir, { recursive: true });
+      await this.relayGit(dir, ['init', '--bare', '-q', `--template=${this.noHooks()}`]);
     }
-    return this.git(w.path, args, { timeout }).catch((e: WsError) => { throw e.status === 400 ? new WsError(400, `${e.message} ${SIGN_IN_NOTE}`.slice(0, 800)) : e; });
+    return dir;
+  }
+  /** The address Atlas remembered for this workspace, or the plain refusal. */
+  private keptAddress(w: Workspace): string {
+    const a = sendAddress(this.d.store, w.id);
+    if (!a) throw new WsError(400, NO_ADDRESS);
+    return a;
+  }
+  /** The branch the workspace is on, checked by git's own rules, because it comes from the untrusted folder. */
+  private async relayBranch(w: Workspace): Promise<string> {
+    const s = await this.gitStatus(w.id);
+    if (!s.repo) throw new WsError(400, s.message);
+    if (!gitBranchOk(s.branch)) throw new WsError(400, 'Atlas can send and get the latest only on a branch, and this folder is not on one with a plain name. Switch to a branch first.');
+    return s.branch;
+  }
+  private async relayLocked(w: Workspace, fn: (token: object) => Promise<void>) {
+    const p = this.gitGuard?.exclusive(w.path, fn);
+    if (!p) throw new WsError(409, RELAY_BUSY);
+    await p;
+    return this.gitStatus(w.id);
+  }
+
+  /** Send: the branch is bundled with reduced rights, checked and taken into the private copy, and sent from there to the remembered address. */
+  private async relaySend(w: Workspace) {
+    const url = this.keptAddress(w);
+    const b = await this.relayBranch(w);
+    return this.relayLocked(w, async token => {
+      const dir = await this.relayRepo(w);
+      const incoming = path.join(this.relayBase(), 'incoming');
+      fs.mkdirSync(incoming, { recursive: true });
+      const file = path.join(incoming, `${w.id}-${crypto.randomBytes(8).toString('hex')}.bundle`);
+      const fd = fs.openSync(file, 'wx', 0o600);
+      try {
+        // What the folder's git prints is the bundle: it goes straight into Atlas's own folder, never through a file the folder could change.
+        try { await this.gitIn(w, ['bundle', 'create', '-q', '-', `refs/heads/${b}`], { token, out: { fd, max: MAX_BUNDLE }, timeout: 600_000 }); }
+        finally { fs.closeSync(fd); }
+        await this.relayGit(dir, ['bundle', 'verify', '-q', file], { bundle: true });
+        await this.relayGit(dir, ['fetch', '--no-recurse-submodules', '--no-write-fetch-head', '--no-tags', '--', file, `+refs/heads/${b}:refs/heads/${b}`], { bundle: true, timeout: 600_000 });
+        await this.relayGit(dir, ['push', '--no-recurse-submodules', '--', url, `refs/heads/${b}:refs/heads/${b}`], { timeout: 600_000 });
+        // The folder is told where the remote now stands, so it shows nothing left to send.
+        const sha = (await this.relayGit(dir, ['rev-parse', '--verify', '-q', `refs/heads/${b}^{commit}`]).catch(() => '')).trim();
+        if (/^[0-9a-f]{40,64}$/.test(sha)) await this.gitIn(w, ['update-ref', `refs/remotes/origin/${b}`, sha], { token }).catch(() => '');
+      } finally { fs.rmSync(file, { force: true }); }
+    });
+  }
+  /** Get the latest (or only fetch): fetched into the private copy, bundled into the scratch folder, and taken into the folder with reduced rights. */
+  private async relayGet(w: Workspace, merge: boolean) {
+    const url = this.keptAddress(w);
+    const b = await this.relayBranch(w);
+    return this.relayLocked(w, async token => {
+      const dir = await this.relayRepo(w);
+      await this.relayGit(dir, ['fetch', '--no-recurse-submodules', '--no-write-fetch-head', '--no-tags', '--', url, `+refs/heads/${b}:refs/remotes/origin/${b}`], { timeout: 600_000 });
+      let f: { file: string; fd: number };
+      try { f = await this.gitGuard!.scratchFile(w.path, 'in'); } catch (e) { throw new WsError(403, gitRefusal((e as Error).message)); }
+      try {
+        try { await this.relayGit(dir, ['bundle', 'create', '-q', '-', `refs/remotes/origin/${b}`], { out: { fd: f.fd, max: MAX_BUNDLE }, timeout: 600_000 }); }
+        finally { fs.closeSync(f.fd); }
+        await this.gitIn(w, ['fetch', '--no-recurse-submodules', '--no-tags', '--', f.file, `+refs/remotes/origin/${b}:refs/remotes/origin/${b}`], { token, timeout: 600_000 });
+        if (merge) await this.gitIn(w, ['merge', '--ff-only', 'FETCH_HEAD'], { token, timeout: 120_000 });
+      } finally { try { fs.unlinkSync(f.file); } catch { /* already gone */ } }
+    });
   }
 
   private remoteUrl(v: unknown): string {

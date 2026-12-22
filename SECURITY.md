@@ -133,11 +133,25 @@ Limits to know about:
   the reason if that is not possible. Choosing full rights or turning careful commands off does not change this;
   only removing the workspace from Atlas does. A workspace where no careful command has ever run uses git as
   before.
-- In such a workspace, fetching and sending still use your saved sign-in (full rights) only when the project's
-  settings are a short list of plain ones, the address is a network address (https, ssh or git, never a folder on
-  this PC), projects inside the project are not followed, and nothing with reduced rights is running there. A
-  careful command asked for during that time waits until it is done. Otherwise fetching and sending run with
-  reduced rights too, and may fail because the saved sign-in cannot be used there; Atlas says so.
+- In such a workspace Atlas never runs git with full rights on the folder at all, not even to send or to get the
+  latest. Sending and getting the latest still use your saved sign-in, through a private copy of the history that
+  Atlas keeps in its own data folder, where commands with reduced rights can neither look nor change anything:
+  - To send, git with reduced rights packs the branch into one file, which goes straight into Atlas's own folder.
+    Atlas checks that file, takes it into its private copy, and sends from there.
+  - To get the latest, Atlas fetches into its private copy, packs the result into a new file in the workspace's
+    scratch folder, and git with reduced rights takes it into the folder from there.
+  - The address Atlas sends to is one it remembers itself: read from the folder's settings just before the first
+    command with reduced rights ran there, or set by you through Atlas (connecting the folder on the Workspace
+    screen). Only network addresses are accepted (https, ssh, git, or user@host:path), never a folder on this PC.
+    If the folder's own setting is changed later, Atlas ignores it and says so; if Atlas has no address, it says how
+    to set one.
+  - Hooks and projects inside the project are never used in the private copy, and the branch name is checked first.
+  - While Atlas sends or gets the latest, a careful command in that folder, or in a folder inside or around it,
+    waits until it is done. If such a command is running, Atlas does not start and says why.
+- In every workspace, Atlas's own git calls use only a real `.git` folder at the top of the workspace, and name it
+  exactly, so files planted elsewhere in the folder (such as files called HEAD, config, objects and refs) never make
+  git treat the folder itself as its history. For the same reason Atlas does not create a file or folder called HEAD,
+  objects or refs at the top of a workspace, whether a brain or you ask for it.
 - When a careful command ends, anything it left running in the background is ended too.
 - If Atlas is removed, the workspace folders it prepared stay marked. To undo that, remove those workspaces from
   Atlas (on the Workspace screen) before removing Atlas.

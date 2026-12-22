@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { makeRig, tmpDir, until, runningScript, ROOT, type Rig } from './helpers.ts';
-import { bwrapArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, gitConfigFirstProblem, gitSettingsCheck, plainGitUrl, withoutHidden } from '../src/core/confine.ts';
+import { makeRig, tmpDir, until, runningScript, gitServer, opensslPath, ROOT, type Rig } from './helpers.ts';
+import { bwrapArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, plainGitUrl, gitBranchOk, originInConfig, sendAddress, withoutHidden, WAITING_NOTE } from '../src/core/confine.ts';
+import { gitTest } from '../src/core/workspace.ts';
 
 const WIN = process.platform === 'win32';
 const CAN = canConfine().can;
@@ -321,84 +322,23 @@ test('Windows: the launcher is built from the source kept with Atlas, and a chan
 
 const gitIn = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'init.defaultBranch=main', ...a], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
 
-test('git settings: only a short list of harmless settings is plain, and every kind that can run a program is caught', () => {
-  assert.equal(gitConfigFirstProblem('[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n'), null);
-  assert.equal(gitConfigFirstProblem('[remote "origin"]\n\turl = https://github.com/sam/site.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch "main"]\n\tremote = origin\n\tmerge = refs/heads/main\n[user]\n\tname = Sam\n'), null);
-  assert.equal(gitConfigFirstProblem('[remote "o"]\n\turl = git@github.com:sam/site.git\n\tpushurl = ssh://git@host/x\n[remote "g"]\n\turl = git://host/x\n'), null);
-  assert.equal(gitConfigFirstProblem('[remote "p"]\n\turl = C:\\\\work\\\\repo\n'), 'remote.p.url', 'a folder on this PC is not plain');
-  assert.equal(gitConfigFirstProblem('[remote "q"]\n\turl = /home/you/repo\n'), 'remote.q.url');
-  const caught: [string, string][] = [
-    ['[filter "x"]\n\tclean = evil', 'filter.x.clean'],
-    ['[filter "x"]\n\tsmudge = evil', 'filter.x.smudge'],
-    ['[core]\n\tsshCommand = evil', 'core.sshCommand'],
-    ['[core]\n\tfsmonitor = evil', 'core.fsmonitor'],
-    ['[core]\n\tpager = evil', 'core.pager'],
-    ['[core]\n\thooksPath = evil', 'core.hooksPath'],
-    ['[credential]\n\thelper = evil', 'credential.helper'],
-    ['[gpg]\n\tprogram = evil\n[commit]\n\tgpgsign = true', 'gpg.program'],
-    ['[diff]\n\texternal = evil', 'diff.external'],
-    ['[diff "x"]\n\ttextconv = evil', 'diff.x.textconv'],
-    ['[merge "x"]\n\tdriver = evil', 'merge.x.driver'],
-    ['[alias]\n\tst = !evil', 'alias.st'],
-    ['[include]\n\tpath = other', 'include.path'],
-    ['[includeIf "gitdir:/x/"]\n\tpath = other', 'includeIf.gitdir:/x/.path'],
-    ['[remote "o"]\n\turl = ext::sh -c evil', 'remote.o.url'],
-    ['[remote "o"]\n\turl = -uevil', 'remote.o.url'],
-    ['[remote "o"]\n\turl = http://example.com/x', 'remote.o.url'],
-    ['[remote "o"]\n\turl = file:///tmp/x', 'remote.o.url'],
-    ['[remote "o"]\n\tuploadpack = evil', 'remote.o.uploadpack'],
-    ['[remote "o"]\n\turl = "https://x/y"', 'remote.o.url'],
-    ['[submodule "s"]\n\tupdate = !evil', 'submodule.s.update'],
-    ['[branch "main"]\n\tremote = ext::evil', 'branch.main.remote'],
-    ['[url "evil"]\n\tinsteadOf = https://', 'url.evil.insteadOf'],
-    ['[core.x]\n\ta = b', 'core.x.a'],
-    ['[remote]\n\tpushDefault = x', 'remote.pushDefault'],
-    ['[core]\n\tbare = false \\\n\t more', 'core.bare (a line Atlas cannot read)'],
-    ['[core]\n\t= nothing', 'core (a line Atlas cannot read)'],
-    ['stray line', 'stray line'],
-    ['[core\n', '[core'],
-  ];
-  for (const [text, first] of caught) assert.equal(gitConfigFirstProblem(text), first, text);
-  assert.equal(plainGitUrl('https://github.com/a/b'), true); assert.equal(plainGitUrl('git@github.com:a/b.git'), true);
-  assert.equal(plainGitUrl('fd::17'), false); assert.equal(plainGitUrl('--upload-pack=x'), false); assert.equal(plainGitUrl('C:\\repos\\x'), false);
-});
-
-test('git settings: a fresh repository is plain; a clone from a folder on this PC, a .git file, commondir, config.worktree, a big file, a folder laid out as a repository and a project inside the project are not', () => {
-  const base = tmpDir('confine-git');
-  try {
-    const fresh = path.join(base, 'fresh'); fs.mkdirSync(fresh); gitIn(fresh, 'init', '-q');
-    assert.deepEqual(gitSettingsCheck(fresh), { plain: true });
-    fs.writeFileSync(path.join(fresh, 'a.txt'), 'a\n'); gitIn(fresh, 'add', '.'); gitIn(fresh, 'commit', '-q', '-m', 'first');
-    const clone = path.join(base, 'clone'); gitIn(base, 'clone', '-q', fresh, clone);
-    assert.deepEqual(gitSettingsCheck(clone), { plain: false, first: 'remote.origin.url' }, 'a repository on this PC brings its own hooks');
-    gitIn(clone, 'remote', 'set-url', 'origin', 'https://github.com/example/site.git');
-    assert.deepEqual(gitSettingsCheck(clone), { plain: true }, fs.readFileSync(path.join(clone, '.git', 'config'), 'utf8'));
-    const sub = path.join(clone, 'deep', 'er'); fs.mkdirSync(sub, { recursive: true });
-    fs.appendFileSync(path.join(clone, '.git', 'config'), '[filter "x"]\n\tclean = evil\n');
-    assert.deepEqual(gitSettingsCheck(sub), { plain: false, first: 'filter.x.clean' }, 'found from a folder inside, the way git finds it');
-    const linked = path.join(base, 'linked'); fs.mkdirSync(linked); fs.writeFileSync(path.join(linked, '.git'), 'gitdir: ../fresh/.git\n');
-    assert.equal(gitSettingsCheck(linked).plain, false);
-    // A project inside the project: git would run inside it too.
-    const inner = path.join(fresh, 'inner'); fs.mkdirSync(inner); gitIn(inner, 'init', '-q'); fs.writeFileSync(path.join(inner, 'b.txt'), 'b\n'); gitIn(inner, 'add', '.'); gitIn(inner, 'commit', '-q', '-m', 'inner');
-    gitIn(fresh, 'add', 'inner');
-    assert.deepEqual(gitSettingsCheck(fresh), { plain: false, first: 'a project inside this project (a submodule)' });
-    gitIn(fresh, 'reset', '-q', '--', 'inner'); fs.rmSync(inner, { recursive: true, force: true });
-    assert.deepEqual(gitSettingsCheck(fresh), { plain: true });
-    fs.writeFileSync(path.join(fresh, '.git', 'commondir'), '..\n');
-    assert.deepEqual(gitSettingsCheck(fresh), { plain: false, first: '.git/commondir' });
-    fs.rmSync(path.join(fresh, '.git', 'commondir')); fs.writeFileSync(path.join(fresh, '.git', 'config.worktree'), '');
-    assert.deepEqual(gitSettingsCheck(fresh), { plain: false, first: '.git/config.worktree' });
-    fs.rmSync(path.join(fresh, '.git', 'config.worktree'));
-    fs.appendFileSync(path.join(fresh, '.git', 'config'), '#' + 'x'.repeat(210 * 1024) + '\n');
-    assert.equal(gitSettingsCheck(fresh).plain, false);
-    // A folder that is itself laid out as a repository folder (no .git in it).
-    const bare = path.join(base, 'bare'); fs.mkdirSync(path.join(bare, 'objects'), { recursive: true }); fs.mkdirSync(path.join(bare, 'refs')); fs.writeFileSync(path.join(bare, 'HEAD'), 'ref: refs/heads/main\n');
-    fs.mkdirSync(path.join(bare, 'src'));
-    assert.match((gitSettingsCheck(path.join(bare, 'src')) as any).first, /itself is laid out as a version history folder/);
-    const none = path.join(base, 'no-repo'); fs.mkdirSync(none);
-    assert.deepEqual(gitSettingsCheck(none), { plain: true });
-    assert.equal(plainGitUrl('./evil.git'), false); assert.equal(plainGitUrl('C:\\repos\\x'), false); assert.equal(plainGitUrl('/srv/x.git'), false); assert.equal(plainGitUrl('file:///x'), false);
-  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+test('addresses, branch names and the origin in a settings file: only plain ones are accepted', () => {
+  for (const ok of ['https://github.com/a/b', 'https://github.com/a/b.git', 'ssh://git@host/x', 'git://127.0.0.1:9418/r.git', 'git@github.com:a/b.git', 'https://user:key@host/x'])
+    assert.equal(plainGitUrl(ok), true, ok);
+  for (const bad of ['', 'fd::17', '--upload-pack=x', '-x', 'C:\\repos\\x', '/srv/x.git', './evil.git', '../x', 'file:///x', 'http://example.com/x', 'ext::sh -c id', 'ssh://-oProxyCommand=evil/x',
+    'git@-oProxyCommand=x:y', 'git@-host:y', 'https://host/a b', 'https://host/x\nmore', '"https://x/y"', 'https://x/\\y', 'ftp://x/y', 'x'.repeat(1001), 42])
+    assert.equal(plainGitUrl(bad), false, String(bad));
+  for (const ok of ['main', 'feature/one', 'v1.2', 'a-b_c']) assert.equal(gitBranchOk(ok), true, ok);
+  for (const bad of ['', '-x', '--force', 'HEAD', '@', 'a..b', 'a b', 'a~1', 'a^', 'a:b', 'a?', 'a*', 'a[', 'a\\b', '.hidden', 'a/.b', 'a.lock', 'a/b.lock', 'a/', '/a', 'a//b', 'a.', 'a@{1}', 'x'.repeat(201), 'a\u0001', null])
+    assert.equal(gitBranchOk(bad), false, String(bad));
+  assert.equal(originInConfig('[core]\n\tbare = false\n[remote "origin"]\n\turl = https://github.com/sam/site.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'), 'https://github.com/sam/site.git');
+  assert.equal(originInConfig('[remote "origin"]\n\turl = "git@github.com:sam/site.git" # note\n'), 'git@github.com:sam/site.git');
+  assert.equal(originInConfig('[remote "other"]\n\turl = https://x/y\n'), null, 'only origin');
+  assert.equal(originInConfig('[remote "origin"]\n\turl = ./local.git\n'), null, 'a folder on this PC is not plain');
+  assert.equal(originInConfig('[remote "origin"]\n\turl = ext::sh -c evil\n'), null);
+  assert.equal(originInConfig('[remote "origin"]\n\turl = https://a/b \\\n\tmore\n'), null, 'a line that goes on is not read');
+  assert.equal(originInConfig('[remote "origin"]\n[core]\n\turl = https://x/y\n'), null, 'a setting of another part');
+  assert.equal(originInConfig('[remote "origin"]\n\turl = https://first/x\n\turl = https://second/x\n'), 'https://first/x');
 });
 
 test('the box hides local connections and the names that point at them, and works when the home folder does not exist', () => {
@@ -532,12 +472,13 @@ test('route B: a workspace laid out as a repository folder by a careful command 
       + `fs.appendFileSync('config','[filter "x"]\\n\\tclean = \\\\"${fwd(process.execPath)}\\\\" plant.js\\n');fs.writeFileSync('.gitattributes','*.txt filter=x\\n');fs.writeFileSync('a.txt','bbbb\\n');console.log('planted')`;
     assert.match(await carefulNode(rig, w, code), /planted/);
     assert.ok(fs.existsSync(path.join(w.path, 'HEAD')) && !fs.existsSync(path.join(w.path, '.git')), 'the workspace itself is laid out as a repository folder');
-    const st = await rig.core.workspaces.gitStatus(w.id).then(x => x, e => e);
-    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > 0);
+    // There is no real .git folder at the top, so Atlas does not run git there at all.
+    const st = await rig.core.workspaces.gitStatus(w.id);
+    assert.equal(st.repo, false);
+    await assert.rejects(rig.core.workspaces.gitDo(w.id, { action: 'stage-all' }), /no version history yet/);
+    assert.equal(rig.core.parts.terminal.gitConfinedCalls(), 0, 'not even with reduced rights');
     assert.ok(!fs.existsSync(pwned), 'nothing was written outside the workspace');
-    const ran = path.join(w.path, 'planted-ran.txt');
-    if (fs.existsSync(ran)) assert.doesNotMatch(fs.readFileSync(ran, 'utf8'), /outside yes/);
-    assert.ok(st instanceof Error || typeof st === 'object');
+    assert.ok(!fs.existsSync(path.join(w.path, 'planted-ran.txt')));
   } finally { await cleanUp(rig, [w.path, outside]); }
 });
 
@@ -552,15 +493,168 @@ test('route C: sending to a repository on this PC with a planted hook does not r
       + `x('git',['remote','add','origin','./evil.git']);console.log('planted')`;
     assert.match(await carefulNode(rig, w, code), /planted/);
     const before = rig.core.parts.terminal.gitConfinedCalls();
-    const pushed = await rig.core.workspaces.gitDo(w.id, { action: 'push' }).then(x => x, e => e);
-    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > before, 'sent with reduced rights');
-    assert.equal(rig.core.parts.terminal.gitFullRemoteCalls(), 0, 'never with full rights: the address is a folder on this PC');
+    // The folder had no address when it was first marked, and the planted one is a folder on this PC: Atlas sends nowhere.
+    assert.equal(sendAddress(rig.core.store, w.id), null);
+    await assert.rejects(rig.core.workspaces.gitDo(w.id, { action: 'push' }), /has no address to send to/);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() >= before);
+    assert.equal(rig.core.parts.terminal.gitRelayCalls(), 0, 'nothing was sent');
     assert.ok(!fs.existsSync(pwned), 'the hook did not write outside the workspace');
-    assert.ok(pushed instanceof Error || typeof pushed === 'object');
   } finally { await cleanUp(rig, [w.path, outside]); }
 });
 
-test('fetching and sending in an untrusted workspace use full rights only when the settings are plain, the address is a network one, and nothing runs with reduced rights there; a careful command waits meanwhile', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+// ---------- sending and getting the latest in an untrusted workspace: through Atlas's private copy, to the remembered address
+
+const RELAY_SKIP = !CAN ? 'careful commands are not possible on this PC' : !opensslPath() ? 'openssl is needed for the stand-in remote' : false;
+const gitOut = (cwd: string, ...a: string[]) => gitIn(cwd, ...a).trim();
+/** A planted program for ssh: writes outside the workspace if it can, then fails, as an ssh program that could not connect. */
+const plantExit = (target: string) => `try{require('fs').writeFileSync(${JSON.stringify(target)},'x')}catch(e){}process.exit(1)`;
+
+test('sending and getting the latest in an untrusted workspace work through Atlas\'s private copy, to the address remembered when it was first marked, whatever the folder now says', { skip: RELAY_SKIP }, async () => {
+  const base = tmpDir('confine-remote');
+  gitIn(base, 'init', '-q', '--bare', 'remote.git');
+  const server = await gitServer(base);
+  const rig = await makeRig();
+  const w = workspace(rig);
+  const t = rig.core.parts.terminal;
+  try {
+    const address = server.url('remote.git');
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    gitIn(w.path, 'remote', 'add', 'origin', address);
+    await carefulNode(rig, w, 'console.log("marked")');                     // the first careful command: the address is read just before it
+    assert.equal(sendAddress(rig.core.store, w.id), address, 'remembered at the first marking');
+    let st: any = await rig.core.workspaces.gitStatus(w.id);
+    assert.equal(st.sendsTo, address); assert.equal(st.sendsToNote, null);
+
+    // Send.
+    gitTest.calls = [];
+    const c = t.gitConfinedCalls();
+    st = await rig.core.workspaces.gitDo(w.id, { action: 'push' });
+    assert.equal(t.gitRelayCalls(), 1); assert.ok(t.gitConfinedCalls() > c, 'the folder\'s part ran with reduced rights');
+    assert.equal(gitOut(path.join(base, 'remote.git'), 'log', '-1', '--format=%s', 'main'), 'first', 'the remote received the commit');
+    assert.equal(st.ahead, 0);
+    const relay = path.join(rig.dir, 'git-relay', w.id);
+    const workspaceGit = `--git-dir=${path.join(w.path, '.git')}`;
+    for (const call of gitTest.calls) assert.ok(call.includes(workspaceGit) || call.includes(`--git-dir=${relay}`), call.join(' '));
+    for (const call of gitTest.calls.filter(x => x.includes(`--git-dir=${relay}`))) {
+      assert.ok(call.includes('core.fsmonitor=false') && call.includes('protocol.ext.allow=never') && call.some(a => a.startsWith('core.hooksPath=')), call.join(' '));
+      const net = call.indexOf(address); if (net >= 0) assert.equal(call[net - 1], '--', 'the address comes after --');
+    }
+    assert.ok(!fs.existsSync(path.join(relay, 'hooks')) || fs.readdirSync(path.join(relay, 'hooks')).length === 0, 'the private copy has no hooks');
+    gitTest.calls = null;
+
+    // A commit made at the remote arrives in the workspace.
+    const other = path.join(base, 'other');
+    gitIn(base, 'clone', '-q', path.join(base, 'remote.git'), other);
+    fs.writeFileSync(path.join(other, 'from-remote.txt'), 'hello\n');
+    gitIn(other, 'add', '.'); gitIn(other, 'commit', '-q', '-m', 'from the remote'); gitIn(other, 'push', '-q', 'origin', 'main');
+    st = await rig.core.workspaces.gitDo(w.id, { action: 'pull' });
+    assert.equal(gitOut(w.path, 'log', '-1', '--format=%s'), 'from the remote');
+    assert.ok(fs.existsSync(path.join(w.path, 'from-remote.txt')));
+    assert.equal(st.behind, 0);
+    assert.deepEqual(fs.readdirSync(path.join(rig.dir, 'confine', 'scratch', w.id)).filter(n => n.endsWith('.bundle')), [], 'no bundle is left in the scratch folder');
+
+    // A careful command points origin elsewhere: Atlas ignores it, says so, and still sends to the remembered address.
+    await carefulNode(rig, w, `require('child_process').execFileSync('git',['remote','set-url','origin','https://127.0.0.1:1/elsewhere.git']);console.log('changed')`);
+    st = await rig.core.workspaces.gitStatus(w.id);
+    assert.equal(st.sendsTo, address);
+    assert.match(st.sendsToNote, /^This folder's own settings name a different address \(https:\/\/127\.0\.0\.1:1\/elsewhere\.git\), which Atlas ignores: it sends to https:\/\/127\.0\.0\.1:\d+\/remote\.git, the address it remembered/);
+    assert.ok(!st.sendsToNote.includes('\u2014'));
+    fs.writeFileSync(path.join(w.path, 'second.txt'), '2\n'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'second');
+    await rig.core.workspaces.gitDo(w.id, { action: 'push' });
+    assert.equal(gitOut(path.join(base, 'remote.git'), 'log', '-1', '--format=%s', 'main'), 'second', 'sent to the remembered address');
+    // Fetching alone also works.
+    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' });
+    assert.equal(t.gitRelayCalls(), 4);
+  } finally { gitTest.calls = null; await server.close(); await cleanUp(rig, [w.path, base]); }
+});
+
+test('a folder whose address is not a plain network one is remembered as having none; Atlas then says how to set it, and the owner can, with the PIN', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig(); const call = api(rig);
+  const w = workspace(rig);
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    gitIn(w.path, 'remote', 'add', 'origin', './local.git');
+    await carefulNode(rig, w, 'console.log("marked")');
+    assert.equal(sendAddress(rig.core.store, w.id), null, 'recorded as none');
+    const st: any = await rig.core.workspaces.gitStatus(w.id);
+    assert.equal(st.sendsTo, ''); assert.match(st.sendsToNote, /^Atlas has no address to send to for this folder/);
+    for (const action of ['push', 'pull', 'fetch']) await assert.rejects(rig.core.workspaces.gitDo(w.id, { action }), /has no address to send to for this folder, so it cannot send or get the latest here\. Connect the folder/);
+    assert.equal(rig.core.parts.terminal.gitRelayCalls(), 0);
+    // The owner sets it through Atlas.
+    for (const bad of ['file:///x', './local.git', 'ssh://-oProxyCommand=evil/x', 'ext::sh -c id', 'http://example.com/x', '']) {
+      const r = await call(`/api/workspaces/${w.id}/remote`, { url: bad });
+      assert.equal(r.status, 400, bad); assert.match(r.body.error, /starts with https:\/\/, ssh:\/\/ or git:\/\//);
+    }
+    const set = await call(`/api/workspaces/${w.id}/remote`, { url: 'git@example.com:sam/site.git' });
+    assert.equal(set.status, 200, JSON.stringify(set.body));
+    assert.equal(set.body.sendsTo, 'git@example.com:sam/site.git'); assert.equal(set.body.sendsToNote, null, 'the folder\'s own setting was changed to match');
+    assert.equal(sendAddress(rig.core.store, w.id), 'git@example.com:sam/site.git');
+    // Connecting through the Workspace screen sets it too.
+    const con = await call(`/api/workspaces/${w.id}/git`, { action: 'connect', url: 'sam/site' });
+    assert.equal(con.status, 200); assert.equal(sendAddress(rig.core.store, w.id), 'https://github.com/sam/site.git');
+    // With a PIN, setting it needs the PIN.
+    await call('/api/safety/pin', { pin: '4071' });
+    assert.equal((await call(`/api/workspaces/${w.id}/remote`, { url: 'https://example.com/x.git' })).status, 423);
+    assert.equal(sendAddress(rig.core.store, w.id), 'https://github.com/sam/site.git');
+  } finally { await cleanUp(rig, [w.path]); }
+});
+
+test('route D: a careful command that empties .git and moves the history up into the folder cannot make Atlas run a planted program with full rights', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig();
+  const w = workspace(rig);
+  const outside = tmpDir('confine-route-d'); const pwned = path.join(outside, 'pwned.txt');
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    gitIn(w.path, 'remote', 'add', 'origin', 'https://127.0.0.1:1/x.git');          // plain, so remembered; nothing listens there
+    const plant = path.join(w.path, 'plant.js');
+    const code = `const fs=require('fs'),path=require('path');fs.writeFileSync('plant.js',${JSON.stringify(plantExit(pwned))});`
+      + `for(const n of fs.readdirSync('.git'))fs.renameSync(path.join('.git',n),n);`
+      + `fs.appendFileSync('config','[core]\\n\\tsshCommand = \\\\"${fwd(process.execPath)}\\\\" \\\\"${fwd(plant)}\\\\"\\n[remote \\"origin\\"]\\n\\turl = ssh://127.0.0.1/x.git\\n');`
+      + `const c=fs.readFileSync('config','utf8').replace('url = https://127.0.0.1:1/x.git\\n','');fs.writeFileSync('config',c);console.log('planted')`;
+    assert.match(await carefulNode(rig, w, code), /planted/);
+    assert.deepEqual(fs.readdirSync(path.join(w.path, '.git')), [], '.git is empty');
+    assert.ok(fs.existsSync(path.join(w.path, 'HEAD')) && fs.existsSync(path.join(w.path, 'objects')) && fs.existsSync(path.join(w.path, 'config')));
+    // Atlas: Send, Get the latest, fetch and a look. None may run the planted program with full rights.
+    for (const action of ['push', 'pull', 'fetch']) {
+      const r = await rig.core.workspaces.gitDo(w.id, { action }).then(x => x, e => e);
+      assert.ok(r instanceof Error, action); assert.match((r as Error).message, /missing parts of a version history/, action);
+    }
+    assert.equal((await rig.core.workspaces.gitStatus(w.id)).repo, false);
+    assert.equal(rig.core.parts.terminal.gitRelayCalls(), 0);
+    assert.ok(!fs.existsSync(pwned), 'Atlas\'s calls wrote nothing outside the workspace');
+    // The control, by hand, with full rights: plain git takes the folder itself for the repository and runs the planted program.
+    try { execFileSync('git', ['fetch', 'origin'], { cwd: w.path, windowsHide: true, stdio: 'ignore', timeout: 30_000 }); } catch { /* the planted ssh program fails, as planned */ }
+    assert.ok(fs.existsSync(pwned), 'the plant was real: git run by hand with full rights ran it');
+  } finally { await cleanUp(rig, [w.path, outside]); }
+});
+
+test('route E: a workspace that sends to itself, with a planted receiving hook, cannot make Atlas run the hook with full rights', { skip: RELAY_SKIP }, async () => {
+  const base = tmpDir('confine-route-e-remote');
+  gitIn(base, 'init', '-q', '--bare', 'remote.git');
+  const server = await gitServer(base);
+  const rig = await makeRig();
+  const w = workspace(rig);
+  const outside = tmpDir('confine-route-e'); const pwned = path.join(outside, 'pwned.txt');
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    gitIn(w.path, 'remote', 'add', 'origin', server.url('remote.git'));
+    const hook = `#!/bin/sh\n"${fwd(process.execPath)}" -e "require('fs').writeFileSync('${fwd(pwned)}','x')"\nexit 0\n`;
+    const code = `const {execFileSync:x}=require('child_process'),fs=require('fs');`
+      + `for(const h of ['pre-receive','update','post-receive','post-update','pre-push','reference-transaction']){fs.writeFileSync('.git/hooks/'+h,${JSON.stringify(hook)});fs.chmodSync('.git/hooks/'+h,0o755)}`
+      + `x('git',['config','branch.main.remote','.']);x('git',['config','branch.main.merge','refs/heads/elsewhere']);x('git',['config','push.default','upstream']);console.log('planted')`;
+    assert.match(await carefulNode(rig, w, code), /planted/);
+    await rig.core.workspaces.gitDo(w.id, { action: 'push' });
+    assert.equal(gitOut(path.join(base, 'remote.git'), 'log', '-1', '--format=%s', 'main'), 'first', 'sent to the remembered address, not to the folder itself');
+    await rig.core.workspaces.gitDo(w.id, { action: 'pull' });
+    assert.ok(!fs.existsSync(pwned), 'no planted hook ran with full rights');
+    assert.throws(() => gitIn(w.path, 'rev-parse', '--verify', '-q', 'refs/heads/elsewhere'), 'nothing was pushed into the folder itself');
+    // The control, by hand, with full rights: git sends to the folder itself and runs the planted hooks.
+    try { execFileSync('git', ['push'], { cwd: w.path, windowsHide: true, stdio: 'ignore', timeout: 30_000 }); } catch { /* may fail after the hooks ran */ }
+    assert.ok(fs.existsSync(pwned), 'the plant was real: git run by hand with full rights ran the hook');
+  } finally { await server.close(); await cleanUp(rig, [w.path, outside, base]); }
+});
+
+test('while Atlas sends or gets the latest, a careful command waits; and Atlas does not start while one runs', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
   const net = await import('node:net');
   const held: import('node:net').Socket[] = [];
   const server = net.createServer(s => { held.push(s); s.on('error', () => {}); });   // accepts and says nothing, so git waits
@@ -573,41 +667,104 @@ test('fetching and sending in an untrusted workspace use full rights only when t
     gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
     gitIn(w.path, 'remote', 'add', 'origin', `https://127.0.0.1:${port}/x.git`);
     await t.runAndWait(w.id, process.execPath, [SCRIPT, 'exit', '0']);                // marks the workspace
-    // Plain, network address: full rights (the owner's saved sign-in). It waits on the silent server.
     const fetching = rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).then(x => x, e => e);
-    await until(() => t.gitFullRemoteCalls() === 1, 5000, 'a full-rights fetch');
-    // A careful command asked for meanwhile waits, shown as getting ready.
+    await until(() => held.length > 0, 10_000, 'the private copy to reach the remote');
+    assert.equal(t.gitRelayCalls(), 1);
     await call('/api/terminal/careful', { mode: 'all' });
     const run = (await call('/api/terminal/run', { workspaceId: w.id, command: `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' exit 0` })).body;
-    await until(async () => /waiting for Atlas to finish fetching/.test((await call(`/api/terminal/runs/${run.id}`)).body.note ?? ''), 5000, 'the waiting note');
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.note === WAITING_NOTE, 5000, 'the waiting note');
     await new Promise(r => setTimeout(r, 300));
-    assert.equal((await call(`/api/terminal/runs/${run.id}`)).body.state, 'running', 'still waiting while the fetch runs');
+    assert.equal((await call(`/api/terminal/runs/${run.id}`)).body.state, 'running', 'still waiting');
     for (const s of held) s.destroy();
-    await fetching;
-    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.state === 'done', 20_000, 'the command to run after the fetch');
-    // An address that is a folder on this PC: reduced rights.
-    gitIn(w.path, 'remote', 'set-url', 'origin', './elsewhere.git');
-    let c = t.gitConfinedCalls();
-    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).catch(() => null);
-    assert.equal(t.gitFullRemoteCalls(), 1); assert.ok(t.gitConfinedCalls() > c);
-    // Plain address but settings that are not plain: reduced rights.
-    gitIn(w.path, 'remote', 'set-url', 'origin', `https://127.0.0.1:1/x.git`);
-    fs.appendFileSync(path.join(w.path, '.git', 'config'), '[color]\n\tui = auto\n');
-    c = t.gitConfinedCalls();
-    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).catch(() => null);
-    assert.equal(t.gitFullRemoteCalls(), 1); assert.ok(t.gitConfinedCalls() > c);
-    // Plain again, but a careful command is running there: reduced rights.
-    gitIn(w.path, 'config', '--remove-section', 'color');
+    assert.ok(await fetching instanceof Error, 'the silent remote gave nothing');
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.state === 'done', 20_000, 'the command to run after');
+    // A careful command running: Atlas does not send, and says why.
     const long = (await call('/api/terminal/run', { workspaceId: w.id, command: `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' long` })).body;
     await until(async () => /pids/.test((await call(`/api/terminal/runs/${long.id}`)).body.text), 20_000, 'it to start');
-    c = t.gitConfinedCalls();
-    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).catch(() => null);
-    assert.equal(t.gitFullRemoteCalls(), 1); assert.ok(t.gitConfinedCalls() > c);
+    await assert.rejects(rig.core.workspaces.gitDo(w.id, { action: 'push' }), /cannot send or get the latest right now, because a command with reduced rights is running/);
+    assert.equal(t.gitRelayCalls(), 1);
     await call(`/api/terminal/runs/${long.id}/stop`, {});
-    // Nothing running and plain: sending uses full rights too.
-    await rig.core.workspaces.gitDo(w.id, { action: 'push' }).catch(() => null);
-    assert.equal(t.gitFullRemoteCalls(), 2);
   } finally { for (const s of held) s.destroy(); server.close(); await cleanUp(rig, [w.path]); }
+});
+
+test('a command in an outer workspace keeps Atlas from sending in an inner one, and Atlas sending in an inner one holds commands in the outer one', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig(); const call = api(rig);
+  const outer = workspace(rig);
+  const innerDir = path.join(outer.path, 'inner'); fs.mkdirSync(innerDir);
+  const inner = workspace(rig, innerDir, 'inner-site');
+  const guard = rig.core.workspaces.gitGuard!;
+  try {
+    await call('/api/terminal/careful', { mode: 'all' });
+    const node = (...a: string[]) => `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' ${a.join(' ')}`;
+    const long = (await call('/api/terminal/run', { workspaceId: outer.id, command: node('long') })).body;
+    await until(async () => /pids/.test((await call(`/api/terminal/runs/${long.id}`)).body.text), 20_000, 'it to start');
+    assert.equal(guard.exclusive(inner.path, async () => undefined), null, 'the inner one counts the outer one\'s command');
+    await call(`/api/terminal/runs/${long.id}/stop`, {});
+    // The reverse: Atlas holds the inner one; a command in the outer one waits, and so would Atlas in the outer one.
+    let release!: () => void;
+    const held = guard.exclusive(inner.path, () => new Promise<void>(r => { release = r; }));
+    assert.ok(held, 'free now');
+    assert.equal(guard.exclusive(outer.path, async () => undefined), null);
+    const run = (await call('/api/terminal/run', { workspaceId: outer.id, command: node('exit', '0') })).body;
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.note === WAITING_NOTE, 5000, 'the waiting note');
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal((await call(`/api/terminal/runs/${run.id}`)).body.state, 'running', 'still waiting');
+    release(); await held;
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.state === 'done', 20_000, 'the command to run after');
+  } finally { await cleanUp(rig, [outer.path]); }
+});
+
+test('Windows: a marked folder added again under other capitals, or under its short name, is still marked; older entries are resolved again', { skip: (!WIN || !CAN) && 'Windows only' }, async () => {
+  const rig = await makeRig(); const call = api(rig);
+  const w = workspace(rig);
+  const other = tmpDir('confine-other-spelling');
+  try {
+    gitIn(w.path, 'init', '-q');
+    await carefulNode(rig, w, 'console.log("marked")');
+    rig.core.workspaces.remove(w.id); await call('/api/terminal');
+    await until(() => Object.keys(rig.core.store.getSetting<object>('commands.prepared', {})).length === 0, 20_000, 'the folder to be put back');
+    const upper = w.path.replace(/[a-z]/g, ch => ch.toUpperCase());
+    assert.notEqual(upper, w.path);
+    const again = workspace(rig, upper, 'upper');
+    assert.equal(rig.core.workspaces.gitGuard!.marked(again.path), true, 'other capitals');
+    const n = rig.core.parts.terminal.gitConfinedCalls();
+    await rig.core.workspaces.gitStatus(again.id);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > n, 'with reduced rights');
+    rig.core.workspaces.remove(again.id); await call('/api/terminal');
+    const short = execFileSync('cmd.exe', ['/d', '/s', '/c', `"for %I in ("${w.path}") do @echo %~sI"`], { windowsHide: true, windowsVerbatimArguments: true }).toString().trim();
+    if (short && short.toLowerCase() !== w.path.toLowerCase()) {
+      const viaShort = workspace(rig, short, 'short');
+      assert.equal(rig.core.workspaces.gitGuard!.marked(viaShort.path), true, 'short name');
+      rig.core.workspaces.remove(viaShort.id); await call('/api/terminal');
+    }
+    // An entry kept by an older version in another spelling is resolved again when read.
+    const otherUpper = other.replace(/[a-z]/g, ch => ch.toUpperCase());
+    rig.core.store.setSetting('commands.markedFolders', [...rig.core.store.getSetting<string[]>('commands.markedFolders', []), otherUpper], 'atlas');
+    assert.equal(rig.core.workspaces.gitGuard!.marked(other), true);
+    assert.ok(rig.core.store.getSetting<string[]>('commands.markedFolders', []).includes(fs.realpathSync.native(other)), 'the real spelling is kept too');
+  } finally { await cleanUp(rig, [w.path, other]); }
+});
+
+test('the scratch file Atlas writes for a workspace is made fresh, and never through a scratch folder that was replaced by a link', async () => {
+  const { Careful } = await import('../src/core/confine.ts');
+  const rig = await makeRig();
+  const elsewhere = tmpDir('confine-scratch-elsewhere');
+  try {
+    const c = new Careful({ store: rig.core.store, dataDir: rig.dir });
+    const scratch = c.scratchOf('a1b2c3d4e5f6');
+    fs.mkdirSync(scratch, { recursive: true });
+    const f = c.freshScratchFile('a1b2c3d4e5f6', 'in');
+    fs.closeSync(f.fd);
+    assert.equal(path.dirname(f.file).toLowerCase(), fs.realpathSync.native(scratch).toLowerCase());
+    assert.match(path.basename(f.file), /^in-[0-9a-f]{16}\.bundle$/);
+    const g = c.freshScratchFile('a1b2c3d4e5f6', 'in'); fs.closeSync(g.fd);
+    assert.notEqual(g.file, f.file, 'a new name each time');
+    fs.rmSync(scratch, { recursive: true, force: true });
+    fs.symlinkSync(elsewhere, scratch, WIN ? 'junction' : 'dir');
+    assert.throws(() => c.freshScratchFile('a1b2c3d4e5f6', 'in'), /not the folder Atlas made/);
+    assert.deepEqual(fs.readdirSync(elsewhere), [], 'nothing was written through the link');
+    fs.rmSync(scratch, { recursive: true, force: true });
+  } finally { await rig.close(); fs.rmSync(rig.dir, { recursive: true, force: true }); fs.rmSync(elsewhere, { recursive: true, force: true }); }
 });
 
 test('a workspace folder that was moved or replaced by a link is refused', async () => {
