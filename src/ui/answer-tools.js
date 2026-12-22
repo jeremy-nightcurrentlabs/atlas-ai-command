@@ -102,6 +102,8 @@ export function notesLines(notes) {
     const rounds = /^stopped using tools after (\d+) rounds/i.exec(n);
     const words = /^this brain cannot use tools/i.test(n) ? 'This brain cannot use tools, so it answered without them.'
       : /^the conversation is too long for this model to use tools/i.test(n) ? 'The conversation is too long for this model to use tools as well. Start a new conversation to use tools again.'
+        : /^summed up the earlier part/i.test(n) ? 'This conversation got long, so Atlas summed up the earlier part to make room.'
+        : /^left out the earlier part/i.test(n) ? 'This conversation got long, and the earlier part could not be summed up, so it was left out of this answer.'
         : rounds ? `Atlas stopped using tools after ${rounds[1]} rounds, so the answer may not be finished.`
           : /could not take it, so it ran here$|^started again on this PC$|^stopped on .* at the pause/i.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) + '.' : '';
     if (words) out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: words }))));

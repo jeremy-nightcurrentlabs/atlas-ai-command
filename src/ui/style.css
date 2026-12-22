@@ -797,7 +797,7 @@ a.dash-pool:hover { border-color: var(--brass); }
 /* ---- notes under an answer, and a picture a brain asked for ---- */
 .answer-note { margin-top: 8px; padding: 8px 11px; border-left: 3px solid var(--star); background: var(--star-wash); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; font-size: 15px; }
 .answer-note p { margin: 0; }
-.answer-note .ico { vertical-align: -2px; margin-right: 7px; color: var(--star); }
+.answer-note .ico { display: inline-block; vertical-align: -2px; margin-right: 7px; color: var(--star); }
 .answer-note-why { margin-top: 6px !important; color: var(--text-2); }
 .chat-pic { margin-top: 10px; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); display: grid; gap: 8px; min-width: 0; }
 .chat-pic-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-weight: 650; }

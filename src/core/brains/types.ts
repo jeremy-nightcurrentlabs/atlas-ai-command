@@ -20,6 +20,7 @@ export type ChatRequest = {
   tools?: ToolSpec[];           // tools the brain may ask for in this answer
   maxTokens?: number;
   temperature?: number;
+  think?: boolean;              // false: answer at once, without a hidden thinking phase, where the model can
 };
 
 export type ImageRequest = {

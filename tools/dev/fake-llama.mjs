@@ -5,12 +5,15 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ?
 const port = Number(arg('port')), delay = Number(arg('delay', '20')), total = Number(arg('words', '40'));
 const loadMs = Number(arg('load', '50')), think = Number(arg('think', '0')), failLoad = arg('fail-load', '') === '1';
 const noTools = arg('no-tools', '') === '1';
+// --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
+// thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.
+const memory = Number(arg('ctx', '0')), thinkTokens = Number(arg('think-tokens', '0'));
 const started = Date.now();
 // For tests of tool use. A first request such as:  use echo {"text":"hi"} then use other {}
 // makes this stand-in ask for those tools one after the other, then answer "done: <the last tool's answer>".
 function toolPlan(j) {
   if (!Array.isArray(j.tools) || !j.tools.length) return null;
-  const first = j.messages.find(m => m.role === 'user');
+  const first = j.messages.findLast(m => m.role === 'user');
   const steps = String(first?.content ?? '').split(' then ').map(s => /^use (\w+) (\{.*\})$/s.exec(s.trim())).filter(Boolean);
   if (!steps.length) return null;
   const done = j.messages.filter(m => m.role === 'tool');
@@ -29,10 +32,16 @@ http.createServer(async (req, res) => {
     const done = prefill.trim() ? prefill.trim().split(/\s+/).length : 0;
     if (noTools && j.tools) { res.writeHead(400); res.end('{}'); return; }
     const promptN = j.messages.reduce((n, m) => n + String(m.content ?? '').split(/\s+/).length, 0);
+    const size = Math.ceil((JSON.stringify(j.messages).length + JSON.stringify(j.tools ?? '').length) / 3.6);
+    if (memory && size > memory) { res.writeHead(400); res.end(JSON.stringify({ error: { message: `request (${size} tokens) exceeds the available context size (${memory} tokens), try increasing it` } })); return; }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     let closed = false; req.on('close', () => { closed = true; }); res.on('close', () => { closed = true; });
     const send = o => res.write('data: ' + JSON.stringify(o) + '\n\n');
     if (!prefill) for (let i = 0; i < think && !closed; i++) { send({ choices: [{ delta: { reasoning_content: 'hm ' } }] }); await new Promise(r => setTimeout(r, delay)); }
+    if (memory && thinkTokens && j.chat_template_kwargs?.enable_thinking !== false && memory - size < thinkTokens) {
+      send({ choices: [{ delta: { reasoning_content: 'hm ' }, finish_reason: 'length' }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: memory - size } }); res.write('data: [DONE]\n\n'); res.end(); return;
+    }
+    if (/^You sum up conversations/.test(j.messages[0]?.content ?? '')) { send({ choices: [{ delta: { content: 'SUMMARY' + (/lighthouse/.test(last.content) ? ' lighthouse' : '') } }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     const plan = prefill ? null : toolPlan(j);
     if (plan?.call) {
       // the name first, then the details in two pieces, the way real engines send them

@@ -31,7 +31,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     body.timings_per_token = true;
     body.cache_prompt = true;
     // A reply that is being continued must not start a new hidden thinking phase.
-    if (continuing || o.thinking === false) body.chat_template_kwargs = { enable_thinking: false };
+    if (continuing || o.thinking === false || req.think === false) body.chat_template_kwargs = { enable_thinking: false };
   }
   const res = await fetch(o.baseUrl.replace(/\/$/, '') + '/chat/completions', { redirect: 'error',
     method: 'POST',
