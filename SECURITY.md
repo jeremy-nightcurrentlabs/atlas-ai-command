@@ -112,6 +112,25 @@ Limits to know about:
   command is not run at all; it is never quietly run with full rights instead.
 - On Windows a low-level command can still read most of your files and send what it read over the network. Your
   approval of each command is the main protection against that.
+- On all three systems a careful command can still use the network, and can reach programs that listen on this
+  PC's own network address (for example a database or a local web service). On Linux the private connections of
+  your account's programs (the session bus, key agents, container programs) are hidden, and the settings that point
+  at them are taken out of its environment. On Windows and macOS the settings that point at a key agent or a
+  container program are taken out.
+- On Windows a careful command cannot read or change the clipboard, change system settings, or sign out or shut
+  down the PC. It can still empty the clipboard.
+- On Windows a file that is hard-linked to a place outside the workspace takes the workspace's mark at both names,
+  so a careful command could change it through either name.
+- The approval you see for a brain's command starts with the rights it will get: "Run with reduced rights",
+  "Run with FULL rights", or "Will NOT run".
+- When Atlas runs as a service and reduced rights are not possible, a command that should have them is refused
+  rather than run with the service's rights. You can choose full rights for that workspace if you accept that.
+- A command is refused if its workspace folder was moved or replaced by a link since it was added.
+- A careful command can change the version history settings in its folder (the file `.git/config`), and those
+  settings can name programs that git runs. So before Atlas uses version history in a folder, it reads that file
+  itself and accepts only a short list of harmless settings. If it finds anything else, or a careful command is
+  running there, Atlas's own git call runs with reduced rights too; if that is not possible, Atlas refuses and
+  names the setting, so you can remove it. Fetching and sending to GitHub may not work with reduced rights.
 - When a careful command ends, anything it left running in the background is ended too.
 - If Atlas is removed, the workspace folders it prepared stay marked. To undo that, choose full rights for each of
   those workspaces on the Workspace screen before removing Atlas.
@@ -122,7 +141,9 @@ Limits to know about:
   installed (such as `.nvm`, `.pyenv`, `.rustup`, `.cargo/bin` and `.local/bin`) and git's own settings file are
   shown, read only. Keys and sign-ins in the home folder (such as `.ssh`, `.aws`, `.npmrc` or `.netrc`) are never shown.
 - The macOS sandbox profile has not been tried on a Mac. Atlas tries it once with a harmless command, and if that
-  does not work, careful commands are reported as not possible rather than breaking your commands.
+  does not work, careful commands are reported as not possible rather than breaking your commands. It also still
+  lets a command open other programs through the system, which then run with your full rights, so treat careful
+  commands on a Mac as weaker than on Windows or Linux.
 
 ## Sharing with other people
 

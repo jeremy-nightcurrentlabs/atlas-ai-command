@@ -119,17 +119,36 @@ export const SCRATCH_DIRS = ['tmp', 'npm', 'pip', 'go-build', 'nuget', 'yarn', '
  */
 export const HOME_TOOLS = ['.nvm', '.volta', '.pyenv', '.rustup', '.cargo/bin', '.local/bin', '.local/share/pnpm', 'go/bin', '.deno/bin', '.bun/bin', '.gitconfig', '.config/git/config'];
 
-/** Linux: the bubblewrap arguments. Later mounts are laid over earlier ones, so the order matters. */
-export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; exists?: (p: string) => boolean }): string[] {
+/** Linux: folders where programs of this account listen for local connections (the session bus, key agents, containers). Hidden in the box. */
+export const SOCKET_DIRS = (uid: number) => [`/run/user/${uid}`, '/run/podman', '/run/containerd'];
+/** Linux: single listening files. Covered with an empty file in the box. */
+export const SOCKET_FILES = ['/var/run/docker.sock', '/run/docker.sock'];
+/** Names taken out of a careful command's environment: they point at programs that would act for the owner. */
+export const HIDDEN_ENV: Record<'linux' | 'other', string[]> = {
+  linux: ['DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'DOCKER_HOST', 'WAYLAND_DISPLAY', 'DISPLAY', 'XAUTHORITY'],
+  other: ['SSH_AUTH_SOCK', 'DOCKER_HOST'],
+};
+export function withoutHidden(env: Record<string, string>, platform: NodeJS.Platform = process.platform): Record<string, string> {
+  const hide = new Set(HIDDEN_ENV[platform === 'linux' ? 'linux' : 'other'].map(k => k.toUpperCase()));
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !hide.has(k.toUpperCase())));
+}
+/** The real path of the home folder, or '' when it does not exist (a service account's home is often /nonexistent). */
+export function realHome(home = os.homedir()): string { try { return fs.realpathSync(home); } catch { return ''; } }
+
+/** Linux: the bubblewrap arguments. Later mounts are laid over earlier ones, so the order matters. `home` is its real path, or '' when there is none. */
+export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean }): string[] {
   const exists = p.exists ?? ((x: string) => fs.existsSync(x));
+  const uid = p.uid ?? (typeof process.getuid === 'function' ? process.getuid() : 0);
   const a = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
-  if (p.home && p.home !== '/') {
+  for (const d of SOCKET_DIRS(uid)) if (exists(d)) a.push('--tmpfs', d);                 // no local connections to the owner's programs
+  for (const f of SOCKET_FILES) if (exists(f)) a.push('--ro-bind', '/dev/null', f);
+  if (p.home && p.home !== '/' && exists(p.home)) {
     a.push('--tmpfs', p.home);                                             // an empty home folder
     for (const t of HOME_TOOLS) { const full = path.posix.join(p.home, t); if (exists(full)) a.push('--ro-bind', full, full); }   // with its tool places, read only
   }
   a.push('--tmpfs', p.dataDir);                                            // Atlas's own data: not even seen
   a.push('--bind', p.scratch, p.scratch, '--bind', p.workspace, p.workspace);
-  a.push('--setenv', 'HOME', p.home || '/tmp');
+  a.push('--setenv', 'HOME', p.home && exists(p.home) ? p.home : '/tmp');
   a.push('--unshare-pid', '--die-with-parent', '--new-session', '--chdir', p.cwd, '--', p.program, ...p.args);
   return a;
 }
@@ -182,7 +201,7 @@ export function refuseFolder(folder: string, o: { home?: string; dataDir: string
 
 /** The program, arguments and environment that run `plan` confined. Throws when it cannot be done. */
 export function confine(plan: Plan, how: How = canConfine().how): Confined {
-  const env = scratchEnv(plan.env, plan.scratch);
+  const env = withoutHidden(scratchEnv(plan.env, plan.scratch));
   if (how === 'windows-low') {
     if (!plan.launcher) throw new Error('the launcher is missing');
     const app = findWindowsProgram(plan.program, plan.cwd, plan.env);
@@ -197,11 +216,110 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
   if (!found) throw Object.assign(new Error(`The program "${plan.program.slice(0, 80)}" was not found on this PC.`), { code: 'ENOENT' });
   plan = { ...plan, program: found };
   if (how === 'bubblewrap') {
-    return { program: confineTest.breakStart ? '/nonexistent/bwrap' : 'bwrap', args: bwrapArgs({ ...plan, home: os.homedir() }), env, how,
+    return { program: confineTest.breakStart ? '/nonexistent/bwrap' : 'bwrap', args: bwrapArgs({ ...plan, home: realHome() }), env, how,
       note: 'Runs in a bubblewrap box: the system is read only, the home folder is empty, and Atlas\'s own data is hidden.' };
   }
   return { program: confineTest.breakStart ? '/nonexistent/sandbox-exec' : '/usr/bin/sandbox-exec', args: ['-p', macProfile(plan), plan.program, ...plan.args], env, how,
     note: 'Runs in a macOS sandbox: changes only in the workspace, scratch and temporary folders, and Atlas\'s own data cannot be read.' };
+}
+
+// ---------- a project's own git settings
+//
+// A careful command can change its workspace, and so the file .git/config in it. That file can name programs git
+// runs (a filter, an ssh command, a sign-in helper, an alias, an include...). Atlas's own git calls run with full
+// rights, so before each one the settings are read here, by Atlas itself, and only a short list of harmless
+// settings is accepted. Anything else means the call is run with reduced rights, or not at all.
+
+const GIT_ALLOWED: Record<string, { sub: boolean; keys: string[]; urls?: string[] }> = {
+  core: { sub: false, keys: ['repositoryformatversion', 'filemode', 'bare', 'logallrefupdates', 'symlinks', 'ignorecase', 'precomposeunicode', 'autocrlf', 'eol', 'safecrlf', 'longpaths'] },
+  remote: { sub: true, keys: ['url', 'fetch', 'pushurl'], urls: ['url', 'pushurl'] },
+  branch: { sub: true, keys: ['remote', 'merge', 'rebase', 'vscode-merge-base', 'github-pr-owner-number', 'description'], urls: ['remote'] },
+  user: { sub: false, keys: ['name', 'email'] },
+  init: { sub: false, keys: ['defaultbranch'] },
+  pull: { sub: false, keys: ['rebase', 'ff'] },
+  push: { sub: false, keys: ['default', 'autosetupremote'] },
+  fetch: { sub: false, keys: ['prune'] },
+  submodule: { sub: true, keys: ['url', 'active'], urls: ['url'] },
+};
+const GIT_CONFIG_MAX = 200 * 1024;
+
+/** A remote address git may be given: https, ssh, git, user@host:path, or a plain path; never another transport and never a leading dash. */
+export function plainGitUrl(u: string): boolean {
+  if (!u || u.startsWith('-') || u.includes('::') || /[\0\r\n]/.test(u)) return false;
+  if (/^(https|ssh|git):\/\/[^\s]+$/i.test(u)) return true;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return false;                       // any other scheme (http, file, ext...)
+  if (/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]*$/.test(u)) return true;        // user@host:path
+  return !/^[a-z][a-z0-9+.-]+:(?![\\/])/i.test(u) || /^[A-Za-z]:[\\/]/.test(u);   // a plain path (a drive letter is fine)
+}
+
+/** Checks the text of one git settings file. Answers null when every setting is on the short list, otherwise the first other one, by name. */
+export function gitConfigFirstProblem(text: string): string | null {
+  let section: string | null = null, sub: string | null = null, bad: string | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#') || line.startsWith(';')) continue;
+    const head = /^\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]\s*(?:[#;].*)?$/.exec(line);
+    if (head) {
+      if (bad) return bad;
+      const name = head[1].toLowerCase();
+      section = name; sub = head[2] ?? null;
+      const rule = GIT_ALLOWED[section];
+      // Not on the list (or the old dotted way of naming a part): named with its first setting, as git would name it.
+      if (name.includes('.') || !rule || rule.sub !== (sub !== null)) bad = sub !== null ? `${head[1]}.${sub}` : head[1];
+      continue;
+    }
+    if (line.startsWith('[')) return line.slice(0, 60);
+    if (!section) return line.slice(0, 60);
+    const kv = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$/.exec(line);
+    const name = `${section}${sub !== null ? `.${sub}` : ''}`;
+    if (bad) return kv ? `${bad}.${kv[1]}` : bad;
+    if (!kv) return `${name} (a line Atlas cannot read)`;
+    const key = kv[1].toLowerCase(), value = (kv[2] ?? '').replace(/\s+[#;].*$/, '').trim();
+    const rule = GIT_ALLOWED[section];
+    if (!rule.keys.includes(key)) return `${name}.${kv[1]}`;
+    if (value.endsWith('\\')) return `${name}.${kv[1]} (a line Atlas cannot read)`;
+    if (rule.urls?.includes(key)) {
+      // Quotes and escapes other than a doubled backslash are not accepted in an address.
+      if (value.includes('"') || /\\(?!\\)/.test(value.replace(/\\\\/g, ''))) return `${name}.${kv[1]}`;
+      const url = value.replace(/\\\\/g, '\\');
+      // A branch may name its remote by name ("origin") or by address.
+      if (!(section === 'branch' && /^[A-Za-z0-9._-]+$/.test(url)) && !plainGitUrl(url)) return `${name}.${kv[1]}`;
+    }
+  }
+  return bad;
+}
+
+/**
+ * Whether the git settings that apply in this folder are plain (only the short list). Looks for the repository
+ * the way git does, from the folder upward. Answers { plain: true }, or { plain: false, first } naming what was found.
+ */
+export function gitSettingsCheck(folder: string): { plain: true } | { plain: false; first: string } {
+  let dir = path.resolve(folder);
+  for (;;) {
+    const dotgit = path.join(dir, '.git');
+    let st: fs.Stats | null = null;
+    try { st = fs.lstatSync(dotgit); } catch { /* not here */ }
+    if (st) {
+      if (!st.isDirectory()) return { plain: false, first: '.git is a file or link, not a folder' };
+      for (const extra of ['commondir', 'config.worktree']) if (fs.existsSync(path.join(dotgit, extra))) return { plain: false, first: `.git/${extra}` };
+      const cfg = path.join(dotgit, 'config');
+      if (!fs.existsSync(cfg)) return { plain: true };
+      let text: string;
+      try { if (fs.statSync(cfg).size > GIT_CONFIG_MAX) return { plain: false, first: 'a .git/config file that is too big' }; text = fs.readFileSync(cfg, 'utf8'); }
+      catch { return { plain: false, first: 'a .git/config file Atlas cannot read' }; }
+      const first = gitConfigFirstProblem(text);
+      return first ? { plain: false, first } : { plain: true };
+    }
+    const up = path.dirname(dir);
+    if (up === dir) return { plain: true };
+    dir = up;
+  }
+}
+
+/** The plain refusal when a git call is not plain and cannot be run with reduced rights. */
+export function gitRefusal(first: string | null, why: string): string {
+  if (!first) return `Atlas did not use version history here just now, because a command with reduced rights is running in this folder and ${why.replace(/^./, c => c.toLowerCase())} Try again when it has ended.`;
+  return `This project's version history has a setting that can run a program (${first}). Atlas will not use it with full rights. Remove it from the file .git/config in this folder, and version history works here again. (${why})`;
 }
 
 // ---------- can this PC do it?
@@ -241,7 +359,7 @@ function check(): CanInfo {
     if (process.platform !== 'linux') return { can: false, how: 'none', why: 'Careful commands are not possible on this kind of computer.' };
     if (!onPath('bwrap')) return { can: false, how: 'bubblewrap', why: 'Install the program bubblewrap to turn this on.' };
     const data = path.join(trialDir, 'data'); fs.mkdirSync(data);
-    const args = bwrapArgs({ program: '/bin/sh', args: ['-c', 'true'], cwd: trialDir, workspace: trialDir, scratch: trialDir, dataDir: data, home: os.homedir() });
+    const args = bwrapArgs({ program: '/bin/sh', args: ['-c', 'true'], cwd: trialDir, workspace: trialDir, scratch: trialDir, dataDir: data, home: realHome() });
     try { execFileSync('bwrap', args, { timeout: 10_000, stdio: 'ignore' }); return { can: true, how: 'bubblewrap' }; }
     catch { return { can: false, how: 'bubblewrap', why: 'The program bubblewrap is installed but this system does not allow it to work, so careful commands are not possible here.' }; }
   } finally { fs.rmSync(trialDir, { recursive: true, force: true }); }

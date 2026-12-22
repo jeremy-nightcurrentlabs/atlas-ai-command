@@ -26,7 +26,9 @@ function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
   return w;
 }
 
-const askText = (name: string, command: string) => `Run in "${name}": ${command}`;
+/** What the owner is asked. The rights the command will get come first, in a few words; then every character of the command. */
+const RIGHTS = { reduced: 'Run with reduced rights in', full: 'Run with FULL rights in', refused: 'Will NOT run (reduced rights are not possible here) in' } as const;
+const askText = (rights: keyof typeof RIGHTS, name: string, command: string) => `${RIGHTS[rights]} "${name}": ${command}`;
 
 function said(r: RunInfo, seconds: number, output: string): string {
   const how = r.state === 'timed-out' ? `The command was stopped because it took longer than ${seconds} seconds.`
@@ -87,9 +89,13 @@ export const part: Part = {
       [`POST ${RUN}/stop`]: (_req: unknown, _res: unknown, _url: URL, m: RegExpMatchArray) => term.stop(m[1]),
     });
 
+    // Atlas's own git calls in a workspace whose settings are not plain run with reduced rights through here (see workspace.ts).
+    core.workspaces.gitGuard = { busy: cwd => term.busy(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o) };
+
     core.parts.terminal = {
       allowed: (workspaceId: string) => term.allowed(workspaceId),
       /** One program, a list of arguments, no shell. Answers { exitCode, output, state }; exitCode is null when it was stopped or ran out of time. */
+      gitConfinedCalls: () => term.gitConfinedCalls,
       runAndWait: (workspaceId: string, program: string, args: string[], opts: { timeoutMs?: number; signal?: AbortSignal } = {}) => term.runProgram(workspaceId, program, args, opts),
     };
 
@@ -102,7 +108,7 @@ export const part: Part = {
       description: 'Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed. Use it to run tests, builds, installers or scripts for the project you are working on. '
         + `It is run by ${process.platform === 'win32' ? 'Windows PowerShell' : 'the sh or bash shell'}, with the workspace folder as the working folder. The owner is shown the exact command and approves it first, so keep it short and say plainly what it does. `
         + 'It cannot answer questions a program asks and cannot show full-screen programs, so use options that need no answers. To read or change files, use the file tools instead. '
-        + 'Unless the owner chose otherwise, it runs with reduced rights: it can change files only in the workspace folder, and temporary files go to a scratch folder of its own.',
+        + 'Depending on the owner\'s settings and this PC, it may run with reduced rights, so that it can change files only in the workspace folder; the owner sees which before approving.',
       parameters: { type: 'object', required: ['command'], properties: {
         workspace: { type: 'string', description: 'The name or id of the workspace to run in. Leave out to use the workspace this request is about.' },
         command: { type: 'string', description: 'The command line, exactly as it would be typed.' },
@@ -112,9 +118,9 @@ export const part: Part = {
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       trustKey(args, ctx) { try { return typeof args.command === 'string' && args.command.trim() ? `${findWorkspace(core, args.workspace, ctx).id}\n${args.command}` : null; } catch { return null; } },
       summary(args, ctx) {
-        let name: string;
-        try { name = findWorkspace(core, args.workspace, ctx).name; } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
-        const text = askText(name, String(args.command));
+        let name: string, id: string;
+        try { ({ name, id } = findWorkspace(core, args.workspace, ctx)); } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
+        const text = askText(term.rightsNow(id), name, String(args.command));
         // The owner must see every character of what would run. A command too long to show is not run at all.
         return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
       },
@@ -122,7 +128,7 @@ export const part: Part = {
         const w = findWorkspace(core, args.workspace, ctx);
         const command = args.command;
         if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
-        if (askText(w.name, command).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
+        if (askText(term.rightsNow(w.id), w.name, command).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
         const seconds = args.timeoutSeconds ?? 120;
         if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');

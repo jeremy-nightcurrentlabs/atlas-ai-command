@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { gitSettingsCheck, gitRefusal } from './confine.ts';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
@@ -358,14 +359,37 @@ export class Workspaces {
 
   // ---------- version history (git) and GitHub
 
+  /**
+   * Set by the terminal part. A careful command can change .git/config in its workspace, and that file can name
+   * programs git runs. So when the settings are not plain (see confine.ts), or a careful command is running in that
+   * folder, a git call is run with reduced rights through here, or refused. Without it, such a call is refused.
+   */
+  gitGuard: null | {
+    busy(cwd: string): boolean;
+    run(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string> }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string }>;
+  } = null;
+
   /** Runs the git program with fixed arguments. No shell is involved, and settings inside a folder cannot make git run other programs for a look. */
   private git(cwd: string, args: string[], o: { timeout?: number; ok?: number[] } = {}): Promise<string> {
     const safe = ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'credential.interactive=auto', '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=user',
       // Atlas never runs a project's git hooks: a hook is a program, and a project (or a brain editing it) could plant one.
       '-c', `core.hooksPath=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`];
+    const gitEnv = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', GIT_PAGER: 'cat', GIT_EDITOR: 'true', GIT_ASKPASS: process.env.GIT_ASKPASS ?? '' };
+    const failed = (code: unknown, stdout: string, stderr: string, message: string) => (o.ok ?? []).includes(code as number) ? null
+      : new WsError(400, (String(stderr || stdout || message).trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ') || 'Git could not do that').slice(0, 600));
+    const check = gitSettingsCheck(cwd);
+    if (!check.plain || this.gitGuard?.busy(cwd)) {
+      const first = check.plain ? null : check.first;
+      if (!this.gitGuard) return Promise.reject(new WsError(403, gitRefusal(first, 'Commands with reduced rights are not set up here.')));
+      return this.gitGuard.run(cwd, this.d.git ?? 'git', [...safe, ...args], { timeout: o.timeout ?? 20_000, env: gitEnv }).then(r => {
+        if (r.refused) throw new WsError(403, gitRefusal(first, r.refused));
+        if (r.code !== 0) { const e = failed(r.code, r.stdout, r.stderr, 'Git could not do that'); if (e) throw e; }
+        return r.stdout;
+      });
+    }
     return new Promise((resolve, reject) => {
       execFile(this.d.git ?? 'git', [...safe, ...args], { cwd, timeout: o.timeout ?? 20_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', GIT_PAGER: 'cat', GIT_EDITOR: 'true', GIT_ASKPASS: process.env.GIT_ASKPASS ?? '' } },
+        env: { ...process.env, ...gitEnv } },
         (err, stdout, stderr) => {
           if (err && (err as any).code === 'ENOENT') return reject(new WsError(501, 'Git is not installed on this PC. Install "Git" (git-scm.com) to use version history and GitHub.'));
           if (err && !(o.ok ?? []).includes((err as any).code)) return reject(new WsError(400, (String(stderr || stdout || err.message).trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ') || 'Git could not do that').slice(0, 600)));
@@ -379,7 +403,7 @@ export class Workspaces {
     const w = this.get(id);
     let out: string;
     try { out = await this.git(w.path, ['status', '--porcelain=v2', '--branch', '-z', '--untracked-files=all']); }
-    catch (e) { if ((e as WsError).status === 501) throw e; return { repo: false as const, message: 'This folder has no version history yet.' }; }
+    catch (e) { if ((e as WsError).status === 501 || (e as WsError).status === 403) throw e; return { repo: false as const, message: 'This folder has no version history yet.' }; }
     const top = (await this.git(w.path, ['rev-parse', '--show-toplevel'])).trim();
     if (!same(path.resolve(top), fs.realpathSync(w.path)) && !same(path.resolve(top), w.path)) return { repo: false as const, message: 'This folder is part of a larger project with its own history. Add that whole project as the workspace to use version history.' };
     const info = { repo: true as const, branch: '', upstream: '', ahead: 0, behind: 0, remote: '', github: '', files: [] as { path: string; staged: string; unstaged: string; was?: string }[] };

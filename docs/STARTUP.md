@@ -67,7 +67,13 @@ Only if you press Yes is that one folder shared. A look-only workspace is shared
 
 You can add a workspace that the service cannot see yet. Atlas then shows it as waiting: "Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window." The desktop app asks you about it, as above. Until you say yes, Atlas cannot open, change or run anything in that folder. Once it can see the folder, Atlas makes every normal check on it before using it, so a folder that turns out to be, for example, a link to a system folder stays unusable and says why.
 
-On Linux, Atlas uses the `setfacl` program to share a folder. If it is missing, Atlas shows you the exact commands to run. Linux may also need to let the service pass through the folders above your workspace (without looking inside them); Atlas does this too, and asks you to run a command if it cannot.
+The question always shows the real folder. If the workspace was added through a link, junction or shortcut, Atlas does not share it and asks you to add the real folder instead. Just before sharing, Atlas checks again that it is still exactly the same folder.
+
+Atlas asks about at most 5 folders by itself each time the window starts. If more are waiting, it says so once and asks nothing more until you choose **Folders waiting for permission** from the Atlas icon near the clock.
+
+On Linux, Atlas uses the `setfacl` program to share a folder. If it is missing, Atlas shows you the exact commands to run.
+
+**Linux, and folders inside your home folder.** To reach a workspace, the service must also be let through every folder above it, usually including your home folder. It cannot list those folders, but it can then open, by name, any file in them that every account on the computer may read. The question names those folders and says this before you answer. To avoid it, keep the folders you share with the service outside your home folder, for example in `/srv/atlas-work` or a folder made for it.
 
 ### Setting it up
 
@@ -84,12 +90,17 @@ It prints each thing it does. In short it:
 
 - builds a small service program from `tools/service/AtlasService.cs`, using the C# compiler that is part of Windows (nothing is downloaded), into `C:\Program Files\Atlas AI Command Service`;
 - registers a Windows service named **Atlas AI Command** (`AtlasAICommand`), running as the built-in account `NT SERVICE\AtlasAICommand`, starting shortly after the computer starts;
-- makes the shared data folder `C:\ProgramData\Atlas AI Command`, which only the system, administrators and the service can change;
+- takes away every special right the service would otherwise have, except the right to pass through folders, so the service has nothing it could use to make itself the system;
+- makes the shared data folder `C:\ProgramData\Atlas AI Command` and gives it one complete permission list that replaces everything else: the system and administrators may do anything, the service may read and change, and your account may only see the list itself. It reads the list back and stops if it is not exactly that;
+- marks the data folder so that commands Atlas runs with reduced rights ("careful commands") cannot read it;
 - lets the service read (not change) the Atlas program folder;
 - writes the file `service.json` in the data folder, which tells the desktop app to use the service;
 - starts the service and checks that Atlas answers.
 
-The install refuses to go ahead if another account on the PC could change the Atlas program, because the service would then run their changes. It tells you the exact command that makes the folder private to you.
+The install refuses to go ahead, changing nothing, when:
+
+- **another account could change anything the service runs.** Every file and folder of the program is checked (its own code, its packages, its engines and Node.js itself), and links or junctions inside it are refused. The install tells you the exact command that makes the folder private to you. If your own account is not an administrator but can change the program, the install still goes ahead but warns you: anyone using your account can then control the service.
+- **the data folder already exists and might not be Atlas's own.** Someone else could have made `C:\ProgramData\Atlas AI Command` before you, to read what Atlas keeps there. An existing folder is only used if it is owned by the system, administrators or the service, nobody else has any permission on it, and it holds only what an earlier Atlas service leaves, with no links or junctions. Otherwise, look at the folder, move it away, and run the install again.
 
 To share Atlas with someone else's account instead of your own, add `--owner <their account name>`.
 
@@ -105,7 +116,7 @@ It makes a group `atlas-ai-owners` and adds you to it (sign out and in again aft
 - cannot gain more rights than it starts with, sees the system program folders as read-only, and has its own private temporary folder;
 - may use the graphics card (through the `video` and `render` groups, when they exist).
 
-The program must be in a folder that only you or the system administrator can change, such as `/opt/atlas-ai-command`, and that the service account can read.
+The program must be in a folder that only you or the system administrator can change, such as `/opt/atlas-ai-command`, and that the service account can read. The same checks as on Windows apply: the whole program is checked, and an existing `/var/lib/atlas-ai-command` is only used if it is owned by the system administrator or the service, nobody else has rights to it, and it holds only what an earlier Atlas service leaves. When the service is removed, the data folder is kept and handed to the system administrator, so setting the service up again later can use it.
 
 #### macOS (not yet tried on a Mac)
 
@@ -160,6 +171,8 @@ Folders you shared with the service still mention its old account. That is harml
 | Start when I sign in: the real entry | Yes, by hand with a separate test entry, then removed | Not tried on a real desktop | **Not tried: no Mac was available** |
 | Background service: status, and refusing without administrator rights | Yes | Yes | **Not tried** |
 | Background service: the small service program builds | Yes, with the compiler that is part of Windows | Not needed | Not needed |
+| Background service: refusing a data folder someone else made, one with a link or junction inside, one holding other things, or a program others can change | Yes, with stand-in folders by the automated tests (no administrator rights) | Yes, for real: each was refused and nothing was changed | **Not tried** |
+| Background service: a fresh data folder gets exactly the expected permission list | Yes, with a stand-in folder (the owner had to be this account instead of administrators) | Yes, for real | **Not tried** |
 | Background service: a real install, run, check and remove | **Not tried: no administrator rights were available** | Yes (see below) | **Not tried** |
 | Desktop app ignores an untrusted service file | Yes, by the automated tests | Yes, for real: believed for the owner after a real install, refused when installing from a folder every account can write to | **Not tried** |
 | A workspace waiting for permission | Yes, by the automated tests (the folder made unreadable to this account) | Yes, for real: a folder in a private home folder waited, could not be read or written, then became usable once allowed; a link to a system folder stayed unusable | **Not tried** |

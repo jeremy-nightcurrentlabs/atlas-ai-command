@@ -475,7 +475,7 @@ export function grantCommands(folder: string, write: boolean, sys: Sys = SYS): {
     return [{ program: 'chmod', args: ['-R', '+a', `user:${SERVICE.macUser} allow ${perms}`, folder] }];
   }
   const p = `u:${SERVICE.linuxUser}:${write ? 'rwX' : 'rX'}`;
-  return [{ program: 'setfacl', args: ['-R', '-m', p, folder] }, { program: 'find', args: [folder, '-type', 'd', '-exec', 'setfacl', '-d', '-m', p, '{}', '+'] }];
+  return [{ program: 'setfacl', args: ['-R', '-P', '-m', p, folder] }, { program: 'find', args: [folder, '-type', 'd', '-exec', 'setfacl', '-d', '-m', p, '{}', '+'] }];
 }
 
 /** Linux: folders above a workspace the service account would have to pass through, and cannot yet. */
@@ -491,23 +491,76 @@ export function passThroughNeeded(folder: string): string[] {
   return out;
 }
 
-/** Gives the Atlas service one folder, after the owner said yes. Answers what happened, in plain words. */
-export async function grantFolder(folder: string, write: boolean, o: { sys?: Sys; dataDir?: string } = {}): Promise<{ ok: boolean; message: string }> {
-  const sys = o.sys ?? SYS;
+/** Something that names one folder exactly: its real path, and the numbers the system uses for it. */
+export type FolderId = { real: string; dev: string; ino: string };
+
+/** The same folder as before? (Device and file number on Linux and macOS; volume serial number and file index on Windows.) */
+export function sameFolder(a: FolderId, real: string): boolean {
+  try {
+    const st = fs.statSync(real, { bigint: true });
+    return st.isDirectory() && String(st.dev) === a.dev && String(st.ino) === a.ino && st.ino !== 0n;
+  } catch { return false; }
+}
+
+/** Is any part of this path a link, junction or mount point (other than the drive or the top of the file system)? */
+export function linkOnPath(p: string): string | null {
+  const parts: string[] = [];
+  let cur = path.resolve(p);
+  for (;;) { const up = path.dirname(cur); if (up === cur) break; parts.unshift(cur); cur = up; }
+  for (const part of parts) {
+    try { if (fs.lstatSync(part).isSymbolicLink()) return part; } catch { return part; }
+  }
+  return null;
+}
+
+/**
+ * Before the owner is asked about a folder: find the real folder behind the text the core sent, and refuse
+ * unless the text already names it exactly (no links or junctions anywhere on the way), it is not one of
+ * the folders that are never shared, and it can be told apart from any other folder. The question then shows
+ * the real path, and the grant goes to exactly that folder.
+ */
+export function prepareGrant(text: string, o: { sys?: Sys; dataDir?: string } = {}): { ok: true; id: FolderId; through: string[] } | { ok: false; message: string } {
+  const sys = o.sys ?? SYS, win = sys === 'win32';
+  if (typeof text !== 'string' || !text || text.length > 1024 || /[\0\r\n]/.test(text) || !path.isAbsolute(text)) return { ok: false, message: 'That is not a folder on this PC.' };
   let real: string;
-  try { real = fs.realpathSync(folder); } catch { return { ok: false, message: `The folder ${folder} was not found.` }; }
+  try { real = fs.realpathSync.native(text); } catch { return { ok: false, message: `The folder ${text} was not found.` }; }
+  const given = path.resolve(text);
+  // Windows ignores capitals in names, so only those may differ; anything else means the text is not the real folder.
+  if (win ? given.toLowerCase() !== real.toLowerCase() : given !== real) return { ok: false, message: `The folder ${text} is really ${real}, through a link or a shortcut. Atlas only shares a folder named exactly as it is. Add the real folder as the workspace instead.` };
+  const link = linkOnPath(real);
+  if (link) return { ok: false, message: `The way to ${real} goes through a link or junction (${link}). Atlas does not share such folders. Add the real folder as the workspace instead.` };
   const no = folderRefusal(real, { sys, dataDir: o.dataDir, usersRoot: usersRoot(sys) });
   if (no) return { ok: false, message: no };
+  let st: fs.BigIntStats;
+  try { st = fs.statSync(real, { bigint: true }); } catch { return { ok: false, message: `The folder ${real} cannot be checked.` }; }
+  if (!st.isDirectory() || st.ino === 0n) return { ok: false, message: `${real} is not a folder Atlas can tell apart from others, so it is not shared.` };
+  return { ok: true, id: { real, dev: String(st.dev), ino: String(st.ino) }, through: sys === 'linux' ? passThroughNeeded(real) : [] };
+}
+
+/** Linux: the plain sentence the owner must read before the service is let through the folders above a workspace. */
+export function passThroughWords(through: string[]): string {
+  if (!through.length) return '';
+  return `To reach it, the Atlas service must also be let through ${through.length === 1 ? 'the folder' : 'these folders'} above it: ${through.join(', ')}. It cannot list ${through.length === 1 ? 'that folder' : 'them'}, but it can then open, by name, any file in ${through.length === 1 ? 'it' : 'them'} that every account on this PC may read. Keeping folders for the service outside your home folder avoids this.`;
+}
+
+/** Gives the Atlas service one folder, after the owner said yes to exactly this folder. Answers what happened, in plain words. */
+export async function grantFolder(id: FolderId, write: boolean, o: { sys?: Sys; dataDir?: string } = {}): Promise<{ ok: boolean; message: string }> {
+  const sys = o.sys ?? SYS;
+  const real = id.real;
+  // Checked again just before: still the very same folder, still no link on the way, still allowed.
+  const again = prepareGrant(real, { sys, dataDir: o.dataDir });
+  if (!again.ok) return { ok: false, message: again.message };
+  if (!sameFolder(id, real) || again.id.real !== real) return { ok: false, message: `The folder ${real} changed while you were being asked, so nothing was shared. Try again.` };
   const steps = grantCommands(real, write, sys);
   const typed = (s: { program: string; args: string[] }) => [s.program, ...s.args].map(a => /[\s"'$`\\]/.test(a) ? `'${a.replace(/'/g, "'\\''")}'` : a).join(' ');
   if (sys === 'linux') {
     const which = await run('setfacl', ['--version']);
     if (which.code !== 0) {
-      const through = passThroughNeeded(real).map(up => typed({ program: 'setfacl', args: ['-m', `u:${SERVICE.linuxUser}:x`, up] }));
+      const through = again.through.map(up => typed({ program: 'setfacl', args: ['-m', `u:${SERVICE.linuxUser}:x`, up] }));
       return { ok: false, message: 'The setfacl program is not installed, so Atlas cannot do this for you. Install the "acl" package, or run these commands yourself'
         + (through.length ? ' (the first ones let the service pass through the folders above, without looking inside them; a folder you do not own needs sudo in front)' : '') + ':\n\n' + [...through, ...steps.map(typed)].join('\n') };
     }
-    for (const up of passThroughNeeded(real)) {
+    for (const up of again.through) {
       const r = await run('setfacl', ['-m', `u:${SERVICE.linuxUser}:x`, up]);
       if (r.code !== 0) return { ok: false, message: `The Atlas service cannot pass through the folder ${up}, and Atlas could not allow it. Run this yourself (it lets the service pass through, not look inside):\n\nsudo setfacl -m u:${SERVICE.linuxUser}:x '${up}'` };
     }
@@ -517,4 +570,160 @@ export async function grantFolder(folder: string, write: boolean, o: { sys?: Sys
     if (r.code !== 0) return { ok: false, message: `That did not work: ${(r.err || r.out).trim().slice(0, 300)}\n\nThe command was:\n${typed(s)}` };
   }
   return { ok: true, message: `The Atlas service may now ${write ? 'read and change' : 'read'} files in ${real}.` };
+}
+
+// ---------- the data folder of the background service, when it is set up
+
+/** What a previous Atlas service install leaves at the top of its data folder. Anything else means someone else put it there. */
+export const DATA_FILES = new Set(['token', 'runtime.json', 'service.json', 'atlas.db', 'atlas.db-shm', 'atlas.db-wal', 'atlas.db-journal', 'core.lock', 'engine-key',
+  'engines-running.json', '.private', 'catalog.json', 'connector-keys.json', 'pool-keys.json', 'matrix.json', 'reset-pin', 'reset-pin.txt']);
+export const DATA_FOLDERS = new Set(['engines', 'models', 'spaces', 'logs', 'connectors', 'workspace-kept', 'codemap', 'confine']);
+const DATA_TEMP = /^(?:[\w.-]+\.\d+\.tmp|acl-\d+\.tmp|service\.json\.tmp)$/;
+
+/** The top of an existing data folder: only what Atlas leaves, each a plain file or folder, never a link. */
+export function dataContentsProblem(dir: string): string | null {
+  let names: string[];
+  try { names = fs.readdirSync(dir); } catch { return 'what is in it could not be read'; }
+  for (const n of names) {
+    let st: fs.Stats;
+    try { st = fs.lstatSync(path.join(dir, n)); } catch { return `"${n}" in it could not be checked`; }
+    if (st.isSymbolicLink()) return `"${n}" in it is a link or junction`;
+    if (DATA_FOLDERS.has(n)) { if (!st.isDirectory()) return `"${n}" in it is not a folder`; continue; }
+    if (DATA_FILES.has(n) || DATA_TEMP.test(n)) { if (!st.isFile()) return `"${n}" in it is not a plain file`; continue; }
+    return `it holds "${n}", which an Atlas service does not make`;
+  }
+  return null;
+}
+
+const WELL: Record<string, string> = { SY: 'S-1-5-18', BA: 'S-1-5-32-544', WD: 'S-1-1-0', AU: 'S-1-5-11', BU: 'S-1-5-32-545', CO: 'S-1-3-0', OW: 'S-1-3-4', IU: 'S-1-5-4' };
+const sidOf = (s: string) => (WELL[s.toUpperCase()] ?? s).toUpperCase();
+
+/** Windows: the permission list that replaces everything on a fresh data folder. */
+export function windowsDataSddl(svcSid: string, ownerSid: string): string {
+  return `O:BAD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;${svcSid})(A;;RC;;;${ownerSid})`;
+}
+/** Windows: the permission list of the service file: the service and the owner may read it, nobody else but the system and administrators. */
+export function windowsMarkerSddl(svcSid: string, ownerSid: string): string {
+  return `O:BAD:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FR;;;${svcSid})(A;;FR;;;${ownerSid})`;
+}
+
+function parseAcl(sddl: string): { owner: string; protectedList: boolean; aces: string[] } | null {
+  const owner = /O:([A-Z]{2}|S-1-[\d-]+)/i.exec(sddl);
+  const d = /D:([A-Z]*)((?:\([^)]*\))*)/i.exec(sddl);
+  if (!owner || !d) return null;
+  const aces: string[] = [];
+  for (const ace of d[2].match(/\([^)]*\)/g) ?? []) {
+    const f = ace.slice(1, -1).split(';');
+    if (f.length < 6) return null;
+    const mask = rightsMask(f[2]);
+    if (mask === null) return null;
+    const flags = (f[1].match(/../g) ?? []).map(x => x.toUpperCase()).sort().join('');
+    aces.push(`${f[0].toUpperCase()};${flags};${mask >>> 0};${sidOf(f[5])}`);
+  }
+  return { owner: sidOf(owner[1]), protectedList: /P/i.test(d[1]), aces: aces.sort() };
+}
+
+/** Is a permission list read back from Windows exactly the one that was set (same owner, protected, the same entries and nothing else)? */
+export function sameAcl(actual: string, expected: string): boolean {
+  const a = parseAcl(actual), e = parseAcl(expected);
+  if (!a || !e) return false;
+  return a.owner === e.owner && a.protectedList === e.protectedList && a.aces.length === e.aces.length && a.aces.every((x, i) => x === e.aces[i]);
+}
+
+/**
+ * Windows: an existing data folder may only be used again when it is owned by the system, administrators or the
+ * service, and nobody else has any entry at all in its permission list, except the owner's right to read it.
+ */
+export function dataAclProblem(sddl: string, svcSid: string, ownerSid: string): string | null {
+  const a = parseAcl(sddl);
+  if (!a) return 'its permissions could not be read';
+  const keep = new Set(['S-1-5-18', 'S-1-5-32-544', svcSid.toUpperCase()]);
+  if (!keep.has(a.owner)) return 'it is owned by an account that is not the system, the administrators or the Atlas service';
+  for (const ace of a.aces) {
+    const [type, , mask, sid] = ace.split(';');
+    if (keep.has(sid)) continue;
+    if (sid === ownerSid.toUpperCase() && type === 'A' && (Number(mask) & WRITE) === 0) continue;
+    return `the account ${sid} has an entry in its permission list`;
+  }
+  return null;
+}
+
+/** Windows: replaces the whole permission list of one file or folder, then answers it as read back. */
+export async function setExactAcl(p: string, sddl: string, isDir = true): Promise<string> {
+  // Only the right to change permissions is needed (the item is never opened for anything else), then they are read back.
+  const script = "$ErrorActionPreference='Stop'; $parts = [System.Security.AccessControl.AccessControlSections]'Owner,Access'; "
+    + "if ($env:ATLAS_ACL_DIR -eq '1') { $s = New-Object System.Security.AccessControl.DirectorySecurity; $s.SetSecurityDescriptorSddlForm($env:ATLAS_ACL_SDDL, $parts); [System.IO.Directory]::SetAccessControl($env:ATLAS_ACL_PATH, $s) } "
+    + "else { $s = New-Object System.Security.AccessControl.FileSecurity; $s.SetSecurityDescriptorSddlForm($env:ATLAS_ACL_SDDL, $parts); [System.IO.File]::SetAccessControl($env:ATLAS_ACL_PATH, $s) }; "
+    + "(Get-Acl -LiteralPath $env:ATLAS_ACL_PATH).Sddl";
+  return new Promise(resolve => execFile(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', script],
+    { windowsHide: true, timeout: 30000, encoding: 'utf8', env: { ...process.env, ATLAS_ACL_PATH: p, ATLAS_ACL_SDDL: sddl, ATLAS_ACL_DIR: isDir ? '1' : '0' } },
+    (e, out) => resolve(e ? '' : String(out ?? '').trim().split(/\r?\n/).pop() ?? '')));
+}
+
+/**
+ * An existing data folder is used again only if no ordinary account could have made it or put anything in it.
+ * Answers a plain reason to refuse, or null. Nothing is changed.
+ */
+export async function existingDataProblem(dir: string, o: { sys?: Sys; svcSid?: string; ownerSid?: string; serviceUid?: number | null; acl?: (p: string[]) => Promise<string[]> } = {}): Promise<string | null> {
+  const sys = o.sys ?? SYS;
+  let st: fs.Stats;
+  try { st = fs.lstatSync(dir); } catch { return 'it could not be checked'; }
+  if (st.isSymbolicLink()) return 'it is a link or junction to somewhere else';
+  if (!st.isDirectory()) return 'it is not a folder';
+  try { const real = fs.realpathSync.native(dir); if (sys === 'win32' ? real.toLowerCase() !== path.resolve(dir).toLowerCase() : real !== path.resolve(dir)) return 'it leads somewhere else'; } catch { return 'it could not be checked'; }
+  if (sys === 'win32') {
+    const [sddl] = await (o.acl ?? windowsAcl)([dir]);
+    const why = sddl ? dataAclProblem(sddl, o.svcSid ?? serviceSid(SERVICE.name), o.ownerSid ?? '') : 'its permissions could not be read';
+    if (why) return why;
+  } else {
+    if (!(st.uid === 0 || (o.serviceUid != null && st.uid === o.serviceUid))) return 'it is owned by an account that is not the system administrator or the Atlas service';
+    if ((st.mode & 0o077) & ~0o010) return 'other accounts on this PC have rights to it';
+    const up = unixProblem(path.dirname(path.resolve(dir)), null, 0);
+    if (up) return `the folder above it is not safe: ${up}`;
+  }
+  return dataContentsProblem(dir);
+}
+
+// ---------- the program the background service runs
+
+/** Everything the service loads: the folders and files under the program folder it runs from. */
+export function programRoots(program = PROGRAM_DIR): { path: string; whole: boolean }[] {
+  const roots = [{ path: program, whole: false }, { path: path.join(program, 'package.json'), whole: false }];
+  for (const d of ['src', path.join('tools', 'service'), path.join('tools', 'confine'), 'node_modules', 'engines']) {
+    const p = path.join(program, d);
+    if (fs.existsSync(p)) roots.push({ path: p, whole: true });
+  }
+  return roots;
+}
+
+/**
+ * Lists every file and folder the service would load, up to a limit; past the limit the answer is a refusal,
+ * never a partial list. On Windows any link or junction is refused; on Linux and macOS a link is allowed only
+ * when it stays inside the program folder (packages use such links), and what it points to is checked anyway.
+ */
+export function programTree(roots: { path: string; whole: boolean }[], o: { sys?: Sys; cap?: number; inside?: string } = {}): { items: string[] } | { problem: string } {
+  const sys = o.sys ?? SYS, cap = o.cap ?? 50000, inside = o.inside ?? PROGRAM_DIR;
+  const items: string[] = [];
+  const stack = roots.map(r => ({ p: r.path, whole: r.whole }));
+  while (stack.length) {
+    const { p, whole } = stack.pop()!;
+    if (items.length >= cap) return { problem: `the Atlas program has more than ${cap} files and folders, so it could not all be checked` };
+    let st: fs.Stats;
+    try { st = fs.lstatSync(p); } catch { return { problem: `${p} could not be checked` }; }
+    items.push(p);
+    if (st.isSymbolicLink()) {
+      if (sys === 'win32') return { problem: `${p} is a link or junction, which could lead the service to run something else` };
+      let target: string;
+      try { target = fs.realpathSync(p); } catch { return { problem: `${p} is a link that leads nowhere` }; }
+      const rel = path.relative(fs.realpathSync(inside), target);
+      if (rel.startsWith('..') || path.isAbsolute(rel)) return { problem: `${p} is a link that leads outside the Atlas program folder` };
+      continue;
+    }
+    if (whole && st.isDirectory()) {
+      let names: string[];
+      try { names = fs.readdirSync(p); } catch { return { problem: `${p} could not be read` }; }
+      for (const n of names) stack.push({ p: path.join(p, n), whole: true });
+    }
+  }
+  return { items };
 }

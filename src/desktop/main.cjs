@@ -224,6 +224,7 @@ function refreshTray() {
     item('Finish, then hold', 'drain', s === 'draining'),
     item('Stop (end running work now)', 'stop', s === 'held'),
     { type: 'separator' },
+    ...(core && core.service ? [{ label: 'Folders waiting for permission', click: () => checkFolders(true) }] : []),
     { label: 'Show window', click: showWindow },
     { label: 'Open in browser', click: openInBrowser },
     { type: 'separator' },
@@ -256,33 +257,54 @@ function showWindow() {
 }
 
 // Service mode: the service's account cannot see the owner's folders. For each workspace it cannot reach,
-// the owner is asked, once per start of this app, and only a yes gives the service that one folder.
+// the owner is asked, and only a yes gives the service that one folder. The question always shows the real
+// folder (never only the text the core sent), and the grant goes to exactly that folder. At most a few
+// questions are asked by themselves each time the window starts; the rest wait until the owner asks to see them.
+const MAX_QUESTIONS = 5;
 const asked = new Set();
-let asking = false;
-async function checkFolders() {
+let asking = false, questions = 0, held = false;
+async function checkFolders(byOwner = false) {
   if (asking || quitting || !core || !core.service) return;
+  if (held && !byOwner) return;
   let s;
   try { s = await call('/api/startup'); } catch { return; }
-  const needs = ((s && s.service && s.service.needs) || []).filter(p => typeof p === 'string' && !asked.has(p));
-  if (!needs.length) return;
+  const all = ((s && s.service && s.service.needs) || []).filter(p => typeof p === 'string');
+  const needs = byOwner ? all : all.filter(p => !asked.has(p));
+  if (!needs.length) {
+    if (byOwner) await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: 'No folders are waiting for permission.' });
+    return;
+  }
   asking = true;
+  if (byOwner) { held = false; questions = 0; }
   try {
     const lib = await startup();
-    for (const folder of needs) {
+    for (let i = 0; i < needs.length; i++) {
+      const folder = needs[i];
+      if (questions >= MAX_QUESTIONS) {
+        held = true;
+        const left = needs.length - i;
+        await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME,
+          message: `${left} more folder${left === 1 ? ' is' : 's are'} waiting for permission.`,
+          detail: 'Atlas will not ask about more folders by itself. When you are ready, click the Atlas icon near the clock and choose "Folders waiting for permission".' });
+        break;
+      }
+      questions++;
       asked.add(folder);
       const look = ((s.service.look) || []).includes(folder);
-      const no = lib.folderRefusal(folder, { dataDir: DATA, usersRoot: lib.usersRoot() });
-      if (no) {
-        await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: `Atlas cannot be given the folder ${folder}.`, detail: `${no} Remove it from your workspaces, or add a folder inside it instead.` });
+      const ready = lib.prepareGrant(folder, { dataDir: DATA });
+      if (!ready.ok) {
+        await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: `Atlas cannot be given the folder ${folder}.`, detail: `${ready.message} You can remove it from your workspaces.` });
         continue;
       }
+      const real = ready.id.real;
+      const through = lib.passThroughWords(ready.through);
       const { response } = await dialog.showMessageBox({
         type: 'question', buttons: ['Yes, let Atlas use it', 'No'], defaultId: 1, cancelId: 1, title: APP_NAME,
-        message: `Let Atlas use the folder ${folder}?`,
-        detail: look ? 'This gives the Atlas service permission to read the files in it (not change them).' : 'This gives the Atlas service permission to read and change files in it.',
+        message: `Let Atlas use the folder ${real}?`,
+        detail: (look ? 'This gives the Atlas service permission to read the files in it (not change them).' : 'This gives the Atlas service permission to read and change files in it.') + (through ? '\n\n' + through : ''),
       });
       if (response !== 0) continue;
-      const r = await lib.grantFolder(folder, !look, { dataDir: DATA });
+      const r = await lib.grantFolder(ready.id, !look, { dataDir: DATA });
       await dialog.showMessageBox({ type: r.ok ? 'info' : 'warning', buttons: ['OK'], title: APP_NAME, message: r.ok ? 'Done.' : 'That did not work.', detail: r.message });
     }
   } catch (e) { console.error('folder check:', e); }
