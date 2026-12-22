@@ -9,7 +9,7 @@ let root, live;
 let view = null, door = null, error = '';
 let fresh = null;            // the invitation just made: its code is shown once, here, until put away
 let pickAddress = false;     // the owner is choosing which private address to use
-let inviteDraft = { name: '', groupId: '', days: 7, pc: false }, inviteError = '';
+let inviteDraft = { name: '', groupId: '', days: 7, pc: false, both: false }, inviteError = '';
 let timer = 0;
 const els = {};
 
@@ -307,7 +307,11 @@ function renderInvite() {
   const group = h('select', { id: 'inv-group', 'data-key': 'inv-group' }, view.groups.map(g => h('option', { value: g.id, selected: g.id === d.groupId, text: g.name })));
   const days = h('input', { type: 'number', id: 'inv-days', min: 1, max: 30, value: d.days, 'data-key': 'inv-days' });
   const pc = h('input', { type: 'checkbox', id: 'inv-pc', 'data-key': 'inv-pc', checked: !!d.pc });
-  const read = () => { d.name = name.value; d.groupId = group.value; d.days = days.value; d.pc = pc.checked; };
+  const both = h('input', { type: 'checkbox', id: 'inv-both', 'data-key': 'inv-both', checked: !!d.both });
+  const bothLine = h('label', { class: 'check-line', for: 'inv-both', hidden: !d.pc }, both, h('span', {}, 'Link both ways',
+    h('span', { class: 'check-sub', text: 'This PC may then also send work there. It needs a yes on both sides: the other owner ticks the same box when typing the code.' })));
+  pc.addEventListener('change', () => { bothLine.hidden = !pc.checked; });
+  const read = () => { d.both = both.checked; d.name = name.value; d.groupId = group.value; d.days = days.value; d.pc = pc.checked; };
   const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'inv-go' }, icon('plus', 17), h('span', { text: 'Make the invitation' }));
   const form = h('form', { class: 'people-invite-form', novalidate: '' },
     h('div', { class: 'field' }, h('label', { for: 'inv-name', text: 'Who is it for?' }), name),
@@ -316,6 +320,7 @@ function renderInvite() {
       h('div', { class: 'field' }, h('label', { for: 'inv-days', text: 'Works for how many days?' }), h('div', { class: 'row' }, days, h('span', { text: 'days (1 to 30)' })))),
     h('label', { class: 'check-line', for: 'inv-pc' }, pc, h('span', {}, 'This invitation is for another PC (a pool)',
       h('span', { class: 'check-sub', text: 'Tick this when the code is for another owner\'s Atlas, so that PC can send requests here. The Pool tab says how.' }))),
+    bothLine,
     inviteError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: inviteError })) : null,
     h('div', { class: 'row end' }, go));
   form.addEventListener('submit', async e => {
@@ -325,8 +330,8 @@ function renderInvite() {
     if (inviteError) { renderInvite(); return; }
     go.disabled = true;
     try {
-      const out = await api('/api/people/invite', { method: 'POST', body: { name: d.name.trim(), groupId: d.groupId, days: n, pc: !!d.pc } });
-      fresh = out; inviteDraft = { name: '', groupId: d.groupId, days: 7, pc: false }; inviteError = '';
+      const out = await api('/api/people/invite', { method: 'POST', body: { name: d.name.trim(), groupId: d.groupId, days: n, pc: !!d.pc, ...(d.pc && d.both ? { both: true } : {}) } });
+      fresh = out; inviteDraft = { name: '', groupId: d.groupId, days: 7, pc: false, both: false }; inviteError = '';
       await load();
       els.invite.querySelector('.people-code')?.focus();
       return;

@@ -200,6 +200,9 @@ Limits to know about:
 - The other PC reports its own load and its own models, and automatic sharing trusts those reports. A dishonest PC could attract your waiting requests by claiming to be free and to have your models. You can switch automatic sending off for any one PC.
 - A request on another PC cannot be held for ever. It is stopped after 90 seconds without progress before the first word, two minutes without progress after it, or 30 minutes in all (15 for a picture). Signs of life that are not progress do not count.
 - Your model never carries on from words another PC wrote. A request that comes back from another PC starts again from the beginning, and takes its own place in line, never ahead of your own.
+- The mesh tells the PCs you let in your switch, the length of your line, your graphics card, the models they may use, and the kind, state and time left of the work under way. Never the words, who asked, files, or the name of a model they may not use. Vote totals are shared unless you turn that off.
+- Everything another PC says is checked for kind, length and range and used only as data. Its votes count for little, its real times and failures here count for more than what it promises, and a PC that asks for places can hold only a few, for 8 seconds each.
+- "Automatic" keeps every rule in this list. It never chooses an internet brain by itself.
 - Turning the pool off, removing a PC, or leaving Open on your own switch stops what the shared queue had sent away, and the other PC is told. Tightening "Where may Atlas send your work?" ends it on your side, but the other PC is not told.
 
 ## Known limits (being worked on)

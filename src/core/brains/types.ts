@@ -34,6 +34,9 @@ export type RunCtx = {
   onProgress?(done: number, total: number, stage: string): void;
   onNote?(note: string): void;                      // something worth putting in the usage record
   onToolCalls?(calls: ToolCall[]): void;            // the brain ended its turn by asking for tools
+  /** The pool: what the other PC is asked first, when Atlas chose the place by itself. */
+  ask?: { task: string; tokensIn: number; tokensOut: number; maxWaitMs: number };
+  onAway?(state: 'queued' | 'running'): void;       // the pool: how the request stands on the other PC
   onReset?(): void;                                 // the words so far no longer count: the answer starts again
 };
 
@@ -59,6 +62,10 @@ export interface Brain {
   /** Set for a brain that runs on another PC in the pool: whose PC, and which brain there. */
   readonly pool?: { peerId: string; peerName: string; brainId: string; name?: string };
 }
+
+/** A model that a server on this PC only passes on to the internet (a local model server's "cloud" models). */
+export function runsOnInternet(b: Brain): boolean { return b.place === 'cloud' || (!b.managed && cloudName(modelLabel(b.row))); }
+export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(model.trim().toLowerCase());
 
 export function placeLabel(p: Place): string {
   return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on another PC in your pool' : 'cloud';

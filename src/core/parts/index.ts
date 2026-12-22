@@ -8,5 +8,6 @@ import { part as handyTools } from './handy-tools.ts';
 import { part as channels } from './channels.ts';
 import { part as startup } from './startup.ts';
 import { part as codeMap } from './code-map.ts';
+import { part as mesh } from './mesh.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap];
+export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap, mesh];

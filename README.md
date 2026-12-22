@@ -14,6 +14,8 @@ It is built for a home, and made to be easy for people who are not technical.
 > for real. Read [What works today](#what-works-today) and
 > [What has been tested](#what-has-been-tested) before relying on it.
 
+![The Mesh window: every PC, its models and its queue](docs/screenshots/mesh.png)
+
 ![The Dashboard, Night theme](docs/screenshots/dashboard-night.png)
 
 | | |
@@ -54,6 +56,8 @@ It is built for a home, and made to be easy for people who are not technical.
   own daily limit, and wait their turn behind your own work. They never see your settings,
   files or each other.
 - **Chat rooms.** Atlas can answer in Matrix rooms, with end-to-end encryption.
+- **Mesh.** Leave the choice to Atlas: it picks the best model for each request across all your linked PCs, balances the
+  load, and says why. A live map shows every PC and its queue.
 - **Pools.** Link several PCs whose owners trust each other. A request that would wait on a
   busy PC can be answered by a free one. The PCs talk straight to each other, with no server
   in the middle. See [docs/SHARING.md](docs/SHARING.md).
@@ -139,6 +143,7 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
 | Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
 | Pools of several PCs | Built; not yet tried between two real PCs |
+| The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one Windows PC; not yet tried between real PCs, with real models, or on Linux |
 | Public pools and a hosted meeting place | Planned, not built |
 | Installer, signed downloads | Not built yet |
 | A phone app | Not built yet |
@@ -147,8 +152,9 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 
 Be clear about this before relying on it.
 
-- **Automatic tests** (no graphics card needed): 252 tests, passing on Windows 11. On Linux
-  (Debian in WSL, as an ordinary user) 239 pass and 13 Windows-only tests are skipped. Run
+- **Automatic tests** (no graphics card needed): 273 tests on Windows 11. On a PC without the
+  Microsoft Visual C++ runtime, four of them (encrypted chat) fail, because the chat encryption package needs it.
+  On Linux (Debian in WSL, as an ordinary user) the version before the mesh passed; the mesh has not been run there yet. Run
   them with `npm test`.
 - **Careful commands:** tried with real commands on Windows 11 (low integrity) and on Linux
   (bubblewrap), and attacked by an independent reviewer over four rounds, with the holes

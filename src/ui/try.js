@@ -5,7 +5,7 @@ import { toolLine, usedLine, toolNow } from './approvals.js';
 import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';
 import { follow, keepNodes } from './follow.js';
 import { renderMarkdown } from './ws-markdown.js';
-import { codeBar, copyAnswer, saveCopy, notesLines } from './answer-tools.js';
+import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { splitter } from './splitter.js';
 
 let root, live;
@@ -27,6 +27,7 @@ const pic = {
   current: null,      // finished JobView shown large
   strip: [],          // last few finished picture jobs
   error: '',
+  sized: false,       // the person typed a size of their own
 };
 
 let els = {};
@@ -54,8 +55,8 @@ export function init(el, l) {
 
   els.picBrain = h('select', { id: 'pic-brain', onchange: e => { pic.brainId = e.target.value; setPicDefaults(); } });
   els.prompt = h('textarea', { id: 'pic-prompt', rows: 3, placeholder: 'A lighthouse at dusk, oil painting' });
-  els.width = h('input', { id: 'pic-w', type: 'number', min: 64, max: 4096, step: 64, value: 1024 });
-  els.height = h('input', { id: 'pic-h', type: 'number', min: 64, max: 4096, step: 64, value: 1024 });
+  els.width = h('input', { id: 'pic-w', type: 'number', min: 64, max: 4096, step: 64, value: 1024, oninput: () => { pic.sized = true; } });
+  els.height = h('input', { id: 'pic-h', type: 'number', min: 64, max: 4096, step: 64, value: 1024, oninput: () => { pic.sized = true; } });
   els.seed = h('input', { id: 'pic-seed', type: 'number', min: 0, placeholder: 'Any' });
   els.make = h('button', { type: 'submit', class: 'btn primary' }, icon('picture', 17), h('span', { text: 'Make the picture' }));
   els.picStatus = h('div', { class: 'pic-status', 'aria-live': 'polite' });
@@ -63,7 +64,7 @@ export function init(el, l) {
   els.strip = h('div', { class: 'strip', 'aria-label': 'Pictures made this session' });
 
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), h('p', { class: 'lead', text: 'Ask a brain a question, or have one draw a picture. A brain is an AI model on this PC.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), h('p', { class: 'lead', text: 'Ask a question, or have a picture drawn. Atlas picks the best free model for you, or you choose one yourself.' })),
     els.grid = h('div', { class: 'grid try' },
       h('div', { class: 'panel chat-card' },
         h('div', { class: 'panel-head' }, h('h2', { text: 'Ask a question' }),
@@ -106,6 +107,9 @@ export function init(el, l) {
 
 export function show(st) { if (st) onState(st); }
 
+/** With at least one brain to choose from, letting Atlas choose comes first. */
+const withAuto = (list, kind) => (list.length && live.state?.auto?.[kind] !== false ? [AUTO, ...list] : list);
+
 /** A person's own brains first, then the ones other PCs in the pool lend. */
 export const ownFirst = list => [...list.filter(b => !b.pool), ...list.filter(b => b.pool)];
 
@@ -121,6 +125,7 @@ function fillSelect(sel, brains, chosen) {
 
 function setPicDefaults() {
   const b = (live.state?.brains || []).find(x => x.id === pic.brainId);
+  pic.sized = false;
   els.width.value = b?.config?.width || 1024;
   els.height.value = b?.config?.height || 1024;
 }
@@ -128,9 +133,9 @@ function setPicDefaults() {
 function onState(st) {
   const texters = st.brains.filter(b => b.caps?.text);
   const drawers = st.brains.filter(b => b.caps?.image);
-  chat.brainId = fillSelect(els.chatBrain, ownFirst(texters), chat.brainId);
+  chat.brainId = fillSelect(els.chatBrain, withAuto(ownFirst(texters), 'text'), chat.brainId);
   const before = pic.brainId;
-  pic.brainId = fillSelect(els.picBrain, ownFirst(drawers), pic.brainId);
+  pic.brainId = fillSelect(els.picBrain, withAuto(ownFirst(drawers), 'image'), pic.brainId);
   if (before !== pic.brainId) setPicDefaults();
   els.send.disabled = !chat.brainId || !!chat.jobId;
   els.make.disabled = !pic.brainId || !!pic.jobId;
@@ -144,6 +149,7 @@ function onState(st) {
     const j = st.jobs.find(x => x.id === chat.jobId);
     const turn = chat.turns.find(t => t.jobId === chat.jobId);
     if (j && turn) {
+      if (turn.auto && j.brainName && j.brainId !== AUTO.id && turn.brainName !== j.brainName) { turn.brainName = j.brainName; renderLog(); }
       const q = st.queue.find(x => x.id === j.id);
       let status = j.state;
       if (j.state === 'running' && (st.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) status = 'loading';
@@ -164,7 +170,8 @@ async function sendChat() {
   chat.turns.push({ role: 'user', content: text });
   els.input.value = '';
   const messages = chat.turns.filter(t => t.content).map(t => ({ role: t.role, content: t.content }));
-  const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, brainName: (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
+  const auto = chat.brainId === AUTO.id;
+  const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, auto, brainName: auto ? 'Atlas' : (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
   chat.turns.push(turn);
   renderLog();
   chatFollow.start();
@@ -219,6 +226,9 @@ function onFinished(j) {
   turn.meta = metaLine(j);
   turn.notes = j.notes || [];
   turn.ranOn = j.ranOn || '';
+  if (turn.auto && j.brainName) turn.brainName = j.brainName;
+  turn.route = j.route || null;
+  turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
   streams.delete(j.id);
   if (chat.jobId === j.id) setWriting(false);
@@ -274,7 +284,7 @@ function bubble(t) {
   const note = statusNote(t);
   const done = !isLive(t) && !!t.content;
   // What stands under the words is redrawn only when it changes, so a selection in the words is not disturbed.
-  const key = JSON.stringify([note, t.status, t.toolKey || '', (t.used || []).length, t.error || '', t.meta || '', done, t.notes || [], (t.pics || []).length]);
+  const key = JSON.stringify([note, t.status, t.toolKey || '', (t.used || []).length, t.error || '', t.meta || '', done, t.notes || [], (t.pics || []).length, t.route?.why || '']);
   if (t.extraKey !== key) {
     t.extraKey = key;
     swap(t.extraEl,
@@ -284,7 +294,8 @@ function bubble(t) {
       (t.pics || []).map(p => p.el),
       t.error ? h('div', { class: 'msg-note failed', text: t.error }) : null,
       !isLive(t) ? notesLines(t.notes) : null,
-      done ? h('div', { class: 'answer-foot' }, copyAnswer(t.content)) : null,
+      !isLive(t) ? routeLine(t.route) : null,
+      done ? h('div', { class: 'answer-foot' }, copyAnswer(t.content), t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,
       t.meta ? h('div', { class: 'meta detail-only', text: t.meta }) : null);
   }
   return t.el;
@@ -292,7 +303,7 @@ function bubble(t) {
 
 function renderLog() {
   if (!chat.turns.length) {
-    swap(els.log, h('p', { class: 'empty', text: 'Choose a brain, type a message and press Send. The whole conversation is sent each time, so the brain remembers what was said.' }));
+    swap(els.log, h('p', { class: 'empty', text: 'Type a message and press Send. On Automatic, Atlas works out what kind of question it is and picks the model and the PC that suit it best. The whole conversation is sent each time, so the brain remembers what was said.' }));
     return;
   }
   keepNodes(els.log, chat.turns.map(bubble));
@@ -314,7 +325,9 @@ async function makePicture() {
   const prompt = els.prompt.value.trim();
   if (!prompt) { toast('Describe the picture first.', true); return; }
   if (!pic.brainId) { toast('Choose a brain that can draw.', true); return; }
-  const body = { brainId: pic.brainId, prompt, width: Number(els.width.value) || 1024, height: Number(els.height.value) || 1024 };
+  const body = { brainId: pic.brainId, prompt };
+  // On Automatic the model's own size is used, unless the person typed one.
+  if (pic.brainId !== AUTO.id || pic.sized) { body.width = Number(els.width.value) || 1024; body.height = Number(els.height.value) || 1024; }
   if (els.seed.value !== '') body.seed = Number(els.seed.value);
   pic.error = '';
   await act(els.make, async () => {
@@ -373,6 +386,8 @@ function renderPicture() {
     h('div', { class: 'pic-frame' }, pictureImg(j, 'pic-big', () => actions.markGone())),
     actions,
     j.ranOn ? h('p', { class: 'meta' }, ranOnTag(j.ranOn)) : null,
+    routeLine(j.route),
+    h('div', { class: 'answer-foot' }, voteButtons(j.id, j.vote ?? null, v => { j.vote = v; })),
     h('p', { class: 'meta detail-only' }, [j.seed !== undefined ? `Seed ${j.seed}: use the same number to get the same picture again` : null, plainBrain(j.brainName, j.ranOn), `waited ${dur(j.waitMs)}`, `made in ${dur(j.runMs)}`, j.detail || null].filter(Boolean).join(' · ')),
   ] : h('div', { class: 'pic-frame' }, h('div', { class: 'pic-empty' }, icon('picture', 26), h('span', { text: 'Your picture will appear here.' }))));
   swap(els.strip, pic.strip.length > 1 ? pic.strip.map(p => {

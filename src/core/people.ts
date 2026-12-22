@@ -40,6 +40,7 @@ export class People extends EventEmitter {
     store.db.exec(SCHEMA);
     // Added later: whether a person, or an invitation, is for a PC in a pool.
     for (const t of ['user_more', 'invites']) if (!store.all<{ name: string }>(`PRAGMA table_info(${t})`).some(c => c.name === 'pc')) store.db.exec(`ALTER TABLE ${t} ADD COLUMN pc INTEGER NOT NULL DEFAULT 0`);
+    if (!store.all<{ name: string }>('PRAGMA table_info(invites)').some(c => c.name === 'both')) store.db.exec('ALTER TABLE invites ADD COLUMN both INTEGER NOT NULL DEFAULT 0');
     if (!store.get('SELECT id FROM groups LIMIT 1')) this.s.run('INSERT INTO groups (id, name, brains, daily_jobs, priority, pictures) VALUES (?,?,?,?,?,?)', 'friends', 'Friends and family', '"local"', 100, 5, 1);
   }
 
@@ -81,11 +82,12 @@ export class People extends EventEmitter {
 
   // ---------- people
 
-  list(): (Person & { handles: { kind: string; handle: string }[]; keys: number; lastSeen: number | null; today: number })[] {
+  list(): (Person & { handles: { kind: string; handle: string }[]; keys: number; lastSeen: number | null; today: number })[] { return this.rows(); }
+  private rows(only?: string) {
     const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
     // A person with no group recorded counts as being in the first group.
     const fallback = this.s.get<{ id: string }>("SELECT id FROM groups ORDER BY (id = 'friends') DESC, name LIMIT 1")?.id ?? null;
-    return this.s.all<any>('SELECT u.*, m.group_id, m.paused, m.added_at, m.pc FROM users u LEFT JOIN user_more m ON m.user_id = u.id ORDER BY u.role DESC, u.name').map(r => ({
+    return this.s.all<any>('SELECT u.*, m.group_id, m.paused, m.added_at, m.pc FROM users u LEFT JOIN user_more m ON m.user_id = u.id ' + (only === undefined ? '' : 'WHERE u.id = ? ') + 'ORDER BY u.role DESC, u.name', ...(only === undefined ? [] : [only])).map(r => ({
       id: r.id, name: r.name, role: r.role === 'owner' ? 'owner' as const : 'member' as const, priority: r.priority, groupId: r.group_id ?? (r.role === 'owner' ? null : fallback), paused: !!r.paused, addedAt: r.added_at ?? 0, pc: !!r.pc,
       handles: this.s.all<any>('SELECT kind, handle FROM user_handles WHERE user_id = ?', r.id),
       keys: this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM user_keys WHERE user_id = ?', r.id)!.n,
@@ -93,7 +95,7 @@ export class People extends EventEmitter {
       today: this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ?', r.id, dayStart.getTime())!.n,
     }));
   }
-  get(id: string): Person | null { const p = this.list().find(x => x.id === id); return p ?? null; }
+  get(id: string): Person | null { return typeof id === 'string' ? this.rows(id)[0] ?? null : null; }
   isOwner(id: string | undefined): boolean { return id === undefined || id === 'owner'; }
   private add(personName: string, groupId: string, pc = false): Person {
     const g = this.group(groupId); if (!g) throw new PeopleError(404, 'That group does not exist');
@@ -143,25 +145,32 @@ export class People extends EventEmitter {
 
   // ---------- invitations and keys
 
-  /** Makes a one-time invitation. The code is shown once, here, and only its fingerprint is kept. */
-  invite(b: any): { code: string; name: string; groupId: string; expiresAt: number; pc: boolean } {
+  newCode(): string {
+    // Easy to read aloud or type: no look-alike letters.
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    return Array.from(crypto.randomBytes(16), x => abc[x % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
+  }
+  /** Makes a one-time invitation. The code is shown once, here, and only its fingerprint is kept. code: one made before with newCode. */
+  invite(b: any, code = this.newCode()): { code: string; name: string; groupId: string; expiresAt: number; pc: boolean; both: boolean } {
     const who = name(b?.name, 'An invitation'); const g = this.group(b?.groupId ?? 'friends');
     if (!g) throw new PeopleError(404, 'That group does not exist');
     const days = b?.days === undefined ? 7 : b.days;
     if (!Number.isInteger(days) || days < 1 || days > 30) throw new PeopleError(400, 'An invitation lasts from 1 to 30 days');
     if (b?.pc !== undefined && typeof b.pc !== 'boolean') throw new PeopleError(400, 'Yes or no is needed');
     const pc = b?.pc === true;      // the owner says this invitation is for a PC in a pool
+    if (b?.both !== undefined && typeof b.both !== 'boolean') throw new PeopleError(400, 'Yes or no is needed');
+    const both = pc && b?.both === true;      // and that this PC wants to be let in there as well
     this.s.run('DELETE FROM invites WHERE expires_at < ?', Date.now());
     if (this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM invites')!.n >= 100) throw new PeopleError(409, 'There are many unused invitations. Cancel some first.');
-    // Easy to read aloud or type: no look-alike letters.
-    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const code = Array.from(crypto.randomBytes(16), x => abc[x % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
     const expiresAt = Date.now() + days * 86_400_000;
-    this.s.run('INSERT INTO invites (hash, name, group_id, created_at, expires_at, pc) VALUES (?,?,?,?,?,?)', sha(code), who, g.id, Date.now(), expiresAt, pc ? 1 : 0);
+    this.s.run('INSERT INTO invites (hash, name, group_id, created_at, expires_at, pc, both) VALUES (?,?,?,?,?,?,?)', sha(code), who, g.id, Date.now(), expiresAt, pc ? 1 : 0, both ? 1 : 0);
     this.emit('change');
-    return { code, name: who, groupId: g.id, expiresAt, pc };
+    return { code, name: who, groupId: g.id, expiresAt, pc, both };
   }
-  invites() { return this.s.all<any>('SELECT substr(hash, 1, 12) AS id, name, group_id AS groupId, created_at AS createdAt, expires_at AS expiresAt, pc FROM invites WHERE expires_at >= ? ORDER BY created_at DESC', Date.now()); }
+  invites() { return this.s.all<any>('SELECT substr(hash, 1, 12) AS id, name, group_id AS groupId, created_at AS createdAt, expires_at AS expiresAt, pc, both FROM invites WHERE expires_at >= ? ORDER BY created_at DESC', Date.now()); }
+  /** Takes back an invitation this PC made for itself, by its code. */
+  dropCode(code: string) { this.s.run('DELETE FROM invites WHERE hash = ?', sha(code)); this.emit('change'); }
+  codeWaits(code: string): boolean { return !!this.s.get('SELECT 1 AS x FROM invites WHERE hash = ?', sha(code)); }
   cancelInvite(id: string) { if (!/^[0-9a-f]{12}$/.test(id)) throw new PeopleError(400, 'That invitation does not exist'); this.s.run('DELETE FROM invites WHERE substr(hash, 1, 12) = ?', id); this.emit('change'); }
 
   /**
@@ -169,7 +178,7 @@ export class People extends EventEmitter {
    * isPc: the one joining says it is a PC in a pool. Saying so only ever takes rights away; an invitation the owner
    * made for a PC counts as a PC whatever the joiner says.
    */
-  async accept(codeIn: unknown, label = 'first device', isPc = false): Promise<{ person: Person; key: string }> {
+  async accept(codeIn: unknown, label = 'first device', isPc = false): Promise<{ person: Person; key: string; both: boolean }> {
     // Guessing codes is made slow: after five wrong tries, each further try waits.
     if (Date.now() < this.wrong.until) throw new PeopleError(429, 'Too many wrong codes. Wait a minute and try again.');
     const code = typeof codeIn === 'string' ? codeIn.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-') : '';
@@ -182,7 +191,7 @@ export class People extends EventEmitter {
     this.wrong = { n: 0, until: 0 };
     this.s.run('DELETE FROM invites WHERE hash = ?', row.hash);
     const person = this.add(row.name, row.group_id, !!row.pc || isPc);
-    return { person, key: this.newKey(person.id, label) };
+    return { person, key: this.newKey(person.id, label), both: !!row.both };
   }
   /** A new sign-in key for a person (for another device). Shown once. */
   newKey(id: string, label: unknown = 'device'): string {

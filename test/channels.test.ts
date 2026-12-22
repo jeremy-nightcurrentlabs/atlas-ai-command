@@ -166,7 +166,8 @@ test('the commands: help, status, brains, choosing a brain, and one that does no
     const status = await cmd(SAM, '.status');
     assert.match(status, /Atlas is open/); assert.match(status, /Nothing is running/); assert.match(status, /Nobody is waiting/); assert.match(status, /You have nothing running or waiting/);
     const brains = await cmd(SAM, '.brains');
-    assert.match(brains, /1\. Text 5GB \(answering you here\)/); assert.match(brains, /2\. Text 1GB/); assert.match(brains, /Picture 6GB/);
+    assert.match(brains, /Automatic: I choose the best one for each question \(answering you here\)/); assert.match(brains, /1\. Text 5GB\n/);
+    assert.match(await cmd(SAM, '.brain'), /I choose the best brain for each question/); assert.match(await cmd(SAM, '.good'), /no answer of mine here/); assert.match(brains, /2\. Text 1GB/); assert.match(brains, /Picture 6GB/);
     assert.match(await cmd(SAM, '.brain 1gb'), /Text 1GB will answer you in this room/);
     assert.match(await cmd(SAM, '.brains'), /2\. Text 1GB \(answering you here\)/);
     assert.match(await cmd(SAM, '.brain'), /Text 1GB is answering you/);
@@ -174,6 +175,9 @@ test('the commands: help, status, brains, choosing a brain, and one that does no
     assert.match(await cmd(SAM, '.brain nothing-like-it'), /not the name of a brain you may use/);
     await cmd(SAM, 'which brain answers?');
     assert.equal(s.rig.core.store.get<any>('SELECT brain_name FROM usage').brain_name, 'Text 1GB');
+    assert.match(await cmd(SAM, '.good'), /Thank you/); assert.equal(s.rig.core.mesh.scores.tallies()[0].up, 1);
+    await cmd(SAM, '.bad'); assert.deepEqual([s.rig.core.mesh.scores.tallies()[0].up, s.rig.core.mesh.scores.tallies()[0].down], [0, 1]);
+    assert.match(await cmd(SAM, '.brain auto'), /I choose the best brain/); assert.match(await cmd(SAM, '.brains'), /Automatic.*answering you here/);
     assert.match(await cmd(SAM, '.brain 1'), /Text 5GB will answer/);
     assert.match(await cmd(SAM, '.frobnicate'), /do not know that command/);
     // The owner's default for chat is used when a person has made no choice of their own.

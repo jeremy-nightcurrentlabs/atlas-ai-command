@@ -6,7 +6,7 @@ import { option } from './safety.js';
 
 let root, live;
 let view = null, error = '';
-let draft = { name: '', link: '', code: '' }, addError = '', adding = false;
+let draft = { name: '', link: '', code: '', both: false }, addError = '', adding = false;
 let timer = 0;
 const els = {};
 
@@ -192,11 +192,15 @@ function renderAdd() {
   const link = h('input', { type: 'text', id: 'pool-link', class: 'mono', value: d.link, maxlength: 60, autocomplete: 'off', spellcheck: 'false', 'data-key': 'pool-link', placeholder: 'http://100.64.0.2:47800/' });
   const code = h('input', { type: 'text', id: 'pool-code', class: 'mono', value: d.code, maxlength: 40, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', 'data-key': 'pool-code', placeholder: 'AAAA-BBBB-CCCC-DDDD' });
   for (const [el, k] of [[name, 'name'], [link, 'link'], [code, 'code']]) el.addEventListener('input', () => { d[k] = el.value; });
+  const both = h('input', { type: 'checkbox', id: 'pool-both', 'data-key': 'pool-both', checked: !!d.both });
+  both.addEventListener('change', () => { d.both = both.checked; });
   const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'pool-add-go', disabled: adding }, icon('plus', 17), h('span', { text: adding ? 'Asking the other PC...' : 'Add this PC' }));
   const form = h('form', { class: 'pool-add-form', novalidate: '' },
     h('div', { class: 'field' }, h('label', { for: 'pool-name', text: 'A name for the other PC' }), name, h('span', { class: 'hint', text: 'You choose it. It is what you will see in your lists.' })),
     h('div', { class: 'field' }, h('label', { for: 'pool-link', text: 'The link the other PC shows' }), link, h('span', { class: 'hint', text: 'Its owner finds it on the People tab, under "How do people reach this computer?".' })),
     h('div', { class: 'field' }, h('label', { for: 'pool-code', text: 'The code its owner gave you' }), code, h('span', { class: 'hint', text: 'A code works once.' })),
+    h('label', { class: 'check-line', for: 'pool-both' }, both, h('span', {}, 'Link both ways',
+      h('span', { class: 'check-sub', text: 'The other PC may then also send work here. It needs a yes on both sides: its owner ticks the same box when making the code. The door of this PC must be open (People tab).' }))),
     addError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: addError })) : null,
     h('div', { class: 'row end' }, go));
   form.addEventListener('submit', async e => {
@@ -205,10 +209,11 @@ function renderAdd() {
     addError = !d.name.trim() ? 'Type a name for the other PC first.' : !d.link.trim() ? 'Type the link the other PC shows.' : !d.code.trim() ? 'Type the code the owner of the other PC gave you.' : '';
     if (addError) { renderAdd(); return; }
     adding = true; renderAdd();
+    const wanted = d.both;
     try {
-      const made = await api('/api/pool/peers', { method: 'POST', body: { name: d.name.trim(), link: d.link.trim(), code: d.code.trim() }, pinFor: `add ${d.name.trim()} to your pool` });
-      draft = { name: '', link: '', code: '' }; addError = '';
-      toast(made.reachable ? `${made.name} is in your pool.` : `${made.name} was added. ${made.words}.`);
+      const made = await api('/api/pool/peers', { method: 'POST', body: { name: d.name.trim(), link: d.link.trim(), code: d.code.trim(), ...(d.both ? { both: true } : {}) }, pinFor: `add ${d.name.trim()} to your pool` });
+      draft = { name: '', link: '', code: '', both: false }; addError = '';
+      toast(made.bothWords ? made.bothWords : wanted && made.bothWays === false ? `${made.name} was added, one way only: its owner did not tick "Link both ways" when making the code, or it cannot reach this PC at its link.` : made.bothWays ? `${made.name} is in your pool, linked both ways.` : made.reachable ? `${made.name} is in your pool.` : `${made.name} was added. ${made.words}.`);
     } catch (x) { addError = x.cancelled ? '' : x.message; }
     adding = false;
     await load();
@@ -232,7 +237,7 @@ function renderHow() {
       'Make an invitation and tick "This invitation is for another PC (a pool)".',
       'Give the other owner your link and the code.',
     ]),
-    h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'For work to go both ways, do both: each owner invites the other.' })),
+    h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'For work to go both ways with one code, both owners tick "Link both ways": one when making the code, the other when typing it. Without the tick, each owner invites the other.' })),
     h('p', { class: 'row-sub', text: 'On the Safety screen, "Where may Atlas send your work?" must allow your home network. On "This PC only" the pool reaches no other computer.' }),
     h('p', { class: 'row-sub detail-only', text: 'The full guide is the document "Sharing Atlas" (docs/SHARING.md) that comes with Atlas, under "Pools".' }));
 }

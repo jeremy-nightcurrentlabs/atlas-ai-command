@@ -8,7 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
 import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
 import { follow, keepNodes } from './follow.js';
-import { codeBar, copyAnswer, suggestName, notesLines } from './answer-tools.js';
+import { codeBar, copyAnswer, suggestName, notesLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { chatPicture } from './picture-keep.js';
 import { splitter } from './splitter.js';
 
@@ -1113,12 +1113,16 @@ function renderDiffTab(tab, close) {
 let askTools = false;
 try { askTools = localStorage.getItem('atlas.tools.ws') === '1'; } catch { /* stays off */ }
 const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?.text); return [...l.filter(b => !b.pool), ...l.filter(b => b.pool)]; };
+// Letting Atlas choose comes first, and is used until the person picks a brain. That pick is remembered on this PC.
+const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
+const ASK_BRAIN = 'atlas.ws.brain';
+const keptBrain = () => { try { return localStorage.getItem(ASK_BRAIN) || ''; } catch { return ''; } };
 const MAX_SEND = 60_000;
 
 function renderAskHead() {
   if (!els.askHead) return;
-  const list = texters();
-  if (!list.some(b => b.id === st.ask.brainId)) st.ask.brainId = list[0]?.id || '';
+  const list = askChoices();
+  if (!list.some(b => b.id === st.ask.brainId)) st.ask.brainId = list.find(b => b.id === keptBrain())?.id || list[0]?.id || '';
   swap(els.askHead,
     h('div', { class: 'panel-head ws-ask-top' }, h('h2', { text: 'Ask Atlas' }),
       st.ask.turns.length ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ask-new', onclick: () => { if (st.ask.jobId) { toast('Wait for the answer to finish first.', true); return; } st.ask.turns = []; renderAskHead(); renderAskLog(); } }, 'Start again') : null,
@@ -1126,7 +1130,7 @@ function renderAskHead() {
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Make smaller' : 'Make bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
-      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
+      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; try { localStorage.setItem(ASK_BRAIN, st.ask.brainId); } catch { /* not kept */ } renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
       : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))));
 }
 
@@ -1137,7 +1141,7 @@ function askContext() {
   if (tab.info.sensitive) return { line: `"${tab.title}" is marked private because files like it usually hold passwords or keys. Atlas never sends it to a brain, so only your question is sent.`, private: true };
   const text = tab.editor ? tab.editor.value() : (tab.draft ?? tab.saved);
   if (text.length > MAX_SEND) return { line: `"${tab.title}" is too long to send whole, so only your question is sent.` };
-  return { tab, text, line: `Your question is sent with the text of "${tab.title}" to the brain you chose.` };
+  return { tab, text, line: `Your question is sent with the text of "${tab.title}" to ${st.ask.brainId === AUTO.id ? 'the brain Atlas chooses' : 'the brain you chose'}.` };
 }
 
 function renderAskForm() {
@@ -1177,7 +1181,7 @@ async function ask(text) {
     ? `${words}\n\nThis is the file ${ctx.tab.path}:\n\n\`\`\`${lang === 'text' ? '' : lang}\n${ctx.text}\n\`\`\`\n\nIf you change the file, give the complete new file in one code block, and say in a sentence what you changed.`
     : words;
   const messages = st.ask.turns.filter(t => t.done && !t.error).flatMap(t => [{ role: 'user', content: t.sent }, { role: 'assistant', content: t.text }]).slice(-6);
-  const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', brain: texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
+  const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', auto: st.ask.brainId === AUTO.id, brain: st.ask.brainId === AUTO.id ? 'Atlas' : texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
   st.ask.turns.push(turn);
   try { localStorage.setItem('atlas.ws.hinted', '1'); } catch { /* shown again next time */ }
   st.ask.jobId = 'starting';
@@ -1185,7 +1189,7 @@ async function ask(text) {
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(askTools && live.state?.toolsOn !== false ? { tools: true, space: 'workspace', ...(st.id ? { workspaceId: st.id } : {}) } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id ? { workspaceId: st.id } : {}), ...(askTools && live.state?.toolsOn !== false ? { tools: true, space: 'workspace' } : {}) } });
     turn.jobId = job.id; st.ask.jobId = job.id;
     renderAskForm();
   } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; renderAskLog(); renderAskForm(); }
@@ -1198,6 +1202,9 @@ function onAnswer(j) {
   turn.done = true; turn.tool = null; turn.toolKey = '';
   turn.ranOn = j.ranOn || '';
   turn.notes = j.notes || [];
+  if (turn.auto && j.brainName) turn.brain = j.brainName;
+  turn.route = j.route || null;
+  turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
   else if (j.result === 'stopped') turn.note = 'Stopped before the end.';
   if (st.ask.jobId === j.id) st.ask.jobId = null;
@@ -1308,7 +1315,7 @@ function renderAskLog() {
     if (!t.done && !t.error) { const w = t.bodyEl.querySelector('.working'); if (w && (t.text || t.tool)) w.remove(); }
     // what stands under the words
     const prop = proposalOf(t);
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length]);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '']);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       swap(t.extraEl,
@@ -1319,7 +1326,8 @@ function renderAskLog() {
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes) : null,
         t.note ? h('p', { class: 'hint', text: t.note }) : null,
-        t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text)) : null,
+        t.done ? routeLine(t.route) : null,
+        t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text), t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,
         prop !== null ? h('div', { class: 'ws-prop' },
           h('p', { class: 'ws-prop-line', text: `This answer has a new version of ${nameOf(t.filePath)}. Look at the change before you use it.` }),
           h('div', { class: 'row wrap' },

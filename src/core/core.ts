@@ -26,6 +26,8 @@ import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
+import { Mesh } from './mesh/mesh.ts';
+import type { Timing } from './mesh/pulse.ts';
 import type { Part } from './parts.ts';
 import { inServiceMode, shareWithOwners } from './startup.ts';
 
@@ -45,11 +47,12 @@ export type CoreOpts = {
   connectorSeed?: ConnectorEntry[];
   askTimeoutMs?: number;         // tests: how long a tool waits for the owner's approval                   // tests: a stand-in for the model site
   serveApi?: boolean;
+  meshTiming?: Partial<Timing>;  // tests: shorter waits between PCs
 };
 
 export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
-  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; door: Door; pool: Pool;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; door: Door; pool: Pool; mesh: Mesh;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[];
   engineInfo(): Promise<any>;
@@ -151,7 +154,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const safety = new Safety({ store, paths, brains: () => brains.list(), listening: () => core?.url ?? '', picturesDir, programDir: PROGRAM_DIR, setToken: t => { core.token = t; share(); } });
   const people = new People(store);
   const tools = new Tools({ store, askTimeoutMs: o.askTimeoutMs });
-  const jobs = new Jobs({ store, governor, brain: brains.get, picturesDir, rig: rigName, tools, person: (userId, brain) => people.check(userId, brain), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+  let mesh: Mesh | null = null;
+  const jobs = new Jobs({ mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, person: (userId, brain) => people.check(userId, brain), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote() });
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
@@ -160,6 +164,9 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const ownerSwitch = new OwnerSwitch({ store, governor, jobs, brain: brains.get });
   // Made before unfinished jobs are put back, so a job that was running on another PC still finds its brain.
   const pool = new Pool({ store, paths, safety, brains, jobs, governor, people });
+  mesh = new Mesh({ store, jobs, governor, brains, people, safety, pool, rigName, switchState: () => ownerSwitch.state, mayRun: b => catalog.allowBrain(b), timing: o.meshTiming });
+  pool.speaks = mesh.speaks;
+  safety.onForget = () => mesh!.scores.forget();
   governor.start();
   await governor.measure();
   const recovered = jobs.recover();
@@ -175,7 +182,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, pool, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, pool, mesh, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
   core.door = new Door(core, o.doorNets);
   people.liveJobs = id => { let n = 0; for (const j of jobs.live.values()) if (j.userId === id) n++; return n; };
   safety.door = () => core.door.status();
@@ -190,6 +197,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   }
   share();
   await core.door.start();
+  mesh.start();
   pool.start();
 
   let stopped = false;
@@ -202,6 +210,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     governor.setOpen(false);                   // nothing new may start while shutting down
     await jobs.pauseRunning().catch(() => {});
     tools.close();
+    mesh!.stop();
     await core.door.stop().catch(() => {});
     pool.stop();
     for (const p of [...core.installed].reverse()) { try { await p.stop?.(); } catch (e) { log('core', `part ${p.name} did not stop cleanly: ${(e as Error).message}`); } }
