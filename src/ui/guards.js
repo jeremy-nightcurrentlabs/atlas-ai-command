@@ -208,7 +208,7 @@ export function guardsPanel(view, redraw) {
   };
   return [
     h('div', { class: 'panel-head' }, h('h2', { text: 'Safeguards' })),
-    h('p', { class: 'question-sub', text: 'Atlas starts careful. When a safeguard is in your way you can lift it, for a while or until you put it back. Atlas first says what could go wrong. This counts only for your own work on this PC, never for people you invited.' }),
+    h('p', { class: 'question-sub', text: 'Atlas starts careful. When a safeguard is in your way you can lift it, for a while or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
     h('ul', { class: 'guards' }, view.guards.map(row)),
     view.fixed?.length ? [h('h3', { class: 'guards-fixed-head', text: 'What always stays on' }),
       h('ul', { class: 'guards-fixed' }, view.fixed.map(f => h('li', {}, icon('lock', 16), h('div', {}, h('strong', { text: f.title }), h('p', { class: 'row-sub', text: f.why })))))] : null,

@@ -57,19 +57,45 @@ Atlas starts careful. When a safeguard is in your way, you can lift it, after At
 minutes, one hour, eight hours, or until you put it back. These can be lifted: asking before files are changed or the
 internet is used, asking before a command is run, reduced rights for commands, keeping workspaces apart (Windows),
 keeping password files from models, refusing whole drives and system folders, the limit on how long a model works by
-itself, and the stricter rules for models on other PCs.
+itself, the stricter rules for models on other PCs, and refusing harmful requests from other people (next part).
 
 - Only the screens of Atlas on this PC can lift one, and they ask for your PIN if you set one. Nothing a brain says, a file
   it read, a guest, a chat room or another PC can do it.
 - It counts for what you ask on the screens of this PC only: never for people you invited, for chat rooms, or for a request you planned for later.
+  The one exception is refusing harmful requests: that is about what other people ask, so lifting it counts for them. The warning says so.
 - While anything is lifted, every screen shows it at the top. A time limit runs out by the clock, also while Atlas is
   closed. Every lift is written in the record of changes.
 - Lifting is a real risk, and the warnings mean what they say. With asking and reduced rights both lifted, a model that
   makes a mistake or is misled by a web page can do anything on this PC that you can do.
 - A command runs with your rights when reduced rights are lifted, so it could then also reach Atlas's own data folder.
 
-Three things cannot be lifted: Atlas's own data stays closed to a brain's file tools (it holds the key to these screens),
-guests never use the tools or files of this PC, and nobody lifts the safeguards of another person's PC.
+Four things cannot be lifted: Atlas's own data stays closed to a brain's file tools (it holds the key to these screens),
+guests never use the tools or files of this PC, nobody lifts the safeguards of another person's PC, and sexual content
+involving anyone under 18 is refused, from everybody.
+
+## What this PC refuses to make
+
+People you share this PC with cannot have it make just anything. This is on from the start. Your PC does the work, so your
+PC decides: the asker's PC cannot switch it off. It holds for the page for invited people, other PCs in a pool (also when a
+model here works in rounds with another PC's tools), chat rooms, and pictures a model asks for.
+
+- **Refused for other people:** nude or sexual pictures, very bloody or cruel pictures, explicit sexual writing, help with
+  weapons or hurting people, help with serious crime, and ways to harm oneself (with words about where to find help). You can
+  allow each one on the Safety screen, and add up to 200 words or phrases of your own.
+- **Your own requests** on this PC's screens are not checked, unless you turn that on. In a chat room they are.
+- **Always refused, also for you:** sexual content involving anyone under 18. There is no switch.
+- **How:** clear cases are refused at once by a list of words and phrases, before any model is started. When the words only give
+  a reason to look, a text model on this PC says what kind of request it is. No clear answer means no. You can also have a model
+  look at every request. No other service is asked and nothing leaves this PC for the check.
+- **The asker** reads that this PC does not permit it. The request is not passed on to a third PC. When the shared queue had sent
+  a request away by itself and the other PC refuses, it is done on the asker's own PC, under that PC's rules.
+- **The record** holds who asked, when, and the kind that was refused, never the words. For self-harm and for your own words the
+  kind is left out.
+
+What it cannot do: it reads requests, not finished pictures or answers. A clever wording, another language or a picture model that
+draws more than it was asked can get past it, and a small model can judge wrongly in both directions. The word lists are
+mostly English. Someone who changes the program on their own PC can remove the check there. It is a fence, not a guarantee:
+share your PC only with people you trust.
 
 ## Tools a brain can use
 

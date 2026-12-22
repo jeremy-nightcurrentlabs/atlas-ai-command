@@ -5,14 +5,14 @@
 //   - Only this PC's own screens can lift one, behind the PIN when there is one. Nothing a brain, a tool, a guest,
 //     a chat room or another PC says ever reaches lift().
 //   - Lifting counts for what the owner asks on this PC's screens only: never for people the owner invited, a chat room,
-//     or a request planned for later.
+//     or a request planned for later. The one exception is "content": it is about what other people ask, and says so.
 //   - Work that a model on another PC is doing stays under the stricter rules, unless "remote" is lifted as well.
 //   - A time limit runs out by the clock, also while Atlas is closed. Every lift and every "put back" is recorded.
 import { EventEmitter } from 'node:events';
 import type { Store } from './store.ts';
 import type { ToolCtx } from './tools/types.ts';
 
-export type GuardId = 'ask' | 'askRun' | 'careful' | 'apart' | 'private' | 'folders' | 'rounds' | 'remote';
+export type GuardId = 'ask' | 'askRun' | 'careful' | 'apart' | 'private' | 'folders' | 'rounds' | 'remote' | 'content';
 type Guard = { id: GuardId; title: string; words: string; risk: string };
 class GuardError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
@@ -41,11 +41,15 @@ export const GUARDS: Guard[] = [
   { id: 'remote', title: 'Stricter rules for models on other PCs',
     words: 'A model on another PC may only work in the workspace you have open, and must ask before every change and every command, whatever else you allowed.',
     risk: 'A model on another PC is then treated like one of your own: everything you allowed your own models, it may do too. The owner of that PC decides what runs there, so lift this only for people you would let sit at your keyboard.' },
+  { id: 'content', title: 'Refusing harmful requests from other people',
+    words: 'What other people, other PCs and chat rooms ask is checked before this PC works on it. Nude or sexual pictures and other harmful requests are refused. Below you choose what is refused.',
+    risk: 'Unlike the other safeguards, this one counts for everybody you share this PC with. They can then have it make anything its models are able to make: nude or cruel pictures, sexual writing, or help with weapons and crime. It is made on your PC. Sexual content involving anyone under 18 is still refused.' },
 ];
 /** What stays, and why. Shown beside the list, so nobody has to guess. */
 export const FIXED = [
   { title: 'Atlas\'s own data stays closed to models', why: 'It holds the key that opens these screens. With it a model could change every setting, these safeguards included.' },
   { title: 'Guests cannot use the tools or files of this PC', why: 'People and PCs you share a model with get its answers. Their own Atlas does the work on their own PC.' },
+  { title: 'No sexual content involving anyone under 18', why: 'This PC refuses it from everybody, you included. The check cannot be turned off.' },
   { title: 'The safeguards of other PCs', why: 'The person at each PC decides for that PC only. You cannot lift theirs, and they cannot lift yours.' },
 ];
 const SCREENS = new Set(['dashboard', 'workspace']);

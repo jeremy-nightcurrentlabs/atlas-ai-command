@@ -78,7 +78,7 @@ const SETTING_WORDS: Record<string, string> = {
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
 /** Settings that write a line of their own, in better words. */
-SETTING_WORDS['guards.lifted'] = '';
+for (const k of ['guards.lifted', 'content.off', 'content.owner', 'content.every', 'content.words']) SETTING_WORDS[k] = '';
 export function plainChange(what: string): string | null {
   const m = /^setting (.+)$/.exec(what);
   if (!m) return what;

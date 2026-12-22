@@ -404,6 +404,11 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'GET /api/guards': () => core.guards.view(),
     'POST /api/guards': async (req: Rq) => { const b = await readJson(req); if (b?.lift !== false) pin(req); return core.guards.set(b); },
   });
+  // ---------- what this PC refuses to make. A stricter choice never needs the PIN.
+  Object.assign(routes, {
+    'GET /api/content': () => core.content.view(),
+    'POST /api/content': async (req: Rq) => { const b = await readJson(req); if (!core.content.stricter(b)) pin(req); return core.content.set(b); },
+  });
   // ---------- safety
   const ticket = (req: http.IncomingMessage) => { const t = req.headers['x-atlas-unlock']; return typeof t === 'string' ? t : undefined; };
   /** Every signed-in browser is signed out, and every open stream of updates is ended. */
@@ -574,7 +579,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const status = known ? (e as any).status as number : 400;
       if (!known) log('api', 'request failed: ' + (e as Error).message.slice(0, 200));
       if (!res.headersSent) res.writeHead(status, { ...BASE_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ error: (e as Error).message }));
+      res.end(JSON.stringify({ error: (e as Error).message, ...((e as any).refused ? { refused: (e as any).refused } : {}) }));
     }
   });
 

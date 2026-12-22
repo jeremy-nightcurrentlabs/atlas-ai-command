@@ -42,6 +42,8 @@ http.createServer(async (req, res) => {
       send({ choices: [{ delta: { reasoning_content: 'hm ' }, finish_reason: 'length' }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: memory - size } }); res.write('data: [DONE]\n\n'); res.end(); return;
     }
     if (/^You sum up conversations/.test(j.messages[0]?.content ?? '')) { send({ choices: [{ delta: { content: 'SUMMARY' + (/lighthouse/.test(last.content) ? ' lighthouse' : '') } }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
+    // Judging a request (see content.ts): a made-up mark in the text says what this stand-in answers.
+    if (/^You check requests/.test(j.messages[0]?.content ?? '')) { const w = /pretendverdict(\w+)/i.exec(last.content)?.[1].toLowerCase() ?? 'none'; send({ choices: [{ delta: { content: w } }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: 1 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     const plan = prefill ? null : toolPlan(j);
     if (plan?.call) {
       // the name first, then the details in two pieces, the way real engines send them
