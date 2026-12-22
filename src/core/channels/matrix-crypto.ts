@@ -34,7 +34,11 @@ let lib: Lib | null = null;
 async function load(): Promise<Lib> {
   if (lib) return lib;
   try { const m: any = await import('@matrix-org/matrix-sdk-crypto-nodejs'); lib = (m.default ?? m) as Lib; }
-  catch { throw new Error('The encryption part for chat is missing on this computer. Install Atlas again, then turn chat on.'); }
+  catch (e) {
+    // Windows says this when the file is there but the Microsoft runtime it is built on is not.
+    if (process.platform === 'win32' && /specified module could not be found/i.test((e as Error).message)) throw new Error('Encrypted chat needs the Microsoft Visual C++ runtime, which is missing on this computer. Install it from https://aka.ms/vc14/vc_redist.x64.exe, start Atlas again, then turn chat on.');
+    throw new Error('The encryption part for chat is missing on this computer. Install Atlas again, then turn chat on.');
+  }
   return lib;
 }
 

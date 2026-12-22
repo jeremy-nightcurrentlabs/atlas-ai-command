@@ -152,8 +152,8 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 
 Be clear about this before relying on it.
 
-- **Automatic tests** (no graphics card needed): 273 tests on Windows 11. On a PC without the
-  Microsoft Visual C++ runtime, four of them (encrypted chat) fail, because the chat encryption package needs it.
+- **Automatic tests** (no graphics card needed): 273 tests, passing on Windows 11. Encrypted chat needs
+  the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); without it, four of them fail.
   On Linux (Debian in WSL, as an ordinary user) the version before the mesh passed; the mesh has not been run there yet. Run
   them with `npm test`.
 - **Careful commands:** tried with real commands on Windows 11 (low integrity) and on Linux
