@@ -413,7 +413,7 @@ export class Mesh extends EventEmitter {
   private finished(j: Job) {
     const id = j.awayId ?? j.brainId, b = this.d.brains.get(id), node = b?.pool?.peerId ?? '';
     if (!node && this.here(b) && j.runMs > 0) this.worked.push({ at: Date.now(), ms: j.runMs });
-    if (!b || !j.sized || j.result === 'stopped') return;
+    if (!b || !j.sized || j.result === 'stopped' || j.refused) return;
     const family = b.pool ? familyOf(b.row.config.model ?? '', b.pool.name) : brainFamily(b);
     // A refusal says nothing about the model. Time spent on tools (and on asking the owner) says nothing about its speed.
     const plainRefusal = j.result === 'failed' && !/problem|engine|crash|could not load|reported an error|without a picture/i.test(j.detail);

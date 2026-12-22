@@ -98,7 +98,7 @@ export async function api(path, opts = {}) {
   }
   if (!r.ok) {
     const err = new Error((r.data && r.data.error) || `Something went wrong (${r.status}).`);
-    err.status = r.status;
+    err.status = r.status; err.refused = r.data?.refused;
     throw err;
   }
   return r.data;

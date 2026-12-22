@@ -282,6 +282,11 @@ export class Conversations {
   private async finished(job: Job) {
     const p = this.pending.get(job.id);
     if (p) { this.pending.delete(job.id); this.settle(p); }
+    if (job.refused) {
+      const reply = p?.reply ?? (job.kind === 'image' && job.runMs > 0 ? this.replyFor(job.space) : null);
+      if (reply && !p?.quiet) await this.say(reply, job.detail + '.');
+      return;
+    }
     if (job.kind === 'image') {
       // Any picture made for a room goes to that room, also one a brain started with a tool.
       const reply = p?.reply ?? (typeof job.space === 'string' ? this.replyFor(job.space) : null);

@@ -2,6 +2,7 @@
 import { h, s, swap, api, act, toast, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural } from './util.js';
 import { icon } from './icons.js';
 import { loadGuards, guardsPanel, inLine } from './guards.js';
+import { loadContent, contentPanel } from './content.js';
 
 let root, live, els = {};
 let view = null, error = '', checking = false;
@@ -24,6 +25,7 @@ export function init(el, l) {
   els.verdict = h('div', { id: 'safety-verdict' });
   els.checks = h('div', { class: 'panel', id: 'safety-checks' });
   els.guards = h('div', { class: 'panel', id: 'safety-guards' });
+  els.content = h('div', { class: 'panel', id: 'safety-content' });
   els.reach = h('div', { class: 'panel choice-card', id: 'safety-reach' });
   els.pin = h('div', { class: 'panel choice-card', id: 'safety-pin' });
   els.keep = h('div', { class: 'panel choice-card', id: 'safety-keep' });
@@ -36,7 +38,7 @@ export function init(el, l) {
       h('p', { class: 'lead', text: 'See that Atlas is protected, and change the few choices that are yours.' })),
     els.verdict,
     h('div', { class: 'safety-grid' },
-      h('div', { class: 'stack' }, els.checks, els.guards),
+      h('div', { class: 'stack' }, els.checks, els.guards, els.content),
       h('div', { class: 'choices' }, els.reach, els.pin, els.start, els.keep, els.net),
       h('div', { class: 'stack safety-rest' }, els.tidy, els.changes)));
   live.on('safety', v => { if (v) { view = v; error = ''; if (!root.hidden) render(); } });
@@ -50,14 +52,20 @@ export function show() { load(); loadStart(); loadGuardList(); }
 
 // ---------------- safeguards that can be lifted ----------------
 
-let guardsView = null, guardsError = '', guardsKey = '';
+let guardsView = null, guardsError = '', guardsKey = '', contentView = null, contentError = '';
 async function loadGuardList() {
+  loadContent().then(v => { contentView = v; contentError = ''; }, e => { contentError = e.message; }).then(() => { if (view) renderContent(); });
   try { guardsView = await loadGuards(); guardsError = ''; } catch (e) { guardsError = e.message; }
   if (view) renderGuards();
 }
 function renderGuards() {
   swap(els.guards, guardsView ? guardsPanel(guardsView, loadGuardList)
     : [h('div', { class: 'panel-head' }, h('h2', { text: 'Safeguards' })), guardsError ? h('p', { class: 'note bad', text: guardsError }) : h('p', { class: 'working', text: 'Looking...' })]);
+}
+
+function renderContent() {
+  swap(els.content, contentView ? contentPanel(contentView, v => { contentView = v; renderContent(); })
+    : [h('div', { class: 'panel-head' }, h('h2', { text: 'What this PC refuses to make' })), contentError ? h('p', { class: 'note bad', text: contentError }) : h('p', { class: 'working', text: 'Looking...' })]);
 }
 
 async function load() {
@@ -111,15 +119,15 @@ export function verdictWords(v) {
 function render() {
   if (!view) {
     swap(els.verdict, h('div', { class: 'panel' }, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Checking...' })));
-    for (const k of ['checks', 'guards', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
+    for (const k of ['checks', 'guards', 'content', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
     return;
   }
-  for (const k of ['checks', 'guards', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
+  for (const k of ['checks', 'guards', 'content', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
   const w = verdictWords(view);
   swap(els.verdict, h('div', { class: `panel verdict ${w.state === 'good' ? 'go' : 'pause'}`, role: 'status' },
     seal(w.state),
     h('div', { class: 'grow' }, h('h2', { class: 'verdict-line', text: w.line }), h('p', { class: 'verdict-sub', text: w.sub }))));
-  renderChecks(); renderGuards(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+  renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
 }
 
 // ---------------- the checks ----------------

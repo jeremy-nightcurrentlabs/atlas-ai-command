@@ -18,6 +18,7 @@ import { lighten } from './hands.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
+import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
 export type JobKind = 'text' | 'image';
@@ -59,6 +60,8 @@ export type Job = {
   route?: RouteView;               // what was chosen and why
   ask?: Ask; convo?: string; tried?: string[];   // tried: PCs that could not take it
   hops?: number;                   // how often it was sent somewhere
+  refused?: Refusal;               // not permitted by the PC that would have done it (see content.ts)
+  unclear?: boolean;               // a model on this PC must judge the request before anything else happens with it
   vote?: boolean | null;
   // accounting
   tokensIn: number; tokensOut: number; pictures: number;
@@ -69,7 +72,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze'> & { text?: string; seed?: number };
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear'> & { text?: string; seed?: number };
 
 type Deps = {
   store: Store; governor: Governor;
@@ -80,6 +83,8 @@ type Deps = {
   person?: (userId: string, brain: Brain, step?: boolean) => void;           // people and groups: may this person use this brain (throws a plain sentence if not)
   tools?: Tools;
   guards?: Guards;
+  /** What this PC refuses to make, and the text brain here that judges what the quick rules cannot. */
+  content?: Content; judge?: () => Brain | undefined;
   /** The pool: the brain on another PC this job should run on instead of waiting here, or null to stay. */
   away?: (job: Job) => string | null;
   /** The pool: a job it was asked about stayed here after all, so it is not counted as sent. */
@@ -177,6 +182,9 @@ export class Jobs extends EventEmitter {
   }
 
   private begin(job: Job): Job {
+    // Plainly not permitted: the asker hears it at once. It is one line in the record, and counts for the day.
+    const no = this.gate(job).refused;
+    if (no) { const words = refusalWords(no); this.refuse(job, no, words); throw new RefusedError(no, words); }
     this.d.store.run('INSERT INTO jobs (id, kind, user_id, space, brain_id, priority, state, created_at, updated_at, checkpoint) VALUES (?,?,?,?,?,?,?,?,?,?)',
       job.id, job.kind, job.userId, job.space, job.brainId, job.priority, job.state, job.createdAt, Date.now(), this.checkpoint(job));
     this.live.set(job.id, job);
@@ -184,6 +192,32 @@ export class Jobs extends EventEmitter {
     this.run(job).catch(e => log('jobs', 'run error: ' + (e as Error).message));
     return job;
   }
+
+  /** Looks at what is asked. judge: another brain on this PC has to look first, because the one that was asked for cannot judge. */
+  private gate(job: Job): { refused?: Refusal; look?: Look; judge?: Brain } {
+    const c = this.d.content; job.unclear = undefined;
+    // Its own answer is under way: what was asked has been looked at already.
+    if (!c || (!job.theirTools && job.toolSteps)) return {};
+    const look = c.look(job);
+    if (look.refuse) return { refused: look.refuse };
+    if (!look.unclear || c.passed(look)) return {};
+    job.unclear = true;
+    const b = this.d.brain(job.brainId);
+    if (job.kind === 'text' && !b?.pool) return { look };
+    const judge = this.d.judge?.();
+    return judge ? { look, judge } : { refused: 'unchecked' };
+  }
+  /** Has a text brain say which kind of request this is. Throws when it is not permitted. */
+  private async judged(job: Job, look: Look, brain: Brain, engineUrl: string | undefined, signal: AbortSignal) {
+    const c = this.d.content!; let said = '';
+    try { said = await this.teller(job, brain, engineUrl, signal, 0)(c.order(look), c.question(look), 300); }
+    catch (e) { if (signal.aborted || !(e as any).tooLong) throw e; }       // too long to judge: no verdict
+    if (signal.aborted) throw signal.reason ?? new Error('aborted');
+    const no = c.verdict(look, said);
+    if (no) throw new RefusedError(no, refusalWords(no));
+    c.pass(look); job.unclear = undefined; job.thinking = false;
+  }
+  private refuse(job: Job, id: Refusal, words: string, elsewhere = false) { job.refused = id; job.partial = ''; this.finish(job, 'failed', words, elsewhere ? 'not permitted on ' + (job.ranOn ?? 'the other PC') : refusalRecord(id)); }
 
   /** Jobs left unfinished by a crash or a restart are put back, with their saved words. */
   recover(): number {
@@ -240,6 +274,7 @@ export class Jobs extends EventEmitter {
   private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
   private consider(job: Job, inLine = false): boolean {
+    if (job.unclear) return false;         // first this PC's own rules, then perhaps another PC
     const mesh = this.d.mesh?.();
     if (job.auto && mesh) {
       if (job.partial || job.pauses || job.toolSteps || (job.hops ?? 0) >= MAX_HOPS) return false;
@@ -294,13 +329,16 @@ export class Jobs extends EventEmitter {
       // 1. wait for a turn
       job.state = 'queued';
       job.waitingSince = Date.now();
+      // Looked at again for every turn, so a stricter choice of the owner also counts for work that was already waiting.
+      const { refused, look, judge } = job.awayId ? {} as ReturnType<Jobs['gate']> : this.gate(job);
+      if (refused) return this.refuse(job, refused, refusalWords(refused));
       if (!job.awayId) this.consider(job);
       this.emit('job', job);
       let grant: Grant;
       try {
         job.ticketLive = true;
         // A job sent to another PC waits for that brain, which takes no room on this PC's card.
-        grant = await this.d.governor.acquire({ id: job.id, brainId: job.awayId ?? job.brainId, userId: job.userId, priority: job.priority, front, since: job.createdAt });
+        grant = await this.d.governor.acquire({ id: job.id, brainId: judge?.row.id ?? job.awayId ?? job.brainId, userId: job.userId, priority: job.priority, front, since: job.createdAt });
       } catch (e) {
         job.ticketLive = false;
         if (this.closing) return;
@@ -336,7 +374,7 @@ export class Jobs extends EventEmitter {
       const ac = job.ac = new AbortController();
       job.segIn = 0; job.segOut = 0;
       let lastSave = Date.now();
-      let error: Error | null = null;
+      let error: Error | null = null, onlyJudged = false;
       if (job.kind === 'text' && job.partial && !brain.caps.canContinue) {
         // This brain cannot carry on a half-written answer: say so and start the answer again.
         job.partial = ''; job.restarts++;
@@ -345,7 +383,9 @@ export class Jobs extends EventEmitter {
       this.save(job);
       this.emit('job', job);
       try {
-        if (job.kind === 'text') {
+        if (look) await this.judged(job, look, brain, grant.engineUrl, ac.signal);
+        if (judge) onlyJudged = true;
+        else if (job.kind === 'text') {
           const toolCtx = this.ctx(job, ac.signal, brain), most = this.rounds(job, toolCtx);
           // How much this model can keep in mind, in tokens. 0: not known.
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
@@ -457,6 +497,14 @@ export class Jobs extends EventEmitter {
       const why = ac.signal.aborted ? ac.signal.reason : null;
 
       // 3. what happened
+      if (!error && onlyJudged) {
+        // Nothing wrong with it. Now it waits for the brain it was meant for, in its own place in line.
+        grant.release();
+        job.state = 'queued'; job.ranOn = undefined;
+        this.save(job); this.emit('job', job); this.emit('settled', job);
+        if (job.result || this.closing) return;
+        continue;
+      }
       if (!error) { grant.release(); return this.finish(job, 'ok', this.story(job)); }
       if (why === STOP || (why === PAUSE && job.stopAsked)) { grant.release(); return this.finish(job, 'stopped', 'stopped by the owner'); }
       if (why === HOME && job.awayId) {
@@ -495,17 +543,21 @@ export class Jobs extends EventEmitter {
         continue;
       }
       grant.release();
+      const no = (error as any).refused as Refusal | undefined;
+      if (no && !job.awayId) return this.refuse(job, no, error.message, !!brain.pool);
       // The pool: the other PC refused or failed. With nothing of an answer yet the job goes back in line here, once.
       // It goes back with its own priority and the place its first asking gave it, never ahead of anyone.
       // When the owner ended it there (the pool turned off, that PC removed), it starts again here whatever had arrived.
       if (job.awayId) {
         const where = job.ranOn ?? 'the other PC';
         const called = (error as any).home === true, words = !!job.partial;
-        if (!called) { this.emit('away-failed', job, error, brain); if (job.auto && brain.pool) (job.tried ??= []).push(brain.pool.peerId); }
+        // Not permitted there: that PC did nothing wrong, and no third PC is asked. It is done here, or not at all.
+        if (no) job.hops = MAX_HOPS;
+        else if (!called) { this.emit('away-failed', job, error, brain); if (job.auto && brain.pool) (job.tried ??= []).push(brain.pool.peerId); }
         // Left to Atlas: the answer starts again somewhere else. Picked by the shared queue: what arrived is not thrown away in silence.
         if (job.partial && !called && !job.auto) { job.awayId = undefined; job.ranOn = undefined; return this.finish(job, 'failed', error.message.slice(0, 160)); }
         this.home(job, called || words ? where : undefined);
-        if (!called && !words) (job.notes ??= []).push((error as any).busy ? `${where} was busier than it looked` : job.auto ? `${where} could not take it` : `${where} could not take it, so it ran here`);
+        if (!called && !words) (job.notes ??= []).push(no ? `${where} does not permit this type of request` : (error as any).busy ? `${where} was busier than it looked` : job.auto ? `${where} could not take it` : `${where} could not take it, so it ran here`);
         job.state = 'queued';
         this.save(job);
         this.emit('job', job);
@@ -553,14 +605,14 @@ export class Jobs extends EventEmitter {
   }
 
   /** Lets the brain that is about to answer sum up the older part of the conversation. None of it is shown; its tokens are counted. */
-  private teller(job: Job, brain: Brain, engineUrl: string | undefined, signal: AbortSignal): Teller {
+  private teller(job: Job, brain: Brain, engineUrl: string | undefined, signal: AbortSignal, temperature = 0.2): Teller {
     return async (order, text, maxTokens) => {
       let words = ''; let i = 0, o = 0;
       if (!job.thinking) { job.thinking = true; this.emit('job', job); }
       const beat = () => { job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); };
       beat();
       try {
-        await brain.chat!({ messages: [{ role: 'system', content: order }, { role: 'user', content: text }], partial: '', maxTokens, temperature: 0.2, think: false },
+        await brain.chat!({ messages: [{ role: 'system', content: order }, { role: 'user', content: text }], partial: '', maxTokens, temperature, think: false },
           { signal, engineUrl, onDelta: t => { words += t; }, onReset: () => { words = ''; }, onUsage: (a, b) => { i = a; o = b; } });
       } finally { job.tokensIn += i; job.tokensOut += o; beat(); }
       return words;
@@ -623,7 +675,8 @@ export class Jobs extends EventEmitter {
     return bits.join(', ');
   }
 
-  private finish(job: Job, result: 'ok' | 'failed' | 'stopped', detail: string) {
+  /** record: what the record of activity says, when that is not the same. */
+  private finish(job: Job, result: 'ok' | 'failed' | 'stopped', detail: string, record = detail) {
     if (job.result) return;                           // already ended: one record per job
     job.result = result; job.detail = detail;
     job.state = result === 'ok' ? 'done' : result;
@@ -633,7 +686,7 @@ export class Jobs extends EventEmitter {
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       job.id, job.finishedAt, job.userId, job.space, job.kind, job.auto ? job.awayId ?? job.brainId : job.brainId, job.brainName, job.ranOn ?? this.d.rig ?? 'this PC',
       brain ? placeLabel(brain.place) : 'unknown', job.tokensIn, job.tokensOut, job.pictures, Math.round(job.waitMs), Math.round(job.runMs),
-      result, detail, job.pauses, 0);
+      result, record, job.pauses, 0);
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
@@ -699,7 +752,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, ...rest } = job;
+    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

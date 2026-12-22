@@ -57,6 +57,10 @@ in the data folder; other websites and other computers are refused.
   fits the model's memory.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.
+- **What this PC refuses** (`content.ts`): looked at in `jobs.ts` when a request comes in and again at each turn in line, so every
+  way in is covered. Quick rules say no, yes, or unclear; an unclear request is judged by a text model here before anything else.
+  A picture waits while a text model judges it. A verdict is remembered by fingerprint, in memory, so rounds of the same work are judged once.
+  A refusal carries its kind (`refused`) to the asking PC, which says it in its own words and asks no third PC.
 - **GitHub** (`github.ts`): the owner's repositories, issues and pull requests through GitHub's documented address, for the
   repository a workspace sends to.
 - **Local address** (`api.ts`): the routes the screens use, with the sign-in and request checks.

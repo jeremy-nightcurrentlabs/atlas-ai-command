@@ -43,6 +43,9 @@ It is built for a home, and made to be easy for people who are not technical.
 - **Your PC, your rules.** Every safeguard you meet while working can be lifted: for 15 minutes, an
   hour, eight hours, or until you put it back. Atlas tells you the risk first, and a line at the top
   of every screen shows what is off. Each person decides this for their own PC only.
+- **Your PC does not make just anything for others.** Nude or sexual pictures, help with weapons and other harmful
+  requests from people and PCs you share with are refused, and the asker is told so. On from the start; you choose what
+  is refused. It is a fence, not a guarantee: see [SECURITY.md](SECURITY.md).
 - **Coding with somebody else's model.** Pick a model on a friend's PC and work in a folder on
   yours. The model thinks there; your own Atlas reads and writes the files and runs the commands
   here, and asks you first.
@@ -154,6 +157,7 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 | Pools of several PCs | Built; not yet tried between two real PCs |
 | Working on your files with a model on another PC | Built; tested with two copies of Atlas and stand-in models on one Windows PC |
 | Safeguards you can lift for a while | Working |
+| Refusing harmful requests from other people | Built; tested with stand-in models, not yet with real models or between real PCs |
 | GitHub: repositories, issues, pull requests | Built; tested against a stand-in, not yet with a real account |
 | Files a model writes, as downloads for invited people | Working; not yet tried from a second device |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one Windows PC; not yet tried between real PCs, with real models, or on Linux |
@@ -165,7 +169,7 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 
 Be clear about this before relying on it.
 
-- **Automatic tests** (no graphics card needed): 307 tests, passing on Windows 11. Encrypted chat needs
+- **Automatic tests** (no graphics card needed): 318 tests, passing on Windows 11. Encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); without it, four of them fail.
   On Linux (Debian in WSL, as an ordinary user) the version before the mesh passed; the mesh has not been run there yet. Run
   them with `npm test`.

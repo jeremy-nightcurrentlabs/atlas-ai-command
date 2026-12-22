@@ -21,6 +21,7 @@ import { writeFileAtomic, type Paths } from './paths.ts';
 import { REACH_WORDS, type Safety } from './safety.ts';
 import type { BrainRegistry } from './brains/registry.ts';
 import { MOST_TURNS, callsFrom } from './hands.ts';
+import { isRefusal, refusalWords } from './content.ts';
 import type { Brain, BrainRow, ChatMessage, ChatRequest, ImageRequest, Place, RunCtx, ToolSpec } from './brains/types.ts';
 import { cloudName, modelLabel } from './brains/types.ts';
 import type { Jobs, Job } from './jobs.ts';
@@ -85,6 +86,9 @@ function refusal(name: string, status: number, words: string): PoolError {
     : status === 404 ? `${name} no longer has that brain or that request`
     : `${name} could not take the request`);
 }
+
+/** The other PC does not permit what was asked. Said in this PC's own words; only the kind comes from there. */
+const notPermitted = (name: string, id: unknown) => (isRefusal(id) ? Object.assign(new PoolError(403, refusalWords(id, name)), { refused: id }) : null);
 
 async function readCapped(res: Response, max: number): Promise<Buffer> {
   const reader = res.body?.getReader(); if (!reader) return Buffer.alloc(0);
@@ -255,8 +259,8 @@ export class Pool extends EventEmitter {
     const { res, timer } = await this.open(peer, method, p, body, o);
     try {
       if (!res.ok) {
-        const words = await readCapped(res, 4000).then(b => { try { return String(JSON.parse(b.toString('utf8')).error ?? ''); } catch { return ''; } }, () => '');
-        throw refusal(peer.name, res.status, words);
+        const said = await readCapped(res, 4000).then(b => { try { return JSON.parse(b.toString('utf8')); } catch { return null; } }, () => null);
+        throw notPermitted(peer.name, said?.refused) ?? refusal(peer.name, res.status, String(said?.error ?? ''));
       }
       try { const buf = await readCapped(res, o.cap ?? SMALL); return o.raw ? buf : JSON.parse(buf.toString('utf8')); }
       catch { throw new PoolError(502, `${peer.name} did not answer in the expected way`); }
@@ -536,7 +540,7 @@ export class Pool extends EventEmitter {
       }
       if (end.result !== 'ok' && working && end.handWhy === 'tooLong') { line.id = ''; throw Object.assign(new PoolError(413, `This is too long for the model on ${name}`), { tooLong: true }); }
       if (end.result !== 'ok' && working && end.handWhy === 'noTools') { line.id = ''; throw new PoolError(400, `The model on ${name} cannot use tools (code 400)`); }
-      if (end.result !== 'ok') { line.id = ''; throw new PoolError(502, end.result === 'stopped' ? `The request was stopped on ${name}` : `${name} could not finish the request`); }
+      if (end.result !== 'ok') { line.id = ''; const no = notPermitted(name, end.refused); if (no) throw no; throw new PoolError(502, end.result === 'stopped' ? `The request was stopped on ${name}` : `${name} could not finish the request`); }
       if (!what.image) { ctx.onUsage?.(count(end.tokensIn), count(end.tokensOut)); whole(end.text);
         // Only what was offered can be asked for, and this PC looks at each request again before anything happens.
         if (what.tools?.length && end.toolCalls) { const calls = callsFrom(end.toolCalls, new Set(what.tools.map(t => t.name))); if (calls.length) ctx.onToolCalls?.(calls); }

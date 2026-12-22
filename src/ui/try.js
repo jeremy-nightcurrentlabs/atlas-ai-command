@@ -171,7 +171,7 @@ async function sendChat() {
   if (!chat.brainId) { toast('Choose a brain first.', true); return; }
   chat.turns.push({ role: 'user', content: text });
   els.input.value = '';
-  const told = chat.turns.filter(t => t.content), withFiles = told.findLast(t => t.files?.length);
+  const told = chat.turns.filter(t => t.content && !t.refused), withFiles = told.findLast(t => t.files?.length);
   const auto = chat.brainId === AUTO.id;
   const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, auto, brainName: auto ? 'Atlas' : (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
   chat.turns.push(turn);
@@ -187,10 +187,14 @@ async function sendChat() {
     renderLog();
   } catch (e) {
     turn.status = 'failed'; turn.content = ''; turn.error = e.message;
+    if (e.refused) leaveOut(turn);
     setWriting(false);
     renderLog();
   }
 }
+
+/** A question that was refused is not sent along again: the next one would be refused for it too. */
+function leaveOut(turn) { const q = chat.turns[chat.turns.indexOf(turn) - 1]; if (q) q.refused = true; }
 
 async function stopChat() {
   if (!chat.jobId) return;
@@ -235,6 +239,7 @@ function onFinished(j) {
   turn.route = j.route || null;
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
+  if (j.refused) leaveOut(turn);
   streams.delete(j.id);
   if (chat.jobId === j.id) setWriting(false);
   renderLog();

@@ -166,7 +166,7 @@ export class Door extends EventEmitter {
   // ---------- answering
 
   private view(job: Job, withText = false) {
-    return { id: job.id, kind: job.kind, state: job.state, brainName: this.core.brains.get(job.awayId ?? '')?.pool?.name ?? job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, thinking: job.thinking,
+    return { id: job.id, kind: job.kind, state: job.state, brainName: this.core.brains.get(job.awayId ?? '')?.pool?.name ?? job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, refused: job.refused, thinking: job.thinking,
       tool: job.tool ? { title: job.tool.title } : undefined, progress: job.progress, wrote: job.wrote, picture: job.kind === 'image' && job.result === 'ok' ? `/api/pictures/${job.id}.png` : undefined,
       files: this.core.handed.list(job.id, job.userId),
       ...(withText ? { text: job.partial, tokensIn: job.tokensIn, tokensOut: job.tokensOut, ...(job.theirTools ? { toolCalls: job.handBack, handWhy: job.handWhy } : {}), vote: job.vote ?? null } : {}) };
@@ -346,7 +346,7 @@ export class Door extends EventEmitter {
       throw new DoorError(404, 'No such address');
     } catch (e) {
       const status = (e as any).status >= 400 && (e as any).status < 600 ? (e as any).status : 400;
-      json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong' });
+      json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong', ...((e as any).refused ? { refused: (e as any).refused } : {}) });
     }
   }
 }
