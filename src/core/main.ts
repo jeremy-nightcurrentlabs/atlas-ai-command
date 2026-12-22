@@ -21,6 +21,9 @@ try {
   process.on('SIGTERM', stop);
   process.on('message', m => { if (m === 'stop') stop(); });
   process.on('disconnect', stop);
+  // The Windows background service has no message channel: it asks for a gentle stop by closing this
+  // program's input. Only the service program holds the other end, so nobody else can send it.
+  if (process.env.ATLAS_STOP_ON_STDIN === '1') { process.stdin.on('end', stop); process.stdin.on('close', stop); process.stdin.on('error', stop); process.stdin.resume(); }
 } catch (e) {
   if ((e as any).code === 'ALREADY_RUNNING') {
     console.log(`ATLAS_ALREADY_RUNNING ${JSON.stringify({ dataDir })}`);

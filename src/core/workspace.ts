@@ -11,8 +11,14 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
+import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
 
-export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number };
+/**
+ * waiting: only when Atlas runs as a background service. The owner added a folder the service cannot see yet;
+ * it was only checked as text, and is never used until it can be seen and has passed every normal check.
+ */
+export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number; waiting?: boolean };
+export const WAITING_WORDS = 'Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window.';
 class WsError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const MAX_TEXT = 2 * 1024 * 1024;          // the largest file opened as text
@@ -35,11 +41,39 @@ export class Workspaces {
 
   // ---------- which folders
 
-  list(): (Workspace & { exists: boolean })[] {
-    return this.d.store.getSetting<Workspace[]>('workspaces', []).map(w => ({ ...w, exists: fs.existsSync(w.path) }));
+  list(): (Workspace & { exists: boolean; why?: string })[] {
+    const stored = this.d.store.getSetting<Workspace[]>('workspaces', []);
+    if (!stored.some(w => w.waiting)) return stored.map(w => ({ ...w, exists: fs.existsSync(w.path) }));
+    // A folder waiting for permission is looked at again: once the service can see it, every normal check
+    // runs on its real path before it is ever used. Until then, or if a check fails, it cannot be used.
+    let changed = false;
+    const out = stored.map(w => {
+      if (!w.waiting) return { ...w, exists: fs.existsSync(w.path) };
+      const seen = this.visible(w.path);
+      if (!seen) return { ...w, exists: false, why: WAITING_WORDS };
+      let real: string;
+      try {
+        real = this.checkFolder(w.path);
+        if (stored.some(x => x !== w && !x.waiting && same(x.path, real))) throw new WsError(409, 'That folder is already a workspace');
+      } catch (e) { return { ...w, exists: false, why: `This folder cannot be used: ${(e as Error).message}` }; }   // stays waiting, so it is checked again
+      w.path = real; delete w.waiting; changed = true;
+      return { ...w, exists: true };
+    });
+    if (changed) this.save(stored);
+    return out;
   }
-  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt }) => ({ id, name, path: p, write, addedAt }))); }
-  get(id: string): Workspace { const w = this.list().find(x => x.id === id); if (!w) throw new WsError(404, 'That workspace does not exist'); if (!w.exists) throw new WsError(404, `The folder ${w.path} is no longer there`); return w; }
+  /** Can this core see the folder at all (as opposed to being refused)? */
+  private visible(p: string): boolean {
+    try { fs.realpathSync(p); fs.readdirSync(p); return true; } catch { return false; }
+  }
+  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting }) => ({ id, name, path: p, write, addedAt, ...(waiting ? { waiting: true } : {}) }))); }
+  get(id: string): Workspace {
+    const w = this.list().find(x => x.id === id);
+    if (!w) throw new WsError(404, 'That workspace does not exist');
+    if (w.waiting) throw new WsError(403, w.why ?? WAITING_WORDS);
+    if (!w.exists) throw new WsError(404, w.why ? `"${w.name}" cannot be used: ${w.why}` : `The folder ${w.path} is no longer there`);
+    return w;
+  }
 
   /** Is this a folder Atlas may be given? Whole drives, system folders and Atlas's own data are refused. */
   private checkFolder(input: unknown): string {
@@ -61,6 +95,8 @@ export class Workspaces {
     // Hidden folders at the top of the user folder (.ssh, .aws and the like) are where programs keep keys and settings.
     const top = path.relative(home, real).split(path.sep)[0];
     if (inside(home, real) && top.startsWith('.')) throw new WsError(400, 'That is a hidden settings folder, where programs keep keys and passwords. It cannot be a workspace.');
+    // A background service's own home is not the owner's: the owner's (and every other person's) folder is protected too.
+    if (inServiceMode()) { const no = folderRefusal(real, { dataDir: this.d.paths.root, usersRoot: usersRoot() }); if (no) throw new WsError(400, no); }
     return real;
   }
 
@@ -99,24 +135,45 @@ export class Workspaces {
   }
 
   add(input: unknown, write = false, name?: unknown): Workspace {
-    const real = this.checkFolder(input);
-    const list = this.list();
+    const waiting = this.waitingFolder(input);
+    const real = waiting ?? this.checkFolder(input);
+    this.list();
+    const list = this.d.store.getSetting<Workspace[]>('workspaces', []);   // saved as stored, never as listed
     if (list.some(w => same(w.path, real))) throw new WsError(409, 'That folder is already a workspace');
     if (list.length >= 30) throw new WsError(409, 'That is a lot of workspaces. Remove one first.');
-    const w: Workspace = { id: crypto.randomBytes(6).toString('hex'), name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : path.basename(real), path: real, write: write === true, addedAt: Date.now() };
+    const w: Workspace = { id: crypto.randomBytes(6).toString('hex'), name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : path.basename(real), path: real, write: write === true, addedAt: Date.now(), ...(waiting ? { waiting: true } : {}) };
     this.save([...list, w]);
-    return w;
+    return waiting ? { ...w, exists: false, why: WAITING_WORDS } as Workspace : w;
+  }
+  /**
+   * Background service only: a folder this service cannot see is accepted as "waiting for permission",
+   * after the checks that need no disk (a full path, no "..", never one of the folders that are never shared).
+   * Answers the path to store, or null when the normal checks apply (not a service, or the folder can be seen).
+   */
+  private waitingFolder(input: unknown): string | null {
+    if (!inServiceMode() || typeof input !== 'string' || !input.trim()) return null;
+    const typed = input.trim();
+    if (!path.isAbsolute(typed) || /^[\\/]{2}/.test(typed)) return null;     // the normal checks give the plain refusal
+    if (this.visible(typed)) return null;
+    let gone = false;
+    try { if (!fs.statSync(fs.realpathSync(typed)).isDirectory()) return null; } catch (e) { gone = (e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR'; }
+    // A folder that is really not there is refused as usual; only a folder this service is kept out of may wait.
+    if (gone) return null;
+    const no = folderRefusal(typed, { dataDir: this.d.paths.root, usersRoot: usersRoot() });
+    if (no) throw new WsError(400, no);
+    return path.resolve(typed);
   }
   update(id: string, b: { write?: unknown; name?: unknown }): Workspace {
-    const list = this.list(); const w = list.find(x => x.id === id);
+    this.list();                                                  // a waiting folder that can now be seen is checked first
+    const list = this.d.store.getSetting<Workspace[]>('workspaces', []); const w = list.find(x => x.id === id);   // saved as stored, never as listed
     if (!w) throw new WsError(404, 'That workspace does not exist');
     if (b.write !== undefined) { if (typeof b.write !== 'boolean') throw new WsError(400, 'Yes or no is needed'); w.write = b.write; }
     if (b.name !== undefined) { if (typeof b.name !== 'string' || !b.name.trim()) throw new WsError(400, 'A name is needed'); w.name = b.name.trim().slice(0, 60); }
     this.save(list);
-    return w;
+    return this.list().find(x => x.id === id) ?? w;
   }
   /** Atlas forgets the folder. The folder and everything in it stay exactly as they are. */
-  remove(id: string) { const list = this.list(); if (!list.some(w => w.id === id)) throw new WsError(404, 'That workspace does not exist'); this.save(list.filter(w => w.id !== id)); }
+  remove(id: string) { const list = this.d.store.getSetting<Workspace[]>('workspaces', []); if (!list.some(w => w.id === id)) throw new WsError(404, 'That workspace does not exist'); this.save(list.filter(w => w.id !== id)); }
 
   // ---------- paths
 

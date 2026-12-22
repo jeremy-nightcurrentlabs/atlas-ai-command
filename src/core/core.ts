@@ -27,6 +27,7 @@ import { Tools } from './tools/registry.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
 import type { Part } from './parts.ts';
+import { inServiceMode, shareWithOwners } from './startup.ts';
 
 export { APP_NAME, APP_VERSION } from './app.ts';
 import { APP_NAME, APP_VERSION } from './app.ts';
@@ -61,6 +62,8 @@ export type Core = {
  */
 function lockDownFolder(dir: string) {
   if (process.platform !== 'win32' || process.env.ATLAS_SKIP_ACL === '1') return;
+  // A background service's folder was locked down when the service was set up (tools/service.ts), for its own account.
+  if (inServiceMode()) return;
   const mark = path.join(dir, '.private');
   // Done at every start, so permissions that were loosened later are put right again.
   try {
@@ -69,8 +72,8 @@ function lockDownFolder(dir: string) {
     fs.writeFileSync(mark, new Date().toISOString());
   } catch (e) { log('core', 'could not make the data folder private: ' + (e as Error).message); }
 }
-/** Linux and macOS: the data folder is for this user alone. */
-function ownerOnly(dir: string) { if (process.platform !== 'win32') { try { fs.chmodSync(dir, 0o700); } catch { /* not ours to change */ } } }
+/** Linux and macOS: the data folder is for this user alone. A background service lets its owners group pass through, to the two files it is given. */
+function ownerOnly(dir: string) { if (process.platform !== 'win32') { try { fs.chmodSync(dir, inServiceMode() && process.env.ATLAS_OWNER_GROUP ? 0o710 : 0o700); } catch { /* not ours to change */ } } }
 
 const PROGRAM_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const inUse = new Set<string>();   // data folders in use by a core in this same process
@@ -106,6 +109,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   let token = '';
   try { token = fs.readFileSync(paths.token, 'utf8').trim(); } catch { /* first start */ }
   if (!/^[A-Za-z0-9_-]{32,}$/.test(token)) { token = crypto.randomBytes(24).toString('base64url'); writeFileAtomic(paths.token, token); }
+  // A background service: the owner's own window may read the key and the address, and nothing else.
+  const share = () => shareWithOwners([paths.token, paths.runtime], process.env, m => log('core', m));
   // Brain requests never go through a proxy named in the environment.
   for (const k of Object.keys(process.env)) if (/^(https?|all)_proxy$/i.test(k) || k === 'NODE_USE_ENV_PROXY') delete process.env[k];
   const keyFile = path.join(paths.root, 'engine-key');
@@ -143,7 +148,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   fs.mkdirSync(picturesDir, { recursive: true });
   let core!: Core;
   // Pictures older than the owner's choice (a week unless changed) are deleted at start and every hour.
-  const safety = new Safety({ store, paths, brains: () => brains.list(), listening: () => core?.url ?? '', picturesDir, programDir: PROGRAM_DIR, setToken: t => { core.token = t; } });
+  const safety = new Safety({ store, paths, brains: () => brains.list(), listening: () => core?.url ?? '', picturesDir, programDir: PROGRAM_DIR, setToken: t => { core.token = t; share(); } });
   const people = new People(store);
   const tools = new Tools({ store, askTimeoutMs: o.askTimeoutMs });
   const jobs = new Jobs({ store, governor, brain: brains.get, picturesDir, rig: rigName, tools, person: (userId, brain) => people.check(userId, brain), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
@@ -183,6 +188,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     core.url = core.api.url;
     fs.writeFileSync(paths.runtime, JSON.stringify({ pid: process.pid, port: core.api.port, url: core.url, startedAt: new Date().toISOString() }));
   }
+  share();
   await core.door.start();
   pool.start();
 

@@ -8,9 +8,19 @@ const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
 const zlib = require('node:zlib');
+const { pathToFileURL } = require('node:url');
 
 const APP_NAME = 'Atlas AI Command';
 const ROOT = path.join(__dirname, '..', '..');
+// Started by the computer when the owner signs in: everything as normal, but the window stays closed (the tray opens it).
+const HIDDEN = process.argv.includes('--hidden');
+// How to start this same app again. The core writes it into the sign-in start-up list when the owner asks for that.
+const APP_COMMAND = app.isPackaged
+  ? [(process.platform === 'linux' && process.env.APPIMAGE) || process.execPath, '--hidden']
+  : [process.execPath, ROOT, '--hidden'];
+// What both ways of starting by itself share with the core and the command-line tool (src/core/startup.ts).
+let startupLib = null;
+async function startup() { if (!startupLib) startupLib = await import(pathToFileURL(path.join(ROOT, 'src', 'core', 'startup.ts')).href); return startupLib; }
 
 // While this is run from the project folder (not yet an installed application), keep its data
 // inside the project folder too.
@@ -23,6 +33,7 @@ function dataDir() {
 }
 
 let win = null, tray = null, coreChild = null, core = null, quitting = false, lastState = null, poll = null;
+let DATA = null;   // the data folder in use: the owner's own, or the shared folder of the background service
 
 // ---------- the tray and window pictures
 // The tray shows the Atlas arc and star over the sign of the owner switch position (play, two
@@ -99,8 +110,44 @@ async function alive(url) {
   try { const r = await fetch(url + '/api/state', { signal: AbortSignal.timeout(1500) }); return r.status === 401 || r.ok; } catch { return false; }
 }
 
+// When this PC runs Atlas as a background service (set up with "npm run service -- install"), the window
+// attaches to it and never starts a core of its own. The service's marker file is believed only if no
+// ordinary account could have put it there (src/core/startup.ts, readMarker).
+async function serviceMarker() {
+  if (process.env.ATLAS_DATA_DIR) return { state: 'none' };      // a data folder chosen by hand always wins
+  try { return await (await startup()).readMarker(); }
+  catch (e) { console.error('the service check could not be made:', e); return { state: 'none' }; }
+}
+
+const SERVICE_START = {
+  win32: 'To start it: open the Start menu, type Services, open it, find "Atlas AI Command" in the list and press Start. That needs an administrator. Or, in a PowerShell window opened with "Run as administrator", type: sc.exe start AtlasAICommand',
+  linux: 'To start it, type this in a terminal: sudo systemctl start atlas-ai-command',
+  darwin: 'To start it, type this in Terminal: sudo launchctl kickstart system/com.atlas-ai-command.service',
+};
+
+async function attachToService(dir) {
+  for (;;) {
+    const running = readJson(path.join(dir, 'runtime.json'));
+    let token = '';
+    try { token = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch { /* not readable yet */ }
+    if (running && /^http:\/\/127\.0\.0\.1:\d+$/.test(running.url || '') && token.length >= 32 && await knowsKey(running.url, token)) return { url: running.url, token, ours: false, service: true };
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', buttons: ['Try again', 'Quit'], defaultId: 0, cancelId: 1, title: APP_NAME,
+      message: 'The Atlas service is not running.',
+      detail: `Atlas on this PC runs as a background service, and it is not answering.\n\n${SERVICE_START[process.platform] || SERVICE_START.linux}\n\nIt can take a minute to start after the computer starts. If it keeps stopping, an administrator can read what happened in ${path.join(dir, 'logs', 'service.log')}.`,
+    });
+    if (response !== 0) { app.exit(0); return new Promise(() => {}); }
+  }
+}
+
 async function findOrStartCore() {
-  const dir = dataDir();
+  const marker = await serviceMarker();
+  if (marker.state === 'ok') { DATA = marker.marker.dataDir; return attachToService(DATA); }
+  if (marker.state === 'unsafe') {
+    await dialog.showMessageBox({ type: 'warning', buttons: ['OK'], title: APP_NAME, message: 'A file says Atlas runs as a background service on this PC, but it was not trusted, so it was ignored.',
+      detail: `${marker.why}\n\nAtlas will run for your account alone, as usual. If nobody set up the Atlas service on this PC, ask for help: someone else using this PC may have put that file there.` });
+  }
+  const dir = DATA = dataDir();
   const running = readJson(path.join(dir, 'runtime.json'));
   // Only a core on this machine is ever trusted with the sign-in token.
   if (running && /^http:\/\/127\.0\.0\.1:\d+$/.test(running.url || '') && pidAlive(running.pid)) {
@@ -112,7 +159,7 @@ async function findOrStartCore() {
     // The core is run by the copy of Node.js that is inside this application.
     const child = spawn(process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1' },
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND) },
     });
     coreChild = child;
     let out = '', err = '';
@@ -135,7 +182,7 @@ async function findOrStartCore() {
 async function call(pathname, body, again = true) {
   const r = await fetch(core.url + pathname, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + core.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   // The owner may have made a new sign-in key on the Safety screen: read it again, once.
-  if (r.status === 401 && again) { try { core.token = fs.readFileSync(path.join(dataDir(), 'token'), 'utf8').trim(); } catch { /* keep the old one */ } return call(pathname, body, false); }
+  if (r.status === 401 && again) { try { core.token = fs.readFileSync(path.join(DATA, 'token'), 'utf8').trim(); } catch { /* keep the old one */ } return call(pathname, body, false); }
   return r.json();
 }
 // The browser is signed in with a code that works once, for a minute. The real key never reaches a browser's history.
@@ -208,10 +255,46 @@ function showWindow() {
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
 }
 
+// Service mode: the service's account cannot see the owner's folders. For each workspace it cannot reach,
+// the owner is asked, once per start of this app, and only a yes gives the service that one folder.
+const asked = new Set();
+let asking = false;
+async function checkFolders() {
+  if (asking || quitting || !core || !core.service) return;
+  let s;
+  try { s = await call('/api/startup'); } catch { return; }
+  const needs = ((s && s.service && s.service.needs) || []).filter(p => typeof p === 'string' && !asked.has(p));
+  if (!needs.length) return;
+  asking = true;
+  try {
+    const lib = await startup();
+    for (const folder of needs) {
+      asked.add(folder);
+      const look = ((s.service.look) || []).includes(folder);
+      const no = lib.folderRefusal(folder, { dataDir: DATA, usersRoot: lib.usersRoot() });
+      if (no) {
+        await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: `Atlas cannot be given the folder ${folder}.`, detail: `${no} Remove it from your workspaces, or add a folder inside it instead.` });
+        continue;
+      }
+      const { response } = await dialog.showMessageBox({
+        type: 'question', buttons: ['Yes, let Atlas use it', 'No'], defaultId: 1, cancelId: 1, title: APP_NAME,
+        message: `Let Atlas use the folder ${folder}?`,
+        detail: look ? 'This gives the Atlas service permission to read the files in it (not change them).' : 'This gives the Atlas service permission to read and change files in it.',
+      });
+      if (response !== 0) continue;
+      const r = await lib.grantFolder(folder, !look, { dataDir: DATA });
+      await dialog.showMessageBox({ type: r.ok ? 'info' : 'warning', buttons: ['OK'], title: APP_NAME, message: r.ok ? 'Done.' : 'That did not work.', detail: r.message });
+    }
+  } catch (e) { console.error('folder check:', e); }
+  finally { asking = false; }
+}
+let folderPoll = null;
+
 async function quit() {
   if (quitting) return;
   quitting = true;
   clearInterval(poll);
+  clearInterval(folderPoll);
   if (coreChild) {
     const gone = new Promise(res => coreChild.once('exit', res));
     try { coreChild.send('stop'); } catch { coreChild.kill(); }
@@ -244,7 +327,9 @@ if (!app.requestSingleInstanceLock()) {
     await refreshState();
     refreshTray();
     poll = setInterval(refreshState, 2000);
-    showWindow();
+    if (core.service) { folderPoll = setInterval(checkFolders, 10000); setTimeout(checkFolders, 3000); }
+    // Started hidden at sign-in: the tray icon opens the window. With no tray the window is shown anyway.
+    if (!HIDDEN || !tray) showWindow();
     if (process.env.ATLAS_DESKTOP_SELFTEST) selfTest();
   });
 }
@@ -263,6 +348,11 @@ async function selfTest() {
     result.trayTip = WORDS[lastState];
     result.coreStartedByApp = core.ours;
     result.embeddedNode = process.versions.node;
+    // The start-up checks (service file, folder sharing) are shared with the core; prove the app can load them.
+    try { result.startupChecks = typeof (await startup()).readMarker === 'function'; } catch (e) { result.startupChecks = String(e.message || e); }
+    result.startedHidden = HIDDEN;
+    result.appCommand = APP_COMMAND.length;
+    try { result.startupHow = (await call('/api/startup')).how; } catch (e) { result.startupHow = String(e.message || e); }
     fs.mkdirSync(path.dirname(out), { recursive: true });
     for (let i = 0; i < 3; i++) {       // taking the screenshot can fail once while the window is still settling
       try { fs.writeFileSync(out, (await win.webContents.capturePage()).toPNG()); result.screenshot = true; break; } catch (e) { result.screenshotError = String(e.message || e); await new Promise(res => setTimeout(res, 800)); }
