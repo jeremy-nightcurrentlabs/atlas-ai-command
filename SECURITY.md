@@ -61,8 +61,10 @@ you choose to share with. This is what it does and does not defend against today
 
 A brain could be tricked by text it read (a web page, a file) into asking for a command that looks harmless but is
 not. So commands a brain asks for run with reduced rights: as far as your computer allows without administrator
-rights, such a command can change files only in its workspace folder and in a scratch folder of its own. You still
-see and approve every command first; this is a second fence, not a replacement for your yes.
+rights, such a command cannot change most of your files. On Linux it can change files only in its own workspace
+folder and scratch folder. On Windows it can change files in every workspace folder (and scratch folder) that Atlas
+has prepared for such commands, not only its own, and nowhere else. You still see and approve every command first;
+this is a second fence, not a replacement for your yes.
 
 Who runs careful:
 
@@ -108,6 +110,11 @@ What Atlas changes on your computer for this, and how to undo it:
 
 Limits to know about:
 
+- On Windows all folders prepared for careful commands share the same mark, so a careful command approved for one
+  workspace can also change files in every other workspace where careful commands have been used, and in their
+  scratch folders. Atlas lists which workspaces share the mark, for the Commands panel to show. On Linux the box limits a
+  command to its own workspace and scratch folder.
+
 - If careful commands are not possible on your computer (for example bubblewrap is not installed), commands run
   with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the
   command is not run at all; it is never quietly run with full rights instead.
@@ -132,7 +139,8 @@ Limits to know about:
   run programs. So every one of Atlas's own git actions there runs with reduced rights too, or is refused with
   the reason if that is not possible. Choosing full rights or turning careful commands off does not change this;
   only removing the workspace from Atlas does. A workspace where no careful command has ever run uses git as
-  before.
+  before. The first careful command in a folder waits until any of Atlas's own version history actions there
+  has ended, and from that moment Atlas uses git there only with reduced rights.
 - In such a workspace Atlas never runs git with full rights on the folder at all, not even to send or to get the
   latest. Sending and getting the latest still use your saved sign-in, through a private copy of the history that
   Atlas keeps in its own data folder, where commands with reduced rights can neither look nor change anything:
@@ -152,6 +160,9 @@ Limits to know about:
   exactly, so files planted elsewhere in the folder (such as files called HEAD, config, objects and refs) never make
   git treat the folder itself as its history. For the same reason Atlas does not create a file or folder called HEAD,
   objects or refs at the top of a workspace, whether a brain or you ask for it.
+- In a folder where no careful command has run, a brain's file tools can write a `.gitattributes` file. That can make
+  Atlas's version history actions pass files through programs you have set up for git yourself, on the whole PC
+  (for example large-file storage). Only your own programs run that way, never one named by the folder.
 - When a careful command ends, anything it left running in the background is ended too.
 - If Atlas is removed, the workspace folders it prepared stay marked. To undo that, remove those workspaces from
   Atlas (on the Workspace screen) before removing Atlas.

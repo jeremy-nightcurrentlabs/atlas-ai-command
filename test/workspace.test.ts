@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, tmpDir } from './helpers.ts';
-import { gitTest } from '../src/core/workspace.ts';
+import { gitTest, withoutIgnorable, GIT_PART, Workspaces } from '../src/core/workspace.ts';
 
 const J = { 'Content-Type': 'application/json' };
 const api = (rig: any) => async (p: string, body?: unknown, method?: string, ticket?: string) => {
@@ -239,6 +239,15 @@ test('files called HEAD, config, objects and refs at the top of a folder never m
     assert.ok(gitTest.calls.length >= 6);
     for (const c of gitTest.calls) assert.ok(c.includes(`--git-dir=${path.join(dir, '.git')}`) && c.includes(`--work-tree=${dir}`), c.join(' '));
   } finally { gitTest.calls = null; await rig.close(); for (const d of [outside, dir, rig.dir]) fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('a look-alike of .git made with characters some file systems ignore is still taken for .git', () => {
+  assert.equal(withoutIgnorable('.g\u200Dit'), '.git');
+  assert.equal(withoutIgnorable('\uFEFF.git\u200B'), '.git');
+  assert.equal(withoutIgnorable('.gi\u00ADt\u034F'), '.git');
+  for (const n of ['.git', '.GIT', '.g\u200Dit', '\u200C.git', '.git\u2060', 'GIT~1', 'git~2\u200B']) assert.equal(GIT_PART(n), true, JSON.stringify(n));
+  for (const n of ['.gitignore', 'git', '.gît', 'src']) assert.equal(GIT_PART(n), false, n);
+  assert.equal(Workspaces.inGit('a/.g\u200Dit/config'), true);
 });
 
 test('a new folder can be made in the folder chooser, only with a plain name and only where a workspace is allowed', async () => {

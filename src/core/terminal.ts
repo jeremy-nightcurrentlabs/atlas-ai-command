@@ -124,7 +124,7 @@ export class Terminal extends EventEmitter {
   private undoing = new Set<string>();
   constructor(d: { store: Store; workspaces: Workspaces; dataDir?: string }) {
     super(); this.d = d;
-    this.careful = d.dataDir ? new Careful({ store: d.store, dataDir: d.dataDir }) : null;
+    this.careful = d.dataDir ? new Careful({ store: d.store, dataDir: d.dataDir, fullGit: { busy: f => d.workspaces.fullGitBusy(f), idle: f => d.workspaces.fullGitIdle(f) } }) : null;
   }
 
   // ---------- careful commands (reduced rights; see confine.ts)
@@ -196,6 +196,8 @@ export class Terminal extends EventEmitter {
     if (!this.careful) return false;
     const m = new Set(this.careful.marked());
     const real = realNative(cwd);
+    // A careful command is being made ready here for the first time: Atlas's own git waits for it, with reduced rights.
+    if (this.careful.startingIn(real)) return true;
     // Also by folder: a folder that was marked once stays untrusted, whatever workspace it is in now, and so does a folder around it.
     if (this.careful.markedFolders().some(f => overlapping(real, f))) return true;
     if (!m.size) return false;
@@ -312,7 +314,12 @@ export class Terminal extends EventEmitter {
     const can = c.can && !!this.careful;
     const full = new Set(this.fullRights());
     const notPossible = this.careful ? this.d.workspaces.list().filter(w => w.exists && w.write && !full.has(w.id)).map(w => ({ workspaceId: w.id, why: this.careful!.folderWhy(realOr(w.path)) })).filter((x): x is { workspaceId: string; why: string } => !!x.why) : [];
-    return { mode: this.carefulMode(), can, how: c.how, why: can ? null : (this.careful ? c.why ?? 'Careful commands are not possible on this PC.' : 'Careful commands are not possible here.'), fullRights: [...full], notPossible };
+    // Windows: every prepared folder carries the same mark, so a careful command in one of them can change the others too.
+    const prepared = this.careful ? Object.keys(this.careful.prepared()) : [];
+    const sharedWith = this.d.workspaces.list().filter(w => prepared.includes(w.id)).map(w => ({ workspaceId: w.id, name: w.name }));
+    const shared = WIN && sharedWith.length > 1;
+    return { mode: this.carefulMode(), can, how: c.how, why: can ? null : (this.careful ? c.why ?? 'Careful commands are not possible on this PC.' : 'Careful commands are not possible here.'), fullRights: [...full], notPossible,
+      shared, sharedWith: shared ? sharedWith : [] };
   }
   /** Changes the setting ({ mode }) or one workspace's choice ({ workspaceId, fullRights }). Answers what changed, in plain words. */
   setCareful(b: { mode?: unknown; workspaceId?: unknown; fullRights?: unknown }): string {
@@ -444,7 +451,7 @@ export class Terminal extends EventEmitter {
     try {
       await this.afterRelay(w.id, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
       if (run.state !== 'running') return;                     // stopped while waiting
-      const ready = await this.careful!.prepare(w, () => { run.note = PREPARING_NOTE; this.emit('prepare', view(run)); });
+      const ready = await this.careful!.prepare(w, () => { run.note = PREPARING_NOTE; this.emit('prepare', view(run)); }, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
       const cwd = ready.folder;

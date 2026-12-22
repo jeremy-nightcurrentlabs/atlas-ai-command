@@ -109,7 +109,7 @@ export const part: Part = {
       description: 'Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed. Use it to run tests, builds, installers or scripts for the project you are working on. '
         + `It is run by ${process.platform === 'win32' ? 'Windows PowerShell' : 'the sh or bash shell'}, with the workspace folder as the working folder. The owner is shown the exact command and approves it first, so keep it short and say plainly what it does. `
         + 'It cannot answer questions a program asks and cannot show full-screen programs, so use options that need no answers. To read or change files, use the file tools instead. '
-        + 'Depending on the owner\'s settings and this PC, it may run with reduced rights, so that it can change files only in the workspace folder; the owner sees which before approving.',
+        + 'Depending on the owner\'s settings and this PC, it may run with reduced rights, so that it cannot change most files outside the workspace folder; the owner sees which before approving.',
       parameters: { type: 'object', required: ['command'], properties: {
         workspace: { type: 'string', description: 'The name or id of the workspace to run in. Leave out to use the workspace this request is about.' },
         command: { type: 'string', description: 'The command line, exactly as it would be typed.' },
