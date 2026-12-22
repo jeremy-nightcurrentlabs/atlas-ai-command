@@ -78,7 +78,7 @@ function slim(t: ToolDef) {
 const cost = (t: ToolDef) => Math.ceil(JSON.stringify(slim(t)).length / 3) + 12;
 /** The tools that fit, the most useful for this request first. Tools asked for by name always come first. */
 export function fitTools(all: ToolDef[], job: { useTools?: boolean | string[]; workspaceId?: string; toolShare?: number }, ctx: number): ToolDef[] {
-  const order = job.workspaceId ? ['Files', 'Commands', 'Everyday', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
+  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Everyday', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
   const named = new Set(Array.isArray(job.useTools) ? job.useTools.map(s => s.toLowerCase()) : []);
   const rank = (t: ToolDef) => (named.has(t.name) ? -1 : order.indexOf(t.group) < 0 ? order.length - 1.5 : order.indexOf(t.group));
   let left = Math.floor(ctx * (job.toolShare ?? TOOL_SHARE));

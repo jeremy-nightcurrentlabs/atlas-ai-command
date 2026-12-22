@@ -48,6 +48,37 @@ in the data folder; other websites and other computers are refused.
 - **Store** (`store.ts`): one SQLite file in the data folder for settings, jobs, usage and the
   record of changes.
 
+## Code map
+
+Local models often have room for only a few thousand words, so reading a project file by file to find
+one function uses most of it up. The code map (`codemap.ts`, with the tools in `parts/code-map.ts`) is a
+small index of the code in each workspace that a brain can ask instead.
+
+- **How it is built.** The workspace is walked with the same rules the file tools use: files that usually
+  hold passwords, git's own folder, hidden folders, package and build folders (such as `node_modules` and
+  `dist`) and links are left out. Each code file has its comments and strings blanked out, then careful
+  patterns for each language find what it defines (functions, classes, methods, types, constants), what it
+  imports, and which names it mentions on which lines. JavaScript, TypeScript, Python, Go, Rust, Java, C#, C,
+  C++, PHP and Ruby each have their own patterns; a few other languages get a simple general one.
+- **What it keeps.** One file per workspace in the data folder, `codemap/<workspace id>.json`: file names,
+  sizes and times, and for each definition its name, kind, lines and one-line signature (up to 160
+  characters). Never whole files, never sent anywhere. A workspace's map is deleted once the workspace is removed.
+- **Keeping it fresh.** Nothing runs in the background. When a tool is used and the map was last checked
+  more than about ten seconds ago, the files are looked at again by size and time, and only changed ones
+  are read. The work is done in small slices so the rest of Atlas keeps answering.
+- **The three tools** (group "Code map", look only): `code_find` (where a name or file is defined and used,
+  and the function each use is in), `code_impact` (what uses it, what uses those, the files that import it,
+  and the tests that touch any of these) and `code_outline` (one file's definitions in order, or an overview
+  of the whole workspace). Answers are plain text of about 3,000 characters at most and say when something
+  was left out. They are offered to the owner's brain only, right after the Files tools.
+- **Screens.** `GET /api/codemap` says, for each workspace, how many files and names are mapped, in which
+  languages, and when. `POST /api/codemap/rebuild` throws a map away and builds it again (it needs the PIN
+  when one is set). Screens are told when a build starts and ends, with counts only.
+- **Limits.** Matching is by name, not by a compiler: two different things with the same name are listed
+  together, a method called `run` matches every `run`, and code written in unusual ways can be missed. The
+  answers say so. Files over 400 KB and anything past the first 20,000 code files are left out, and the
+  answers name that too. It is a guide to where to look, to be checked by reading the file.
+
 ## Rules the code keeps
 
 - Nothing leaves the computer unless the owner has allowed it, and each kind of leaving has its own
@@ -66,4 +97,5 @@ in the data folder; other websites and other computers are refused.
 | Sign-in key, engine key, connector keys, pool keys | the data folder, readable by the owner's account only |
 | Downloaded models | the data folder, `models/` |
 | Kept earlier versions of workspace files | the data folder, `workspace-kept/` |
+| Code maps (names and lines only) | the data folder, `codemap/` |
 | Engines | the app's `engines/` folder |
