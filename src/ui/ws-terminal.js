@@ -44,21 +44,10 @@ const noteWords = (n, how) => (!n ? '' : /^This command ran with reduced rights/
   : n);
 const CAREFUL_SHORT = { brains: 'Commands a brain asks for run with reduced rights.', all: 'Every command runs with reduced rights.', off: 'Every command runs with full rights.' };
 
-/**
- * What reduced rights do on this kind of computer, in plain words. `c` is the core's overview and `w` the workspace
- * on screen: on Windows every folder where reduced-rights commands have been used carries the same mark, so a command
- * in one of them can also change the others, and the words say which.
- */
-export function carefulWords(how, c = null, w = null) {
+/** What reduced rights do on this kind of computer, in plain words. */
+export function carefulWords(how) {
   const base = 'With reduced rights, a command can change files only in its workspace folder and in a scratch folder of its own.';
-  if (how === 'windows-low') {
-    const others = [...new Set((Array.isArray(c?.sharedWith) ? c.sharedWith : [])
-      .filter(x => (typeof x === 'string' ? x !== w?.name : x && x.workspaceId !== w?.id))
-      .map(x => String(typeof x === 'string' ? x : x.name || '').trim()).filter(Boolean))];
-    const listed = others.length > 8 ? `${others.slice(0, 8).join(', ')} and ${others.length - 8} more` : others.join(', ');
-    const where = `With reduced rights, a command can change files only in folders where reduced-rights commands have been used: this one${others.length ? `, and also: ${listed}` : ''}. It also has a scratch folder of its own.`;
-    return [where, 'It cannot change your other folders, such as Documents, or your Windows settings.', 'It can still read most of your files. So reduced rights stop changes, not reading, and your yes to each command still matters most.'];
-  }
+  if (how === 'windows-low') return [base, 'It cannot change your other folders or workspaces, or your Windows settings.', 'It can still read most of your files. So reduced rights stop changes, not reading, and your yes to each command still matters most.'];
   if (how === 'bubblewrap') return [base, 'It cannot change your other folders. Your home folder looks empty to it, so your keys and sign-ins stay out of its reach.'];
   if (how === 'mac-sandbox') return [base, 'It cannot change your other folders. It can still read your other files.', 'This has not been tried on a Mac yet.'];
   return [base];
@@ -170,7 +159,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       if (want && !(await confirmBox(`Give commands in "${w.name}" full rights?`, ['Commands here, also the ones a brain asks for, could then change files anywhere on this PC.', 'You still see and approve every command first.'], 'Yes, full rights here', false))) return;
       save({ workspaceId: w.id, fullRights: want }, tick, want ? `Saved: commands in ${w.name} run with full rights.` : `Saved: commands in ${w.name} run with reduced rights again.`);
     });
-    const words = carefulWords(c.how, c, w);
+    const words = carefulWords(c.how);
     const needsReading = !c.can || !!blocked;
     const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen ?? needsReading },
       h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'How commands run' }),

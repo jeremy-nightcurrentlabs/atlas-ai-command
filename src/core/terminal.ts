@@ -261,7 +261,7 @@ export class Terminal extends EventEmitter {
         await this.afterRelay(w.id, undefined, o.token);
         const ready = await this.careful!.prepare(w, () => { /* the first time only */ });
         where = path.join(ready.folder, path.relative(realNative(w.path), realNative(cwd)));
-        const plan = confine({ program, args, cwd: where, env: { ...commandEnv(), ...o.env }, workspace: ready.folder, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher });
+        const plan = confine({ program, args, cwd: where, env: { ...commandEnv(), ...o.env }, workspace: ready.folder, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher, outside: ready.outside });
         child = spawn(plan.program, plan.args, { cwd: where, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { return { code: null, stdout: '', stderr: '', refused: `Atlas could not set up reduced rights for it: ${(e as Error).message}` }; }
       this.gitConfinedCalls++;
@@ -314,12 +314,7 @@ export class Terminal extends EventEmitter {
     const can = c.can && !!this.careful;
     const full = new Set(this.fullRights());
     const notPossible = this.careful ? this.d.workspaces.list().filter(w => w.exists && w.write && !full.has(w.id)).map(w => ({ workspaceId: w.id, why: this.careful!.folderWhy(realOr(w.path)) })).filter((x): x is { workspaceId: string; why: string } => !!x.why) : [];
-    // Windows: every prepared folder carries the same mark, so a careful command in one of them can change the others too.
-    const prepared = this.careful ? Object.keys(this.careful.prepared()) : [];
-    const sharedWith = this.d.workspaces.list().filter(w => prepared.includes(w.id)).map(w => ({ workspaceId: w.id, name: w.name }));
-    const shared = WIN && sharedWith.length > 1;
-    return { mode: this.carefulMode(), can, how: c.how, why: can ? null : (this.careful ? c.why ?? 'Careful commands are not possible on this PC.' : 'Careful commands are not possible here.'), fullRights: [...full], notPossible,
-      shared, sharedWith: shared ? sharedWith : [] };
+    return { mode: this.carefulMode(), can, how: c.how, why: can ? null : (this.careful ? c.why ?? 'Careful commands are not possible on this PC.' : 'Careful commands are not possible here.'), fullRights: [...full], notPossible };
   }
   /** Changes the setting ({ mode }) or one workspace's choice ({ workspaceId, fullRights }). Answers what changed, in plain words. */
   setCareful(b: { mode?: unknown; workspaceId?: unknown; fullRights?: unknown }): string {
@@ -455,7 +450,7 @@ export class Terminal extends EventEmitter {
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
       const cwd = ready.folder;
-      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher }, run.how);
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: ready.outside }, run.how);
       child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
       this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
@@ -608,7 +603,7 @@ export class Terminal extends EventEmitter {
           const ready = await this.careful!.prepare(w, () => { /* the screen hears of it through the command list */ });
           if (!live) return;
           const cwd = ready.folder;
-          const plan = confine({ program, args: args as string[], cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher });
+          const plan = confine({ program, args: args as string[], cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher, outside: ready.outside });
           c = spawn(plan.program, plan.args, { cwd, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code === 'ENOENT') return finish(null, e as NodeJS.ErrnoException);

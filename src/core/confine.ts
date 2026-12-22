@@ -1,13 +1,14 @@
 // Careful commands: running a command with fewer rights than the owner's account has, so that a command
-// a brain asked for cannot change most of the owner's files. On Linux it can change only its workspace and scratch
-// folders; on Windows it can change every folder Atlas prepared for careful commands (all share one mark), and no other.
+// a brain asked for cannot change most of the owner's files: only its own workspace and scratch folders.
 //
 // How, on each kind of PC (none of it needs administrator rights, and nothing is downloaded):
 //   - Windows: the command runs at LOW integrity level, started by a small launcher (tools/confine/AtlasLow.cs)
 //     that Atlas compiles once with the C# compiler that ships with Windows. A low program cannot change
 //     ordinary folders or the registry, and cannot send messages to ordinary windows. It CAN still read most
 //     files. The workspace and scratch folders are marked so a low program may change them; Atlas's own data
-//     folder is marked so a low program can neither read nor change it.
+//     folder is marked so a low program can neither read nor change it. That mark is the same for every workspace,
+//     so each workspace also has a made-up account number for "outsiders", which its folder refuses: a command
+//     carries the numbers of all workspaces but its own.
 //   - Linux: bubblewrap (bwrap), when installed and allowed: the system is seen read only, the home folder is
 //     empty, the Atlas data folder is hidden, and only the workspace and scratch folders can be changed.
 //   - macOS: sandbox-exec with a profile that refuses changes outside the workspace, the scratch folder and the
@@ -33,6 +34,8 @@ export type Plan = {
   verbatim?: boolean;
   /** Windows: the compiled launcher. */
   launcher?: string;
+  /** Windows: the numbers of the workspaces this command is an outsider to. */
+  outside?: string;
 };
 export type Confined = { program: string; args: string[]; env: Record<string, string>; how: How; note: string };
 
@@ -210,8 +213,8 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
     const app = findWindowsProgram(plan.program, plan.cwd, plan.env);
     if (!app) throw Object.assign(new Error(`The program "${plan.program.slice(0, 80)}" was not found on this PC.`), { code: 'ENOENT' });
     const launcher = confineTest.breakStart ? plan.launcher + '.missing.exe' : plan.launcher;
-    return { program: launcher, args: [], env: { ...env, ATLAS_LOW_APP: app, ATLAS_LOW_LINE: windowsLine(app, plan.args, plan.verbatim) }, how,
-      note: 'Runs at low integrity level: it can change only folders prepared for careful commands (this workspace and its scratch folder, and those of other workspaces prepared the same way), and cannot read Atlas\'s own data.' };
+    return { program: launcher, args: [], env: { ...env, ATLAS_LOW_APP: app, ATLAS_LOW_LINE: windowsLine(app, plan.args, plan.verbatim), ...(plan.outside ? { ATLAS_LOW_OUTSIDE: plan.outside } : {}) }, how,
+      note: 'Runs at low integrity level: it can change only this workspace and its scratch folder, and cannot read Atlas\'s own data.' };
   }
   if (how !== 'bubblewrap' && how !== 'mac-sandbox') throw new Error('Careful commands are not possible on this PC.');
   // Looked up first, so a missing program is said plainly rather than as a failure inside the box.
@@ -369,6 +372,8 @@ const sameFolder = (a: string, b: string) => (WIN || MAC ? a.toLowerCase() === b
 
 type Prepared = Record<string, string>;     // workspace id -> the folder that was opened for careful commands
 
+/** Windows: how many workspaces can be kept apart. Every command knows all the numbers beforehand, so one prepared while it runs is closed to it too. */
+export const MAX_FENCES = 200;
 /** How many marked folders are kept at most. None is ever forgotten: at this many, no new folder is marked. */
 export const MAX_MARKED_FOLDERS = 100_000;
 /** Atlas's own full-rights git calls in workspace folders (see Workspaces.git). */
@@ -391,6 +396,40 @@ export class Careful {
   scratchOf(workspaceId: string) { return path.join(this.root, 'scratch', workspaceId.replace(/[^0-9A-Za-z_-]/g, '_')); }
   prepared(): Prepared { const v = this.d.store.getSetting<unknown>('commands.prepared', {}); return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Prepared) } : {}; }
   private setPrepared(p: Prepared) { this.d.store.setSetting('commands.prepared', p, 'atlas'); }
+
+  /**
+   * Windows: which outsider number each prepared workspace has. The numbers start with a random part of this data
+   * folder's own, made once. They let nobody in anywhere: they are only ever refused.
+   */
+  private fences(): { base: string; at: Record<string, number>; done: string[] } {
+    const v = this.d.store.getSetting<any>('commands.fences', null);
+    if (v && /^S-1-5-21(-\d{1,10}){3}$/.test(v.base) && v.at && typeof v.at === 'object' && !Array.isArray(v.at)) return { base: v.base, at: { ...v.at }, done: Array.isArray(v.done) ? [...v.done] : [] };
+    const f = { base: 'S-1-5-21-' + [0, 0, 0].map(() => crypto.randomInt(1_000_000_000, 4_000_000_000)).join('-'), at: {}, done: [] };
+    this.d.store.setSetting('commands.fences', f, 'atlas');
+    return f;
+  }
+  private fenceOf(id: string): string | undefined { const f = this.fences(), n = f.at[id]; return n ? `${f.base}-${n}` : undefined; }
+  private takeFence(id: string): string {
+    const f = this.fences();
+    if (!f.at[id]) {
+      const used = new Set(Object.values(f.at)); let n = 1; while (used.has(n)) n++;
+      if (n > MAX_FENCES) throw new Error('too many workspaces are ready for careful commands. Remove one you no longer use');
+      f.at[id] = n; this.d.store.setSetting('commands.fences', f, 'atlas');
+    }
+    return `${f.base}-${f.at[id]}`;
+  }
+  /** Opens a folder for careful commands of its own workspace only. */
+  private async open(id: string, folder: string) {
+    await run(await this.launcher(), ['--open', folder, this.takeFence(id)], 60 * 60_000);
+    const f = this.fences(); if (!f.done.includes(id)) { f.done.push(id); this.d.store.setSetting('commands.fences', f, 'atlas'); }      // only now does the folder really refuse outsiders
+    this.setPrepared({ ...this.prepared(), [id]: folder });
+  }
+  /** The numbers a command in this workspace carries: every workspace but its own and those inside or around it. */
+  private outsideOf(id: string, folder: string): string {
+    const f = this.fences(), mine = new Set([f.at[id]]), real = realNative(folder);
+    for (const [other, dir] of Object.entries(this.prepared())) if (overlapping(real, realNative(dir))) mine.add(f.at[other]);
+    return Array.from({ length: MAX_FENCES }, (_, i) => i + 1).filter(n => !mine.has(n)).map(n => `${f.base}-${n}`).join(',');
+  }
 
   /** Why careful commands cannot be limited to this folder, or null. */
   folderWhy(folder: string): string | null { return refuseFolder(folder, { dataDir: this.d.dataDir }); }
@@ -445,7 +484,7 @@ export class Careful {
    * folder itself has to be marked (the first time only: that is the part that can take a while). `waiting` is called
    * if it must first wait for one of Atlas's own git calls with full rights to end in that folder.
    */
-  prepare(w: { id: string; path: string }, slow: () => void, waiting?: () => void): Promise<{ scratch: string; folder: string; launcher?: string }> {
+  prepare(w: { id: string; path: string }, slow: () => void, waiting?: () => void): Promise<{ scratch: string; folder: string; launcher?: string; outside?: string }> {
     // From now on no new full-rights git call starts in this folder (it counts as marked), and those already
     // running are waited for, so nothing with reduced rights can change git's files under them.
     const key = realNative(w.path);
@@ -476,15 +515,16 @@ export class Careful {
       const exe = await this.launcher();
       if (!this.dataP) { this.dataP = run(exe, ['--protect', this.d.dataDir], 30 * 60_000).then(() => undefined); this.dataP.catch(() => { this.dataP = null; }); }
       await this.dataP;
-      if (!this.scratchDone.has(w.id)) { await run(exe, ['--open', scratch], 10 * 60_000); this.scratchDone.add(w.id); }
-      const before = this.prepared()[w.id];
-      if (!before || !sameFolder(before, folder)) {
-        if (before) await this.closeFolder(before);
+      // Folders opened by an earlier version of Atlas did not refuse outsiders yet. They do before anything runs.
+      for (const [id, dir] of Object.entries(this.prepared())) if (id !== w.id && !this.fences().done.includes(id) && fs.existsSync(dir)) { slow(); await this.open(id, dir); }
+      const before = this.prepared()[w.id], fenced = this.fences().done.includes(w.id);
+      if (!before || !fenced || !sameFolder(before, folder)) {
+        if (before && !sameFolder(before, folder)) await this.closeFolder(w.id, before);
         slow();
-        await run(exe, ['--open', folder], 60 * 60_000);
-        this.setPrepared({ ...this.prepared(), [w.id]: folder });
+        await this.open(w.id, folder);
       }
-      return { scratch, folder, launcher: exe };
+      if (!this.scratchDone.has(w.id)) { await run(exe, ['--open', scratch, this.takeFence(w.id)], 10 * 60_000); this.scratchDone.add(w.id); }
+      return { scratch, folder, launcher: exe, outside: this.outsideOf(w.id, folder) };
     });
     void out.then(done, done);
     return out;
@@ -544,9 +584,10 @@ export class Careful {
     return { file, fd };
   }
 
-  private async closeFolder(folder: string) {
+  private async closeFolder(id: string, folder: string) {
     if (!WIN || !fs.existsSync(folder)) return;
-    await run(await this.launcher(), ['--close', folder], 60 * 60_000);
+    const n = this.fenceOf(id);
+    await run(await this.launcher(), ['--close', folder, ...(n ? [n] : [])], 60 * 60_000);
   }
 
   /** Puts a workspace folder back the way it was. Nothing happens if it was never made ready. */
@@ -554,8 +595,12 @@ export class Careful {
     return this.chain(workspaceId, async () => {
       const folder = this.prepared()[workspaceId];
       if (!folder) return;
-      await this.closeFolder(folder);
+      await this.closeFolder(workspaceId, folder);
       const p = this.prepared(); delete p[workspaceId]; this.setPrepared(p);
+      // The number is free again only when its scratch folder, which has it too, is gone or was never made.
+      const f = this.fences(); f.done = f.done.filter(x => x !== workspaceId);
+      if (!fs.existsSync(this.scratchOf(workspaceId))) delete f.at[workspaceId];
+      this.d.store.setSetting('commands.fences', f, 'atlas');
     });
   }
   /** Waits for any marks still being changed. */
