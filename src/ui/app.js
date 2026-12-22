@@ -179,7 +179,7 @@ function renderSafetySign() {
 
 const SYSTEM = /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : 'this computer';
 const THEMES = [['night', 'Night', 'Always dark'], ['day', 'Day', 'Always light'], ['auto', 'Auto', `Follows ${SYSTEM}`]];
-const SIZES = [['normal', 'Normal', 14], ['large', 'Large', 17], ['larger', 'Larger', 20]];
+const SIZES = [['smaller', 'Smaller', 10], ['small', 'Small', 12], ['normal', 'Normal', 14], ['large', 'Large', 17], ['larger', 'Larger', 20]];
 const VIEWS = [['simple', 'Simple', 'Shows what you need'], ['detailed', 'Detailed', 'Adds the figures and logs']];
 
 function seg(id, items, now, pick, inside) {

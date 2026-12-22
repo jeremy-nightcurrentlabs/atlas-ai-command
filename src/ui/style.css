@@ -3,7 +3,7 @@
 
    Easy to read first: body text is 16px, nothing a person must read is under 13px, every
    control is at least 44px tall. The whole interface grows with one variable, --scale
-   (text size Normal, Large, Larger). Widths are answered by classes that theme.js sets on
+   (text size Smaller to Larger). Widths are answered by classes that theme.js sets on
    the root (le1180, le1000, le720): the window width divided by the text size. */
 
 * { box-sizing: border-box; }
@@ -47,7 +47,7 @@ a { color: var(--brass); }
 .topbar {
   position: sticky; top: 0; z-index: 30; height: var(--bar-h); flex: none;
   display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: var(--bar-top) var(--bar-nav); column-gap: 8px;
-  padding: 0 max(20px, calc((var(--vw) - var(--page)) / 2 + 20px));
+  padding: 0 20px;      /* the full width on every screen, so the menu never moves when the Workspace opens wide */
   background: linear-gradient(var(--line), var(--line)) 0 var(--bar-top) / 100% 1px no-repeat, var(--bg-bar); border-bottom: 1px solid var(--line);
 }
 .brand {
