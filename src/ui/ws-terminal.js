@@ -29,6 +29,28 @@ export function endWords(r) {
 }
 const TONE = { running: 'star', done: 'go', failed: 'stop', stopped: 'grey', 'timed-out': 'pause' };
 
+// ---------------- careful commands: commands that run with reduced rights ----------------
+
+const CAREFUL = [
+  { mode: 'brains', name: 'Commands a brain asks for run with reduced rights', sub: 'Commands you type yourself here run with full rights.', tag: 'Recommended' },
+  { mode: 'all', name: 'Every command runs with reduced rights, also the ones I type', sub: 'The most careful choice. A few tools may not work this way.', tag: 'Safest' },
+  { mode: 'off', name: 'Every command runs with full rights', sub: 'A command can do anything you can do on this PC.' },
+];
+/** The core's note on a run, said to the owner. Its sentence after a careful command reported a problem is written for a brain. */
+const noteWords = n => (!n ? '' : /^This command ran with reduced rights/.test(n)
+  ? 'This ran with reduced rights, so it could change files only in this folder. If it needed more than that, you can give this folder full rights under "How commands run" below.'
+  : n);
+const CAREFUL_SHORT = { brains: 'Commands a brain asks for run with reduced rights.', all: 'Every command runs with reduced rights.', off: 'Every command runs with full rights.' };
+
+/** What reduced rights do on this kind of computer, in plain words. */
+export function carefulWords(how) {
+  const base = 'With reduced rights, a command can change files only in its workspace folder and in a scratch folder of its own.';
+  if (how === 'windows-low') return [base, 'It cannot change your other folders, such as Documents, or your Windows settings.', 'It can still read most of your files. So reduced rights stop changes, not reading, and your yes to each command still matters most.'];
+  if (how === 'bubblewrap') return [base, 'It cannot change your other folders. Your home folder looks empty to it, so your keys and sign-ins stay out of its reach.'];
+  if (how === 'mac-sandbox') return [base, 'It cannot change your other folders. It can still read your other files.', 'This has not been tried on a Mac yet.'];
+  return [base];
+}
+
 /**
  * Makes the panel. `get` answers { id, name, write } for the workspace on screen (or null).
  * `onOpen(open)` lets the screen give the panel room.
@@ -68,7 +90,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         if (out.missed) b.missed = true;
         if (out.text) b.text = (b.text + plainOutput(out.text)).slice(-KEEP);
         b.next = out.next;
-        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId };
+        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, careful: !!out.careful, note: out.note || null };
         if (out.next >= out.total) break;
       }
     } catch (e) { if (e.status === 404) b.gone = true; }
@@ -97,6 +119,59 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     if (stateEl && r) { stateEl.className = `ws-term-state pill ${TONE[r.state] || 'grey'}`; stateEl.textContent = endWords(r) + (r.endedAt ? ` Took ${dur(r.endedAt - r.startedAt)}.` : ''); }
     const live2 = body.querySelector('.ws-term-live');
     if (live2) live2.hidden = !(r && r.state === 'running');
+    const tag = body.querySelector('.ws-term-now-head .ws-careful-tag');
+    if (tag) tag.hidden = !r?.careful;
+    const noteEl = body.querySelector('.ws-term-note');
+    if (noteEl) { noteEl.textContent = noteWords(r?.note); noteEl.hidden = !r?.note; }
+  }
+
+  // ---- reduced rights: the setting for every workspace, and full rights for this one ----
+  let carefulOpen = null;            // null: open only when something needs reading
+  function carefulPart(w) {
+    const c = st.over?.careful;
+    if (!c) return null;
+    const mode = CAREFUL.some(x => x.mode === c.mode) ? c.mode : 'brains';
+    const full = (c.fullRights || []).includes(w.id);
+    const blocked = (c.notPossible || []).find(x => x.workspaceId === w.id);
+    const save = async (body, btn, words) => act(btn, async () => {
+      try { st.over = await api('/api/terminal/careful', { method: 'POST', body, pinFor: 'change how commands run' }); }
+      catch (e) { if (e.cancelled) { toast(e.message); return; } throw e; }
+      toast(words); draw();
+    });
+    const pick = async (x, btn) => {
+      // Giving commands more rights asks first. Taking rights away never does.
+      if (x.mode === 'off' && !(await confirmBox('Let every command run with full rights?', ['A command a brain asks for could then change or delete any of your files, not only the ones in its folder.', 'You still see and approve every command first. You can change this back at any time.'], 'Yes, full rights', false))) return;
+      save({ mode: x.mode }, btn, `Saved: ${CAREFUL_SHORT[x.mode].charAt(0).toLowerCase()}${CAREFUL_SHORT[x.mode].slice(1, -1)}.`);
+    };
+    const opt = x => {
+      const on = mode === x.mode;
+      const b = h('button', { type: 'button', class: `option${on ? ' on' : ''}`, role: 'radio', 'aria-checked': on ? 'true' : 'false', 'data-key': 'careful-' + x.mode },
+        h('span', { class: 'option-name' }, x.name, x.tag ? h('span', { class: 'tag', text: x.tag }) : null), h('span', { class: 'option-sub', text: x.sub }));
+      b.addEventListener('click', () => { if (!on) pick(x, b); });
+      return b;
+    };
+    const tick = h('input', { type: 'checkbox', id: 'term-full', 'data-key': 'careful-full', checked: full });
+    tick.addEventListener('change', async () => {
+      const want = tick.checked;
+      tick.checked = !want;
+      if (want && !(await confirmBox(`Give commands in "${w.name}" full rights?`, ['Commands here, also the ones a brain asks for, could then change files anywhere on this PC.', 'You still see and approve every command first.'], 'Yes, full rights here', false))) return;
+      save({ workspaceId: w.id, fullRights: want }, tick, want ? `Saved: commands in ${w.name} run with full rights.` : `Saved: commands in ${w.name} run with reduced rights again.`);
+    });
+    const words = carefulWords(c.how);
+    const needsReading = !c.can || !!blocked;
+    const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen ?? needsReading },
+      h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'How commands run' }),
+        h('span', { class: 'ws-careful-now', text: !c.can ? 'Full rights, because reduced rights are not possible here.' : (full || blocked) && mode !== 'off' ? 'Full rights in this folder.' : CAREFUL_SHORT[mode] })),
+      h('div', { class: 'ws-careful-in' },
+        !c.can && c.why ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: `${c.why} Until then, commands run with full rights.` })) : null,
+        c.can && blocked ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: blocked.why })) : null,
+        h('div', { class: 'options ws-careful-options', role: 'radiogroup', 'aria-label': 'How commands run' }, CAREFUL.map(opt)),
+        c.can ? h('div', { class: 'ws-careful-words' }, words.map(t => h('p', { text: t }))) : null,
+        mode !== 'off' ? h('label', { class: 'check-line', for: 'term-full' }, tick,
+          h('span', {}, 'Give commands in this folder full rights',
+            h('span', { class: 'check-sub', text: 'Only needed when a tool must save settings outside this folder, for example to sign in to a service.' }))) : null));
+    d.addEventListener('toggle', () => { carefulOpen = d.open; });
+    return d;
   }
 
   function keep() {
@@ -180,8 +255,10 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       h('ul', {}, earlier.map(r => {
         const b = h('button', { type: 'button', class: 'ws-term-run', 'data-key': 'term-earlier' },
           h('span', { class: 'ws-term-cmd', text: r.command }),
-          h('span', { class: `pill ${TONE[r.state] || 'grey'}`, text: endWords(r) }),
-          h('span', { class: 'ws-term-when', text: when(r.startedAt) }));
+          h('span', { class: 'ws-term-tags' }, h('span', { class: `pill ${TONE[r.state] || 'grey'}`, text: endWords(r) }),
+            r.careful ? h('span', { class: 'tag plain ws-careful-tag', text: 'Reduced rights' }) : null),
+          h('span', { class: 'ws-term-when', text: when(r.startedAt) }),
+          r.note ? h('span', { class: 'ws-term-run-note', text: noteWords(r.note) }) : null);
         b.addEventListener('click', () => { keep(); st.cur = r.id; draw(); read(r.id).then(tick); });
         return h('li', {}, b);
       }))) : null;
@@ -191,10 +268,13 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
 
     swap(body, what, form, problem,
       cur ? h('div', { class: 'ws-term-now' },
-        h('div', { class: 'ws-term-now-head' }, h('span', { class: 'ws-term-cmd', text: cur.command }), h('span', { class: 'ws-term-state pill grey', role: 'status' })),
+        h('div', { class: 'ws-term-now-head' }, h('span', { class: 'ws-term-cmd', text: cur.command }), h('span', { class: 'ws-term-state pill grey', role: 'status' }),
+          h('span', { class: 'tag plain ws-careful-tag', text: 'Reduced rights', hidden: !cur.careful })),
+        h('p', { class: 'ws-term-note', role: 'status', hidden: !cur.note, text: noteWords(cur.note) }),
         outEl, h('div', { class: 'ws-term-live', hidden: true }, answerForm))
         : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
       list,
+      carefulPart(w),
       h('div', { class: 'ws-term-foot' }, h('span', { class: 'hint detail-only', text: st.over.note || '' }), off));
     if (!cur) outEl = null;
     paintOutput();

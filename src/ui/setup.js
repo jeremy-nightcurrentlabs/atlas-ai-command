@@ -25,6 +25,8 @@ const ticked = new Set();   // connector ids ticked on the connectors page
 const cnResult = new Map(); // connector id -> [words, bad]
 let lastSig = '';
 const els = {};
+// "Start Atlas when I sign in", on the last page: what the core says now, and the tick (on unless changed).
+let startInfo = null, startTick = true, startAgain = false;   // on a second run the box shows what the owner chose before
 
 const LAMP = { open: 'Open', paused: 'Paused', draining: 'Finishing', held: 'Held' };
 const RUN = [
@@ -83,7 +85,7 @@ function sync(st) {
 export async function runAgain(btn) {
   await act(btn, async () => {
     await api('/api/setup', { method: 'POST', body: { done: false } });
-    dismissed = false; wantModels = false; ticked.clear(); cnResult.clear(); more.brain = false; more.pictures = false;
+    dismissed = false; startAgain = true; startInfo = null; wantModels = false; ticked.clear(); cnResult.clear(); more.brain = false; more.pictures = false;
     await start(0);
   });
 }
@@ -182,6 +184,7 @@ function go(i, first) {
   const id = data.steps[at].id;
   if (id === 'workspace') api('/api/workspaces').then(o => { extra.workspaces = o.workspaces || []; if (open && data.steps[at].id === 'workspace') renderPage(true); }).catch(() => {});
   if (id === 'connectors' || id === 'finish') api('/api/connectors').then(o => { extra.connectors = o; if (open && ['connectors', 'finish'].includes(data.steps[at].id)) renderPage(true); }).catch(() => {});
+  if (id === 'finish') api('/api/startup', { noPin: true }).then(o => { if (startAgain && !startInfo) startTick = !!o.atSignIn; startInfo = o; if (open && data.steps[at].id === 'finish') renderPage(true); }).catch(() => { startInfo = null; });
   if (id === 'finish') api('/api/workspaces').then(o => { extra.workspaces = o.workspaces || []; if (open && data.steps[at].id === 'finish') renderPage(true); }).catch(() => {});
 }
 
@@ -244,7 +247,7 @@ function renderMain() {
 async function mainPress() {
   if (working || !data) return;
   const w = waiting();
-  if (!w) { if (isLast()) finish('#/', 'Atlas is ready.'); else next(); return; }
+  if (!w) { if (isLast()) { await applyStart(); finish('#/', 'Atlas is ready.'); } else next(); return; }
   const from = at;
   working = true; renderMain();
   let ok = false;
@@ -311,6 +314,27 @@ const head = (title, lead, more) => [h('h1', { text: title }), lead ? h('p', { c
 const fact = (ico, label, value, sub) => h('li', { class: 'fact' }, icon(ico, 22),
   h('div', {}, h('div', { class: 'fact-label', text: label }), h('div', { class: 'fact-value', text: value }), sub ? h('div', { class: 'fact-sub', text: sub }) : null));
 const tick = (text, kind = 'go') => h('p', { class: `setup-tick ${kind}` }, icon(kind === 'go' ? 'check' : kind === 'pause' ? 'warn' : 'info', 18), h('span', { text }));
+
+// ---------------- starting with the computer (on the last page) ----------------
+
+/** The tick box on the last page. Not shown when this computer cannot do it, or before the core has answered. */
+function startLine() {
+  if (!startInfo || startInfo.can === false) return null;
+  const box = h('input', { type: 'checkbox', id: 'setup-start', 'data-key': 'setup-start', checked: startTick, disabled: working });
+  box.addEventListener('change', () => { startTick = box.checked; });
+  return h('label', { class: 'check-line setup-start', for: 'setup-start' }, box,
+    h('span', {}, 'Start Atlas when I sign in to this computer',
+      h('span', { class: 'check-sub', text: 'Atlas then waits quietly near the clock, ready when you need it. You can change this on the Safety screen.' })));
+}
+
+/** Does what the tick box says, when the guide finishes from its last page. Only a change is sent. */
+async function applyStart() {
+  if (!startInfo || startInfo.can === false || data?.steps[at]?.id !== 'finish') return;
+  if (!!startInfo.atSignIn === startTick) return;
+  try {
+    startInfo = await api('/api/startup', { method: 'POST', body: { atSignIn: startTick }, pinFor: startTick ? 'let Atlas start when you sign in' : 'stop Atlas starting by itself' });
+  } catch (e) { toast(e.cancelled ? 'Atlas was not set to start by itself, because the PIN was not entered. You can do it on the Safety screen.' : e.message, true); }
+}
 
 // ---------------- downloads: the same live picture the Models screen uses ----------------
 
@@ -699,7 +723,7 @@ const PAGES = {
     const row = (kind, title, text) => h('li', { class: kind }, h('span', { class: 'setup-sum-ico', 'aria-hidden': 'true' }, icon(kind === 'go' ? 'check' : kind === 'pause' ? 'warn' : 'info', 17)),
       h('span', {}, h('span', { class: 'strong', text: title + ': ' }), text));
     const ready = brains > 0;
-    const leaveTo = (hash, words) => finish(hash, words);
+    const leaveTo = async (hash, words) => { await applyStart(); finish(hash, words); };
     const first = h('button', { type: 'button', class: 'btn big', 'data-key': 'setup-first' }, icon('try', 19), h('span', { text: 'Ask your first question' }));
     first.addEventListener('click', () => leaveTo('#/try', 'This is Try it. Type a question and press Send.'));
     const toModels = h('button', { type: 'button', class: 'btn big', 'data-key': 'setup-models' }, icon('models', 19), h('span', { text: 'Open Models to choose a brain' }));
@@ -717,6 +741,7 @@ const PAGES = {
         row(pics ? 'go' : 'info', 'Pictures', pics ? 'Atlas can make pictures.' : 'Not set up. A picture model can be added on the Models screen.'),
         row(ws && ws.length ? 'go' : 'info', 'Folders', ws ? (ws.length ? `${ws.map(w => w.name).join(', ')}.` : 'None chosen. A folder can be added on the Workspace screen.') : 'Looking...'),
         row(cnOn ? 'go' : 'info', 'Connectors', cnOn ? `${plural(cnOn, 'connector')} on.` : 'None added. The Connectors tab on the Tools screen has the list.')),
+      startLine(),
       h('div', { class: 'setup-finish-actions' }, ready ? first : null, !ready || wantModels ? toModels : null),
       h('p', { class: 'setup-more', text: 'To go through this again later, press "Run setup again" at the bottom of any screen.' }),
     ];

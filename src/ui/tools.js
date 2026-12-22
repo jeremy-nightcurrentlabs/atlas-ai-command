@@ -12,6 +12,7 @@ const els = {};
 /** One plain sentence for each group of tools the core has. Anything new falls back to a general line. */
 const GROUP = {
   Files: 'Read the files in your workspaces, and change them. Atlas asks you before every change.',
+  'Code map': 'Find things in the code of your workspaces without reading every file.',
   Commands: 'Run a command in a workspace folder. Atlas asks you every single time, and shows the exact command.',
   Reminders: 'Set, list and cancel reminders for the person who asked.',
   'Your own tools': 'Tools you made yourself on the "Your own tools" tab, and suggestions for new ones.',

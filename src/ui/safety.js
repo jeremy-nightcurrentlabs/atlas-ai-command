@@ -26,6 +26,7 @@ export function init(el, l) {
   els.pin = h('div', { class: 'panel choice-card', id: 'safety-pin' });
   els.keep = h('div', { class: 'panel choice-card', id: 'safety-keep' });
   els.net = h('div', { class: 'panel choice-card', id: 'safety-net' });
+  els.start = h('div', { class: 'panel choice-card', id: 'safety-start' });
   els.tidy = h('div', { class: 'panel', id: 'safety-tidy' });
   els.changes = h('div', { class: 'panel detail-only', id: 'safety-changes' });
   root.append(
@@ -34,14 +35,14 @@ export function init(el, l) {
     els.verdict,
     h('div', { class: 'safety-grid' },
       els.checks,
-      h('div', { class: 'choices' }, els.reach, els.pin, els.keep, els.net),
+      h('div', { class: 'choices' }, els.reach, els.pin, els.start, els.keep, els.net),
       h('div', { class: 'stack safety-rest' }, els.tidy, els.changes)));
   live.on('safety', v => { if (v) { view = v; error = ''; if (!root.hidden) render(); } });
   live.on('look', () => { if (!root.hidden) render(); });
   render();
 }
 
-export function show() { load(); }
+export function show() { load(); loadStart(); }
 
 async function load() {
   const v = await live.checkSafety();
@@ -88,15 +89,15 @@ export function verdictWords(v) {
 function render() {
   if (!view) {
     swap(els.verdict, h('div', { class: 'panel' }, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Checking...' })));
-    for (const k of ['checks', 'reach', 'pin', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
+    for (const k of ['checks', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
     return;
   }
-  for (const k of ['checks', 'reach', 'pin', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
+  for (const k of ['checks', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
   const w = verdictWords(view);
   swap(els.verdict, h('div', { class: `panel verdict ${w.state === 'good' ? 'go' : 'pause'}`, role: 'status' },
     seal(w.state),
     h('div', { class: 'grow' }, h('h2', { class: 'verdict-line', text: w.line }), h('p', { class: 'verdict-sub', text: w.sub }))));
-  renderChecks(); renderReach(); renderPin(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+  renderChecks(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
 }
 
 // ---------------- the checks ----------------
@@ -232,6 +233,49 @@ function renderPin() {
     h('div', { class: 'plain-lines' },
       h('p', { text: 'The owner switch always works without the PIN, so you can always pause or stop Atlas.' }),
       on ? h('p', { text: 'Forgot your PIN? Close Atlas, put an empty file named reset-pin.txt in the Atlas data folder, and start Atlas again.' }) : null));
+}
+
+// ---------------- starting with the computer ----------------
+
+let startView = null, startError = '';
+async function loadStart() {
+  try { startView = await api('/api/startup', { noPin: true }); startError = ''; }
+  catch (e) { if (!e.cancelled) startError = e.message; }
+  if (view) renderStart();
+}
+
+export const START = [
+  { on: false, name: 'No, I start it myself', sub: 'Atlas starts when you open it.' },
+  { on: true, name: 'Yes, when I sign in', sub: 'Atlas starts each time you sign in to this computer, and waits quietly near the clock until you open it.', tag: 'Recommended' },
+];
+
+function renderStart() {
+  const v = startView;
+  const head = [h('h2', { class: 'question', id: 'q-start', text: 'Start Atlas with this computer?' }),
+    h('p', { class: 'question-sub', text: 'Then Atlas is ready when you need it, also after the computer was restarted.' })];
+  if (!v) { swap(els.start, head, startError ? h('p', { class: 'note bad', text: startError }) : h('p', { class: 'working', text: 'Looking...' })); return; }
+  const pick = (to, btn) => act(btn, async () => {
+    try { startView = await api('/api/startup', { method: 'POST', body: { atSignIn: to }, pinFor: to ? 'let Atlas start when you sign in' : 'stop Atlas starting by itself' }); }
+    catch (e) { if (e.cancelled) { toast(e.message); return; } throw e; }
+    toast(to ? 'Saved: Atlas starts when you sign in.' : 'Saved: you start Atlas yourself.');
+    renderStart();
+  });
+  const s = v.service || {};
+  const needs = s.needs || [];
+  const service = s.on
+    ? h('div', { class: 'start-service', role: 'status', 'data-key': 'start-service' },
+      h('p', { class: 'start-service-line' }, icon('check', 17), h('span', { text: `Atlas runs as a background service under its own account${s.account ? ` (${s.account})` : ''}.` })),
+      needs.length ? [h('p', { class: 'start-service-ask', text: 'These folders are waiting for your permission:' }),
+        h('ul', { class: 'start-folders' }, needs.map(p => h('li', { text: p }))),
+        h('p', { text: 'Answer the question in the Atlas window to let Atlas use these folders.' })] : null)
+    : h('p', { class: 'start-advanced', 'data-key': 'start-advanced', text: 'Advanced: Atlas can also run as a background service under its own account, from the moment the computer starts. The guide is the document "Starting Atlas by itself" (docs/STARTUP.md) that comes with Atlas.' });
+  swap(els.start, head,
+    v.can === false && s.on ? null
+      : v.can === false
+      ? h('p', { class: 'note', role: 'status' }, icon('info', 17), h('span', { text: v.why || 'This cannot be changed here.' }))
+      : h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-start' },
+        START.map(o => option(!!v.atSignIn === o.on, o.name, o.sub, o.tag, 'start-' + (o.on ? 'yes' : 'no'), btn => pick(o.on, btn)))),
+    service);
 }
 
 function renderKeep() {

@@ -1,6 +1,6 @@
 // Workspace: look at and work on files in folders the owner has chosen.
 // Files on the left, the viewer and editor in the middle, "Ask Atlas" on the right.
-import { h, swap, api, modal, confirmBox, toast, act, plural, bytes, when, plainBrain } from './util.js';
+import { h, swap, api, modal, confirmBox, toast, act, plural, bytes, when, ago, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { toolLine, usedLine, toolNow } from './approvals.js';
 import { makeEditor, languageWord } from './ws-editor.js';
@@ -76,6 +76,15 @@ export function init(rootEl, liveBus) {
     // A tool may have made, changed or removed a file: show the folders as they are now, and say which files.
     if (st.id && u.ok !== false) filesAfterTool(t, u).catch(() => {});
   });
+  // The code map of the workspace on screen: told when a map starts or finishes being built.
+  live.on('codemap', e => {
+    if (!e?.workspaceId) return;
+    if (e.state === 'failed') codemap.failed.add(e.workspaceId); else codemap.failed.delete(e.workspaceId);
+    if (e.workspaceId === st.id) loadMap();
+  });
+  // A folder waiting for permission is looked at again now and then, so the screen notices when it can be used.
+  let lastWaitCheck = 0;
+  live.on('state', () => { if (loaded && st.list.some(w => w.waiting) && Date.now() - lastWaitCheck > 8000 && !root.hidden) { lastWaitCheck = Date.now(); loadList(); } });
   term = makeTerminal({ live, get: () => ws(), allowChanges: btn => changeMode(btn), onOpen: open => { root.querySelector('.ws')?.classList.toggle('term-open', open); if (open && els.ws) applyCols(); } });
   window.addEventListener('resize', () => { if (els.ws?.isConnected) applyCols(); });
   window.addEventListener('beforeunload', e => { if (st.tabs.some(t => t.dirty)) { e.preventDefault(); e.returnValue = ''; } });
@@ -87,6 +96,7 @@ export async function show() {
 }
 
 async function loadList() {
+  const wasWaiting = !!ws()?.waiting;
   try {
     const out = await api('/api/workspaces');
     st.list = out.workspaces || []; st.git = out.git || null; st.error = '';
@@ -94,7 +104,70 @@ async function loadList() {
   if (!ws()) st.id = st.list[0]?.id || '';
   const first = !loaded;
   loaded = true;
-  if (first || st.id !== showing) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); }
+  // A folder that was waiting for permission and can be used now is opened properly.
+  if (first || st.id !== showing || (wasWaiting && !ws()?.waiting)) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); }
+}
+
+// ---------------- waiting for permission (only when Atlas runs as a background service) ----------------
+
+const isWaiting = w => !!w?.waiting;
+const waitingWords = w => w.waitingWhy || w.why || 'Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window.';
+
+// ---------------- the code map ----------------
+
+const codemap = { info: null, error: '', failed: new Set() };
+
+async function loadMap() {
+  const id = st.id;
+  if (!id) return;
+  try {
+    const out = await api('/api/codemap', { noPin: true });
+    if (id !== st.id) return;
+    codemap.info = (out.workspaces || []).find(x => x.workspaceId === id) || null; codemap.error = '';
+  } catch (e) { if (!e.cancelled) codemap.error = e.message; }
+  renderMap();
+}
+
+function mapLine(m) {
+  if (codemap.failed.has(st.id) && !m?.building) return 'Code map: it could not be made this time.';
+  if (!m) return 'Code map: looking...';
+  if (m.building) return 'Building the map...';
+  if (!m.updatedAt) return 'Code map: not made yet.';
+  if (!m.files) return `Code map: no code files found here. Looked ${ago(m.checkedAt || m.updatedAt)}.`;
+  const at = ago(m.checkedAt || m.updatedAt);
+  return `Code map: ${plural(m.files, 'file')}, ${plural(m.names, 'name')}. Updated ${at}.`;
+}
+
+function mapCard() {
+  els.map = h('div', { class: 'ws-map', 'data-key': 'ws-map' });
+  drawMap();
+  return els.map;
+}
+
+function renderMap() { if (els.map?.isConnected) drawMap(); }
+
+function drawMap() {
+  const w = ws();
+  if (!w || !w.exists || isWaiting(w)) { swap(els.map); els.map.hidden = true; return; }
+  els.map.hidden = false;
+  const m = codemap.info && codemap.info.workspaceId === w.id ? codemap.info : null;
+  const building = !!m?.building;
+  const again = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-map-again', disabled: building },
+    label('refresh', m?.updatedAt ? 'Build again' : 'Build it', 15));
+  again.addEventListener('click', () => act(again, async () => {
+    try { await api('/api/codemap/rebuild', { method: 'POST', body: { workspaceId: w.id }, pinFor: 'build the code map again' }); }
+    catch (e) { if (e.cancelled) { toast('The map was not built again, because the PIN was not entered.'); return; } throw e; }
+    codemap.failed.delete(w.id);
+    if (codemap.info?.workspaceId === w.id) codemap.info.building = true;
+    drawMap();
+  }));
+  const notes = (m?.notes || []).filter(Boolean);
+  swap(els.map,
+    h('p', { class: `ws-map-line${building ? ' busy' : ''}`, role: 'status' }, building ? h('span', { class: 'working', 'aria-hidden': 'true' }) : icon('search', 15), h('span', { text: codemap.error || mapLine(m) })),
+    h('p', { class: 'ws-map-what', text: 'Atlas keeps a map of the code in this folder so a brain can find things without reading every file. It stays on this PC.' }),
+    notes.length ? h('ul', { class: 'ws-map-notes' }, notes.map(n => h('li', { text: n }))) : null,
+    m?.skipped?.length ? h('p', { class: 'ws-map-what detail-only', text: `Folders left out, such as downloaded packages: ${m.skipped.slice(0, 6).join(', ')}${m.skipped.length > 6 ? ', and more' : ''}.` }) : null,
+    building ? null : again);
 }
 
 async function openWorkspace(id, force) {
@@ -105,8 +178,11 @@ async function openWorkspace(id, force) {
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
   st.ask.turns = [];
+  codemap.info = null; codemap.error = '';
   layout();
   if (!id) return;
+  if (isWaiting(ws())) { renderSide(); return; }
+  loadMap();
   await Promise.all([loadFolder(''), loadGit()]);
   renderSide();
 }
@@ -205,7 +281,7 @@ function renderPicker() {
   if (!els.pick) return;
   const w = ws();
   const select = h('select', { id: 'ws-select', 'data-key': 'ws-select', onchange: e => openWorkspace(e.target.value) },
-    st.list.map(x => h('option', { value: x.id, selected: x.id === st.id, text: x.exists ? x.name : `${x.name} (folder not found)` })));
+    st.list.map(x => h('option', { value: x.id, selected: x.id === st.id, text: isWaiting(x) ? `${x.name} (waiting)` : x.exists ? x.name : `${x.name} (folder not found)` })));
   swap(els.pick,
     h('label', { class: 'ws-label', for: 'ws-select', text: 'Workspace' }),
     select,
@@ -400,6 +476,14 @@ function renderSide() {
 }
 
 function renderFiles() {
+  const w = ws();
+  if (isWaiting(w)) {
+    swap(els.side, h('div', { class: 'ws-waiting', role: 'status', 'data-key': 'ws-waiting' },
+      icon('hand', 28),
+      h('p', { class: 'ws-waiting-title', text: 'Waiting for your permission' }),
+      h('p', { text: waitingWords(w) })));
+    return;
+  }
   const top = st.tree.get('');
   const form = h('form', { class: 'ws-search', role: 'search', onsubmit: e => { e.preventDefault(); runSearch(form.querySelector('input').value); } },
     h('label', { class: 'sr-only', for: 'ws-q', text: 'Search in the files of this workspace' }),
@@ -411,6 +495,7 @@ function renderFiles() {
       : top.entries.length ? h('ul', { class: 'ws-tree', role: 'tree', 'aria-label': 'Files in this workspace' }, treeRows(''))
         : h('p', { class: 'empty', text: 'This folder is empty.' }),
     top?.more ? h('p', { class: 'hint', text: 'Only the first 3,000 are shown.' }) : null,
+    top && !st.treeError ? mapCard() : null,
     fileActions());
 }
 
@@ -646,8 +731,8 @@ function drawViewer() {
     swap(els.bar);
     els.bar.hidden = true;
     swap(els.view, h('div', { class: 'ws-blank' }, icon('file', 40),
-      h('p', { class: 'ws-blank-line', text: 'Choose a file on the left to open it here.' }),
-      h('p', { text: canWrite() ? 'You can read it, change it and save it. A copy of the earlier version is always kept.' : 'This workspace is look only, so files open for reading.' })));
+      h('p', { class: 'ws-blank-line', text: isWaiting(ws()) ? 'Waiting for your permission' : 'Choose a file on the left to open it here.' }),
+      h('p', { text: isWaiting(ws()) ? 'The files of this folder show here once Atlas may use it.' : canWrite() ? 'You can read it, change it and save it. A copy of the earlier version is always kept.' : 'This workspace is look only, so files open for reading.' })));
     return;
   }
   els.bar.hidden = false;

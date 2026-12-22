@@ -426,6 +426,13 @@ select[size] option:checked { background: var(--surface-3) linear-gradient(var(-
 .choice-card + .choice-card { margin-top: var(--gap); }
 .reach-brains { list-style: none; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 15px; }
 .reach-brains li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; justify-content: space-between; }
+.start-advanced { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; line-height: 1.45; color: var(--text-2); max-width: 70ch; }
+.start-service { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; font-size: 15px; line-height: 1.45; }
+.start-service p { margin: 0; }
+.start-service-line { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+.start-service-line .ico { flex: none; margin-top: 3px; color: var(--go); }
+.start-service-ask { color: var(--pause); font-weight: 600; }
+.start-folders { margin: 0; padding: 0 0 0 20px; display: grid; gap: 4px; font: 500 14.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
 .plain-lines { margin: 12px 0 0; display: grid; gap: 6px; color: var(--text-2); font-size: 15px; max-width: 70ch; }
 .plain-lines p { margin: 0; }
 .tidy { list-style: none; margin: 0; padding: 0; }
