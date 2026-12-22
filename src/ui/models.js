@@ -5,7 +5,7 @@ import { h, swap, api, act, toast, bytes, gb, plural } from './util.js';
 import { icon } from './icons.js';
 
 let root, live, cat = null, error = '';
-let task = 'all', query = '', onlyRuns = true, shown = 24;
+let task = 'all', query = '', onlyRuns = true, showAbliterated = false, shown = 24;
 let refreshNote = '', refreshing = false;
 const refused = new Map();      // model id -> the core's own words when a download was refused
 const spots = new Map();        // download key -> the places on screen that show that download
@@ -239,12 +239,16 @@ function renderRun() {
     h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-run' }, RUN.map(opt)));
 }
 
+const UNTRIED = 'New in this list. Set up as its makers advise, but not yet tried by the makers of Atlas.';
+
 function miniCard(m) {
   const v = best(m);
   return h('li', { class: 'pick' },
     h('div', { class: 'pick-name', text: m.name }),
     h('div', { class: 'pick-by' }, h('span', { text: `by ${m.publisher}` }), h('span', { class: 'figure', text: sizeOf(v) })),
     fitBadge(m.fit),
+    m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
+    m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null,
     action(m, v),
     refusedNote(m));
 }
@@ -274,7 +278,10 @@ function card(m) {
       m.readsPictures ? h('span', { class: 'reads', text: 'Reads pictures' }) : null),
     fitBadge(m.fit),
     h('p', { class: 'model-words', text: m.words }),
+    m.abliterated ? h('p', { class: 'model-note' }, h('strong', { text: 'Abliterated. ' }), 'Its built-in refusals were taken out, so it answers things the original would not. It can also be a little less accurate.') : null,
     m.note ? h('p', { class: 'model-note', text: m.note }) : null,
+    m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
+    m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null,
     labels.length ? h('p', { class: 'model-tasks', text: 'Good for: ' + labels.join(', ').toLowerCase() }) : null,
     action(m, v),
     refusedNote(m),
@@ -293,15 +300,18 @@ function card(m) {
           action(m, x, { small: true }))))) : null));
 }
 
+/** Every model the owner wants to see: abliterated ones only when asked for. */
+const inView = () => cat.models.filter(m => showAbliterated || !m.abliterated);
+
 function filtered() {
   const q = query.trim().toLowerCase();
-  return cat.models.filter(m => taskMatch(m, task) && (!onlyRuns || m.usable) && (!q || `${m.name} ${m.publisher}`.toLowerCase().includes(q)));
+  return inView().filter(m => taskMatch(m, task) && (!onlyRuns || m.usable) && (!q || `${m.name} ${m.publisher}`.toLowerCase().includes(q)));
 }
 
 function renderList() {
   const list = filtered();
-  els.count.textContent = `${plural(list.length, 'model')} of ${cat.models.length}`;
-  const hidden = cat.models.filter(m => taskMatch(m, task) && !m.usable).length;
+  els.count.textContent = `${plural(list.length, 'model')} of ${inView().length}`;
+  const hidden = inView().filter(m => taskMatch(m, task) && !m.usable).length;
   swap(els.list, list.length ? h('ul', { class: 'model-cards' }, list.slice(0, shown).map(card))
     : h('p', { class: 'empty', text: query.trim() ? 'No model in the list has that name. Check the spelling, or clear the search box.' : 'No model here runs on this computer as it is set now.' }));
   const more = list.length > shown ? h('button', { type: 'button', class: 'btn', onclick: () => { shown += 24; renderList(); } }, icon('down', 16), h('span', { text: `Show ${Math.min(24, list.length - shown)} more` })) : null;
@@ -318,12 +328,18 @@ function renderAll() {
   search.addEventListener('input', () => { query = search.value; shown = 24; renderList(); });
   const only = h('input', { type: 'checkbox', id: 'models-only', checked: onlyRuns });
   only.addEventListener('change', () => { onlyRuns = only.checked; shown = 24; renderList(); });
+  const abl = h('input', { type: 'checkbox', id: 'models-abliterated', checked: showAbliterated, 'aria-describedby': 'models-abliterated-about' });
+  abl.addEventListener('change', () => { showAbliterated = abl.checked; shown = 24; about.hidden = !showAbliterated; renderList(); });
+  const about = h('p', { class: 'model-note models-about', id: 'models-abliterated-about', hidden: !showAbliterated,
+    text: 'Abliterated models are known models whose built-in refusals were taken out. Listed here: ones from four long-standing publishers, made from a known maker\'s model, with at least 5,000 downloads in the last month and 50 likes. Atlas has not tested them. What this PC refuses to other people stays the same, whichever model is used. These are text models.' });
   swap(els.all,
     h('div', { class: 'panel-head' }, h('h2', { text: 'All models' }), els.count),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Show models for' }, chip('all', 'Everything'), (cat.tasks || []).map(([id, label]) => chip(id, label))),
     h('div', { class: 'models-tools' },
       h('div', { class: 'field models-search' }, h('label', { for: 'models-search', text: 'Search by name' }), search),
-      h('label', { class: 'tick', for: 'models-only' }, only, h('span', { text: 'Show only what runs on this computer' }))),
+      h('label', { class: 'tick', for: 'models-only' }, only, h('span', { text: 'Show only what runs on this computer' })),
+      h('label', { class: 'tick', for: 'models-abliterated' }, abl, h('span', { text: 'Show abliterated models' }))),
+    about,
     els.list, els.more);
   renderList();
 }
@@ -337,7 +353,7 @@ function renderFresh() {
     refreshing = true; refreshNote = ''; renderFresh();
     try {
       const out = await api('/api/catalog/refresh', { method: 'POST' });
-      const added = out?.added || [];
+      const added = [...(out?.added || []), ...(showAbliterated ? out?.abliterated || [] : [])];
       refreshNote = added.length ? `Added ${plural(added.length, 'model')}: ${added.join(', ')}.` : 'Nothing new. The list is up to date.';
     } catch (e) { refreshNote = ''; toast(e.message, true); }
     refreshing = false;
@@ -348,7 +364,7 @@ function renderFresh() {
     h('div', { class: 'fresh-row' },
       h('div', { class: 'grow' },
         h('div', { class: 'strong', text: `List last updated ${date}` }),
-        h('div', { class: 'row-sub', text: cat.refreshed ? 'Looking for new models asks Hugging Face for its newest list. It can take up to a minute.' : 'This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute.' }),
+        h('div', { class: 'row-sub', text: cat.refreshed ? 'Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture models come with updates of Atlas.' : 'This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture models come with updates of Atlas.' }),
         busy ? h('p', { class: 'working', role: 'status', text: 'Looking for new models. This can take up to a minute...' }) : null,
         refreshNote && !busy ? h('p', { class: 'dl-words done', role: 'status' }, icon('check', 16), h('span', { text: refreshNote })) : null),
       h('div', { class: 'fresh-act' }, b, !cat.canFetch ? h('a', { class: 'model-why', href: '#/safety', text: 'Turned off on the Safety screen' }) : null)),

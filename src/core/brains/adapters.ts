@@ -75,6 +75,8 @@ export class BuiltinImageBrain implements Brain {
     if (c.sampler) sample.sample_method = c.sampler;
     if (c.scheduler) sample.scheduler = c.scheduler;
     if (typeof c.flowShift === 'number') sample.flow_shift = c.flowShift;
+    // Some quick models were taught fixed steps. They only count when the asked number of steps is theirs.
+    if (Array.isArray(c.sigmas) && c.sigmas.length === req.steps + 1) sample.custom_sigmas = c.sigmas;
     const res = await fetch(base + '/sdcpp/v1/img_gen', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...engineAuth() }, signal: ctx.signal,
       body: JSON.stringify({ prompt: req.prompt, negative_prompt: req.negative ?? '', width: req.width, height: req.height,

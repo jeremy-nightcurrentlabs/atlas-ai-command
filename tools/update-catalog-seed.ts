@@ -1,30 +1,81 @@
 // For maintainers: rebuilds the model list that ships with Atlas (src/core/catalog/seed.json)
-// from Hugging Face.   node tools/update-catalog-seed.ts
+// from Hugging Face.   node tools/update-catalog-seed.ts [--keep-text]
 // Sends nothing but the public questions "what does publisher X offer" and "what files are in repository Y".
 import fs from 'node:fs';
-import { fetchCatalog, type Entry, type Variant } from '../src/core/catalog.ts';
+import { fetchAbliterated, fetchCatalog, type Entry, type Variant } from '../src/core/catalog.ts';
 
-const HF = 'https://huggingface.co';
-const tree = async (repo: string) => (await (await fetch(`${HF}/api/models/${repo}/tree/main?recursive=true`, { headers: { 'User-Agent': 'atlas-ai-command' }, redirect: 'follow' })).json()) as any[];
-const pick = (files: any[], file: string, quant: string, repo?: string): Variant => {
-  const f = files.find(x => x.path === file);
-  if (!f?.lfs?.oid) throw new Error(`${file} was not found`);
-  return { file, quant, sizeBytes: f.size, sha256: f.lfs.oid, ...(repo ? { repo } : {}) };
-};
+const HF = 'https://huggingface.co', SEED = new URL('../src/core/catalog/seed.json', import.meta.url);
+const trees = new Map<string, any[]>();
+async function tree(repo: string): Promise<any[]> {
+  if (!trees.has(repo)) {
+    const r = await fetch(`${HF}/api/models/${repo}/tree/main?recursive=true`, { headers: { 'User-Agent': 'atlas-ai-command' }, redirect: 'follow' });
+    if (!r.ok) throw new Error(`${repo}: ${r.status}`);
+    trees.set(repo, await r.json() as any[]);
+  }
+  return trees.get(repo)!;
+}
+async function pick(repo: string, file: string, quant: string, elsewhere = false): Promise<Variant> {
+  const f = (await tree(repo)).find(x => x.path === file);
+  if (!f?.lfs?.oid) throw new Error(`${repo}/${file} was not found`);
+  return { file, quant, sizeBytes: f.size, sha256: f.lfs.oid, ...(elsewhere ? { repo } : {}) };
+}
 
-const text = await fetchCatalog(HF, m => console.log(' ', m));
+// Picture models are sets of files that have to match, so they are listed by hand: only kinds the picture engine that
+// ships with Atlas can run, with the files and settings its guide and the model's makers give. Best choice first.
+// Z-Image Turbo is proven on an 8 GB NVIDIA card (the project's own test runs). The others carry "untried" until they
+// have been run on a real card; their workingMb is an estimate until then.
+type Extra = [role: 'llm' | 'vae', repo: string, file: string];
+type Set = Omit<Entry, 'kind' | 'publisher' | 'tasks' | 'downloads' | 'likes' | 'variants' | 'extras'> & { files: [quant: string, file: string][]; with: Extra[] };
+const QWEN3VL_4B: Extra = ['llm', 'Qwen/Qwen3-VL-4B-Instruct-GGUF', 'Qwen3VL-4B-Instruct-Q4_K_M.gguf'];
+const FLUX2_VAE: Extra = ['vae', 'Comfy-Org/flux2-klein-4B', 'split_files/vae/flux2-vae.safetensors'];
+const Z_WITH: Extra[] = [['llm', 'unsloth/Qwen3-4B-Instruct-2507-GGUF', 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf'], ['vae', 'Comfy-Org/Z-Image-Turbo', 'split_files/vae/ae.safetensors']];
+const gguf = (stem: string, quants = ['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M']): [string, string][] => quants.map(q => [q, `${stem}-${q}.gguf`]);
+const size = { width: 1024, height: 1024 };
+const SETS: Set[] = [
+  { id: 'leejet/Z-Image-Turbo-GGUF', name: 'Z-Image Turbo', base: 'Tongyi-MAI/Z-Image-Turbo', licence: 'apache-2.0', createdAt: '2025-11-27',
+    files: [['Q8_0', 'z_image_turbo-Q8_0.gguf'], ['Q6_K', 'z_image_turbo-Q6_K.gguf'], ['Q4_K_M', 'z_image_turbo-Q4_K.gguf']], with: Z_WITH,
+    recipe: { steps: 9, cfg: 1, sampler: 'euler', scheduler: 'simple', flowShift: 3, ...size }, workingMb: 2300,
+    note: 'Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.' },
+  { id: 'unsloth/Qwen-Image-2.1-Turbo-GGUF', name: 'Qwen Image 2.1 Turbo', base: 'Qwen/Qwen-Image-2.1-Turbo', licence: 'qwen-research', createdAt: '2026-10-10', untried: true,
+    files: gguf('qwen-image-2.1-turbo'), with: [['llm', 'Qwen/Qwen3-VL-8B-Instruct-GGUF', 'Qwen3VL-8B-Instruct-Q4_K_M.gguf'], ['vae', 'Comfy-Org/Qwen-Image-2.1', 'vae/qwen_image_2.1_vae_bf16.safetensors']],
+    recipe: { steps: 8, cfg: 1, sampler: 'euler', sigmas: [1, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0], ...size }, workingMb: 4000,
+    note: 'One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.', terms: 'Licence: for research and trying out only, not for business.' },
+  { id: 'unsloth/flux-3-image-klein-GGUF', name: 'FLUX 3 Image Klein', base: 'black-forest-labs/flux-3-image-klein', licence: 'flux-kommunity-license', createdAt: '2026-10-16', untried: true,
+    files: gguf('flux-3-image-klein'), with: [QWEN3VL_4B, FLUX2_VAE], recipe: { steps: 16, cfg: 1, sampler: 'euler', ...size }, workingMb: 3000,
+    note: 'Works in 16 steps. Three files are downloaded together.', terms: 'Licence: free for personal use. Pictures for business only if it earns less than 5 million dollars a year, with conditions.' },
+  { id: 'unsloth/FLUX.2-klein-4B-GGUF', name: 'FLUX.2 Klein 4B', base: 'black-forest-labs/FLUX.2-klein-4B', licence: 'apache-2.0', createdAt: '2026-01-15', untried: true,
+    files: gguf('flux-2-klein-4b'), with: [['llm', 'unsloth/Qwen3-4B-GGUF', 'Qwen3-4B-Q4_K_M.gguf'], FLUX2_VAE], recipe: { steps: 4, cfg: 1, sampler: 'euler', ...size }, workingMb: 3000,
+    note: 'Small, and needs only 4 steps. Three files are downloaded together.' },
+  { id: 'realrebelai/KREA-2_GGUFs', name: 'Krea 2 Turbo', base: 'krea/Krea-2-Turbo', licence: 'krea-2-community-license', createdAt: '2026-06-23', untried: true,
+    files: gguf('TURBO/Krea-2-Turbo', ['Q8_0', 'Q6_K', 'Q4_K_M']), with: [QWEN3VL_4B, ['vae', 'Comfy-Org/Wan_2.1_ComfyUI_repackaged', 'split_files/vae/wan_2.1_vae.safetensors']],
+    recipe: { steps: 8, cfg: 1, sampler: 'euler', ...size }, workingMb: 4000,
+    note: 'A large model, known for lifelike photos. Works in 8 steps. Three files are downloaded together.', terms: 'Licence: free for personal use, and for a business that earns less than 1 million dollars a year.' },
+  { id: 'unsloth/ERNIE-Image-Turbo-GGUF', name: 'ERNIE Image Turbo', base: 'baidu/ERNIE-Image-Turbo', licence: 'apache-2.0', createdAt: '2026-04-14', untried: true,
+    files: gguf('ernie-image-turbo'), with: [['llm', 'unsloth/Ministral-3-3B-Instruct-2512-GGUF', 'Ministral-3-3B-Instruct-2512-Q4_K_M.gguf'], FLUX2_VAE], recipe: { steps: 8, cfg: 1, sampler: 'euler', ...size }, workingMb: 3000,
+    note: 'Works in 8 steps. Three files are downloaded together.' },
+  { id: 'Comfy-Org/Mage-Flow', name: 'Mage Flow Turbo', base: 'microsoft/Mage-Flow', licence: 'mit', createdAt: '2026-07-24', untried: true,
+    files: [['BF16', 'diffusion_models/mage_flow_turbo_bf16.safetensors'], ['INT8', 'diffusion_models/mage_flow_turbo_int8_convrot.safetensors']], with: [QWEN3VL_4B, ['vae', 'Comfy-Org/Mage-Flow', 'vae/mage_flow_vae_bf16.safetensors']],
+    recipe: { steps: 4, cfg: 1, sampler: 'euler', ...size }, workingMb: 3000,
+    note: 'From Microsoft. Small, and needs only 4 steps. Three files are downloaded together.' },
+  { id: 'unsloth/Z-Image-GGUF', name: 'Z-Image (full)', base: 'Tongyi-MAI/Z-Image', licence: 'apache-2.0', createdAt: '2026-01-27', untried: true,
+    files: gguf('z-image'), with: Z_WITH, recipe: { steps: 30, cfg: 5, sampler: 'euler', ...size }, workingMb: 2800,
+    note: 'The slower, more varied sister of Z-Image Turbo: expect several times the wait. Three files are downloaded together.' },
+  { id: 'circlestone-labs/Anima', name: 'Anima Turbo', base: 'circlestone-labs/Anima', licence: 'circlestone-labs-non-commercial-license', createdAt: '2026-01-29', untried: true,
+    files: [['BF16', 'split_files/diffusion_models/anima-turbo-v1.2.safetensors']], with: [['llm', 'circlestone-labs/Anima', 'split_files/text_encoders/qwen_3_06b_base.safetensors'], ['vae', 'circlestone-labs/Anima', 'split_files/vae/qwen_image_vae.safetensors']],
+    recipe: { steps: 10, cfg: 1, sampler: 'euler', ...size }, workingMb: 4000,
+    note: 'For anime and drawings, not for photos. Three files are downloaded together.', terms: 'Licence: the model is for non-commercial use only. The pictures you make may be used for business too.' },
+];
+const pictures: Entry[] = [];
+for (const { files, with: extras, ...s } of SETS) {
+  const e: Entry = { ...s, kind: 'picture', publisher: s.id.split('/')[0], tasks: ['pictures'], downloads: 0, likes: 0, variants: [], extras: [] };
+  for (const [q, f] of files) e.variants.push(await pick(s.id, f, q));
+  for (const [role, repo, f] of extras) e.extras!.push({ ...await pick(repo, f, role, true), role });
+  pictures.push(e);
+}
 
-// Picture models are sets of files that have to match, so they are listed by hand and only after
-// being run on a real card. Z-Image Turbo: proven on an 8 GB NVIDIA card (the project's own test runs).
-const z = await tree('leejet/Z-Image-Turbo-GGUF'), enc = await tree('unsloth/Qwen3-4B-Instruct-2507-GGUF'), vae = await tree('Comfy-Org/Z-Image-Turbo');
-const pictures: Entry[] = [{
-  id: 'leejet/Z-Image-Turbo-GGUF', kind: 'picture', name: 'Z-Image Turbo', publisher: 'leejet', base: 'Tongyi-MAI/Z-Image-Turbo', licence: 'apache-2.0',
-  tasks: ['pictures'], downloads: 0, likes: 0, createdAt: '2025-11-27',
-  variants: [pick(z, 'z_image_turbo-Q8_0.gguf', 'Q8_0'), pick(z, 'z_image_turbo-Q6_K.gguf', 'Q6_K'), pick(z, 'z_image_turbo-Q4_K.gguf', 'Q4_K_M')],
-  extras: [{ ...pick(enc, 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf', 'Q4_K_M', 'unsloth/Qwen3-4B-Instruct-2507-GGUF'), role: 'llm' }, { ...pick(vae, 'split_files/vae/ae.safetensors', 'vae', 'Comfy-Org/Z-Image-Turbo'), role: 'vae' }],
-  recipe: { steps: 9, cfg: 1, sampler: 'euler', scheduler: 'simple', flowShift: 3, width: 1024, height: 1024 }, workingMb: 2300,
-  note: 'Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.',
-}];
-fs.mkdirSync(new URL('../src/core/catalog/', import.meta.url), { recursive: true });
-fs.writeFileSync(new URL('../src/core/catalog/seed.json', import.meta.url), JSON.stringify({ updatedAt: new Date().toISOString(), entries: [...text, ...pictures] }, null, 1) + '\n');
-console.log(`${text.length} text models and ${pictures.length} picture model written.`);
+const old = process.argv.includes('--keep-text') ? JSON.parse(fs.readFileSync(SEED, 'utf8')) as { updatedAt: string; entries: Entry[] } : null;
+const text = old ? old.entries.filter(e => e.kind === 'text' && !e.abliterated) : await fetchCatalog(HF, m => console.log(' ', m));
+const abliterated = await fetchAbliterated(HF, m => console.log(' ', m));
+if (!text.length || !abliterated.length) throw new Error('Hugging Face sent nothing: the list was left as it was');
+fs.writeFileSync(SEED, JSON.stringify({ updatedAt: old?.updatedAt ?? new Date().toISOString(), entries: [...text, ...abliterated, ...pictures] }, null, 1) + '\n');
+console.log(`${text.length} text, ${abliterated.length} abliterated and ${pictures.length} picture models written.`);

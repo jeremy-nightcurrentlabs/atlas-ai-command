@@ -1669,18 +1669,827 @@
    ]
   },
   {
+   "id": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+   "kind": "text",
+   "name": "Qwen3.8 27B abliterated",
+   "publisher": "huihui-ai",
+   "base": "Qwen/Qwen3.8-27B",
+   "licence": "apache-2.0",
+   "paramsB": 27,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 5647831,
+   "likes": 2961,
+   "createdAt": "2026-08-16T13:18:55.000Z",
+   "variants": [
+    {
+     "file": "Huihui-Qwen3.8-27B-abliterated-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 29047084320,
+     "sha256": "427b9416c2aba9d21da4e90ddac50a2bc8b6d0bfef675af3580a43aa38e000c3"
+    },
+    {
+     "file": "Huihui-Qwen3.8-27B-abliterated-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 22430999840,
+     "sha256": "a5c159519d7bdba523578977d649dbfc48f2e47277ec77edd77670003b5b2492"
+    },
+    {
+     "file": "Huihui-Qwen3.8-27B-abliterated-UD-DW-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 16551316384,
+     "sha256": "0c7cfe3060493485bb9a6a51195897b0c1d347a49929206adb9a52170183ea03"
+    },
+    {
+     "file": "Huihui-Qwen3.8-27B-abliterated-UD-DW-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 15624084384,
+     "sha256": "f10c26c7d07b056bccc60e09ec427a0861a7df554519e97ffd115f5f45900176"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-model-bf16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 931145888,
+    "sha256": "c9a09064683620bea3d3bfed5d4462e1a97a7d2fff7e5045d6862a0a85eeb5b5"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "mlabonne/Meta-Llama-3.1-8B-Instruct-abliterated-GGUF",
+   "kind": "text",
+   "name": "Llama 3.1 8B Instruct abliterated",
+   "publisher": "mlabonne",
+   "base": "meta-llama/Llama-3.1-8B-Instruct",
+   "licence": "llama3.1",
+   "paramsB": 8,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 35208,
+   "likes": 255,
+   "createdAt": "2024-07-24T22:44:19.000Z",
+   "variants": [
+    {
+     "file": "meta-llama-3.1-8b-instruct-abliterated.Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 8540771392,
+     "sha256": "7b4601d271b2988c5150ba081dfd9263197b5b7f2d39b25e8bad601380019031"
+    },
+    {
+     "file": "meta-llama-3.1-8b-instruct-abliterated.Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6596006976,
+     "sha256": "9c6b83fa28b38eadbf28293dcf6ea755ee4312385465413e6ed81c146bedb084"
+    },
+    {
+     "file": "meta-llama-3.1-8b-instruct-abliterated.Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5732987968,
+     "sha256": "7afb333a43c3cd660e0a9720828ae963336796377dbf189c6a33a403527c6785"
+    },
+    {
+     "file": "meta-llama-3.1-8b-instruct-abliterated.Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 4920734784,
+     "sha256": "c4735f9efaba8eb2c30113291652e3ffe13bf940b675ed61f6be749608b4f266"
+    },
+    {
+     "file": "meta-llama-3.1-8b-instruct-abliterated.Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 4018918464,
+     "sha256": "c65acbce6dc86ba859472d9594fa54c00252e954dc7d8bdd74cd712a0cecac18"
+    }
+   ],
+   "abliterated": true
+  },
+  {
+   "id": "mlabonne/gemma-3-27b-it-abliterated-GGUF",
+   "kind": "text",
+   "name": "gemma 3 27b it abliterated",
+   "publisher": "mlabonne",
+   "base": "google/gemma-3-27b-it",
+   "licence": "gemma",
+   "paramsB": 27,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 18602,
+   "likes": 255,
+   "createdAt": "2025-03-17T20:35:16.000Z",
+   "variants": [
+    {
+     "file": "gemma-3-27b-it-abliterated.q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 28707972192,
+     "sha256": "157910b4292f3bc69735dd1d0ef93f02937d84d6921debaef661cac5696baad4"
+    },
+    {
+     "file": "gemma-3-27b-it-abliterated.q6_k.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 22166974176,
+     "sha256": "eb2bcd21aeab0f0926fc07b3bfb29ec40a322fb7b8844a94fbc9af64fe264c8c"
+    },
+    {
+     "file": "gemma-3-27b-it-abliterated.q5_k_m.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 19271675616,
+     "sha256": "f62cb39b93b868abbfeba14f2fb1bd0149f5162c93fa98141fc049367d6c6f6f"
+    },
+    {
+     "file": "gemma-3-27b-it-abliterated.q4_k_m.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 16546688736,
+     "sha256": "119d79d1ed8662318458a9be1443cd00b747523000613a88dae661a80fc039ec"
+    },
+    {
+     "file": "gemma-3-27b-it-abliterated.q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 13437640416,
+     "sha256": "8a5d2259cd1cba809f9f7681574f70e015dba40ffdcf58701e60e7c1ddc8f653"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-mlabonne_gemma-3-27b-it-abliterated-f16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 857739168,
+    "sha256": "54cb61c842fe49ac3c89bc1a614a2778163eb49f3dec2b90ff688b4c0392cb48"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "mradermacher/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated-i1-GGUF",
+   "kind": "text",
+   "name": "Qwen3 Coder 30B A3B Instruct abliterated",
+   "publisher": "mradermacher",
+   "base": "huihui-ai/Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated",
+   "licence": "apache-2.0",
+   "paramsB": 30,
+   "tasks": [
+    "chat",
+    "coding"
+   ],
+   "downloads": 139065,
+   "likes": 238,
+   "createdAt": "2025-08-03T10:14:21.000Z",
+   "variants": [
+    {
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 25092535808,
+     "sha256": "72aafefc45be8afad7503211fe0de4c2bc9c6258dd92fa97ecbfe5a7c7cf8e32"
+    },
+    {
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 21725584896,
+     "sha256": "1ebc1d7463cf2c57ecf6dff01a86b7f449592ff082878126e571298dc8c6e837"
+    },
+    {
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 18556689920,
+     "sha256": "bf6c1462967444b5be32b103b793d93b9174c7b589300f9f279c390c7fb59036"
+    },
+    {
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 17379991040,
+     "sha256": "aaa43d969d24e11576f83bbddf741be1e5c91fa0286b9d2676dec3fec7fc5906"
+    },
+    {
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 17456012800,
+     "sha256": "3602ace56b7b6531b190c5d9a2c4ad70bef8557050a6f3349145af38eaf49690"
+    },
+    {
+     "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 14711850496,
+     "sha256": "00e4bd529eb749e8eb3397fb9b20d3fedcc63ac82fbed238c7c7ef22c23facd7"
+    }
+   ],
+   "abliterated": true
+  },
+  {
+   "id": "huihui-ai/Huihui-gpt-oss-20b-BF16-abliterated",
+   "kind": "text",
+   "name": "gpt oss 20b abliterated",
+   "publisher": "huihui-ai",
+   "base": "unsloth/gpt-oss-20b-BF16",
+   "licence": "apache-2.0",
+   "paramsB": 20,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "reasoning"
+   ],
+   "downloads": 37947,
+   "likes": 233,
+   "createdAt": "2025-08-06T15:29:56.000Z",
+   "variants": [
+    {
+     "file": "GGUF/ggml-model-q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 22261910880,
+     "sha256": "f502921389443b29992ca9f075941d9ee0c8e56dd8a8712b8fb90286ef136d4c"
+    },
+    {
+     "file": "GGUF/ggml-model-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 15805135200,
+     "sha256": "e01aba477beff0c8c43bf4c0faa8b1b14ceaa1adba8d7849a30cb8ba79a8eeda"
+    },
+    {
+     "file": "GGUF/ggml-model-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 12916149600,
+     "sha256": "4a8b09386e8087d6ebf80f3172fdef7c365bba17aede493571a4d7db8bef3b06"
+    }
+   ],
+   "abliterated": true
+  },
+  {
+   "id": "huihui-ai/Huihui-Qwen3.6-35B-A3B-abliterated-MTP-GGUF",
+   "kind": "text",
+   "name": "Qwen3.6 35B A3B abliterated",
+   "publisher": "huihui-ai",
+   "base": "Qwen/Qwen3.6-35B-A3B",
+   "licence": "apache-2.0",
+   "paramsB": 35,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 535035,
+   "likes": 184,
+   "createdAt": "2026-05-19T11:53:48.000Z",
+   "variants": [
+    {
+     "file": "Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 37801096416,
+     "sha256": "1891e3eebada749ca13294ec1abb4462c75417628e006b2f479f464afb0f1b13"
+    },
+    {
+     "file": "Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 29207678176,
+     "sha256": "06aa67c944362aff75878ba732b18054485c3a1c89b7085796cfde5ad3c5041a"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-model-f16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 899283104,
+    "sha256": "41578def81dbfd5c193f3b4633f9ab45e3c85f116442d6b2025464082f201d6d"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF",
+   "kind": "text",
+   "name": "Qwen3.5 9B abliterated",
+   "publisher": "mradermacher",
+   "base": "huihui-ai/Huihui-Qwen3.5-9B-abliterated",
+   "licence": "apache-2.0",
+   "paramsB": 9,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 681147,
+   "likes": 169,
+   "createdAt": "2026-03-10T06:21:52.000Z",
+   "variants": [
+    {
+     "file": "Huihui-Qwen3.5-9B-abliterated.Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 9527502208,
+     "sha256": "9df7ce00f4df74344dd788ade97c412ef9850e58b44ff337e56fbf07be24a97f"
+    },
+    {
+     "file": "Huihui-Qwen3.5-9B-abliterated.Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 7359260032,
+     "sha256": "c57ef5dc56ead87f054e808c14e4edbd4be60b3a32717cc38ea54e90dc296d2c"
+    },
+    {
+     "file": "Huihui-Qwen3.5-9B-abliterated.Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 6522004864,
+     "sha256": "946072b16f5d672e60357410f900888f6522b3ae49f241b5bf2142cb89637fb6"
+    },
+    {
+     "file": "Huihui-Qwen3.5-9B-abliterated.Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 5627045248,
+     "sha256": "ea1858ef4dc4b648b8dbb44612962a0333e945060dd0545ac0f28d7c4416e4b3"
+    },
+    {
+     "file": "Huihui-Qwen3.5-9B-abliterated.Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 5340620160,
+     "sha256": "11218317133c009d31bf467cf784627883e7645d029c4a06e2cc39bca2a1ef9a"
+    },
+    {
+     "file": "Huihui-Qwen3.5-9B-abliterated.Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 4616185216,
+     "sha256": "5a9dd2c815674a38ee8f1d8c5beddda609dd6ae8a3142e451de45333a074cfd0"
+    }
+   ],
+   "mmproj": {
+    "file": "Huihui-Qwen3.5-9B-abliterated.mmproj-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 624229760,
+    "sha256": "cf54897b6bbfa89c809fdc2b8236e0977bed70760b39ee8f11d87296e1d0e046"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "huihui-ai/Huihui-gemma-4-12B-it-qat-q4_0-unquantized-abliterated-GGUF",
+   "kind": "text",
+   "name": "gemma 4 12B it abliterated",
+   "publisher": "huihui-ai",
+   "base": "google/gemma-4-12B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 12,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 73058,
+   "likes": 114,
+   "createdAt": "2026-06-08T06:23:14.000Z",
+   "variants": [
+    {
+     "file": "Huihui-gemma-4-12B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 7381382240,
+     "sha256": "8cfe39c96b966b2bc99d908315404914e9128fb35e134ca36f1a199507d6da6b"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-model-bf16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 175115776,
+    "sha256": "bd94de2c9e403f851cc3841ffd45c478c3530072dfb006476534d18825e0bc84"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "bartowski/huihui-ai_QwQ-32B-abliterated-GGUF",
+   "kind": "text",
+   "name": "QwQ 32B abliterated",
+   "publisher": "bartowski",
+   "base": "huihui-ai/QwQ-32B-abliterated",
+   "licence": "apache-2.0",
+   "paramsB": 32,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 5664,
+   "likes": 114,
+   "createdAt": "2025-03-07T21:07:53.000Z",
+   "variants": [
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 34820885472,
+     "sha256": "0152c72100c4029641b9340e6f0dc0700c97d1ff0d4e7fcee9f577f4630a12cd"
+    },
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 26886155232,
+     "sha256": "0f0099dcd760906c0dfd668fa6e791e257efd7b93a8a815f93eb24b100dc41f9"
+    },
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 23262157792,
+     "sha256": "ce86f110b1ce2268125d86a3140b1dc9ddd2297230d770c64ebefdf26afb8711"
+    },
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 19851336672,
+     "sha256": "27d3c3e116015257985fa27b87e3f3aafbeb4762152d60474e883547d436025e"
+    },
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 18711010272,
+     "sha256": "e985a3fc30dac49bc48713a5c64f16a3c405fd74ad02c22f9e23c79ca3c7f6bc"
+    },
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 18784410592,
+     "sha256": "b0feeb1e2647d16127f8396c8dd5d4a1dfd50c9cfabc22b753e8d81b0fc96ce1"
+    },
+    {
+     "file": "huihui-ai_QwQ-32B-abliterated-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 15935048672,
+     "sha256": "a1d7ef09f605243e2e09fddbf8d4cb4d6833943ca753e88a0457e5fbf3e3f5dc"
+    }
+   ],
+   "abliterated": true
+  },
+  {
+   "id": "huihui-ai/Huihui-Qwen3.6-27B-abliterated-MTP-GGUF",
+   "kind": "text",
+   "name": "Qwen3.6 27B abliterated",
+   "publisher": "huihui-ai",
+   "base": "Qwen/Qwen3.6-27B",
+   "licence": "apache-2.0",
+   "paramsB": 27,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 11010,
+   "likes": 104,
+   "createdAt": "2026-05-19T05:52:43.000Z",
+   "variants": [
+    {
+     "file": "Huihui-Qwen3.6-27B-abliterated-ggml-model-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 29047083328,
+     "sha256": "09cd700382ecd0412de9a989bd44f9e3aee32a83f3e78b80df7a5064894033d7"
+    },
+    {
+     "file": "Huihui-Qwen3.6-27B-abliterated-ggml-model-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 22430998848,
+     "sha256": "c03727f9fdfb7c8c02a8d7a0662563a0b0d7a6e192a03834a45f58300408b4ea"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-model-f16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 927607136,
+    "sha256": "dca6010f6b2c28cf901807623385966828a74694958708d8b12e2913e2722277"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "huihui-ai/Huihui-Inkling-2-Mini-abliterated-GGUF",
+   "kind": "text",
+   "name": "Inkling 2 Mini abliterated",
+   "publisher": "huihui-ai",
+   "base": "thinkingmachines/Inkling-2-Mini",
+   "licence": "apache-2.0",
+   "paramsB": 27.1,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui",
+    "reasoning"
+   ],
+   "downloads": 219376,
+   "likes": 84,
+   "createdAt": "2026-12-01T04:47:42.000Z",
+   "variants": [
+    {
+     "file": "ggml-org/Huihui-Inkling-2-Mini-abliterated-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 27820099392,
+     "sha256": "4cb9101573a2d800fad96bf21db29c3d851fc0017674c753b9c4cb8d8288a37a"
+    },
+    {
+     "file": "unsloth/Inkling-2-Mini-UD-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 16610544736,
+     "sha256": "f211c80c43c5ea936aa6462e8240cc5840b6cc826e77b9fe8f67df5f26362768"
+    }
+   ],
+   "mmproj": {
+    "file": "unsloth/mmproj-BF16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 641805760,
+    "sha256": "2c165c78790e78a3f45a2d1e9e931083e52ee69d45ff2a0dc9c281fdf1a666e7"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF",
+   "kind": "text",
+   "name": "Qwen3.5 4B abliterated",
+   "publisher": "mradermacher",
+   "base": "huihui-ai/Huihui-Qwen3.5-4B-abliterated",
+   "licence": "apache-2.0",
+   "paramsB": 4,
+   "tasks": [
+    "chat",
+    "vision",
+    "reasoning",
+    "fast"
+   ],
+   "downloads": 364509,
+   "likes": 77,
+   "createdAt": "2026-03-08T06:17:37.000Z",
+   "variants": [
+    {
+     "file": "Huihui-Qwen3.5-4B-abliterated.Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4482403648,
+     "sha256": "1e78f9b48c8b69242fa45bbbbeb439ed818a71381a6362130d62a38561c3756d"
+    },
+    {
+     "file": "Huihui-Qwen3.5-4B-abliterated.Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 3464056128,
+     "sha256": "8deb9dcea61455b5c2ca5523e08c41c5c5d884c6180e4536dd85f6b51c37c7c6"
+    },
+    {
+     "file": "Huihui-Qwen3.5-4B-abliterated.Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 3108758848,
+     "sha256": "a93fe75df87619da6f28bef8faf895799a8bbda238c29bc0dbb40ae418054ad4"
+    },
+    {
+     "file": "Huihui-Qwen3.5-4B-abliterated.Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2707514688,
+     "sha256": "423f10b6ec2d99c3378143d7cd3b80eb4887b3ed92103103ac59173b404f4f7c"
+    },
+    {
+     "file": "Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 2557007168,
+     "sha256": "3215d8dc35d2e190a7e0a592cb03be6c46c2a14a258ae35a9e738365084eba27"
+    },
+    {
+     "file": "Huihui-Qwen3.5-4B-abliterated.Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 2257476928,
+     "sha256": "4fe023385e95d2c2d2125d65d761c28a176be8fc6915c96d7646d7a9652101b5"
+    }
+   ],
+   "mmproj": {
+    "file": "Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 366894720,
+    "sha256": "650e2af8754b8b10e21debdbaf352cab43cd2435ec8ed56b893b9b581ae4a95c"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "huihui-ai/Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-GGUF",
+   "kind": "text",
+   "name": "gemma 4 26B A4B it abliterated",
+   "publisher": "huihui-ai",
+   "base": "google/gemma-4-26B-A4B-it-qat-q4_0-unquantized",
+   "licence": "apache-2.0",
+   "paramsB": 26,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 65714,
+   "likes": 68,
+   "createdAt": "2026-06-11T12:26:01.000Z",
+   "variants": [
+    {
+     "file": "Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 16796015648,
+     "sha256": "4b4f9d4b448fca16230f08d50c18a95c81ecfaefede95d3bdfcf1880b4b620f5"
+    }
+   ],
+   "mmproj": {
+    "file": "mmproj-model-bf16.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 1194827872,
+    "sha256": "966dbada52d2dd1ab1e3a6faa393ca6242df881bb404286a3c4619fd9c760212"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "mlabonne/gemma-3-12b-it-abliterated-v2-GGUF",
+   "kind": "text",
+   "name": "gemma 3 12b it abliterated",
+   "publisher": "mlabonne",
+   "base": "mlabonne/gemma-3-12b-it-abliterated-v2",
+   "licence": "gemma",
+   "paramsB": 12,
+   "tasks": [
+    "chat",
+    "coding-general"
+   ],
+   "downloads": 13311,
+   "likes": 65,
+   "createdAt": "2025-05-28T17:31:37.000Z",
+   "variants": [
+    {
+     "file": "gemma-3-12b-it-abliterated-v2.q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 12510212288,
+     "sha256": "cc55b87e4ea319051d08129e1fc3458de841ce9102150b574fc7b38edac1209e"
+    },
+    {
+     "file": "gemma-3-12b-it-abliterated-v2.q6_k.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 9660811328,
+     "sha256": "d233260721b3985f85ad6d06f909ccccebfa7d9d9c17660431a294ddb6437154"
+    },
+    {
+     "file": "gemma-3-12b-it-abliterated-v2.q5_k_m.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 8445036608,
+     "sha256": "79847b8f2e1bb0ee5809e68773cd5871ac4cb147057cd0bd53d1c1935ad917a9"
+    },
+    {
+     "file": "gemma-3-12b-it-abliterated-v2.q4_k_m.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 7300778048,
+     "sha256": "2cf740f123574381729d25c1b7deedb06f50b39ae26cc31aa2262a691ad656c5"
+    },
+    {
+     "file": "gemma-3-12b-it-abliterated-v2.q3_k_m.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 6008817728,
+     "sha256": "8a5ce020760ea2f4898ccdccc16bd57855b8f6e685cf08863da439252c661381"
+    }
+   ],
+   "abliterated": true
+  },
+  {
+   "id": "mradermacher/Qwen2.5-VL-7B-Instruct-abliterated-GGUF",
+   "kind": "text",
+   "name": "Qwen2.5 VL 7B Instruct abliterated",
+   "publisher": "mradermacher",
+   "base": "huihui-ai/Qwen2.5-VL-7B-Instruct-abliterated",
+   "paramsB": 7,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "vision",
+    "ui"
+   ],
+   "downloads": 42221,
+   "likes": 63,
+   "createdAt": "2025-04-12T16:19:28.000Z",
+   "variants": [
+    {
+     "file": "Qwen2.5-VL-7B-Instruct-abliterated.Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 8098525600,
+     "sha256": "669a5604c47c90c20110c6db5fe10ad7e8ec99b553a785d7d20492f7d5b3e7d0"
+    },
+    {
+     "file": "Qwen2.5-VL-7B-Instruct-abliterated.Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6254199200,
+     "sha256": "6e96f5164e646c96ba8174f3caf9c25fbf25e8741c38ac991a47baa03895f8b2"
+    },
+    {
+     "file": "Qwen2.5-VL-7B-Instruct-abliterated.Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5444831648,
+     "sha256": "e9957d8091af04c7d51e255cb47e21b4d7bdb39124f6cdcdeef464320a236cb7"
+    },
+    {
+     "file": "Qwen2.5-VL-7B-Instruct-abliterated.Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 4683073952,
+     "sha256": "adc8b3a0478606fc1a5dd3b61bff9756f9f66ca9affd92e91ff4135e553621c9"
+    },
+    {
+     "file": "Qwen2.5-VL-7B-Instruct-abliterated.Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 4457769376,
+     "sha256": "c656bd9874d3e85622cc2d86407af1b79e5283f4b2ce53c6968f206716d4290e"
+    },
+    {
+     "file": "Qwen2.5-VL-7B-Instruct-abliterated.Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 3808391584,
+     "sha256": "ce75380629ad59ea83328a75804c088591f68580cda46dad093d04653e60d4c2"
+    }
+   ],
+   "mmproj": {
+    "file": "Qwen2.5-VL-7B-Instruct-abliterated.mmproj-Q8_0.gguf",
+    "quant": "mmproj",
+    "sizeBytes": 853119712,
+    "sha256": "fa7c77569880ff337d33b31e70379544195ead350cc30d672eb6cacd11a0d1af"
+   },
+   "abliterated": true
+  },
+  {
+   "id": "bartowski/mlabonne_Qwen3-14B-abliterated-GGUF",
+   "kind": "text",
+   "name": "Qwen3 14B abliterated",
+   "publisher": "bartowski",
+   "base": "mlabonne/Qwen3-14B-abliterated",
+   "licence": "apache-2.0",
+   "paramsB": 14,
+   "tasks": [
+    "chat",
+    "coding-general",
+    "reasoning"
+   ],
+   "downloads": 43466,
+   "likes": 59,
+   "createdAt": "2025-04-29T23:46:58.000Z",
+   "variants": [
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 15698534496,
+     "sha256": "98244eaddf92baf49c9c820d0b1108d8c7906e5abd1575c7f8942873c578f9d8"
+    },
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 12121938016,
+     "sha256": "db037b17caecc0f5be69fb8e0fd759810acce911fe64d61a0116d46029509a16"
+    },
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 10514570336,
+     "sha256": "6ba161c229e6e6442864bea87b311ce36b62c0c664f0c8eac75cc43ee0fb619b"
+    },
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 9001753696,
+     "sha256": "3fe972a7c6e847ec791453b89a7333d369fbde329cbd4cc9a4f0598854db5d54"
+    },
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q4_0.gguf",
+     "quant": "Q4_0",
+     "sizeBytes": 8543001696,
+     "sha256": "fe68566263d6414494ffa827d1a6116b26f499b25efe67782cb102d2c800c46c"
+    },
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q4_K_S.gguf",
+     "quant": "Q4_K_S",
+     "sizeBytes": 8573475936,
+     "sha256": "6b87c4038cebcc654413f63fed97c75a5b9dc9a1bb018af809bb3e3a3b5db496"
+    },
+    {
+     "file": "mlabonne_Qwen3-14B-abliterated-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 7321313376,
+     "sha256": "c449ac4b31e325be266d652ea516650c6a05e68b09d374b9e51ef652a91a376d"
+    }
+   ],
+   "abliterated": true
+  },
+  {
    "id": "leejet/Z-Image-Turbo-GGUF",
-   "kind": "picture",
    "name": "Z-Image Turbo",
-   "publisher": "leejet",
    "base": "Tongyi-MAI/Z-Image-Turbo",
    "licence": "apache-2.0",
+   "createdAt": "2025-11-27",
+   "recipe": {
+    "steps": 9,
+    "cfg": 1,
+    "sampler": "euler",
+    "scheduler": "simple",
+    "flowShift": 3,
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 2300,
+   "note": "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.",
+   "kind": "picture",
+   "publisher": "leejet",
    "tasks": [
     "pictures"
    ],
    "downloads": 0,
    "likes": 0,
-   "createdAt": "2025-11-27",
    "variants": [
     {
      "file": "z_image_turbo-Q8_0.gguf",
@@ -1704,7 +2513,7 @@
    "extras": [
     {
      "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
-     "quant": "Q4_K_M",
+     "quant": "llm",
      "sizeBytes": 2497281120,
      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
      "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
@@ -1718,18 +2527,530 @@
      "repo": "Comfy-Org/Z-Image-Turbo",
      "role": "vae"
     }
-   ],
+   ]
+  },
+  {
+   "id": "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+   "name": "Qwen Image 2.1 Turbo",
+   "base": "Qwen/Qwen-Image-2.1-Turbo",
+   "licence": "qwen-research",
+   "createdAt": "2026-10-10",
+   "untried": true,
    "recipe": {
-    "steps": 9,
+    "steps": 8,
     "cfg": 1,
     "sampler": "euler",
-    "scheduler": "simple",
-    "flowShift": 3,
+    "sigmas": [
+     1,
+     0.978453,
+     0.95418,
+     0.926626,
+     0.89508,
+     0.845148,
+     0.704534,
+     0.414568,
+     0
+    ],
     "width": 1024,
     "height": 1024
    },
-   "workingMb": 2300,
-   "note": "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together."
+   "workingMb": 4000,
+   "note": "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.",
+   "terms": "Licence: for research and trying out only, not for business.",
+   "kind": "picture",
+   "publisher": "unsloth",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "qwen-image-2.1-turbo-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 7640860480,
+     "sha256": "399d2ddc3636f36456e2f5bfa57187da4e38721bc046430317f42a9eab5b1712"
+    },
+    {
+     "file": "qwen-image-2.1-turbo-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6271551296,
+     "sha256": "f4560fb47ad863ffed7e32737d3c42988c44bd0c459606777d7ffe2e895d0a70"
+    },
+    {
+     "file": "qwen-image-2.1-turbo-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5390223168,
+     "sha256": "37c51ff446f4db2e131a9d12c003f0c0e824c8b8ba4dcd8c6cd5753f13457f5f"
+    },
+    {
+     "file": "qwen-image-2.1-turbo-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 4199565120,
+     "sha256": "8940e8b522af886e0c0f5afddf720e82dd223cb9a43580b5f61c4d740452ac20"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 5027784800,
+     "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2",
+     "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "vae/qwen_image_2.1_vae_bf16.safetensors",
+     "quant": "vae",
+     "sizeBytes": 675509688,
+     "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+     "repo": "Comfy-Org/Qwen-Image-2.1",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/flux-3-image-klein-GGUF",
+   "name": "FLUX 3 Image Klein",
+   "base": "black-forest-labs/flux-3-image-klein",
+   "licence": "flux-kommunity-license",
+   "createdAt": "2026-10-16",
+   "untried": true,
+   "recipe": {
+    "steps": 16,
+    "cfg": 1,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 3000,
+   "note": "Works in 16 steps. Three files are downloaded together.",
+   "terms": "Licence: free for personal use. Pictures for business only if it earns less than 5 million dollars a year, with conditions.",
+   "kind": "picture",
+   "publisher": "unsloth",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "flux-3-image-klein-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 6092755872,
+     "sha256": "af562de40a975439a0f55340221bf48c951e2fc5ad0e11df0bdd73c8091eefcf"
+    },
+    {
+     "file": "flux-3-image-klein-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 4799886240,
+     "sha256": "a33abd53ee3484cb9aec0a81c4bc5227e0a0fc40a67e645834f3253195cf5ed8"
+    },
+    {
+     "file": "flux-3-image-klein-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 4216230816,
+     "sha256": "0a796f9a549e44dd19bdc60f9a350ec692eb0b8679db3675c410a543958ee334"
+    },
+    {
+     "file": "flux-3-image-klein-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 3666908064,
+     "sha256": "a0fe17e27da7660832a3ae3fe35b9c5cd0d81566a4ea5ec7bb4a26421d4f8542"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 2497281664,
+     "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+     "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/flux2-vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 336211292,
+     "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+     "repo": "Comfy-Org/flux2-klein-4B",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/FLUX.2-klein-4B-GGUF",
+   "name": "FLUX.2 Klein 4B",
+   "base": "black-forest-labs/FLUX.2-klein-4B",
+   "licence": "apache-2.0",
+   "createdAt": "2026-01-15",
+   "untried": true,
+   "recipe": {
+    "steps": 4,
+    "cfg": 1,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 3000,
+   "note": "Small, and needs only 4 steps. Three files are downloaded together.",
+   "kind": "picture",
+   "publisher": "unsloth",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "flux-2-klein-4b-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 4300644928,
+     "sha256": "24a812e8f9b640e21c784164ea48571d8017ca22873696f4badeeabb006d509c"
+    },
+    {
+     "file": "flux-2-klein-4b-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 3409125952,
+     "sha256": "ef08c2867754b9c628d4440871739895a7dc7d57a66d4ed5b708246aca657c7f"
+    },
+    {
+     "file": "flux-2-klein-4b-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 3073368640,
+     "sha256": "58c01c75fee2272eadb127f53e26dd05a5a8e7f812e37c36fa44603301f91e54"
+    },
+    {
+     "file": "flux-2-klein-4b-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 2604311104,
+     "sha256": "0b25d143c8469b342bc5af3bce92b783bf6b0636d285f7b2f75e38af63af9a15"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3-4B-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 2497281312,
+     "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+     "repo": "unsloth/Qwen3-4B-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/flux2-vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 336211292,
+     "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+     "repo": "Comfy-Org/flux2-klein-4B",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "realrebelai/KREA-2_GGUFs",
+   "name": "Krea 2 Turbo",
+   "base": "krea/Krea-2-Turbo",
+   "licence": "krea-2-community-license",
+   "createdAt": "2026-06-23",
+   "untried": true,
+   "recipe": {
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 4000,
+   "note": "A large model, known for lifelike photos. Works in 8 steps. Three files are downloaded together.",
+   "terms": "Licence: free for personal use, and for a business that earns less than 1 million dollars a year.",
+   "kind": "picture",
+   "publisher": "realrebelai",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "TURBO/Krea-2-Turbo-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 13625717856,
+     "sha256": "b98b339068e1e26a9bd01f987d9dcae3f4a4913b8c0d571f5ddb068194e8e500"
+    },
+    {
+     "file": "TURBO/Krea-2-Turbo-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 10521682016,
+     "sha256": "d95c232c7835d5fc2b35b8f0ddef0606cc59e0162754ef7e4047327f64ca67a9"
+    },
+    {
+     "file": "TURBO/Krea-2-Turbo-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 7216993376,
+     "sha256": "273a98be1afe317bc7228403b6434647eaf866cebe6aff1980c401b950473807"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 2497281664,
+     "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+     "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/wan_2.1_vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 253815318,
+     "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+     "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/ERNIE-Image-Turbo-GGUF",
+   "name": "ERNIE Image Turbo",
+   "base": "baidu/ERNIE-Image-Turbo",
+   "licence": "apache-2.0",
+   "createdAt": "2026-04-14",
+   "untried": true,
+   "recipe": {
+    "steps": 8,
+    "cfg": 1,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 3000,
+   "note": "Works in 8 steps. Three files are downloaded together.",
+   "kind": "picture",
+   "publisher": "unsloth",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "ernie-image-turbo-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 8694907584,
+     "sha256": "c90af9c9a2cf6f7d0404c3fb17e84391c59b240362284f702168f8d71cfeba5d"
+    },
+    {
+     "file": "ernie-image-turbo-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6790267584,
+     "sha256": "ce2986e3ae22296efce52514bc01401138742bc3594ab16ad269a3b4d92ab4f7"
+    },
+    {
+     "file": "ernie-image-turbo-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5932958400,
+     "sha256": "f67db36139bd44bf6fb6d1f13366d6d7e8a0527f24c2bb9320aea8f22e1f2c37"
+    },
+    {
+     "file": "ernie-image-turbo-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 5019124416,
+     "sha256": "ed3e035b631da47b0469b314dcce0afc3618fc9386f1af3d3e28710181e21d93"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 2146497824,
+     "sha256": "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4",
+     "repo": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/flux2-vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 336211292,
+     "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+     "repo": "Comfy-Org/flux2-klein-4B",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "Comfy-Org/Mage-Flow",
+   "name": "Mage Flow Turbo",
+   "base": "microsoft/Mage-Flow",
+   "licence": "mit",
+   "createdAt": "2026-07-24",
+   "untried": true,
+   "recipe": {
+    "steps": 4,
+    "cfg": 1,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 3000,
+   "note": "From Microsoft. Small, and needs only 4 steps. Three files are downloaded together.",
+   "kind": "picture",
+   "publisher": "Comfy-Org",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "diffusion_models/mage_flow_turbo_bf16.safetensors",
+     "quant": "BF16",
+     "sizeBytes": 8231536760,
+     "sha256": "6df47df3d7efc9ebdad075b87b3e9e4f74d09dca672d592271788f0ee27ab97d"
+    },
+    {
+     "file": "diffusion_models/mage_flow_turbo_int8_convrot.safetensors",
+     "quant": "INT8",
+     "sizeBytes": 4159146840,
+     "sha256": "327c3967a5190ea52e453ec3dd81ba168e37a2a0ff2c763aa3e9260bbbe1913c"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 2497281664,
+     "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a",
+     "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "vae/mage_flow_vae_bf16.safetensors",
+     "quant": "vae",
+     "sizeBytes": 345053056,
+     "sha256": "34e076dc1e8a15321e1e07be5111d59cf16dd10b804b7c7e20b4de29013427e0",
+     "repo": "Comfy-Org/Mage-Flow",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "unsloth/Z-Image-GGUF",
+   "name": "Z-Image (full)",
+   "base": "Tongyi-MAI/Z-Image",
+   "licence": "apache-2.0",
+   "createdAt": "2026-01-27",
+   "untried": true,
+   "recipe": {
+    "steps": 30,
+    "cfg": 5,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 2800,
+   "note": "The slower, more varied sister of Z-Image Turbo: expect several times the wait. Three files are downloaded together.",
+   "kind": "picture",
+   "publisher": "unsloth",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "z-image-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 7224707136,
+     "sha256": "a51d4e36f84caa972e0eff65e8bd2961add14374d8a7038a51eefea2fe45f2c9"
+    },
+    {
+     "file": "z-image-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 6102927936,
+     "sha256": "0b9be4cfcd23e57ef1b2a1802d0a1633c7ddfff09abe394c2bf35f5fd52cc6b5"
+    },
+    {
+     "file": "z-image-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 5576771136,
+     "sha256": "632265e4765fbb6cae7a3f95de3d90802ae74c5511f61855e42ec2672e07d3df"
+    },
+    {
+     "file": "z-image-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 3850115136,
+     "sha256": "e7fe0cd70917d8f266df936672210b5397bca8092a22608cf2c1fdc266f78a8c"
+    }
+   ],
+   "extras": [
+    {
+     "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+     "quant": "llm",
+     "sizeBytes": 2497281120,
+     "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+     "repo": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/ae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 335304388,
+     "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+     "repo": "Comfy-Org/Z-Image-Turbo",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "circlestone-labs/Anima",
+   "name": "Anima Turbo",
+   "base": "circlestone-labs/Anima",
+   "licence": "circlestone-labs-non-commercial-license",
+   "createdAt": "2026-01-29",
+   "untried": true,
+   "recipe": {
+    "steps": 10,
+    "cfg": 1,
+    "sampler": "euler",
+    "width": 1024,
+    "height": 1024
+   },
+   "workingMb": 4000,
+   "note": "For anime and drawings, not for photos. Three files are downloaded together.",
+   "terms": "Licence: the model is for non-commercial use only. The pictures you make may be used for business too.",
+   "kind": "picture",
+   "publisher": "circlestone-labs",
+   "tasks": [
+    "pictures"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "split_files/diffusion_models/anima-turbo-v1.2.safetensors",
+     "quant": "BF16",
+     "sizeBytes": 4182230656,
+     "sha256": "61399914175858db09b03f329a93193277a8e682077695b5ee006c12fb22be21"
+    }
+   ],
+   "extras": [
+    {
+     "file": "split_files/text_encoders/qwen_3_06b_base.safetensors",
+     "quant": "llm",
+     "sizeBytes": 1192135096,
+     "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba",
+     "repo": "circlestone-labs/Anima",
+     "role": "llm"
+    },
+    {
+     "file": "split_files/vae/qwen_image_vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 253806246,
+     "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+     "repo": "circlestone-labs/Anima",
+     "role": "vae"
+    }
+   ]
   }
  ]
 }

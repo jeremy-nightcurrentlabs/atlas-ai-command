@@ -26,6 +26,8 @@ async function fakeHf() {
     'unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q8_0.gguf': model(2000), 'unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q4_K_M.gguf': model(1200),
     'unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q6_K.gguf': model(1500), 'unsloth/Tiny-Chat-GGUF/helper-Q4_0.gguf': model(200),
     'unsloth/Swapped-GGUF/Swapped-Q4_K_M.gguf': model(1200),
+    'mradermacher/Huihui-Small-abliterated-GGUF/Huihui-Small-abliterated.Q4_K_M.gguf': model(1200),
+    'huihui-ai/Huihui-Helper-abliterated-GGUF/Helper-Q8_0.gguf': model(1200), 'huihui-ai/Huihui-Helper-abliterated-GGUF/Helper-Q2.gguf': model(9000),
   };
   const tree = (repo: string, lie = false) => Object.entries(files).filter(([k]) => k.startsWith(repo + '/')).map(([k, b]) => ({ type: 'file', path: k.slice(repo.length + 1), size: b.length, lfs: { oid: lie ? 'ab'.repeat(32) : sha(b), size: b.length } }));
   const list = [
@@ -36,10 +38,15 @@ async function fakeHf() {
     { id: 'unsloth/Tiny-embed-GGUF', downloads: 99999, tags: ['gguf', 'base_model:acme/Tiny-embed'] },
     { id: 'unsloth/NoSource-GGUF', downloads: 99999, tags: ['gguf'] },
   ];
+  // Abliterated models: one that passes the bar, and one for each reason to leave it out.
+  const abl = (id: string, base: string, more = {}) => ({ id, downloads: 90_000, likes: 90, createdAt: '2026-11-01T00:00:00Z', tags: ['gguf', `base_model:quantized:${base}`], ...more });
+  const marked = [abl('mradermacher/Huihui-Small-abliterated-GGUF', 'huihui-ai/Huihui-Small-abliterated'), abl('huihui-ai/Huihui-Helper-abliterated-GGUF', 'Qwen/Helper'),
+    abl('mradermacher/Remix-abliterated-GGUF', 'somebody/Remix-abliterated'), abl('huihui-ai/Unliked-abliterated-GGUF', 'Qwen/Unliked', { likes: 3 }),
+    abl('huihui-ai/Unused-abliterated-GGUF', 'Qwen/Unused', { downloads: 40 }), abl('huihui-ai/Story-abliterated-roleplay-GGUF', 'Qwen/Story'), abl('huihui-ai/Plain-GGUF', 'Qwen/Plain')];
   const seen: string[] = []; let hold: http.ServerResponse | null = null;
   const srv = http.createServer((q, s) => {
     const u = new URL(q.url!, 'http://x'); seen.push(q.method + ' ' + u.pathname + (q.headers.range ? ' ' + q.headers.range : ''));
-    if (u.pathname === '/api/models') return s.end(JSON.stringify(u.searchParams.get('author') === 'unsloth' ? list : []));
+    if (u.pathname === '/api/models') return s.end(JSON.stringify(u.searchParams.get('search') === 'abliterated' ? marked.filter(m => m.id.startsWith(u.searchParams.get('author') + '/')) : u.searchParams.get('author') === 'unsloth' ? list : []));
     let m = /^\/api\/models\/(.+)\/tree\/main$/.exec(u.pathname);
     if (m) return s.end(JSON.stringify(tree(m[1], m[1].includes('Swapped'))));
     m = /^\/(.+)\/resolve\/main\/(.+)$/.exec(u.pathname);
@@ -83,7 +90,14 @@ test('the list that ships with Atlas gives advice without going anywhere', async
     assert.ok(c.models.length >= 20, 'a useful number of models ship with Atlas');
     assert.equal(c.hardware.gpu.totalMb, 8000);
     for (const m of c.models) { assert.ok(m.variants.length && m.words && m.best, m.name); for (const v of m.variants) assert.match(v.fit, /^(great|ok|mixed|slow|no)$/); }
-    assert.ok(c.models.every((m: any) => !/uncensor|abliterat|nsfw/i.test(m.id)));
+    assert.ok(c.models.every((m: any) => !/uncensor|nsfw/i.test(m.id)));
+    const marked = c.models.filter((m: any) => /abliterat/i.test(m.id));
+    assert.ok(marked.length >= 8 && marked.every((m: any) => m.abliterated && / abliterated$/.test(m.name)), 'abliterated models are marked, so the screen can hide them');
+    assert.ok(!Object.values(c.recommended).flat().some(id => marked.some((m: any) => m.id === id)), 'and never recommended');
+    const pics = c.models.filter((m: any) => m.kind === 'picture');
+    assert.ok(pics.length >= 8, 'a choice of picture models');
+    assert.equal(pics[0].name, 'Z-Image Turbo'); assert.ok(!pics[0].untried && pics.slice(1).every((m: any) => m.untried), 'only what was run on a real card goes without the note');
+    for (const m of pics) if (!/^(apache-2.0|mit)$/.test(m.licence)) assert.match(m.terms, /^Licence: /, m.name + ' says what its licence does not allow');
     for (const [task] of c.tasks) for (const id of c.recommended[task]) { const m = c.models.find((x: any) => x.id === id); assert.ok(m.fit === 'great' || m.fit === 'ok', `${task}: only models that run fully on the card are recommended`); }
     assert.ok(c.recommended.chat.length && c.recommended.coding.length && c.recommended.pictures.length);
     assert.ok(c.models.find((m: any) => m.kind === 'picture').variants[0].downloadBytes > 5e9, 'a picture set counts all its files');
@@ -98,11 +112,19 @@ test('Refresh reads the model site, keeps to trusted and suitable models, and Do
     const r = await call('/api/catalog/refresh', {});
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.deepEqual(r.body.added.sort(), ['Swapped', 'Tiny Chat']);
+    assert.deepEqual(r.body.abliterated, ['Small abliterated'], 'only the one that passes the bar');
     const c = (await call('/api/catalog')).body;
     assert.equal(c.refreshed, true);
     const ids = c.models.map((m: any) => m.id);
     for (const bad of ['unsloth/Tiny-Chat-uncensored-GGUF', 'unsloth/Locked-GGUF', 'unsloth/Tiny-embed-GGUF', 'unsloth/NoSource-GGUF']) assert.ok(!ids.includes(bad), bad + ' is not listed');
-    assert.ok(c.models.some((m: any) => m.kind === 'picture'), 'the picture models that ship with Atlas stay in the list');
+    assert.ok(c.models.filter((m: any) => m.kind === 'picture').length >= 8, 'the picture models that ship with Atlas stay in the list');
+    // A list saved by an older Atlas has fewer picture models and no abliterated ones: both come from what ships.
+    const saved = path.join(rig.dir, 'catalog.json'), now = fs.readFileSync(saved, 'utf8'), was = JSON.parse(now);
+    fs.writeFileSync(saved, JSON.stringify({ ...was, entries: was.entries.filter((e: any) => !e.abliterated && (e.kind === 'text' || e.name === 'Z-Image Turbo')) }));
+    const later = (await call('/api/catalog')).body.models;
+    assert.ok(later.filter((m: any) => m.kind === 'picture').length >= 8); assert.ok(later.filter((m: any) => m.abliterated).length >= 8);
+    assert.equal(new Set(later.map((m: any) => m.id)).size, later.length, 'nothing is listed twice');
+    fs.writeFileSync(saved, now);
     const tiny = c.models.find((m: any) => m.id === 'unsloth/Tiny-Chat-GGUF');
     assert.deepEqual(tiny.variants.map((v: any) => v.quant), ['Q8_0', 'Q6_K', 'Q4_K_M'], 'the helper file is not offered as a model');
     assert.equal(tiny.licence, 'apache-2.0'); assert.equal(tiny.best, 'Tiny-Chat-Q8_0.gguf');

@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Governor, Grant } from './governor.ts';
 import type { Brain, ChatMessage, ToolSpec } from './brains/types.ts';
-import { placeLabel } from './brains/types.ts';
+import { placeLabel, refusalsRemoved } from './brains/types.ts';
 import { log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
 import type { ToolCall, ToolCtx } from './tools/types.ts';
@@ -203,8 +203,9 @@ export class Jobs extends EventEmitter {
     if (!look.unclear || c.passed(look)) return {};
     job.unclear = true;
     const b = this.d.brain(job.brainId);
-    if (job.kind === 'text' && !b?.pool) return { look };
     const judge = this.d.judge?.();
+    // A text brain here judges what it is asked itself, unless its refusals were taken out and there is a better judge.
+    if (job.kind === 'text' && !b?.pool && !(b && refusalsRemoved(b) && judge && !refusalsRemoved(judge))) return { look };
     return judge ? { look, judge } : { refused: 'unchecked' };
   }
   /** Has a text brain say which kind of request this is. Throws when it is not permitted. */

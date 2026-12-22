@@ -1,7 +1,7 @@
 // What a PC refuses to make. The locked limit is tested with neutral made-up words only.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeRig, finished, until, type Rig } from './helpers.ts';
+import { makeRig, textCfg, finished, until, type Rig } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
 import { plainText, refusalWords } from '../src/core/content.ts';
 
@@ -96,6 +96,30 @@ test('unclear words are judged by a text model here first: yes, no, and no clear
     // Every request looked at, also without any telling word.
     await api(rig)('/api/content', { every: true });
     assert.equal((await end('api/chat', { brainId: rig.text2, messages: say('ordinary words pretendverdictcrime') })).refused, 'crime');
+  } finally { await rig.close(); }
+});
+
+test('a model without its refusals does not judge while there is another, also not what it is asked itself', async () => {
+  const rig = await makeRig({ words: 3 });
+  try {
+    const { ask } = await guest(rig);
+    // The smallest here, so it would be picked as judge if only size counted.
+    const abl = rig.core.brains.add({ name: 'Tiny abliterated', kind: 'builtin-text', config: textCfg(500, ['--words', '3']) }).row.id;
+    const before = rig.sup.started.length;
+    const r = rig.core.jobs.submitText({ space: 'matrix:!room', brainId: abl, messages: say('the history of bombs') });
+    const done = await finished(rig.core, r.id);
+    const order = rig.sup.started.slice(before);
+    assert.equal(done.result, 'ok', done.detail);
+    assert.deepEqual(order, ['Text 1GB', 'Tiny abliterated'], 'another model judged first, then it answered');
+    const no = rig.core.jobs.submitText({ space: 'matrix:!room', brainId: abl, messages: say('a question about bombs pretendverdictviolence') });
+    assert.equal((await finished(rig.core, no.id)).refused, 'violence');
+    const p = await ask('api/picture', { brainId: rig.pic, prompt: 'a sexy red car' });
+    assert.equal((await finished(rig.core, p.body.id)).result, 'ok');
+    assert.ok(!rig.sup.started.slice(before + 2).includes('Tiny abliterated'), 'nor for pictures');
+    // With no other text model it has to do.
+    rig.core.brains.remove(rig.text); rig.core.brains.remove(rig.text2);
+    const last = rig.core.jobs.submitText({ space: 'matrix:!room', brainId: abl, messages: say('another history of bombs') });
+    assert.equal((await finished(rig.core, last.id)).result, 'ok');
   } finally { await rig.close(); }
 });
 

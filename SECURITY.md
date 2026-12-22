@@ -93,7 +93,7 @@ model here works in rounds with another PC's tools), chat rooms, and pictures a 
   kind is left out.
 
 What it cannot do: it reads requests, not finished pictures or answers. A clever wording, another language or a picture model that
-draws more than it was asked can get past it, and a small model can judge wrongly in both directions. The word lists are
+draws more than it was asked can get past it, and a small model can judge wrongly in both directions. A model whose refusals were taken out ("abliterated") is used as judge only when there is no other text model, also for requests made to that model itself. The word lists are
 mostly English. Someone who changes the program on their own PC can remove the check there. It is a fence, not a guarantee:
 share your PC only with people you trust.
 

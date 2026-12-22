@@ -122,6 +122,9 @@ computer and downloads it. You can add more at any time:
 
 - **Models** screen: a list of models with a plain note on how well each fits this computer.
   Press Download and Atlas does the rest. Each model has its own licence: read it.
+  *Making pictures* has nine picture models. Only Z-Image Turbo has been run on a real card by this
+  project so far; the others say so on their card. *Show abliterated models* adds text models whose
+  built-in refusals were taken out. They stay hidden until you tick it and are never recommended.
 - **Brains** screen, *A model file on this PC*: for a model file you already have.
 - **Brains** screen, *Models already on this PC* and *A model server*: for models another
   program downloaded earlier, or a server you already run. While "Where may Atlas send your

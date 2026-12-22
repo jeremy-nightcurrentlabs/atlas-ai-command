@@ -30,7 +30,10 @@ export type Entry = {
   paramsB?: number; tasks: string[]; downloads: number; likes: number; createdAt: string;
   variants: Variant[]; mmproj?: Variant;
   // picture models: the other files the set needs, the settings that suit it, and what it took when measured
-  extras?: (Variant & { role: 'llm' | 'vae' })[]; recipe?: Record<string, number | string | boolean>; workingMb?: number; note?: string;
+  extras?: (Variant & { role: 'llm' | 'vae' })[]; recipe?: Record<string, number | string | boolean | number[]>; workingMb?: number; note?: string;
+  terms?: string;          // what the licence does not allow, in plain words
+  untried?: boolean;       // set up from its makers' instructions, not yet run on a real card by this project
+  abliterated?: boolean;   // its built-in refusals were taken out: shown only when the owner asks for these
 };
 export type Fit = 'great' | 'ok' | 'mixed' | 'slow' | 'no';
 
@@ -40,8 +43,17 @@ const UA = { 'User-Agent': 'atlas-ai-command' };
 
 // Publishers whose files are listed. Order = preference when the same model is offered by several.
 export const PUBLISHERS = ['ggml-org', 'unsloth', 'bartowski', 'lmstudio-community', 'Qwen', 'google', 'mistralai', 'microsoft'];
-// Not listed: models made to remove safeguards or for adult role-play. This is a home application.
+// Never in the ordinary list: models made to remove safeguards or for adult role-play. This is a home application.
+// The owner can ask to see one kind of these, abliterated models: see fetchAbliterated.
 const NOT_LISTED = /uncensor|abliterat|nsfw|erotic|lewd|heretic|role-?play|TheDrummer|derestrict|jailbr/i;
+// Abliterated models: a known model whose built-in refusals were taken out. The bar for being offered:
+//   - made or packed by one of these long-standing publishers, in order of preference
+//   - the model underneath comes from a known maker, not from a chain of unknown remixes
+//   - in real use: enough downloads in the last month, and enough people who marked it as good (downloads alone are easily inflated)
+export const ABLITERATORS = ['huihui-ai', 'mlabonne', 'bartowski', 'mradermacher'];
+export const ABLITERATED_BAR = { downloads: 5000, likes: 50 };
+const MAKERS = new Set(['Qwen', 'google', 'mistralai', 'microsoft', 'meta-llama', 'openai', 'deepseek-ai', 'zai-org', 'thinkingmachines', 'nvidia', 'ibm-granite', 'LiquidAI', 'openbmb', 'unsloth']);
+const NOT_DECENT = /uncensor|nsfw|erotic|lewd|heretic|role-?play|derestrict|jailbr|merge|distill/i;
 const NOT_CHAT = /embed|rerank|whisper|\basr\b|\btts\b|guard|bitnet|translat|ocr\b|imatrix/i;
 const PIPELINES = new Set(['text-generation', 'image-text-to-text', 'any-to-any']);
 // Compression levels, best quality first. Q4_K_M is the usual balance of quality and size.
@@ -67,8 +79,8 @@ export function needMb(sizeBytes: number, mmprojBytes = 0, ctx = 8192): number {
   return Math.ceil(sizeBytes / MB * 1.08 + mmprojBytes / MB + ctx / 1024 * 45 + 350);
 }
 
-/** Graphics memory a picture model needs: the model itself plus room to work in (measured on a real card, not guessed). */
-export const pictureNeedMb = (sizeBytes: number, workingMb = 2300) => Math.ceil(sizeBytes / MB + workingMb);
+/** Graphics memory a picture model needs: the model itself plus room to work in. The files of a set take turns on the card, so the largest one counts. */
+export const pictureNeedMb = (sizeBytes: number, workingMb = 2300, extras: { sizeBytes: number }[] = []) => Math.ceil(Math.max(sizeBytes, ...extras.map(x => x.sizeBytes)) / MB + workingMb);
 
 /** Does this file suit this computer? */
 export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode: RunMode, fixedNeedMb?: number): { fit: Fit; needMb: number; onCardPct: number; words: string } {
@@ -96,6 +108,8 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
 // The same model under its different published names: "-GGUF", "-qat-q4_0-unquantized", "-BF16" all mean the same original.
 const plain = (base: string) => base.replace(/[-_]GGUF$/i, '').replace(/[-_]qat([-_].*)?$/i, '').replace(/[-_]unquantized$/i, '').replace(/[-_]B?F16$/i, '');
 const prettyName = (base: string) => plain(base.split('/').pop()!).replace(/[-_]/g, ' ').replace(/\s+/g, ' ').trim();
+// "huihui-ai/Huihui-Qwen3.5-9B-abliterated" -> "Qwen3.5-9B"
+const originalName = (base: string) => plain(base.split('/').pop()!).replace(/^Huihui-/i, '').replace(/[-_]?abliterated([-_]v\d+)?/i, '').replace(/[-_]B?F16$/i, '');
 // "27B" = 27 billion numbers. "E4B" (effective 4 billion) is read the same way.
 const paramsOf = (s: string) => { const m = /(?:^|[-_ ])E?(\d+(?:\.\d+)?)B(?:[-_ ]|$)/i.exec(s); return m ? Number(m[1]) : undefined; };
 // Roughly how many bits each number takes at each compression level: used to tell a model file from a helper file.
@@ -144,6 +158,9 @@ function entryFrom(m: HfModel, files: HfFile[], base: string): Entry | null {
   const about = named !== undefined && !/E\d/i.test(base) ? named : Math.max(middle, sorted[sorted.length - 1] ?? 0);
   for (let i = variants.length - 1; i >= 0; i--) { const g = guess(variants[i]); if (g < about * 0.55 || g > about * 1.9) variants.splice(i, 1); }
   if (!variants.length) return null;
+  // Some repositories hold the real model in a form Atlas does not offer, and only a helper under a usual name. The far bigger file gives it away.
+  const biggest = Math.max(...variants.map(v => v.sizeBytes));
+  if (ggufs.some(f => !/mmproj|(BF16|F16|F32)\.gguf$/i.test(path.basename(f.path)) && f.size > biggest * 2.5)) return null;
   const vision = !!proj;
   const paramsB = named ?? Math.round(about * 10) / 10;
   const licence = tags.find(t => t.startsWith('license:'))?.slice(8);
@@ -200,6 +217,33 @@ export async function fetchCatalog(hf: string, onProgress: (msg: string) => void
   return out.sort((a, b) => b.downloads - a.downloads);
 }
 
+/** Abliterated models that pass the bar above. Kept apart from the ordinary list, and marked. */
+export async function fetchAbliterated(hf: string, onProgress: (msg: string) => void = () => {}): Promise<Entry[]> {
+  const groups = new Map<string, (HfModel & { base: string })[]>();
+  for (const author of ABLITERATORS) {
+    onProgress(`looking at ${author}`);
+    const list = await getJson<HfModel[]>(`${hf}/api/models?author=${encodeURIComponent(author)}&search=abliterated&filter=gguf&sort=likes&direction=-1&limit=60`).catch(() => [] as HfModel[]);
+    for (const m of list) {
+      if (m.private || m.gated || !/^[\w.-]+\/[\w.-]+$/.test(m.id) || !/abliterat/i.test(m.id)) continue;
+      if (NOT_DECENT.test(m.id) || NOT_CHAT.test(m.id) || (m.pipeline_tag && !PIPELINES.has(m.pipeline_tag))) continue;
+      if ((m.downloads ?? 0) < ABLITERATED_BAR.downloads || (m.likes ?? 0) < ABLITERATED_BAR.likes) continue;
+      const base = (m.tags ?? []).find(t => /^base_model:(quantized:)?[\w.-]+\/[\w.-]+$/.test(t))?.replace(/^base_model:(quantized:)?/, '');
+      if (!base || !(MAKERS.has(base.split('/')[0]) || ABLITERATORS.includes(base.split('/')[0]))) continue;
+      const key = originalName(base).toLowerCase();
+      (groups.get(key) ?? groups.set(key, []).get(key)!).push(Object.assign(m, { base }));
+    }
+  }
+  const out: Entry[] = [];
+  for (const group of [...groups.values()].sort((a, b) => Math.max(...b.map(m => m.likes ?? 0)) - Math.max(...a.map(m => m.likes ?? 0))).slice(0, 24)) {
+    for (const m of group.slice(0, 3)) {                              // the groups are filled in order of preference
+      const files = await getJson<HfFile[]>(`${hf}/api/models/${m.id}/tree/main?recursive=true`).catch(() => null);
+      const e = files && entryFrom(m, files, originalName(m.base));
+      if (e) { out.push({ ...e, name: e.name + ' abliterated', base: m.base, abliterated: true }); onProgress(`found ${e.name} abliterated`); break; }
+    }
+  }
+  return out;
+}
+
 // ---------- the catalogue itself
 
 type Deps = {
@@ -225,8 +269,13 @@ export class Catalog extends EventEmitter {
   }
   private file() { return path.join(this.d.paths.root, 'catalog.json'); }
   private current(): { updatedAt: string; entries: Entry[]; refreshed: boolean } {
-    try { const c = JSON.parse(fs.readFileSync(this.file(), 'utf8')); if (Array.isArray(c.entries) && c.entries.length) return { ...c, refreshed: true }; } catch { /* use the list that came with Atlas */ }
+    try { const c = JSON.parse(fs.readFileSync(this.file(), 'utf8')); if (Array.isArray(c.entries) && c.entries.length) return { ...c, entries: this.whole(c.entries), refreshed: true }; } catch { /* use the list that came with Atlas */ }
     return { ...this.seed, refreshed: false };
+  }
+  /** A fetched list, with what a search does not bring: picture models (they come with Atlas, so a newer Atlas brings newer ones), and abliterated models when none were found. */
+  private whole(fetched: Entry[]): Entry[] {
+    const text = fetched.filter(e => e.kind !== 'picture');
+    return [...text, ...this.seed.entries.filter(e => e.kind === 'picture' || (e.abliterated && !text.some(t => t.abliterated)))];
   }
   runMode(): RunMode { return this.d.store.getSetting<RunMode>('models.runMode', 'gpu') === 'mixed' ? 'mixed' : 'gpu'; }
   setRunMode(m: unknown) { if (m !== 'gpu' && m !== 'mixed') throw Object.assign(new Error('Choose graphics card only, or graphics card and memory together'), { status: 400 }); this.d.store.setSetting('models.runMode', m); }
@@ -252,7 +301,7 @@ export class Catalog extends EventEmitter {
     const models = cur.entries.map(e => {
       const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
       const variants = e.variants.map(v => {
-        const f = fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb) : undefined);
+        const f = fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb, e.extras) : undefined);
         const brain = have.get(`hf:${e.id}/${v.file}`);
         return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
           usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
@@ -262,25 +311,26 @@ export class Catalog extends EventEmitter {
       const pick = variants.find(v => v.fit === 'great') ?? variants.find(v => v.quant === 'Q4_K_M' && v.usable) ?? [...variants].reverse().find(v => v.fit === 'ok')
         ?? variants.find(v => v.quant === 'Q4_K_M' && v.fit !== 'no') ?? [...variants].reverse().find(v => v.usable) ?? variants[variants.length - 1];
       return { id: e.id, kind: e.kind, name: e.name, publisher: e.publisher, licence: e.licence ?? 'not stated', paramsB: e.paramsB, tasks: e.tasks, downloads: e.downloads, createdAt: e.createdAt,
-        note: e.note, readsPictures: !!e.mmproj, best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
+        note: e.note, terms: e.terms, untried: e.untried, abliterated: e.abliterated, readsPictures: !!e.mmproj, best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
         page: `https://huggingface.co/${e.id}` };
     });
     // Recommended: for each kind of work, the largest models that run fully on the graphics card (larger usually means more capable).
     const good = (m: typeof models[number]) => m.fit === 'great' || m.fit === 'ok';
     const recommended: Record<string, string[]> = {};
     for (const task of ['chat', 'coding', 'ui', 'vision', 'reasoning', 'fast', 'pictures']) {
-      const pool = models.filter(m => good(m) && (task === 'pictures' ? m.kind === 'picture' : m.kind === 'text' && (m.tasks.includes(task) || (task === 'coding' && m.tasks.includes('coding-general')))));
+      const pool = models.filter(m => good(m) && !m.abliterated && (task === 'pictures' ? m.kind === 'picture' : m.kind === 'text' && (m.tasks.includes(task) || (task === 'coding' && m.tasks.includes('coding-general')))));
       const rank = (m: typeof models[number]) => (task === 'coding' && m.tasks.includes('coding') ? 1000 : 0) + (task === 'chat' && m.tasks.includes('coding') ? -4 : 0)
         + (m.paramsB ?? 0) + (m.fit === 'great' ? 1.5 : 0) + Math.log10(m.downloads + 10) / 10;
-      recommended[task] = pool.sort((a, b) => rank(b) - rank(a)).slice(0, 3).map(m => m.id);
+      // Picture models are listed by hand, best choice first. The rest are ranked.
+      recommended[task] = (task === 'pictures' ? pool : pool.sort((a, b) => rank(b) - rank(a))).slice(0, 3).map(m => m.id);
     }
     return { hardware: hw, runMode: mode, updatedAt: cur.updatedAt, refreshed: cur.refreshed, canFetch: this.d.allowed(), refreshing: this.refreshing,
       tasks: [['chat', 'Everyday chat'], ['coding', 'Writing code'], ['ui', 'Building screens and websites'], ['vision', 'Reading pictures'], ['reasoning', 'Careful step-by-step thinking'], ['fast', 'Small and quick'], ['pictures', 'Making pictures']],
       recommended, models, downloads: this.downloads() };
   }
 
-  /** Fetches a fresh list from Hugging Face. Picture models and anything Hugging Face no longer lists are kept from the shipped list. */
-  async refresh(): Promise<{ models: number; added: string[] }> {
+  /** Fetches a fresh list from Hugging Face. Picture models are kept from the shipped list. */
+  async refresh(): Promise<{ models: number; added: string[]; abliterated: string[] }> {
     if (!this.d.allowed()) throw Object.assign(new Error('Fetching from the internet is turned off on the Safety screen.'), { status: 403 });
     if (this.refreshing) throw Object.assign(new Error('Already looking for models. Give it a moment.'), { status: 409 });
     this.refreshing = true; this.emit('change');
@@ -288,10 +338,10 @@ export class Catalog extends EventEmitter {
       const fresh = await fetchCatalog(this.hf);
       if (!fresh.length) throw new Error('Hugging Face could not be reached, or sent nothing. The list was left as it was.');
       const before = new Set(this.current().entries.map(e => e.id));
-      const pictures = this.seed.entries.filter(e => e.kind === 'picture');
-      const entries = [...fresh, ...pictures];
+      const marked = await fetchAbliterated(this.hf), entries = this.whole([...fresh, ...marked]);
+      const added = (es: Entry[]) => es.filter(e => !before.has(e.id)).map(e => e.name);
       fs.writeFileSync(this.file(), JSON.stringify({ updatedAt: new Date().toISOString(), entries }));
-      return { models: entries.length, added: fresh.filter(e => !before.has(e.id)).map(e => e.name) };
+      return { models: entries.length, added: added(fresh), abliterated: added(marked) };
     } finally { this.refreshing = false; this.emit('change'); }
   }
 
@@ -401,7 +451,7 @@ export class Catalog extends EventEmitter {
     let name = j.name; for (let n = 2; names.has(name); n++) name = `${j.name} ${n}`;
     if (j.entry.kind === 'picture') {
       return this.d.brains.add({ name, kind: 'builtin-image', config: { diffusionModel: get('model'), llm: get('llm'), vae: get('vae'), source, offloadToCpu: true, ...(j.entry.recipe ?? {}),
-        vramEstimateMb: pictureNeedMb(j.variant.sizeBytes, j.entry.workingMb) } }).row.id;
+        vramEstimateMb: pictureNeedMb(j.variant.sizeBytes, j.entry.workingMb, j.entry.extras) } }).row.id;
     }
     const model = get('model')!, proj = get('mmproj');
     const info = readGguf(model);                                   // opened and read by Atlas itself: a file that is not a model stops here

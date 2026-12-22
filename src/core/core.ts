@@ -26,7 +26,7 @@ import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
 import { Guards } from './guards.ts';
 import { Content } from './content.ts';
-import { runsOnInternet } from './brains/types.ts';
+import { refusalsRemoved, runsOnInternet } from './brains/types.ts';
 import { Handed } from './handed.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
@@ -159,9 +159,10 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const people = new People(store);
   const guards = new Guards(store);
   const content = new Content(store, guards);
-  // Judging happens on this PC only: a text brain that is loaded already, or else the smallest.
+  // Judging happens on this PC only: a text brain that is loaded already, or else the smallest. One whose refusals were
+  // taken out is a poor judge, so it is used only when there is no other.
   const judge = () => brains.list().filter(b => b.caps.text && !b.pool && (b.managed || b.usesLocalGpu) && !runsOnInternet(b))
-    .sort((a, b) => Number(!!governor.snapshotLease(b.row.id)) - Number(!!governor.snapshotLease(a.row.id)) || a.needMb() - b.needMb())[0];
+    .sort((a, b) => Number(refusalsRemoved(a)) - Number(refusalsRemoved(b)) || Number(!!governor.snapshotLease(b.row.id)) - Number(!!governor.snapshotLease(a.row.id)) || a.needMb() - b.needMb())[0];
   const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
   let mesh: Mesh | null = null;
   const jobs = new Jobs({ mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });

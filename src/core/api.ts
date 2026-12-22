@@ -49,6 +49,7 @@ const CONFIG: Record<string, (v: unknown, kind: string) => unknown> = {
   ctx: int(256, 1_048_576), numCtx: int(256, 1_048_576), gpuLayers: int(0, 999), steps: int(1, 150), width: int(64, 4096), height: int(64, 4096),
   sizeBytes: int(0, Number.MAX_SAFE_INTEGER), vramEstimateMb: int(0, 1_048_576),
   cfg: num(0, 30), flowShift: num(0, 100),
+  sigmas: v => { if (!Array.isArray(v) || v.length < 2 || v.length > 151) throw new HttpError(400, 'A list of numbers is needed'); return v.map(num(0, 1000)); },
   thinking: bool, think: bool, shareWithOthers: bool, tools: bool, offloadToCpu: bool, politeUnload: bool, canContinue: bool,
   keepAlive: v => { if (typeof v === 'number' ? !(v >= -1 && v <= 86_400) : typeof v !== 'string' || !/^-?\d+[smh]?$/.test(v)) throw new HttpError(400, 'That value is not allowed'); return v; },
 };
@@ -366,7 +367,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'GET /api/setup': async () => {
       const c = await catalog.list();
       const seen = store.getSetting<string[]>('setup.seen', []);
-      const first = [...(c.recommended.chat ?? []), ...(c.recommended.fast ?? [])].map(id => c.models.find(m => m.id === id)!).find(m => m && m.fit === 'great') ?? c.models.find(m => m.kind === 'text' && m.usable);
+      const first = [...(c.recommended.chat ?? []), ...(c.recommended.fast ?? [])].map(id => c.models.find(m => m.id === id)!).find(m => m && m.fit === 'great') ?? c.models.find(m => m.kind === 'text' && m.usable && !m.abliterated);
       const v = first?.variants.find(x => x.file === first.best);
       const hw = c.hardware;
       const have = brains.list();
