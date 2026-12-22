@@ -284,7 +284,7 @@ function projectBox(first) {
       h('div', { class: 'row' }, button('Merge', async e => {
         const btn = e.currentTarget, bad = (p.checks || []).filter(c => c.state === 'failed').length;
         if (!(await confirmBox(`Merge #${p.number} into ${p.into}?`, [`"${p.title}" is taken into ${p.into} of ${project}, and ${HOW[how.value][1]}. Everybody who uses the project gets it.`, bad ? `${plural(bad, 'automatic check')} failed.` : '', 'Atlas cannot undo this for you.'].filter(Boolean), 'Merge'))) return;
-        await act(btn, async () => { await api(`${at}/pulls/${p.number}/merge`, { method: 'POST', body: { method: how.value, sha: p.sha }, pinFor: 'merge the pull request' }); toast('Merged. Press Get latest to have it here too.'); open(p.number); });
+        await act(btn, async () => { await api(`${at}/pulls/${p.number}/merge`, { method: 'POST', body: { method: how.value, sha: p.sha, into: p.into }, pinFor: 'merge the pull request' }); toast('Merged. Press Get latest to have it here too.'); open(p.number); });
       }, { ico: 'branch', primary: true })));
   }
 
