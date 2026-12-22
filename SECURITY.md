@@ -95,8 +95,9 @@ What Atlas changes on your computer for this, and how to undo it:
 
 - Windows marks each workspace folder the first time a careful command runs there, so that low-level programs may
   change it. A big folder can take a while; the Commands panel says so. Windows itself passes the mark on to what is
-  inside, and does not follow links out of the folder. The mark is taken off again when you choose full rights for
-  that workspace, turn commands off for it, remove the workspace, or turn careful commands off.
+  inside, and does not follow links out of the folder. The mark stays while the workspace is in
+  Atlas, because Atlas's own version history actions there then also run with reduced rights and need it. It is
+  taken off when you remove the workspace or set it to look only.
 - Windows also marks Atlas's data folder so that low-level programs can neither read nor change it. No
   administrator rights are needed for either mark.
 - Each workspace gets a scratch folder inside Atlas's data folder (`confine/scratch`), for temporary files and the
@@ -126,14 +127,20 @@ Limits to know about:
 - When Atlas runs as a service and reduced rights are not possible, a command that should have them is refused
   rather than run with the service's rights. You can choose full rights for that workspace if you accept that.
 - A command is refused if its workspace folder was moved or replaced by a link since it was added.
-- A careful command can change the version history settings in its folder (the file `.git/config`), and those
-  settings can name programs that git runs. So before Atlas uses version history in a folder, it reads that file
-  itself and accepts only a short list of harmless settings. If it finds anything else, or a careful command is
-  running there, Atlas's own git call runs with reduced rights too; if that is not possible, Atlas refuses and
-  names the setting, so you can remove it. Fetching and sending to GitHub may not work with reduced rights.
+- Once a command has run with reduced rights in a workspace, Atlas treats that folder's version history as
+  untrusted from then on. Such a command could have left settings, hooks or hidden projects there that make git
+  run programs. So every one of Atlas's own git actions there runs with reduced rights too, or is refused with
+  the reason if that is not possible. Choosing full rights or turning careful commands off does not change this;
+  only removing the workspace from Atlas does. A workspace where no careful command has ever run uses git as
+  before.
+- In such a workspace, fetching and sending still use your saved sign-in (full rights) only when the project's
+  settings are a short list of plain ones, the address is a network address (https, ssh or git, never a folder on
+  this PC), projects inside the project are not followed, and nothing with reduced rights is running there. A
+  careful command asked for during that time waits until it is done. Otherwise fetching and sending run with
+  reduced rights too, and may fail because the saved sign-in cannot be used there; Atlas says so.
 - When a careful command ends, anything it left running in the background is ended too.
-- If Atlas is removed, the workspace folders it prepared stay marked. To undo that, choose full rights for each of
-  those workspaces on the Workspace screen before removing Atlas.
+- If Atlas is removed, the workspace folders it prepared stay marked. To undo that, remove those workspaces from
+  Atlas (on the Workspace screen) before removing Atlas.
 - On Windows the Git Bash programs (such as its `bash`, `sh`, `ls` or `whoami`) do not start under reduced rights.
   Tools that keep settings in your user folder (for example a global npm install, or signing in to a service) cannot
   save them. `node`, `git`, `npm` and PowerShell itself work.

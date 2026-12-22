@@ -4,7 +4,7 @@ import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Terminal, TERMINAL_NOTE, type RunInfo } from '../terminal.ts';
-import { PREPARING_NOTE } from '../confine.ts';
+import { PREPARING_NOTE, WAITING_NOTE } from '../confine.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
 const live = new Map<Core, Terminal>();
@@ -51,7 +51,7 @@ export const part: Part = {
     live.set(core, term);
     // Screens are told that a command started or ended, never what it printed. `preparing` says a careful
     // command's workspace folder is being made ready the first time (the run's `note` says so in words).
-    const tell = (r: RunInfo) => { d.changed(); d.send('terminal', { id: r.id, state: r.state, preparing: r.note === PREPARING_NOTE }); };
+    const tell = (r: RunInfo) => { d.changed(); d.send('terminal', { id: r.id, state: r.state, preparing: r.state === 'running' && (r.note === PREPARING_NOTE || r.note === WAITING_NOTE) }); };
     term.on('start', tell); term.on('prepare', tell); term.on('end', tell);
 
     const overview = () => ({ workspaces: term.where(), runs: term.list(), running: term.running(), note: TERMINAL_NOTE, careful: term.carefulInfo() });
@@ -89,13 +89,14 @@ export const part: Part = {
       [`POST ${RUN}/stop`]: (_req: unknown, _res: unknown, _url: URL, m: RegExpMatchArray) => term.stop(m[1]),
     });
 
-    // Atlas's own git calls in a workspace whose settings are not plain run with reduced rights through here (see workspace.ts).
-    core.workspaces.gitGuard = { busy: cwd => term.busy(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o) };
+    // In a workspace where a command has run with reduced rights, Atlas's own git calls run with reduced rights too (see workspace.ts).
+    core.workspaces.gitGuard = { marked: cwd => term.marked(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o), exclusive: (cwd, fn) => term.exclusive(cwd, fn) };
 
     core.parts.terminal = {
       allowed: (workspaceId: string) => term.allowed(workspaceId),
       /** One program, a list of arguments, no shell. Answers { exitCode, output, state }; exitCode is null when it was stopped or ran out of time. */
       gitConfinedCalls: () => term.gitConfinedCalls,
+      gitFullRemoteCalls: () => term.gitFullRemoteCalls,
       runAndWait: (workspaceId: string, program: string, args: string[], opts: { timeoutMs?: number; signal?: AbortSignal } = {}) => term.runProgram(workspaceId, program, args, opts),
     };
 

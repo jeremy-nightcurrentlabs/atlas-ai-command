@@ -27,7 +27,9 @@ function workspace(rig: Rig, dir = tmpDir('confine'), name = 'careful-site') {
 const mark = (dir: string) => (execFileSync('icacls', [dir], { windowsHide: true }).toString().split(/\r?\n/).find(l => /Mandatory Label/.test(l)) ?? '').trim();
 /** Puts back every mark a test set: the workspaces through Atlas itself, the data folder with the launcher. */
 async function cleanUp(rig: Rig, dirs: string[]) {
-  for (const id of rig.core.store.getSetting<string[]>('terminal.workspaces', [])) await api(rig)('/api/terminal/allow', { workspaceId: id, allow: false });
+  // Removing the workspaces puts their folders back (a folder where a careful command ran stays ready until then).
+  for (const w of rig.core.workspaces.list()) rig.core.workspaces.remove(w.id);
+  await api(rig)('/api/terminal');
   if (WIN) await until(() => Object.keys(rig.core.store.getSetting<object>('commands.prepared', {})).length === 0, 20_000, 'the folders to be put back');
   await rig.close();
   const exe = path.join(rig.dir, 'confine', 'atlas-low.exe');
@@ -234,8 +236,8 @@ test('a careful command can change its workspace, but not other folders, and can
     // The overview and the run say it ran careful.
     const c = (await call('/api/terminal')).body.careful;
     assert.equal(c.can, true); assert.equal(c.how, WIN ? 'windows-low' : process.platform === 'linux' ? 'bubblewrap' : 'mac-sandbox');
-    // Removing command permission puts the folder back.
-    await call('/api/terminal/allow', { workspaceId: w.id, allow: false });
+    // Removing the workspace puts the folder back.
+    rig.core.workspaces.remove(w.id); await call('/api/terminal');
     if (WIN) { await until(() => mark(w.path) === '', 20_000, 'the mark to be removed'); }
   } finally { await cleanUp(rig, [outside, w.path]); }
 });
@@ -322,7 +324,9 @@ const gitIn = (cwd: string, ...a: string[]) => execFileSync('git', ['-c', 'user.
 test('git settings: only a short list of harmless settings is plain, and every kind that can run a program is caught', () => {
   assert.equal(gitConfigFirstProblem('[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = false\n\tlogallrefupdates = true\n\tsymlinks = false\n\tignorecase = true\n'), null);
   assert.equal(gitConfigFirstProblem('[remote "origin"]\n\turl = https://github.com/sam/site.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n[branch "main"]\n\tremote = origin\n\tmerge = refs/heads/main\n[user]\n\tname = Sam\n'), null);
-  assert.equal(gitConfigFirstProblem('[remote "o"]\n\turl = git@github.com:sam/site.git\n[remote "p"]\n\turl = C:\\\\work\\\\repo\n[remote "q"]\n\turl = /home/you/repo\n\tpushurl = ssh://git@host/x\n'), null);
+  assert.equal(gitConfigFirstProblem('[remote "o"]\n\turl = git@github.com:sam/site.git\n\tpushurl = ssh://git@host/x\n[remote "g"]\n\turl = git://host/x\n'), null);
+  assert.equal(gitConfigFirstProblem('[remote "p"]\n\turl = C:\\\\work\\\\repo\n'), 'remote.p.url', 'a folder on this PC is not plain');
+  assert.equal(gitConfigFirstProblem('[remote "q"]\n\turl = /home/you/repo\n'), 'remote.q.url');
   const caught: [string, string][] = [
     ['[filter "x"]\n\tclean = evil', 'filter.x.clean'],
     ['[filter "x"]\n\tsmudge = evil', 'filter.x.smudge'],
@@ -356,22 +360,30 @@ test('git settings: only a short list of harmless settings is plain, and every k
   ];
   for (const [text, first] of caught) assert.equal(gitConfigFirstProblem(text), first, text);
   assert.equal(plainGitUrl('https://github.com/a/b'), true); assert.equal(plainGitUrl('git@github.com:a/b.git'), true);
-  assert.equal(plainGitUrl('fd::17'), false); assert.equal(plainGitUrl('--upload-pack=x'), false); assert.equal(plainGitUrl('C:\\repos\\x'), true);
+  assert.equal(plainGitUrl('fd::17'), false); assert.equal(plainGitUrl('--upload-pack=x'), false); assert.equal(plainGitUrl('C:\\repos\\x'), false);
 });
 
-test('git settings: a fresh repository and a normal clone are plain; a .git file, commondir, config.worktree and an unreadably big file are not', () => {
+test('git settings: a fresh repository is plain; a clone from a folder on this PC, a .git file, commondir, config.worktree, a big file, a folder laid out as a repository and a project inside the project are not', () => {
   const base = tmpDir('confine-git');
   try {
     const fresh = path.join(base, 'fresh'); fs.mkdirSync(fresh); gitIn(fresh, 'init', '-q');
     assert.deepEqual(gitSettingsCheck(fresh), { plain: true });
     fs.writeFileSync(path.join(fresh, 'a.txt'), 'a\n'); gitIn(fresh, 'add', '.'); gitIn(fresh, 'commit', '-q', '-m', 'first');
     const clone = path.join(base, 'clone'); gitIn(base, 'clone', '-q', fresh, clone);
+    assert.deepEqual(gitSettingsCheck(clone), { plain: false, first: 'remote.origin.url' }, 'a repository on this PC brings its own hooks');
+    gitIn(clone, 'remote', 'set-url', 'origin', 'https://github.com/example/site.git');
     assert.deepEqual(gitSettingsCheck(clone), { plain: true }, fs.readFileSync(path.join(clone, '.git', 'config'), 'utf8'));
     const sub = path.join(clone, 'deep', 'er'); fs.mkdirSync(sub, { recursive: true });
     fs.appendFileSync(path.join(clone, '.git', 'config'), '[filter "x"]\n\tclean = evil\n');
     assert.deepEqual(gitSettingsCheck(sub), { plain: false, first: 'filter.x.clean' }, 'found from a folder inside, the way git finds it');
     const linked = path.join(base, 'linked'); fs.mkdirSync(linked); fs.writeFileSync(path.join(linked, '.git'), 'gitdir: ../fresh/.git\n');
     assert.equal(gitSettingsCheck(linked).plain, false);
+    // A project inside the project: git would run inside it too.
+    const inner = path.join(fresh, 'inner'); fs.mkdirSync(inner); gitIn(inner, 'init', '-q'); fs.writeFileSync(path.join(inner, 'b.txt'), 'b\n'); gitIn(inner, 'add', '.'); gitIn(inner, 'commit', '-q', '-m', 'inner');
+    gitIn(fresh, 'add', 'inner');
+    assert.deepEqual(gitSettingsCheck(fresh), { plain: false, first: 'a project inside this project (a submodule)' });
+    gitIn(fresh, 'reset', '-q', '--', 'inner'); fs.rmSync(inner, { recursive: true, force: true });
+    assert.deepEqual(gitSettingsCheck(fresh), { plain: true });
     fs.writeFileSync(path.join(fresh, '.git', 'commondir'), '..\n');
     assert.deepEqual(gitSettingsCheck(fresh), { plain: false, first: '.git/commondir' });
     fs.rmSync(path.join(fresh, '.git', 'commondir')); fs.writeFileSync(path.join(fresh, '.git', 'config.worktree'), '');
@@ -379,7 +391,13 @@ test('git settings: a fresh repository and a normal clone are plain; a .git file
     fs.rmSync(path.join(fresh, '.git', 'config.worktree'));
     fs.appendFileSync(path.join(fresh, '.git', 'config'), '#' + 'x'.repeat(210 * 1024) + '\n');
     assert.equal(gitSettingsCheck(fresh).plain, false);
-    assert.deepEqual(gitSettingsCheck(path.join(base, 'no-repo-here-at-all')), { plain: true });
+    // A folder that is itself laid out as a repository folder (no .git in it).
+    const bare = path.join(base, 'bare'); fs.mkdirSync(path.join(bare, 'objects'), { recursive: true }); fs.mkdirSync(path.join(bare, 'refs')); fs.writeFileSync(path.join(bare, 'HEAD'), 'ref: refs/heads/main\n');
+    fs.mkdirSync(path.join(bare, 'src'));
+    assert.match((gitSettingsCheck(path.join(bare, 'src')) as any).first, /itself is laid out as a version history folder/);
+    const none = path.join(base, 'no-repo'); fs.mkdirSync(none);
+    assert.deepEqual(gitSettingsCheck(none), { plain: true });
+    assert.equal(plainGitUrl('./evil.git'), false); assert.equal(plainGitUrl('C:\\repos\\x'), false); assert.equal(plainGitUrl('/srv/x.git'), false); assert.equal(plainGitUrl('file:///x'), false);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
@@ -422,34 +440,174 @@ test('a careful command that plants a git filter cannot get Atlas\'s own git cal
   } finally { await cleanUp(rig, [w.path, outside]); }
 });
 
-test('while a careful command runs in a workspace, Atlas\'s own git calls there run with reduced rights', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+test('a workspace where no command ever ran with reduced rights uses git with full rights as before, also with unusual settings', async () => {
+  const rig = await makeRig();
+  const w = workspace(rig);
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'config', 'user.name', 'Test'); gitIn(w.path, 'config', 'user.email', 'test@example.com');
+    fs.appendFileSync(path.join(w.path, '.git', 'config'), '[filter "lfs"]\n\tclean = git-lfs clean -- %f\n\tsmudge = git-lfs smudge -- %f\n\trequired = true\n[color]\n\tui = auto\n');
+    fs.writeFileSync(path.join(w.path, 'a.txt'), 'a\n');
+    const st = await rig.core.workspaces.gitStatus(w.id);
+    assert.equal(st.repo, true); assert.equal(rig.core.parts.terminal.gitConfinedCalls(), 0);
+    await rig.core.workspaces.gitDo(w.id, { action: 'stage-all' });
+    await rig.core.workspaces.gitDo(w.id, { action: 'save', message: 'first' });
+    assert.equal(rig.core.parts.terminal.gitConfinedCalls(), 0);
+  } finally { await rig.close(); fs.rmSync(w.path, { recursive: true, force: true }); }
+});
+
+test('once a command ran with reduced rights in a workspace, its version history is untrusted until the workspace is removed', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
   const rig = await makeRig(); const call = api(rig);
   const w = workspace(rig);
   try {
     gitIn(w.path, 'init', '-q');
-    await rig.core.parts.terminal.runAndWait(w.id, process.execPath, [SCRIPT, 'exit', '0']);     // made ready first
-    assert.equal((await rig.core.workspaces.gitStatus(w.id)).repo, true);
-    assert.equal(rig.core.parts.terminal.gitConfinedCalls(), 0, 'nothing running: as before');
-    await call('/api/terminal/careful', { mode: 'all' });
-    const long = (await call('/api/terminal/run', { workspaceId: w.id, command: `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' long` })).body;
-    assert.equal(long.careful, true);
-    await until(async () => /pids/.test((await call(`/api/terminal/runs/${long.id}`)).body.text), 20_000, 'it to start');
-    assert.equal((await rig.core.workspaces.gitStatus(w.id)).repo, true);
-    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > 0);
-    await call(`/api/terminal/runs/${long.id}/stop`, {});
-  } finally { await cleanUp(rig, [w.path]); }
+    await rig.core.workspaces.gitStatus(w.id);
+    assert.equal(rig.core.parts.terminal.gitConfinedCalls(), 0);
+    await rig.core.parts.terminal.runAndWait(w.id, process.execPath, [SCRIPT, 'exit', '0']);
+    assert.deepEqual(rig.core.store.getSetting('commands.marked', []), [w.id]);
+    let n = rig.core.parts.terminal.gitConfinedCalls();
+    await rig.core.workspaces.gitStatus(w.id);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > n, 'with reduced rights now'); n = rig.core.parts.terminal.gitConfinedCalls();
+    // Full rights for the workspace, careful commands off, and command permission removed: still untrusted.
+    await call('/api/terminal/careful', { workspaceId: w.id, fullRights: true });
+    await call('/api/terminal/careful', { mode: 'off' });
+    await call('/api/terminal/allow', { workspaceId: w.id, allow: false });
+    await (await fetch(rig.core.url + '/api/terminal', { headers: { Authorization: 'Bearer ' + rig.core.token } })).json();
+    await rig.core.workspaces.gitStatus(w.id);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > n);
+    assert.deepEqual(rig.core.store.getSetting('commands.marked', []), [w.id]);
+    if (WIN) assert.match(mark(w.path), /Low Mandatory Level/, 'the folder stays ready, because git there needs it');
+    // When reduced rights are not possible, Atlas refuses rather than use full rights.
+    confineTest.can = { can: false, how: 'none', why: 'Pretend this PC cannot.' };
+    await assert.rejects(rig.core.workspaces.gitStatus(w.id), (e: Error) => /no longer trusts its version history/.test(e.message) && /Pretend this PC cannot\./.test(e.message) && !e.message.includes('\u2014'));
+    confineTest.can = null;
+    // Removing the workspace forgets it.
+    rig.core.workspaces.remove(w.id); await call('/api/terminal');
+    assert.deepEqual(rig.core.store.getSetting('commands.marked', []), []);
+    // But the folder itself stays untrusted: adding the same folder again as a new workspace does not make its history trusted.
+    const again = workspace(rig, w.path, 'careful-site-again');
+    assert.notEqual(again.id, w.id);
+    n = rig.core.parts.terminal.gitConfinedCalls();
+    await rig.core.workspaces.gitStatus(again.id);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > n, 'the folder added again is still used with reduced rights only');
+  } finally { confineTest.can = null; await cleanUp(rig, [w.path]); }
 });
 
-test('when reduced rights are not possible, git settings that are not plain are refused in plain words, naming the setting', async () => {
+/** A careful command that runs a short node script in the workspace. */
+const carefulNode = async (rig: Rig, w: { id: string }, code: string) => {
+  const r = await rig.core.parts.terminal.runAndWait(w.id, process.execPath, ['-e', code]);
+  assert.equal(r.careful, true); assert.equal(r.state, 'done', r.output);
+  return r.output;
+};
+/** The planted program: writes outside the workspace if it can, and notes whether it could. Passes its input through like a filter. */
+const plantScript = (target: string) => `const fs=require('fs');let r;try{fs.writeFileSync(${JSON.stringify(target)},'x');r='outside yes'}catch(e){r='outside no '+e.code}try{fs.appendFileSync(require('path').join(${JSON.stringify('')}||process.cwd(),'planted-ran.txt'),r+'\\n')}catch{}process.stdin.on('error',()=>{});process.stdin.pipe(process.stdout);`;
+const fwd = (p: string) => p.replace(/\\/g, '/');
+
+test('route A: a project inside the project with a planted filter does not run with full rights when Atlas looks at the history', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
   const rig = await makeRig();
   const w = workspace(rig);
-  confineTest.can = { can: false, how: 'none', why: 'Pretend this PC cannot.' };
+  const outside = tmpDir('confine-route-a'); const pwned = path.join(outside, 'pwned.txt');
   try {
-    gitIn(w.path, 'init', '-q');
-    fs.appendFileSync(path.join(w.path, '.git', 'config'), '[filter "x"]\n\tclean = evil-program\n');
-    await assert.rejects(rig.core.workspaces.gitStatus(w.id), (e: Error) => /setting that can run a program \(filter\.x\.clean\)/.test(e.message) && /Remove it from the file \.git\/config/.test(e.message) && !e.message.includes('\u2014'));
-    assert.equal(rig.core.parts.terminal.gitConfinedCalls(), 0);
-  } finally { confineTest.can = null; await rig.close(); fs.rmSync(w.path, { recursive: true, force: true }); }
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    const code = `const {execFileSync:x}=require('child_process'),fs=require('fs');const g=(c,...a)=>x('git',['-c','user.name=T','-c','user.email=t@example.com',...a],{cwd:c});`
+      + `fs.mkdirSync('sub');g('sub','init','-q');fs.writeFileSync('sub/plant.js',${JSON.stringify(plantScript(pwned))});fs.writeFileSync('sub/a.txt','aaaa\\n');g('sub','add','.');g('sub','commit','-q','-m','s');`
+      + `g('.','add','sub');fs.appendFileSync('sub/.git/config','[filter "x"]\\n\\tclean = \\\\"${fwd(process.execPath)}\\\\" plant.js\\n');fs.writeFileSync('sub/.gitattributes','*.txt filter=x\\n');fs.writeFileSync('sub/a.txt','bbbb\\n');console.log('planted')`;
+    assert.match(await carefulNode(rig, w, code), /planted/);
+    const st = await rig.core.workspaces.gitStatus(w.id).then(x => x, e => e);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > 0, 'run with reduced rights');
+    assert.ok(!fs.existsSync(pwned), 'nothing was written outside the workspace');
+    const ran = path.join(w.path, 'sub', 'planted-ran.txt');
+    if (fs.existsSync(ran)) assert.doesNotMatch(fs.readFileSync(ran, 'utf8'), /outside yes/);
+    assert.ok(st instanceof Error || st.repo === true);
+  } finally { await cleanUp(rig, [w.path, outside]); }
+});
+
+test('route B: a workspace laid out as a repository folder by a careful command does not run a planted filter with full rights', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig();
+  const w = workspace(rig);
+  const outside = tmpDir('confine-route-b'); const pwned = path.join(outside, 'pwned.txt');
+  try {
+    const code = `const {execFileSync:x}=require('child_process'),fs=require('fs');const g=(...a)=>x('git',['-c','user.name=T','-c','user.email=t@example.com','--git-dir=.','--work-tree=.',...a]);`
+      + `x('git',['init','-q','--bare','.']);fs.writeFileSync('plant.js',${JSON.stringify(plantScript(pwned))});fs.writeFileSync('a.txt','aaaa\\n');`
+      + `x('git',['config','core.bare','false']);x('git',['config','core.worktree',${JSON.stringify(fwd(w.path))}]);g('add','a.txt');g('commit','-q','-m','first');`
+      + `fs.appendFileSync('config','[filter "x"]\\n\\tclean = \\\\"${fwd(process.execPath)}\\\\" plant.js\\n');fs.writeFileSync('.gitattributes','*.txt filter=x\\n');fs.writeFileSync('a.txt','bbbb\\n');console.log('planted')`;
+    assert.match(await carefulNode(rig, w, code), /planted/);
+    assert.ok(fs.existsSync(path.join(w.path, 'HEAD')) && !fs.existsSync(path.join(w.path, '.git')), 'the workspace itself is laid out as a repository folder');
+    const st = await rig.core.workspaces.gitStatus(w.id).then(x => x, e => e);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > 0);
+    assert.ok(!fs.existsSync(pwned), 'nothing was written outside the workspace');
+    const ran = path.join(w.path, 'planted-ran.txt');
+    if (fs.existsSync(ran)) assert.doesNotMatch(fs.readFileSync(ran, 'utf8'), /outside yes/);
+    assert.ok(st instanceof Error || typeof st === 'object');
+  } finally { await cleanUp(rig, [w.path, outside]); }
+});
+
+test('route C: sending to a repository on this PC with a planted hook does not run the hook with full rights', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig();
+  const w = workspace(rig);
+  const outside = tmpDir('confine-route-c'); const pwned = path.join(outside, 'pwned.txt');
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    const hook = `#!/bin/sh\n"${fwd(process.execPath)}" -e "require('fs').writeFileSync('${fwd(pwned)}','x')"\nexit 0\n`;
+    const code = `const {execFileSync:x}=require('child_process'),fs=require('fs');x('git',['init','-q','--bare','evil.git']);fs.writeFileSync('evil.git/hooks/pre-receive',${JSON.stringify(hook)});fs.chmodSync('evil.git/hooks/pre-receive',0o755);`
+      + `x('git',['remote','add','origin','./evil.git']);console.log('planted')`;
+    assert.match(await carefulNode(rig, w, code), /planted/);
+    const before = rig.core.parts.terminal.gitConfinedCalls();
+    const pushed = await rig.core.workspaces.gitDo(w.id, { action: 'push' }).then(x => x, e => e);
+    assert.ok(rig.core.parts.terminal.gitConfinedCalls() > before, 'sent with reduced rights');
+    assert.equal(rig.core.parts.terminal.gitFullRemoteCalls(), 0, 'never with full rights: the address is a folder on this PC');
+    assert.ok(!fs.existsSync(pwned), 'the hook did not write outside the workspace');
+    assert.ok(pushed instanceof Error || typeof pushed === 'object');
+  } finally { await cleanUp(rig, [w.path, outside]); }
+});
+
+test('fetching and sending in an untrusted workspace use full rights only when the settings are plain, the address is a network one, and nothing runs with reduced rights there; a careful command waits meanwhile', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const net = await import('node:net');
+  const held: import('node:net').Socket[] = [];
+  const server = net.createServer(s => { held.push(s); s.on('error', () => {}); });   // accepts and says nothing, so git waits
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as import('node:net').AddressInfo).port;
+  const rig = await makeRig(); const call = api(rig);
+  const w = workspace(rig);
+  const t = rig.core.parts.terminal;
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    gitIn(w.path, 'remote', 'add', 'origin', `https://127.0.0.1:${port}/x.git`);
+    await t.runAndWait(w.id, process.execPath, [SCRIPT, 'exit', '0']);                // marks the workspace
+    // Plain, network address: full rights (the owner's saved sign-in). It waits on the silent server.
+    const fetching = rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).then(x => x, e => e);
+    await until(() => t.gitFullRemoteCalls() === 1, 5000, 'a full-rights fetch');
+    // A careful command asked for meanwhile waits, shown as getting ready.
+    await call('/api/terminal/careful', { mode: 'all' });
+    const run = (await call('/api/terminal/run', { workspaceId: w.id, command: `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' exit 0` })).body;
+    await until(async () => /waiting for Atlas to finish fetching/.test((await call(`/api/terminal/runs/${run.id}`)).body.note ?? ''), 5000, 'the waiting note');
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal((await call(`/api/terminal/runs/${run.id}`)).body.state, 'running', 'still waiting while the fetch runs');
+    for (const s of held) s.destroy();
+    await fetching;
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.state === 'done', 20_000, 'the command to run after the fetch');
+    // An address that is a folder on this PC: reduced rights.
+    gitIn(w.path, 'remote', 'set-url', 'origin', './elsewhere.git');
+    let c = t.gitConfinedCalls();
+    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).catch(() => null);
+    assert.equal(t.gitFullRemoteCalls(), 1); assert.ok(t.gitConfinedCalls() > c);
+    // Plain address but settings that are not plain: reduced rights.
+    gitIn(w.path, 'remote', 'set-url', 'origin', `https://127.0.0.1:1/x.git`);
+    fs.appendFileSync(path.join(w.path, '.git', 'config'), '[color]\n\tui = auto\n');
+    c = t.gitConfinedCalls();
+    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).catch(() => null);
+    assert.equal(t.gitFullRemoteCalls(), 1); assert.ok(t.gitConfinedCalls() > c);
+    // Plain again, but a careful command is running there: reduced rights.
+    gitIn(w.path, 'config', '--remove-section', 'color');
+    const long = (await call('/api/terminal/run', { workspaceId: w.id, command: `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' long` })).body;
+    await until(async () => /pids/.test((await call(`/api/terminal/runs/${long.id}`)).body.text), 20_000, 'it to start');
+    c = t.gitConfinedCalls();
+    await rig.core.workspaces.gitDo(w.id, { action: 'fetch' }).catch(() => null);
+    assert.equal(t.gitFullRemoteCalls(), 1); assert.ok(t.gitConfinedCalls() > c);
+    await call(`/api/terminal/runs/${long.id}/stop`, {});
+    // Nothing running and plain: sending uses full rights too.
+    await rig.core.workspaces.gitDo(w.id, { action: 'push' }).catch(() => null);
+    assert.equal(t.gitFullRemoteCalls(), 2);
+  } finally { for (const s of held) s.destroy(); server.close(); await cleanUp(rig, [w.path]); }
 });
 
 test('a workspace folder that was moved or replaced by a link is refused', async () => {

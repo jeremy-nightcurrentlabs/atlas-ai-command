@@ -10,6 +10,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { gitSettingsCheck, gitRefusal } from './confine.ts';
+
+/** Said when a fetch or send had to run with reduced rights and did not work. */
+const SIGN_IN_NOTE = 'With reduced rights git cannot use your saved sign-in, which may be why this did not work.';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
@@ -360,30 +363,27 @@ export class Workspaces {
   // ---------- version history (git) and GitHub
 
   /**
-   * Set by the terminal part. A careful command can change .git/config in its workspace, and that file can name
-   * programs git runs. So when the settings are not plain (see confine.ts), or a careful command is running in that
-   * folder, a git call is run with reduced rights through here, or refused. Without it, such a call is refused.
+   * Set by the terminal part. A command with reduced rights could leave anything in its workspace, including git
+   * settings and hooks that run programs. So once that has happened in a workspace ("marked"), every one of Atlas's
+   * own git calls there runs with reduced rights through here, or is refused. Unmarked workspaces: git as always.
    */
   gitGuard: null | {
-    busy(cwd: string): boolean;
+    marked(cwd: string): boolean;
     run(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string> }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string }>;
+    /** Runs fn with full rights while no reduced-rights command or git call can run in that folder; null when one is running now. */
+    exclusive<T>(cwd: string, fn: () => Promise<T>): Promise<T> | null;
   } = null;
 
   /** Runs the git program with fixed arguments. No shell is involved, and settings inside a folder cannot make git run other programs for a look. */
-  private git(cwd: string, args: string[], o: { timeout?: number; ok?: number[] } = {}): Promise<string> {
+  private git(cwd: string, args: string[], o: { timeout?: number; ok?: number[]; full?: boolean } = {}): Promise<string> {
     const safe = ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'credential.interactive=auto', '-c', 'protocol.ext.allow=never', '-c', 'protocol.file.allow=user',
       // Atlas never runs a project's git hooks: a hook is a program, and a project (or a brain editing it) could plant one.
       '-c', `core.hooksPath=${process.platform === 'win32' ? 'NUL' : '/dev/null'}`];
     const gitEnv = { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', GIT_PAGER: 'cat', GIT_EDITOR: 'true', GIT_ASKPASS: process.env.GIT_ASKPASS ?? '' };
-    const failed = (code: unknown, stdout: string, stderr: string, message: string) => (o.ok ?? []).includes(code as number) ? null
-      : new WsError(400, (String(stderr || stdout || message).trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ') || 'Git could not do that').slice(0, 600));
-    const check = gitSettingsCheck(cwd);
-    if (!check.plain || this.gitGuard?.busy(cwd)) {
-      const first = check.plain ? null : check.first;
-      if (!this.gitGuard) return Promise.reject(new WsError(403, gitRefusal(first, 'Commands with reduced rights are not set up here.')));
+    if (!o.full && this.gitGuard?.marked(cwd)) {
       return this.gitGuard.run(cwd, this.d.git ?? 'git', [...safe, ...args], { timeout: o.timeout ?? 20_000, env: gitEnv }).then(r => {
-        if (r.refused) throw new WsError(403, gitRefusal(first, r.refused));
-        if (r.code !== 0) { const e = failed(r.code, r.stdout, r.stderr, 'Git could not do that'); if (e) throw e; }
+        if (r.refused) throw new WsError(403, gitRefusal(r.refused));
+        if (r.code !== 0 && !(o.ok ?? []).includes(r.code as number)) throw new WsError(400, (String(r.stderr || r.stdout).trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ') || 'Git could not do that').slice(0, 600));
         return r.stdout;
       });
     }
@@ -464,12 +464,18 @@ export class Workspaces {
       }
       case 'branch': await this.git(w.path, ['switch', '-c', branch(b.name)]); return this.gitStatus(id);
       case 'switch': await this.git(w.path, ['switch', branch(b.name)]); return this.gitStatus(id);
-      case 'fetch': remote(); await this.git(w.path, ['fetch', '--prune', 'origin'], { timeout: 120_000 }); return this.gitStatus(id);
-      case 'pull': remote(); await this.git(w.path, ['pull', '--ff-only'], { timeout: 180_000 }); return this.gitStatus(id);
+      case 'fetch': remote(); await this.gitRemote(w, ['fetch', '--prune', '--no-recurse-submodules', 'origin'], 120_000); return this.gitStatus(id);
+      case 'pull': {       // get the latest: fetched (with the saved sign-in where that is safe), then moved forward
+        remote();
+        if (!this.gitGuard?.marked(w.path)) { await this.git(w.path, ['pull', '--ff-only', '--no-recurse-submodules'], { timeout: 180_000 }); return this.gitStatus(id); }
+        await this.gitRemote(w, ['fetch', '--no-recurse-submodules'], 180_000);
+        await this.git(w.path, ['merge', '--ff-only', '@{u}'], { timeout: 60_000 });
+        return this.gitStatus(id);
+      }
       case 'push': {
         remote();
         const s = await this.gitStatus(id); if (!s.repo) throw new WsError(400, s.message);
-        await this.git(w.path, s.upstream ? ['push'] : ['push', '-u', 'origin', branch(s.branch)], { timeout: 180_000 });
+        await this.gitRemote(w, s.upstream ? ['push', '--no-recurse-submodules'] : ['push', '--no-recurse-submodules', '-u', 'origin', branch(s.branch)], 180_000);
         return this.gitStatus(id);
       }
       case 'connect': {    // point this folder at a GitHub repository
@@ -481,6 +487,22 @@ export class Workspaces {
       default: throw new WsError(400, 'Unknown action');
     }
   }
+  /**
+   * Fetching and sending. In a marked workspace they keep the owner's saved sign-in (full rights) only when the
+   * settings are plain (which also means every remote address is https, ssh, git or user@host:path, never a folder on
+   * this PC), submodules are not followed, hooks are off as always, and no reduced-rights command or git call is
+   * running there (none can start until it ends). Otherwise they run with reduced rights.
+   */
+  private async gitRemote(w: Workspace, args: string[], timeout: number): Promise<string> {
+    const guard = this.gitGuard;
+    if (!guard || !guard.marked(w.path)) return this.git(w.path, args, { timeout });
+    if (args.includes('--no-recurse-submodules') && gitSettingsCheck(w.path).plain) {
+      const full = guard.exclusive(w.path, () => this.git(w.path, args, { timeout, full: true }));
+      if (full) return full;
+    }
+    return this.git(w.path, args, { timeout }).catch((e: WsError) => { throw e.status === 400 ? new WsError(400, `${e.message} ${SIGN_IN_NOTE}`.slice(0, 800)) : e; });
+  }
+
   private remoteUrl(v: unknown): string {
     if (typeof v !== 'string' || v.length > 300) throw new WsError(400, 'Paste the address of the repository');
     const short = /^([\w.-]+)\/([\w.-]+)$/.exec(v.trim());

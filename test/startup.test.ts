@@ -12,7 +12,7 @@ import {
   launchAgentPlist, launchDaemonPlist, windowsServiceConf, serviceSid, TRUSTED_INSTALLER, sddlProblem, readMarker, folderRefusal,
   grantCommands, ownerAccounts, shareWithOwners, windowsAcl, unixProblem, winTool, CORE_SCRIPT, SERVICE, type Sys,
   existingDataProblem, dataAclProblem, dataContentsProblem, setExactAcl, sameAcl, windowsDataSddl, windowsMarkerSddl, prepareGrant, sameFolder, linkOnPath,
-  passThroughWords, programTree, programRoots,
+  passThroughWords, programTree, programRoots, makeFolderWithAcl, undoNewFolder, runOnHeldFolder, walkInside,
 } from '../src/core/startup.ts';
 
 const WIN = process.platform === 'win32';
@@ -395,7 +395,7 @@ test('the sign-in entry can be written and read back through the test folder onl
 
 const SVC = serviceSid(SERVICE.name), OWNER = 'S-1-5-21-11-22-33-1001';
 const GOOD = windowsDataSddl(SVC, OWNER);
-const goodAcl = async () => [GOOD];
+const goodAcl = async (p: string[]) => p.map(() => GOOD);
 
 test('an existing service data folder: only the system, administrators and the service may have any entry at all', () => {
   assert.equal(dataAclProblem(GOOD, SVC, OWNER), null);
@@ -435,6 +435,77 @@ test('an existing service data folder is refused when planted (Windows stand-in 
     assert.match((await existingDataProblem(link, { sys: 'win32', svcSid: SVC, ownerSid: OWNER, acl: goodAcl }))!, /link or junction/);
     assert.match(dataContentsProblem(path.join(base, 'nope'))!, /could not be read/);
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('an existing data folder is checked at every level: every item must be the service\'s own, with no entry for anyone else and no link', { skip: !WIN && 'Windows permission lists; Linux was checked for real' }, async () => {
+  const base = tmpDir('svc-deep');
+  try {
+    const prev = path.join(base, 'previous');
+    fs.mkdirSync(path.join(prev, 'engines', 'llama'), { recursive: true }); fs.mkdirSync(path.join(prev, 'confine'));
+    fs.writeFileSync(path.join(prev, 'engines', 'llama', 'llama-server.exe'), 'x'); fs.writeFileSync(path.join(prev, 'token'), 'x');
+    const o = { sys: 'win32' as Sys, svcSid: SVC, ownerSid: OWNER };
+    assert.equal(await existingDataProblem(prev, { ...o, acl: goodAcl }), null);
+    // A planted entry deep inside, on what the service would run.
+    const planted = (target: string, sddl: string) => async (p: string[]) => p.map(x => x === target ? sddl : GOOD);
+    const exe = path.join(prev, 'engines', 'llama', 'llama-server.exe');
+    assert.match((await existingDataProblem(prev, { ...o, acl: planted(exe, GOOD + '(A;;FA;;;S-1-5-21-11-22-33-4444)') }))!, /"engines\\llama\\llama-server.exe" in it: the account S-1-5-21-11-22-33-4444 has an entry/);
+    // A folder inside made by another account (its owner), as if it had been made in the moment before the list was set.
+    assert.match((await existingDataProblem(prev, { ...o, acl: planted(path.join(prev, 'confine'), GOOD.replace('O:BA', 'O:S-1-5-21-11-22-33-4444')) }))!, /"confine" in it: it is owned by an account/);
+    // A junction anywhere inside.
+    fs.symlinkSync(base, path.join(prev, 'engines', 'llama', 'more'), 'junction');
+    assert.match((await existingDataProblem(prev, { ...o, acl: goodAcl }))!, /"engines\\llama\\more" in it is a link or junction/);
+    fs.rmSync(path.join(prev, 'engines', 'llama', 'more'));
+    // Too much to check is a refusal, not a partial check.
+    assert.match((await existingDataProblem(prev, { ...o, acl: goodAcl, cap: 2 }))!, /more than 2/);
+    assert.ok('items' in walkInside(prev));
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('a failed install never leaves a data folder a later install would trust', () => {
+  const base = tmpDir('svc-undo');
+  try {
+    const a = path.join(base, 'Atlas AI Command');
+    fs.mkdirSync(a); fs.writeFileSync(path.join(a, 'service.json'), '{}');
+    assert.deepEqual(undoNewFolder(a, ['service.json']), { how: 'removed', where: a }, 'only what this run wrote: removed');
+    assert.equal(fs.existsSync(a), false);
+    fs.mkdirSync(a); fs.mkdirSync(path.join(a, 'engines'));
+    const r = undoNewFolder(a, ['service.json']);
+    assert.equal(r.how, 'renamed'); assert.match(r.where, /\(untrusted /);
+    assert.equal(fs.existsSync(a), false, 'nothing is left under the trusted name'); assert.ok(fs.existsSync(path.join(r.where, 'engines')), 'what was planted is kept for the administrator to look at');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('Windows: the data folder is made with its permission list in the same step, and refused if anything is already there', { skip: !WIN && 'Windows' }, async () => {
+  const base = tmpDir('svc-make');
+  const me = /"(S-1-[\d-]+)"/.exec(execFileSync(winTool('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }))![1];
+  const dir = path.join(base, 'Atlas AI Command');
+  try {
+    // (Administrators would own it in a real install; this account must own it here, and keeps full rights so the test can tidy up.)
+    const want = windowsDataSddl(SVC, me).replace('O:BA', `O:${me}`).replace('(A;;RC;;;', '(A;OICI;FA;;;');
+    const made = await makeFolderWithAcl(dir, want);
+    assert.ok(made.ok && sameAcl(made.sddl, want), JSON.stringify(made));
+    assert.ok(made.ok && !/ID;/.test(made.sddl), 'nothing inherited from the folder above, at any moment');
+    const again = await makeFolderWithAcl(dir, want);
+    assert.equal(again.ok, false); assert.match((again as any).why, /already there/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('Windows: a folder is held so it cannot be renamed or replaced while it is shared, and must be the very same folder', { skip: !WIN && 'Windows' }, async () => {
+  const base = tmpDir('svc-hold');
+  try {
+    const d = path.join(base, 'site'); fs.mkdirSync(d);
+    const st = fs.statSync(d, { bigint: true }); const id = { real: d, dev: String(st.dev), ino: String(st.ino) };
+    process.env.ATLAS_TEST_RA = d; process.env.ATLAS_TEST_RB = d + '-moved'; process.env.ATLAS_TEST_RP = base; process.env.ATLAS_TEST_RQ = base + '-moved';
+    const probe = 'for (const [a,b] of [[process.env.ATLAS_TEST_RA,process.env.ATLAS_TEST_RB],[process.env.ATLAS_TEST_RP,process.env.ATLAS_TEST_RQ]]) { try { require(`fs`).renameSync(a,b); console.log(`ALLOWED`) } catch (e) { console.log(e.code) } }';
+    const held = await runOnHeldFolder(id, process.execPath, ['-e', probe]);
+    assert.equal(held.code, 0); assert.ok(!/ALLOWED/.test(held.out), held.out);
+    assert.deepEqual(held.out.split(/\r?\n/).map(x => x.trim()), ['EBUSY', 'EPERM'], 'neither the folder nor the one above it can be renamed meanwhile');
+    const other = await runOnHeldFolder({ ...id, ino: '12345' }, process.execPath, ['-e', 'console.log(1)']);
+    assert.equal(other.code, 93); assert.match(other.out, /NOT-SAME/);
+  } finally {
+    for (const k of ['ATLAS_TEST_RA', 'ATLAS_TEST_RB', 'ATLAS_TEST_RP', 'ATLAS_TEST_RQ']) delete process.env[k];
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test('a fresh data folder gets exactly one complete permission list, read back and compared (Windows stand-in)', { skip: !WIN && 'Windows permission lists' }, async () => {

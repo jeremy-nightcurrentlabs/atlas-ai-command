@@ -42,8 +42,8 @@ export const SERVICE = {
 export const winTool = (exe: string) => path.win32.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', exe);
 export const POWERSHELL = () => path.win32.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
-const run = (program: string, args: string[], timeout = 15000) => new Promise<{ code: number; out: string; err: string }>(resolve => {
-  execFile(program, args, { windowsHide: true, timeout, encoding: 'utf8' }, (e, out, err) => {
+const run = (program: string, args: string[], timeout = 15000, env?: Record<string, string>) => new Promise<{ code: number; out: string; err: string }>(resolve => {
+  execFile(program, args, { windowsHide: true, timeout, encoding: 'utf8', maxBuffer: 16 << 20, env: env ? { ...process.env, ...env } : process.env }, (e, out, err) => {
     resolve({ code: e ? (typeof (e as any).code === 'number' ? (e as any).code : 1) : 0, out: String(out ?? ''), err: String(err ?? '') });
   });
 });
@@ -566,8 +566,13 @@ export async function grantFolder(id: FolderId, write: boolean, o: { sys?: Sys; 
     }
   }
   for (const s of steps) {
-    const r = await run(s.program, s.args, 120000);
-    if (r.code !== 0) return { ok: false, message: `That did not work: ${(r.err || r.out).trim().slice(0, 300)}\n\nThe command was:\n${typed(s)}` };
+    // Windows: the folder is held open (so it cannot be renamed or replaced) and checked to be the same one while it is shared.
+    // Linux and macOS: the commands act on the path just after the identity check (a few milliseconds).
+    const r = sys === 'win32' ? await runOnHeldFolder(id, s.program, s.args).then(x => ({ code: x.code, out: x.out, err: '' })) : await run(s.program, s.args, 120000);
+    if (r.code !== 0) {
+      const why = /NOT-SAME|IS-LINK|NOT-OPENED|NO-INFO/.test(r.out) ? `The folder ${real} changed or could not be held while it was being shared, so nothing was shared. Try again.` : `That did not work: ${(r.err || r.out).trim().slice(0, 300)}`;
+      return { ok: false, message: `${why}\n\nThe command was:\n${typed(s)}` };
+    }
   }
   return { ok: true, message: `The Atlas service may now ${write ? 'read and change' : 'read'} files in ${real}.` };
 }
@@ -660,28 +665,152 @@ export async function setExactAcl(p: string, sddl: string, isDir = true): Promis
     (e, out) => resolve(e ? '' : String(out ?? '').trim().split(/\r?\n/).pop() ?? '')));
 }
 
+/** Windows: the permission lists of many files and folders at once, in the same order (empty text for one that could not be read). */
+export async function windowsAclMany(paths: string[]): Promise<string[]> {
+  if (!paths.length) return [];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-acl-'));
+  const list = path.join(tmp, 'list.txt');
+  try {
+    fs.writeFileSync(list, paths.join('\r\n'), 'utf8');
+    const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command',
+      "Get-Content -LiteralPath $env:ATLAS_LIST -Encoding UTF8 | ForEach-Object { try { (Get-Acl -LiteralPath $_ -ErrorAction Stop).Sddl } catch { '-' } }"], 600000, { ATLAS_LIST: list });
+    const lines = r.out.split(/\r?\n/).filter(Boolean);
+    return paths.map((_, i) => lines[i] && lines[i] !== '-' ? lines[i] : '');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+function nameOf(file: string, id: number): string | null {
+  try { for (const line of fs.readFileSync(file, 'utf8').split('\n')) { const f = line.split(':'); if (f[2] === String(id)) return f[0]; } } catch { /* none */ }
+  return null;
+}
+
+/** Every item inside a folder, at every level, never following a link; past the limit the answer is a refusal. */
+export function walkInside(dir: string, cap = 100000): { items: string[] } | { problem: string } {
+  const items: string[] = [];
+  const stack = [dir];
+  while (stack.length) {
+    const d = stack.pop()!;
+    let names: string[];
+    try { names = fs.readdirSync(d); } catch { return { problem: `${path.relative(dir, d) || 'it'} could not be read` }; }
+    for (const n of names) {
+      const p = path.join(d, n);
+      if (items.length >= cap) return { problem: `it holds more than ${cap} files and folders, so it could not all be checked` };
+      let st: fs.Stats;
+      try { st = fs.lstatSync(p); } catch { return { problem: `"${path.relative(dir, p)}" in it could not be checked` }; }
+      if (st.isSymbolicLink()) return { problem: `"${path.relative(dir, p)}" in it is a link or junction` };
+      if (!st.isFile() && !st.isDirectory()) return { problem: `"${path.relative(dir, p)}" in it is not a plain file or folder` };
+      items.push(p);
+      if (st.isDirectory()) stack.push(p);
+    }
+  }
+  return { items };
+}
+
 /**
- * An existing data folder is used again only if no ordinary account could have made it or put anything in it.
+ * An existing data folder is used again only if no ordinary account could have made it or put anything in it:
+ * the folder and every item inside it, at every level, must belong to the system, administrators or the service,
+ * with no permission for anyone else (the owner may only read), and nothing may be a link or junction.
  * Answers a plain reason to refuse, or null. Nothing is changed.
  */
-export async function existingDataProblem(dir: string, o: { sys?: Sys; svcSid?: string; ownerSid?: string; serviceUid?: number | null; acl?: (p: string[]) => Promise<string[]> } = {}): Promise<string | null> {
+export async function existingDataProblem(dir: string, o: { sys?: Sys; svcSid?: string; ownerSid?: string; serviceUid?: number | null; ownersGid?: number | null; acl?: (p: string[]) => Promise<string[]>; cap?: number } = {}): Promise<string | null> {
   const sys = o.sys ?? SYS;
   let st: fs.Stats;
   try { st = fs.lstatSync(dir); } catch { return 'it could not be checked'; }
   if (st.isSymbolicLink()) return 'it is a link or junction to somewhere else';
   if (!st.isDirectory()) return 'it is not a folder';
   try { const real = fs.realpathSync.native(dir); if (sys === 'win32' ? real.toLowerCase() !== path.resolve(dir).toLowerCase() : real !== path.resolve(dir)) return 'it leads somewhere else'; } catch { return 'it could not be checked'; }
+  const top = dataContentsProblem(dir);
+  if (top) return top;
+  const walked = walkInside(dir, o.cap);
+  if ('problem' in walked) return walked.problem;
+  const label = (p: string) => p === dir ? 'it' : `"${path.relative(dir, p)}" in it`;
   if (sys === 'win32') {
-    const [sddl] = await (o.acl ?? windowsAcl)([dir]);
-    const why = sddl ? dataAclProblem(sddl, o.svcSid ?? serviceSid(SERVICE.name), o.ownerSid ?? '') : 'its permissions could not be read';
-    if (why) return why;
-  } else {
-    if (!(st.uid === 0 || (o.serviceUid != null && st.uid === o.serviceUid))) return 'it is owned by an account that is not the system administrator or the Atlas service';
-    if ((st.mode & 0o077) & ~0o010) return 'other accounts on this PC have rights to it';
-    const up = unixProblem(path.dirname(path.resolve(dir)), null, 0);
-    if (up) return `the folder above it is not safe: ${up}`;
+    const all = [dir, ...walked.items];
+    const acls = await (o.acl ?? windowsAclMany)(all);
+    for (let i = 0; i < all.length; i++) {
+      const why = acls[i] ? dataAclProblem(acls[i], o.svcSid ?? serviceSid(SERVICE.name), o.ownerSid ?? '') : 'its permissions could not be read';
+      if (why) return all[i] === dir ? why : `${label(all[i])}: ${why}`;
+    }
+    return null;
   }
-  return dataContentsProblem(dir);
+  const up = unixProblem(path.dirname(path.resolve(dir)), null, 0);
+  if (up) return `the folder above it is not safe: ${up}`;
+  // Owned by the system administrator or the service; an earlier service's account that no longer exists counts as the service.
+  const uidOk = (uid: number) => uid === 0 || (o.serviceUid != null && uid === o.serviceUid) || (uid < 1000 && nameOf('/etc/passwd', uid) === null);
+  const gidOk = (gid: number) => gid === 0 || (o.ownersGid != null && gid === o.ownersGid) || nameOf('/etc/group', gid) === null;
+  if (!uidOk(st.uid)) return 'it is owned by an account that is not the system administrator or the Atlas service';
+  if ((st.mode & 0o077) & ~0o010) return 'other accounts on this PC have rights to it';
+  for (const p of walked.items) {
+    const s2 = fs.lstatSync(p);
+    if (!uidOk(s2.uid)) return `${label(p)} belongs to another account`;
+    if (s2.mode & 0o027) return `${label(p)}: other accounts on this PC have rights to it`;
+    if ((s2.mode & 0o050) && !gidOk(s2.gid)) return `${label(p)}: another group may read it`;
+  }
+  return null;
+}
+
+/**
+ * Windows: makes a folder with its complete permission list in the same step, so there is no moment in which
+ * it has any other permissions. Fails if anything is already there. Answers the list as read back, or a reason.
+ */
+export async function makeFolderWithAcl(p: string, sddl: string): Promise<{ ok: true; sddl: string } | { ok: false; why: string }> {
+  const script = WIN_HELPER + "$r = [AtlasWin]::MakeFolder($env:ATLAS_PATH, $env:ATLAS_SDDL); if ($r -ne 0) { 'FAILED ' + $r; exit 1 }; (Get-Acl -LiteralPath $env:ATLAS_PATH).Sddl";
+  const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', script], 120000, { ATLAS_PATH: p, ATLAS_SDDL: sddl });
+  const last = r.out.trim().split(/\r?\n/).pop() ?? '';
+  if (r.code !== 0 || !last.startsWith('O:')) return { ok: false, why: /FAILED 183/.test(r.out) ? 'something is already there' : `Windows said: ${(r.out + r.err).trim().slice(0, 300)}` };
+  return { ok: true, sddl: last };
+}
+
+/**
+ * After a failed install: a data folder this run made is removed if it still holds only what this run put in it;
+ * otherwise it is renamed to a clearly marked "untrusted" name, so that no later install would trust it.
+ */
+export function undoNewFolder(dir: string, made: string[]): { how: 'removed' | 'renamed' | 'left'; where: string } {
+  try {
+    const names = fs.readdirSync(dir);
+    if (names.every(n => made.includes(n))) {
+      for (const n of names) { const st = fs.lstatSync(path.join(dir, n)); if (!st.isFile() || st.isSymbolicLink()) throw new Error('not ours'); }
+      for (const n of names) fs.unlinkSync(path.join(dir, n));
+      fs.rmdirSync(dir);
+      return { how: 'removed', where: dir };
+    }
+  } catch { /* renamed below */ }
+  const to = `${dir} (untrusted ${new Date().toISOString().replace(/[:.]/g, '-')})`;
+  try { fs.renameSync(dir, to); return { how: 'renamed', where: to }; } catch { return { how: 'left', where: dir }; }
+}
+
+/** Windows, small native helpers compiled by PowerShell itself from this text (nothing is downloaded). */
+const WIN_HELPER = `Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices; using System.Diagnostics; using Microsoft.Win32.SafeHandles;
+public static class AtlasWin {
+  [StructLayout(LayoutKind.Sequential)] struct SA { public int n; public IntPtr sd; public int inherit; }
+  [StructLayout(LayoutKind.Sequential)] public struct INFO { public uint attr; public uint c1, c2, a1, a2, w1, w2; public uint vol; public uint sizeHi, sizeLo, links, idxHi, idxLo; }
+  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string s, uint rev, out IntPtr sd, IntPtr size);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateDirectoryW(string p, ref SA sa);
+  [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern SafeFileHandle CreateFileW(string n, uint access, uint share, IntPtr sa, uint disp, uint flags, IntPtr t);
+  [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetFileInformationByHandle(SafeFileHandle h, out INFO i);
+  public static int MakeFolder(string p, string sddl) {
+    IntPtr sd; if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out sd, IntPtr.Zero)) return Marshal.GetLastWin32Error();
+    try { SA sa = new SA(); sa.n = Marshal.SizeOf(typeof(SA)); sa.sd = sd; return CreateDirectoryW(p, ref sa) ? 0 : Marshal.GetLastWin32Error(); } finally { LocalFree(sd); }
+  }
+}
+"@; `;
+
+/**
+ * Windows: runs one program on a folder while holding it open so that it cannot be renamed, moved or replaced,
+ * after checking that the open folder is exactly the expected one (volume serial number and file index).
+ */
+export async function runOnHeldFolder(id: FolderId, program: string, args: string[]): Promise<{ code: number; out: string }> {
+  const script = WIN_HELPER
+    // Reading its list is asked for, so that the sharing rules apply; rename and delete are not shared, so they are refused meanwhile.
+    + "$h = [AtlasWin]::CreateFileW($env:ATLAS_PATH, 0x81, 3, [IntPtr]::Zero, 3, 0x02200000, [IntPtr]::Zero); if ($h.IsInvalid) { 'NOT-OPENED'; exit 90 }; "
+    + "try { $i = New-Object AtlasWin+INFO; if (-not [AtlasWin]::GetFileInformationByHandle($h, [ref]$i)) { 'NO-INFO'; exit 91 }; "
+    + "if ($i.attr -band 0x400) { 'IS-LINK'; exit 92 }; $idx = ([uint64]$i.idxHi -shl 32) -bor [uint64]$i.idxLo; "
+    + "if ([string]$i.vol -ne $env:ATLAS_DEV -or [string]$idx -ne $env:ATLAS_INO) { 'NOT-SAME'; exit 93 }; "
+    + "$a = $env:ATLAS_ARGS | ConvertFrom-Json; & $env:ATLAS_PROGRAM @a; exit $LASTEXITCODE } finally { $h.Dispose() }";
+  const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', script], 300000, { ATLAS_PATH: id.real, ATLAS_DEV: id.dev, ATLAS_INO: id.ino, ATLAS_PROGRAM: program, ATLAS_ARGS: JSON.stringify(args) });
+  return { code: r.code, out: (r.out + r.err).trim() };
 }
 
 // ---------- the program the background service runs
