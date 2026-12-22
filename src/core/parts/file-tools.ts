@@ -36,13 +36,13 @@ const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 function tools(core: Core): ToolDef[] {
   const ws = core.workspaces;
-  const here = () => ws.list().filter(w => w.exists);
+  const here = (ctx?: ToolCtx) => ws.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
 
   /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
   const find = (value: unknown, ctx: ToolCtx) => {
-    const all = here();
+    const all = here(ctx);
     const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
-    const names = all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
+    const names = core.guards.strict(ctx) ? '' : all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
     if (!want) throw new Error(`Say which workspace. ${names}`);
     const byName = all.filter(w => w.name.toLowerCase() === want.toLowerCase());
     const w = all.find(x => x.id === want) ?? (byName.length === 1 ? byName[0] : undefined);
@@ -60,13 +60,14 @@ function tools(core: Core): ToolDef[] {
 
   /** Is this one of the files that are never handed to a brain? Looks at the name asked for and at the file it really is
    *  (a link, or a shortened Windows name, can point at a private file under another name). */
-  const isPrivate = (id: string, p: unknown): boolean => {
+  const isPrivate = (id: string, p: unknown, ctx: ToolCtx): boolean => {
+    if (core.guards.lifted('private', ctx)) return false;             // the owner lifted this safeguard
     if (typeof p !== 'string') return false;
     const names = [p.replace(/[\\/]+$/, '')];
     try { const full = ws.resolve(ws.get(id), p); names.push(full); if (fs.existsSync(full)) names.push(fs.realpathSync.native(full)); } catch { /* the workspace refuses this path itself, with its own words */ }
     return names.some(n => Workspaces.describe(path.basename(n), 0).sensitive || Workspaces.inGit(n === names[0] ? n : path.relative(ws.get(id).path, n)));
   };
-  const notPrivate = (id: string, p: unknown) => { if (isPrivate(id, p)) throw new Error(PRIVATE); };
+  const notPrivate = (id: string, p: unknown, ctx: ToolCtx) => { if (isPrivate(id, p, ctx)) throw new Error(PRIVATE); };
 
   const anyWorkspace = () => here().length > 0;
   const anyChangeable = () => here().some(w => w.write);
@@ -80,8 +81,8 @@ function tools(core: Core): ToolDef[] {
       description: 'Lists the folders on this PC the owner has chosen to share (workspaces), and whether files in each may be changed or only looked at. Use it first when you do not know which workspace to work in.',
       parameters: { type: 'object', properties: {} },
       available: () => true,
-      async run() {
-        const all = here();
+      async run(_args, ctx) {
+        const all = here(ctx);
         if (!all.length) return 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
         return `${count(all.length, 'workspace')}:\n` + all.map(w => `- "${w.name}" (id ${w.id}): ${w.write ? 'files may be looked at and changed' : 'look only, nothing may be changed'}`).join('\n');
       },
@@ -94,7 +95,7 @@ function tools(core: Core): ToolDef[] {
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const t = ws.tree(w.id, args.path ?? '');
-        const rows = t.entries.slice(0, MAX_ENTRIES).map((e: any) => e.dir ? `folder  ${e.path}/` : `file    ${e.path}  (${size(e.size)}${e.sensitive ? ', private: cannot be read' : ''})`);
+        const rows = t.entries.slice(0, MAX_ENTRIES).map((e: any) => e.dir ? `folder  ${e.path}/` : `file    ${e.path}  (${size(e.size)}${e.sensitive && !core.guards.lifted('private', ctx) ? ', private: cannot be read' : ''})`);
         const more = t.entries.length > MAX_ENTRIES || t.more ? `\n[Only the first ${MAX_ENTRIES} are shown. There are more.]` : '';
         return `${t.path ? `The folder ${t.path}` : 'The top folder'} of "${w.name}" holds ${count(Math.min(t.entries.length, MAX_ENTRIES), 'item')}${rows.length ? ':' : '.'}\n${rows.join('\n')}${more}`;
       },
@@ -107,9 +108,9 @@ function tools(core: Core): ToolDef[] {
         fromLine: { type: 'integer', description: 'The first line to return. 1 if left out.' }, toLine: { type: 'integer', description: 'The last line to return. Left out: as many as fit.' } } },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
-        notPrivate(w.id, args.path);
+        notPrivate(w.id, args.path, ctx);
         const f: any = ws.read(w.id, args.path);
-        if (f.sensitive) throw new Error(PRIVATE);
+        if (f.sensitive && !core.guards.lifted('private', ctx)) throw new Error(PRIVATE);
         if (f.kind === 'image' || f.kind === 'pdf') throw new Error(`${f.path} is a ${f.kind === 'pdf' ? 'PDF' : 'picture'}, not text, so it cannot be read this way.`);
         if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so there is nothing to read in it.');
         const all: string[] = f.text.split(/\r?\n/);
@@ -159,6 +160,7 @@ function tools(core: Core): ToolDef[] {
         const how = exists(at.w, args.path) ? 'This replaces the file that is there now. A copy of it is kept.' : 'This creates a new file.';
         return `Write the file ${shown(args.path)} in ${at.name} (${count(lines(String(args.content ?? '')), 'line')}). ${how}${at.note}`;
       },
+      detail: args => `The whole text of the file:\n\n${String(args.content ?? '')}`,
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the file', MAX_PATH);
@@ -177,6 +179,7 @@ function tools(core: Core): ToolDef[] {
         const at = where(args, ctx);
         return `Change the file ${shown(args.path)} in ${at.name}: replace ${count(lines(String(args.find ?? '')), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
       },
+      detail: args => `This text goes:\n\n${String(args.find ?? '')}\n\nThis text comes in its place:\n\n${String(args.replace ?? '') || '(nothing)'}`,
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the file', MAX_PATH);
@@ -184,9 +187,9 @@ function tools(core: Core): ToolDef[] {
         if (typeof args.replace !== 'string') throw new Error('The text to put in its place is needed.');
         if (!w.write) throw new Error(`"${w.name}" is set to look only. The owner must allow changes for this workspace first.`);
         // Whether a piece of text is in a private file is itself something a brain is not told.
-        notPrivate(w.id, p);
+        notPrivate(w.id, p, ctx);
         const f: any = ws.read(w.id, p);
-        if (f.sensitive) throw new Error(PRIVATE);
+        if (f.sensitive && !core.guards.lifted('private', ctx)) throw new Error(PRIVATE);
         if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so it cannot be changed this way.');
         // A file with Windows line endings is matched as it is shown: the brain writes plain line ends.
         const crlf = f.lineEnding === 'crlf' && !args.find.includes('\r');
@@ -222,7 +225,7 @@ function tools(core: Core): ToolDef[] {
         const w = find(args.workspace, ctx);
         const from = text(args.from, 'The present path', MAX_PATH), to = text(args.to, 'The new path', MAX_PATH);
         // Under another name a private file would no longer be recognised as private.
-        if (isPrivate(w.id, from)) throw new Error('That file usually holds passwords or keys. Files like that are not renamed by a brain.');
+        if (isPrivate(w.id, from, ctx)) throw new Error('That file usually holds passwords or keys. Files like that are not renamed by a brain.');
         const r = ws.rename(w.id, from, to);
         return `Renamed ${shown(from)} to ${r.path} in "${w.name}".`;
       },
@@ -267,7 +270,7 @@ function tools(core: Core): ToolDef[] {
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file to compare with its last saved version.' } } },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
-        notPrivate(w.id, args.path);
+        notPrivate(w.id, args.path, ctx);
         const s = await ws.gitStatus(w.id);
         if (!s.repo) return `"${w.name}": ${s.message}`;
         // Only a file the history lists as changed is compared. (A folder is not: that would show every file in it, private ones too.)

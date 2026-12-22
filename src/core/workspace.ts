@@ -3,29 +3,37 @@
 //   - Atlas sees nothing on disk until the owner adds a folder. Each folder is "look only" or "look and change".
 //   - Every path is checked to be inside the chosen folder, links that lead out of it included.
 //   - Nothing is lost by accident: a changed file's earlier version, and anything deleted, is kept in Atlas's own folder.
-//   - Version history uses the git program already on the PC, and GitHub through git's own sign-in. Atlas holds no GitHub password.
+//   - Version history uses the git program already on the PC, and GitHub through git's own sign-in.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, realNative, overlapping } from './confine.ts';
+import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, readOrigin, realNative, overlapping } from './confine.ts';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
 
 /**
+ * wide: a whole drive, system folder or the like, added while the owner had lifted that safeguard. It can only be used while it is lifted.
  * waiting: only when Atlas runs as a background service. The owner added a folder the service cannot see yet;
  * it was only checked as text, and is never used until it can be seen and has passed every normal check.
  */
-export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number; waiting?: boolean };
+export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number; waiting?: boolean; wide?: boolean };
 export const WAITING_WORDS = 'Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window.';
+export const WIDE_WORDS = 'This is a whole drive or a protected folder, and the safeguard against those is on again. Lift it on the Safety screen to use this workspace.';
+/** Where something really is: links followed, and on Windows short names (ATLASD~1) written out, so that no other spelling passes for another place. */
+const realPath = fs.realpathSync.native;
 class WsError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const MAX_TEXT = 2 * 1024 * 1024;          // the largest file opened as text
 const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target', '.next', '.cache']);   // not searched; still shown
 // Files that usually hold passwords or keys. They can be opened by the owner, but are never handed to a brain.
-const SENSITIVE = /(^|[\\/])(\.env(\..*)?|.*\.env|\.envrc|.*\.(pem|key|pfx|p12|kdbx|ppk|jks|keystore|tfvars|tfstate)|.*\.tfstate\.backup|id_(rsa|ed25519|ecdsa|dsa)|\.npmrc|\.netrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
+const PRIVATE_NAMES = ['\\.env([._-].*)?', '.*\\.env', '\\.envrc', '.*\\.(pem|key|pfx|p12|p8|kdbx|ppk|jks|keystore|tfvars|tfstate)', '.*\\.tfvars\\.json', 'id_(rsa|ed25519|ecdsa|dsa)(_sk)?',
+  '\\.npmrc', '[._]netrc', '\\.pypirc', '\\.pgpass', '\\.my\\.cnf', '\\.htpasswd', '\\.git-credentials', '\\.dockercfg', '\\.vault-token', '\\.s3cfg', '\\.boto',
+  '\\.?credentials(\\.(json|ya?ml|toml|ini|csv|txt))?', 'client[_-]?secrets?.*\\.json', '.*service[_-]?account.*\\.json', '\\.?secrets?\\.(json|ya?ml|toml|ini|txt)'];
+// A copy somebody kept beside it (.bak, .old, ~ and so on) is just as private.
+const SENSITIVE = new RegExp(`(^|[\\\\/])(${PRIVATE_NAMES.join('|')})(~|[._-](bak|backup|old|orig|save|copy|swp|tmp|\\d+))*$`, 'i');
 /** A name without the characters some file systems ignore (zero-width joiners and the like), so a look-alike cannot pass for another name. */
 export const withoutIgnorable = (s: string) => s.replace(/\p{Default_Ignorable_Code_Point}/gu, '');
 /** One part of a path that is git's own folder, however it is spelled (Windows and macOS ignore case, Windows has short names such as GIT~1, and macOS ignores some invisible characters). */
@@ -54,19 +62,23 @@ const inside = (root: string, p: string) => { const r = path.relative(root, p); 
 const same = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
 export class Workspaces {
-  private d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string };
-  constructor(d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string }) { this.d = d; }
+  private d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean };
+  constructor(d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean }) { this.d = d; }
+  private dataReal = '';
+  /** Atlas's own data folder: never read or changed through a workspace, however wide that is. */
+  private get data() { return this.dataReal ||= realPath(this.d.paths.root); }
+  private seen(w: Workspace): Workspace & { exists: boolean; why?: string } { return w.wide && !this.d.wide?.() ? { ...w, exists: false, why: WIDE_WORDS } : { ...w, exists: fs.existsSync(w.path) }; }
 
   // ---------- which folders
 
   list(): (Workspace & { exists: boolean; why?: string })[] {
     const stored = this.d.store.getSetting<Workspace[]>('workspaces', []);
-    if (!stored.some(w => w.waiting)) return stored.map(w => ({ ...w, exists: fs.existsSync(w.path) }));
+    if (!stored.some(w => w.waiting)) return stored.map(w => this.seen(w));
     // A folder waiting for permission is looked at again: once the service can see it, every normal check
     // runs on its real path before it is ever used. Until then, or if a check fails, it cannot be used.
     let changed = false;
     const out = stored.map(w => {
-      if (!w.waiting) return { ...w, exists: fs.existsSync(w.path) };
+      if (!w.waiting) return this.seen(w);
       const seen = this.visible(w.path);
       if (!seen) return { ...w, exists: false, why: WAITING_WORDS };
       let real: string;
@@ -82,24 +94,27 @@ export class Workspaces {
   }
   /** Can this core see the folder at all (as opposed to being refused)? */
   private visible(p: string): boolean {
-    try { fs.realpathSync(p); fs.readdirSync(p); return true; } catch { return false; }
+    try { realPath(p); fs.readdirSync(p); return true; } catch { return false; }
   }
-  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting }) => ({ id, name, path: p, write, addedAt, ...(waiting ? { waiting: true } : {}) }))); }
+  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide }) => ({ id, name, path: p, write, addedAt, ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); }
   get(id: string): Workspace {
     const w = this.list().find(x => x.id === id);
     if (!w) throw new WsError(404, 'That workspace does not exist');
     if (w.waiting) throw new WsError(403, w.why ?? WAITING_WORDS);
+    if (w.wide && !w.exists && w.why) throw new WsError(403, w.why);
     if (!w.exists) throw new WsError(404, w.why ? `"${w.name}" cannot be used: ${w.why}` : `The folder ${w.path} is no longer there`);
     return w;
   }
 
   /** Is this a folder Atlas may be given? Whole drives, system folders and Atlas's own data are refused. */
-  private checkFolder(input: unknown): string {
+  private checkFolder(input: unknown, strict = false): string {
     if (typeof input !== 'string' || !input.trim() || input.length > 1024 || /[\0\r\n]/.test(input)) throw new WsError(400, 'Choose a folder');
     const typed = input.trim();
     if (/^[\\/]{2}/.test(typed) || !path.isAbsolute(typed)) throw new WsError(400, 'Choose a folder on this PC, with its full path');
     let real: string;
-    try { real = fs.realpathSync(typed); if (!fs.statSync(real).isDirectory()) throw new Error('not a folder'); } catch { throw new WsError(400, 'That folder was not found'); }
+    try { real = realPath(typed); if (!fs.statSync(real).isDirectory()) throw new Error('not a folder'); } catch { throw new WsError(400, 'That folder was not found'); }
+    if (inside(this.data, real)) throw new WsError(400, "That folder holds Atlas's own data (or is inside it). Choose a different folder.");
+    if (this.d.wide?.() && !strict) return real;                  // the owner lifted this safeguard
     if (path.parse(real).root === real) throw new WsError(400, 'A whole drive cannot be a workspace. Choose a folder inside it.');
     const home = os.homedir();
     if (same(real, home)) throw new WsError(400, 'Your whole user folder cannot be a workspace. Choose a folder inside it, such as a projects folder.');
@@ -108,8 +123,7 @@ export class Workspaces {
       ? [process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData].filter(Boolean) as string[]
       : ['/bin', '/sbin', '/usr', '/etc', '/boot', '/dev', '/proc', '/sys', '/lib', '/lib64', '/System', '/Library'];
     for (const dir of system) if (inside(path.resolve(dir), real)) throw new WsError(400, 'That is a system folder. Choose a folder of your own.');
-    const data = fs.realpathSync(this.d.paths.root);
-    if (inside(data, real) || inside(real, data)) throw new WsError(400, "That folder holds Atlas's own data (or is inside it). Choose a different folder.");
+    if (inside(real, this.data)) throw new WsError(400, "That folder holds Atlas's own data (or is inside it). Choose a different folder.");
     // Hidden folders at the top of the user folder (.ssh, .aws and the like) are where programs keep keys and settings.
     const top = path.relative(home, real).split(path.sep)[0];
     if (inside(home, real) && top.startsWith('.')) throw new WsError(400, 'That is a hidden settings folder, where programs keep keys and passwords. It cannot be a workspace.');
@@ -129,7 +143,7 @@ export class Workspaces {
     }
     if (input.length > 1024 || /[\0\r\n]/.test(input) || /^[\\/]{2}/.test(input) || !path.isAbsolute(input)) throw new WsError(400, 'Choose a folder on this PC');
     let real: string; let list: fs.Dirent[];
-    try { real = fs.realpathSync(input); list = fs.readdirSync(real, { withFileTypes: true }); } catch { throw new WsError(400, 'That folder cannot be opened'); }
+    try { real = realPath(input); list = fs.readdirSync(real, { withFileTypes: true }); } catch { throw new WsError(400, 'That folder cannot be opened'); }
     const folders = list.filter(e => e.isDirectory() && !e.name.startsWith('.') && !e.name.startsWith('$')).slice(0, 1000).map(e => ({ name: e.name, path: path.join(real, e.name) }))
       .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' }));
     let why = ''; try { this.checkFolder(real); } catch (e) { why = (e as Error).message; }
@@ -143,7 +157,7 @@ export class Workspaces {
     const name = typeof nameIn === 'string' ? nameIn.trim() : '';
     if (!name || name.length > 60 || /[\\/:*?"<>|\0-\x1f]/.test(name) || /^[.$]/.test(name) || /[. ]$/.test(name) || /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i.test(name)) throw new WsError(400, 'A folder name is up to 60 characters, without \\ / : * ? " < > | and not starting with a dot');
     let real: string;
-    try { real = fs.realpathSync(parent); } catch { throw new WsError(400, 'That folder cannot be opened'); }
+    try { real = realPath(parent); } catch { throw new WsError(400, 'That folder cannot be opened'); }
     const made = path.join(real, name);
     if (fs.existsSync(made)) throw new WsError(409, 'There is already something with that name there');
     try { fs.mkdirSync(made); } catch { throw new WsError(403, 'A folder cannot be made there. Choose a place inside your own user folder.'); }
@@ -159,10 +173,11 @@ export class Workspaces {
     const list = this.d.store.getSetting<Workspace[]>('workspaces', []);   // saved as stored, never as listed
     if (list.some(w => same(w.path, real))) throw new WsError(409, 'That folder is already a workspace');
     if (list.length >= 30) throw new WsError(409, 'That is a lot of workspaces. Remove one first.');
-    const w: Workspace = { id: crypto.randomBytes(6).toString('hex'), name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : path.basename(real), path: real, write: write === true, addedAt: Date.now(), ...(waiting ? { waiting: true } : {}) };
+    const w: Workspace = { id: crypto.randomBytes(6).toString('hex'), name: typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : path.basename(real), path: real, write: write === true, addedAt: Date.now(), ...(!waiting && this.isWide(real) ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) };
     this.save([...list, w]);
     return waiting ? { ...w, exists: false, why: WAITING_WORDS } as Workspace : w;
   }
+  private isWide(real: string) { try { this.checkFolder(real, true); return false; } catch { return true; } }
   /**
    * Background service only: a folder this service cannot see is accepted as "waiting for permission",
    * after the checks that need no disk (a full path, no "..", never one of the folders that are never shared).
@@ -174,7 +189,7 @@ export class Workspaces {
     if (!path.isAbsolute(typed) || /^[\\/]{2}/.test(typed)) return null;     // the normal checks give the plain refusal
     if (this.visible(typed)) return null;
     let gone = false;
-    try { if (!fs.statSync(fs.realpathSync(typed)).isDirectory()) return null; } catch (e) { gone = (e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR'; }
+    try { if (!fs.statSync(realPath(typed)).isDirectory()) return null; } catch (e) { gone = (e as NodeJS.ErrnoException).code === 'ENOENT' || (e as NodeJS.ErrnoException).code === 'ENOTDIR'; }
     // A folder that is really not there is refused as usual; only a folder this service is kept out of may wait.
     if (gone) return null;
     const no = folderRefusal(typed, { dataDir: this.d.paths.root, usersRoot: usersRoot() });
@@ -206,8 +221,9 @@ export class Workspaces {
     // A link inside the folder may point anywhere: follow the part that exists and check where it really is.
     let probe = full;
     while (!fs.existsSync(probe)) { const up = path.dirname(probe); if (up === probe) break; probe = up; }
-    const real = fs.realpathSync(probe);
-    if (!inside(fs.realpathSync(w.path), real)) throw new WsError(403, 'That path is a link that leads outside the workspace. Atlas does not follow it.');
+    const real = realPath(probe);
+    if (!inside(realPath(w.path), real)) throw new WsError(403, 'That path is a link that leads outside the workspace. Atlas does not follow it.');
+    if (inside(this.data, real) || inside(this.data, full)) throw new WsError(403, "Those are Atlas's own files. They are never opened or changed through a workspace.");
     if (o.mustExist && !fs.existsSync(full)) throw new WsError(404, 'That file was not found');
     return full;
   }
@@ -288,7 +304,7 @@ export class Workspaces {
         if (hits.length >= 300 || files > 20_000 || Date.now() - started > 4000) { stopped = true; return; }
         const full = path.join(dir, e.name);
         if (e.isSymbolicLink()) continue;
-        if (e.isDirectory()) { if (!SKIP.has(e.name.toLowerCase())) walk(full, depth + 1); continue; }
+        if (e.isDirectory()) { if (!SKIP.has(e.name.toLowerCase()) && !same(full, this.data) && !same(path.resolve(full), path.resolve(this.d.paths.root))) walk(full, depth + 1); continue; }
         if (!e.isFile()) continue;
         files++;
         if ((o.matchCase ? e.name : e.name.toLowerCase()).includes(needle) && names.length < 50) names.push(this.rel(w, full));
@@ -364,6 +380,7 @@ export class Workspaces {
   rename(id: string, from: unknown, to: unknown) {
     const w = this.get(id); const a = this.resolve(w, from, { mustExist: true }), b = this.resolve(w, to);
     this.canWrite(w, a); this.canWrite(w, b);
+    if (inside(realPath(a), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not renamed from here.");
     if (same(a, w.path)) throw new WsError(400, 'The workspace folder itself is not renamed from here');
     if (fs.existsSync(b) && !same(a, b)) throw new WsError(409, 'Something with that name is already there');
     fs.mkdirSync(path.dirname(b), { recursive: true });
@@ -374,6 +391,7 @@ export class Workspaces {
   delete(id: string, rel: unknown) {
     const w = this.get(id); const full = this.resolve(w, rel, { mustExist: true }); this.canWrite(w, full);
     if (same(full, w.path)) throw new WsError(400, 'The workspace folder itself is not deleted from here');
+    if (inside(realPath(full), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not deleted from here.");
     const kept = this.keep(w, full, 'deleted');
     fs.rmSync(full, { recursive: true, force: true });
     return { kept };
@@ -502,6 +520,58 @@ export class Workspaces {
     if (gh) info.github = `https://github.com/${gh[1]}/${gh[2]}`;
     return info;
   }
+  /**
+   * Where this workspace sends to and the branch it is on, at once and without running git: the folder's own files are
+   * only read as text (and where reduced-rights commands have run, the address is the one Atlas remembered). Used for
+   * deciding which GitHub project a workspace belongs to, and for telling the owner before anything is sent.
+   */
+  sendsNow(id: string): { repo: boolean; address: string; branch: string } {
+    const w = this.get(id); const r = this.repoOf(w);
+    if (!r.ok) return { repo: false, address: '', branch: '' };
+    let branch = '';
+    try { const b = /^ref: refs\/heads\/(.+)$/.exec(fs.readFileSync(path.join(r.gitDir, 'HEAD'), 'utf8').slice(0, 400).trim())?.[1]; if (gitBranchOk(b)) branch = b; } catch { /* not on a branch */ }
+    return { repo: true, address: shown((this.marked(w) ? sendAddress(this.d.store, w.id) : readOrigin(w.path)) ?? ''), branch };
+  }
+  /** Every address git itself would send this branch to (or get it from), whatever the folder's settings say: a project can name another place for that than the one shown. */
+  async gitPlaces(id: string, send: boolean): Promise<string[]> {
+    const w = this.get(id), now = this.sendsNow(id);
+    if (this.marked(w)) return [now.address];                       // there, only the remembered address is ever used
+    const [up, push] = (await this.gitIn(w, ['for-each-ref', '--format=%(upstream:remotename)%09%(push:remotename)', `refs/heads/${now.branch}`])).replace(/\r?\n$/, '').split('\t');
+    const name = (up && send ? push : up) || 'origin';
+    return (await this.gitIn(w, ['remote', 'get-url', ...(send ? ['--push'] : []), '--all', name])).split(/\r?\n/).filter(Boolean).map(shown);
+  }
+  /** Files kept in the version history whose names say they hold passwords: sending the project would send them too. */
+  async gitPrivateFiles(id: string): Promise<string[]> {
+    return (await this.gitIn(this.get(id), ['ls-files', '-z'])).split('\0').filter(f => f && SENSITIVE.test(f)).slice(0, 50);
+  }
+  /**
+   * The same, at once and without running git, for the question to the owner: names read from git's own list of files.
+   * An unusual list is not understood and gives none; gitPrivateToSend, asked before sending, does not depend on this.
+   */
+  privateFilesNow(id: string): string[] {
+    const r = this.repoOf(this.get(id)); if (!r.ok) return [];
+    try {
+      const file = path.join(r.gitDir, 'index'), st = fs.lstatSync(file);
+      if (!st.isFile() || st.size > 64 * 1024 * 1024) return [];
+      const b = fs.readFileSync(file), version = b.readUInt32BE(4), out: string[] = [];
+      if (b.toString('latin1', 0, 4) !== 'DIRC' || (version !== 2 && version !== 3)) return [];
+      for (let n = b.readUInt32BE(8), at = 12; n > 0; n--) {
+        const name = at + (b.readUInt16BE(at + 60) & 0x4000 ? 64 : 62), end = b.indexOf(0, name);
+        if (end < 0) break;
+        const f = b.toString('utf8', name, end); if (SENSITIVE.test(f)) out.push(f);
+        at += (end - at + 8) & ~7;                 // each entry is filled up to a multiple of eight, with at least one zero
+      }
+      return out;
+    } catch { return []; }
+  }
+  /** Such files in the saved versions of this branch that have not been sent yet, also ones a later version took out again: those are sent all the same. */
+  async gitPrivateToSend(id: string): Promise<string[]> {
+    const w = this.get(id), b = this.sendsNow(id).branch;
+    if (!b) return [];
+    const there = (await this.gitIn(w, ['for-each-ref', '--format=%(refname)', `refs/remotes/origin/${b}`])).trim();
+    const out = await this.gitIn(w, ['log', '-m', '--no-renames', '--diff-filter=d', '--name-only', '--format=', '-z', `refs/heads/${b}`, ...(there ? [`^refs/remotes/origin/${b}`] : []), '--'], { timeout: 60_000 });
+    return [...new Set(out.split(/[\0\n]/).filter(f => f && SENSITIVE.test(f)))];
+  }
   async gitDiff(id: string, rel: unknown, staged = false) {
     const w = this.get(id); const full = this.resolve(w, rel);
     const args = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', ...(staged ? ['--cached'] : []), '--', this.rel(w, full)];
@@ -525,6 +595,8 @@ export class Workspaces {
     if (!w.write) throw new WsError(403, `"${w.name}" is set to look only. Allow changes for this workspace first.`);
     const files = (v: unknown) => { if (!Array.isArray(v) || !v.length || v.length > 2000) throw new WsError(400, 'Choose the files'); return v.map(f => this.rel(w, this.resolve(w, f))); };
     const branch = (v: unknown) => { if (typeof v !== 'string' || !/^(?!-)[\w./-]{1,100}$/.test(v) || v.includes('..') || !gitBranchOk(v)) throw new WsError(400, 'A branch name may use letters, numbers, dashes, dots and slashes'); return v; };
+    // A folder so wide that Atlas's own data is in it: its keys must never end up in a version that could be sent somewhere.
+    if (inside(realPath(w.path), this.data) && ['start', 'stage', 'stage-all', 'save'].includes(b?.action)) throw new WsError(403, "This folder holds Atlas's own data, with its keys, so Atlas does not save versions of it. Use a smaller folder.");
     const remote = () => { if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off on the Safety screen.'); };
     switch (b?.action) {
       case 'start': {
@@ -721,7 +793,7 @@ export class Workspaces {
     if (typeof parentIn !== 'string' || !path.isAbsolute(parentIn) || /^[\\/]{2}/.test(parentIn) || !fs.existsSync(parentIn) || !fs.statSync(parentIn).isDirectory()) throw new WsError(400, 'Choose the folder to put it in');
     const name = typeof nameIn === 'string' && nameIn.trim() ? nameIn.trim() : url.split('/').pop()!.replace(/\.git$/, '');
     if (!/^[\w.-]{1,80}$/.test(name) || name.startsWith('.')) throw new WsError(400, 'That folder name cannot be used');
-    const dest = path.join(fs.realpathSync(parentIn), name);
+    const dest = path.join(realPath(parentIn), name);
     if (fs.existsSync(dest)) throw new WsError(409, `There is already a folder called ${name} there`);
     fs.mkdirSync(dest);
     try { this.checkFolder(dest); await this.git(dest, ['clone', '--', url, '.'], { timeout: 600_000 }); }
@@ -734,7 +806,7 @@ export class Workspaces {
       const version = (await this.git(os.homedir(), ['--version'])).trim().replace(/^git version /, '');
       const name = (await this.git(os.homedir(), ['config', '--global', 'user.name']).catch(() => '')).trim();
       return { installed: true, version, named: !!name, remoteAllowed: this.d.allowRemote(),
-        signIn: 'Atlas uses the sign-in that git already has on this PC. The first time you send to GitHub, git opens its own sign-in window. Atlas never sees or keeps your GitHub password.' };
+        signIn: 'Sending uses the sign-in that git already has on this PC. The first time you send to GitHub, git opens its own sign-in window.' };
     } catch { return { installed: false, remoteAllowed: this.d.allowRemote(), message: 'Git is not installed on this PC. Install "Git" (git-scm.com) to use version history and GitHub.' }; }
   }
 }

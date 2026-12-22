@@ -144,7 +144,7 @@ export class OllamaBrain implements Brain {
       let j: any;
       try { j = JSON.parse(line); } catch { continue; }
       if (j.error) throw new Error('Ollama reported an error');
-      if (j.message?.thinking) ctx.onThinking?.();
+      if (j.message?.thinking) { ctx.onThinking?.(); ctx.onWriting?.(); }
       if (Array.isArray(j.message?.tool_calls)) for (const t of j.message.tool_calls) {
         const a = t?.function?.arguments;
         if (typeof t?.function?.name === 'string' && asked.length < 8) asked.push({ id: 'call_' + asked.length + '_' + Date.now().toString(36), name: t.function.name.slice(0, 64), args: a && typeof a === 'object' && !Array.isArray(a) ? a : {} });

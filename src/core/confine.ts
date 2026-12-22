@@ -213,7 +213,7 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
     const app = findWindowsProgram(plan.program, plan.cwd, plan.env);
     if (!app) throw Object.assign(new Error(`The program "${plan.program.slice(0, 80)}" was not found on this PC.`), { code: 'ENOENT' });
     const launcher = confineTest.breakStart ? plan.launcher + '.missing.exe' : plan.launcher;
-    return { program: launcher, args: [], env: { ...env, ATLAS_LOW_APP: app, ATLAS_LOW_LINE: windowsLine(app, plan.args, plan.verbatim), ...(plan.outside ? { ATLAS_LOW_OUTSIDE: plan.outside } : {}) }, how,
+    return { program: launcher, args: [], env: { ...env, ATLAS_LOW_APP: app, ATLAS_LOW_LINE: windowsLine(app, plan.args, plan.verbatim), ...(plan.outside ? { ATLAS_LOW_OUTSIDE: plan.outside, ...gitOwnTls(plan.env) } : {}) }, how,
       note: 'Runs at low integrity level: it can change only this workspace and its scratch folder, and cannot read Atlas\'s own data.' };
   }
   if (how !== 'bubblewrap' && how !== 'mac-sandbox') throw new Error('Careful commands are not possible on this PC.');
@@ -370,8 +370,19 @@ const run = (program: string, args: string[], timeout: number) => new Promise<st
 });
 const sameFolder = (a: string, b: string) => (WIN || MAC ? a.toLowerCase() === b.toLowerCase() : a === b);
 
+/** Goes up when folders have to be opened again, because an earlier version did not keep outsiders out well enough. */
+const FENCE_VERSION = 2;
+type Fences = { v: number; base: string; at: Record<string, number>; done: string[] };
 type Prepared = Record<string, string>;     // workspace id -> the folder that was opened for careful commands
 
+/**
+ * Windows gives a command that is an outsider to something no secure connections of its own ("No credentials are
+ * available in the security package"). Git brings another way along and is told to use it. npm, pip and node have their own.
+ */
+function gitOwnTls(env: NodeJS.ProcessEnv): Record<string, string> {
+  const n = /^\d{1,3}$/.test(env.GIT_CONFIG_COUNT ?? '') ? Number(env.GIT_CONFIG_COUNT) : 0;
+  return { GIT_CONFIG_COUNT: String(n + 1), [`GIT_CONFIG_KEY_${n}`]: 'http.sslBackend', [`GIT_CONFIG_VALUE_${n}`]: 'openssl' };
+}
 /** Windows: how many workspaces can be kept apart. Every command knows all the numbers beforehand, so one prepared while it runs is closed to it too. */
 export const MAX_FENCES = 200;
 /** How many marked folders are kept at most. None is ever forgotten: at this many, no new folder is marked. */
@@ -401,10 +412,11 @@ export class Careful {
    * Windows: which outsider number each prepared workspace has. The numbers start with a random part of this data
    * folder's own, made once. They let nobody in anywhere: they are only ever refused.
    */
-  private fences(): { base: string; at: Record<string, number>; done: string[] } {
+  private fences(): Fences {
     const v = this.d.store.getSetting<any>('commands.fences', null);
-    if (v && /^S-1-5-21(-\d{1,10}){3}$/.test(v.base) && v.at && typeof v.at === 'object' && !Array.isArray(v.at)) return { base: v.base, at: { ...v.at }, done: Array.isArray(v.done) ? [...v.done] : [] };
-    const f = { base: 'S-1-5-21-' + [0, 0, 0].map(() => crypto.randomInt(1_000_000_000, 4_000_000_000)).join('-'), at: {}, done: [] };
+    if (v && /^S-1-5-21(-\d{1,10}){3}$/.test(v.base) && v.at && typeof v.at === 'object' && !Array.isArray(v.at)) return { base: v.base, at: { ...v.at }, v: FENCE_VERSION,
+      done: Array.isArray(v.done) && v.v === FENCE_VERSION ? [...v.done] : [] };
+    const f: Fences = { v: FENCE_VERSION, base: 'S-1-5-21-' + [0, 0, 0].map(() => crypto.randomInt(1_000_000_000, 4_000_000_000)).join('-'), at: {}, done: [] };
     this.d.store.setSetting('commands.fences', f, 'atlas');
     return f;
   }
@@ -424,6 +436,23 @@ export class Careful {
     const f = this.fences(); if (!f.done.includes(id)) { f.done.push(id); this.d.store.setSetting('commands.fences', f, 'atlas'); }      // only now does the folder really refuse outsiders
     this.setPrepared({ ...this.prepared(), [id]: folder });
   }
+  /**
+   * Things made in, or moved into, a folder after it was opened may have a list of rights of their own that lets this
+   * command in. So before each careful command the folders are looked at again: everything the first time after Atlas starts,
+   * and after that only what changed since the last look (40,000 files: about 0.7 and 0.1 seconds).
+   */
+  private lookAgain(): Promise<void> {
+    return this.looking = this.looking.catch(() => undefined).then(async () => {
+      const f = this.fences(), began = Date.now(), all = Object.entries(this.prepared()).filter(([id, dir]) => f.done.includes(id) && fs.existsSync(dir));
+      const exe = await this.launcher();
+      // Two seconds earlier, for clocks that are not exact. Windows counts from 1601, in ten millionths of a second.
+      const since = (id: string) => String((BigInt(Math.max(0, (this.looked.get(`${id} ${this.prepared()[id]}`) ?? 0) - 2000)) + 11_644_473_600_000n) * 10_000n);
+      for (let i = 0; i < all.length; i += 40) await run(exe, ['--again', ...all.slice(i, i + 40).flatMap(([id, dir]) => [dir, `${f.base}-${f.at[id]}`, since(id)])], 10 * 60_000);
+      for (const [id, dir] of all) this.looked.set(`${id} ${dir}`, began);
+    });
+  }
+  private looking: Promise<void> = Promise.resolve();
+  private looked = new Map<string, number>();
   /** The numbers a command in this workspace carries: every workspace but its own and those inside or around it. */
   private outsideOf(id: string, folder: string): string {
     const f = this.fences(), mine = new Set([f.at[id]]), real = realNative(folder);
@@ -524,6 +553,7 @@ export class Careful {
         await this.open(w.id, folder);
       }
       if (!this.scratchDone.has(w.id)) { await run(exe, ['--open', scratch, this.takeFence(w.id)], 10 * 60_000); this.scratchDone.add(w.id); }
+      if (Object.keys(this.prepared()).length > 1) await this.lookAgain();
       return { scratch, folder, launcher: exe, outside: this.outsideOf(w.id, folder) };
     });
     void out.then(done, done);

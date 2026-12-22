@@ -14,6 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Store } from './store.ts';
+import type { Guards } from './guards.ts';
 import type { Workspace, Workspaces } from './workspace.ts';
 import { Careful, CAREFUL_MODES, CAREFUL_NOTE, PREPARING_NOTE, WAITING_NOTE, canConfine, confine, insideFolder, overlapping, realNative, type CarefulMode, type How } from './confine.ts';
 import { log } from './log.ts';
@@ -32,6 +33,11 @@ class TermError extends Error { status: number; constructor(status: number, msg:
 export const TERMINAL_NOTE = 'This runs commands and shows what they print. It is not a full terminal: programs that take over the whole window, such as text editors, menus and pagers, will not work here. A command that asks a question can be sent a line of text.';
 
 const WIN = process.platform === 'win32';
+/** What programs say when Windows gives them no secure connection because the command is kept out of other workspaces. */
+const NO_SECURE = /SEC_E_NO_CREDENTIALS|0x8009030e|AcquireCredentialsHandle|underlying connection was closed/i;
+/** Whose rules hold for a command. 'usual': the settings as they are, without what the owner lifted for their own screens. */
+export type Rules = 'strict' | 'usual' | 'lifted';
+const APART_NOTE = 'This command ran with reduced rights and was kept out of your other workspaces. Windows then refuses some programs a secure connection, which may be the problem here. npm, pip and git are not affected. The owner can lift "Keeping workspaces apart" for a while on the Safety screen.';
 const MAX_LINE = 8000;                       // characters in one command line
 const MAX_OUTPUT = 2 * 1024 * 1024;          // characters of output kept per run; the oldest is dropped
 const MAX_READ = 256 * 1024;                 // characters handed out by one read, so a screen asks again for the rest
@@ -122,7 +128,7 @@ export class Terminal extends EventEmitter {
   private programs = new Set<() => void>();
   private careful: Careful | null;
   private undoing = new Set<string>();
-  constructor(d: { store: Store; workspaces: Workspaces; dataDir?: string }) {
+  constructor(d: { store: Store; workspaces: Workspaces; dataDir?: string; guards?: Guards }) {
     super(); this.d = d;
     this.careful = d.dataDir ? new Careful({ store: d.store, dataDir: d.dataDir, fullGit: { busy: f => d.workspaces.fullGitBusy(f), idle: f => d.workspaces.fullGitIdle(f) } }) : null;
   }
@@ -132,14 +138,16 @@ export class Terminal extends EventEmitter {
   carefulMode(): CarefulMode { const v = this.d.store.getSetting<unknown>('commands.careful', 'brains'); return CAREFUL_MODES.includes(v as CarefulMode) ? v as CarefulMode : 'brains'; }
   fullRights(): string[] { const v = this.d.store.getSetting<unknown>('commands.fullRights', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
   /** Whether a command in this workspace should run with reduced rights, before asking whether this PC can. */
-  wantsCareful(workspaceId: string, forBrain: boolean): boolean {
+  wantsCareful(workspaceId: string, forBrain: boolean, rules: Rules = this.own()): boolean {
+    if (rules === 'strict') return true;                                   // for a model on another PC, whatever was chosen for the owner's own
+    if (forBrain && rules === 'lifted') return false;
     const mode = this.carefulMode();
     if (mode === 'off' || this.fullRights().includes(workspaceId)) return false;
     return mode === 'all' || forBrain;
   }
   /** Whether it really will: wanted, possible on this PC, and possible for this folder. */
-  private carefulFor(w: Workspace, forBrain: boolean): boolean {
-    return !!this.careful && this.wantsCareful(w.id, forBrain) && canConfine().can && this.careful.folderWhy(realOr(w.path)) === null;
+  private carefulFor(w: Workspace, forBrain: boolean, rules: Rules): boolean {
+    return !!this.careful && this.wantsCareful(w.id, forBrain, rules) && canConfine().can && this.careful.folderWhy(realOr(w.path)) === null;
   }
   /** Why reduced rights are not possible for this workspace, in plain words, or null when they are. */
   private carefulWhyNot(w: Workspace): string | null {
@@ -152,17 +160,22 @@ export class Terminal extends EventEmitter {
    * The rights a command would get: 'reduced', 'full', or 'refused'. Refused only when Atlas runs as a service and
    * reduced rights are wanted but not possible: the service's own full rights are never used in their place.
    */
-  rightsFor(w: Workspace, forBrain: boolean): { rights: 'reduced' | 'full' | 'refused'; why?: string } {
-    if (this.carefulFor(w, forBrain)) return { rights: 'reduced' };
-    if (this.wantsCareful(w.id, forBrain) && inServiceMode()) {
+  rightsFor(w: Workspace, forBrain: boolean, rules: Rules = this.own()): { rights: 'reduced' | 'full' | 'refused'; why?: string } {
+    if (this.carefulFor(w, forBrain, rules)) return { rights: 'reduced' };
+    if (rules === 'strict') return { rights: 'refused', why: `This command was not run: a model on another PC asked for it, such commands always get reduced rights, and that is not possible here. ${this.carefulWhyNot(w) ?? ''} The owner of this PC can lift "Stricter rules for models on other PCs" on the Safety screen.`.replace(/\s+/g, ' ') };
+    if (this.wantsCareful(w.id, forBrain, rules) && inServiceMode()) {
       return { rights: 'refused', why: `This command was not run: Atlas runs as a service here and cannot give it reduced rights. ${this.carefulWhyNot(w) ?? ''} If the owner accepts that, they can choose full rights for "${w.name}" on the Workspace screen.`.replace(/\s+/g, ' ') };
     }
     return { rights: 'full' };
   }
   /** For the owner's approval: the rights a brain's command would get in this workspace right now. */
-  rightsNow(workspaceId: string): 'reduced' | 'full' | 'refused' {
-    try { return this.rightsFor(this.d.workspaces.get(workspaceId), true).rights; } catch { return 'full'; }
+  rightsNow(workspaceId: string, rules: Rules = this.own()): 'reduced' | 'full' | 'refused' {
+    try { return this.rightsFor(this.d.workspaces.get(workspaceId), true, rules).rights; } catch { return 'full'; }
   }
+  /** For work the owner's own tools start: the owner may have lifted reduced rights. */
+  private own(): Rules { return this.d.guards?.lifted('careful') ? 'lifted' : 'usual'; }
+  /** Windows: is a careful command kept out of the other workspaces? With only one workspace there is nothing to keep it out of. */
+  private apart(lifted = this.d.guards?.lifted('apart') === true): boolean { return !lifted && this.d.workspaces.list().length > 1; }
 
   // ---------- Atlas's own git calls in workspaces where reduced-rights commands have run (see workspace.ts)
 
@@ -261,7 +274,7 @@ export class Terminal extends EventEmitter {
         await this.afterRelay(w.id, undefined, o.token);
         const ready = await this.careful!.prepare(w, () => { /* the first time only */ });
         where = path.join(ready.folder, path.relative(realNative(w.path), realNative(cwd)));
-        const plan = confine({ program, args, cwd: where, env: { ...commandEnv(), ...o.env }, workspace: ready.folder, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher, outside: ready.outside });
+        const plan = confine({ program, args, cwd: where, env: { ...commandEnv(), ...o.env }, workspace: ready.folder, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher, outside: this.apart(false) ? ready.outside : undefined });
         child = spawn(plan.program, plan.args, { cwd: where, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
       } catch (e) { return { code: null, stdout: '', stderr: '', refused: `Atlas could not set up reduced rights for it: ${(e as Error).message}` }; }
       this.gitConfinedCalls++;
@@ -406,7 +419,7 @@ export class Terminal extends EventEmitter {
    * setting those run with reduced rights. A careful command whose workspace folder must first be made ready
    * is already 'running' (and can be stopped or sent text) while that happens.
    */
-  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean }): RunInfo {
+  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean }): RunInfo {
     const w = this.need(workspaceId);
     if (typeof commandLine !== 'string' || !commandLine.trim()) throw new TermError(400, 'Type a command');
     if (commandLine.length > MAX_LINE) throw new TermError(400, `A command can be up to ${MAX_LINE.toLocaleString('en-US')} characters long`);
@@ -414,7 +427,7 @@ export class Terminal extends EventEmitter {
     const ms = limitMs(o.timeoutMs, DEFAULT_LIMIT_MS);
     if (this.running() >= MAX_RUNNING) throw new TermError(429, `${MAX_RUNNING} commands are already running. Wait for one to end, or stop one.`);
     const sh = shellFor(commandLine);
-    const rights = this.rightsFor(w, o.forBrain === true);
+    const rights = this.rightsFor(w, o.forBrain === true, o.strict);
     if (rights.rights === 'refused') throw new TermError(403, rights.why!);
     const careful = rights.rights === 'reduced';
 
@@ -436,12 +449,12 @@ export class Terminal extends EventEmitter {
 
     this.runs.set(run.id, run);
     this.emit('start', view(run));
-    void this.startCareful(run, w, sh, ms);
+    void this.startCareful(run, w, sh, ms, o.strict === 'strict' ? false : o.apartLifted);
     return view(run);
   }
 
   /** Makes the folders ready, then starts the command confined. Never starts it with full rights instead. */
-  private async startCareful(run: Live, w: Workspace, sh: { program: string; args: string[]; verbatim?: boolean }, ms: number) {
+  private async startCareful(run: Live, w: Workspace, sh: { program: string; args: string[]; verbatim?: boolean }, ms: number, apartLifted?: boolean) {
     let child: ChildProcess;
     try {
       await this.afterRelay(w.id, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
@@ -450,7 +463,7 @@ export class Terminal extends EventEmitter {
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
       const cwd = ready.folder;
-      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: ready.outside }, run.how);
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined }, run.how);
       child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
       this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
@@ -485,7 +498,7 @@ export class Terminal extends EventEmitter {
     run.endedAt = Date.now();
     run.state = run.timedOut ? 'timed-out' : run.stopAsked ? 'stopped' : code === 0 ? 'done' : 'failed';
     run.exitCode = run.state === 'done' || run.state === 'failed' ? code : null;
-    run.note = run.careful && run.state === 'failed' && run.exitCode !== null ? CAREFUL_NOTE : null;
+    run.note = run.careful && run.state === 'failed' && run.exitCode !== null ? (NO_SECURE.test(run.buf) ? APART_NOTE : CAREFUL_NOTE) : null;
     const c = run.child;
     c?.stdout?.destroy(); c?.stderr?.destroy(); c?.stdin?.destroy();
     this.prune();
@@ -570,7 +583,7 @@ export class Terminal extends EventEmitter {
         if (over) output = '[The earlier output was left out because it is too long.]\n' + output;
         const state = why ?? (code === 0 ? 'done' : 'failed');
         const exitCode = why ? null : code;
-        if (careful && state === 'failed' && exitCode !== null) { output += (output && !output.endsWith('\n') ? '\n' : '') + CAREFUL_NOTE + '\n'; return resolve({ exitCode, output, state, careful, note: CAREFUL_NOTE }); }
+        if (careful && state === 'failed' && exitCode !== null) { const note = NO_SECURE.test(output) ? APART_NOTE : CAREFUL_NOTE; output += (output && !output.endsWith('\n') ? '\n' : '') + note + '\n'; return resolve({ exitCode, output, state, careful, note }); }
         resolve({ exitCode, output, state, careful });
       };
       const attach = (c: ChildProcess, cannot?: string) => {
@@ -603,7 +616,7 @@ export class Terminal extends EventEmitter {
           const ready = await this.careful!.prepare(w, () => { /* the screen hears of it through the command list */ });
           if (!live) return;
           const cwd = ready.folder;
-          const plan = confine({ program, args: args as string[], cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher, outside: ready.outside });
+          const plan = confine({ program, args: args as string[], cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher, outside: this.apart() ? ready.outside : undefined });
           c = spawn(plan.program, plan.args, { cwd, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code === 'ENOENT') return finish(null, e as NodeJS.ErrnoException);

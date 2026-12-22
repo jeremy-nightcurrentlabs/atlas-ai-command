@@ -39,7 +39,7 @@ function install(d: PartDeps) {
     const brain = brainFor(r);
     if (!brain) return deliver(due, 'This scheduled request could not be answered, because there is no brain you may use right now.');
     try {
-      const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: [{ role: 'user', content: r.text }], tools: true } as any);
+      const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: [{ role: 'user', content: r.text }], tools: true, later: true } as any);
       asking.set(job.id, due);
     } catch (e) { deliver(due, `This scheduled request could not be answered: ${String((e as Error).message).slice(0, 300)}`); }
   };

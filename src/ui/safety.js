@@ -1,6 +1,7 @@
 // Safety: one calm place to see that Atlas is protected, and to change the few choices that are yours.
 import { h, s, swap, api, act, toast, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural } from './util.js';
 import { icon } from './icons.js';
+import { loadGuards, guardsPanel, inLine } from './guards.js';
 
 let root, live, els = {};
 let view = null, error = '', checking = false;
@@ -22,6 +23,7 @@ export function init(el, l) {
   root = el; live = l;
   els.verdict = h('div', { id: 'safety-verdict' });
   els.checks = h('div', { class: 'panel', id: 'safety-checks' });
+  els.guards = h('div', { class: 'panel', id: 'safety-guards' });
   els.reach = h('div', { class: 'panel choice-card', id: 'safety-reach' });
   els.pin = h('div', { class: 'panel choice-card', id: 'safety-pin' });
   els.keep = h('div', { class: 'panel choice-card', id: 'safety-keep' });
@@ -34,15 +36,29 @@ export function init(el, l) {
       h('p', { class: 'lead', text: 'See that Atlas is protected, and change the few choices that are yours.' })),
     els.verdict,
     h('div', { class: 'safety-grid' },
-      els.checks,
+      h('div', { class: 'stack' }, els.checks, els.guards),
       h('div', { class: 'choices' }, els.reach, els.pin, els.start, els.keep, els.net),
       h('div', { class: 'stack safety-rest' }, els.tidy, els.changes)));
   live.on('safety', v => { if (v) { view = v; error = ''; if (!root.hidden) render(); } });
   live.on('look', () => { if (!root.hidden) render(); });
+  // A safeguard was lifted, put back, or its time ran out: read the list again.
+  live.on('state', st => { const k = JSON.stringify(st.guards?.lifted || []); if (k !== guardsKey) { guardsKey = k; if (!root.hidden) loadGuardList(); } });
   render();
 }
 
-export function show() { load(); loadStart(); }
+export function show() { load(); loadStart(); loadGuardList(); }
+
+// ---------------- safeguards that can be lifted ----------------
+
+let guardsView = null, guardsError = '', guardsKey = '';
+async function loadGuardList() {
+  try { guardsView = await loadGuards(); guardsError = ''; } catch (e) { guardsError = e.message; }
+  if (view) renderGuards();
+}
+function renderGuards() {
+  swap(els.guards, guardsView ? guardsPanel(guardsView, loadGuardList)
+    : [h('div', { class: 'panel-head' }, h('h2', { text: 'Safeguards' })), guardsError ? h('p', { class: 'note bad', text: guardsError }) : h('p', { class: 'working', text: 'Looking...' })]);
+}
 
 async function load() {
   const v = await live.checkSafety();
@@ -71,6 +87,12 @@ export function seal(state, small = false) {
 /** The verdict in words, used here and on the Dashboard. */
 export function verdictWords(v) {
   const need = (v?.checks || []).filter(c => c.state === 'attention');
+  // "Protected" alone would not be the whole truth while the owner has lifted a safeguard.
+  const off = live?.state?.guards?.lifted || [];
+  if (!need.length && off.length) {
+    return { state: 'attention', line: off.length === 1 ? '1 safeguard is off for now' : `${off.length} safeguards are off for now`,
+      sub: `You turned off: ${off.map(g => inLine(g.title)).join('; ')}. Everything else is good.` };
+  }
   if (!need.length) {
     // With the door open or chat on, "nothing leaves" would not be true: say what is shared.
     const door = (v?.checks || []).some(c => c.id === 'door'), chat = (v?.checks || []).some(c => c.id === 'chat');
@@ -89,15 +111,15 @@ export function verdictWords(v) {
 function render() {
   if (!view) {
     swap(els.verdict, h('div', { class: 'panel' }, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Checking...' })));
-    for (const k of ['checks', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
+    for (const k of ['checks', 'guards', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
     return;
   }
-  for (const k of ['checks', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
+  for (const k of ['checks', 'guards', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
   const w = verdictWords(view);
   swap(els.verdict, h('div', { class: `panel verdict ${w.state === 'good' ? 'go' : 'pause'}`, role: 'status' },
     seal(w.state),
     h('div', { class: 'grow' }, h('h2', { class: 'verdict-line', text: w.line }), h('p', { class: 'verdict-sub', text: w.sub }))));
-  renderChecks(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+  renderChecks(); renderGuards(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
 }
 
 // ---------------- the checks ----------------
@@ -148,7 +170,7 @@ async function checkEngines() {
 export function option(on, name, sub, tag, key, pick) {
   const btn = h('button', { type: 'button', class: `option${on ? ' on' : ''}`, role: 'radio', 'aria-checked': on ? 'true' : 'false', 'data-key': key },
     h('span', { class: 'option-name' }, name, tag ? h('span', { class: 'tag', text: tag }) : null),
-    sub ? h('span', { class: 'option-sub', text: sub }) : null);
+    sub ? h('span', { class: 'option-sub' }, sub) : null);
   btn.addEventListener('click', () => { if (!on) pick(btn); });
   return btn;
 }
@@ -301,8 +323,8 @@ const NET = [
     saved: ['Saved: Atlas may download models when you ask.', 'Saved: Atlas will not download models.'] },
   { key: 'gitRemote', id: 'q-github', q: 'May Atlas send your projects to GitHub?',
     sub: 'This is for the Workspace screen. Atlas sends or fetches a project only when you press the button for it.',
-    yes: 'Yes, when I ask', yesSub: 'A workspace can send to GitHub and get the latest.', no: 'No, never', noSub: 'Projects stay on this PC.',
-    ask: ['Let Atlas send projects to GitHub?', 'When you press Send in a workspace, the files of that project go over the internet to GitHub. Nothing is sent unless you press the button.', 'Yes, allow sending'],
+    yes: 'Yes, when I ask', yesSub: 'Send and get projects, and use issues and pull requests.', no: 'No, never', noSub: 'Projects stay on this PC.',
+    ask: ['Let Atlas send projects to GitHub?', 'When you send a project, its files go over the internet to GitHub. Nothing is sent unless you press the button, or say yes when a model asks. Once you are signed in, Atlas and its models may read the issues and pull requests of the project you have open.', 'Yes, allow sending'],
     saved: ['Saved: Atlas may send projects to GitHub when you ask.', 'Saved: Atlas will not send projects to GitHub.'] },
   { key: 'connectors', id: 'q-connectors', q: 'May Atlas use connectors?',
     sub: 'Connectors link Atlas to other services and tools. Only the ones you add on the Connectors tab of the Tools screen are ever used.',

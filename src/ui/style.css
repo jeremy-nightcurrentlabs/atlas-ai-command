@@ -643,7 +643,7 @@ body.offline .bar > span, body.offline .dial-seg { transition: none; }
 :root.le1000 {
   .nav a { padding: 0 6px; font-size: 15px; }
   .nav a::after { left: 6px; right: 6px; }
-  .nav-wrap { margin-left: -6px; }
+  .nav-wrap { margin-left: -6px; overflow-x: auto; scrollbar-width: thin; }
   .topbar-end { gap: 8px; }
   .topbar { padding: 0 14px; }
   .topsign { padding: 0 10px; }
@@ -668,6 +668,7 @@ body.offline .bar > span, body.offline .dial-seg { transition: none; }
   .brand .wordmark { width: 74px; height: auto; }
   .topbar-end { gap: 6px; }
   .nav-wrap {
+    overflow-x: visible;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: auto; margin: 0;
     background: var(--bg-bar); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
   }

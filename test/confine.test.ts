@@ -755,6 +755,39 @@ test('a careful command cannot change another workspace, its scratch folder, or 
   } finally { await cleanUp(rig, [a.path, b.path, late.path]); }
 });
 
+test('Windows: a careful command cannot take the fence of another workspace away, and folders that keep their own list of rights are fenced too', { skip: (!WIN || !CAN) && 'Windows only' }, async () => {
+  const rig = await makeRig();
+  const a = workspace(rig, undefined, 'first-site'), b = workspace(rig, undefined, 'second-site');
+  const keys = path.join(b.path, 'keys'), k = path.join(keys, 'k.txt'), deep = path.join(b.path, 'deep', 'er'), own = path.join(deep, 'own.txt'), marker = path.join(b.path, 'marker.txt');
+  fs.mkdirSync(keys); fs.writeFileSync(k, 'first'); fs.mkdirSync(deep, { recursive: true }); fs.writeFileSync(own, 'first');
+  const rights = (p: string) => execFileSync('icacls', [p], { windowsHide: true }).toString();
+  execFileSync('icacls', [keys, '/inheritance:d'], { windowsHide: true }); execFileSync('icacls', [own, '/inheritance:d'], { windowsHide: true });
+  // A file that lets somebody in itself, a folder that does, and one where the user said something about owners.
+  const grant = path.join(b.path, 'grant.txt'), open = path.join(b.path, 'open'), said = path.join(b.path, 'said.txt'), me = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
+  fs.mkdirSync(open); for (const f of [grant, said, path.join(open, 'o.txt')]) fs.writeFileSync(f, 'first');
+  execFileSync('icacls', [grant, '/grant', me + ':F'], { windowsHide: true }); execFileSync('icacls', [open, '/grant', me + ':(OI)(CI)F'], { windowsHide: true });
+  execFileSync('icacls', [said, '/inheritance:d'], { windowsHide: true }); execFileSync('icacls', [said, '/grant', '*S-1-3-4:F'], { windowsHide: true });
+  try {
+    const all = [b.path, keys, k, own, marker, grant, open, path.join(open, 'o.txt'), said];
+    const before = all.map(rights);
+    await carefulNode(rig, b, 'console.log(1)');
+    // Made after the folder was opened, by the user's other programs.
+    const later = path.join(deep, 'later.txt'), later2 = path.join(b.path, 'later2.txt'); for (const f of [later, later2]) fs.writeFileSync(f, 'first');
+    execFileSync('icacls', [later, '/inheritance:r', '/grant', me + ':F'], { windowsHide: true }); execFileSync('icacls', [later2, '/grant', me + ':F'], { windowsHide: true });
+    const at = JSON.stringify;
+    const out = (await rig.core.parts.terminal.runAndWait(a.id, process.execPath, ['-e', `const fs=require('fs'),cp=require('child_process');const ic=(...x)=>cp.spawnSync('icacls',x);
+      ic(${at(b.path)},'/reset');ic(${at(marker)},'/reset');ic(${at(marker)},'/grant','*S-1-1-0:F');ic(${at(keys)},'/reset');ic(${at(own)},'/reset');cp.spawnSync('takeown',['/f',${at(marker)}]);
+      for(const f of ${at([marker, k, own, grant, path.join(open, 'o.txt'), said, later, later2])})try{fs.appendFileSync(f,'changed');console.log('changed '+f)}catch(e){console.log('kept '+e.code)}
+      for(const d of ${at([b.path, keys, deep, open])})try{fs.writeFileSync(d+'/new.txt','x');console.log('changed '+d)}catch(e){console.log('kept '+e.code)}`])).output;
+    assert.ok(!/changed/.test(out), out); assert.equal(out.match(/kept/g)?.length, 12, out);
+    // Its own commands still work everywhere in it, and so does the owner.
+    assert.match(await carefulNode(rig, b, `for(const f of ${at([marker, k, own, grant, said, later, later2])})require('fs').appendFileSync(f,'!');console.log('all fine')`), /all fine/);
+    for (const f of [marker, k, own, grant, said, later]) fs.appendFileSync(f, '?');
+    rig.core.workspaces.remove(b.id); await api(rig)('/api/terminal');
+    await until(() => all.every((p, i) => rights(p) === before[i]), 20_000, 'every list of rights to be exactly as it was');
+  } finally { await cleanUp(rig, [a.path, b.path]); }
+});
+
 test('marked folders are never forgotten, however many there are', async () => {
   const { Careful } = await import('../src/core/confine.ts');
   const rig = await makeRig();
@@ -880,4 +913,23 @@ test('running as a service, a command that should be careful but cannot be is re
     if (before === undefined) delete process.env.ATLAS_SERVICE; else process.env.ATLAS_SERVICE = before;
     confineTest.can = null; await rig.close(); fs.rmSync(w.path, { recursive: true, force: true });
   }
+});
+
+test('Windows: folders opened by an earlier version are opened again, and removing an outer workspace leaves the inner one fenced', { skip: (!WIN || !CAN) && 'Windows only' }, async () => {
+  const rig = await makeRig();
+  const a = workspace(rig, undefined, 'first-site'), outer = workspace(rig, undefined, 'outer-site');
+  const inDir = path.join(outer.path, 'in'); fs.mkdirSync(inDir); const keep = path.join(inDir, 'keep.txt'); fs.writeFileSync(keep, 'first'); execFileSync('icacls', [keep, '/inheritance:d'], { windowsHide: true });
+  const inner = workspace(rig, inDir, 'inner-site');
+  const attack = () => rig.core.parts.terminal.runAndWait(a.id, process.execPath, ['-e', `const cp=require('child_process'),fs=require('fs');for(const p of ${JSON.stringify([inDir, keep])})console.log('reset '+cp.spawnSync('icacls',[p,'/reset']).status);
+    cp.spawnSync('icacls',[${JSON.stringify(keep)},'/grant','*S-1-1-0:F']);try{fs.appendFileSync(${JSON.stringify(keep)},'x');console.log('changed')}catch(e){console.log('kept')}`]);
+  try {
+    await carefulNode(rig, outer, 'console.log(1)'); await carefulNode(rig, inner, 'console.log(1)');
+    // As the first version that kept workspaces apart left it: a refusal, but nothing about owners, and no version number.
+    const f = rig.core.store.getSetting<any>('commands.fences', null); delete f.v; rig.core.store.setSetting('commands.fences', f, 'atlas');
+    for (const p of [outer.path, inDir, keep]) execFileSync('icacls', [p, '/remove:g', '*S-1-3-4'], { windowsHide: true });
+    const one = (await attack()).output; assert.match(one, /kept/); assert.doesNotMatch(one, /reset 0/);
+    rig.core.workspaces.remove(outer.id); await api(rig)('/api/terminal');
+    await until(() => !rig.core.store.getSetting<any>('commands.prepared', {})[outer.id], 20_000, 'the outer one to be put back');
+    const two = (await attack()).output; assert.match(two, /kept/); assert.doesNotMatch(two, /reset 0/);
+  } finally { await cleanUp(rig, [a.path, outer.path]); }
 });

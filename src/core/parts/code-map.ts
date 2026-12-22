@@ -20,9 +20,9 @@ const PRIVATE = 'That file usually holds passwords or keys. Files like that are 
 
 /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
 function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
-  const all = core.workspaces.list().filter(w => w.exists);
+  const all = core.workspaces.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
   const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
-  const names = all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
+  const names = core.guards.strict(ctx) ? '' : all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
   if (!want) throw new Error(`Say which workspace. ${names}`);
   const byName = all.filter(w => w.name.toLowerCase() === want.toLowerCase());
   const w = all.find(x => x.id === want) ?? (byName.length === 1 ? byName[0] : undefined);

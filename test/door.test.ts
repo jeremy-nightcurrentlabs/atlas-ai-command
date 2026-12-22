@@ -179,7 +179,7 @@ test('a question with no words is refused, signing out ends that device\'s open 
     // An earlier turn that is empty (an answer stopped before its first word) is left out; the question is still answered.
     const ok = await ann.as('/api/chat', { brainId: rig.text2, messages: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: '' }, { role: 'user', content: 'again' }] });
     assert.equal(ok.status, 200);
-    assert.deepEqual(rig.core.jobs.get(ok.body.id)!.messages!.map((m: any) => m.content), ['hello', 'again']);
+    assert.deepEqual(rig.core.jobs.get(ok.body.id)!.messages!.filter((m: any) => m.role !== 'system').map((m: any) => m.content), ['hello', 'again']);
     await finished(rig.core, ok.body.id);
     // How much is running is for PCs in a pool only.
     assert.equal((await ann.as('/api/queue')).body.running, undefined);

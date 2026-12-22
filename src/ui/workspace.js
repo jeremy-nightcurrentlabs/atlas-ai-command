@@ -11,6 +11,9 @@ import { follow, keepNodes } from './follow.js';
 import { codeBar, copyAnswer, suggestName, notesLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { chatPicture } from './picture-keep.js';
 import { splitter } from './splitter.js';
+import { githubExtra } from './ws-github.js';
+import { liftButton } from './guards.js';
+import { handsBox } from './people-pool.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
 const els = {};
@@ -88,18 +91,22 @@ export function init(rootEl, liveBus) {
   // A folder waiting for permission is looked at again now and then, so the screen notices when it can be used.
   let lastWaitCheck = 0;
   live.on('state', () => { if (loaded && st.list.some(w => w.waiting) && Date.now() - lastWaitCheck > 8000 && !root.hidden) { lastWaitCheck = Date.now(); loadList(); } });
+  // The safeguard against whole drives was lifted or put back: such a workspace opens or closes with it.
+  let foldersLifted = null;
+  live.on('state', s2 => { const now = !!s2?.guards?.lifted?.some(g => g.id === 'folders'); if (foldersLifted !== now) { const first = foldersLifted === null; foldersLifted = now; if (!first && loaded && st.list.some(w => w.wide)) loadList(); } });
   term = makeTerminal({ live, get: () => ws(), allowChanges: btn => changeMode(btn), onOpen: open => { root.querySelector('.ws')?.classList.toggle('term-open', open); if (open && els.ws) applyCols(); } });
   window.addEventListener('resize', () => { if (els.ws?.isConnected) applyCols(); });
   window.addEventListener('beforeunload', e => { if (st.tabs.some(t => t.dirty)) { e.preventDefault(); e.returnValue = ''; } });
 }
 
 export async function show() {
+  handsAsked.clear();
   try { st.id = st.id || localStorage.getItem(REMEMBER) || ''; } catch { /* no storage */ }
   await loadList();
 }
 
 async function loadList() {
-  const wasWaiting = !!ws()?.waiting;
+  const wasWaiting = isShut(ws());
   try {
     const out = await api('/api/workspaces');
     st.list = out.workspaces || []; st.git = out.git || null; st.error = '';
@@ -108,12 +115,16 @@ async function loadList() {
   const first = !loaded;
   loaded = true;
   // A folder that was waiting for permission and can be used now is opened properly.
-  if (first || st.id !== showing || (wasWaiting && !ws()?.waiting)) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); }
+  if (first || st.id !== showing || (wasWaiting !== isShut(ws()))) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); }
 }
 
 // ---------------- waiting for permission (only when Atlas runs as a background service) ----------------
 
 const isWaiting = w => !!w?.waiting;
+/** A whole drive or protected folder, while the safeguard against those is on. */
+const isWide = w => !!w?.wide && !w.exists;
+/** Not usable for now, and the reason is known. */
+const isShut = w => isWaiting(w) || isWide(w);
 const waitingWords = w => w.waitingWhy || w.why || 'Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window.';
 
 // ---------------- the code map ----------------
@@ -151,7 +162,7 @@ function renderMap() { if (els.map?.isConnected) drawMap(); }
 
 function drawMap() {
   const w = ws();
-  if (!w || !w.exists || isWaiting(w)) { swap(els.map); els.map.hidden = true; return; }
+  if (!w || !w.exists || isShut(w)) { swap(els.map); els.map.hidden = true; return; }
   els.map.hidden = false;
   const m = codemap.info && codemap.info.workspaceId === w.id ? codemap.info : null;
   const building = !!m?.building;
@@ -185,7 +196,7 @@ async function openWorkspace(id, force) {
   codemap.info = null; codemap.error = '';
   layout();
   if (!id) return;
-  if (isWaiting(ws())) { renderSide(); return; }
+  if (isShut(ws())) { renderSide(); return; }
   loadMap();
   await Promise.all([loadFolder(''), loadGit()]);
   renderSide();
@@ -288,7 +299,7 @@ function renderPicker() {
   if (!els.pick) return;
   const w = ws();
   const select = h('select', { id: 'ws-select', 'data-key': 'ws-select', onchange: e => openWorkspace(e.target.value) },
-    st.list.map(x => h('option', { value: x.id, selected: x.id === st.id, text: isWaiting(x) ? `${x.name} (waiting)` : x.exists ? x.name : `${x.name} (folder not found)` })));
+    st.list.map(x => h('option', { value: x.id, selected: x.id === st.id, text: isWaiting(x) ? `${x.name} (waiting)` : isWide(x) ? `${x.name} (safeguard is on)` : x.exists ? x.name : `${x.name} (folder not found)` })));
   swap(els.pick,
     h('label', { class: 'sr-only', for: 'ws-select', text: 'Workspace' }),
     select,
@@ -409,6 +420,8 @@ export function chooseFolder({ title, intro, okLabel, askMode }) {
       why.textContent = !now.path ? 'Open a place below, then keep opening folders until you are in the one you want.'
         : can ? `You are in "${nameOf(now.path)}".` : (now.why || 'This folder cannot be chosen.');
       why.classList.toggle('no', !!now.path && !can);
+      // Refused by the safeguard against whole drives and system folders, which can be lifted. Atlas's own data stays closed.
+      if (now.path && !can && !/Atlas's own data/.test(now.why || '')) why.append(' ', liftButton('folders', 'Lift this safeguard for a while...', () => open(now.path)));
     };
     open('');
     return widen(h('div', { class: 'fc' },
@@ -484,6 +497,14 @@ function renderSide() {
 
 function renderFiles() {
   const w = ws();
+  if (isWide(w)) {
+    swap(els.side, h('div', { class: 'ws-waiting', role: 'status', 'data-key': 'ws-wide-shut' },
+      icon('lock', 28),
+      h('p', { class: 'ws-waiting-title', text: 'Closed by a safeguard' }),
+      h('p', { text: w.why }),
+      liftButton('folders', 'Lift this safeguard for a while...', () => loadList())));
+    return;
+  }
   if (isWaiting(w)) {
     swap(els.side, h('div', { class: 'ws-waiting', role: 'status', 'data-key': 'ws-waiting' },
       icon('hand', 28),
@@ -747,8 +768,8 @@ function drawViewer() {
     swap(els.bar);
     els.bar.hidden = true;
     swap(els.view, h('div', { class: 'ws-blank' }, icon('file', 40),
-      h('p', { class: 'ws-blank-line', text: isWaiting(ws()) ? 'Waiting for your permission' : 'Choose a file on the left to open it here.' }),
-      h('p', { text: isWaiting(ws()) ? 'The files of this folder show here once Atlas may use it.' : canWrite() ? 'You can read it, change it and save it. A copy of the earlier version is always kept.' : 'This workspace is look only, so files open for reading.' })));
+      h('p', { class: 'ws-blank-line', text: isWide(ws()) ? 'Closed by a safeguard' : isWaiting(ws()) ? 'Waiting for your permission' : 'Choose a file on the left to open it here.' }),
+      h('p', { text: isShut(ws()) ? 'The files of this folder show here once Atlas may use it.' : canWrite() ? 'You can read it, change it and save it. A copy of the earlier version is always kept.' : 'This workspace is look only, so files open for reading.' })));
     return;
   }
   els.bar.hidden = false;
@@ -1009,12 +1030,14 @@ function githubPart(s2, off, write, simple) {
   const known = typeof s2.sendsTo === 'string';          // the core says where Send goes
   const failed = st.gitFail ? h('p', { class: 'note bad ws-git-fail', role: 'alert' }, icon('warn', 17), h('span', { text: st.gitFail })) : null;
   const sendsNote = s2.sendsToNote ? h('p', { class: 'note warn ws-sends-note', role: 'status' }, icon('warn', 17), h('span', { text: s2.sendsToNote })) : null;
+  // Signing in, making the project on GitHub, and its issues and pull requests (ws-github.js).
+  const extra = githubExtra({ id: st.id, name: ws()?.name || '', status: s2, write, off, simple, onStatus: (now, send) => { st.status = now; renderChanges(); if (send) gitDo(null, { action: 'push' }, 'Sent to GitHub.'); } });
   // Where reduced-rights commands have run, Send uses only the address Atlas remembered. None yet: say so, and offer to set it.
   if (known && !s2.sendsTo && s2.sendsToNote) return [addressPart(s2, write, simple), sendsNote, failed, signIn];
   if (!s2.remote && !(known && s2.sendsTo)) {
     const url = h('input', { type: 'url', placeholder: 'https://github.com/name/project', 'aria-label': 'The address of the project on GitHub', autocomplete: 'off', spellcheck: 'false' });
-    return [h('p', { class: 'ws-ch-lead', text: simple ? 'This project is not connected to GitHub yet. To send it there, paste the address of an empty project you made on GitHub.' : 'No remote named origin. Paste an https address to add one.' }),
-      write ? [h('div', { class: 'field' }, url), h('button', { type: 'button', class: 'btn small', disabled: off, onclick: e => gitDo(e.currentTarget, { action: 'connect', url: url.value }, 'Connected.') }, label('plug', simple ? 'Connect to GitHub' : 'Add remote', 15))] : null,
+    return [h('p', { class: 'ws-ch-lead', text: simple ? 'This project is not connected to GitHub yet.' : 'No remote named origin.' }), extra,
+      write ? [h('p', { class: 'hint', text: simple ? 'Or paste the address of an empty project you made on GitHub.' : 'Or paste an https address to add one.' }), h('div', { class: 'field' }, url), h('button', { type: 'button', class: 'btn small', disabled: off, onclick: e => gitDo(e.currentTarget, { action: 'connect', url: url.value }, 'Connected.') }, label('plug', simple ? 'Connect to GitHub' : 'Add remote', 15))] : null,
       signIn];
   }
   const state = s2.ahead || s2.behind
@@ -1026,7 +1049,7 @@ function githubPart(s2, off, write, simple) {
       h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-push' + (simple ? 's' : 'd'), onclick: e => gitDo(e.currentTarget, { action: 'push' }, simple ? 'Sent to GitHub.' : 'Pushed.') }, label('upload', simple ? 'Send to GitHub' : 'Push', 15)),
       h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-pull' + (simple ? 's' : 'd'), onclick: e => gitDo(e.currentTarget, { action: 'pull' }, simple ? 'You have the latest.' : 'Pulled.') }, label('download', simple ? 'Get latest' : 'Pull', 15)),
       simple ? null : h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-fetchd', onclick: e => gitDo(e.currentTarget, { action: 'fetch' }, 'Fetched.') }, label('refresh', 'Fetch', 15))),
-    failed, sendsNote, signIn];
+    failed, sendsNote, extra, signIn];
 }
 
 /** "Sends to: <address>" with Change, or "No address to send to yet." with Set the address; and the small form for it. */
@@ -1140,7 +1163,7 @@ function renderAskHead() {
     h('div', { class: 'panel-head ws-ask-top' }, h('h2', { text: 'Ask Atlas' }),
       st.ask.turns.length ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ask-new', onclick: () => { if (st.ask.jobId) { toast('Wait for the answer to finish first.', true); return; } st.ask.turns = []; renderAskHead(); renderAskLog(); } }, 'Start again') : null,
       h('button', { type: 'button', class: 'btn small ws-wide-btn', 'data-key': 'ws-ask-wide', 'aria-pressed': String(cols.askWide), title: cols.askWide ? 'Show the open file again' : 'Give the answers the room of the open file', onclick: () => setCols({ askWide: !cols.askWide, askShut: false }) },
-        label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Make smaller' : 'Make bigger', 15)),
+        label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
       h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; try { localStorage.setItem(ASK_BRAIN, st.ask.brainId); } catch { /* not kept */ } renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
@@ -1183,9 +1206,30 @@ function renderAskForm() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
 }
 
+/** The PCs the owner was asked about since this screen was opened: one question for each is enough. */
+const handsAsked = new Set();
+let handsOpen = false;
+
+/** A brain on another PC works on files here only when the owner allows that PC. Asked right before the first question to it; answers whether tools may be used. */
+async function toolsAllowed() {
+  const b = (live.state?.brains || []).find(x => x.id === st.ask.brainId);
+  if (!b?.pool || !b.hands?.able || b.hands.on) return true;
+  if (handsAsked.has(b.pool.peerId)) return false;
+  handsAsked.add(b.pool.peerId);
+  return handsBox(b.pool.peerId, b.pool.peerName);
+}
+
 async function ask(text) {
   const words = text.trim();
-  if (!words || !st.ask.brainId || st.ask.jobId) return;
+  if (!words || !st.ask.brainId || st.ask.jobId || handsOpen) return;
+  let useTools = askTools && live.state?.toolsOn !== false, noHands = false;
+  if (useTools) {
+    const brain = st.ask.brainId, where = st.id;
+    handsOpen = true;
+    try { noHands = !(await toolsAllowed()); } finally { handsOpen = false; }
+    if (st.ask.brainId !== brain || st.id !== where || st.ask.jobId) return;      // something else was chosen meanwhile
+    if (noHands) useTools = false;
+  }
   const ctx = askContext();
   const lang = ctx.tab?.info.language || '';
   const content = ctx.tab
@@ -1193,13 +1237,14 @@ async function ask(text) {
     : words;
   const messages = st.ask.turns.filter(t => t.done && !t.error).flatMap(t => [{ role: 'user', content: t.sent }, { role: 'assistant', content: t.text }]).slice(-6);
   const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', auto: st.ask.brainId === AUTO.id, brain: st.ask.brainId === AUTO.id ? 'Atlas' : texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
+  if (noHands) turn.note = 'Sent as a plain question, because models on that PC may not work on your files.';
   st.ask.turns.push(turn);
   st.ask.jobId = 'starting';
   const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id ? { workspaceId: st.id } : {}), ...(askTools && live.state?.toolsOn !== false ? { tools: true, space: 'workspace' } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace' } : {}) } });
     turn.jobId = job.id; st.ask.jobId = job.id;
     renderAskForm();
   } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; renderAskLog(); renderAskForm(); }

@@ -16,6 +16,8 @@ export type ToolCtx = {
   space: string;                // where the request came from: 'dashboard', 'workspace', a chat room...
   signal: AbortSignal;          // aborted when the job is paused or stopped: stop work promptly
   workspaceId?: string;         // the workspace the request is about, when there is one
+  later?: boolean;              // a request the owner planned for later: nobody is at the screen, so nothing that is lifted counts for it
+  remote?: string;              // the PC in the pool whose model asked for this, or helped decide it: stricter rules hold (see guards.ts)
 };
 
 export type ToolDef = {

@@ -40,6 +40,14 @@ It is built for a home, and made to be easy for people who are not technical.
   work out sums, read a web page, run a command or use a tool you made yourself. Each tool is
   Ask first, Allow or Off. Anything that runs a program asks every time, unless you
   said "do not ask again" for that exact command or marked your own tool as trusted.
+- **Your PC, your rules.** Every safeguard you meet while working can be lifted: for 15 minutes, an
+  hour, eight hours, or until you put it back. Atlas tells you the risk first, and a line at the top
+  of every screen shows what is off. Each person decides this for their own PC only.
+- **Coding with somebody else's model.** Pick a model on a friend's PC and work in a folder on
+  yours. The model thinks there; your own Atlas reads and writes the files and runs the commands
+  here, and asks you first.
+- **GitHub.** Put a project on GitHub, send and get versions, work with branches, issues and pull
+  requests, from the screens or by asking a model.
 - **A workspace.** Open a folder, read and change files with earlier versions kept, use
   version history, and ask Atlas about the code in front of you.
 - **A code map.** Atlas keeps an index of the code in each workspace on your PC, so a model
@@ -54,8 +62,8 @@ It is built for a home, and made to be easy for people who are not technical.
   see [docs/STARTUP.md](docs/STARTUP.md).
 - **Connectors.** A list of services Atlas can link to, each one off until you add it.
 - **People and groups.** Invite someone with a one-time code. They get their own page, their
-  own daily limit, and wait their turn behind your own work. They never see your settings,
-  files or each other.
+  own daily limit, and wait their turn behind your own work. They can ask questions, make pictures
+  and download files a model writes for them. They never see your settings, files or each other.
 - **Chat rooms.** Atlas can answer in Matrix rooms, with end-to-end encryption.
 - **Mesh.** Leave the choice to Atlas: it picks the best model for each request across all your linked PCs, balances the
   load, and says why. A live map shows every PC and its queue.
@@ -144,6 +152,10 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
 | Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
 | Pools of several PCs | Built; not yet tried between two real PCs |
+| Working on your files with a model on another PC | Built; tested with two copies of Atlas and stand-in models on one Windows PC |
+| Safeguards you can lift for a while | Working |
+| GitHub: repositories, issues, pull requests | Built; tested against a stand-in, not yet with a real account |
+| Files a model writes, as downloads for invited people | Working; not yet tried from a second device |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one Windows PC; not yet tried between real PCs, with real models, or on Linux |
 | Public pools and a hosted meeting place | Planned, not built |
 | Installer, signed downloads | Not built yet |
@@ -153,7 +165,7 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 
 Be clear about this before relying on it.
 
-- **Automatic tests** (no graphics card needed): 273 tests, passing on Windows 11. Encrypted chat needs
+- **Automatic tests** (no graphics card needed): 302 tests, passing on Windows 11. Encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); without it, four of them fail.
   On Linux (Debian in WSL, as an ordinary user) the version before the mesh passed; the mesh has not been run there yet. Run
   them with `npm test`.

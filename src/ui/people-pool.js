@@ -3,6 +3,7 @@
 import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
+import { timeBox, leftNode, isLifted } from './guards.js';
 
 let root, live;
 let view = null, error = '';
@@ -129,7 +130,52 @@ function peerRow(p) {
       h('span', { class: 'row-sub', text: lends.length ? 'Brains it lends you:' : p.reachable ? 'It lends you no brain yet. Its owner chooses that in the group your PC is in.' : 'The brains it lends are not known yet.' }),
       lends.length ? h('ul', { class: 'pool-brains' }, lends.map(b => h('li', {}, icon(b.kind === 'picture' ? 'picture' : 'try', 15), h('span', { class: 'strong', text: b.name }), h('span', { class: 'row-sub', text: b.kind === 'picture' ? 'draws pictures' : 'writes answers' }), h('span', { class: 'row-sub mono detail-only', text: b.model || '' })))) : null),
     view.auto ? autoLine(p) : null,
+    handsPart(p),
     h('div', { class: 'row wrap person-acts' }, check, renameBtn(p), remove));
+}
+
+// ---------------- may models on that PC work on the files of this one ----------------
+
+const HANDS_WORDS = [
+  'The parts of your project the model needs are sent to that PC, and its owner could see them.',
+  'The model asks here to read and change files in the workspace you have open, and to run commands there. Atlas on this PC does that work, and asks you before each change and each command.',
+];
+// The promise above holds only while the stricter rules are on.
+const looseWords = () => (isLifted('remote') ? 'Right now the safeguard "Stricter rules for models on other PCs" is off, so Atlas may not ask you.' : '');
+/**
+ * Asks whether models on a PC of the pool may work in the open workspace here, and for how long.
+ * Answers true when the owner said yes. Also opened from other screens, when a brain on such a PC is picked.
+ */
+export async function handsBox(peerId, peerName, { always = false } = {}) {
+  const ok = await timeBox({
+    kicker: 'Models on another PC', title: `Let models on ${peerName} work on your files?`, words: [HANDS_WORDS[1], looseWords()].filter(Boolean),
+    riskTitle: `What leaves this PC`, risk: `${HANDS_WORDS[0]} Say yes only if you trust the owner of ${peerName} with this project.`,
+    times: [{ minutes: 15, name: '15 minutes', tag: 'Safest' }, { minutes: 60, name: '1 hour' }, { minutes: 480, name: '8 hours' }, { minutes: null, name: 'Always, until I turn it off' }],
+    first: always ? null : 15,
+    after: 'You can turn this off at any moment on the People screen, under Pool.',
+    okLabel: m => (m === null ? 'Yes, always' : `Yes, for ${m === 15 ? '15 minutes' : m === 60 ? '1 hour' : '8 hours'}`),
+    send: m => api(`/api/pool/peers/${peerId}`, { method: 'PATCH', body: { hands: true, minutes: m }, pinFor: `let models on ${peerName} work on your files` }),
+  });
+  if (ok) { toast(`Saved: models on ${peerName} may work on your files.`); if (view) load(); }
+  return ok;
+}
+
+function handsPart(p) {
+  if (p.handsAble === undefined) return null;
+  const q = 'q-hands-' + p.id;
+  const head = h('h3', { id: q, text: 'May models on this PC work on your files?' });
+  if (!p.handsAble) return h('div', { class: 'pool-hands' }, head, h('p', { class: 'row-sub', text: `Not possible yet: Atlas on ${p.name} is too old for this, it has not answered yet, or none of the brains it lends can use tools. Its brains can still answer you.` }));
+  const on = !!p.hands?.on, forNow = on && !!p.hands.until;
+  const off = btn => act(btn, async () => {
+    await api(`/api/pool/peers/${p.id}`, { method: 'PATCH', body: { hands: false }, pinFor: `stop models on ${p.name} working on your files` });
+    toast(`Saved: models on ${p.name} may not work on your files.`); await load();
+  });
+  return h('div', { class: 'pool-hands' }, head,
+    h('p', { class: 'question-sub', text: looseWords() || 'Only in the workspace you have open. Atlas asks you before each change and each command.' }),
+    h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': q },
+      option(!on, 'No', 'Its models only answer.', 'Safest', 'hands-no-' + p.id, off),
+      option(forNow, 'For a while', forNow ? leftNode(p.hands.until) : 'You choose how long.', '', 'hands-while-' + p.id, () => handsBox(p.id, p.name)),
+      option(on && !forNow, 'Always', 'Until you turn it off.', '', 'hands-always-' + p.id, () => handsBox(p.id, p.name, { always: true }))));
 }
 
 // Each PC has its own say in the shared queue: a PC that is not fully trusted can still be used by picking its brains.

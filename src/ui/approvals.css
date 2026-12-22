@@ -27,6 +27,9 @@ dialog.confirm.approval[data-risk="outside"] .approval-summary { border-left-col
 dialog.confirm.approval p.approval-who { margin: 12px 0 0; color: var(--text-2); font-size: 15px; }
 .approval-who strong { color: var(--text); font-weight: 650; }
 dialog.confirm.approval p.approval-note { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
+.approval-remote { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px !important; padding: 10px 13px; border: 1px solid var(--star); border-radius: var(--r-ctl); background: var(--star-wash); }
+dialog.confirm.approval .approval-remote { color: var(--text); font-size: 16px; }
+.approval-remote .ico { color: var(--star); flex: none; margin-top: 2px; }
 /* No first, and the two answers the same size and weight at every width. Neither is the filled main button. */
 .approval-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 20px; }
 .approval-buttons .btn { min-height: 52px; font-size: 16.5px; font-weight: 650; justify-content: center; border-width: 2px; border-color: var(--text-2); color: var(--text); background: var(--surface-2); }
@@ -44,7 +47,7 @@ dialog.confirm.approval p.approval-note { margin: 6px 0 0; font-size: 15px; colo
 
 /* ---- the line that keeps a waiting question in sight ---- */
 .approval-banner {
-  position: sticky; top: calc(var(--bar-h) + 8px); z-index: 16; margin: 0 0 14px; padding: 10px 12px 10px 16px;
+  margin: 0; padding: 10px 12px 10px 16px;      /* it stays at the top of the window inside .top-lines (guards.css) */
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 16px; color: var(--text);
   background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border: 1px solid var(--brass-fill); border-left-width: 4px; border-radius: var(--r-ctl); box-shadow: var(--shadow);
 }
@@ -101,7 +104,6 @@ dialog.confirm.approval p.approval-note { margin: 6px 0 0; font-size: 15px; colo
   /* two rows of menu items: the open one is marked by its own tint, not by a line that sits under the row above */
   .nav a::after { display: none; }
   .nav a[aria-current="page"] { background: var(--brass-wash); border-radius: 8px; }
-  .approval-banner { top: calc(var(--bar-h) + 6px); }
   .approval-banner .btn { width: 100%; }
 }
 .use-tools.is-off { color: var(--text-2); cursor: default; }

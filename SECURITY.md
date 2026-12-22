@@ -33,8 +33,14 @@ you choose to share with. This is what it does and does not defend against today
   refused. Links that lead out of a workspace are not followed.
 - Before Atlas changes or deletes a file, it keeps a copy in its own data folder, so it can be put back.
 - Web pages and pictures in a workspace are shown fenced in: their scripts do not run.
-- Version history uses the git program on your computer. Atlas never sees your GitHub password; git's own
-  sign-in is used. Sending to GitHub can be turned off on the Safety screen.
+- Version history uses the git program on your computer, with git's own sign-in for sending and getting versions.
+- For repositories, issues and pull requests Atlas needs a sign-in of its own, and only when you choose one: the sign-in git
+  already saved on this PC (Atlas asks git for it and holds it in memory only), or an access key you make on GitHub (kept in
+  one private file in the data folder). It is sent to `api.github.com` and nowhere else, and never shown, logged or given to a brain.
+- A brain may read the issues and pull requests of the project a workspace sends to, and no other. Making, commenting and
+  sending ask you first with the full text; merging asks every time. What people wrote on GitHub is given to a brain as text
+  from others. Before versions are sent, Atlas names the files in them that usually hold passwords.
+- All use of GitHub can be turned off on the Safety screen.
 - Files that usually hold passwords (such as `.env` and key files) are never handed to a brain.
 
 ## Connectors to other services
@@ -44,6 +50,26 @@ you choose to share with. This is what it does and does not defend against today
 - A connector that is a program on your computer is started at a fixed version, with only the folders you chose and without your other settings and keys. It is still someone else's program: add only what you need.
 - What a connector sends back is treated as text to read, never as instructions to Atlas.
 - You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.
+
+## Lifting a safeguard
+
+Atlas starts careful. When a safeguard is in your way, you can lift it, after Atlas says what could go wrong: for 15
+minutes, one hour, eight hours, or until you put it back. These can be lifted: asking before files are changed or the
+internet is used, asking before a command is run, reduced rights for commands, keeping workspaces apart (Windows),
+keeping password files from models, refusing whole drives and system folders, the limit on how long a model works by
+itself, and the stricter rules for models on other PCs.
+
+- Only the screens of Atlas on this PC can lift one, and they ask for your PIN if you set one. Nothing a brain says, a file
+  it read, a guest, a chat room or another PC can do it.
+- It counts for what you ask on the screens of this PC only: never for people you invited, for chat rooms, or for a request you planned for later.
+- While anything is lifted, every screen shows it at the top. A time limit runs out by the clock, also while Atlas is
+  closed. Every lift is written in the record of changes.
+- Lifting is a real risk, and the warnings mean what they say. With asking and reduced rights both lifted, a model that
+  makes a mistake or is misled by a web page can do anything on this PC that you can do.
+- A command runs with your rights when reduced rights are lifted, so it could then also reach Atlas's own data folder.
+
+Three things cannot be lifted: Atlas's own data stays closed to a brain's file tools (it holds the key to these screens),
+guests never use the tools or files of this PC, and nobody lifts the safeguards of another person's PC.
 
 ## Tools a brain can use
 
@@ -55,15 +81,14 @@ you choose to share with. This is what it does and does not defend against today
 - What a tool returns is text for the brain to read. It is never treated as an instruction to Atlas, and it cannot approve anything.
 - People you invited are offered only the few tools marked safe for everyone, and a tool that needs approval is never run for them.
 - The record of tool use keeps the tool's name, who, when and whether it worked. It does not keep what was sent or returned.
-- A brain can use tools at most twelve times in one answer.
+- A brain can use tools for at most twelve rounds in one answer, or forty when it works in a workspace, unless you lift that limit.
 
 ## Careful commands
 
 A brain could be tricked by text it read (a web page, a file) into asking for a command that looks harmless but is
 not. So commands a brain asks for run with reduced rights: as far as your computer allows without administrator
-rights, such a command cannot change most of your files. On Linux it can change files only in its own workspace
-folder and scratch folder. On Windows it can change files in every workspace folder (and scratch folder) that Atlas
-has prepared for such commands, not only its own, and nowhere else. You still see and approve every command first;
+rights, such a command cannot change most of your files. It can change files only in its own workspace folder and
+scratch folder. You still see and approve every command first;
 this is a second fence, not a replacement for your yes.
 
 Who runs careful:
@@ -110,10 +135,13 @@ What Atlas changes on your computer for this, and how to undo it:
 
 Limits to know about:
 
-- On Windows all folders prepared for careful commands share the same mark, so a careful command approved for one
-  workspace can also change files in every other workspace where careful commands have been used, and in their
-  scratch folders. Atlas lists which workspaces share the mark, for the Commands panel to show. On Linux the box limits a
-  command to its own workspace and scratch folder.
+- On Windows a careful command is kept out of your other workspaces by a mark on each of them. Windows then gives some
+  programs no secure connection (curl and web requests in PowerShell, for example). npm and git are not affected.
+  Atlas says so when it happens, and you can lift "Keeping workspaces apart" for a while. With only one workspace there is
+  nothing to keep apart, and nothing is held back.
+- That mark is looked at again before each careful command, also on files that have permissions of their own. What it does not
+  cover: a file another program gives such permissions while a command is already running, and one file that has a name in two
+  workspaces (a hard link, which some package managers make): it can be changed through either.
 
 - If careful commands are not possible on your computer (for example bubblewrap is not installed), commands run
   with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the
@@ -183,6 +211,7 @@ Limits to know about:
 - The door for other people is a separate, small address on one private network address you choose. Atlas refuses to listen on every address or on a public one. Your own screens stay on this PC only.
 - Each person has their own key, made from a one-time invitation. Keys and invitation codes are stored only as fingerprints. Wrong codes are slowed down.
 - A person can reach only their own requests and pictures. Settings, files, other people and the owner's sign-in key are not reachable through the door, and a member's key does not work on the owner's screens.
+- When a model writes a file for a person, Atlas holds it in memory for an hour and does not save it as a file on your disk. Only that person can fetch it, always as a download and never opened as a page of Atlas. Atlas does not check what is in it: a script a model wrote should be read before it is run.
 - The door does not encrypt by itself. Tailscale or a VPN does that. On plain home Wi-Fi it is not encrypted, and the Safety screen says so while the door is open.
 - Brains that reach the internet are not shared unless you switch that on for the one brain. Check your provider's terms first.
 
@@ -194,8 +223,16 @@ Limits to know about:
 - "Where may Atlas send your work?" holds for the pool as well. On "This PC only", no other PC is contacted.
 - The owner of the PC that runs a request could see it. Pool only with people you trust.
 - One hop only. What another PC sends to yours is answered on yours or not at all; it is never passed on to a third PC. Your PC decides this from its own record of who is a PC and who is a person, not from anything the sender says.
-- The owner's requests that use tools or a workspace, a guest's request once it has used a tool, and brains that are not on the other PC itself (such as an internet service), never go through a pool.
-- What another PC answers is shown as text. It cannot ask your PC to use a tool, and it is never treated as instructions to Atlas.
+- A guest's request once it has used a tool, and brains that are not on the other PC itself (such as an internet service), never go through a pool. Your own requests that use tools or a workspace go only to a PC for which you said "models on this PC may work on your files".
+- What another PC answers is shown as text, and is never treated as instructions to Atlas.
+- "Models on this PC may work on your files" is off for each PC until you turn it on, for a while or for good. Then:
+  - The model there is told about your tools and asks for them; your own Atlas uses them here. The other PC never gets a way in to yours: your Atlas asks it, never the other way round.
+  - The parts of your project the model reads are sent to that PC, and its owner could see them. Files whose names say that they usually hold passwords or keys are not sent. A password inside an ordinary file is not noticed.
+  - It works in the one workspace the request is about. It gets no list of your other workspaces, no connectors, no reminders and no tools you made. It may ask to use GitHub for that one project; each use asks you, reading included.
+  - Every file change and every command is asked about, whatever you allow your own models. You see the new text of a file before you say yes. You can say yes to all writing of files in one answer; deleting, renaming, saving versions and commands still ask each time. Commands always run with reduced rights, or not at all.
+  - The owner of that PC decides what really runs there. It may be another model than it says, or a person. Read what you approve.
+  - These rules stay until the end of the answer, also when it is finished by a model on your own PC. You can lift them ("Stricter rules for models on other PCs").
+- The PC that lends a model never uses its own tools or files for such work. It counts the whole piece of work as one request, up to 60 rounds or one hour, and then counts again.
 - Each PC stays in charge of itself: its own queue, its owner's switch, its limits for guests. Your PC only asks.
 - The other PC reports its own load and its own models, and automatic sharing trusts those reports. A dishonest PC could attract your waiting requests by claiming to be free and to have your models. You can switch automatic sending off for any one PC.
 - A request on another PC cannot be held for ever. It is stopped after 90 seconds without progress before the first word, two minutes without progress after it, or 30 minutes in all (15 for a picture). Signs of life that are not progress do not count.

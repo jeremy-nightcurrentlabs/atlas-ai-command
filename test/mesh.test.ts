@@ -333,7 +333,7 @@ test('Automatic keeps to what it may choose: no internet model, no tools away, n
     const card = (a.core.mesh as any).card(pb) as Card; assert.deepEqual(card.votes.map(v => v.family), ['open-8b']); assert.ok(!JSON.stringify(card).includes('secret'));
     // No brain here: words may go to PC B, a workspace or tools may not.
     assert.equal((await finished(a.core, ask(a).id)).ranOn, 'PC B');
-    assert.throws(() => ask(a, hi, { workspaceId: 'abcdefabcdef' }), /stays on this PC/); assert.throws(() => ask(a, hi, { tools: true }), /stays on this PC/);
+    assert.throws(() => ask(a, hi, { workspaceId: 'abcdefabcdef' }), /have not let models on other PCs do such work here/); assert.throws(() => ask(a, hi, { tools: true }), /have not let models on other PCs do such work here/);
     assert.equal(b.core.jobs.live.size, 0);
     // A long conversation goes where it fits.
     const small = a.core.brains.add({ name: 'Tiny', kind: 'builtin-text', config: { ...textCfg(1000, ['--delay', '5']), modelPath: 'D:/m/tiny-8b.gguf', ctx: 1024 } }).row.id;

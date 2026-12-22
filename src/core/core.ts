@@ -24,6 +24,8 @@ import { Workspaces } from './workspace.ts';
 import { Connectors, type ConnectorEntry } from './connectors.ts';
 import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
+import { Guards } from './guards.ts';
+import { Handed } from './handed.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
 import { Mesh } from './mesh/mesh.ts';
@@ -52,7 +54,7 @@ export type CoreOpts = {
 
 export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
-  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; door: Door; pool: Pool; mesh: Mesh;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; handed: Handed; door: Door; pool: Pool; mesh: Mesh;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[];
   engineInfo(): Promise<any>;
@@ -153,10 +155,11 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   // Pictures older than the owner's choice (a week unless changed) are deleted at start and every hour.
   const safety = new Safety({ store, paths, brains: () => brains.list(), listening: () => core?.url ?? '', picturesDir, programDir: PROGRAM_DIR, setToken: t => { core.token = t; share(); } });
   const people = new People(store);
-  const tools = new Tools({ store, askTimeoutMs: o.askTimeoutMs });
+  const guards = new Guards(store);
+  const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
   let mesh: Mesh | null = null;
-  const jobs = new Jobs({ mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, person: (userId, brain) => people.check(userId, brain), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
-  const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote() });
+  const jobs = new Jobs({ mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, guards, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+  const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
   const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf,
@@ -182,7 +185,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, pool, mesh, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, handed: new Handed(), pool, mesh, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
   core.door = new Door(core, o.doorNets);
   people.liveJobs = id => { let n = 0; for (const j of jobs.live.values()) if (j.userId === id) n++; return n; };
   safety.door = () => core.door.status();
@@ -210,6 +213,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     governor.setOpen(false);                   // nothing new may start while shutting down
     await jobs.pauseRunning().catch(() => {});
     tools.close();
+    guards.close();
+    core.handed.close();
     mesh!.stop();
     await core.door.stop().catch(() => {});
     pool.stop();

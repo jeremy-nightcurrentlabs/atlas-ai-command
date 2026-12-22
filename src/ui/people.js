@@ -39,7 +39,7 @@ export function init(el, l) {
       h('p', { class: 'lead', text: 'Who may use Atlas besides you, what they may do, and how they reach this computer.' })),
     els.take, els.door,
     h('div', { class: 'people-grid' }, els.list, h('div', { class: 'stack' }, els.invite, els.groups)),
-    h('p', { class: 'people-honest' }, icon('info', 18), h('span', { text: 'People you invite can only ask questions and make pictures. They never see your settings, your files, your work, or each other.' })));
+    h('p', { class: 'people-honest' }, icon('info', 18), h('span', { text: 'People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.' })));
   let seen = '';
   live.on('state', st => {
     const k = JSON.stringify([st.othersAllowed, st.door, (st.brains || []).map(b => b.id)]);
@@ -78,7 +78,7 @@ const brainsOnState = () => live.state?.brains || [];
 function renderTake() {
   const on = !!view.othersAllowed;
   const set = async (to, btn) => {
-    if (to && !(await confirmBox('Take requests from other people?', ['People you have invited can then ask questions and make pictures on this computer. Your own work always goes first, and the owner switch pauses or stops everything.', 'You can change this back at any time.'], 'Yes, take their requests', false))) return;
+    if (to && !(await confirmBox('Take requests from other people?', ['People you have invited can then ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC. Your own work always goes first, and the owner switch pauses or stops everything.', 'You can change this back at any time.'], 'Yes, take their requests', false))) return;
     await act(btn, async () => {
       await api('/api/settings', { method: 'POST', body: { othersAllowed: to } });
       toast(to ? 'Saved: Atlas takes requests from the people you invited.' : 'Saved: only you can use Atlas now.');
@@ -124,7 +124,7 @@ function renderDoor() {
   const choose = async (to, btn) => {
     if (to === 'off') return setDoor({ mode: 'off' }, btn, 'Saved: the door is closed. Nobody outside this computer can reach Atlas.');
     if (to === 'address') { pickAddress = true; renderDoor(); els.door.querySelector('.people-addresses input')?.focus(); return; }
-    if (mode === 'off' && !(await confirmBox('Open a door for the people you invite?', ['Atlas will answer on this computer\'s Tailscale address, for invited people only. They can ask questions and make pictures, and nothing else.', 'You can close the door again at any time.'], 'Yes, open it through Tailscale', false))) return;
+    if (mode === 'off' && !(await confirmBox('Open a door for the people you invite?', ['Atlas will answer on this computer\'s Tailscale address, for invited people only. They can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC.', 'You can close the door again at any time.'], 'Yes, open it through Tailscale', false))) return;
     return setDoor({ mode: 'tailscale' }, btn, 'Saved: the door opens through Tailscale.');
   };
 
