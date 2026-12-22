@@ -9,8 +9,9 @@ it, answer them in your chat rooms, and link several PCs into a pool that shares
 
 It is built for a home, and made to be easy for people who are not technical.
 
-> **Early version.** The core and the screens work and are tested on Windows with an NVIDIA
-> card. There is no installer yet, and several parts have only been tested with stand-ins, not
+> **Beta.** All of Atlas is in beta. This page is kept in step with the code as we build, so things
+> change often and some of it may break. The core and the screens work and are tested on Windows with
+> an NVIDIA card. There is no installer yet, and several parts have only been tested with stand-ins, not
 > for real. Read [What works today](#what-works-today) and
 > [What has been tested](#what-has-been-tested) before relying on it.
 
