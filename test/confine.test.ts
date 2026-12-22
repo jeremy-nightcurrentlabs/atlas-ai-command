@@ -724,18 +724,35 @@ test('the first careful command in a folder waits for Atlas\'s own full-rights g
   } finally { for (const s of held) s.destroy(); server.close(); await cleanUp(rig, [w.path]); }
 });
 
-test('on Windows the overview says when more than one workspace is prepared for careful commands, and which', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
-  const rig = await makeRig(); const call = api(rig);
-  const a = workspace(rig, undefined, 'first-site'), b = workspace(rig, undefined, 'second-site');
+test('a careful command cannot change another workspace, its scratch folder, or one prepared while it runs; and starting other programs still works', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig();
+  const a = workspace(rig, undefined, 'first-site'), b = workspace(rig, undefined, 'second-site'), late = workspace(rig, undefined, 'third-site');
+  const inner = path.join(a.path, 'inner'); fs.mkdirSync(inner);
+  const inside = workspace(rig, inner, 'inner-site');
   try {
-    await carefulNode(rig, a, 'console.log(1)');
-    assert.equal((await call('/api/terminal')).body.careful.shared, false, 'one prepared workspace shares with none');
-    await carefulNode(rig, b, 'console.log(1)');
-    const c = (await call('/api/terminal')).body.careful;
-    assert.equal(c.shared, WIN);
-    if (WIN) assert.deepEqual(c.sharedWith.map((x: any) => x.name).sort(), ['first-site', 'second-site']);
-    else assert.deepEqual(c.sharedWith, []);
-  } finally { await cleanUp(rig, [a.path, b.path]); }
+    const list = WIN ? execFileSync('icacls', [b.path], { windowsHide: true }).toString() : '';
+    await carefulNode(rig, b, 'console.log(1)'); await carefulNode(rig, inside, 'console.log(1)');
+    // An earlier version of Atlas opened folders without keeping outsiders out: that is put right before the next command.
+    if (WIN) { const f = rig.core.store.getSetting<any>('commands.fences', null); execFileSync(path.join(rig.dir, 'confine', 'atlas-low.exe'), ['--close', b.path, `${f.base}-${f.at[b.id]}`], { windowsHide: true }); execFileSync(path.join(rig.dir, 'confine', 'atlas-low.exe'), ['--open', b.path], { windowsHide: true }); f.done = f.done.filter((x: string) => x !== b.id); rig.core.store.setSetting('commands.fences', f); }
+    const at = JSON.stringify, scratch = path.join(rig.dir, 'confine', 'scratch', b.id, 'tmp', 'x.txt');
+    const code = `const fs=require('fs'),cp=require('child_process'),t=(n,f)=>{try{f();console.log(n+' yes')}catch(e){console.log(n+' no '+e.code)}};`
+      + `t('own',()=>fs.writeFileSync('own.txt','x'));t('inner',()=>fs.writeFileSync(${at(path.join(inner, 'n.txt'))},'x'));t('change',()=>fs.appendFileSync(${at(path.join(b.path, 'marker.txt'))},'x'));t('add',()=>fs.writeFileSync(${at(path.join(b.path, 'new.txt'))},'x'));`
+      + `t('delete',()=>fs.rmSync(${at(path.join(b.path, 'marker.txt'))}));t('link',()=>fs.linkSync(${at(path.join(b.path, 'marker.txt'))},'linked.txt'));t('scratch',()=>fs.writeFileSync(${at(scratch)},'x'));t('program',()=>cp.execSync('echo hello'));`
+      + `const end=Date.now()+40000,go=()=>{if(fs.existsSync('go.txt')){t('late',()=>fs.writeFileSync(${at(path.join(late.path, 'late.txt'))},'x'));process.exit()}if(Date.now()>end)process.exit(3);setTimeout(go,100)};go();`;
+    const run = rig.core.parts.terminal.runAndWait(a.id, process.execPath, ['-e', code]);
+    await until(() => fs.existsSync(path.join(a.path, 'own.txt')), 30_000, 'the command to start');
+    await carefulNode(rig, late, 'console.log(1)');
+    fs.writeFileSync(path.join(a.path, 'go.txt'), '');
+    const out = (await run).output;
+    for (const n of ['own', 'inner', 'program']) assert.match(out, new RegExp(`^${n} yes`, 'm'), out);
+    for (const n of ['change', 'add', 'delete', 'link', 'scratch', 'late']) assert.match(out, new RegExp(`^${n} no`, 'm'), out);
+    assert.equal(fs.readFileSync(path.join(b.path, 'marker.txt'), 'utf8'), 'the right folder\n');
+    fs.appendFileSync(path.join(b.path, 'marker.txt'), 'the owner still can\n');
+    if (WIN) {
+      rig.core.workspaces.remove(b.id); await api(rig)('/api/terminal');
+      await until(() => execFileSync('icacls', [b.path], { windowsHide: true }).toString() === list, 20_000, 'the folder to be exactly as it was');
+    }
+  } finally { await cleanUp(rig, [a.path, b.path, late.path]); }
 });
 
 test('marked folders are never forgotten, however many there are', async () => {
