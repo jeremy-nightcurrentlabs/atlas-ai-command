@@ -187,14 +187,15 @@ static class AtlasLow
     static void Inside(string top, string number, bool keepOut, long since)
     {
         System.Collections.Generic.Stack<string> todo = new System.Collections.Generic.Stack<string>();
-        todo.Push(top.StartsWith(@"\\") ? top : @"\\?\" + top.TrimEnd('\\'));
+        System.Collections.Generic.Stack<bool> todoAll = new System.Collections.Generic.Stack<bool>();
+        todo.Push(top.StartsWith(@"\\") ? top : @"\\?\" + top.TrimEnd('\\')); todoAll.Push(since == 0);
         const int SIZE = 65536;
         IntPtr buf = Marshal.AllocHGlobal(SIZE);
         try
         {
             while (todo.Count > 0)
             {
-                string dir = todo.Pop();
+                string dir = todo.Pop(); bool all = todoAll.Pop();
                 IntPtr h = CreateFile(dir, 1 /* list */, 7, IntPtr.Zero, 3, 0x02200000 /* a folder; not through a link */, IntPtr.Zero);
                 if (h == new IntPtr(-1)) { int e = Marshal.GetLastWin32Error(); if (e == 2 || e == 3 || e == 5) continue; throw Win("looking inside the folder"); }
                 System.Collections.Generic.List<string> found = new System.Collections.Generic.List<string>();
@@ -212,8 +213,10 @@ static class AtlasLow
                             if (name != "." && name != ".." && (kind & 0x400) == 0)      // a link: what it points at is not in this folder
                             {
                                 bool folder = (kind & 0x10) != 0;
-                                if (folder) todo.Push(dir + "\\" + name);
-                                if (since == 0 || changed == 0 || changed >= since) { found.Add(dir + "\\" + name); isFolder.Add(folder); }
+                                bool look = all || changed == 0 || changed >= since;
+                                // A folder that changed may have been moved here. What is in it then still has its old times, so all of it is looked at.
+                                if (folder) { todo.Push(dir + "\\" + name); todoAll.Push(look); }
+                                if (look) { found.Add(dir + "\\" + name); isFolder.Add(folder); }
                             }
                             int next = Marshal.ReadInt32(p); if (next == 0) break; at += next;
                         }
@@ -255,12 +258,12 @@ static class AtlasLow
             for (int i = 0; i < count; i++)
             {
                 IntPtr ace; if (!GetAce(old, i, out ace)) throw Win("reading who may use the folder");
-                byte kind = Marshal.ReadByte(ace); bool own = (Marshal.ReadByte(ace, 1) & 0x10) == 0;
+                byte kind = Marshal.ReadByte(ace); bool own = (Marshal.ReadByte(ace, 1) & 0x10) == 0, here = (Marshal.ReadByte(ace, 1) & 0x08) == 0 /* not only for what is inside */;
                 IntPtr who = new IntPtr(ace.ToInt64() + 8); uint what = unchecked((uint)Marshal.ReadInt32(ace, 4));
-                if (kind == 1 && EqualSid(who, sid)) { if (!own) passedOn = true; else if (mine < 0 && what == REFUSED) mine = i; else extra = true; }
+                if (kind == 1 && EqualSid(who, sid)) { if (!own) passedOn |= here; else if (mine < 0 && here && what == REFUSED) mine = i; else extra = true; }
                 else if (kind == 1 && SameFamily(who, sid)) others = true;
                 if (own && kind != 1 && firstAllow < 0) firstAllow = i;
-                if (own && kind == 0 && EqualSid(who, ownerSid)) ownerSaid = true;
+                if (own && here && kind == 0 && EqualSid(who, ownerSid)) ownerSaid = true;
             }
             bool had = mine >= 0 || extra;
             if (keepOut)

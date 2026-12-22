@@ -773,13 +773,17 @@ test('Windows: a careful command cannot take the fence of another workspace away
     await carefulNode(rig, b, 'console.log(1)');
     // Made after the folder was opened, by the user's other programs.
     const later = path.join(deep, 'later.txt'), later2 = path.join(b.path, 'later2.txt'); for (const f of [later, later2]) fs.writeFileSync(f, 'first');
+    // Moved here from the first workspace, with a file inside that keeps its own list and its old times.
+    const lib = path.join(a.path, 'lib'), moved = path.join(b.path, 'lib', 'sub', 'moved.txt'); fs.mkdirSync(path.join(lib, 'sub'), { recursive: true }); fs.writeFileSync(path.join(lib, 'sub', 'moved.txt'), 'first');
+    execFileSync('icacls', [path.join(lib, 'sub', 'moved.txt'), '/inheritance:d'], { windowsHide: true });
+    await carefulNode(rig, a, 'console.log(1)'); await new Promise(r => setTimeout(r, 4000)); fs.renameSync(lib, path.join(b.path, 'lib'));
     execFileSync('icacls', [later, '/inheritance:r', '/grant', me + ':F'], { windowsHide: true }); execFileSync('icacls', [later2, '/grant', me + ':F'], { windowsHide: true });
     const at = JSON.stringify;
     const out = (await rig.core.parts.terminal.runAndWait(a.id, process.execPath, ['-e', `const fs=require('fs'),cp=require('child_process');const ic=(...x)=>cp.spawnSync('icacls',x);
       ic(${at(b.path)},'/reset');ic(${at(marker)},'/reset');ic(${at(marker)},'/grant','*S-1-1-0:F');ic(${at(keys)},'/reset');ic(${at(own)},'/reset');cp.spawnSync('takeown',['/f',${at(marker)}]);
-      for(const f of ${at([marker, k, own, grant, path.join(open, 'o.txt'), said, later, later2])})try{fs.appendFileSync(f,'changed');console.log('changed '+f)}catch(e){console.log('kept '+e.code)}
+      for(const f of ${at([marker, k, own, grant, path.join(open, 'o.txt'), said, later, later2, moved])})try{fs.appendFileSync(f,'changed');console.log('changed '+f)}catch(e){console.log('kept '+e.code)}
       for(const d of ${at([b.path, keys, deep, open])})try{fs.writeFileSync(d+'/new.txt','x');console.log('changed '+d)}catch(e){console.log('kept '+e.code)}`])).output;
-    assert.ok(!/changed/.test(out), out); assert.equal(out.match(/kept/g)?.length, 12, out);
+    assert.ok(!/changed/.test(out), out); assert.equal(out.match(/kept/g)?.length, 13, out);
     // Its own commands still work everywhere in it, and so does the owner.
     assert.match(await carefulNode(rig, b, `for(const f of ${at([marker, k, own, grant, said, later, later2])})require('fs').appendFileSync(f,'!');console.log('all fine')`), /all fine/);
     for (const f of [marker, k, own, grant, said, later]) fs.appendFileSync(f, '?');

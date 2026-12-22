@@ -142,6 +142,7 @@ Limits to know about:
 - That mark is looked at again before each careful command, also on files that have permissions of their own. What it does not
   cover: a file another program gives such permissions while a command is already running, and one file that has a name in two
   workspaces (a hard link, which some package managers make): it can be changed through either.
+  A file with no list of permissions at all, which is rare, stays open to every program of yours, careful commands included.
 
 - If careful commands are not possible on your computer (for example bubblewrap is not installed), commands run
   with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the

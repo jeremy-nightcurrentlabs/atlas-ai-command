@@ -20,7 +20,7 @@ const DEFAULT: Record<ToolRisk, ToolPolicy> = { look: 'allow', change: 'ask', ou
 export function visible(s: string, oneLine = true): string {
   return s.replace(/\r\n/g, '\n').replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\u3164\uFFA0]/gu, c => c === '\n' ? (oneLine ? ' ⏎ ' : c) : c === '\t' ? (oneLine ? ' ' : c) : `‹U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`)
     .replace(oneLine ? / {8,}/g : / {200,}/g, m => ` ‹${m.length} spaces› `)
-    .replace(/(?:[ ⠀]*\n){20,}/g, m => `\n\n‹${m.split('\n').length - 1} empty lines›\n\n`);
+    .replace(/(?:[^\S\n]*\n){20,}/g, m => `\n\n‹${m.split('\n').length - 1} empty lines›\n\n`);
 }
 const MOST_DETAIL = 60_000;
 /** The only changes "yes to every file change in this answer" covers. */

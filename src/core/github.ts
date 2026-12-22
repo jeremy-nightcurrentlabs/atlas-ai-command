@@ -303,7 +303,8 @@ export class GitHub {
     if (b.method !== 'merge' && b.method !== 'squash' && b.method !== 'rebase') throw new GitHubError(400, 'Choose how to merge: merge, squash or rebase');
     if (typeof b.sha !== 'string' || !/^[0-9a-f]{40,64}$/.test(b.sha)) throw new GitHubError(400, 'Open the pull request again before merging it');
     // GitHub checks the version itself, but not the branch it goes into, which its author can change.
-    if (b.into !== undefined && line((await this.call(this.at(r, `/pulls/${GitHub.num(n)}`)))?.base?.ref, 200) !== b.into) throw new GitHubError(409, 'This pull request goes into another branch now. Open it again before merging it.');
+    if (typeof b.into !== 'string' || !b.into) throw new GitHubError(400, 'Open the pull request again before merging it');
+    if (line((await this.call(this.at(r, `/pulls/${GitHub.num(n)}`)))?.base?.ref, 200) !== b.into) throw new GitHubError(409, 'This pull request goes into another branch now. Open it again before merging it.');
     const out = await this.call(this.at(r, `/pulls/${GitHub.num(n)}/merge`), { method: 'PUT', body: { merge_method: b.method, sha: b.sha } });
     if (out?.merged !== true) throw new GitHubError(409, 'GitHub did not merge it. Open it again to see why.');
     return { merged: true };

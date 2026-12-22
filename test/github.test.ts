@@ -168,7 +168,7 @@ test('with sending turned off on the Safety screen, GitHub is never contacted', 
     s.rig.core.safety.set({ gitRemote: false });
     const before = s.site.asked.length, W = `/api/workspaces/${s.w.id}/github`;
     for (const at of ['/api/github/repos', `${W}/issues`, `${W}/issues/3`, `${W}/pulls`, `${W}/pulls/5`]) assert.equal((await s.call('GET', at)).status, 403, at);
-    for (const [at, b] of [['/api/github/sign-in', { how: 'pc' }], ['/api/github/create', { workspaceId: s.w.id, name: 'x' }], [`${W}/issues`, { title: 'x' }], [`${W}/pulls/5/merge`, { method: 'merge', sha: SHA }]] as const) assert.equal((await s.call('POST', at, b)).status, 403, at);
+    for (const [at, b] of [['/api/github/sign-in', { how: 'pc' }], ['/api/github/create', { workspaceId: s.w.id, name: 'x' }], [`${W}/issues`, { title: 'x' }], [`${W}/pulls/5/merge`, { method: 'merge', sha: SHA, into: 'main' }]] as const) assert.equal((await s.call('POST', at, b)).status, 403, at);
     assert.equal((await s.call('GET', '/api/github/status')).data.allowed, false);
     for (const t of [...TOOLS, 'send_versions', 'get_latest']) { assert.ok(!s.offered().includes(t), t); assert.equal((await s.use(t, { number: 3, title: 'x', text: 'x' })).ok, false, t); }
     assert.ok(s.offered().includes('new_branch'), 'a branch on this PC is another matter');
@@ -259,7 +259,8 @@ test('the screens: issues, pull requests and a new private project connected to 
     const p = (await s.call('GET', `${W}/pulls/5`)).data;
     assert.equal(p.files.length, 3); assert.deepEqual(p.checks, [{ name: 'tests', state: 'passed' }]); assert.equal(p.canMerge, true);
     assert.equal((await s.call('POST', `${W}/pulls/5/merge`, { method: 'merge' })).status, 400, 'only what was looked at');
-    assert.equal((await s.call('POST', `${W}/pulls/5/merge`, { method: 'merge', sha: p.sha })).data.merged, true);
+    assert.equal((await s.call('POST', `${W}/pulls/5/merge`, { method: 'merge', sha: p.sha, into: p.into })).data.merged, true);
+    assert.equal((await s.call('POST', `${W}/pulls/5/merge`, { method: 'merge', sha: p.sha, into: 'another' })).status, 409, 'not into a branch it was not shown for');
     assert.equal((await s.call('POST', '/api/github/create', { workspaceId: s.w.id, name: 'x' })).status, 409, 'already connected');
 
     const q = project(null); fs.writeFileSync(path.join(q.dir, '.env'), 'A=1\n'); q.git('add', '-A'); q.git('commit', '-m', 'oops');
