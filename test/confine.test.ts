@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { makeRig, tmpDir, until, ROOT, type Rig } from './helpers.ts';
+import { makeRig, tmpDir, until, runningScript, ROOT, type Rig } from './helpers.ts';
 import { bwrapArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, gitConfigFirstProblem, gitSettingsCheck, plainGitUrl, withoutHidden } from '../src/core/confine.ts';
 
 const WIN = process.platform === 'win32';
@@ -274,7 +274,7 @@ test('a careful command that fails tells the brain in one sentence, and output, 
     const pids = [Number(m![1]), Number(m![2])];
     await until(async () => (await call(`/api/terminal/runs/${long.id}`)).body.state !== 'running', 20_000, 'the time limit');
     assert.equal((await call(`/api/terminal/runs/${long.id}`)).body.state, 'timed-out');
-    await until(() => pids.every(p => !alive(p)), 10_000, 'every program it started to be gone');
+    await until(() => !(runningScript(SCRIPT) ?? pids.some(p => alive(p))), 10_000, 'every program it started to be gone');
     const stop = (await call('/api/terminal/run', { workspaceId: w.id, command: node('long') })).body;
     await until(async () => /pids/.test((await call(`/api/terminal/runs/${stop.id}`)).body.text), 20_000, 'it to start');
     assert.equal((await call(`/api/terminal/runs/${stop.id}/stop`, {})).body.state, 'stopped');

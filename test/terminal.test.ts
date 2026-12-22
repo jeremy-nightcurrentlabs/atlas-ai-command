@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
-import { makeRig as makeRigFirst, tmpDir, until, ROOT, type Rig } from './helpers.ts';
+import { makeRig as makeRigFirst, tmpDir, until, runningScript, ROOT, type Rig } from './helpers.ts';
 import { endOrphans } from '../src/core/terminal.ts';
 import { canConfine } from '../src/core/confine.ts';
 
@@ -51,7 +51,7 @@ async function pidsOf(call: ReturnType<typeof api>, id: string): Promise<number[
   await until(async () => { m = /pids (\d+) (\d+)/.exec((await call(`/api/terminal/runs/${id}`)).body.text); return !!m; }, 20_000, 'the long command to say its process ids');
   return [Number(m![1]), Number(m![2])];
 }
-const gone = (pids: number[]) => until(() => pids.every(p => !alive(p)), 10_000, 'the processes to be gone');
+const gone = (pids: number[]) => until(() => !(runningScript(SCRIPT) ?? pids.some(p => alive(p))), 10_000, 'the processes to be gone');
 
 test('no command can be run until the owner allows it for a workspace, and never in a look-only workspace', async () => {
   const rig = await makeRig(); const call = api(rig);
