@@ -57,6 +57,73 @@ you choose to share with. This is what it does and does not defend against today
 - The record of tool use keeps the tool's name, who, when and whether it worked. It does not keep what was sent or returned.
 - A brain can use tools at most twelve times in one answer.
 
+## Careful commands
+
+A brain could be tricked by text it read (a web page, a file) into asking for a command that looks harmless but is
+not. So commands a brain asks for run with reduced rights: as far as your computer allows without administrator
+rights, such a command can change files only in its workspace folder and in a scratch folder of its own. You still
+see and approve every command first; this is a second fence, not a replacement for your yes.
+
+Who runs careful:
+
+- "Brains" (the usual setting): commands from the Run a command tool and programs started by your own tools are
+  careful. Commands you type yourself in the Commands panel run with full rights.
+- "All": every command is careful, also the ones you type.
+- "Off": nothing is careful.
+- For one workspace you can choose full rights, on the Workspace screen. Do that only for a workspace whose
+  commands you trust, or when a command needs more than its folder.
+- When a careful command reports a problem, the brain is told in one sentence that it ran with reduced rights,
+  so it can tell you if that was the cause.
+
+What each kind of computer does:
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| How | The command runs at "low integrity level", started by a small helper Atlas builds once from source kept in `tools/confine/AtlasLow.cs` with the C# compiler that comes with Windows. Nothing is downloaded. | The program bubblewrap, if it is installed and your system allows it. | The sandbox program that comes with macOS. |
+| Can change the workspace folder | Yes | Yes | Yes |
+| Can change other folders, such as Documents or Desktop | No | No | No |
+| Can change your settings in the Windows registry | No | (not used) | (not used) |
+| Can read Atlas's own data, such as its sign-in key | No | No (hidden) | No |
+| Can read your other files | **Yes.** On Windows this protects against changes, not against reading. | Mostly yes, except your home folder, which looks empty | Yes |
+| Can use the network | Yes (builds and installs need it) | Yes | Yes |
+| Can send keystrokes or messages to your other programs | No | No new terminal input | Not limited |
+| Programs it leaves running after it ends | Ended | Ended | Not limited |
+| Where temporary files and download caches go | The scratch folder | The scratch folder | The scratch folder |
+| Tested | Yes, on Windows 11 | Yes, on Debian 13 in WSL with bubblewrap 0.12 | **No, not tested**: there is no Mac to test on |
+
+What Atlas changes on your computer for this, and how to undo it:
+
+- Windows marks each workspace folder the first time a careful command runs there, so that low-level programs may
+  change it. A big folder can take a while; the Commands panel says so. Windows itself passes the mark on to what is
+  inside, and does not follow links out of the folder. The mark is taken off again when you choose full rights for
+  that workspace, turn commands off for it, remove the workspace, or turn careful commands off.
+- Windows also marks Atlas's data folder so that low-level programs can neither read nor change it. No
+  administrator rights are needed for either mark.
+- Each workspace gets a scratch folder inside Atlas's data folder (`confine/scratch`), for temporary files and the
+  caches of npm, pip, Go, NuGet and Yarn.
+- Atlas never marks a whole drive, your whole user folder or a folder that holds it, system and program folders,
+  the folder of programs that start with Windows, Atlas's own data, or Atlas itself. A workspace like that runs its
+  commands with full rights, and the Commands panel says why.
+
+Limits to know about:
+
+- If careful commands are not possible on your computer (for example bubblewrap is not installed), commands run
+  with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the
+  command is not run at all; it is never quietly run with full rights instead.
+- On Windows a low-level command can still read most of your files and send what it read over the network. Your
+  approval of each command is the main protection against that.
+- When a careful command ends, anything it left running in the background is ended too.
+- If Atlas is removed, the workspace folders it prepared stay marked. To undo that, choose full rights for each of
+  those workspaces on the Workspace screen before removing Atlas.
+- On Windows the Git Bash programs (such as its `bash`, `sh`, `ls` or `whoami`) do not start under reduced rights.
+  Tools that keep settings in your user folder (for example a global npm install, or signing in to a service) cannot
+  save them. `node`, `git`, `npm` and PowerShell itself work.
+- On Linux the home folder is empty inside the box, except that the usual places where programming tools are
+  installed (such as `.nvm`, `.pyenv`, `.rustup`, `.cargo/bin` and `.local/bin`) and git's own settings file are
+  shown, read only. Keys and sign-ins in the home folder (such as `.ssh`, `.aws`, `.npmrc` or `.netrc`) are never shown.
+- The macOS sandbox profile has not been tried on a Mac. Atlas tries it once with a harmless command, and if that
+  does not work, careful commands are reported as not possible rather than breaking your commands.
+
 ## Sharing with other people
 
 - Sharing is off until you turn it on. See [docs/SHARING.md](docs/SHARING.md).
