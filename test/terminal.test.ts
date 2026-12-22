@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { makeRig as makeRigFirst, tmpDir, until, ROOT, type Rig } from './helpers.ts';
 import { endOrphans } from '../src/core/terminal.ts';
+import { canConfine } from '../src/core/confine.ts';
 
 const WIN = process.platform === 'win32';
 
@@ -270,7 +271,8 @@ test('a brain\'s command is shown to the owner first, runs after a yes and is re
     const command = node('read', 'marker.txt');
     const asked = tools.call({ id: '1', name: 'run_command', args: { workspace: 'GARDEN-club-site', command } }, owner());
     await until(() => tools.approvals().length === 1, 5000, 'the owner to be asked');
-    assert.equal(tools.approvals()[0].summary, `Run in "garden-club-site": ${command}`);
+    // The rights that will apply come first, then the whole command.
+    assert.equal(tools.approvals()[0].summary, `Run with ${canConfine().can ? 'reduced' : 'FULL'} rights in "garden-club-site": ${command}`);
     assert.equal((await call('/api/terminal')).body.runs.length, 0, 'nothing runs before the answer');
     tools.answer(tools.approvals()[0].id, true);
     const yes = await asked;

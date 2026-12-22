@@ -17,6 +17,7 @@ import type { Store } from './store.ts';
 import type { Workspace, Workspaces } from './workspace.ts';
 import { Careful, CAREFUL_MODES, CAREFUL_NOTE, PREPARING_NOTE, canConfine, confine, type CarefulMode, type How } from './confine.ts';
 import { log } from './log.ts';
+import { inServiceMode } from './startup.ts';
 
 export type RunState = 'running' | 'done' | 'failed' | 'stopped' | 'timed-out';
 /**
@@ -112,6 +113,9 @@ type Live = RunInfo & {
 };
 const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId, careful: r.careful, how: r.how, note: r.note });
 const realOr = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
+const samePath = (a: string, b: string) => (WIN || process.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b);
+/** a is b, or inside b. */
+const insidePath = (a: string, b: string) => { const r = path.relative(b, a); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 
 /** Emits 'start', 'prepare' (a careful command's folder is being made ready, or is ready) and 'end' with the run (never with any output). */
 export class Terminal extends EventEmitter {
@@ -138,6 +142,80 @@ export class Terminal extends EventEmitter {
   /** Whether it really will: wanted, possible on this PC, and possible for this folder. */
   private carefulFor(w: Workspace, forBrain: boolean): boolean {
     return !!this.careful && this.wantsCareful(w.id, forBrain) && canConfine().can && this.careful.folderWhy(realOr(w.path)) === null;
+  }
+  /** Why reduced rights are not possible for this workspace, in plain words, or null when they are. */
+  private carefulWhyNot(w: Workspace): string | null {
+    if (!this.careful) return 'Careful commands are not possible here.';
+    const c = canConfine();
+    if (!c.can) return c.why ?? 'Careful commands are not possible on this PC.';
+    return this.careful.folderWhy(realOr(w.path));
+  }
+  /**
+   * The rights a command would get: 'reduced', 'full', or 'refused'. Refused only when Atlas runs as a service and
+   * reduced rights are wanted but not possible: the service's own full rights are never used in their place.
+   */
+  rightsFor(w: Workspace, forBrain: boolean): { rights: 'reduced' | 'full' | 'refused'; why?: string } {
+    if (this.carefulFor(w, forBrain)) return { rights: 'reduced' };
+    if (this.wantsCareful(w.id, forBrain) && inServiceMode()) {
+      return { rights: 'refused', why: `This command was not run: Atlas runs as a service here and cannot give it reduced rights. ${this.carefulWhyNot(w) ?? ''} If the owner accepts that, they can choose full rights for "${w.name}" on the Workspace screen.`.replace(/\s+/g, ' ') };
+    }
+    return { rights: 'full' };
+  }
+  /** For the owner's approval: the rights a brain's command would get in this workspace right now. */
+  rightsNow(workspaceId: string): 'reduced' | 'full' | 'refused' {
+    try { return this.rightsFor(this.d.workspaces.get(workspaceId), true).rights; } catch { return 'full'; }
+  }
+
+  // ---------- Atlas's own git calls when a project's settings are not plain (see confine.ts and workspace.ts)
+
+  /** Careful programs running now, by workspace id (careful commands are counted from this.runs). */
+  private carefulPrograms = new Map<() => void, string>();
+  /** How many of Atlas's own git calls ran with reduced rights (for tests and the record). */
+  gitConfinedCalls = 0;
+  private workspaceAt(cwd: string): (Workspace & { exists: boolean }) | undefined {
+    const real = realOr(cwd);
+    return this.d.workspaces.list().find(w => w.exists && samePath(realOr(w.path), real));
+  }
+  /** Is a careful command or program running in this folder, or in a workspace inside it or around it? */
+  busy(cwd: string): boolean {
+    const real = realOr(cwd);
+    const ids = new Set<string>([...this.runs.values()].filter(r => r.state === 'running' && r.careful).map(r => r.workspaceId));
+    for (const id of this.carefulPrograms.values()) ids.add(id);
+    if (!ids.size) return false;
+    return this.d.workspaces.list().some(w => ids.has(w.id) && (insidePath(real, realOr(w.path)) || insidePath(realOr(w.path), real)));
+  }
+  /** Runs one of Atlas's own git calls with reduced rights in a workspace. Never with full rights: when that is not possible, `refused` says why. */
+  async runGit(cwd: string, program: string, args: string[], o: { timeout: number; env: Record<string, string> }): Promise<{ code: number | null; stdout: string; stderr: string; refused?: string }> {
+    const w = this.workspaceAt(cwd);
+    if (!w) return { code: null, stdout: '', stderr: '', refused: 'This folder is not a workspace, so Atlas cannot give git reduced rights here.' };
+    try { this.checkPlace(w); } catch (e) { return { code: null, stdout: '', stderr: '', refused: (e as Error).message }; }
+    const why = this.carefulWhyNot(w);
+    if (why) return { code: null, stdout: '', stderr: '', refused: why };
+    let child: ChildProcess;
+    try {
+      const ready = await this.careful!.prepare(w, () => { /* the first time only */ });
+      const real = fs.realpathSync(w.path);
+      const plan = confine({ program, args, cwd: real, env: { ...commandEnv(), ...o.env }, workspace: real, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), launcher: ready.launcher });
+      child = spawn(plan.program, plan.args, { cwd: real, env: plan.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { return { code: null, stdout: '', stderr: '', refused: `Atlas could not set up reduced rights for it: ${(e as Error).message}` }; }
+    this.gitConfinedCalls++;
+    return new Promise(resolve => {
+      let stdout = '', stderr = '', live = true;
+      const outDec = new StringDecoder('utf8'), errDec = new StringDecoder('utf8');
+      child.stdout!.on('data', (b: Buffer) => { if (stdout.length < 8 * 1024 * 1024) stdout += outDec.write(b); });
+      child.stderr!.on('data', (b: Buffer) => { if (stderr.length < 64 * 1024) stderr += errDec.write(b); });
+      const timer = setTimeout(() => { killTree(child, () => live); stderr += '\nGit took too long and was stopped.'; }, o.timeout);
+      const end = (code: number | null, problem?: string) => { if (!live) return; live = false; clearTimeout(timer); resolve(problem ? { code: null, stdout: '', stderr: '', refused: problem } : { code, stdout, stderr }); };
+      child.once('error', err => end(null, `Atlas could not start git with reduced rights: ${err.message}`));
+      child.once('close', code => end(code));
+    });
+  }
+
+  /** The workspace folder must still be the folder that was checked when it was added: not moved, and not replaced by a link. */
+  private checkPlace(w: Workspace) {
+    let real: string;
+    try { real = fs.realpathSync(w.path); } catch { throw new TermError(404, `The folder ${w.path} is no longer there`); }
+    if (!samePath(real, w.path)) throw new TermError(409, `The folder of "${w.name}" is no longer the folder that was added: it was moved or replaced by a link. Remove the workspace and add it again.`);
   }
   /** For the Commands screen: the setting, whether this PC can do it and, if not, why in plain words. */
   carefulInfo() {
@@ -218,6 +296,7 @@ export class Terminal extends EventEmitter {
     const w = this.d.workspaces.get(workspaceId);
     if (!w.write) throw new TermError(403, `"${w.name}" is set to look only, so no commands are run there.`);
     if (!this.ids().includes(w.id)) throw new TermError(403, `Running commands is not turned on for "${w.name}". The owner can turn it on in the Workspace screen.`);
+    this.checkPlace(w);
     return w;
   }
 
@@ -241,7 +320,9 @@ export class Terminal extends EventEmitter {
     const ms = limitMs(o.timeoutMs, DEFAULT_LIMIT_MS);
     if (this.running() >= MAX_RUNNING) throw new TermError(429, `${MAX_RUNNING} commands are already running. Wait for one to end, or stop one.`);
     const sh = shellFor(commandLine);
-    const careful = this.carefulFor(w, o.forBrain === true);
+    const rights = this.rightsFor(w, o.forBrain === true);
+    if (rights.rights === 'refused') throw new TermError(403, rights.why!);
+    const careful = rights.rights === 'reduced';
 
     let done!: (r: RunInfo) => void;
     const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80),
@@ -373,7 +454,9 @@ export class Terminal extends EventEmitter {
       const ms = limitMs(o.timeoutMs, PROGRAM_LIMIT_MS);
       if (o.signal?.aborted) return resolve({ exitCode: null, output: '', state: 'stopped' });
       if (this.programs.size >= MAX_PROGRAMS) throw new TermError(429, 'Too many programs are running at once. Wait for one to end.');
-      const careful = this.carefulFor(w, true);
+      const rights = this.rightsFor(w, true);
+      if (rights.rights === 'refused') throw new TermError(403, rights.why!);
+      const careful = rights.rights === 'reduced';
       const name = program.slice(0, 80);
 
       let child: ChildProcess | null = null;
@@ -384,7 +467,7 @@ export class Terminal extends EventEmitter {
       const finish = (code: number | null, problem?: NodeJS.ErrnoException | string) => {
         if (!live) return;
         live = false; clearTimeout(timer); clearTimeout(late);
-        o.signal?.removeEventListener('abort', stopNow); this.programs.delete(stopNow);
+        o.signal?.removeEventListener('abort', stopNow); this.programs.delete(stopNow); this.carefulPrograms.delete(stopNow);
         child?.stdout?.destroy(); child?.stderr?.destroy();
         if (typeof problem === 'string') return reject(new TermError(500, problem));
         if (problem) return reject(new TermError(400, problem.code === 'ENOENT' ? `The program "${name}" was not found on this PC.` : `The program "${name}" could not be started: ${problem.message}`));
@@ -407,11 +490,12 @@ export class Terminal extends EventEmitter {
         c.once('close', code => finish(code));
       };
       this.programs.add(stopNow);
+      if (careful) this.carefulPrograms.set(stopNow, w.id);
       o.signal?.addEventListener('abort', stopNow);
 
       if (!careful) {
         try { attach(spawn(program, args as string[], { cwd: fs.realpathSync(w.path), env: commandEnv(), shell: false, windowsHide: true, detached: !WIN, stdio: ['ignore', 'pipe', 'pipe'] })); }
-        catch (e) { this.programs.delete(stopNow); o.signal?.removeEventListener('abort', stopNow); throw new TermError(400, `The program "${name}" could not be started: ${(e as Error).message}`); }
+        catch (e) { this.programs.delete(stopNow); this.carefulPrograms.delete(stopNow); o.signal?.removeEventListener('abort', stopNow); throw new TermError(400, `The program "${name}" could not be started: ${(e as Error).message}`); }
         return;
       }
       // Careful: the folders are made ready first. If that or the start fails, the program is not run at all.

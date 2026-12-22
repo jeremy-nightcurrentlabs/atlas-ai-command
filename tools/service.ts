@@ -11,10 +11,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { execFile } from 'node:child_process';
 import {
   SYS, SERVICE, PROGRAM_DIR, CORE_SCRIPT, serviceDataDir, serviceAccount, serviceSid, readMarker, windowsAcl, sddlProblem,
-  windowsTrusted, unixProblem, winTool, POWERSHELL, systemdUnit, launchDaemonPlist, windowsServiceConf, winQuote, type ServicePlan,
+  windowsTrusted, unixProblem, winTool, POWERSHELL, programRoots, programTree, existingDataProblem, setExactAcl, sameAcl, windowsDataSddl, windowsMarkerSddl, systemdUnit, launchDaemonPlist, windowsServiceConf, winQuote, type ServicePlan,
 } from '../src/core/startup.ts';
 
 const say = (...lines: string[]) => { for (const l of lines) console.log(l); };
@@ -71,7 +72,17 @@ const WIN_SERVICE_DIR = path.win32.join(process.env.ProgramFiles || 'C:\\Program
 const WIN_EXE = path.win32.join(WIN_SERVICE_DIR, 'AtlasService.exe');
 const WIN_CONF = path.win32.join(WIN_SERVICE_DIR, 'AtlasService.conf');
 const SVC_SID = serviceSid(SERVICE.name);
+const WIN_LOW = path.win32.join(WIN_SERVICE_DIR, 'atlas-low.exe');
 const CSC = path.win32.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+
+/** Is the no-read-up mark on this folder? (Read from the permission list Windows saves, which is the same in every language.) */
+async function hasLowMark(dir: string): Promise<boolean> {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-mark-'));
+  try {
+    const r = await run(winTool('icacls.exe'), [dir, '/save', path.join(tmp, 'acl.txt')]);
+    return r.code === 0 && /\(ML;[^)]*NR[^)]*;;;(ME|S-1-16-8192)\)/i.test(fs.readFileSync(path.join(tmp, 'acl.txt'), 'utf16le'));
+  } catch { return false; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
 
 async function winState(): Promise<'missing' | string> {
   const r = await run(winTool('sc.exe'), ['query', SERVICE.name]);
@@ -105,17 +116,52 @@ async function isPerson(sid: string, me: string): Promise<boolean> {
   return r.code === 0 && Number(r.out.trim()) > 0;
 }
 
-async function winProgramProblem(ownerSid: string): Promise<string | null> {
-  const items = [PROGRAM_DIR, path.join(PROGRAM_DIR, 'src'), path.join(PROGRAM_DIR, 'src', 'core'), CORE_SCRIPT, path.dirname(process.execPath), process.execPath];
-  const acls = await windowsAcl(items);
-  // The owner may change their own program; so may the system and administrators. "Creator owner" only matters if someone else can create files.
-  const trusted = [...windowsTrusted(), ownerSid, 'CO'];
-  for (let i = 0; i < items.length; i++) {
-    const why = acls[i] ? sddlProblem(acls[i], trusted) : 'its permissions could not be read';
-    if (why) return `${items[i]}: ${why}`;
-  }
-  return null;
+/** Windows: the permission lists of many files at once (empty text for one that could not be read). */
+async function windowsAclMany(paths: string[]): Promise<string[]> {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-acl-'));
+  const list = path.join(tmp, 'list.txt');
+  try {
+    fs.writeFileSync(list, paths.join('\r\n'), 'utf8');
+    const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command',
+      "Get-Content -LiteralPath $env:ATLAS_LIST -Encoding UTF8 | ForEach-Object { try { (Get-Acl -LiteralPath $_ -ErrorAction Stop).Sddl } catch { '-' } }"],
+      { env: { ...process.env, ATLAS_LIST: list }, timeout: 600000 });
+    const lines = r.out.split(/\r?\n/).filter(Boolean);
+    return paths.map((_, i) => lines[i] && lines[i] !== '-' ? lines[i] : '');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
+
+/**
+ * Nobody but the owner, the system and administrators may be able to change anything the service loads:
+ * the whole program tree and the Node.js program. Answers a refusal, or whether the owner can change it.
+ */
+async function winProgramCheck(ownerSid: string): Promise<{ problem: string } | { ownerCanChange: boolean }> {
+  const tree = programTree([...programRoots(), { path: path.dirname(process.execPath), whole: false }, { path: process.execPath, whole: false }]);
+  if ('problem' in tree) return tree;
+  const acls = await windowsAclMany(tree.items);
+  let ownerCanChange = false;
+  for (let i = 0; i < tree.items.length; i++) {
+    if (!acls[i]) return { problem: `${tree.items[i]}: its permissions could not be read` };
+    // "Creator owner" only matters if someone else can create files, which the same check finds.
+    const why = sddlProblem(acls[i], [...windowsTrusted(), ownerSid, 'CO']);
+    if (why) return { problem: `${tree.items[i]}: ${why}` };
+    if (sddlProblem(acls[i], [...windowsTrusted(), 'CO'])) ownerCanChange = true;
+  }
+  return { ownerCanChange };
+}
+
+async function winIsAdmin(sid: string): Promise<boolean | null> {
+  const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', 'Get-LocalGroupMember -SID S-1-5-32-544 | ForEach-Object { $_.SID.Value }']);
+  if (r.code !== 0) return null;
+  return r.out.split(/\r?\n/).map(x => x.trim()).includes(sid);
+}
+
+const notAdminWarning = (who: string) => ['',
+  `Please note: ${who} is not an administrator, and it can change the Atlas program files. Anyone using that account can therefore change what the`,
+  'service runs, and so control the service. If that matters to you, keep the Atlas program in a folder only administrators can change.', ''];
+
+const looseFolder = (why: string) => ['', `The service was NOT set up, because the data folder ${DATA} already exists and ${why}.`,
+  'Someone may have made it before you, to read what Atlas keeps there. Nothing was changed.', '',
+  'Look at that folder. If you do not need it, move it somewhere else (or delete it), then run the install again.', ''];
 
 async function winInstall() {
   if ((await winState()) !== 'missing') { say('The Atlas service is already set up. To set it up again, run "npm run service -- remove" first (your data is kept).'); process.exitCode = 1; return; }
@@ -123,15 +169,22 @@ async function winInstall() {
   const ownerSid = ownerArg ? await winSidOf(ownerArg) : me.sid;
   if (!(await isPerson(ownerSid, me.sid))) throw new Error('The owner must be one person\'s own account, not a group such as Everyone or Users.');
   if (!fs.existsSync(CSC)) throw new Error(`The C# compiler that is part of Windows was not found at ${CSC}. It is needed to build the small service program.`);
-  const bad = await winProgramProblem(ownerSid);
-  if (bad) {
-    say('', 'The service was NOT set up, because another account on this PC could change the Atlas program, and the service would then run their changes:', `  ${bad}`, '',
+  const checked = await winProgramCheck(ownerSid);
+  if ('problem' in checked) {
+    say('', 'The service was NOT set up, because another account on this PC could change the Atlas program, and the service would then run their changes:', `  ${checked.problem}`, '',
       'To make the Atlas folder private to you, the system and administrators, run this in this administrator window, then run the install again:',
       `  icacls ${winQuote(PROGRAM_DIR)} /inheritance:r /grant:r "*${ownerSid}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F"`, '',
       'If the problem is with Node.js itself, install Node.js for all users (it then goes in Program Files).', '');
     process.exitCode = 1; return;
   }
+  // A data folder that is already there is used again only if no ordinary account could have made it or put anything in it.
+  const existed = fs.existsSync(DATA) || (() => { try { fs.lstatSync(DATA); return true; } catch { return false; } })();
+  if (existed) {
+    const why = await existingDataProblem(DATA, { sys: 'win32', svcSid: SVC_SID, ownerSid });
+    if (why) { say(...looseFolder(why)); process.exitCode = 1; return; }
+  }
   const plan: ServicePlan = { node: process.execPath, script: CORE_SCRIPT, program: PROGRAM_DIR, dataDir: DATA, account: SERVICE.winAccount, owners: [ownerSid], runAsNode: !!process.versions.electron };
+  if (checked.ownerCanChange && (await winIsAdmin(ownerSid)) !== true) say(...notAdminWarning(ownerArg || me.name));
   say('Setting up the Atlas background service:');
   try {
     // 1. The service program, built here from tools/service/AtlasService.cs, in a folder only administrators can change.
@@ -142,22 +195,34 @@ async function winInstall() {
     await must(CSC, ['/nologo', '/target:exe', '/optimize+', '/r:System.ServiceProcess.dll', `/out:${WIN_EXE}`, path.join(PROGRAM_DIR, 'tools', 'service', 'AtlasService.cs')], 'Building the service program', { timeout: 120000 });
     fs.writeFileSync(WIN_CONF, windowsServiceConf(plan), 'utf8');
     await must(WIN_EXE, ['--check'], 'Checking the service program');
+    // The careful-commands launcher, used here once to mark the data folder so that programs started with reduced rights cannot read it.
+    await must(CSC, ['/nologo', '/target:exe', '/optimize+', `/out:${WIN_LOW}`, path.join(PROGRAM_DIR, 'tools', 'confine', 'AtlasLow.cs')], 'Building the careful-commands launcher', { timeout: 120000 });
     did(`Built the service program in ${WIN_SERVICE_DIR}`);
 
     // 2. The service itself, under its own built-in account (no password, nobody new on the sign-in screen).
     await must(winTool('sc.exe'), ['create', SERVICE.name, 'binPath=', winQuote(WIN_EXE), 'start=', 'delayed-auto', 'obj=', SERVICE.winAccount, 'DisplayName=', SERVICE.display], 'Registering the service');
     await must(winTool('sc.exe'), ['sidtype', SERVICE.name, 'unrestricted'], 'Giving the service its own account');
+    // It keeps one right only (to pass through folders); none of the rights a service could use to become the system.
+    await must(winTool('sc.exe'), ['privs', SERVICE.name, 'SeChangeNotifyPrivilege'], 'Limiting the rights of the service');
     await run(winTool('sc.exe'), ['description', SERVICE.name, 'Runs Atlas AI Command in the background, under its own account, from the moment the computer starts.']);
     await run(winTool('sc.exe'), ['failure', SERVICE.name, 'reset=', '3600', 'actions=', 'restart/60000/restart/60000//']);
     did(`Registered the service "${SERVICE.display}" (${SERVICE.name}), running as ${SERVICE.winAccount}, starting with the computer`);
 
     // 3. The shared data folder: owned by administrators; only the system, administrators and the service may change it.
     //    The owner may read its permissions (so the desktop app can check them) and, below, two files.
-    fs.mkdirSync(DATA, { recursive: true });
-    await must(winTool('icacls.exe'), [DATA, '/setowner', '*S-1-5-32-544', '/T', '/C', '/Q'], 'Making administrators the owner of the data folder');
-    await must(winTool('icacls.exe'), [DATA, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '/grant:r', '*S-1-5-32-544:(OI)(CI)F', '/grant:r', `*${SVC_SID}:(OI)(CI)M`, '/grant:r', `*${ownerSid}:(RC)`], 'Locking down the data folder');
-    if (fs.readdirSync(DATA).length) await run(winTool('icacls.exe'), [path.join(DATA, '*'), '/reset', '/T', '/C', '/Q']);   // anything already inside takes the folder's permissions
-    did(`Made the data folder ${DATA}; only the system, administrators and the service can change it`);
+    //    A new folder gets one complete permission list that replaces everything, read back and compared.
+    if (!existed) {
+      fs.mkdirSync(DATA);                                   // not recursive: its parent is ProgramData, which is always there
+      const want = windowsDataSddl(SVC_SID, ownerSid);
+      const got = await setExactAcl(DATA, want);
+      if (!sameAcl(got, want)) { try { fs.rmdirSync(DATA); } catch { /* left for the administrator to look at */ } throw new Error(`The data folder did not get the expected permissions (it has: ${got || 'unknown'}).`); }
+      if (fs.readdirSync(DATA).length) throw new Error(`Something was put into ${DATA} while it was being made. Look at that folder, move it away, and run the install again.`);
+      await must(WIN_LOW, ['--protect', DATA], 'Marking the data folder');
+      did(`Made the data folder ${DATA} with exactly these permissions: ${want}`);
+    } else {
+      did(`Used the existing data folder ${DATA}: it is owned by administrators and nobody else can change it`);
+      if (!(await hasLowMark(DATA))) say('  - Note: the data folder has no mark against programs started with reduced rights. Careful commands will be refused until the service is set up with a new data folder.');
+    }
 
     // 4. The service may read (not change) the Atlas program.
     await must(winTool('icacls.exe'), [PROGRAM_DIR, '/grant', `*${SVC_SID}:(OI)(CI)RX`], 'Letting the service read the Atlas program');
@@ -165,8 +230,8 @@ async function winInstall() {
 
     // 5. The marker that tells the desktop app to use the service. Owned by administrators; the owner may read it.
     writeMarker([ownerSid]);
-    await must(winTool('icacls.exe'), [MARKER, '/setowner', '*S-1-5-32-544', '/Q'], 'Setting the owner of the service file');
-    await must(winTool('icacls.exe'), [MARKER, '/grant', `*${ownerSid}:(R)`], 'Letting you read the service file');
+    const markerWant = windowsMarkerSddl(SVC_SID, ownerSid);
+    if (!sameAcl(await setExactAcl(MARKER, markerWant, false), markerWant)) throw new Error('The service file did not get the expected permissions.');
     did(`Wrote ${MARKER}, which tells the desktop app to use the service`);
 
     await must(winTool('sc.exe'), ['start', SERVICE.name], 'Starting the service');
@@ -218,14 +283,21 @@ async function linuxInstall() {
   const ownerUid = await idOf(owner);
   if (ownerUid === null || ownerUid === 0) { say(`"${owner}" is not an ordinary account on this computer.`); process.exitCode = 1; return; }
   // Nobody but the owner and the system administrator may be able to change the program the service runs.
-  for (const p of [PROGRAM_DIR, path.join(PROGRAM_DIR, 'src'), path.join(PROGRAM_DIR, 'src', 'core'), CORE_SCRIPT, process.execPath]) {
-    const why = unixProblem(p, ownerUid, Infinity);
-    if (why) {
-      say('', `The service was NOT set up, because another account could change the program it would run: ${p}: ${why}.`,
-        'Put Atlas in a folder only you (or the system administrator) can change, such as /opt/atlas-ai-command, and run the install from there.', '');
-      process.exitCode = 1; return;
-    }
+  const checked = unixProgramCheck(ownerUid);
+  if ('problem' in checked) {
+    say('', `The service was NOT set up, because another account could change the program it would run: ${checked.problem}.`,
+      'Put Atlas in a folder only you (or the system administrator) can change, such as /opt/atlas-ai-command, and run the install from there.', '');
+    process.exitCode = 1; return;
   }
+  const existed = (() => { try { fs.lstatSync(DATA); return true; } catch { return false; } })();
+  if (existed) {
+    const why = await existingDataProblem(DATA, { sys: 'linux', serviceUid: await idOf(SERVICE.linuxUser) });
+    if (why) { say(...looseFolder(why)); process.exitCode = 1; return; }
+  } else {
+    const up = unixProblem(path.dirname(DATA), null, 0);
+    if (up) { say('', `The service was NOT set up, because the folder above ${DATA} is not safe: ${up}. Nothing was changed.`, ''); process.exitCode = 1; return; }
+  }
+  if (checked.ownerCanChange && !(await unixIsAdmin(owner))) say(...notAdminWarning(owner));
   const nologin = ['/usr/sbin/nologin', '/sbin/nologin', '/bin/false'].find(f => fs.existsSync(f))!;
   const extraGroups: string[] = [];
   for (const g of ['video', 'render']) if (await exists('group', g)) extraGroups.push(g);
@@ -241,13 +313,10 @@ async function linuxInstall() {
     if (canRead.code !== 0) throw new Error(`The service account cannot read the Atlas program in ${PROGRAM_DIR}. Put Atlas in a folder everyone may read, such as /opt/atlas-ai-command.`);
     await must('usermod', ['-a', '-G', SERVICE.group, owner], 'Adding you to the owners group');
     did(`Added ${owner} to the group ${SERVICE.group} (sign out and in again for this to take effect)`);
-    fs.mkdirSync(DATA, { recursive: true });
     const gid = Number((await must('getent', ['group', SERVICE.group], 'Finding the owners group')).out.split(':')[2]);
-    fs.chownSync(DATA, (await idOf(SERVICE.linuxUser))!, gid);
-    fs.chmodSync(DATA, 0o710);
+    makeOrKeepData(existed, (await idOf(SERVICE.linuxUser))!, gid);
     writeMarker([owner]);
     fs.chownSync(MARKER, 0, 0); fs.chmodSync(MARKER, 0o644);
-    did(`Made the data folder ${DATA}; your group may pass through it to the two files it is given, nothing else`);
     fs.writeFileSync(UNIT_FILE, systemdUnit({ node: process.execPath, script: CORE_SCRIPT, program: PROGRAM_DIR, dataDir: DATA, account: SERVICE.linuxUser, group: SERVICE.group, extraGroups }), { mode: 0o644 });
     await must('systemctl', ['daemon-reload'], 'Reloading the service list');
     await must('systemctl', ['enable', '--now', SERVICE.unit], 'Starting the service');
@@ -270,6 +339,7 @@ async function linuxRemove(quiet = false) {
     did(`Stopped and removed ${SERVICE.unit}`);
   }
   if (fs.existsSync(MARKER)) { fs.rmSync(MARKER, { force: true }); did(`Deleted ${MARKER}`); }
+  keepDataForLater();
   if (await exists('passwd', SERVICE.linuxUser)) { await run('userdel', [SERVICE.linuxUser]); did(`Removed the account ${SERVICE.linuxUser}`); }
   if (await exists('group', SERVICE.group)) { await run('groupdel', [SERVICE.group]); did(`Removed the group ${SERVICE.group}`); }
   if (!quiet) say('', `Your Atlas data was kept in ${DATA}. Delete that folder yourself if you no longer want it (sudo rm -r ${DATA}).`);
@@ -284,10 +354,17 @@ async function macInstall() {
   const owner = ownerArg || process.env.SUDO_USER || '';
   const ownerUid = /^[a-z_][a-z0-9_.-]{0,31}$/i.test(owner) ? await idOf(owner) : null;
   if (ownerUid === null || ownerUid === 0) { say('Say whose account may use Atlas: sudo npm run service -- install --owner <your account name>'); process.exitCode = 1; return; }
-  for (const p of [PROGRAM_DIR, CORE_SCRIPT, process.execPath]) {
-    const why = unixProblem(p, ownerUid, Infinity);
-    if (why) { say(`The service was NOT set up, because another account could change the program it would run: ${p}: ${why}.`); process.exitCode = 1; return; }
+  const checked = unixProgramCheck(ownerUid);
+  if ('problem' in checked) { say(`The service was NOT set up, because another account could change the program it would run: ${checked.problem}.`); process.exitCode = 1; return; }
+  const existed = (() => { try { fs.lstatSync(DATA); return true; } catch { return false; } })();
+  if (existed) {
+    const why = await existingDataProblem(DATA, { sys: 'darwin', serviceUid: await idOf(SERVICE.macUser) });
+    if (why) { say(...looseFolder(why)); process.exitCode = 1; return; }
+  } else {
+    const up = unixProblem(path.dirname(DATA), null, 0);
+    if (up) { say(`The service was NOT set up, because the folder above ${DATA} is not safe: ${up}. Nothing was changed.`); process.exitCode = 1; return; }
   }
+  if (checked.ownerCanChange && !(await unixIsAdmin(owner))) say(...notAdminWarning(owner));
   say('Setting up the Atlas background service (this has not been tested on a Mac):');
   try {
     if ((await run('dseditgroup', ['-o', 'read', SERVICE.group])).code !== 0) { await must('dseditgroup', ['-o', 'create', '-r', 'Atlas AI Command owners', SERVICE.group], 'Making the owners group'); did(`Made the group ${SERVICE.group}`); }
@@ -305,12 +382,9 @@ async function macInstall() {
     }
     await must('dseditgroup', ['-o', 'edit', '-a', owner, '-t', 'user', SERVICE.group], 'Adding you to the owners group');
     did(`Added ${owner} to the group ${SERVICE.group}`);
-    fs.mkdirSync(DATA, { recursive: true });
-    fs.chownSync(DATA, (await idOf(SERVICE.macUser))!, Number(gid));
-    fs.chmodSync(DATA, 0o710);
+    makeOrKeepData(existed, (await idOf(SERVICE.macUser))!, Number(gid));
     writeMarker([owner]);
     fs.chownSync(MARKER, 0, 0); fs.chmodSync(MARKER, 0o644);
-    did(`Made the data folder ${DATA}`);
     fs.writeFileSync(DAEMON_FILE, launchDaemonPlist({ node: process.execPath, script: CORE_SCRIPT, program: PROGRAM_DIR, dataDir: DATA, account: SERVICE.macUser, group: SERVICE.group, runAsNode: !!process.versions.electron }), { mode: 0o644 });
     fs.chownSync(DAEMON_FILE, 0, 0);
     await must('launchctl', ['bootstrap', 'system', DAEMON_FILE], 'Starting the service');
@@ -332,12 +406,50 @@ async function macRemove(quiet = false) {
     did(`Stopped and removed ${SERVICE.daemonLabel}`);
   }
   if (fs.existsSync(MARKER)) { fs.rmSync(MARKER, { force: true }); did(`Deleted ${MARKER}`); }
+  keepDataForLater();
   if ((await idOf(SERVICE.macUser)) !== null) { await run('dscl', ['.', '-delete', `/Users/${SERVICE.macUser}`]); did(`Removed the account ${SERVICE.macUser}`); }
   if ((await run('dseditgroup', ['-o', 'read', SERVICE.group])).code === 0) { await run('dseditgroup', ['-o', 'delete', SERVICE.group]); did(`Removed the group ${SERVICE.group}`); }
   if (!quiet) say('', `Your Atlas data was kept in ${DATA}. Delete that folder yourself if you no longer want it.`);
 }
 
 // ---------- shared
+
+/** Linux and macOS: the whole program tree, every file owned by the owner or the system administrator and changeable by nobody else. */
+function unixProgramCheck(ownerUid: number): { problem: string } | { ownerCanChange: boolean } {
+  const up = unixProblem(path.dirname(PROGRAM_DIR), ownerUid, Infinity);
+  if (up) return { problem: `${path.dirname(PROGRAM_DIR)}: ${up}` };
+  const tree = programTree([...programRoots(), { path: process.execPath, whole: false }]);
+  if ('problem' in tree) return tree;
+  let ownerCanChange = false;
+  for (const p of tree.items) {
+    const st = fs.lstatSync(p);
+    if (st.uid !== 0 && st.uid !== ownerUid) return { problem: `${p}: it belongs to another account` };
+    if (!st.isSymbolicLink() && (st.mode & 0o022)) return { problem: `${p}: other accounts may change it` };
+    if (st.uid === ownerUid) ownerCanChange = true;
+  }
+  return { ownerCanChange };
+}
+async function unixIsAdmin(user: string): Promise<boolean> {
+  const r = await run('id', ['-nG', user]);
+  return r.code === 0 && /\b(sudo|wheel|admin|root)\b/.test(r.out);
+}
+
+/** Linux and macOS: a new data folder is made (never through a link), or the one that passed the checks is kept. */
+function makeOrKeepData(existed: boolean, uid: number, gid: number) {
+  if (!existed) {
+    fs.mkdirSync(DATA, { mode: 0o700 });                 // not recursive: the folder above is always there
+    const st = fs.lstatSync(DATA);
+    if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== 0 || fs.readdirSync(DATA).length) throw new Error(`The data folder ${DATA} was changed while it was being made.`);
+  }
+  // Only the folder itself is changed; what was inside before is never touched (systemd gives it to the service account safely).
+  fs.lchownSync(DATA, uid, gid);
+  fs.chmodSync(DATA, 0o710);
+  did(existed ? `Used the existing data folder ${DATA}` : `Made the data folder ${DATA}; your group may pass through it to the two files it is given, nothing else`);
+}
+/** Linux and macOS, on remove: the kept data folder is given to the system administrator, so a later install can trust it again. */
+function keepDataForLater() {
+  try { const st = fs.lstatSync(DATA); if (st.isDirectory() && !st.isSymbolicLink()) { fs.lchownSync(DATA, 0, 0); fs.chmodSync(DATA, 0o700); } } catch { /* not there */ }
+}
 
 function writeMarker(owners: string[]) {
   const tmp = MARKER + '.tmp';

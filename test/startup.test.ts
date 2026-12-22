@@ -11,9 +11,12 @@ import {
   signInCommand, signInFile, readSignIn, writeSignIn, winQuote, winCommandLine, desktopQuote, desktopEntry, systemdQuote, systemdUnit,
   launchAgentPlist, launchDaemonPlist, windowsServiceConf, serviceSid, TRUSTED_INSTALLER, sddlProblem, readMarker, folderRefusal,
   grantCommands, ownerAccounts, shareWithOwners, windowsAcl, unixProblem, winTool, CORE_SCRIPT, SERVICE, type Sys,
+  existingDataProblem, dataAclProblem, dataContentsProblem, setExactAcl, sameAcl, windowsDataSddl, windowsMarkerSddl, prepareGrant, sameFolder, linkOnPath,
+  passThroughWords, programTree, programRoots,
 } from '../src/core/startup.ts';
 
 const WIN = process.platform === 'win32';
+const SYS_HERE: Sys = WIN ? 'win32' : process.platform === 'darwin' ? 'darwin' : 'linux';
 const J = { 'Content-Type': 'application/json' };
 const api = (rig: Rig) => async (p: string, body?: unknown) => {
   const r = await fetch(rig.core.url + p, { method: body === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + rig.core.token, ...J }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -212,9 +215,9 @@ test('the grant commands give the service one folder, and only what it needs', (
   assert.deepEqual(grantCommands('C:\\Users\\you\\site', true, 'win32'), [{ program: winTool('icacls.exe'), args: ['C:\\Users\\you\\site', '/grant', 'NT SERVICE\\AtlasAICommand:(OI)(CI)M'] }]);
   assert.deepEqual(grantCommands('C:\\Users\\you\\notes', false, 'win32')[0].args[2], 'NT SERVICE\\AtlasAICommand:(OI)(CI)RX');
   const linux = grantCommands('/home/you/site', true, 'linux');
-  assert.deepEqual(linux[0], { program: 'setfacl', args: ['-R', '-m', 'u:atlas-ai:rwX', '/home/you/site'] });
+  assert.deepEqual(linux[0], { program: 'setfacl', args: ['-R', '-P', '-m', 'u:atlas-ai:rwX', '/home/you/site'] }, 'links inside are never followed');
   assert.deepEqual(linux[1].args.slice(-6), ['setfacl', '-d', '-m', 'u:atlas-ai:rwX', '{}', '+'], 'new files inside get the same, by default');
-  assert.equal(grantCommands('/home/you/notes', false, 'linux')[0].args[2], 'u:atlas-ai:rX');
+  assert.equal(grantCommands('/home/you/notes', false, 'linux')[0].args[3], 'u:atlas-ai:rX');
 });
 
 test('only person accounts can be named as owners, and odd names are left out', () => {
@@ -341,10 +344,10 @@ test('service mode: a folder the service cannot see waits for permission, is nev
 
 test('the never-shared folders include every person\'s own folder, not only this account\'s', () => {
   const o = { sys: 'linux' as Sys, home: '/var/lib/atlas-ai-command', env: {}, usersRoot: '/home' };
-  assert.match(folderRefusal('/home/someone', o) ?? '', /whole user folder/);
-  assert.match(folderRefusal('/home/someone/.ssh/keys', o) ?? '', /hidden settings/);
-  assert.match(folderRefusal('/home/someone/../../etc', o) ?? '', /not a folder/);
-  assert.equal(folderRefusal('/home/someone/projects/site', o), null);
+  assert.match(folderRefusal('/home/name', o) ?? '', /whole user folder/);
+  assert.match(folderRefusal('/home/name/.ssh/keys', o) ?? '', /hidden settings/);
+  assert.match(folderRefusal('/home/name/../../etc', o) ?? '', /not a folder/);
+  assert.equal(folderRefusal('/home/name/projects/site', o), null);
   const w = { sys: 'win32' as Sys, home: 'C:\\Windows\\ServiceProfiles\\AtlasAICommand', env: {}, usersRoot: 'C:\\Users' };
   assert.match(folderRefusal('C:\\Users\\you', w) ?? '', /whole user folder/);
   assert.match(folderRefusal('C:\\Users\\you\\AppData\\Roaming\\x', w) ?? '', /system folder/);
@@ -386,6 +389,132 @@ test('the sign-in entry can be written and read back through the test folder onl
     await writeSignIn({ valueName: 'Atlas AI Command test' }, null);
     assert.equal(await readSignIn({ valueName: 'Atlas AI Command test' }), null);
   });
+});
+
+// ---------- the data folder of the service, when it already exists (stand-in folders in a scratch place)
+
+const SVC = serviceSid(SERVICE.name), OWNER = 'S-1-5-21-11-22-33-1001';
+const GOOD = windowsDataSddl(SVC, OWNER);
+const goodAcl = async () => [GOOD];
+
+test('an existing service data folder: only the system, administrators and the service may have any entry at all', () => {
+  assert.equal(dataAclProblem(GOOD, SVC, OWNER), null);
+  assert.equal(dataAclProblem(GOOD.replace('O:BA', 'O:SY'), SVC, OWNER), null);
+  assert.equal(dataAclProblem(`O:${SVC}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${SVC})`, SVC, OWNER), null, 'owned by the service itself');
+  assert.match(dataAclProblem(GOOD + '(A;OICI;FA;;;S-1-5-21-11-22-33-4444)', SVC, OWNER)!, /S-1-5-21-11-22-33-4444 has an entry/, 'a planted entry for someone else');
+  assert.match(dataAclProblem(GOOD + '(D;;FA;;;S-1-5-21-11-22-33-4444)', SVC, OWNER)!, /has an entry/, 'any entry at all, even a refusal');
+  assert.match(dataAclProblem(GOOD + '(A;OICIID;FR;;;BU)', SVC, OWNER)!, /S-1-5-32-545 has an entry/, 'even only reading');
+  assert.match(dataAclProblem(GOOD.replace('(A;;RC;;;', '(A;;FA;;;'), SVC, OWNER)!, /has an entry/, 'the owner may only read it');
+  assert.match(dataAclProblem(GOOD.replace('O:BA', 'O:S-1-5-21-11-22-33-4444'), SVC, OWNER)!, /owned by/, 'made by someone else');
+});
+
+test('an existing service data folder is refused when planted (Windows stand-in folders)', { skip: !WIN && 'Windows junctions and permission lists' }, async () => {
+  const base = tmpDir('svc-planted');
+  try {
+    // A folder this account made is refused: an ordinary account could have made it.
+    const mine = path.join(base, 'mine'); fs.mkdirSync(mine);
+    assert.match((await existingDataProblem(mine, { sys: 'win32', svcSid: SVC, ownerSid: OWNER }))!, /owned by an account/);
+    // With a perfect permission list, the contents still decide.
+    const prev = path.join(base, 'previous'); fs.mkdirSync(prev);
+    for (const f of ['token', 'runtime.json', 'atlas.db', 'atlas.db-wal', 'engine-key', 'token.1234.tmp']) fs.writeFileSync(path.join(prev, f), 'x');
+    for (const d of ['engines', 'models', 'spaces', 'logs']) fs.mkdirSync(path.join(prev, d));
+    assert.equal(await existingDataProblem(prev, { sys: 'win32', svcSid: SVC, ownerSid: OWNER, acl: goodAcl }), null, 'what an earlier install leaves is fine');
+    fs.writeFileSync(path.join(prev, 'notes.txt'), 'x');
+    assert.match((await existingDataProblem(prev, { sys: 'win32', svcSid: SVC, ownerSid: OWNER, acl: goodAcl }))!, /holds "notes.txt"/, 'anything else is refused');
+    fs.rmSync(path.join(prev, 'notes.txt'));
+    // A junction inside, to someone else's folder.
+    const target = path.join(base, 'someone-else'); fs.mkdirSync(target);
+    fs.rmdirSync(path.join(prev, 'spaces')); fs.symlinkSync(target, path.join(prev, 'spaces'), 'junction');
+    assert.match((await existingDataProblem(prev, { sys: 'win32', svcSid: SVC, ownerSid: OWNER, acl: goodAcl }))!, /"spaces" in it is a link or junction/);
+    fs.rmSync(path.join(prev, 'spaces'));
+    fs.writeFileSync(path.join(prev, 'logs.txt'), 'x'); fs.rmSync(path.join(prev, 'logs.txt'));
+    fs.rmSync(path.join(prev, 'logs'), { recursive: true }); fs.writeFileSync(path.join(prev, 'logs'), 'x');
+    assert.match((await existingDataProblem(prev, { sys: 'win32', svcSid: SVC, ownerSid: OWNER, acl: goodAcl }))!, /"logs" in it is not a folder/);
+    // The data folder itself a junction.
+    const link = path.join(base, 'Atlas AI Command'); fs.symlinkSync(target, link, 'junction');
+    assert.match((await existingDataProblem(link, { sys: 'win32', svcSid: SVC, ownerSid: OWNER, acl: goodAcl }))!, /link or junction/);
+    assert.match(dataContentsProblem(path.join(base, 'nope'))!, /could not be read/);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('a fresh data folder gets exactly one complete permission list, read back and compared (Windows stand-in)', { skip: !WIN && 'Windows permission lists' }, async () => {
+  const base = tmpDir('svc-fresh');
+  const me = /"(S-1-[\d-]+)"/.exec(execFileSync(winTool('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8' }))![1];
+  try {
+    const dir = path.join(base, 'Atlas AI Command'); fs.mkdirSync(dir);
+    // (In a real install the administrator keeps full rights inside the folder; here the file stands beside it.)
+    const f = path.join(base, 'service.json'); fs.writeFileSync(f, '{}');
+    // The real list has administrators as owner; without administrator rights this test can only make itself the owner.
+    const want = windowsDataSddl(SVC, me).replace('O:BA', `O:${me}`);
+    const got = await setExactAcl(dir, want);
+    assert.ok(sameAcl(got, want), `read back: ${got}`);
+    assert.ok(!/ID;/.test(got.split('D:')[1]), 'nothing inherited from the folder above');
+    assert.equal(sameAcl(got + '(A;;FR;;;BU)', want), false, 'one entry more is a difference');
+    assert.equal(sameAcl(got.replace('D:PAI', 'D:AI'), want), false, 'not protected is a difference');
+    assert.equal(sameAcl(got.replace(`0x1301bf;;;${SVC}`, `FA;;;${SVC}`), want), false, 'other rights are a difference');
+    // The service file gets its own exact list too.
+    const fwant = windowsMarkerSddl(SVC, me).replace('O:BA', `O:${me}`);
+    const fgot = await setExactAcl(f, fwant, false);
+    assert.ok(sameAcl(fgot, fwant), `read back: ${fgot}`);
+  } finally {
+    // Put back rights this account can delete with (it is the owner, so it may always add to the list).
+    for (const [p, d] of [[path.join(base, 'Atlas AI Command'), true], [path.join(base, 'service.json'), false]] as [string, boolean][]) {
+      try { execFileSync(winTool('icacls.exe'), [p, '/grant', `*${me}:${d ? '(OI)(CI)' : ''}F`], { stdio: 'ignore' }); } catch { /* not there */ }
+    }
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('the program the service runs is checked whole: links refused on Windows, and a limit that refuses rather than skips', () => {
+  const base = tmpDir('svc-tree');
+  try {
+    fs.mkdirSync(path.join(base, 'src', 'core'), { recursive: true });
+    fs.writeFileSync(path.join(base, 'src', 'core', 'main.ts'), 'x'); fs.writeFileSync(path.join(base, 'package.json'), '{}');
+    const roots = programRoots(base);
+    assert.deepEqual(roots.map(r => path.relative(base, r.path)), ['', 'package.json', 'src']);
+    const ok = programTree(roots, { inside: base });
+    assert.ok('items' in ok && ok.items.length === 5, JSON.stringify(ok));
+    assert.match((programTree(roots, { inside: base, cap: 3 }) as any).problem, /more than 3/);
+    if (WIN) {
+      fs.symlinkSync(os.tmpdir(), path.join(base, 'src', 'elsewhere'), 'junction');
+      assert.match((programTree(roots, { inside: base }) as any).problem, /link or junction/);
+    }
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('before asking about a folder: the real folder is found, links are refused, and the grant only goes to the very same folder', () => {
+  const base = fs.realpathSync.native(tmpDir('svc-grant'));
+  // The scratch folder is inside this account's AppData, which is never shared: pretend the profile is elsewhere.
+  const oldProfile = process.env.USERPROFILE, oldHome = process.env.HOME, oldPublic = process.env.PUBLIC;
+  process.env.USERPROFILE = process.env.HOME = path.join(base, 'profile'); process.env.PUBLIC = path.join(base, 'users', 'Public');
+  try {
+    const site = path.join(base, 'garden-club-site'); fs.mkdirSync(site);
+    const ok = prepareGrant(site, { sys: SYS_HERE });
+    assert.ok(ok.ok, JSON.stringify(ok));
+    assert.equal((ok as any).id.real, site);
+    assert.ok(sameFolder((ok as any).id, site));
+    // The text the core sent must name the real folder, not lead to it through a link or junction.
+    const link = path.join(base, 'shortcut'); fs.symlinkSync(site, link, WIN ? 'junction' : 'dir');
+    const viaLink = prepareGrant(link, { sys: SYS_HERE });
+    assert.equal(viaLink.ok, false); assert.match((viaLink as any).message, /really .*garden-club-site/);
+    assert.equal(linkOnPath(path.join(link, 'inner')), link);
+    // A folder swapped for another between the question and the grant is noticed.
+    const id = (ok as any).id;
+    fs.rmSync(site, { recursive: true }); fs.mkdirSync(site);
+    assert.equal(sameFolder(id, site), false, 'a new folder with the same name is not the same folder');
+    assert.match((prepareGrant(path.join(base, 'missing'), { sys: SYS_HERE }) as any).message, /not found/);
+  } finally {
+    for (const [k, v] of [['USERPROFILE', oldProfile], ['HOME', oldHome], ['PUBLIC', oldPublic]] as [string, string | undefined][]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('Linux: the owner is told plainly about the folders above that the service must pass through', () => {
+  assert.equal(passThroughWords([]), '');
+  const words = passThroughWords(['/home/you']);
+  assert.match(words, /let through the folder above it: \/home\/you/);
+  assert.match(words, /open, by name, any file in it that every account on this PC may read/);
+  assert.match(words, /outside your home folder/);
 });
 
 test.after(() => { fs.rmSync(SCRATCH, { recursive: true, force: true }); void os; });

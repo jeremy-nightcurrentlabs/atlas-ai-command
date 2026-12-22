@@ -71,6 +71,10 @@ static class AtlasLow
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION lim = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
             lim.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             if (!SetInformationJobObject(job, 9 /* extended limits */, ref lim, Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION)))) throw Win("setting up the job");
+            // No clipboard, no window handles from outside the job, no shared atoms, no desktop switching,
+            // no changes to system or display settings, and no signing out or shutting down.
+            uint ui = UILIMIT_HANDLES | UILIMIT_READCLIPBOARD | UILIMIT_WRITECLIPBOARD | UILIMIT_SYSTEMPARAMETERS | UILIMIT_DISPLAYSETTINGS | UILIMIT_GLOBALATOMS | UILIMIT_DESKTOP | UILIMIT_EXITWINDOWS;
+            if (!SetInformationJobObjectUi(job, 4 /* basic UI restrictions */, ref ui, 4)) throw Win("limiting the job");
 
             STARTUPINFO si = new STARTUPINFO();
             si.cb = Marshal.SizeOf(typeof(STARTUPINFO));
@@ -147,6 +151,8 @@ static class AtlasLow
     const uint TOKEN_DUPLICATE = 0x0002, TOKEN_ASSIGN_PRIMARY = 0x0001, TOKEN_QUERY = 0x0008, TOKEN_ADJUST_DEFAULT = 0x0080;
     const uint SE_GROUP_INTEGRITY = 0x20;
     const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
+    const uint UILIMIT_HANDLES = 0x1, UILIMIT_READCLIPBOARD = 0x2, UILIMIT_WRITECLIPBOARD = 0x4, UILIMIT_SYSTEMPARAMETERS = 0x8,
+        UILIMIT_DISPLAYSETTINGS = 0x10, UILIMIT_GLOBALATOMS = 0x20, UILIMIT_DESKTOP = 0x40, UILIMIT_EXITWINDOWS = 0x80;
     const int STARTF_USESTDHANDLES = 0x100;
     const uint CREATE_SUSPENDED = 0x4, CREATE_UNICODE_ENVIRONMENT = 0x400;
     const uint HANDLE_FLAG_INHERIT = 1;
@@ -183,6 +189,7 @@ static class AtlasLow
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateJobObject(IntPtr attrs, string name);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION info, int size);
+    [DllImport("kernel32.dll", SetLastError = true, EntryPoint = "SetInformationJobObject")] static extern bool SetInformationJobObjectUi(IntPtr job, int cls, ref uint info, int size);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
     [DllImport("kernel32.dll", SetLastError = true)] static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool TerminateProcess(IntPtr process, int code);
