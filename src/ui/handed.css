@@ -1,0 +1,7 @@
+/* Files a brain handed over, shown under an answer in Try it. Linked by try.js. */
+.given-files { margin-top: 10px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--field); }
+.given-file { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--line); }
+.given-name { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.given-size { color: var(--text-2); font-size: 14.5px; white-space: nowrap; }
+.given-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 7px 12px; }
+.given-files a.code-btn { text-decoration: none; }

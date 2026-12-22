@@ -671,6 +671,7 @@ export class CodeMaps {
       let seen = 0, large = 0, generated = 0, changed = !prev, capped = false; const skipped: string[] = [];
       const stack: [string, number][] = [['', 0]];
       const root = w.path;
+      const own = fs.realpathSync.native(this.d.root).toLowerCase();
       walk: while (stack.length) {
         const [rel, depth] = stack.pop()!;
         let list: fs.Dirent[];
@@ -680,6 +681,7 @@ export class CodeMaps {
           const r = rel ? `${rel}/${e.name}` : e.name;
           if (e.isSymbolicLink()) continue;                 // links (and Windows junctions) can lead out of the workspace
           if (e.isDirectory()) {
+            if (e.name.toLowerCase() === path.basename(own) && fs.realpathSync.native(path.join(root, r)).toLowerCase() === own) continue;      // Atlas's own data, in a very wide workspace
             // A Python environment is known by its pyvenv.cfg file, whatever the folder is called.
             const out = skipDir(e.name) || fs.existsSync(path.join(root, r, 'pyvenv.cfg'));
             if (out) { if (!rel && !e.name.startsWith('.')) skipped.push(e.name + '/'); } else if (depth < MAX_DEPTH) stack.push([r, depth + 1]);

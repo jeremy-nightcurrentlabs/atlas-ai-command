@@ -1,8 +1,9 @@
 # Sharing your rig with other people
 
 You can let family, friends or a team send requests to your rig from their own phones and
-computers. They get a small page with a chat box. They do not get your screens, your files,
-your settings or anyone else's requests.
+computers. They get a small page with a chat box, and can download files a model writes for them
+(a small website, a script, a letter). They do not get your screens, your files, your settings or
+anyone else's requests.
 
 Sharing is **off** until you turn it on, and you can turn it off again at any time.
 
@@ -62,6 +63,7 @@ Things to know:
 | --- | --- |
 | Ask a brain their group allows, and see the answer | See or change any setting |
 | Make pictures, if their group allows it | See your files, folders or workspaces |
+| Download files a model writes for them, for an hour after the answer | See or change files on your PC |
 | See where their request is in the queue | See anyone else's requests or pictures |
 | Stop their own request | Use tools that change things on your PC |
 | Sign out | Invite others |
@@ -150,14 +152,29 @@ code links both PCs. Both doors must be open. Otherwise, each owner invites the 
 - **Requests from people you invited** are passed on in the same way only if you also switch on
   "requests from people I invited may be passed on".
 
+### Coding on your PC with a model on another PC
+
+Your friend has the big graphics card, and the project is on your laptop. Both run Atlas:
+
+1. Link the PCs as above. On the People screen, Pool tab, at your friend's PC, turn on **"May models on this PC work on
+   your files?"**: for a while, or always.
+2. On the Workspace screen, open your folder and pick the brain on your friend's PC.
+3. Ask for what you want. The model thinks on your friend's PC. Your own Atlas reads and writes the files and runs the
+   commands on yours, and asks you before each change.
+
+The parts of the project the model needs are sent to your friend's PC. Your friend's PC never reaches into yours, and you
+get no access to your friend's files either. [SECURITY.md](../SECURITY.md) has the exact rules.
+
+Both PCs need this version of Atlas. Someone without Atlas can use the invite page instead and gets files as downloads.
+
 ### What you should know
 
 - **The owner of the PC that runs a request could see it.** Atlas itself keeps counts and not
   words, but that PC is not yours. Pool only with people you would trust with what you ask.
 - One hop only. A request that reached your PC from another PC is never passed on to a third.
-- Your own requests that use tools or a workspace are never passed on by the shared queue. A
-  request from a person you invited may be passed on (if you allow that) only before it has used
-  a tool. A brain you pick on another PC answers without your PC's tools.
+- Your own requests that use tools or a workspace go only to a PC whose models you let work on
+  your files (see below), and stay where they are once a tool has been used. A request from a
+  person you invited may be passed on (if you allow that) only before it has used a tool.
 - Brains that reach the internet are never pooled. Only brains that run on the other PC itself
   are offered.
 - "The same model" means the same model file or model name on both PCs.

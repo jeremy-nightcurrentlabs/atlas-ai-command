@@ -3,21 +3,39 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Store } from '../store.ts';
+import type { Guards } from '../guards.ts';
 import type { ToolCall, ToolCtx, ToolDef, ToolPolicy, ToolRisk } from './types.ts';
 
 class ToolError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
-export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; userId: string; jobId?: string; space: string; askedAt: number };
+export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; userId: string; jobId?: string; space: string; askedAt: number };
 const NAME = /^[a-z][a-z0-9_]{1,47}$/;
 const MAX_RESULT = 60_000;                   // characters of a tool's answer handed back to the brain
 const DEFAULT: Record<ToolRisk, ToolPolicy> = { look: 'allow', change: 'ask', outside: 'ask', run: 'ask' };
 
-type Deps = { store: Store; allowedFor?: (userId: string, tool: ToolDef) => boolean; askTimeoutMs?: number };
+/**
+ * Text a question to the owner is made of: characters that cannot be seen, or that turn the reading direction around,
+ * are shown as marks, so that nothing hides in it. oneLine: a new line is a mark as well.
+ */
+export function visible(s: string, oneLine = true): string {
+  return s.replace(/\r\n/g, '\n').replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800\u3164\uFFA0]/gu, c => c === '\n' ? (oneLine ? ' ⏎ ' : c) : c === '\t' ? (oneLine ? ' ' : c) : `‹U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}›`)
+    .replace(oneLine ? / {8,}/g : / {200,}/g, m => ` ‹${m.length} spaces› `)
+    .replace(/(?:[ ⠀]*\n){20,}/g, m => `\n\n‹${m.split('\n').length - 1} empty lines›\n\n`);
+}
+const MOST_DETAIL = 60_000;
+/** The only changes "yes to every file change in this answer" covers. */
+const JOB_YES = new Set(['write_file', 'edit_file', 'make_folder']);
+/** What a model on another PC may be offered at all: work in the open workspace, and a few harmless helpers. */
+const REMOTE_GROUPS = new Set(['Files', 'Code map', 'Commands', 'GitHub', 'Everyday']);
+/** Tools that look beyond the open workspace. */
+const REMOTE_NOT = new Set(['list_workspaces']);
+type Deps = { store: Store; guards?: Guards; allowedFor?: (userId: string, tool: ToolDef) => boolean; askTimeoutMs?: number };
 
 export class Tools extends EventEmitter {
   private d: Deps;
   private defs = new Map<string, ToolDef>();
   private waiting = new Map<string, Approval & { done: (ok: boolean) => void; trustKey: string | null }>();
+  private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
   constructor(d: Deps) { super(); this.d = d; }
 
   register(def: ToolDef) {
@@ -52,7 +70,24 @@ export class Tools extends EventEmitter {
   private offered(def: ToolDef, ctx: ToolCtx): boolean {
     if (!this.enabled() || this.policy(def) === 'off') return false;
     if (!ctx.isOwner && (!def.everyone || this.d.allowedFor?.(ctx.userId, def) === false)) return false;
+    if (this.strict(ctx) && (!REMOTE_GROUPS.has(def.group) || REMOTE_NOT.has(def.name) || (this.inWorkspace(def) && !ctx.workspaceId))) return false;
     try { return def.available ? def.available(ctx) : true; } catch { return false; }
+  }
+  private strict(ctx: ToolCtx) { return this.d.guards ? this.d.guards.strict(ctx) : !!ctx.remote; }
+  private inWorkspace(def: ToolDef) { return Object.hasOwn(def.parameters.properties, 'workspace') || ['Files', 'Code map', 'Commands', 'GitHub'].includes(def.group); }
+  /** Must the owner be asked about this use? Trusted commands are looked at separately, because only the exact command counts. */
+  private mustAsk(def: ToolDef, ctx: ToolCtx): boolean {
+    const p = this.policy(def), g = this.d.guards;
+    // A model on another PC: every change and every command is asked about, whatever was allowed for the owner's own models.
+    if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look';
+    if (p !== 'ask') return false;
+    return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
+  }
+  /** What a brain is told about a tool. A model on another PC works in the open workspace only, so it is not told it could name one. */
+  describe(def: ToolDef, ctx: ToolCtx): ToolDef {
+    if (!this.strict(ctx) || !Object.hasOwn(def.parameters.properties, 'workspace')) return def;
+    const { workspace, ...properties } = def.parameters.properties;
+    return { ...def, parameters: { ...def.parameters, properties } };
   }
   /** The tools a brain may be told about for this request. `only` narrows the list to named tools or groups. */
   offer(ctx: ToolCtx, only?: string[]): ToolDef[] {
@@ -85,11 +120,20 @@ export class Tools extends EventEmitter {
 
   // ---------- asking the owner
 
+  /** An answer has ended: a yes that was for that answer only ends with it. */
+  jobEnded(id: string) { this.yes.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
   /** The owner's answer. `always` remembers "allow" for this tool from now on. */
-  answer(id: string, allow: unknown, always?: unknown, trust?: unknown): boolean {
+  answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
     const w = this.waiting.get(id);
     if (!w) return false;
+    if (allow === true && job === true && w.canJob && w.jobId) {
+      this.yes.set(w.jobId, Date.now());
+      // Questions of the same answer that are already waiting are covered by it too.
+      for (const o of [...this.waiting.values()]) if (o !== w && o.canJob && o.jobId === w.jobId) o.done(true);
+    }
+    // What a model on another PC asks is never remembered beyond this answer.
+    if (w.remote) { w.done(allow === true); return true; }
     // "Do not ask again for exactly this": only this one thing, word for word, and only where the tool offers it.
     if (allow === true && trust === true && w.trustKey) this.trust(w.tool, w.trustKey, w.summary);
     if (allow === true && always === true && !this.defs.get(w.tool)?.alwaysAsk) this.setPolicy(w.tool, 'allow');
@@ -103,11 +147,14 @@ export class Tools extends EventEmitter {
       const onAbort = () => finish(false);
       const timer = setTimeout(() => finish(false), this.d.askTimeoutMs ?? 5 * 60_000);
       ctx.signal.addEventListener('abort', onAbort);
-      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), canTrust: !!trustKey, userId: ctx.userId, jobId: ctx.jobId, space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
+      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), userId: ctx.userId, jobId: ctx.jobId, space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
       this.emit('change');
       this.emit('ask', id);
     });
   }
+
+  /** "Yes to every file change in this answer" is offered for changes to files in the workspace, and for nothing else. */
+  private canJob(def: ToolDef, ctx: ToolCtx) { return JOB_YES.has(def.name) && def.risk === 'change' && !def.alwaysAsk && !!ctx.jobId; }
 
   // ---------- using a tool
 
@@ -115,7 +162,9 @@ export class Tools extends EventEmitter {
   async call(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string }> {
     const def = this.defs.get(c.name);
     if (!def || !this.offered(def, ctx)) return { ok: false, text: `There is no tool called "${String(c.name).slice(0, 60)}" available here.` };
-    const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? c.args : {};
+    const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? { ...c.args } : {};
+    // A model on another PC works in the open workspace, whatever it names.
+    if (this.strict(ctx) && Object.hasOwn(def.parameters.properties, 'workspace')) args.workspace = ctx.workspaceId;
     for (const need of def.parameters.required ?? []) if (args[need] === undefined || args[need] === null) return { ok: false, text: `The tool ${def.name} needs "${need}".` };
     for (const [k, v] of Object.entries(args)) {
       const want = def.parameters.properties[k]?.type;
@@ -124,22 +173,22 @@ export class Tools extends EventEmitter {
       if (want && want !== is && !(want === 'number' && is === 'integer')) return { ok: false, text: `For the tool ${def.name}, "${k}" must be ${want === 'string' ? 'text' : `a ${want}`}.` };
     }
     let summary = def.title;
-    try { if (def.summary) summary = def.summary(args, ctx).slice(0, 400); } catch { /* the title will do */ }
+    try { if (def.summary) { summary = visible(def.summary(args, ctx)); if (summary.length > 1200) summary = summary.slice(0, 1200) + ' ... and more that does not fit here.'; } } catch { /* the title will do */ }
     // A tool without words of its own: show what it was handed, in plain form, and say so when not all of it fits.
     if (!def.summary) {
-      const parts = Object.entries(args ?? {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' '));
+      const parts = Object.entries(args ?? {}).map(([k, v]) => visible(`${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`));
       const all = parts.join(', ');
       if (all) summary = `${def.title}. ${all.length > 300 ? all.slice(0, 300) + ' ... and more that does not fit here.' : all}`;
     }
     // People other than the owner cannot approve anything: a tool that would need asking is not run for them.
-    if (this.policy(def) === 'ask') {
+    if (this.mustAsk(def, ctx) && !(ctx.jobId && this.yes.has(ctx.jobId) && this.canJob(def, ctx))) {
       if (!ctx.isOwner) return { ok: false, text: 'That needs the owner\'s approval, so it was not done.' };
       if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
       let key: string | null = null;
-      try { key = def.trustKey?.(args, ctx) ?? null; } catch { key = null; }
+      try { key = this.strict(ctx) ? null : def.trustKey?.(args, ctx) ?? null; } catch { key = null; }
       const known = key !== null && this.trustedList().some(t => t.print === this.print(def.name, key!));
       let detail: string | undefined;
-      try { detail = def.detail?.(args, ctx).replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 6000); } catch { detail = undefined; }
+      try { { const all = def.detail?.(args, ctx); detail = all === undefined ? undefined : visible(all, false); if (detail && detail.length > MOST_DETAIL) detail = `[This is too long to show in full: ${(detail.length - MOST_DETAIL).toLocaleString('en-US')} characters at the end are not shown.]\n\n${detail.slice(0, MOST_DETAIL)}`; } } catch { detail = undefined; }
       if (!known && !await this.ask(def, summary, ctx, key, detail)) return { ok: false, text: ctx.signal.aborted ? 'Stopped.' : 'The owner did not approve that, so it was not done.' };
     }
     const started = Date.now();

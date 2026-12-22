@@ -5,8 +5,10 @@ import { toolLine, usedLine, toolNow } from './approvals.js';
 import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';
 import { follow, keepNodes } from './follow.js';
 import { renderMarkdown } from './ws-markdown.js';
-import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
+import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons, fileCards, filesNote } from './answer-tools.js';
 import { splitter } from './splitter.js';
+
+document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
 
 let root, live;
 let useTools = false;
@@ -169,7 +171,7 @@ async function sendChat() {
   if (!chat.brainId) { toast('Choose a brain first.', true); return; }
   chat.turns.push({ role: 'user', content: text });
   els.input.value = '';
-  const messages = chat.turns.filter(t => t.content).map(t => ({ role: t.role, content: t.content }));
+  const told = chat.turns.filter(t => t.content), withFiles = told.findLast(t => t.files?.length);
   const auto = chat.brainId === AUTO.id;
   const turn = { role: 'assistant', content: '', status: 'queued', jobId: null, auto, brainName: auto ? 'Atlas' : (live.state?.brains || []).find(b => b.id === chat.brainId)?.name || 'Brain' };
   chat.turns.push(turn);
@@ -177,6 +179,8 @@ async function sendChat() {
   chatFollow.start();
   setWriting(true);
   try {
+    const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
+    const messages = told.map(t => ({ role: t.role, content: t === withFiles ? t.content + note : t.content }));
     const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}) } });
     turn.jobId = job.id; chat.jobId = job.id;
     if (!streams.has(job.id)) streams.set(job.id, '');
@@ -220,7 +224,8 @@ function onFinished(j) {
   const turn = chat.turns.find(t => t.jobId === j.id);
   if (!turn) return;
   const words = j.text ?? streams.get(j.id) ?? '';
-  turn.content = words;
+  turn.files = j.files || [];
+  turn.content = words || (turn.files.length && j.result === 'ok' ? 'Here is what you asked for.' : '');
   turn.status = j.result || j.state;
   turn.tool = null; turn.toolKey = '';
   turn.meta = metaLine(j);
@@ -284,7 +289,7 @@ function bubble(t) {
   const note = statusNote(t);
   const done = !isLive(t) && !!t.content;
   // What stands under the words is redrawn only when it changes, so a selection in the words is not disturbed.
-  const key = JSON.stringify([note, t.status, t.toolKey || '', (t.used || []).length, t.error || '', t.meta || '', done, t.notes || [], (t.pics || []).length, t.route?.why || '']);
+  const key = JSON.stringify([note, t.status, t.toolKey || '', (t.used || []).length, t.error || '', t.meta || '', done, t.notes || [], (t.pics || []).length, t.files || [], t.route?.why || '']);
   if (t.extraKey !== key) {
     t.extraKey = key;
     swap(t.extraEl,
@@ -292,6 +297,7 @@ function bubble(t) {
       toolLine(t.tool),
       usedLine(t.used),
       (t.pics || []).map(p => p.el),
+      fileCards(t.jobId, t.files),
       t.error ? h('div', { class: 'msg-note failed', text: t.error }) : null,
       !isLive(t) ? notesLines(t.notes) : null,
       !isLive(t) ? routeLine(t.route) : null,

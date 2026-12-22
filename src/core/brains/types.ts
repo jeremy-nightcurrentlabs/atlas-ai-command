@@ -10,7 +10,8 @@ export type BrainRow = { id: string; name: string; kind: BrainKind; config: Reco
 import type { ToolCall } from '../tools/types.ts';
 
 /** One turn. An assistant turn may ask for tools (toolCalls); a 'tool' turn carries one tool's answer back. */
-export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; name?: string };
+export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; name?: string;
+  own?: boolean };              // Atlas wrote it itself, about the tools of this PC: it says nothing to a brain elsewhere that has none of them
 export type ToolSpec = { name: string; description: string; parameters: unknown };
 
 export type ChatRequest = {
@@ -33,6 +34,9 @@ export type RunCtx = {
   onUsage?(tokensIn: number, tokensOut: number): void;   // running totals for this run
   onProgress?(done: number, total: number, stage: string): void;
   onNote?(note: string): void;                      // something worth putting in the usage record
+  onWriting?(): void;                               // still busy with something that is not shown: thinking, or writing out a tool request
+  /** Work in rounds with a model on another PC: the thread that keeps the rounds together there. */
+  chain?: string; onChain?(id: string): void;
   onToolCalls?(calls: ToolCall[]): void;            // the brain ended its turn by asking for tools
   /** The pool: what the other PC is asked first, when Atlas chose the place by itself. */
   ask?: { task: string; tokensIn: number; tokensOut: number; maxWaitMs: number };

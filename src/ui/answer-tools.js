@@ -61,6 +61,26 @@ export function copyAnswer(text) {
   return b;
 }
 
+const sizeWords = n => (n < 1024 ? `${n} byte${n === 1 ? '' : 's'}` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+const filesUrl = (jobId, end) => `/api/jobs/${encodeURIComponent(jobId)}/files${end}`;
+/** A card for each file a brain handed over, with Download, and "Download all" when there are several. Its looks are in handed.css. */
+export function fileCards(jobId, files) {
+  if (!jobId || !files?.length) return null;
+  const get = (words, end, name, label, key) => h('a', { class: 'code-btn', href: filesUrl(jobId, end), download: name, 'aria-label': label, 'data-key': key }, icon('download', 14), h('span', { text: words }));
+  return h('div', { class: 'given-files', role: 'group', 'aria-label': 'Files made for you' },
+    files.map(f => h('div', { class: 'given-file' }, icon('file', 18), h('span', { class: 'given-name', text: f.name }), h('span', { class: 'given-size', text: sizeWords(f.size) }),
+      get('Download', '/' + encodeURIComponent(f.id), f.name.split('/').pop(), `Download ${f.name}`, 'file-' + f.id))),
+    h('div', { class: 'given-foot' }, files.length > 1 ? get('Download all', '.zip', 'Atlas files.zip', `Download all ${files.length} files as one zip`, 'files-all') : null,
+      h('span', { class: 'given-size', text: 'Kept here for one hour.' })));
+}
+/** What a brain is reminded of about the files it handed over last, so that "make it blue" works: it remembers nothing between two questions. */
+export async function filesNote(jobId, files) {
+  let note = `\n\n(Files handed over with this answer: ${files.map(f => f.name).join(', ')})`;
+  if (files.reduce((n, f) => n + f.size, 0) > 8000) return note;      // too long to send along each time: the names must do
+  for (const f of files) try { const r = await fetch(filesUrl(jobId, '/' + encodeURIComponent(f.id)), { credentials: 'same-origin' }); if (r.ok) note += `\n\n${f.name} is now:\n${await r.text()}`; } catch { /* the name alone will do */ }
+  return note;
+}
+
 /** In Try it there is no folder, so code is saved through the window's own save box. */
 export const saveCopy = { words: 'Save a copy as...', run(block, _btn, said) { const name = suggestName(block.language, block.before); downloadText(name, block.text); said.textContent = `Saved as a download named ${name}.`; } };
 

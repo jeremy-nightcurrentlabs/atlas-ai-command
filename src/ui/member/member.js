@@ -1,7 +1,7 @@
 // The page invited people use. It talks only to the door it was loaded from.
 'use strict';
 const $ = id => document.getElementById(id);
-let me = null, messages = [], current = null, bubble = null, events = null;
+let me = null, messages = [], current = null, bubble = null, files = null, events = null;
 
 async function call(path, body) {
   const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -64,6 +64,7 @@ function listen() {
   events.addEventListener('reset', e => { const d = JSON.parse(e.data); if (current && d.id === current.id && bubble) bubble.textContent = ''; });
   events.addEventListener('job', e => {
     const j = JSON.parse(e.data); if (!current || j.id !== current.id) return;
+    showFiles(j);
     if (j.state === 'queued') status('Waiting for its turn.', true);
     else if (j.state === 'paused') status('The owner paused Atlas. This will carry on when it is free.', true);
     else if (j.tool) status('Atlas is using a tool: ' + j.tool.title);
@@ -72,6 +73,96 @@ function listen() {
   });
   events.addEventListener('finished', e => { const j = JSON.parse(e.data); if (current && j.id === current.id) finish(j); });
   events.onerror = () => { if (events.readyState === EventSource.CLOSED) show(); };
+}
+// ---- files and code in an answer. Everything a brain wrote is put on the page as text, never as HTML.
+function make(tag, cls, text) { const d = document.createElement(tag); if (cls) d.className = cls; if (text !== undefined) d.textContent = text; return d; }
+function press(words, run) { const b = make('button', 'small-btn', words); b.type = 'button'; b.addEventListener('click', () => run(b)); return b; }
+const sizeWords = n => (n < 1024 ? `${n} byte${n === 1 ? '' : 's'}` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+const fileUrl = (job, end) => `/api/jobs/${encodeURIComponent(job)}/files${end}`;
+function link(words, href, name, label) { const a = make('a', 'small-btn', words); a.href = href; a.download = name; a.setAttribute('aria-label', label); return a; }
+
+/** A card for each file, under the words. It is drawn again only when the files change. */
+function showFiles(j) {
+  if (!bubble || !Array.isArray(j.files) || !j.files.length) return;
+  const key = JSON.stringify(j.files);
+  if (!files) { files = make('div', 'files'); files.setAttribute('role', 'group'); files.setAttribute('aria-label', 'Files made for you'); bubble.after(files); }
+  if (files.dataset.key === key) return;
+  files.dataset.key = key; files.textContent = '';
+  for (const f of j.files) {
+    const row = make('div', 'file'), words = make('div', 'file-words');
+    words.append(make('span', 'file-name', f.name), make('span', 'file-size', sizeWords(f.size)));
+    row.append(words, link('Download', fileUrl(j.id, '/' + encodeURIComponent(f.id)), f.name.split('/').pop(), 'Download ' + f.name));
+    files.append(row);
+  }
+  const foot = make('div', 'files-foot');
+  if (j.files.length > 1) foot.append(link('Download all', fileUrl(j.id, '.zip'), 'Atlas files.zip', `Download all ${j.files.length} files as one zip`));
+  foot.append(make('span', 'file-size', 'Kept here for one hour.'));
+  files.append(foot);
+  follow.wrote();
+}
+/** After an hour the files are gone from the other computer, so the buttons go too. */
+function endFiles(box) {
+  setTimeout(() => { for (const a of box.querySelectorAll('a')) a.remove(); box.querySelector('.files-foot').textContent = 'These files are no longer kept. Ask for them again if you need them.'; }, 60 * 60_000);
+}
+
+const ENDINGS = { html: 'page.html', javascript: 'script.js', js: 'script.js', typescript: 'script.ts', ts: 'script.ts', css: 'styles.css', markdown: 'notes.md', md: 'notes.md', json: 'data.json', python: 'script.py', py: 'script.py', bash: 'script.sh', sh: 'script.sh', shell: 'script.sh', powershell: 'script.ps1', ps1: 'script.ps1', batch: 'script.bat', bat: 'script.bat', yaml: 'settings.yml', yml: 'settings.yml', csv: 'table.csv', sql: 'query.sql', xml: 'data.xml', svg: 'picture.svg', java: 'Main.java', c: 'main.c', cpp: 'main.cpp', csharp: 'Program.cs', cs: 'Program.cs', go: 'main.go', rust: 'main.rs', php: 'index.php', ruby: 'script.rb' };
+/** The name the answer gave just before the code, in backticks, in bold or as a line of its own; otherwise one that suits the language. */
+function codeName(lang, before) {
+  const named = [...before.slice(-240).matchAll(/`([^`\n]{1,80})`|\*\*([^*\n]{1,80})\*\*|^[#\s]*([\w][\w ./-]{0,78}):?\s*$/gm)]
+    .map(m => (m[1] || m[2] || m[3]).trim().replace(/:$/, '').split(/[\\/]/).pop()).filter(n => /^[\w][\w .()-]{0,78}\.[A-Za-z0-9]{1,8}$/.test(n));
+  return named.pop() || (Object.hasOwn(ENDINGS, lang) ? ENDINGS[lang] : 'notes.txt');
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch {   // over a private network the page has no https address, and browsers then allow only this older way
+    const t = make('textarea', 'sr'); t.value = text; t.readOnly = true; document.body.append(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch { /* not allowed here */ }
+    t.remove(); return ok;
+  }
+}
+function save(name, text) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' })), a = make('a');
+  a.href = url; a.download = name; a.hidden = true; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+function codeBox(lang, text, before) {
+  const box = make('div', 'code'), bar = make('div', 'code-bar'), pre = make('pre'), name = codeName(lang.toLowerCase(), before);
+  pre.append(make('code', '', text)); pre.tabIndex = 0; pre.setAttribute('aria-label', 'Code: ' + name);
+  const keep = press('Save as file', () => save(name, text)); keep.setAttribute('aria-label', 'Save as file: ' + name);
+  const cp = press('Copy', async b => { b.textContent = await copy(text) ? 'Copied' : 'Could not copy'; setTimeout(() => { b.textContent = 'Copy'; }, 2500); });
+  bar.append(make('span', 'code-name', name), cp, keep);
+  box.append(bar, pre); return box;
+}
+/** Lays out a finished answer: the words as they are, and each piece of code in a box of its own. */
+function layOut(el, text) {
+  const lines = text.split('\n'); let words = [], before = '';
+  const flush = () => { const t = words.join('\n').replace(/^\n+|\s+$/g, ''); before = t; words = []; if (t) el.append(make('div', '', t)); };
+  el.textContent = '';
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/.exec(lines[i]);
+    if (!m) { words.push(lines[i]); continue; }
+    flush();
+    const code = [], end = l => { const t = l.trim(); return t.length >= m[1].length && t === m[1][0].repeat(t.length); };
+    while (++i < lines.length && !end(lines[i])) code.push(lines[i].replace(/\r$/, ''));
+    el.append(codeBox(m[2], code.join('\n') + '\n', before));
+  }
+  flush();
+  el.classList.toggle('has-code', !!el.querySelector('.code'));
+}
+/**
+ * The conversation as it is sent. The brain is reminded of the files it last handed over, so that "make it blue" works:
+ * it remembers nothing between two questions. Only the newest files, and only when they are small enough to fit.
+ */
+async function story() {
+  const last = messages.findLast(m => m.files);
+  let note = '';
+  if (last) {
+    note = '\n\n(Files handed over with this answer: ' + last.files.map(f => f.name).join(', ') + ')';
+    if (last.files.reduce((n, f) => n + f.size, 0) <= 8000) for (const f of last.files) {
+      try { const r = await fetch(fileUrl(last.job, '/' + encodeURIComponent(f.id)), { credentials: 'same-origin' }); if (r.ok) note += `\n\n${f.name} is now:\n${await r.text()}`; } catch { /* the name alone will do */ }
+    }
+  }
+  return messages.map(m => ({ role: m.role, content: m === last ? m.content + note : m.content }));
 }
 // Thumbs under a finished answer. Pressing the chosen one again takes the vote back.
 const THUMBS = { up: 'M3.4 9.2h2.8v7H3.4zM6.2 9.4l3-5.8c1.3 0 2 .9 2 2.2v2.4h4a1.5 1.5 0 0 1 1.5 1.8l-1 4.9a1.6 1.6 0 0 1-1.6 1.3H6.2', down: 'M3.4 10.8h2.8v-7H3.4zM6.2 10.6l3 5.8c1.3 0 2-.9 2-2.2v-2.4h4a1.5 1.5 0 0 0 1.5-1.8l-1-4.9a1.6 1.6 0 0 0-1.6-1.3H6.2' };
@@ -94,13 +185,17 @@ function rate(j) {
     return [b, up];
   });
   const paint = () => { for (const [b, up] of made) { b.classList.toggle('on', now === up); b.setAttribute('aria-pressed', String(now === up)); } };
-  paint(); bubble.after(row); follow.wrote();
+  paint(); (files || bubble).after(row); follow.wrote();
 }
 function finish(j) {
+  showFiles(j); if (files) endFiles(files);
   if (j.kind === 'image' && j.picture) { bubble.textContent = ''; const img = document.createElement('img'); img.src = j.picture; img.alt = 'The picture you asked for'; bubble.appendChild(img); }
-  else if (j.result === 'ok') { bubble.textContent = j.text; messages.push({ role: 'assistant', content: j.text }); rate(j); }
+  else if (j.result === 'ok') {
+    const words = j.text || (files ? 'Here is what you asked for.' : '');
+    layOut(bubble, words); messages.push({ role: 'assistant', content: words, ...(files ? { files: j.files, job: j.id } : {}) }); rate(j);
+  }
   else { if (!bubble.textContent) bubble.remove(); add('note', j.result === 'stopped' ? 'Stopped.' : (j.detail || 'That did not work.')); if (j.kind !== 'image') messages.pop(); }
-  current = null; bubble = null; busy(false); status('Ready.'); refresh().catch(() => {});
+  current = null; bubble = null; files = null; busy(false); status('Ready.'); refresh().catch(() => {});
 }
 
 $('join-form').addEventListener('submit', async e => {
@@ -116,7 +211,7 @@ $('ask').addEventListener('submit', async e => {
   busy(true);
   try {
     if (picture) current = await call('/api/picture', { brainId: opt.value, prompt: text });
-    else { messages.push({ role: 'user', content: text }); current = await call('/api/chat', { brainId: opt.value, messages }); }
+    else { messages.push({ role: 'user', content: text }); current = await call('/api/chat', { brainId: opt.value, messages: await story() }); }
     add('me', text); bubble = add('atlas', ''); $('text').value = ''; status('Waiting for its turn.', true);
   } catch (err) {
     if (!picture) messages.pop();

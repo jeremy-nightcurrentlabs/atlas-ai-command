@@ -703,7 +703,7 @@ const PAGES = {
     return [
       head('People and chat', 'Atlas is yours alone to begin with. Later you can let family or friends use it too.', 'There is nothing to choose here now. This page only tells you where to find it. Press Next.'),
       h('ul', { class: 'setup-pointer' },
-        h('li', {}, icon('people', 24), h('span', {}, h('strong', { text: 'Invite people. ' }), 'You can invite people later under People. Each person gets a code that works once, and can only ask questions and make pictures.')),
+        h('li', {}, icon('people', 24), h('span', {}, h('strong', { text: 'Invite people. ' }), 'You can invite people later under People. Each person gets a code that works once, and can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC.')),
         h('li', {}, icon('try', 24), h('span', {}, h('strong', { text: 'Write to Atlas from a chat app. ' }), 'The Chat tab of the People screen says how to set that up.')),
         h('li', {}, icon('server', 24), h('span', {}, h('strong', { text: 'Share work with another PC. ' }), 'If a friend or another room also has Atlas, the two PCs can help each other when one is busy. The Pool tab of the People screen says how. It is off until you turn it on.')),
         h('li', {}, icon('safety', 24), h('span', {}, h('strong', { text: 'Nothing is shared until you say so. ' }), 'Nobody else can reach this computer until you open the door for them on the People screen.'))),

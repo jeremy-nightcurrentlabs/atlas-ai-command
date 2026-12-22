@@ -3,7 +3,8 @@
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { Terminal, TERMINAL_NOTE, type RunInfo } from '../terminal.ts';
+import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
+import { visible } from '../tools/registry.ts';
 import { PREPARING_NOTE, WAITING_NOTE } from '../confine.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
@@ -15,9 +16,9 @@ const RUN = '/api/terminal/runs/([0-9a-f]{12})';
 
 /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
 function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
-  const all = core.workspaces.list().filter(w => w.exists);
+  const all = core.workspaces.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
   const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
-  const names = all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet.';
+  const names = core.guards.strict(ctx) ? '' : all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet.';
   if (!want) throw new Error(`Say which workspace. ${names}`);
   const byName = all.filter(w => w.name.toLowerCase() === want.toLowerCase());
   const w = all.find(x => x.id === want) ?? (byName.length === 1 ? byName[0] : undefined);
@@ -28,7 +29,7 @@ function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
 
 /** What the owner is asked. The rights the command will get come first, in a few words; then every character of the command. */
 const RIGHTS = { reduced: 'Run with reduced rights in', full: 'Run with FULL rights in', refused: 'Will NOT run (reduced rights are not possible here) in' } as const;
-const askText = (rights: keyof typeof RIGHTS, name: string, command: string) => `${RIGHTS[rights]} "${name}": ${command}`;
+const askText = (rights: keyof typeof RIGHTS, name: string, command: string) => `${RIGHTS[rights]} "${name}": ${visible(command)}`;
 
 function said(r: RunInfo, seconds: number, output: string): string {
   const how = r.state === 'timed-out' ? `The command was stopped because it took longer than ${seconds} seconds.`
@@ -47,7 +48,7 @@ export const part: Part = {
 
   install(d) {
     const core = d.core;
-    const term = new Terminal({ store: core.store, workspaces: core.workspaces, dataDir: core.paths.root });
+    const term = new Terminal({ store: core.store, workspaces: core.workspaces, dataDir: core.paths.root, guards: core.guards });
     live.set(core, term);
     // Screens are told that a command started or ended, never what it printed. `preparing` says a careful
     // command's workspace folder is being made ready the first time (the run's `note` says so in words).
@@ -100,6 +101,9 @@ export const part: Part = {
       runAndWait: (workspaceId: string, program: string, args: string[], opts: { timeoutMs?: number; signal?: AbortSignal } = {}) => term.runProgram(workspaceId, program, args, opts),
     };
 
+    /** Whose rules hold for a command: those for another PC's model, the usual ones, or whatever the owner lifted. */
+    const how = (ctx: ToolCtx): Rules => core.guards.strict(ctx) ? 'strict' : core.guards.lifted('careful', ctx) ? 'lifted' : 'usual';
+    const shown = new WeakMap<object, string>();       // the rights a question showed, by the details it was about
     core.tools.register({
       name: 'run_command',
       title: 'Run a command',
@@ -119,9 +123,11 @@ export const part: Part = {
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       trustKey(args, ctx) { try { return typeof args.command === 'string' && args.command.trim() ? `${findWorkspace(core, args.workspace, ctx).id}\n${args.command}` : null; } catch { return null; } },
       summary(args, ctx) {
+        shown.delete(args);
         let name: string, id: string;
         try { ({ name, id } = findWorkspace(core, args.workspace, ctx)); } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
-        const text = askText(term.rightsNow(id), name, String(args.command));
+        const rights = term.rightsNow(id, how(ctx)); shown.set(args, rights);
+        const text = askText(rights, name, String(args.command));
         // The owner must see every character of what would run. A command too long to show is not run at all.
         return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
       },
@@ -129,11 +135,13 @@ export const part: Part = {
         const w = findWorkspace(core, args.workspace, ctx);
         const command = args.command;
         if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
-        if (askText(term.rightsNow(w.id), w.name, command).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
+        // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
+        if (shown.has(args) && shown.get(args) !== term.rightsNow(w.id, how(ctx))) throw new Error('The rights this command would get changed while the owner was being asked, so it was not run. Ask again.');
+        if (askText(term.rightsNow(w.id, how(ctx)), w.name, command).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
         const seconds = args.timeoutSeconds ?? 120;
         if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
-        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: seconds * 1000, forBrain: true });
+        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: seconds * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) });
         const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
         ctx.signal.addEventListener('abort', onAbort);
         try {

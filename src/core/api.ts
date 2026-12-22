@@ -1,4 +1,5 @@
 import { PARTS } from './parts/index.ts';
+import type { Job } from './jobs.ts';
 // The local web address the window and the browser talk to. This machine only (127.0.0.1),
 // and every request needs the sign-in token.
 import http from 'node:http';
@@ -108,6 +109,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     for (const c of clients) c.write(msg);
   };
 
+  /** A job as the screens see it, with the files its brain made for the owner. Files made for somebody else are theirs. */
+  const seen = (j: Job, withText = false) => ({ ...jobs.view(j, withText), files: core.handed.list(j.id, 'owner') });
   const remembered = (id: string) => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb;
   const state = () => {
     const g = governor.snapshot();
@@ -119,12 +122,12 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
       gpu: g.gpu, loaded: g.loaded, events: g.events,
       queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? '?', kind: jobs.live.get(q.id)?.kind })),
-      jobs: [...jobs.live.values()].map(j => ({ ...jobs.view(j), userName: person(j.userId) })),
-      brains: brains.list().map(b => brains.view(b, remembered(b.row.id))),
+      jobs: [...jobs.live.values()].map(j => ({ ...seen(j), userName: person(j.userId) })),
+      brains: brains.list().map(b => ({ ...brains.view(b, remembered(b.row.id)), ...(b.pool ? { hands: core.pool.handsOf(b) } : {}) })),
       settings: { idleUnloadMs: governor.opts.idleUnloadMs, marginMb: governor.opts.marginMb },
       safety: { pinSet: safety.pinSet(), reach: safety.reach(), ...safetyBrief() },
       auto: { text: core.mesh.can('owner'), image: core.mesh.can('owner', 'image') },
-      approvals: tools.approvals(), toolsOn: tools.enabled(),
+      approvals: tools.approvals(), toolsOn: tools.enabled(), guards: { lifted: core.guards.now() },
       parts: Object.fromEntries(core.installed.filter(p => p.state).map(p => { try { return [p.name, p.state!()]; } catch { return [p.name, null]; } })),
       downloads: catalog.downloads(), runMode: catalog.runMode(), setupDone: store.getSetting('setup.done', false) === true, othersAllowed: store.getSetting('others.allowed', true) === true, connectors: connectors.count(), door: (({ mode, open, link, problem }) => ({ mode, open, link, problem }))(core.door.status()), pool: core.pool.brief(),
     };
@@ -155,10 +158,11 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   core.door.on('change', pushState);
   core.pool.addListener('change', pushState);      // on() of the pool says whether it is turned on
   tools.on('change', pushState);
+  core.guards.on('change', pushState);
   tools.on('used', (u: unknown) => send('tool', u));
   jobs.on('delta', (job, text) => send('delta', { jobId: job.id, text }));
   jobs.on('reset', job => send('reset', { jobId: job.id }));
-  jobs.on('finished', job => send('finished', jobs.view(job, true)));
+  jobs.on('finished', job => send('finished', seen(job, true)));
 
   /** Where a picture is held. The id is letters, digits, _ and - only, so it cannot point anywhere else. */
   const pictureFile = (id: string) => {
@@ -215,13 +219,13 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (b.tools && !messages.some((m: any) => m.role === 'system')) {
         const w = typeof b.workspaceId === 'string' ? workspaces.list().find(x => x.id === b.workspaceId) : undefined;
         const canRun = !!w && !!(core.parts as any).terminal?.allowed?.(w.id);
-        messages.unshift({ role: 'system', content: [
+        messages.unshift({ role: 'system', own: true, content: [
           `You are Atlas, an assistant running on the owner's own computer. It is ${new Date().toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
           'You have tools. Use a tool when it does the job better than words; do not describe what a tool would do, use it.',
           w ? (w.write
             ? `You are working in the workspace "${w.name}", a folder on this computer whose files you may read and change. When the person asks you to make, build, write or change a file (a web page, a script, a document), create or change that file in the workspace with the file tools. Do not paste the whole file into your answer. Afterwards say in one or two sentences what you made and the name of the file.`
             : `You are working in the workspace "${w.name}", a folder on this computer that is look only: you can read its files but you cannot make or change files. If the person asks you to make or change a file, say first that this workspace is look only and that they can press "Change" beside "Look only" to allow it, then give the content in your answer.`)
-            : 'No workspace is open, so you cannot make files. If the person asks for a file, give its content in your answer and say they can open a folder on the Workspace screen to have you make files there.',
+            : 'No workspace is open, so you cannot see or change files on this computer. When the person asks for a file, code, a web page, a script or a document and you have the tool give_file, use it: one call for each file, with the whole content. They then get a Download button, so do not repeat the content in your answer. Without that tool, give the content in your answer. They can open a folder on the Workspace screen to have you work on files there.',
           w && w.write ? (canRun ? 'You may also ask to run a command in this workspace; the owner is shown it first.' : 'You cannot run commands in this workspace.') : '',
           'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
         ].filter(Boolean).join(' ') });
@@ -261,7 +265,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const kept = keptCopy(m[1]); let here = true; try { pictureFile(m[1]); } catch { here = false; }
       return { here, kept: !!kept, path: kept ?? null };
     },
-    'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return jobs.view(j, true); },
+    'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return seen(j, true); },
     'POST /api/jobs/([\\w-]+)/stop': async (_req, _res, _u, m) => ({ stopped: await jobs.stopJob(m[1]) }),
     'GET /api/pictures/([\\w-]+)\\.png': (_req, res, u, m) => {
       const file = pictureFile(m[1]);
@@ -395,6 +399,11 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return { done: store.getSetting('setup.done', false) === true };
     },
   });
+  // ---------- safeguards the owner may lift. Putting one back never needs the PIN.
+  Object.assign(routes, {
+    'GET /api/guards': () => core.guards.view(),
+    'POST /api/guards': async (req: Rq) => { const b = await readJson(req); if (b?.lift !== false) pin(req); return core.guards.set(b); },
+  });
   // ---------- safety
   const ticket = (req: http.IncomingMessage) => { const t = req.headers['x-atlas-unlock']; return typeof t === 'string' ? t : undefined; };
   /** Every signed-in browser is signed out, and every open stream of updates is ended. */
@@ -475,7 +484,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'POST /api/tools/settings': async (req: Rq) => { pin(req); tools.setEnabled((await readJson(req)).enabled); return { enabled: tools.enabled() }; },
     'POST /api/tools/([a-z][a-z0-9_]{1,47})/policy': async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); tools.setPolicy(m[1], (await readJson(req)).policy); return { ok: true }; },
     'DELETE /api/tools/trusted/([0-9a-f]{12})': (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); tools.untrust(m[1]); return tools.list(); },
-    'POST /api/approvals/([0-9a-f]{16})': async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { const b = await readJson(req); const waiting = tools.approvals().find(a => a.id === m[1]); if (b.always === true || b.trust === true || (b.allow === true && waiting && waiting.risk !== 'look')) pin(req); if (!tools.answer(m[1], b.allow === true, b.always === true, b.trust === true)) throw new HttpError(404, 'That question is no longer waiting'); return { ok: true }; },
+    'POST /api/approvals/([0-9a-f]{16})': async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { const b = await readJson(req); const waiting = tools.approvals().find(a => a.id === m[1]); if (b.always === true || b.trust === true || (b.allow === true && waiting && waiting.risk !== 'look')) pin(req); if (!tools.answer(m[1], b.allow === true, b.always === true, b.trust === true, b.job === true)) throw new HttpError(404, 'That question is no longer waiting'); return { ok: true }; },
   });
   // ---------- the parts (each in its own file under parts/)
   for (const part of PARTS) {

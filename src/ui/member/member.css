@@ -62,7 +62,7 @@ button:disabled { opacity: .5; cursor: default; }
 .status.wait { color: var(--pause); }
 .status.wait::before { background: var(--pause); }
 .talk { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 4px 2px; min-height: 120px; }
-.talk:empty::before { content: "Ask a question below, or describe a picture you would like."; color: var(--text-3); margin: auto; text-align: center; max-width: 26ch; }
+.talk:empty::before { content: "Ask a question below, ask for a file such as a small web page, or describe a picture you would like."; color: var(--text-3); margin: auto; text-align: center; max-width: 26ch; }
 .say { max-width: 90%; padding: 12px 16px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--line); }
 .say.me { align-self: flex-end; background: var(--surface-2); border-color: var(--line-2); }
 .say.atlas { align-self: flex-start; background: var(--surface); border-left: 3px solid var(--brass-fill); }
@@ -109,3 +109,20 @@ textarea { resize: vertical; min-height: 84px; }
 .rate svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .rate button.on { color: var(--text); border-color: var(--brass-fill); background: var(--surface-2); }
 .rate button.on svg { color: var(--brass); }
+
+/* ---- files made for the person, and code inside an answer ---- */
+.small-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 44px; padding: 6px 14px; font: 650 16px/1.2 var(--font); color: var(--text); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 8px; text-decoration: none; }
+.small-btn:focus-visible, pre:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.files { align-self: flex-start; flex: none; width: 90%; border: 1px solid var(--line); border-left: 3px solid var(--brass-fill); border-radius: 12px; background: var(--surface); }
+.file { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
+.file-words { flex: 1; min-width: 0; display: grid; }
+.file-name { font-weight: 650; overflow-wrap: anywhere; }
+.file-size, .files-foot { font-size: 16px; color: var(--text-2); }
+.files-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 10px 12px 10px 16px; }
+.say.has-code { width: 90%; }
+.code { margin: 10px 0; border: 1px solid var(--line-2); border-radius: 8px; background: var(--field); overflow: hidden; white-space: normal; }
+.code-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 8px 6px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.code-bar .small-btn { background: var(--surface); }
+.code-name { flex: 1 1 auto; font-size: 16px; font-weight: 600; color: var(--text-2); overflow-wrap: anywhere; }
+.code pre { margin: 0; padding: 12px; max-height: 60vh; overflow: auto; white-space: pre; overflow-wrap: normal; font: 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; tab-size: 2; }
+@media (max-width: 520px) { .code-name { flex-basis: 100%; } .code-bar .small-btn { flex: 1; } }

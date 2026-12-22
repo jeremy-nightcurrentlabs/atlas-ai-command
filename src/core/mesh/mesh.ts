@@ -30,7 +30,7 @@ export type RouteView = { task: string; taskWords: string; why: string; options:
 /** What the other PC is asked before work is sent there. ms: how long the work itself should take. */
 export type Ask = { task: string; tokensIn: number; tokensOut: number; maxWaitMs: number; ms: number; totalMs: number };
 export type Placed = { brain: Brain; route: RouteView; ask?: Ask };
-type Wish = { kind: 'text' | 'image'; userId: string; sized: Sized; convo?: string; tried?: string[]; negative?: boolean; stay?: boolean };
+type Wish = { kind: 'text' | 'image'; userId: string; sized: Sized; convo?: string; tried?: string[]; negative?: boolean; stay?: boolean; hands?: boolean };
 type Record_ = { trust: number; slow: number; fails: number; restUntil: number };
 type Hold = { id: string; who: string; priority: number; ms: number; until: number };
 
@@ -277,7 +277,7 @@ export class Mesh extends EventEmitter {
     const first = messages.find(m => m.role === 'user'); if (!first) return undefined;
     return crypto.createHmac('sha256', this.salt).update(userId + '\0' + first.content).digest('base64url');
   }
-  private wish(j: Job): Wish { return { kind: j.kind, userId: j.userId, sized: j.sized ?? pictureSize(), convo: j.convo, tried: j.tried, negative: !!j.image?.negative, stay: !!j.workspaceId || (j.userId === 'owner' ? this.d.jobs.usesTools(j) : !!j.toolSteps || !!j.messages?.some(m => m.role === 'tool' || m.toolCalls?.length)) }; }
+  private wish(j: Job): Wish { return { kind: j.kind, userId: j.userId, sized: j.sized ?? pictureSize(), convo: j.convo, tried: j.tried, negative: !!j.image?.negative, hands: j.userId === 'owner' && (!!j.workspaceId || this.d.jobs.usesTools(j)), stay: !!j.toolSteps || (j.userId !== 'owner' && !!j.workspaceId) || (!!j.messages?.some(m => m.role === 'tool' || m.toolCalls?.length)) }; }
 
   /** The brains on this PC, or on a server of the owner's own at home, that could do it. */
   private atHome(w: Wish, inLine?: Job): Option[] {
@@ -326,6 +326,8 @@ export class Mesh extends EventEmitter {
       let coming = 0;
       for (const j of this.d.jobs.live.values()) { const b = this.d.brains.get(j.awayId ?? j.brainId); if (b?.pool?.peerId === p.id && (j.state === 'queued' || (j.state === 'running' && !j.awayState))) coming += j.ask?.ms ?? 20_000; }
       for (const b of p.brains) {
+        // Work with tools or in a workspace goes only to a PC whose models the owner lets work here.
+        if (w.hands && !(b.hands && pool.handsOn(p.id))) continue;
         if ((b.kind === 'picture') !== (w.kind === 'image')) continue;
         const m = c?.models.find(x => x.id === b.id), family = familyOf(b.model, b.name);
         if (only && !only.has(family)) continue;
@@ -367,12 +369,12 @@ export class Mesh extends EventEmitter {
    * A request that leaves the choice to Atlas gets its home: the best brain on this PC. Whether it goes to another PC
    * instead is decided when it gets in line (away). Only an owner without any brain here starts out on another PC.
    */
-  place(w: { kind: 'text' | 'image'; userId: string; sized: Sized; convo?: string; tried?: string[]; negative?: boolean; stay?: boolean }): Placed {
+  place(w: { kind: 'text' | 'image'; userId: string; sized: Sized; convo?: string; tried?: string[]; negative?: boolean; stay?: boolean; hands?: boolean }): Placed {
     const home = this.fitting(this.atHome(w), w), c = choose(home, w.sized, this.mode());
     if (c) return { brain: this.d.brains.get(c.best.brainId)!, route: this.routeView(c, w.sized) };
     const far = this.d.people.isOwner(w.userId) ? choose(this.fitting(this.elsewhere(w, []), w), w.sized, this.mode()) : null;
     if (far) return { brain: this.d.brains.get(far.best.brainId)!, route: this.routeView(far, w.sized), ask: this.askFor(far, w.sized) };
-    if (w.stay && this.d.people.isOwner(w.userId)) throw new MeshError(409, 'A request with tools or a workspace stays on this PC, and there is no brain here that Atlas may choose for it. Add one on the Models screen, or pick a brain by name.');
+    if ((w.stay || w.hands) && this.d.people.isOwner(w.userId)) throw new MeshError(409, 'There is no brain on this PC that Atlas may choose for work with tools or in a workspace, and you have not let models on other PCs do such work here. Add a brain on the Models screen, pick one by name, or allow it for a PC you trust on the People screen.');
     throw new MeshError(409, w.kind === 'image' ? 'There is no brain here that can make pictures and that Atlas may choose by itself.' : 'There is no brain here that Atlas may choose by itself. Add one on the Models screen, or pick a brain by name.');
   }
   /**

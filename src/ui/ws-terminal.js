@@ -3,6 +3,7 @@
 import { h, swap, api, confirmBox, toast, act, when, dur } from './util.js';
 import { icon } from './icons.js';
 import { follow } from './follow.js';
+import { isLifted, liftButton, leftNode, putBack } from './guards.js';
 
 const KEEP = 200_000;            // characters of output kept on the page for one run
 const POLL_MS = 700;
@@ -51,6 +52,24 @@ export function carefulWords(how) {
   if (how === 'bubblewrap') return [base, 'It cannot change your other folders. Your home folder looks empty to it, so your keys and sign-ins stay out of its reach.'];
   if (how === 'mac-sandbox') return [base, 'It cannot change your other folders. It can still read your other files.', 'This has not been tried on a Mac yet.'];
   return [base];
+}
+
+/**
+ * The two safeguards that can be in the way of a command a brain runs, with a way to lift each for a while.
+ * Lifting them is for the brains on this PC: a command the owner types follows the choice above it.
+ */
+const LIFTS = [
+  { id: 'careful', on: 'Does a brain need more than reduced rights just now? You can lift them in every workspace for a while.', offer: 'Give full rights for a while...',
+    off: 'Off for now, in every workspace: commands a brain on this PC runs have full rights' },
+  { id: 'apart', on: 'On Windows, workspaces are kept apart. That can stop a download or a secure connection inside a command. You can lift it for a while.', offer: 'Stop keeping them apart for a while...',
+    off: 'Off for now: a command a brain runs in one workspace can also change the others' },
+];
+function liftRow(x, redraw) {
+  const off = isLifted(x.id);
+  if (!off) return h('div', { class: 'ws-lift' }, h('p', { text: x.on }), liftButton(x.id, x.offer, redraw));
+  const back = h('button', { type: 'button', class: 'btn small', 'data-key': 'lift-back-' + x.id }, icon('safety', 16), h('span', { text: 'Put back' }));
+  back.addEventListener('click', async () => { if (await putBack(x.id, back)) redraw(); });
+  return h('div', { class: 'ws-lift is-off' }, h('p', {}, x.off, ' (', leftNode(off.until), ').'), back);
 }
 
 /**
@@ -163,7 +182,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     const needsReading = !c.can || !!blocked;
     const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen ?? needsReading },
       h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'How commands run' }),
-        h('span', { class: 'ws-careful-now', text: !c.can ? 'Full rights, because reduced rights are not possible here.' : (full || blocked) && mode !== 'off' ? 'Full rights in this folder.' : CAREFUL_SHORT[mode] })),
+        h('span', { class: 'ws-careful-now', text: isLifted('careful') && mode !== 'off' && c.can && !full && !blocked ? 'Commands a brain on this PC runs have full rights for now.' : !c.can ? 'Full rights, because reduced rights are not possible here.' : (full || blocked) && mode !== 'off' ? 'Full rights in this folder.' : CAREFUL_SHORT[mode] })),
       h('div', { class: 'ws-careful-in' },
         !c.can && c.why ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: `${c.why} Until then, commands run with full rights.` })) : null,
         c.can && blocked ? h('p', { class: 'note warn', role: 'status' }, icon('warn', 17), h('span', { text: blocked.why })) : null,
@@ -171,7 +190,9 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         c.can ? h('div', { class: 'ws-careful-words' }, words.map(t => h('p', { text: t }))) : null,
         mode !== 'off' ? h('label', { class: 'check-line', for: 'term-full' }, tick,
           h('span', {}, 'Give commands in this folder full rights',
-            h('span', { class: 'check-sub', text: 'Only needed when a tool must save settings outside this folder, for example to sign in to a service.' }))) : null));
+            h('span', { class: 'check-sub', text: 'Only needed when a tool must save settings outside this folder, for example to sign in to a service.' }))) : null,
+        // Nothing to lift where commands have full rights anyway.
+        mode !== 'off' && c.can ? LIFTS.filter(x => x.id === 'careful' || c.how === 'windows-low').map(x => liftRow(x, draw)) : null));
     d.addEventListener('toggle', () => { carefulOpen = d.open; });
     return d;
   }
@@ -273,6 +294,8 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         h('div', { class: 'ws-term-now-head' }, h('span', { class: 'ws-term-cmd', text: cur.command }), h('span', { class: 'ws-term-state pill grey', role: 'status' }),
           h('span', { class: 'tag plain ws-careful-tag', text: 'Reduced rights', hidden: !cur.careful })),
         h('p', { class: 'ws-term-note', role: 'status', hidden: !cur.note, text: noteWords(cur.note, cur.how) }),
+        // Right where a brain's command met the reduced rights. For one the owner typed, the choice below decides.
+        cur.careful && cur.note && st.over.careful?.mode !== 'all' && !isLifted('careful') ? liftButton('careful', 'Give full rights for a while...', draw) : null,
         outEl, h('div', { class: 'ws-term-live', hidden: true }, answerForm))
         : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
       list,
@@ -299,6 +322,9 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     if (st.open) draw(); else drawHead();
   });
   window.addEventListener('atlas-look', () => { if (st.open) draw(); });
+  // Reduced rights were lifted or put back, here or anywhere else.
+  let seen = '';
+  live.on('state', () => { const k = LIFTS.map(x => isLifted(x.id)?.until ?? (isLifted(x.id) ? 'on' : '')).join(); if (k !== seen) { seen = k; if (st.open) draw(); } });
 
   drawHead();
   return {

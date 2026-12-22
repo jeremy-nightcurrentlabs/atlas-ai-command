@@ -72,15 +72,17 @@ const SETTING_WORDS: Record<string, string> = {
   'safety.gitRemote': 'Sending and fetching project versions was turned on or off', 'safety.connectors': 'Connectors were turned on or off', 'others.allowed': 'Requests from other people were turned on or off',
   'models.runMode': 'How models run (graphics card only, or shared with the processor) was changed', 'governor.marginMb': 'The spare room kept on the graphics card was changed', 'governor.idleUnloadMs': 'How soon idle models are unloaded was changed',
   'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
-  'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.address': 'The network address for other people was changed',
+  'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'github.signIn': 'How Atlas signs in to GitHub was changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.address': 'The network address for other people was changed',
   'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
+/** Settings that write a line of their own, in better words. */
+SETTING_WORDS['guards.lifted'] = '';
 export function plainChange(what: string): string | null {
   const m = /^setting (.+)$/.exec(what);
   if (!m) return what;
-  return SETTING_WORDS[m[1]] ?? null;
+  return SETTING_WORDS[m[1]] || null;
 }
 
 export class Safety {

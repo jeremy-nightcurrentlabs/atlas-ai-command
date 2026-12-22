@@ -92,7 +92,7 @@ export class People extends EventEmitter {
       handles: this.s.all<any>('SELECT kind, handle FROM user_handles WHERE user_id = ?', r.id),
       keys: this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM user_keys WHERE user_id = ?', r.id)!.n,
       lastSeen: this.s.get<{ t: number | null }>('SELECT MAX(last_used) AS t FROM user_keys WHERE user_id = ?', r.id)!.t,
-      today: this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ?', r.id, dayStart.getTime())!.n,
+      today: this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ? AND space != \'door step\'', r.id, dayStart.getTime())!.n,
     }));
   }
   get(id: string): Person | null { return typeof id === 'string' ? this.rows(id)[0] ?? null : null; }
@@ -231,7 +231,7 @@ export class People extends EventEmitter {
     return g.brains === 'local' ? brain.place !== 'cloud' : g.brains.includes(brain.row.id);
   }
   /** Checked when a request is made. Throws a plain sentence when it is not allowed. */
-  check(id: string, brain: Brain) {
+  check(id: string, brain: Brain, step = false) {
     if (this.isOwner(id)) return;
     const p = this.get(id);
     if (!p) throw new PeopleError(403, 'That person is not known to Atlas');
@@ -240,10 +240,11 @@ export class People extends EventEmitter {
     if (!g) throw new PeopleError(403, 'You are not in a group yet. Ask the owner.');
     if (!this.mayUse(id, brain)) throw new PeopleError(403, brain.caps.image && !g.pictures ? 'Your group cannot make pictures on this rig.' : `Your group cannot use "${brain.row.name}". Choose another brain.`);
     const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
-    const today = this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ?', id, dayStart.getTime())!.n;
+    const today = this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ? AND space != \'door step\'', id, dayStart.getTime())!.n;
     // Work still waiting or running counts as well, or many requests sent at once would all slip under the limit.
     const live = this.liveJobs?.(id) ?? 0;
     if (live >= MAX_LIVE) throw new PeopleError(429, `You already have ${live} requests under way on this rig. Wait for one to finish.`);
-    if (today + live >= g.dailyJobs) throw new PeopleError(429, `You have reached today's limit of ${g.dailyJobs} requests on this rig. It starts again tomorrow.`);
+    // step: a later round of work that was counted when it began.
+    if (!step && today + live >= g.dailyJobs) throw new PeopleError(429, `You have reached today's limit of ${g.dailyJobs} requests on this rig. It starts again tomorrow.`);
   }
 }

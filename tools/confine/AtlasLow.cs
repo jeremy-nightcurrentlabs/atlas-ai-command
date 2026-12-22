@@ -21,6 +21,8 @@
 //   atlas-low.exe --open DIR SID  The same, but not programs that are outsiders to it (they carry the number SID).
 //   atlas-low.exe --close DIR     Removes the mark again, so DIR is back to the ordinary level.
 //   atlas-low.exe --close DIR SID The same, and takes SID out of the folder's list again.
+//   atlas-low.exe --again DIR SID TIME [DIR SID TIME ...]  Looks again at what changed in DIR since TIME (a Windows
+//                                 time), and keeps SID out there too where what DIR passes on is not enough.
 //   None of these needs administrator rights for a folder the user owns.
 //
 // If anything goes wrong before the program has started, the program is NOT started some other way: the
@@ -42,8 +44,13 @@ static class AtlasLow
             if (args.Length == 2 && args[0] == "--open") { Mark(args[1], "S:(ML;OICI;NW;;;LW)"); return 0; }
             if (args.Length == 2 && args[0] == "--close") { Mark(args[1], null); return 0; }
             // Outsiders are kept out before the folder is opened, and until after it is closed.
-            if (args.Length == 3 && args[0] == "--open") { Outsiders(args[1], args[2], true); Mark(args[1], "S:(ML;OICI;NW;;;LW)"); return 0; }
-            if (args.Length == 3 && args[0] == "--close") { Mark(args[1], null); Outsiders(args[1], args[2], false); return 0; }
+            if (args.Length == 3 && args[0] == "--open") { Fence(args[1], args[2], true); Mark(args[1], "S:(ML;OICI;NW;;;LW)"); return 0; }
+            if (args.Length == 3 && args[0] == "--close") { Mark(args[1], null); Fence(args[1], args[2], false); return 0; }
+            if (args.Length > 3 && args[0] == "--again" && (args.Length - 1) % 3 == 0)
+            {
+                for (int i = 1; i < args.Length; i += 3) try { Again(args[i], args[i + 1], Int64.Parse(args[i + 2])); } catch (Exception e) { throw new Exception(args[i] + ": " + e.Message); }
+                return 0;
+            }
             if (args.Length != 0) { Console.Error.WriteLine("Atlas careful launcher: unexpected arguments."); return FAILED; }
             string app = Environment.GetEnvironmentVariable("ATLAS_LOW_APP");
             string line = Environment.GetEnvironmentVariable("ATLAS_LOW_LINE");
@@ -163,43 +170,149 @@ static class AtlasLow
         return p;
     }
 
+    // The whole folder: the folder itself passes the entry on to what is inside, except to things that do not take their
+    // entries from their folder, or that let somebody in themselves (Windows reads that before what was passed on).
+    // Those get, or lose, the entry one by one.
+    static void Fence(string dir, string number, bool keepOut)
+    {
+        Outsiders(dir, number, keepOut, false, true);
+        Inside(dir, number, keepOut, 0);
+    }
+    // The same again for what changed since then (a Windows time), which is quick also in a large folder.
+    static void Again(string dir, string number, long since)
+    {
+        Outsiders(dir, number, true, true, true);
+        Inside(dir, number, true, since);
+    }
+    static void Inside(string top, string number, bool keepOut, long since)
+    {
+        System.Collections.Generic.Stack<string> todo = new System.Collections.Generic.Stack<string>();
+        todo.Push(top.StartsWith(@"\\") ? top : @"\\?\" + top.TrimEnd('\\'));
+        const int SIZE = 65536;
+        IntPtr buf = Marshal.AllocHGlobal(SIZE);
+        try
+        {
+            while (todo.Count > 0)
+            {
+                string dir = todo.Pop();
+                IntPtr h = CreateFile(dir, 1 /* list */, 7, IntPtr.Zero, 3, 0x02200000 /* a folder; not through a link */, IntPtr.Zero);
+                if (h == new IntPtr(-1)) { int e = Marshal.GetLastWin32Error(); if (e == 2 || e == 3 || e == 5) continue; throw Win("looking inside the folder"); }
+                System.Collections.Generic.List<string> found = new System.Collections.Generic.List<string>();
+                System.Collections.Generic.List<bool> isFolder = new System.Collections.Generic.List<bool>();
+                try
+                {
+                    while (GetFileInformationByHandleEx(h, 14 /* names, times and kinds */, buf, SIZE))
+                    {
+                        int at = 0;
+                        while (true)
+                        {
+                            IntPtr p = new IntPtr(buf.ToInt64() + at);
+                            string name = Marshal.PtrToStringUni(new IntPtr(p.ToInt64() + 68), Marshal.ReadInt32(p, 60) / 2);
+                            uint kind = unchecked((uint)Marshal.ReadInt32(p, 56)); long changed = Marshal.ReadInt64(p, 32);
+                            if (name != "." && name != ".." && (kind & 0x400) == 0)      // a link: what it points at is not in this folder
+                            {
+                                bool folder = (kind & 0x10) != 0;
+                                if (folder) todo.Push(dir + "\\" + name);
+                                if (since == 0 || changed == 0 || changed >= since) { found.Add(dir + "\\" + name); isFolder.Add(folder); }
+                            }
+                            int next = Marshal.ReadInt32(p); if (next == 0) break; at += next;
+                        }
+                    }
+                    int end = Marshal.GetLastWin32Error(); if (end != 18 /* no more */) throw Win("looking inside the folder");
+                }
+                finally { CloseHandle(h); }
+                for (int i = 0; i < found.Count; i++) Outsiders(found[i], number, keepOut, true, isFolder[i]);
+            }
+        }
+        finally { Marshal.FreeHGlobal(buf); }
+    }
+
     // Puts "no changes by outsiders" (the number) into a folder's list of who may do what, or takes it out. Nobody has
     // that number except a command Atlas starts for another workspace, so it changes nothing for anyone else.
-    static void Outsiders(string dir, string number, bool keepOut)
+    // Windows lets the owner of a file change who may use it even when that is refused, unless the list says what the owner
+    // may do. So exactly those usual rights of an owner are written down as well, and the refusal then comes before them.
+    // Nobody writes just that by hand, so Atlas knows its own entry from one the user made.
+    // onlyNeeded: leave it alone when what is passed on to it is enough.
+    const uint REFUSED = 0xD0156;         // write, add, change the details of, delete, and change who may use it
+    const uint OWNER_USUAL = 0x160000;    // read and change who may use it: what Windows gives an owner without being asked
+    static void Outsiders(string dir, string number, bool keepOut, bool onlyNeeded, bool folder)
     {
-        IntPtr sid = IntPtr.Zero, sd = IntPtr.Zero, old, made = IntPtr.Zero, owner, group, sacl;
+        IntPtr sid = IntPtr.Zero, ownerSid = IntPtr.Zero, both = IntPtr.Zero, sd = IntPtr.Zero, old, made = IntPtr.Zero, owner, group, sacl;
         try
         {
             if (!ConvertStringSidToSid(number, out sid)) throw Win("naming the workspace");
+            if (!ConvertStringSidToSid("S-1-3-4", out ownerSid)) throw Win("naming the owner");
             uint r = GetNamedSecurityInfo(dir, 1, DACL_SECURITY_INFORMATION, out owner, out group, out old, out sacl, out sd);
+            if (onlyNeeded && (r == 2 || r == 3 || r == 5)) return;           // gone meanwhile, or not the user's own
             if (r != 0) throw new Exception("reading who may use the folder: " + new Win32Exception((int)r).Message + " (" + r + ")");
-            // Any earlier entry for this number goes first, so that there is never more than one. Windows itself only takes out
-            // entries that allow something, so this is done here: an entry is its kind, its flags, its size, what it is about, and the number.
-            int left = old == IntPtr.Zero ? 0 : (ushort)Marshal.ReadInt16(old, 4);
-            for (int i = left - 1; i >= 0; i--)
+            ushort how; int rev;
+            if (!GetSecurityDescriptorControl(sd, out how, out rev)) throw Win("reading who may use the folder");
+            bool alone = (how & 0x1000) != 0;       // takes nothing from its folder
+
+            // An entry is its kind, its flags, its size, what it is about, and the number.
+            int count = old == IntPtr.Zero ? 0 : (ushort)Marshal.ReadInt16(old, 4), firstAllow = -1, mine = -1;
+            bool passedOn = false, others = false, ownerSaid = false, extra = false;
+            for (int i = 0; i < count; i++)
             {
-                IntPtr ace;
-                if (!GetAce(old, i, out ace)) throw Win("reading who may use the folder");
-                if (Marshal.ReadByte(ace) == 1 /* refuses */ && (Marshal.ReadByte(ace, 1) & 0x10 /* passed on from above */) == 0 && EqualSid(new IntPtr(ace.ToInt64() + 8), sid) && !DeleteAce(old, i)) throw Win("changing who may use the folder");
+                IntPtr ace; if (!GetAce(old, i, out ace)) throw Win("reading who may use the folder");
+                byte kind = Marshal.ReadByte(ace); bool own = (Marshal.ReadByte(ace, 1) & 0x10) == 0;
+                IntPtr who = new IntPtr(ace.ToInt64() + 8); uint what = unchecked((uint)Marshal.ReadInt32(ace, 4));
+                if (kind == 1 && EqualSid(who, sid)) { if (!own) passedOn = true; else if (mine < 0 && what == REFUSED) mine = i; else extra = true; }
+                else if (kind == 1 && SameFamily(who, sid)) others = true;
+                if (own && kind != 1 && firstAllow < 0) firstAllow = i;
+                if (own && kind == 0 && EqualSid(who, ownerSid)) ownerSaid = true;
+            }
+            bool had = mine >= 0 || extra;
+            if (keepOut)
+            {
+                bool set = mine >= 0 && !extra && ownerSaid && (firstAllow < 0 || mine < firstAllow);
+                if (onlyNeeded && (set || (!alone && passedOn && firstAllow < 0 && old != IntPtr.Zero))) return;
+            }
+            else if (!had) return;
+
+            // Any earlier entry for this number goes first, so that there is never more than one. Windows itself only takes out
+            // entries that allow something, so this is done here. The owner's entry goes when Atlas put it in and nothing needs it any more.
+            for (int i = count - 1; i >= 0; i--)
+            {
+                IntPtr ace; if (!GetAce(old, i, out ace)) throw Win("reading who may use the folder");
+                if ((Marshal.ReadByte(ace, 1) & 0x10) != 0) continue;
+                IntPtr who = new IntPtr(ace.ToInt64() + 8);
+                bool go = Marshal.ReadByte(ace) == 1 && EqualSid(who, sid)
+                    || !keepOut && !others && Marshal.ReadByte(ace) == 0 && unchecked((uint)Marshal.ReadInt32(ace, 4)) == OWNER_USUAL && EqualSid(who, ownerSid);
+                if (go && !DeleteAce(old, i)) throw Win("changing who may use the folder");
             }
             if (keepOut)
             {
                 EXPLICIT_ACCESS ea = new EXPLICIT_ACCESS();
-                ea.grfAccessPermissions = 0xD0156;                       // write, add, change the details of, delete, and change who may use it
+                ea.grfAccessPermissions = REFUSED;
                 ea.grfAccessMode = 3;                                    // refuse
-                ea.grfInheritance = 3;                                   // files and folders inside
+                ea.grfInheritance = folder ? 3u : 0u;                    // files and folders inside
                 ea.ptstrName = sid;                                      // TrusteeForm 0: a number
+                if (old == IntPtr.Zero) { if (onlyNeeded) return; throw new Exception("the folder has no list of who may use it, so it cannot be kept apart"); }                          // no list at all: such a place cannot be fenced without closing it to everybody
                 r = SetEntriesInAcl(1, ref ea, old, out made);
                 if (r != 0) throw new Exception("changing who may use the folder: " + new Win32Exception((int)r).Message + " (" + r + ")");
+                if (!ownerSaid)
+                {
+                    ea.grfAccessPermissions = OWNER_USUAL; ea.grfAccessMode = 1; ea.ptstrName = ownerSid;       // allow
+                    r = SetEntriesInAcl(1, ref ea, made, out both);
+                    if (r != 0) throw new Exception("changing who may use the folder: " + new Win32Exception((int)r).Message + " (" + r + ")");
+                }
             }
-            else if (old == IntPtr.Zero) return;
-            r = SetNamedSecurityInfo(dir, 1, DACL_SECURITY_INFORMATION, IntPtr.Zero, IntPtr.Zero, keepOut ? made : old, IntPtr.Zero);
+            r = SetNamedSecurityInfo(dir, 1, DACL_SECURITY_INFORMATION | (onlyNeeded && alone ? 0x80000000u : 0u), IntPtr.Zero, IntPtr.Zero, keepOut ? (both != IntPtr.Zero ? both : made) : old, IntPtr.Zero);
+            if (onlyNeeded && (r == 2 || r == 3 || r == 5)) return;
             if (r != 0) throw new Exception("saving who may use the folder: " + new Win32Exception((int)r).Message + " (" + r + ")");
         }
         finally
         {
-            foreach (IntPtr p in new IntPtr[] { sid, sd, made }) if (p != IntPtr.Zero) LocalFree(p);
+            foreach (IntPtr p in new IntPtr[] { sid, ownerSid, sd, made, both }) if (p != IntPtr.Zero) LocalFree(p);
         }
+    }
+    // Two numbers that differ in their last part only: workspaces of the same Atlas.
+    static bool SameFamily(IntPtr a, IntPtr b)
+    {
+        int n = GetLengthSid(a); if (n != GetLengthSid(b)) return false;
+        for (int i = 0; i < n - 4; i++) if (Marshal.ReadByte(a, i) != Marshal.ReadByte(b, i)) return false;
+        return true;
     }
 
     static IntPtr Std(int which)
@@ -288,6 +401,9 @@ static class AtlasLow
         public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
     }
 
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetSecurityDescriptorControl(IntPtr sd, out ushort control, out int revision);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr attrs, uint how, uint flags, IntPtr like);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetFileInformationByHandleEx(IntPtr h, int cls, IntPtr info, int size);
     [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr GetStdHandle(int which);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetHandleInformation(IntPtr h, uint mask, uint flags);

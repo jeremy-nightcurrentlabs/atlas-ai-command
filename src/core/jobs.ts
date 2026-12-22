@@ -6,11 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Governor, Grant } from './governor.ts';
-import type { Brain, ChatMessage } from './brains/types.ts';
+import type { Brain, ChatMessage, ToolSpec } from './brains/types.ts';
 import { placeLabel } from './brains/types.ts';
 import { log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
 import type { ToolCall, ToolCtx, ToolDef } from './tools/types.ts';
+import type { Guards } from './guards.ts';
+import { lighten } from './hands.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
 
@@ -27,6 +29,12 @@ export type Job = {
   workspaceId?: string;            // the workspace the request is about, if any
   tool?: { name: string; title: string; state: 'asking' | 'working' };   // the tool in use right now, for the screens
   toolSteps: number;               // how many times the brain has asked for tools in this job
+  touchedBy?: string;              // a model on this PC in the pool decided some of the steps: stricter rules hold to the end of the job (see guards.ts)
+  later?: boolean;                 // planned for later by the owner: nothing that is lifted counts for it
+  chain?: string;                  // work in rounds with a model on another PC: the thread that keeps the rounds together there
+  // this PC lends its model for work whose tools are on the PC that asked (see hands.ts): what the model may ask for, and what it asked for
+  theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
+  wrote?: number;                  // grows while the model is busy with something that is not shown, so nobody takes it for stuck
   toolShare?: number;              // how much of the model's memory tools may take in this job; halved when a request was too long
   image?: { prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number };
   // progress
@@ -56,7 +64,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried'> & { text?: string; seed?: number };
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain'> & { text?: string; seed?: number };
 
 type Deps = {
   store: Store; governor: Governor;
@@ -64,8 +72,9 @@ type Deps = {
   picturesDir: string;
   rig?: string;
   allow?: (brain: Brain, userId: string) => Promise<void>;   // safety: may this brain be used right now
-  person?: (userId: string, brain: Brain) => void;           // people and groups: may this person use this brain (throws a plain sentence if not)
+  person?: (userId: string, brain: Brain, step?: boolean) => void;           // people and groups: may this person use this brain (throws a plain sentence if not)
   tools?: Tools;
+  guards?: Guards;
   /** The pool: the brain on another PC this job should run on instead of waiting here, or null to stay. */
   away?: (job: Job) => string | null;
   /** The pool: a job it was asked about stayed here after all, so it is not counted as sent. */
@@ -79,8 +88,12 @@ const MOVED = 'moved to another PC in the pool';
 const HOME = 'home';             // a job the pool sent away is called back to this PC
 const MAX_HOPS = 4;              // how often a request that was left to Atlas may be sent somewhere
 const AUTO = 'auto';             // the brain id that means: Atlas chooses
-const MAX_TOOL_STEPS = 12;       // after this many rounds of tool use the brain must answer in words
+// After this many rounds of tool use the brain must answer in words: in general, in a workspace, and while the owner lifted the limit.
+const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000;
+/** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
+export const STEP_SPACE = 'door step';
 
+const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does not understand tools refuses
 const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools
 /** What a brain is told about one tool, kept short: long descriptions from connectors are cut. */
 function slim(t: ToolDef) {
@@ -111,12 +124,12 @@ export class Jobs extends EventEmitter {
 
   // ---------- submitting
 
-  submitText(a: { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string }): Job {
+  submitText(a: { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean }): Job {
     const maxTokens = Number.isInteger(a.maxTokens) && a.maxTokens! > 0 ? Math.min(a.maxTokens!, 32768) : undefined;
     const mesh = this.d.mesh?.(), who = typeof a.userId === 'string' ? a.userId : 'owner';
     const sized = mesh?.size(a.messages, maxTokens), convo = mesh?.key(who, a.messages);
     const placed = a.brainId === AUTO && mesh ? mesh.place({ kind: 'text', userId: who, sized: sized!, convo,
-      stay: !!a.workspaceId || !!a.tools || a.messages.some(m => m.role === 'tool' || !!m.toolCalls?.length) }) : null;
+      hands: !!a.workspaceId || !!a.tools, stay: a.messages.some(m => m.role === 'tool' || !!m.toolCalls?.length) }) : null;
     const brain = placed?.brain ?? this.need(a.brainId, 'text');
     const job = this.blank('text', { ...a, brainId: brain.row.id }, brain);
     if (placed) { job.auto = true; job.route = placed.route; job.ask = placed.ask; }
@@ -124,7 +137,9 @@ export class Jobs extends EventEmitter {
     job.messages = a.messages;
     job.maxTokens = maxTokens;
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
-    job.useTools = a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
+    if (a.later) job.later = true;
+    if (a.theirTools) job.theirTools = a.theirTools;
+    job.useTools = a.theirTools ? false : a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
     job.workspaceId = typeof a.workspaceId === 'string' && /^[0-9a-f]{12}$/.test(a.workspaceId) ? a.workspaceId : undefined;
     return this.begin(job);
   }
@@ -156,7 +171,7 @@ export class Jobs extends EventEmitter {
     return b;
   }
 
-  private blank(kind: JobKind, a: { userId?: string; space?: string; brainId: string; priority?: number }, brain: Brain): Job {
+  private blank(kind: JobKind, a: { userId?: string; space?: string; brainId: string; priority?: number; step?: boolean }, brain: Brain): Job {
     const userId = typeof a.userId === 'string' ? a.userId : 'owner';
     const user = this.d.store.get<{ priority: number }>('SELECT priority FROM users WHERE id = ?', userId);
     if (!user) throw new Error('That person is not known to Atlas');
@@ -164,7 +179,7 @@ export class Jobs extends EventEmitter {
       // Other people's requests: the owner can stop taking them, and the owner's cloud brains are the owner's alone unless shared on purpose.
       if (this.d.store.getSetting('others.allowed', true) !== true) throw Object.assign(new Error('Atlas is not taking requests from other people right now. The owner has turned that off.'), { status: 403 });
     }
-    this.d.person?.(userId, brain);
+    this.d.person?.(userId, brain, a.step === true);
     // A job may ask for a lower priority than its person has, never a higher one.
     const pri = typeof a.priority === 'number' && Number.isFinite(a.priority) ? Math.max(0, Math.min(user.priority, Math.round(a.priority))) : user.priority;
     return { id: crypto.randomUUID(), kind, userId, space: typeof a.space === 'string' ? a.space.slice(0, 80) : 'dashboard', brainId: a.brainId, brainName: brain.row.name, priority: pri,
@@ -202,7 +217,7 @@ export class Jobs extends EventEmitter {
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
         messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image,
-        useTools: cp.useTools ?? false, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
+        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
       this.live.set(job.id, job);
@@ -214,7 +229,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, useTools: job.useTools, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, useTools: job.useTools, theirTools: job.theirTools, touchedBy: job.touchedBy, later: job.later, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
@@ -223,13 +238,17 @@ export class Jobs extends EventEmitter {
 
   // ---------- the pool
 
-  /** Would this request be offered tools here, or has it used any? Such a request is never passed to another PC. */
+  /** Would this request be offered tools here, or has it used any? Such a request goes only to a PC whose models may work here. */
   usesTools(job: Job): boolean {
     if (job.toolSteps || job.messages?.some(m => m.role === 'tool' || m.toolCalls?.length)) return true;
     if (!job.useTools || !this.d.tools || this.d.brain(job.brainId)?.row.config.tools === false) return false;
-    const ctx: ToolCtx = { userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal: new AbortController().signal, workspaceId: job.workspaceId };
+    const ctx = this.ctx(job, new AbortController().signal);
     return this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).length > 0;
   }
+  private ctx(job: Job, signal: AbortSignal, brain?: Brain): ToolCtx {
+    return { userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, remote: brain?.pool?.peerName ?? job.touchedBy };
+  }
+  private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
   private consider(job: Job, inLine = false): boolean {
     const mesh = this.d.mesh?.();
@@ -240,7 +259,7 @@ export class Jobs extends EventEmitter {
       job.awayId = id; job.awayState = undefined; job.hops = (job.hops ?? 0) + 1;
       return true;
     }
-    if (job.awayTried || job.partial || job.retries || job.pauses || !this.d.away) return false;
+    if (job.awayTried || job.toolSteps || job.partial || job.retries || job.pauses || !this.d.away) return false;
     const id = this.d.away(job);
     if (!id) return false;
     job.awayId = id; job.awayTried = true;
@@ -251,7 +270,7 @@ export class Jobs extends EventEmitter {
    * never continue from another PC's words. ran: the PC it was running on, when it had got that far.
    */
   private home(job: Job, ran?: string) {
-    job.awayId = undefined; job.ranOn = undefined; job.progress = undefined; job.thinking = false; job.awayState = undefined; job.ask = undefined;
+    job.awayId = undefined; job.ranOn = undefined; job.chain = undefined; job.progress = undefined; job.thinking = false; job.awayState = undefined; job.ask = undefined;
     if (job.auto) job.brainName = this.d.brain(job.brainId)?.row.name ?? job.brainName;
     if (job.partial) { job.partial = ''; this.emit('reset', job); }
     if (!ran) return;
@@ -338,23 +357,26 @@ export class Jobs extends EventEmitter {
       this.emit('job', job);
       try {
         if (job.kind === 'text') {
-          const toolCtx: ToolCtx = { userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal: ac.signal, workspaceId: job.workspaceId };
+          const toolCtx = this.ctx(job, ac.signal, brain), most = this.rounds(job, toolCtx);
+          let beat = 0;
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
           // Answer, and if the brain asks for tools: use them, hand the results back, and let it answer again.
           while (true) {
-            await this.finishToolCalls(job, toolCtx);    // also picks up tool requests left unfinished by a pause
+            if (!job.theirTools) await this.finishToolCalls(job, toolCtx);    // also picks up tool requests left unfinished by a pause
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
-            const all = job.useTools && this.d.tools && brain.row.config.tools !== false && job.toolSteps < MAX_TOOL_STEPS
+            const all = job.useTools && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
             // Describing tools to a model takes room in its memory. Only as many as fit are offered, the most useful here first.
             const offered = fitTools(all, job, typeof brain.row.config.ctx === 'number' ? brain.row.config.ctx : brain.managed ? 8192 : 32_000);
             if (offered.length < all.length) { const out = [...new Set(all.filter(t => !offered.includes(t)).map(t => t.group))]; note(`left out some tools to fit this model's memory: ${out.join(', ')}`); }
-            if (job.useTools && job.toolSteps >= MAX_TOOL_STEPS) note('stopped using tools after ' + MAX_TOOL_STEPS + ' rounds');
+            if (job.useTools && job.toolSteps >= most) note('stopped using tools after ' + most + ' rounds');
+            const specs = job.theirTools ?? offered.map(t => slim(this.d.tools!.describe(t, toolCtx)));
             let calls: ToolCall[] = [];
             try {
               await brain.chat!({ messages: job.messages!, partial: job.partial, maxTokens: job.maxTokens, temperature: job.temperature,
-                tools: offered.length ? offered.map(t => slim(t)) : undefined }, {
+                tools: specs.length ? specs : undefined }, {
                 signal: ac.signal, engineUrl: grant.engineUrl, ...this.toOther(job, brain),
+                onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
                 onThinking: () => { if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
                 onNote: note,
@@ -371,18 +393,26 @@ export class Jobs extends EventEmitter {
             } catch (e) {
               // A brain that does not understand tools refuses the request outright: carry on without them.
               // Too long for the model's memory: try again with fewer tools, and only in the end with none.
+              // Work for another PC: that PC decides what to leave out.
+              if (job.theirTools && !ac.signal.aborted && !job.partial) {
+                if ((e as any).tooLong) job.handWhy = 'tooLong'; else if (specs.length && NO_TOOLS.test((e as Error).message)) job.handWhy = 'noTools';
+                throw job.handWhy ? Object.assign(e as Error, { final: true }) : e;
+              }
+              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && job.toolSteps && lighten(job.messages!)) { note('shortened earlier steps to fit this model\'s memory'); this.save(job); continue; }
               if (offered.length && !ac.signal.aborted && !job.partial && (e as any).tooLong) {
                 job.toolShare = (job.toolShare ?? TOOL_SHARE) / 2;
                 if (job.toolShare < 0.04) { job.useTools = false; note('the conversation is too long for this model to use tools as well'); }
                 continue;
               }
               if (!offered.length && (e as any).tooLong) throw new Error('The conversation is too long for this model. Start a new conversation, or use a brain with more memory');
-              if (offered.length && !ac.signal.aborted && !job.partial && /\(code (400|404|422|500|501)\)/.test((e as Error).message)) { job.useTools = false; note('this brain cannot use tools'); continue; }
+              if (offered.length && !ac.signal.aborted && !job.partial && !job.toolSteps && NO_TOOLS.test((e as Error).message)) { job.useTools = false; note('this brain cannot use tools'); continue; }
               throw e;
             }
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
             job.tokensIn += job.segIn ?? 0; job.tokensOut += job.segOut ?? 0; job.segIn = 0; job.segOut = 0;
             if (!calls.length) break;
+            if (job.theirTools) { job.handBack = calls; break; }      // the PC that asked uses its own tools and comes back with what they said
+            if (brain.pool) job.touchedBy = brain.pool.peerName;
             job.toolSteps++;
             job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: calls });
             if (job.partial) { job.partial = ''; this.emit('reset', job); }
@@ -471,7 +501,7 @@ export class Jobs extends EventEmitter {
         this.emit('away-failed', job, error, brain);
         (job.tried ??= []).push(brain.pool.peerId); job.hops = (job.hops ?? 0) + 1;
         let next: ReturnType<Mesh['place']> | null = null;
-        try { next = mesh.place({ kind: job.kind, userId: job.userId, sized: job.sized!, convo: job.convo, tried: job.tried, negative: !!job.image?.negative, stay: !!job.workspaceId || !!job.useTools || !!job.toolSteps }); } catch { /* nowhere else */ }
+        try { next = mesh.place({ kind: job.kind, userId: job.userId, sized: job.sized!, convo: job.convo, tried: job.tried, negative: !!job.image?.negative, hands: !!job.workspaceId || !!job.useTools, stay: !!job.toolSteps }); } catch { /* nowhere else */ }
         if (next) {
           (job.notes ??= []).push(`${brain.pool.peerName} could not finish it`);
           this.home(job); job.brainId = next.brain.row.id; job.brainName = next.brain.row.name; job.route = next.route; job.ask = next.ask;
@@ -506,7 +536,7 @@ export class Jobs extends EventEmitter {
   /** What a brain on another PC needs to know beyond the request, and how it tells where the request stands. */
   private toOther(job: Job, brain: Brain) {
     if (!brain.pool) return {};
-    return { ask: job.auto ? job.ask : undefined, onAway: (s: 'queued' | 'running') => { if (job.awayState !== s) { job.awayState = s; this.emit('job', job); } } };
+    return { ask: job.auto && !job.chain ? job.ask : undefined, chain: job.chain, onChain: (id: string) => { job.chain = id; }, onAway: (s: 'queued' | 'running') => { if (job.awayState !== s) { job.awayState = s; this.emit('job', job); } } };
   }
 
   /** Runs the tools the brain asked for in its last turn, one at a time, and adds each answer to the conversation. */
@@ -539,6 +569,7 @@ export class Jobs extends EventEmitter {
   private story(job: Job): string {
     const bits: string[] = [];
     if (job.ranOn) bits.push('ran on ' + job.ranOn);
+    if (job.handBack) bits.push('a step of work on the PC that asked');
     if (job.toolSteps) bits.push(`used tools in ${job.toolSteps} step${job.toolSteps > 1 ? 's' : ''}`);
     if (job.pauses) bits.push(`paused ${job.pauses} time${job.pauses > 1 ? 's' : ''}`);
     if (job.pauses && job.kind === 'text' && job.restarts < job.pauses) bits.push('continued where it stopped');
@@ -563,15 +594,18 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
+    this.d.tools?.jobEnded(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {
       const old = this.finished.shift()!;
-      old.messages = undefined; old.partial = '';
+      old.messages = undefined; old.partial = ''; old.theirTools = old.handBack = undefined;
     }
+    // Work for another PC can be long, and nobody looks at it here: only what it needs back is kept.
+    if (job.theirTools) { job.messages = undefined; job.theirTools = []; }
     // The finished answer stays in memory for a few minutes so the screen that asked can show it.
     if (job.image) job.image = { ...job.image, prompt: '', negative: undefined };
-    setTimeout(() => { job.messages = undefined; job.partial = ''; }, 5 * 60_000).unref();
+    setTimeout(() => { job.messages = undefined; job.partial = ''; job.theirTools = job.handBack = undefined; }, 5 * 60_000).unref();
     this.emit('job', job);
     this.emit('settled', job);
     this.emit('finished', job);
@@ -622,7 +656,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, partial, sized, ask, convo, tried, ...rest } = job;
+    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

@@ -11,6 +11,7 @@
 //   - The door does not encrypt by itself. Tailscale (and most VPNs) encrypt everything between
 //     devices, which is why it is the recommended way. On plain home Wi-Fi it is not encrypted.
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,10 +19,12 @@ import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
 import type { Person } from './people.ts';
-import type { Job } from './jobs.ts';
+import { STEP_SPACE, type Job } from './jobs.ts';
+import { specsFrom, turnsFrom } from './hands.ts';
 import { APP_NAME } from './app.ts';
 import { modelLabel, runsOnInternet } from './brains/types.ts';
 import { log } from './log.ts';
+import { wordsForGuest } from './parts/handed.ts';
 
 export type DoorMode = 'off' | 'tailscale' | 'address';
 export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'vpn' | 'home'; words: string };
@@ -33,6 +36,7 @@ const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY'
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), payment=()', 'Cache-Control': 'no-store' };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const DEFAULT_PORT = 47800;
+const CHAIN_ROUNDS = 60, CHAIN_MS = 60 * 60_000;      // how much work in rounds counts as one request of another PC
 
 const inRange = (ip: string, base: string, bits: number) => {
   const n = (s: string) => s.split('.').reduce((a, b) => (a << 8) + Number(b), 0) >>> 0;
@@ -163,8 +167,9 @@ export class Door extends EventEmitter {
 
   private view(job: Job, withText = false) {
     return { id: job.id, kind: job.kind, state: job.state, brainName: this.core.brains.get(job.awayId ?? '')?.pool?.name ?? job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, thinking: job.thinking,
-      tool: job.tool ? { title: job.tool.title } : undefined, progress: job.progress, picture: job.kind === 'image' && job.result === 'ok' ? `/api/pictures/${job.id}.png` : undefined,
-      ...(withText ? { text: job.partial, tokensIn: job.tokensIn, tokensOut: job.tokensOut, vote: job.vote ?? null } : {}) };
+      tool: job.tool ? { title: job.tool.title } : undefined, progress: job.progress, wrote: job.wrote, picture: job.kind === 'image' && job.result === 'ok' ? `/api/pictures/${job.id}.png` : undefined,
+      files: this.core.handed.list(job.id, job.userId),
+      ...(withText ? { text: job.partial, tokensIn: job.tokensIn, tokensOut: job.tokensOut, ...(job.theirTools ? { toolCalls: job.handBack, handWhy: job.handWhy } : {}), vote: job.vote ?? null } : {}) };
   }
   private keyOf(req: http.IncomingMessage): string | undefined {
     return /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)atlas_member=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -173,10 +178,24 @@ export class Door extends EventEmitter {
     const p = this.core.people.byKey(this.keyOf(req));
     return p && p.role !== 'owner' ? p : null;          // the owner uses Atlas's own screens, never the door
   }
-  private async body(req: http.IncomingMessage): Promise<any> {
+  /** Work in rounds that another PC does with this PC's model: one counted request, a limited number of rounds, a limited time. */
+  private chains = new Map<string, { who: string; left: number; until: number }>();
+  private chain(who: string, id: unknown): string | null {
+    const now = Date.now();
+    for (const [k, c] of this.chains) if (c.until < now || c.left < 1) this.chains.delete(k);
+    return typeof id === 'string' && this.chains.get(id)?.who === who ? id : null;
+  }
+  /** Only once the request was really taken. A guest that begins very many loses its own oldest, never another guest's. */
+  private linked(who: string, id: string | null): string {
+    if (id) { this.chains.get(id)!.left--; return id; }
+    const own = [...this.chains].filter(([, c]) => c.who === who); if (own.length >= 20) this.chains.delete(own[0][0]);
+    const made = crypto.randomUUID(); this.chains.set(made, { who, left: CHAIN_ROUNDS, until: Date.now() + CHAIN_MS });
+    return made;
+  }
+  private async body(req: http.IncomingMessage, most = 1_000_000): Promise<any> {
     if (!/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new DoorError(415, 'Send JSON');
     const chunks: Buffer[] = []; let size = 0;
-    for await (const c of req) { size += c.length; if (size > 1_000_000) throw new DoorError(413, 'That is too long'); chunks.push(c as Buffer); }
+    for await (const c of req) { size += c.length; if (size > most) throw new DoorError(413, 'That is too long'); chunks.push(c as Buffer); }
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw new DoorError(400, 'Not valid JSON'); }
   }
   private mine(p: Person, id: string): Job {
@@ -240,7 +259,9 @@ export class Door extends EventEmitter {
           taking: this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
           // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
           auto: !me.pc && this.core.mesh.can(me.id),
-          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers', model: modelLabel(b.row), here: (b.managed || b.usesLocalGpu) && !runsOnInternet(b) })) });
+          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers',
+            // hands: a PC in a pool may have this brain ask for that PC's own tools. ctx: how much it can keep in mind.
+            ...(me.pc && b.caps.text ? { hands: b.row.config.tools !== false, ctx: typeof b.row.config.ctx === 'number' ? b.row.config.ctx : b.managed ? 8192 : undefined } : {}), model: modelLabel(b.row), here: (b.managed || b.usesLocalGpu) && !runsOnInternet(b) })) });
       }
       if (p === '/api/queue' && method === 'GET') {
         const q = this.core.governor.snapshot().queue;
@@ -256,12 +277,25 @@ export class Door extends EventEmitter {
       }
       if (p === '/api/mesh/offer' && method === 'POST') return json(200, this.core.mesh.offer(me.id, await this.body(req)));
       if (p === '/api/chat' && method === 'POST') {
-        const b = await this.body(req);
+        const b = await this.body(req, me.pc ? 12_000_000 : undefined);
+        // The model thinks here, the work is done there: a PC in a pool sends along what its own Atlas can do for it.
+        if (me.pc && Array.isArray(b.tools)) {
+          const messages = turnsFrom(b.messages), brain = brains.get(String(b.brainId));
+          if (!messages.some(m => m.role === 'user')) throw new DoorError(400, 'Nothing to answer');
+          if (!brain) throw new DoorError(404, 'That brain does not exist');
+          await this.core.safety.allowPerson(me.id, brain);
+          const chain = this.chain(me.id, b.chain);
+          const job = jobs.submitText({ userId: me.id, space: chain ? STEP_SPACE : 'door', step: !!chain, brainId: brain.row.id, messages, theirTools: specsFrom(b.tools) });
+          const thread = this.linked(me.id, chain);
+          this.core.mesh.arrived(me.id, b.hold);
+          return json(200, { ...this.view(job), chain: thread });
+        }
         if (!Array.isArray(b.messages) || !b.messages.length || b.messages.length > 100) throw new DoorError(400, 'Nothing to answer');
         const all = b.messages.map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' as const : 'user' as const, content: String(m?.content ?? '').slice(0, 100_000) }));
         // A question with no words in it is refused. Earlier turns that are empty (an answer that was stopped before its first word) are left out.
         if (!all[all.length - 1].content.trim()) throw new DoorError(400, 'There is nothing to answer. Write something first.');
         const messages = all.filter((m: { content: string }) => m.content.trim());
+        const words = wordsForGuest(this.core, me.id); if (words) messages.unshift(words);
         const auto = b.brainId === 'auto' && !me.pc, brain = brains.get(String(b.brainId));
         if (!brain && !auto) throw new DoorError(404, 'That brain does not exist');
         if (brain) await this.core.safety.allowPerson(me.id, brain);
@@ -280,6 +314,9 @@ export class Door extends EventEmitter {
       }
       let m = /^\/api\/jobs\/([\w-]{36})$/.exec(p);
       if (m && method === 'GET') return json(200, this.view(this.mine(me, m[1]), true));
+      // Files a brain made for this person: always a download, also when the answer itself has left memory.
+      m = /^\/api\/jobs\/([\w-]{36})\/files(?:\.zip|\/([0-9a-f]{16}))$/.exec(p);
+      if (m && method === 'GET') return this.core.handed.send(res, HEADERS, me.id, m[1], m[2]);
       m = /^\/api\/jobs\/([\w-]{36})\/stop$/.exec(p);
       if (m && method === 'POST') { this.mine(me, m[1]); return json(200, { stopped: await jobs.stopJob(m[1]) }); }
       m = /^\/api\/jobs\/([\w-]{36})\/vote$/.exec(p);
