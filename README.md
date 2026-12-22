@@ -39,6 +39,16 @@ It is built for a home, and made to be easy for people who are not technical.
   said "do not ask again" for that exact command or marked your own tool as trusted.
 - **A workspace.** Open a folder, read and change files with earlier versions kept, use
   version history, and ask Atlas about the code in front of you.
+- **A code map.** Atlas keeps an index of the code in each workspace on your PC, so a model
+  can ask where something is defined, what uses it and what a change could break, without
+  reading every file. This matters most for local models with small memory. Matching is by
+  name, so it is a guide, not a compiler.
+- **Careful commands.** A command a model asks to run gets reduced rights: it cannot change
+  your Documents, your settings or other folders. What this stops differs by system, and on
+  Windows it does not stop reading. [SECURITY.md](SECURITY.md) says exactly what holds.
+- **Starting by itself.** A switch to start Atlas when you sign in. For an always-on PC
+  there is an advanced option to run Atlas as a background service under its own account;
+  see [docs/STARTUP.md](docs/STARTUP.md).
 - **Connectors.** A list of services Atlas can link to, each one off until you add it.
 - **People and groups.** Invite someone with a one-time code. They get their own page, their
   own daily limit, and wait their turn behind your own work. They never see your settings,
@@ -137,9 +147,14 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 
 Be clear about this before relying on it.
 
-- **Automatic tests** (no graphics card needed): 164 tests, passing on Windows 11. On Linux
-  (Debian in WSL) the same tests pass, with one Windows-only test skipped. Run them with
-  `npm test`.
+- **Automatic tests** (no graphics card needed): 252 tests, passing on Windows 11. On Linux
+  (Debian in WSL, as an ordinary user) 239 pass and 13 Windows-only tests are skipped. Run
+  them with `npm test`.
+- **Careful commands:** tried with real commands on Windows 11 (low integrity) and on Linux
+  (bubblewrap), and attacked by an independent reviewer over four rounds, with the holes
+  found fixed. Known limits are listed in [SECURITY.md](SECURITY.md).
+- **Running as a service:** really installed, checked and removed on Linux (systemd). On
+  Windows the service and its installer are written but have NOT been run for real.
 - **Real models on a real card:** on one Windows 11 laptop with an NVIDIA RTX 4060 (8 GB):
   text answers, pictures, several jobs taking turns without overfilling the card, pausing a
   real answer mid-sentence and continuing it, stop, recovery after an engine was killed, and
@@ -147,7 +162,7 @@ Be clear about this before relying on it.
 - **Tested only with stand-ins on one computer:** the sharing door, Matrix chat, and pools.
   They have not been tried over a real network, against a real chat server, or between two
   real PCs.
-- **Not tested:** anything on macOS; real models, the window and the tray on Linux; real AMD
+- **Not tested:** anything on macOS (including careful commands and the service there); real models, the window and the tray on Linux; real AMD
   or Intel cards; cards of other sizes; running for days.
 
 ## Privacy and security
@@ -180,6 +195,7 @@ rooms in [docs/MATRIX.md](docs/MATRIX.md).
 | `npm start` | The desktop window and tray icon |
 | `npm run core` | The core alone, for a machine with no screen |
 | `npm test` | The automatic tests |
+| `npm run service -- status` | The advanced service option: `status`, `install` or `remove` (see docs/STARTUP.md) |
 | `npm run engines` | Fetch the engines again (add `cuda`, `vulkan`, `cpu` or `metal` to choose kinds) |
 | `npm run engine-check -- <program>` | Check any engine against Atlas's engine contract |
 | `npm run evidence` | The real-card proofs |
