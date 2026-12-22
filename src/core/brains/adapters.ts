@@ -128,7 +128,7 @@ export class OllamaBrain implements Brain {
     const body: Record<string, unknown> = { model: c.model, messages, stream: true };
     if (req.tools?.length) body.tools = req.tools.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
     const asked: { id: string; name: string; args: Record<string, any> }[] = [];
-    if (continuing || c.think === false) body.think = false;
+    if (continuing || c.think === false || req.think === false) body.think = false;
     const options: Record<string, unknown> = {};
     if (req.maxTokens) options.num_predict = req.maxTokens;
     if (req.temperature !== undefined) options.temperature = req.temperature;

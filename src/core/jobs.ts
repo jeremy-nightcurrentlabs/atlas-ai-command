@@ -10,9 +10,12 @@ import type { Brain, ChatMessage, ToolSpec } from './brains/types.ts';
 import { placeLabel } from './brains/types.ts';
 import { log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
-import type { ToolCall, ToolCtx, ToolDef } from './tools/types.ts';
+import type { ToolCall, ToolCtx } from './tools/types.ts';
+import { Compactor, weight, type Teller } from './compact.ts';
+import { MORE, answerRoom, choose, makeRoom, open, slim, tokens } from './toolbox.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
+export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
 
@@ -36,6 +39,8 @@ export type Job = {
   theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
   wrote?: number;                  // grows while the model is busy with something that is not shown, so nobody takes it for stuck
   toolShare?: number;              // how much of the model's memory tools may take in this job; halved when a request was too long
+  opened?: string[];               // tools the brain fetched with more_tools during this job (see toolbox.ts)
+  squeeze?: number;                // less than 1 when the estimate of what fits turned out too high in this job
   image?: { prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number };
   // progress
   partial: string;                 // words written so far (text)
@@ -64,7 +69,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain'> & { text?: string; seed?: number };
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze'> & { text?: string; seed?: number };
 
 type Deps = {
   store: Store; governor: Governor;
@@ -94,31 +99,15 @@ const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000;
 export const STEP_SPACE = 'door step';
 
 const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does not understand tools refuses
-const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools
-/** What a brain is told about one tool, kept short: long descriptions from connectors are cut. */
-function slim(t: ToolDef) {
-  const short = (v: unknown, n: number) => (typeof v === 'string' && v.length > n ? v.slice(0, n - 1).trimEnd() + '…' : v);
-  const properties: Record<string, any> = {};
-  for (const [k, p] of Object.entries(t.parameters.properties ?? {})) properties[k] = p && typeof p === 'object' && 'description' in p ? { ...p, description: short((p as any).description, 240) } : p;
-  return { name: t.name, description: short(t.description, t.group === 'Connectors' ? 400 : 1200) as string, parameters: { ...t.parameters, properties } };
-}
-/** Roughly how many tokens a tool's description costs: about one for every three characters. */
-const cost = (t: ToolDef) => Math.ceil(JSON.stringify(slim(t)).length / 3) + 12;
-/** The tools that fit, the most useful for this request first. Tools asked for by name always come first. */
-export function fitTools(all: ToolDef[], job: { useTools?: boolean | string[]; workspaceId?: string; toolShare?: number }, ctx: number): ToolDef[] {
-  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Everyday', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
-  const named = new Set(Array.isArray(job.useTools) ? job.useTools.map(s => s.toLowerCase()) : []);
-  const rank = (t: ToolDef) => (named.has(t.name) ? -1 : order.indexOf(t.group) < 0 ? order.length - 1.5 : order.indexOf(t.group));
-  let left = Math.floor(ctx * (job.toolShare ?? TOOL_SHARE));
-  const keep = new Set<ToolDef>();
-  for (const t of [...all].sort((x, y) => rank(x) - rank(y))) { const c = cost(t); if (c <= left) { keep.add(t); left -= c; } }
-  return all.filter(t => keep.has(t));
-}
+const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools (see toolbox.ts)
+const LEFT_OUT = 'left out some tools to fit this model\'s memory: ';
+const LENGTH = 'reached the length limit';
 
 export class Jobs extends EventEmitter {
   private d: Deps;
   live = new Map<string, Job>();
   closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
+  private compactor = new Compactor();
   private finished: Job[] = [];        // recent, in memory only, for the dashboard
   constructor(deps: Deps) { super(); this.d = deps; fs.mkdirSync(deps.picturesDir, { recursive: true }); }
 
@@ -217,7 +206,7 @@ export class Jobs extends EventEmitter {
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
         messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image,
-        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
+        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
       this.live.set(job.id, job);
@@ -229,7 +218,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, useTools: job.useTools, theirTools: job.theirTools, touchedBy: job.touchedBy, later: job.later, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, useTools: job.useTools, theirTools: job.theirTools, touchedBy: job.touchedBy, later: job.later, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
@@ -358,28 +347,47 @@ export class Jobs extends EventEmitter {
       try {
         if (job.kind === 'text') {
           const toolCtx = this.ctx(job, ac.signal, brain), most = this.rounds(job, toolCtx);
-          let beat = 0;
+          // How much this model can keep in mind, in tokens. 0: not known.
+          const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
+          let beat = 0, plain = false;     // plain: asked again without hidden thinking
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
+          // A conversation that would fill the model's memory: its older part is summed up first. Tools need room of their own.
+          const compact = async (limit: number) => {
+            if (job.theirTools || brain.pool || job.partial) return false;
+            const done = await this.compactor.run(job.userId, job.messages!, limit, known || Math.max(2048, limit), this.teller(job, brain, grant.engineUrl, ac.signal), ac.signal);
+            if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+            if (!done) return false;
+            job.messages = done.messages;
+            note(done.lost ? 'left out the earlier part of this conversation to make room' : 'summed up the earlier part of this conversation to make room');
+            this.save(job);
+            return true;
+          };
+          if (known && !job.toolSteps) await compact(Math.floor((known - answerRoom(known, job.maxTokens)) * (job.useTools ? 0.45 : 1)));
+          let halved = 0;
           // Answer, and if the brain asks for tools: use them, hand the results back, and let it answer again.
           while (true) {
-            if (!job.theirTools) await this.finishToolCalls(job, toolCtx);    // also picks up tool requests left unfinished by a pause
+            if (!job.theirTools) await this.finishToolCalls(job, toolCtx, memory);    // also picks up tool requests left unfinished by a pause
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
             const all = job.useTools && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
-            // Describing tools to a model takes room in its memory. Only as many as fit are offered, the most useful here first.
-            const offered = fitTools(all, job, typeof brain.row.config.ctx === 'number' ? brain.row.config.ctx : brain.managed ? 8192 : 32_000);
-            if (offered.length < all.length) { const out = [...new Set(all.filter(t => !offered.includes(t)).map(t => t.group))]; note(`left out some tools to fit this model's memory: ${out.join(', ')}`); }
+            // Describing tools takes room in a model's memory. The ones this request seems to need are described; the brain can fetch the others.
+            const { tools: offered, left } = choose(all, job, memory);
+            // One line about it, the newest: not one for every round.
+            job.notes = job.notes?.filter(n => !n.startsWith(LEFT_OUT));
+            if (left.length) note(LEFT_OUT + left.join(', '));
             if (job.useTools && job.toolSteps >= most) note('stopped using tools after ' + most + ' rounds');
             const specs = job.theirTools ?? offered.map(t => slim(this.d.tools!.describe(t, toolCtx)));
-            let calls: ToolCall[] = [];
+            let calls: ToolCall[] = [], full = false;
+            // Long answers of tools are shortened for the model, so that there is always room for its own answer.
+            const sent = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
             try {
-              await brain.chat!({ messages: job.messages!, partial: job.partial, maxTokens: job.maxTokens, temperature: job.temperature,
+              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, maxTokens: job.maxTokens, temperature: job.temperature,
                 tools: specs.length ? specs : undefined }, {
                 signal: ac.signal, engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
                 onThinking: () => { if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
-                onNote: note,
+                onNote: n => { if (n === LENGTH) full = true; note(n); },
                 onToolCalls: c => { calls = c; },
                 onReset: () => { if (job.partial) { job.partial = ''; this.emit('reset', job); } },
                 onDelta: text => {
@@ -398,7 +406,9 @@ export class Jobs extends EventEmitter {
                 if ((e as any).tooLong) job.handWhy = 'tooLong'; else if (specs.length && NO_TOOLS.test((e as Error).message)) job.handWhy = 'noTools';
                 throw job.handWhy ? Object.assign(e as Error, { final: true }) : e;
               }
+              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && sent !== job.messages && (job.squeeze ?? 1) > 0.4) { job.squeeze = (job.squeeze ?? 1) * 0.75; continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && job.toolSteps && lighten(job.messages!)) { note('shortened earlier steps to fit this model\'s memory'); this.save(job); continue; }
+              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && halved++ < 3 && await compact(Math.floor(weight(job.messages!) / 2))) continue;
               if (offered.length && !ac.signal.aborted && !job.partial && (e as any).tooLong) {
                 job.toolShare = (job.toolShare ?? TOOL_SHARE) / 2;
                 if (job.toolShare < 0.04) { job.useTools = false; note('the conversation is too long for this model to use tools as well'); }
@@ -410,6 +420,15 @@ export class Jobs extends EventEmitter {
             }
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
             job.tokensIn += job.segIn ?? 0; job.tokensOut += job.segOut ?? 0; job.segIn = 0; job.segOut = 0;
+            // All of its room went to hidden thinking and not one word was written: ask once more, without the thinking.
+            if (!calls.length && full && !job.partial && !brain.pool) {
+              if (!plain) {
+                plain = true; job.squeeze = (job.squeeze ?? 1) * 0.75; job.thinking = false;
+                job.notes = job.notes?.filter(n => n !== LENGTH); note('asked again without hidden thinking, because the first try used all its room before the answer');
+                continue;
+              }
+              if (!job.maxTokens) throw Object.assign(new Error('The model ran out of room before it wrote an answer. Start a new conversation, or use a brain with more memory'), { final: true });
+            }
             if (!calls.length) break;
             if (job.theirTools) { job.handBack = calls; break; }      // the PC that asked uses its own tools and comes back with what they said
             if (brain.pool) job.touchedBy = brain.pool.peerName;
@@ -533,6 +552,21 @@ export class Jobs extends EventEmitter {
     }
   }
 
+  /** Lets the brain that is about to answer sum up the older part of the conversation. None of it is shown; its tokens are counted. */
+  private teller(job: Job, brain: Brain, engineUrl: string | undefined, signal: AbortSignal): Teller {
+    return async (order, text, maxTokens) => {
+      let words = ''; let i = 0, o = 0;
+      if (!job.thinking) { job.thinking = true; this.emit('job', job); }
+      const beat = () => { job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); };
+      beat();
+      try {
+        await brain.chat!({ messages: [{ role: 'system', content: order }, { role: 'user', content: text }], partial: '', maxTokens, temperature: 0.2, think: false },
+          { signal, engineUrl, onDelta: t => { words += t; }, onReset: () => { words = ''; }, onUsage: (a, b) => { i = a; o = b; } });
+      } finally { job.tokensIn += i; job.tokensOut += o; beat(); }
+      return words;
+    };
+  }
+
   /** What a brain on another PC needs to know beyond the request, and how it tells where the request stands. */
   private toOther(job: Job, brain: Brain) {
     if (!brain.pool) return {};
@@ -540,7 +574,7 @@ export class Jobs extends EventEmitter {
   }
 
   /** Runs the tools the brain asked for in its last turn, one at a time, and adds each answer to the conversation. */
-  private async finishToolCalls(job: Job, ctx: ToolCtx) {
+  private async finishToolCalls(job: Job, ctx: ToolCtx, memory: number) {
     const msgs = job.messages!;
     let at = msgs.length - 1;
     while (at >= 0 && msgs[at].role === 'tool') at--;
@@ -551,6 +585,15 @@ export class Jobs extends EventEmitter {
       for (const call of asked) {
         if (answered.has(call.id)) continue;
         if (ctx.signal.aborted) return;
+        // The brain fetches tools it was not told about. Only tools it may use anyway can be fetched, and nothing is run.
+        if (call.name === MORE && !this.d.tools?.get(MORE)) {
+          const may = this.d.tools && job.useTools === true ? this.d.tools.offer(ctx) : [];
+          const got = open(may, call.args?.need, job.opened ?? [], memory);
+          job.opened = got.opened;
+          msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: got.text });
+          this.save(job);
+          continue;
+        }
         const def = this.d.tools?.get(call.name);
         job.tool = { name: call.name, title: def?.title ?? call.name, state: 'working' };
         this.emit('job', job);
@@ -656,7 +699,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, ...rest } = job;
+    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }
