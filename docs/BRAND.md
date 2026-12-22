@@ -317,9 +317,9 @@ Rules, made for people who do not see small print well:
 ## 5. Parts
 
 - **Top bar.** Two rows on a computer: the brand, the Safety sign, the padlock and the lamp above;
-  the menu below, with a word on every item. Nine items is the limit: Dashboard, Try it, Brains,
+  the menu below, with a word on every item. Ten items is the limit: Dashboard, Try it, Brains, Mesh,
   Models, Workspace, People, Tools, Activity, Safety. On a phone the menu is a grid at the bottom,
-  and the open item is marked by a tint. The nine names are the same at every width.
+  and the open item is marked by a tint. The ten names are the same at every width.
 - **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Tools:
   Tools, Your own tools, Reminders, Connectors; Activity: Activity, Usage; People: People, Chat, Pool),
   two to a row on a phone so none is hidden.

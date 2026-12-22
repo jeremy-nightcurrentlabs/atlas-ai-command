@@ -4,6 +4,7 @@ import { icon, mark, wordmark } from './icons.js';
 import * as dashboard from './dashboard.js';
 import * as tryIt from './try.js';
 import * as brains from './brains.js';
+import * as mesh from './mesh.js';
 import * as models from './models.js';
 import * as workspace from './workspace.js';
 import * as connectors from './connectors.js';
@@ -24,7 +25,7 @@ export const live = {
   state: null,
   connected: false,
   safety: null,          // the last answer of GET /api/safety, for the verdict shown on every screen
-  handlers: { state: [], delta: [], reset: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [] },
+  handlers: { state: [], delta: [], reset: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [] },
   on(ev, fn) { this.handlers[ev].push(fn); },
   emit(ev, data) { for (const fn of this.handlers[ev]) { try { fn(data); } catch (e) { console.warn(e); } } },
   /** Ask the core for the Safety picture again (never asks for the PIN by itself). */
@@ -35,7 +36,7 @@ export const live = {
   setSafety(view) { if (view && view.checks) { this.safety = view; this.emit('safety', view); } },
 };
 
-// The menu has at most nine items. An item is one screen (mod), or a few screens side by side as
+// The menu has at most ten items (two rows of five on a phone). An item is one screen (mod), or a few screens side by side as
 // tabs. A tab is addressed as #/<item>/<tab id>; the first tab has the empty id, so #/<item> opens it.
 // Each tab is a screen module of its own, drawn into <div id="screen-<key>"> inside the item's section.
 // To add a tab: add { id, key, label, title, mod } to the item's list here. Nothing else is needed.
@@ -43,6 +44,7 @@ const SCREENS = {
   dashboard: { title: 'Dashboard', mod: dashboard },
   try: { title: 'Try it', mod: tryIt },
   brains: { title: 'Brains', mod: brains },
+  mesh: { title: 'Mesh', mod: mesh },
   models: { title: 'Models', mod: models },
   workspace: { title: 'Workspace', mod: workspace },
   people: { title: 'People', tabs: [
@@ -288,7 +290,7 @@ function connect() {
     const key = JSON.stringify([live.state.safety, (live.state.brains || []).map(b => b.id)]);
     if (key !== safetyKey) { safetyKey = key; live.checkSafety(); }
   });
-  for (const ev of ['delta', 'reset', 'finished', 'tool', 'reminder', 'terminal', 'codemap']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+  for (const ev of ['delta', 'reset', 'finished', 'tool', 'reminder', 'terminal', 'codemap', 'mesh']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
 }
 
 async function start() {

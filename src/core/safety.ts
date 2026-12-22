@@ -74,6 +74,7 @@ const SETTING_WORDS: Record<string, string> = {
   'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
   'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.address': 'The network address for other people was changed',
   'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
+  'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
 export function plainChange(what: string): string | null {
@@ -89,6 +90,8 @@ export class Safety {
   pool: (() => { on: boolean; names: string[] }) | null = null;
   /** Set by the core: whether a chat channel is switched on. */
   chat: (() => string) | null = null;
+  /** Set by the core: what else is forgotten when the owner deletes the records. */
+  onForget: (() => void) | null = null;
   private d: Deps;
   private tickets = new Map<string, number>();   // who has entered the PIN, and until when
   private codes = new Map<string, number>();
@@ -242,6 +245,7 @@ export class Safety {
   /** Activity and usage records. The list of changes is kept, and gains a line saying this was done. */
   deleteRecords(): number {
     const n = Number(this.d.store.run('DELETE FROM usage').changes);
+    this.onForget?.();
     // The list of changes keeps what was done and when, but no longer the old and new settings (addresses, file names).
     this.d.store.run('UPDATE change_log SET before = NULL, after = NULL');
     this.d.store.logChange('owner', `all activity records deleted (${n})`, null, null);

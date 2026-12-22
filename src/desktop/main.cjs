@@ -251,7 +251,21 @@ function showWindow() {
   call('/api/safety/browser-code', {}).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => dialog.showErrorBox(APP_NAME, String(e.message || e)));
   // The window only ever shows the core's own screens. Anything else opens in the normal browser.
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  // One page may open in a window of its own: the map of the mesh. It is as closed in as this window.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url === core.url + '/mesh.html') return { action: 'allow', overrideBrowserWindowOptions: {
+      width: 1360, height: 860, minWidth: 420, minHeight: 480, title: `Mesh - ${APP_NAME}`, backgroundColor: pageColour(), autoHideMenuBar: true, icon: appIcon(),
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    } };
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('did-create-window', child => {
+    child.setMenuBarVisibility(false);
+    child.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+    child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+    child.on('page-title-updated', e => e.preventDefault());
+  });
   win.on('page-title-updated', e => e.preventDefault());
   win.on('close', e => { if (!quitting) { e.preventDefault(); win.hide(); } });
 }

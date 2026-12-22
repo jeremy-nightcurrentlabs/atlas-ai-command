@@ -42,6 +42,8 @@ const HELP = [
   '.status - whether I am open, what is running and where your requests are',
   '.brains - the brains you may use',
   '.brain <name> - choose the brain that answers you in this room',
+  '.brain auto - let me choose the best brain for each question',
+  '.good or .bad - tell me how my last answer was, so I choose better next time',
   '.draw <description> - make a picture',
   '.stop - stop your request from this room',
   '.new - forget our conversation in this room and start fresh',
@@ -79,6 +81,7 @@ export class Conversations {
   private told = new Map<string, number>();                    // unknown sender -> when they were last told to ask the owner
   private talks = new Map<string, Talk>();                     // room and person -> the short conversation so far (memory only)
   private rooms = new Map<string, { channel: string; reply: RoomReply }>();   // space -> the latest way to answer into that room
+  private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
   private voices = new Map<string, RoomVoice>();
   private pending = new Map<string, Pending>();                // job id -> who is waiting for it
   private sweep: NodeJS.Timeout;
@@ -218,11 +221,14 @@ export class Conversations {
     const c = this.core.store.getSetting<Record<string, string>>('channels.brainChoice', {});
     return c && typeof c === 'object' && !Array.isArray(c) ? c : {};
   }
-  /** The brain that answers this person in this room: their own choice, else the owner's default, else the first one they may use. */
+  /** The brain that answers this person in this room: their own choice, else the owner's default. null: Atlas chooses for each question. */
   private brainFor(person: Person, space: string): Brain | null {
     const mine = this.usable(person, 'text');
     const pick = (id: unknown) => mine.find(b => b.row.id === id);
-    return pick(this.choices()[this.talkKey(space, person.id)]) ?? pick(this.core.store.getSetting<string>('channels.defaultBrain', '')) ?? mine[0] ?? null;
+    const chosen = this.choices()[this.talkKey(space, person.id)];
+    const auto = () => (this.core.mesh.can(person.id, 'text', true) ? null : mine[0] ?? null);      // chat may carry tools, which stay here. Nothing on this PC to choose from: the first one they may use
+    if (chosen === 'auto') return auto();
+    return pick(chosen) ?? pick(this.core.store.getSetting<string>('channels.defaultBrain', '')) ?? auto();
   }
 
   private mineHere(person: Person, space: string): Pending[] {
@@ -232,7 +238,7 @@ export class Conversations {
   private async ask(text: string, person: Person, space: string, reply: RoomReply, encrypted = false) {
     if (text.length > MAX_TEXT) return this.say(reply, 'That message is too long for me. Please send a shorter one.');
     const brain = this.brainFor(person, space);
-    if (!brain) return this.say(reply, 'There is no brain you may use on this rig yet. Ask the owner.');
+    if (!brain && !this.usable(person, 'text').length) return this.say(reply, 'There is no brain you may use on this rig yet. Ask the owner.');
     if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, 'I am still working on your earlier requests. Wait for them, or send .stop.');
     const key = this.talkKey(space, person.id);
     const history = this.talk(key)?.exchanges ?? [];
@@ -243,7 +249,7 @@ export class Conversations {
       { role: 'user', content: text },
     ];
     let job: Job;
-    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain.row.id, messages,
+    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages,
       // In a room that is not encrypted the chat server could write a message in the owner's name, so the owner's own tools stay out of reach there.
       tools: encrypted || !this.core.people.isOwner(person.id) } as any); }
     catch (e) { return this.say(reply, plain(e)); }
@@ -300,6 +306,8 @@ export class Conversations {
       while (t.exchanges.length > MAX_EXCHANGES) t.exchanges.shift();
       t.lastAt = this.o.now();
       this.talks.set(p.talkKey, t);
+      this.last.delete(p.talkKey); this.last.set(p.talkKey, job.id);
+      if (this.last.size > 500) this.last.delete(this.last.keys().next().value!);
       return this.say(p.reply, answer);
     }
     if (job.result === 'stopped') return this.say(p.reply, 'Stopped.');
@@ -324,6 +332,11 @@ export class Conversations {
       case 'status': return this.say(reply, this.status(person));
       case 'brains': return this.say(reply, this.brainList(person, space));
       case 'brain': return this.say(reply, this.chooseBrain(person, space, rest));
+      case 'good': case 'bad': {
+        const id = this.last.get(this.talkKey(space, person.id));
+        try { if (!id) throw 0; this.core.mesh.scores.vote(id, person.id, name === 'good'); } catch { return this.say(reply, 'There is no answer of mine here that you can still vote on.'); }
+        return this.note(reply, name === 'good' ? 'Thank you. I will remember that this worked well.' : 'Thank you. I will take that into account when I choose next time.');
+      }
       case 'new': this.talks.delete(this.talkKey(space, person.id)); return this.say(reply, 'Done. I have forgotten our conversation in this room. We start fresh.');
       case 'stop': {
         const mine = [...this.core.jobs.live.values()].filter(j => j.userId === person.id && j.space === space && !j.result);
@@ -396,34 +409,36 @@ export class Conversations {
     if (!text.length && !pics.length) return 'There is no brain you may use on this rig yet. Ask the owner.';
     const current = this.brainFor(person, space)?.row.id;
     const lines = ['Brains you may use:'];
+    if (text.length) lines.push(`Automatic: I choose the best one for each question${current ? '' : ' (answering you here)'}`);
     text.forEach((b, i) => lines.push(`${i + 1}. ${b.row.name}${b.row.id === current ? ' (answering you here)' : ''}`));
-    if (text.length > 1) lines.push('', 'Choose one with .brain and its name or number.');
+    if (text.length > 1) lines.push('', 'Choose one with .brain and its name or number, or .brain auto.');
     if (pics.length) lines.push('', `Pictures (.draw) are made by ${pics[0].row.name}.`);
     return lines.join('\n');
   }
 
   private chooseBrain(person: Person, space: string, want: string): string {
     const mine = this.usable(person, 'text');
-    if (!want) { const b = this.brainFor(person, space); return b ? `${b.row.name} is answering you in this room. Send .brains to see the others.` : 'There is no brain you may use on this rig yet. Ask the owner.'; }
+    if (!want) { const b = this.brainFor(person, space); return !b && mine.length ? 'I choose the best brain for each question in this room. Send .brains to see them.' : b ? `${b.row.name} is answering you in this room. Send .brains to see the others.` : 'There is no brain you may use on this rig yet. Ask the owner.'; }
     if (want.length > 100) return 'That is not the name of a brain you may use. Send .brains for the list.';
     const w = want.toLowerCase();
     const n = /^\d{1,3}$/.test(want) ? mine[Number(want) - 1] : undefined;
     const exact = mine.filter(b => b.row.name.toLowerCase() === w);
     const part = mine.filter(b => b.row.name.toLowerCase().includes(w));
+    const auto = /^auto(matic)?$/.test(w) && mine.length > 0 && !exact.length;
     const b = n ?? (exact.length === 1 ? exact[0] : part.length === 1 ? part[0] : undefined);
-    if (!b) return part.length > 1 ? `More than one brain matches that: ${part.map(x => x.row.name).join(', ')}. Give more of the name.` : 'That is not the name of a brain you may use. Send .brains for the list.';
+    if (!b && !auto) return part.length > 1 ? `More than one brain matches that: ${part.map(x => x.row.name).join(', ')}. Give more of the name.` : 'That is not the name of a brain you may use. Send .brains for the list.';
     const all = { ...this.choices() };
     const key = this.talkKey(space, person.id);
     delete all[key];
     const keys = Object.keys(all);
     for (const k of keys.slice(0, Math.max(0, keys.length - 499))) delete all[k];     // the oldest choices go first
-    all[key] = b.row.id;
+    all[key] = b && !auto ? b.row.id : 'auto';
     this.core.store.setSetting('channels.brainChoice', all, person.id);
-    return `${b.row.name} will answer you in this room from now on.`;
+    return auto || !b ? 'From now on I choose the best brain for each question in this room.' : `${b.row.name} will answer you in this room from now on.`;
   }
 }
 
-const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no']);
+const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no', 'good', 'bad']);
 
 /** The plain sentence inside an error from the core (not allowed, daily limit, owner not taking requests). */
 function plain(e: unknown): string {

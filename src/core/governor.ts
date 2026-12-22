@@ -62,6 +62,8 @@ export class Governor extends EventEmitter {
   private timer: NodeJS.Timeout | null = null;
   private served = 0;
   lastReading: GpuReading | null = null;
+  /** How long each model took to load the last time, in ms. */
+  loadTimes = new Map<string, number>();
   events: { at: number; what: string }[] = [];        // short history for the dashboard
 
   constructor(deps: GovernorDeps) {
@@ -125,6 +127,9 @@ export class Governor extends EventEmitter {
     };
   }
 
+  /** Is this model on the card (or on its way)? */
+  snapshotLease(brainId: string): Lease['state'] | null { return this.leases.get(brainId)?.state ?? null; }
+  isRunning(brainId: string): boolean { return this.running.has(brainId); }
   loadedCount() { return this.leases.size; }
   async measure(): Promise<GpuReading | null> {
     try { return this.lastReading = await this.d.gpu.measure(true); } catch { return this.lastReading; }
@@ -294,6 +299,7 @@ export class Governor extends EventEmitter {
     this.leases.set(brain.row.id, lease);
     this.setReason(t, 'loading the model');
     this.note(`Loading ${brain.row.name}. ${mb(before.freeMb)} MB free before.`);
+    const began = Date.now();
     (async () => {
       try {
         const spec = await brain.engineSpec!(this.d.env);
@@ -313,6 +319,7 @@ export class Governor extends EventEmitter {
         lease.vramMb = Math.max(0, before.freeMb - after.freeMb);
         lease.state = 'idle';
         lease.loadedAt = this.now();
+        this.loadTimes.set(brain.row.id, Date.now() - began);
         this.note(lease.vramMb > 50 ? `${brain.row.name} is loaded and took ${mb(lease.vramMb)} MB. ${mb(after.freeMb)} MB free now.` : `${brain.row.name} is ready. It takes its memory (about ${mb(lease.reserveMb)} MB) only while working.`);
       } catch (e) {
         if (this.leases.get(brain.row.id) === lease) this.leases.delete(brain.row.id);

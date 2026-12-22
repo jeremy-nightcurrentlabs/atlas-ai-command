@@ -123,6 +123,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       brains: brains.list().map(b => brains.view(b, remembered(b.row.id))),
       settings: { idleUnloadMs: governor.opts.idleUnloadMs, marginMb: governor.opts.marginMb },
       safety: { pinSet: safety.pinSet(), reach: safety.reach(), ...safetyBrief() },
+      auto: { text: core.mesh.can('owner'), image: core.mesh.can('owner', 'image') },
       approvals: tools.approvals(), toolsOn: tools.enabled(),
       parts: Object.fromEntries(core.installed.filter(p => p.state).map(p => { try { return [p.name, p.state!()]; } catch { return [p.name, null]; } })),
       downloads: catalog.downloads(), runMode: catalog.runMode(), setupDone: store.getSetting('setup.done', false) === true, othersAllowed: store.getSetting('others.allowed', true) === true, connectors: connectors.count(), door: (({ mode, open, link, problem }) => ({ mode, open, link, problem }))(core.door.status()), pool: core.pool.brief(),
@@ -152,7 +153,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   };
   people.on('change', pushState);
   core.door.on('change', pushState);
-  core.pool.on('change', pushState);
+  core.pool.addListener('change', pushState);      // on() of the pool says whether it is turned on
   tools.on('change', pushState);
   tools.on('used', (u: unknown) => send('tool', u));
   jobs.on('delta', (job, text) => send('delta', { jobId: job.id, text }));

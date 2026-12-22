@@ -117,7 +117,7 @@ dialog.confirm:has(.people-group-form) { width: 620px; max-width: min(620px, 94v
 .pool-empty { display: grid; gap: 4px; }
 .pool-empty p { margin: 0; }
 .pool-add-form { display: grid; gap: 14px; }
-.pool-add-form input { width: 100%; }
+.pool-add-form .field input { width: 100%; }
 .pool-how-half + .pool-how-half { margin-top: 6px; }
 .pool-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .pool-choice.is-off { color: var(--text-2); cursor: default; }

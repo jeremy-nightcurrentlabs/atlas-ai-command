@@ -40,6 +40,10 @@ in the data folder; other websites and other computers are refused.
   Context Protocol. A trusted list ships with Atlas; nothing connects until the owner adds it.
 - **People and the door** (`people.ts`, `door.ts`): who was invited, what their group may use, and the small second
   address they reach this PC through. See [SHARING.md](SHARING.md).
+- **Mesh** (`mesh/`): live news between the PCs of a pool, and the automatic choice of model and PC. `pulse.ts` is the protocol
+  (one line held open to each PC: a card, then only what changed, and a beat every 3 seconds; 12 seconds of silence means the line is lost).
+  `tasks.ts` works out the kind of a request, `scores.ts` keeps votes, stars and measured speeds, `router.ts` is the choice itself
+  (a pure function), and `mesh.ts` joins them to the queue. No PC is in charge: each chooses for its own people.
 - **Pool** (`pool.ts`): several PCs sharing work with no server in the middle. This PC joins another PC's door as a
   guest and keeps the key. Brains the other PC lends are offered here as brains that take no room on this
   card; a job that would wait here can go to the same model on a free PC. Each PC stays the only authority over

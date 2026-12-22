@@ -612,6 +612,7 @@ test('removing a PC cuts what it was doing for this one, and jobs that were wait
     const peer = await join(a, b, await openDoor(b), 'Sam\'s PC');
     const lent = peer.brains.find(x => x.name === 'Shared')!.brainId;
     await a.core.pool.set({ auto: true });
+    a.core.mesh.stop();        // no live news here: it would say at once that the other PC is busier than this one
     // Two requests on a brain the owner picked there, a third waiting for it, and one the shared queue wants to send there.
     const p1 = a.core.jobs.submitText({ brainId: lent, messages: hi }), p2 = a.core.jobs.submitText({ brainId: lent, messages: hi });
     await until(() => p1.partial.length > 0 && p2.state === 'running', 8000, 'the first words');

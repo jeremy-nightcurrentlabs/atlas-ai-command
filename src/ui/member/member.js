@@ -46,7 +46,9 @@ async function refresh() {
   me = await call('/api/me');
   $('who-name').textContent = me.name;
   const sel = $('brain'), was = sel.value; sel.textContent = '';
-  for (const b of me.brains) { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name + (b.makes === 'pictures' ? ' (makes pictures)' : ''); o.dataset.makes = b.makes; sel.appendChild(o); }
+  // Letting Atlas choose comes first. It is for answers: a picture is asked for by picking a brain that makes them.
+  const list = me.auto === true && me.brains.some(b => b.makes !== 'pictures') ? [{ id: 'auto', name: 'Automatic (Atlas chooses)', makes: 'answers' }, ...me.brains] : me.brains;
+  for (const b of list) { const o = document.createElement('option'); o.value = b.id; o.textContent = b.name + (b.makes === 'pictures' ? ' (makes pictures)' : ''); o.dataset.makes = b.makes; sel.appendChild(o); }
   if (was) sel.value = was;
   $('left').textContent = me.dailyLimit ? `${Math.max(0, me.dailyLimit - me.today)} of ${me.dailyLimit} left today` : '';
   if (!me.taking) status('The owner is not taking requests from others right now.', true);
@@ -58,6 +60,8 @@ function listen() {
   if (events) events.close();
   events = new EventSource('/api/events');
   events.addEventListener('delta', e => { const d = JSON.parse(e.data); if (current && d.id === current.id && bubble) { if (bubble.firstChild && bubble.firstChild.nodeType === 3) bubble.firstChild.appendData(d.text); else bubble.textContent += d.text; follow.wrote(); } });
+  // The words so far were let go and the answer starts again, for example on another PC.
+  events.addEventListener('reset', e => { const d = JSON.parse(e.data); if (current && d.id === current.id && bubble) bubble.textContent = ''; });
   events.addEventListener('job', e => {
     const j = JSON.parse(e.data); if (!current || j.id !== current.id) return;
     if (j.state === 'queued') status('Waiting for its turn.', true);
@@ -69,9 +73,32 @@ function listen() {
   events.addEventListener('finished', e => { const j = JSON.parse(e.data); if (current && j.id === current.id) finish(j); });
   events.onerror = () => { if (events.readyState === EventSource.CLOSED) show(); };
 }
+// Thumbs under a finished answer. Pressing the chosen one again takes the vote back.
+const THUMBS = { up: 'M3.4 9.2h2.8v7H3.4zM6.2 9.4l3-5.8c1.3 0 2 .9 2 2.2v2.4h4a1.5 1.5 0 0 1 1.5 1.8l-1 4.9a1.6 1.6 0 0 1-1.6 1.3H6.2', down: 'M3.4 10.8h2.8v-7H3.4zM6.2 10.6l3 5.8c1.3 0 2-.9 2-2.2v-2.4h4a1.5 1.5 0 0 0 1.5-1.8l-1-4.9a1.6 1.6 0 0 0-1.6-1.3H6.2' };
+function rate(j) {
+  let now = j.vote === true || j.vote === false ? j.vote : null, sending = false;
+  const row = document.createElement('div'); row.className = 'rate'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Was this answer good?');
+  const made = [[true, 'up', 'Good'], [false, 'down', 'Not good']].map(([up, name, words]) => {
+    const b = document.createElement('button'); b.type = 'button';
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+    svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('width', '20'); svg.setAttribute('height', '20'); svg.setAttribute('aria-hidden', 'true');
+    p.setAttribute('d', THUMBS[name]); svg.append(p); b.append(svg, words);
+    b.addEventListener('click', async () => {
+      if (sending) return;
+      const was = now; sending = true; now = now === up ? null : up; paint();
+      try { const r = await call(`/api/jobs/${encodeURIComponent(j.id)}/vote`, { up: now }); if (r && 'vote' in r) now = r.vote === true || r.vote === false ? r.vote : null; }
+      catch (err) { now = was; $('ask-problem').textContent = err.message; }
+      sending = false; paint();
+    });
+    row.append(b);
+    return [b, up];
+  });
+  const paint = () => { for (const [b, up] of made) { b.classList.toggle('on', now === up); b.setAttribute('aria-pressed', String(now === up)); } };
+  paint(); bubble.after(row); follow.wrote();
+}
 function finish(j) {
   if (j.kind === 'image' && j.picture) { bubble.textContent = ''; const img = document.createElement('img'); img.src = j.picture; img.alt = 'The picture you asked for'; bubble.appendChild(img); }
-  else if (j.result === 'ok') { bubble.textContent = j.text; messages.push({ role: 'assistant', content: j.text }); }
+  else if (j.result === 'ok') { bubble.textContent = j.text; messages.push({ role: 'assistant', content: j.text }); rate(j); }
   else { if (!bubble.textContent) bubble.remove(); add('note', j.result === 'stopped' ? 'Stopped.' : (j.detail || 'That did not work.')); if (j.kind !== 'image') messages.pop(); }
   current = null; bubble = null; busy(false); status('Ready.'); refresh().catch(() => {});
 }

@@ -1,6 +1,6 @@
 // What can be done with an answer from a brain: copy it, copy one piece of code, save code as a file.
 // Used by Try it and by "Ask Atlas" on the Workspace screen.
-import { h, toast } from './util.js';
+import { h, toast, api, dur, swap } from './util.js';
 import { icon } from './icons.js';
 import { languageWord } from './ws-editor.js';
 
@@ -87,4 +87,57 @@ export function notesLines(notes) {
     if (words) out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: words }))));
   }
   return out;
+}
+
+/** What "Answered by" and "Drawn by" say for the choice where Atlas picks the model and the PC itself. */
+export const AUTO = { id: 'auto', name: 'Automatic (Atlas chooses)' };
+
+/** The options Atlas compared for one request, best first. The chosen one is marked in words. */
+export function optionsList(options) {
+  const list = (options || []).filter(o => o && typeof o === 'object');
+  if (!list.length) return null;
+  return h('ol', { class: 'route-options' }, list.map(o => h('li', { class: o.chosen ? 'chosen' : null },
+    h('span', { class: 'route-name' }, h('strong', { text: o.model || 'A model' }), h('span', { class: 'route-where', text: o.where ? `on ${o.where}` : '' }), o.chosen ? h('span', { class: 'route-picked' }, icon('check', 14), 'Chosen') : null),
+    h('span', { class: 'route-figs' },
+      Number.isFinite(o.score) ? h('span', { text: `mark ${Math.round(o.score)} of 100` }) : null,
+      Number.isFinite(o.seconds) ? h('span', { text: `about ${dur(o.seconds * 1000)}` }) : null))));
+}
+
+/** Under an automatic answer: one sentence saying why this model and PC, and what it was compared with. */
+export function routeLine(route) {
+  if (!route || !route.why) return null;
+  const list = optionsList(route.options);
+  return h('div', { class: 'route-line', 'data-key': 'route-line' },
+    h('p', {}, icon('mesh', 16), h('span', { text: route.why })),
+    list ? h('details', {}, h('summary', { 'data-key': 'route-more' }, `What Atlas compared (${list.children.length})`), list) : null);
+}
+
+/**
+ * Thumbs under a finished answer. Pressing the chosen one again takes the vote back.
+ * keep(vote) lets the screen remember the vote on its own copy of the job.
+ */
+export function voteButtons(jobId, vote, keep = () => {}) {
+  let now = vote === true || vote === false ? vote : null, busy = false;
+  const el = h('span', { class: 'votes', role: 'group', 'aria-label': 'Was this good? Your vote helps Atlas choose.' });
+  const make = (up, name, words) => {
+    const b = h('button', { type: 'button', class: 'code-btn vote', 'data-key': up ? 'vote-up' : 'vote-down' }, icon(name, 16), h('span', { text: words }));
+    b.addEventListener('click', async () => {
+      if (busy) return;
+      busy = true;
+      const was = now, want = now === up ? null : up;
+      now = want; paint();
+      try {
+        const out = await api(`/api/jobs/${encodeURIComponent(jobId)}/vote`, { method: 'POST', body: { up: want } });
+        if (out && 'vote' in out) now = out.vote === true || out.vote === false ? out.vote : null;
+        keep(now);
+      } catch (e) { now = was; if (!e.cancelled) toast(e.message, true); }
+      busy = false; paint();
+    });
+    return b;
+  };
+  const good = make(true, 'thumbup', 'Good'), bad = make(false, 'thumbdown', 'Not good');
+  const paint = () => { for (const [b, up] of [[good, true], [bad, false]]) { b.classList.toggle('on', now === up); b.setAttribute('aria-pressed', String(now === up)); } };
+  paint();
+  swap(el, good, bad);
+  return el;
 }

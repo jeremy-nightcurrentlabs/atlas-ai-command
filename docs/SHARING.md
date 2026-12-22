@@ -106,6 +106,39 @@ Say the PCs are yours and Sam's.
 Sam's brains now show up in your list as, for example, "Llama 3 on Sam's PC". They take no room
 on your graphics card.
 
+### The mesh: Atlas chooses the model and the PC
+
+The PCs in your pool form a mesh. Each PC you are linked to keeps you up to date as things happen: which models it lends you,
+how long its line is, and whether it is open. The **Mesh** screen shows it as a map with every queue, and
+**Open in its own window** keeps the map beside your other work.
+
+Leave the choice on **Automatic (Atlas chooses)** and Atlas picks for each request:
+
+1. It works out what kind of request it is (writing code, translating, careful thinking, a quick question and so on) on
+   your PC, without asking a model.
+2. It compares every model on your PC and on the PCs you allow: how good the model is at that kind of task, how long the
+   line is, whether the model is loaded already, how fast it really has been, and how hard that PC has worked lately.
+3. It asks the chosen PC whether the place is really free. A yes keeps the place for a few seconds, so two PCs never count on the same one.
+4. It says why, under the answer and on the Mesh screen.
+
+If a PC fails, the request starts again somewhere else, and that PC is left alone for a while. A request that
+waits on another PC is called back when it could be done much sooner elsewhere.
+
+**Votes and stars.** A model starts with a mark worked out from its size and what it was made for. Thumbs up and down under
+answers move that mark, separately for each kind of task, and your own stars on the Mesh screen count most. In chat rooms, use
+`.good` and `.bad`. Totals of your votes are shared with your pool unless you switch that off; one other PC can move a mark only a little.
+
+**What other PCs are told:** your switch, the length of your line, your graphics card and its free memory, the models they may use with their
+speed, and for each request under way its kind, its state and the time left. They are never told the words, who asked, or the name of a model they may not use.
+"Share my queue with my other PCs" turns the list of work off; the length of the line is still told, or they could not plan around it.
+
+**What Automatic never does:** it never picks a brain on the internet by itself, never sends your tools or workspaces to another PC,
+never sends anything while your switch is not Open, and never sends work to a PC you switched off for that.
+Sending your requests to other PCs still has to be turned on in the Pool tab.
+
+**Linking both ways at once.** If the invitation was made with "link both ways" and the person who joins ticks it too, one
+code links both PCs. Both doors must be open. Otherwise, each owner invites the other as described above.
+
 ### What is shared
 
 - **Brains you pick.** Choose a brain "on Sam's PC" and your request is answered there. You see
@@ -159,8 +192,9 @@ on your graphics card.
 
 ### Known limits
 
-- Requests answered on another PC are counted, but their size (tokens in and out) is not: the
-  door does not report it, so the usage records show zero for them.
+- Requests answered on another PC that runs an older Atlas are counted, but their size is recorded as zero.
+- The mesh works best when every PC has this version. An older Atlas is asked every 15 seconds instead, and is not asked before work is sent.
+- The kind of a request is worked out from words and patterns, mostly English ones. A request it does not recognise counts as an everyday question.
 - Instructions you give a brain as a "system" message are sent to another PC as an ordinary
   turn of the conversation, because the door takes only questions and answers.
 

@@ -20,7 +20,7 @@ import type { Core } from './core.ts';
 import type { Person } from './people.ts';
 import type { Job } from './jobs.ts';
 import { APP_NAME } from './app.ts';
-import { modelLabel } from './brains/types.ts';
+import { modelLabel, runsOnInternet } from './brains/types.ts';
 import { log } from './log.ts';
 
 export type DoorMode = 'off' | 'tailscale' | 'address';
@@ -65,12 +65,13 @@ export class Door extends EventEmitter {
   private streams = new Map<http.ServerResponse, { who: string; mark: string }>();   // open event streams, whose they are, and a fingerprint of the key each one used
   private hits = new Map<string, Hit>();                              // requests per person per minute
   private retry: NodeJS.Timeout | null = null;
-  private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
+  private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onReset: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
   constructor(core: Core, nets?: () => NetAddress[]) {
     super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
     const mine = (job: Job) => [...this.streams].filter(([, s]) => s.who === job.userId).map(([res]) => res);
     const send = (res: http.ServerResponse, event: string, data: unknown) => { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* the stream closed */ } };
     this.onJob = (job: Job) => { for (const r of mine(job)) send(r, 'job', this.view(job)); };
+    this.onReset = (job: Job) => { for (const r of mine(job)) send(r, 'reset', { id: job.id }); };
     this.onDelta = (job: Job, text: string) => { for (const r of mine(job)) send(r, 'delta', { id: job.id, text }); };
     this.onFinished = (job: Job) => { for (const r of mine(job)) send(r, 'finished', this.view(job, true)); };
     this.onGone = (id: string) => { for (const [res, s] of this.streams) if (s.who === id) res.end(); };
@@ -117,7 +118,7 @@ export class Door extends EventEmitter {
   // ---------- opening and closing
 
   async start() {
-    this.core.jobs.on('job', this.onJob); this.core.jobs.on('delta', this.onDelta); this.core.jobs.on('finished', this.onFinished);
+    this.core.jobs.on('job', this.onJob); this.core.jobs.on('delta', this.onDelta); this.core.jobs.on('reset', this.onReset); this.core.jobs.on('finished', this.onFinished);
     this.core.people.on('removed', this.onGone); this.core.people.on('revoked', this.onGone); this.core.people.on('dropped', this.onDropped);
     await this.apply();
     // Tailscale may start after Atlas, and addresses change: look again now and then.
@@ -125,7 +126,7 @@ export class Door extends EventEmitter {
   }
   async stop() {
     if (this.retry) clearInterval(this.retry);
-    this.core.jobs.off('job', this.onJob); this.core.jobs.off('delta', this.onDelta); this.core.jobs.off('finished', this.onFinished);
+    this.core.jobs.off('job', this.onJob); this.core.jobs.off('delta', this.onDelta); this.core.jobs.off('reset', this.onReset); this.core.jobs.off('finished', this.onFinished);
     this.core.people.off('removed', this.onGone); this.core.people.off('revoked', this.onGone); this.core.people.off('dropped', this.onDropped);
     await this.close();
   }
@@ -161,9 +162,9 @@ export class Door extends EventEmitter {
   // ---------- answering
 
   private view(job: Job, withText = false) {
-    return { id: job.id, kind: job.kind, state: job.state, brainName: job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, thinking: job.thinking,
+    return { id: job.id, kind: job.kind, state: job.state, brainName: this.core.brains.get(job.awayId ?? '')?.pool?.name ?? job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, thinking: job.thinking,
       tool: job.tool ? { title: job.tool.title } : undefined, progress: job.progress, picture: job.kind === 'image' && job.result === 'ok' ? `/api/pictures/${job.id}.png` : undefined,
-      ...(withText ? { text: job.partial } : {}) };
+      ...(withText ? { text: job.partial, tokensIn: job.tokensIn, tokensOut: job.tokensOut, vote: job.vote ?? null } : {}) };
   }
   private keyOf(req: http.IncomingMessage): string | undefined {
     return /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)atlas_member=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
@@ -215,9 +216,12 @@ export class Door extends EventEmitter {
       if (p === '/api/join' && method === 'POST') {
         const b = await this.body(req);
         // Another PC joining for a pool says so. It is then never treated as a person whose requests may be passed on.
-        const { person, key } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true);
+        const { person, key, both } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true);
         log('door', 'someone joined', { group: person.groupId });
-        return json(200, { name: person.name, key }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
+        // Both owners asked for both ways: this PC joins the other one in return, once it has its own key in hand.
+        const from = req.socket.remoteAddress ?? '', mutual = both && person.pc && this.core.pool.canAddBack(b.back, from);
+        if (mutual) void this.core.pool.addBack(person.name, b.back, from);
+        return json(200, { name: person.name, key, ...(b.back ? { both: mutual } : {}) }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
       }
 
       // ----- everything else needs the person's own key
@@ -235,13 +239,22 @@ export class Door extends EventEmitter {
         return json(200, { name: me.name, rig: this.core.rigName, group: g?.name ?? '', dailyLimit: g?.dailyJobs ?? 0, today: full.today, pictures: g?.pictures ?? false,
           taking: this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
           // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
-          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers', model: modelLabel(b.row), here: b.managed || b.usesLocalGpu })) });
+          auto: !me.pc && this.core.mesh.can(me.id),
+          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers', model: modelLabel(b.row), here: (b.managed || b.usesLocalGpu) && !runsOnInternet(b) })) });
       }
       if (p === '/api/queue' && method === 'GET') {
         const q = this.core.governor.snapshot().queue;
         // How much is running is told only to a guest that is a PC in a pool, which needs it to judge how busy this PC is.
         return json(200, { waiting: q.length, ...(me.pc ? { running: jobs.runningJobs().length } : {}), mine: [...jobs.live.values()].filter(j => j.userId === me.id).map(j => ({ ...this.view(j), place: q.findIndex((x: any) => x.id === j.id) + 1 })) });
       }
+      // The mesh: another PC keeps a line open for news, and asks before it sends work.
+      if (p === '/api/mesh' && method === 'GET') {
+        if (!me.pc) throw new DoorError(403, 'This is for PCs in a pool');
+        res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
+        if (!this.core.mesh.listen(res, me.id, people.mark(this.keyOf(req)), req.headers['x-atlas-node'])) res.end();
+        return;
+      }
+      if (p === '/api/mesh/offer' && method === 'POST') return json(200, this.core.mesh.offer(me.id, await this.body(req)));
       if (p === '/api/chat' && method === 'POST') {
         const b = await this.body(req);
         if (!Array.isArray(b.messages) || !b.messages.length || b.messages.length > 100) throw new DoorError(400, 'Nothing to answer');
@@ -249,22 +262,29 @@ export class Door extends EventEmitter {
         // A question with no words in it is refused. Earlier turns that are empty (an answer that was stopped before its first word) are left out.
         if (!all[all.length - 1].content.trim()) throw new DoorError(400, 'There is nothing to answer. Write something first.');
         const messages = all.filter((m: { content: string }) => m.content.trim());
-        const brain = brains.get(String(b.brainId));
-        if (!brain) throw new DoorError(404, 'That brain does not exist');
-        await this.core.safety.allowPerson(me.id, brain);
-        return json(200, this.view(jobs.submitText({ userId: me.id, space: 'door', brainId: brain.row.id, messages, tools: true })));
+        const auto = b.brainId === 'auto' && !me.pc, brain = brains.get(String(b.brainId));
+        if (!brain && !auto) throw new DoorError(404, 'That brain does not exist');
+        if (brain) await this.core.safety.allowPerson(me.id, brain);
+        const job = jobs.submitText({ userId: me.id, space: 'door', brainId: brain?.row.id ?? 'auto', messages, tools: true });
+        this.core.mesh.arrived(me.id, b.hold);
+        return json(200, this.view(job));
       }
       if (p === '/api/picture' && method === 'POST') {
         const b = await this.body(req);
         if (typeof b.prompt !== 'string' || !b.prompt.trim()) throw new DoorError(400, 'Describe the picture');
         const brain = brains.get(String(b.brainId));
         if (!brain) throw new DoorError(404, 'That brain does not exist');
-        return json(200, this.view(jobs.submitImage({ userId: me.id, space: 'door', brainId: brain.row.id, prompt: b.prompt, width: b.width, height: b.height })));
+        const job = jobs.submitImage({ userId: me.id, space: 'door', brainId: brain.row.id, prompt: b.prompt, width: b.width, height: b.height });
+        this.core.mesh.arrived(me.id, b.hold);
+        return json(200, this.view(job));
       }
       let m = /^\/api\/jobs\/([\w-]{36})$/.exec(p);
       if (m && method === 'GET') return json(200, this.view(this.mine(me, m[1]), true));
       m = /^\/api\/jobs\/([\w-]{36})\/stop$/.exec(p);
       if (m && method === 'POST') { this.mine(me, m[1]); return json(200, { stopped: await jobs.stopJob(m[1]) }); }
+      m = /^\/api\/jobs\/([\w-]{36})\/vote$/.exec(p);
+      // People vote. What another PC counted arrives with its news instead.
+      if (m && method === 'POST') { if (me.pc) throw new DoorError(403, 'Only people can vote'); const j = this.mine(me, m[1]); return json(200, { vote: j.vote = this.core.mesh.scores.vote(j.id, me.id, (await this.body(req)).up) }); }
       m = /^\/api\/pictures\/([\w-]{36})\.png$/.exec(p);
       if (m && method === 'GET') {
         const j = this.mine(me, m[1]);

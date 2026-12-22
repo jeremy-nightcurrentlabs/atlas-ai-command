@@ -102,3 +102,10 @@ textarea { resize: vertical; min-height: 84px; }
 /* ---- "New words below": shown when the person has scrolled up and more has been written ---- */
 .new-below { align-self: center; margin: -46px 0 8px; position: relative; z-index: 2; min-height: 38px; padding: 6px 16px; border-radius: 19px; border: 1px solid var(--brass-fill); background: var(--surface); color: var(--text); font: 650 15px/1.2 var(--font); cursor: pointer; box-shadow: 0 4px 14px rgb(0 0 0 / .28); }
 .new-below[hidden] { display: none; }
+
+/* ---- thumbs under a finished answer ---- */
+.rate { align-self: flex-start; display: flex; gap: 8px; margin-top: -4px; }
+.rate button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; font-size: 16px; color: var(--text-2); background: transparent; }
+.rate svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rate button.on { color: var(--text); border-color: var(--brass-fill); background: var(--surface-2); }
+.rate button.on svg { color: var(--brass); }
