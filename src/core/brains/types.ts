@@ -72,6 +72,9 @@ export interface Brain {
 export function runsOnInternet(b: Brain): boolean { return b.place === 'cloud' || (!b.managed && cloudName(modelLabel(b.row))); }
 export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(model.trim().toLowerCase());
 
+/** A model whose built-in refusals were taken out ("abliterated" and the like), told from its name, file or source. */
+export const refusalsRemoved = (b: Brain): boolean => { const c = b.row.config ?? {}; return /abliterat|uncensor|heretic|derestrict/i.test([b.row.name, c.source, c.modelPath, c.model].filter(v => typeof v === 'string').join(' ')); };
+
 export function placeLabel(p: Place): string {
   return p === 'this-pc' ? 'on this PC' : p === 'network' ? 'on your network' : p === 'pool' ? 'on another PC in your pool' : 'cloud';
 }

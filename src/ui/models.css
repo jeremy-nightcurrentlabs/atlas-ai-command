@@ -61,6 +61,7 @@ a.model-why { color: var(--brass); }
 .model-card.cannot { background: transparent; border-style: dashed; }
 .model-top { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; }
 .model-words { margin: 4px 0 0; font-size: 15px; }
+.model-note.models-about { margin: 0 0 14px; max-width: 90ch; }
 .model-note, .model-tasks { margin: 0; font-size: 14.5px; color: var(--text-2); }
 .model-detail { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--text-2); }
 .model-facts { display: grid; gap: 4px; }

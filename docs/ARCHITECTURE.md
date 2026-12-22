@@ -33,7 +33,9 @@ in the data folder; other websites and other computers are refused.
 - **Safety** (`safety.ts`): where work may be sent (this PC, the home network, the internet), the
   optional PIN, sign-in, how long pictures are kept, and the checks shown on the Safety screen.
 - **Model catalogue** (`catalog.ts`): profiles the computer, lists models from well-known
-  publishers, says which will run well here, and downloads them with a fingerprint check.
+  publishers, says which will run well here, and downloads them with a fingerprint check. Picture models are sets of matching
+  files, listed by hand in `tools/update-catalog-seed.ts`; they always come from the shipped list, not from a refreshed one.
+  Abliterated models are fetched apart, must pass a bar (known publisher and maker, downloads, likes) and are marked.
 - **Workspaces** (`workspace.ts`): folders the owner has chosen. Files are read and changed only
   inside them; earlier versions are kept; version history uses the git program on the computer.
 - **Connectors** (`connectors.ts`): links to other services and tools through the open Model
