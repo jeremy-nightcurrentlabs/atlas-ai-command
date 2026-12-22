@@ -308,11 +308,13 @@ loads from the internet. System fonts stand in if a file is missing.
 Rules, made for people who do not see small print well:
 
 - Body text is 16 pixels. Nothing a person needs is under 13. Small capital labels are 12 or more.
+  These are the sizes at Normal: a person who wants more on the screen can choose Small or Smaller.
 - Michroma is only for the brand, the big position word and large screen titles. Section labels
   ("GRAPHICS CARD", "RECENT DECISIONS") are in the body face, semi-bold capitals at 14 pixels.
 - No wide letter-spacing under 14 pixels.
 - Figures are always in the monospaced face so columns line up.
-- Anything you press is at least 44 pixels high.
+- Anything you press is at least 44 pixels high. The one exception is the Workspace when its columns
+  stand side by side: there the rows and controls are 32 to 36, so more of the work fits.
 
 ## 5. Parts
 
@@ -324,9 +326,9 @@ Rules, made for people who do not see small print well:
   Tools, Your own tools, Reminders, Connectors; Activity: Activity, Usage; People: People, Chat, Pool),
   two to a row on a phone so none is hidden.
 - **Display settings.** One strip under the top bar on every screen: View (Simple or Detailed),
-  Text size (Normal, Large, Larger) and Colours (Night, Day, Auto). All three are kept on this PC.
-  `src/ui/theme.js` sets them before the page is drawn. Text size is one number (`--scale`: 1,
-  1.125, 1.25) that zooms the whole page, and the layout classes (`le1180`, `le1000`, `le720`)
+  Text size (Smaller, Small, Normal, Large, Larger) and Colours (Night, Day, Auto). All three are kept on this PC.
+  `src/ui/theme.js` sets them before the page is drawn. Text size is one number (`--scale`: .8,
+  .9, 1, 1.125, 1.25) that zooms the whole page, and the layout classes (`le1180`, `le1000`, `le720`)
   are worked out from the window width divided by it, so a larger size reflows like a narrower
   window. Adding `?theme=day`, `?view=detailed` or `?size=larger` to the address shows a look once
   without saving it.

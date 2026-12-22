@@ -13,19 +13,13 @@
 .ws-welcome-go { justify-content: center; margin-top: 12px; }
 
 /* ---- choosing a workspace ---- */
-.ws-pick { display: grid; gap: 8px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .ws-label { font-size: 14.5px; font-weight: 600; color: var(--text-2); }
-.ws-pick select { width: 100%; font-weight: 650; }
 .ws-mode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ws-badge { display: inline-flex; align-items: center; gap: 7px; font: 650 14px/1 var(--font-body); padding: 7px 10px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--text); background: var(--surface-2); }
 .ws-badge.write { border-color: var(--brass-fill); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); }
 .ws-badge.write .ico { color: var(--brass); }
 .ws-where { margin: 0; font: 500 13px/1.45 var(--font-mono); color: var(--text-2); overflow-wrap: anywhere; }
 .ws-where .ws-label { font-family: var(--font-body); }
-.ws-pick-go { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
-.ws-pick-go .btn { padding-left: 10px; padding-right: 10px; }
-.ws-pick-more { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); }
-.ws-pick-more .btn { justify-content: flex-start; }
 .ws-mode-options { grid-template-columns: minmax(0, 1fr); margin-top: 14px; }
 
 /* ---- the folder chooser ---- */
@@ -49,7 +43,6 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 .ws-into { color: var(--text-2); font-size: 15px; }
 
 /* ---- the file pane ---- */
-.ws-side-tabs { display: flex; margin-bottom: 10px; }
 .ws-side-tabs .tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
 .ws-count { font: 600 12.5px/1 var(--font-mono); padding: 3px 6px; border-radius: 9px; background: var(--surface-3); border: 1px solid var(--line-2); color: var(--text); }
 .ws-side-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; margin: 0 -6px; padding: 0 6px 2px; display: flex; flex-direction: column; gap: 8px; }
@@ -69,24 +62,8 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 .ws-row.cur { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-left-color: var(--brass-fill); font-weight: 650; }
 .ws-private { flex: none; font: 650 12.5px/1 var(--font-body); padding: 3px 6px; border-radius: 4px; color: var(--pause); background: var(--pause-wash); border: 1px solid color-mix(in srgb, var(--pause) 40%, transparent); }
 .ws-none { color: var(--text-3); font-size: 14.5px; padding: 8px 8px 8px 28px; }
-.ws-actions { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
-.ws-actions-where { margin: 0; font-size: 14px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; }
-.ws-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.ws-actions-grid .btn { justify-content: flex-start; padding-left: 10px; padding-right: 8px; }
-.ws-kept-btn { justify-content: flex-start; }
 .ws-foot-note { display: flex; gap: 8px; align-items: flex-start; margin: auto 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--text-2); }
 .ws-foot-note .ico { flex: none; margin-top: 2px; }
-/* the code map: one quiet card above the file buttons */
-.ws-map { margin-top: auto; padding: 10px 2px 0; border-top: 1px solid var(--line); display: grid; gap: 5px; justify-items: start; }
-.ws-map[hidden] { display: none; }
-.ws-map + .ws-actions, .ws-map + .ws-foot-note { margin-top: 0; }
-.ws-map p { margin: 0; }
-.ws-map-line { display: flex; gap: 7px; align-items: flex-start; font-size: 14.5px; font-weight: 600; color: var(--text); }
-.ws-map-line .ico { flex: none; margin-top: 2px; color: var(--text-3); }
-.ws-map-line .working { flex: none; margin-top: 1px; }
-.ws-map-what { font-size: 14px; line-height: 1.4; color: var(--text-2); }
-.ws-map-notes { margin: 0; padding: 0 0 0 18px; font-size: 14px; line-height: 1.4; color: var(--pause); }
-.ws-map .btn { margin-top: 2px; }
 /* a folder that waits for the owner's permission */
 .ws-waiting { display: grid; gap: 8px; justify-items: start; padding: 14px 12px; border: 1px dashed var(--line-2); border-radius: var(--r-ctl); background: var(--pause-wash); }
 .ws-waiting .ico { color: var(--pause); }
@@ -260,8 +237,6 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 .ws-ask-brain { margin-bottom: 10px; }
 .ws-ask-brain select { flex: 1; max-width: none; }
 .ws-ask-log { flex: 1; min-height: 120px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 14px; padding: 12px; margin-bottom: 10px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r-ctl); }
-.ws-ask-empty { margin: auto 0; color: var(--text-2); font-size: 15.5px; }
-.ws-ask-empty p { margin: 0 0 8px; }
 .ws-turn { padding-left: 12px; border-left: 3px solid var(--star); min-width: 0; }
 .ws-turn.me { border-left-color: var(--text-3); }
 .ws-turn .who { font: 650 14px/1.3 var(--font-body); color: var(--text-2); margin-bottom: 3px; }
@@ -373,8 +348,6 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 .ws { --ws-cols: 3; column-gap: 0; grid-template-columns: var(--ws-side, 290px) 14px minmax(320px, 1fr) 14px var(--ws-ask, 440px); }
 .ws > .panel { min-width: 0; }
 .ws > .split { align-self: stretch; }
-.ws-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 8px; }
-.ws-col-title { font: 650 13.5px/1.2 var(--font-body); text-transform: uppercase; letter-spacing: .06em; color: var(--text-2); }
 .ws-fold { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; font: 600 14.5px/1 var(--font-body); height: 36px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--text-2); cursor: pointer; }
 .ws-fold:hover { border-color: var(--brass-fill); color: var(--text); }
 .ws-reopen { display: none; }
@@ -409,8 +382,6 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 .ws-made { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .ws-made li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 6px 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--go); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; background: var(--surface); font-size: 15px; overflow-wrap: anywhere; }
 .ws-made .ico { color: var(--go); flex: none; }
-.ws-ask-hint { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 8px 11px; font-size: 14.5px; color: var(--text); background: var(--star-wash); border-radius: var(--r-ctl); }
-.ws-ask-hint .ico { flex: none; margin-top: 3px; color: var(--star); }
 .check-sub.look-only { color: var(--pause); font-weight: 600; }
 /* the Commands panel: its top edge can be dragged */
 .ws > .ws-main > .split.updown { display: none; }
@@ -421,7 +392,7 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 /* narrower windows: the parts stack as before, with no handles and nothing folded away */
 :root.le1180 {
   .ws, .ws.side-shut, .ws.ask-shut, .ws.ask-wide, .ws.side-shut.ask-shut, .ws.ask-wide.side-shut { --ws-cols: 2; column-gap: var(--gap); grid-template-columns: 270px minmax(0, 1fr); }
-  .ws > .split, .ws-fold, .ws-wide-btn, .ws-col-head { display: none; }
+  .ws > .split, .ws-fold, .ws-wide-btn { display: none; }
   .ws.side-shut > .ws-side > :not(.ws-reopen), .ws.ask-shut > .ws-ask > :not(.ws-reopen) { display: revert; }
   .ws.side-shut > .ws-side > .ws-reopen, .ws.ask-shut > .ws-ask > .ws-reopen { display: none; }
   .ws.side-shut > .ws-side, .ws.ask-shut > .ws-ask { padding: 14px; align-items: stretch; margin: 0; }
@@ -442,3 +413,101 @@ dialog.confirm.wide { width: min(680px, 94vw); }
 .ws-ask-go .check-line { flex: 1; min-width: 0; margin: 0; }
 .ws-ask-go .check-sub { font-size: 14px; }
 .ws-ask-form textarea { min-height: 64px; }
+
+/* ================= the whole window =================
+   The Workspace uses the full width of the window, whatever its size, and fits its height without
+   scrolling the page. The folder and what can be done with it are one row along the top. */
+:root:has(#screen-workspace:not([hidden])) { --page: var(--vw); }
+.ws-top { align-items: flex-start; gap: 10px 20px; margin-bottom: 12px; }
+.ws-top h1 { line-height: 36px; }
+.ws-top .lead { line-height: 36px; }
+.ws-pick { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.ws-pick select { width: auto; min-width: 180px; max-width: 340px; font-weight: 650; }
+.ws-top .ws-pick .btn { margin-left: 0; }
+.ws-pick-go { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.ws-pick-more { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 6px 6px 6px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); }
+.ws-pick-more .ws-where { flex: 1; min-width: 200px; }
+
+/* the files column: what makes things at the top, the files, what is about them at the bottom */
+.ws-side-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ws-side-tabs { display: flex; flex: 1; min-width: 0; }
+.ws-side-tabs .tab { padding-left: 6px; padding-right: 6px; }
+.ws-side-tools { position: sticky; top: 0; z-index: 2; display: grid; gap: 8px; padding-bottom: 6px; background: var(--surface); }
+.ws-side-foot { position: sticky; bottom: -2px; z-index: 2; margin-top: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 8px 0 2px; border-top: 1px solid var(--line); background: var(--surface); }
+.ws-side-foot .ws-foot-note { margin: 0; padding: 0; border: 0; }
+.ws-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.ws-actions-where { margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ws-actions-grid .btn { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.ws-kept-btn { justify-content: flex-start; padding-left: 4px !important; }
+.ws-map[hidden] { display: none; }
+.ws-map p { margin: 6px 0; }
+.ws-map-line { display: flex; gap: 7px; align-items: center; min-height: 32px; padding: 2px 4px; font-size: 14px; line-height: 1.35; color: var(--text-2); cursor: pointer; list-style: none; border-radius: 4px; }
+.ws-map-line::-webkit-details-marker { display: none; }
+.ws-map-line:hover { color: var(--text); background: var(--surface-2); }
+.ws-map-line .ico, .ws-map-line .working { flex: none; color: var(--text-3); }
+.ws-map-line .ws-map-turn { margin-left: auto; transition: transform .15s; }
+.ws-map details[open] .ws-map-turn { transform: rotate(90deg); }
+.ws-map-what { font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.ws-map-notes { margin: 0; padding: 0 0 0 18px; font-size: 14px; line-height: 1.4; color: var(--pause); }
+
+.ws-side { container-type: inline-size; }
+@container (max-width: 275px) {
+  .ws-side-tabs .ico, .ws-actions-grid .ico, .ws-search .ico { display: none; }
+  .ws-side-tabs .tab { font-size: 14px; }
+  .ws-search .btn { padding-left: 8px; padding-right: 8px; }
+}
+
+/* Ask Atlas: a plain page to read on, not a box in a box */
+.ws-ask-log { background: none; border-width: 1px 0; border-radius: 0; padding: 12px 2px; }
+.ws-ask-empty { margin: auto; max-width: 52ch; text-align: center; color: var(--text-2); font-size: 15px; }
+.ws-ask-empty p { margin: 0 0 8px; }
+.ws-ask-empty-title { font: 650 17px/1.4 var(--font-body); color: var(--text); }
+.ws-ask { container-type: inline-size; }
+.ws-ask-head > .ws-ask-brain { margin-bottom: 10px; }
+/* with room, who answers stands in the same line as the title */
+@container (min-width: 620px) {
+  .ws-ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 10px; }
+  .ws-ask-head > .panel-head { display: contents; }
+  .ws-ask-top h2 { margin-right: 10px; }
+  .ws-ask-head > .ws-ask-brain { order: 1; margin: 0 auto 0 0; }
+  .ws-ask-top > button { order: 2; }
+}
+
+/* a phone: the title on a line of its own, then the folder, then its buttons */
+:root.le720 {
+  .ws-top h1, .ws-pick { flex: 1 0 100%; }
+  .ws-top .lead { line-height: 1.5; }
+  .ws-pick select { flex: 1 0 100%; max-width: 100%; }
+  .ws-pick-go { margin-left: 0; }
+}
+
+/* side by side (a computer window): fit the height, and closer rows and controls */
+:root:not(.le1180) {
+  &:has(#screen-workspace:not([hidden])) {
+    & .look { margin-bottom: 10px; padding-bottom: 8px; }
+    & .look .seg-btn { min-height: 32px; padding: 4px 11px; }
+    & .foot { padding: 0 0 8px; }
+    & .foot::before { margin: 10px 0 4px; }
+    & main { height: calc(var(--vh) - var(--bar-h)); min-height: 690px; flex: none; }
+  }
+  & #screen-workspace:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  & .ws-body { flex: 1; min-height: 0; }
+  & .ws, & .ws.term-open { height: 100%; }
+  & .ws > .panel { padding: 12px; }
+  & .ws > .ws-main { padding: 0; }
+  & .ws-top .btn, & .ws-top select, & .ws-side .btn, & .ws-side input, & .ws-ask .btn, & .ws-ask select { min-height: 36px; padding-top: 5px; padding-bottom: 5px; }
+  & .ws-side-tabs .tab { min-height: 32px; }
+  & .ws .ws-row { min-height: 32px; font-size: 15px; padding-top: 2px; padding-bottom: 2px; }
+  /* in a low window the answers give way first, so Send is always in sight */
+  & .ws-ask-log { min-height: 90px; }
+  & .ws > .ws-ask { overflow-y: auto; }
+  & .ws-side .ws-kept-btn { min-height: 30px; }
+  & .ws-map-line > span:not(.working) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .ws-map details[open] .ws-map-line > span { white-space: normal; }
+  & .ws-tab { min-height: 38px; }
+  & .ws-term-head { min-height: 40px; }
+  /* the open file keeps some room however tall the Commands panel is */
+  & .ws.term-open .ws-view { min-height: 120px; }
+  & .ws.term-open .ws-term { flex: 0 1 auto; }
+}

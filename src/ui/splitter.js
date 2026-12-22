@@ -17,8 +17,8 @@ import { h } from './util.js';
  */
 export function splitter(o) {
   const store = 'atlas.split.' + o.key;
-  let size = 0;
-  try { size = Number(localStorage.getItem(store)) || 0; } catch { /* not remembered */ }
+  let size = 0, chosen = 0;      // chosen: what the person dragged it to, or 0 while it follows the window
+  try { chosen = Number(localStorage.getItem(store)) || 0; } catch { /* not remembered */ }
   const el = h('div', { class: `split${o.upDown ? ' updown' : ''}`, role: 'separator', tabindex: '0', 'data-key': 'split-' + o.key,
     'aria-orientation': o.upDown ? 'horizontal' : 'vertical', 'aria-label': o.label, title: 'Drag to resize. Double click to put it back.' }, h('span', { class: 'split-grip', 'aria-hidden': 'true' }));
   const clamp = v => { const [lo, hi] = o.limits(); return Math.round(Math.max(lo, Math.min(Math.max(lo, hi), v))); };
@@ -27,17 +27,19 @@ export function splitter(o) {
     o.set(size);
     const [lo, hi] = o.limits();
     el.setAttribute('aria-valuemin', lo); el.setAttribute('aria-valuemax', Math.max(lo, hi)); el.setAttribute('aria-valuenow', size);
+    if (keep) chosen = size;
     if (keep) try { localStorage.setItem(store, String(size)); } catch { /* not remembered */ }
   };
-  const reset = () => { try { localStorage.removeItem(store); } catch { /* nothing kept */ } put(o.start(), false); };
+  const reset = () => { try { localStorage.removeItem(store); } catch { /* nothing kept */ } chosen = 0; put(o.start(), false); };
 
   el.addEventListener('pointerdown', e => {
     if (e.button !== undefined && e.button > 0) return;
     e.preventDefault();
+    const zoom = Number(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1;   // the pointer moves in screen units, sizes are in page units
     const from = o.upDown ? e.clientY : e.clientX, was = size || clamp(o.start());
     try { el.setPointerCapture(e.pointerId); } catch { /* the drag still works while the pointer stays on the handle */ }
     el.classList.add('dragging'); document.documentElement.classList.add('splitting');
-    const move = ev => { const d = (o.upDown ? ev.clientY : ev.clientX) - from; put(was + (o.flip ? -d : d)); };
+    const move = ev => { const d = ((o.upDown ? ev.clientY : ev.clientX) - from) / zoom; put(was + (o.flip ? -d : d)); };
     const end = () => { el.classList.remove('dragging'); document.documentElement.classList.remove('splitting'); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
   });
@@ -54,5 +56,5 @@ export function splitter(o) {
     else return;
     e.preventDefault();
   });
-  return { el, size: () => size, apply: () => put(size || o.start(), false) };
+  return { el, size: () => size, apply: () => put(chosen || o.start(), false) };
 }

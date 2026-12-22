@@ -40,7 +40,7 @@ const nameOf = p => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || Str
 const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 const label = (ico, text, size = 17) => [icon(ico, size), h('span', { text })];
-let moreOpen = false;
+let moreOpen = false, mapOpen = false;
 const MODE_WORD = { true: 'Look and change', false: 'Look only' };
 const size = n => (n < 1024 ? plural(n, 'byte') : bytes(n));
 const widen = el => { queueMicrotask(() => el.closest('dialog')?.classList.add('wide')); return el; };
@@ -49,8 +49,9 @@ export function init(rootEl, liveBus) {
   root = rootEl; live = liveBus;
   els.body = h('div', { class: 'ws-body' });
   swap(root,
-    h('div', { class: 'page-head' }, h('h1', { text: 'Workspace' }),
-      h('p', { class: 'lead', text: 'Look at and work on the files in a folder you choose. Atlas sees no folder until you add it here.' })),
+    h('div', { class: 'page-head ws-top' }, h('h1', { text: 'Workspace' }),
+      els.lead = h('p', { class: 'lead', text: 'Look at and work on the files in a folder you choose. Atlas sees no folder until you add it here.' }),
+      els.pick = h('div', { class: 'ws-pick', hidden: true })),
     els.body);
   let brainsSeen = '';
   live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); } });
@@ -164,12 +165,12 @@ function drawMap() {
     drawMap();
   }));
   const notes = (m?.notes || []).filter(Boolean);
-  swap(els.map,
-    h('p', { class: `ws-map-line${building ? ' busy' : ''}`, role: 'status' }, building ? h('span', { class: 'working', 'aria-hidden': 'true' }) : icon('search', 15), h('span', { text: codemap.error || mapLine(m) })),
+  swap(els.map, h('details', { open: mapOpen, ontoggle: e => { mapOpen = e.currentTarget.open; } },
+    h('summary', { class: `ws-map-line${building ? ' busy' : ''}`, 'data-key': 'ws-map-line' }, building ? h('span', { class: 'working', 'aria-hidden': 'true' }) : icon('search', 15), h('span', { role: 'status', text: codemap.error || mapLine(m) }), icon('right', 13, 'ws-map-turn')),
     h('p', { class: 'ws-map-what', text: 'Atlas keeps a map of the code in this folder so a brain can find things without reading every file. It stays on this PC.' }),
     notes.length ? h('ul', { class: 'ws-map-notes' }, notes.map(n => h('li', { text: n }))) : null,
     m?.skipped?.length ? h('p', { class: 'ws-map-what detail-only', text: `Folders left out, such as downloaded packages: ${m.skipped.slice(0, 6).join(', ')}${m.skipped.length > 6 ? ', and more' : ''}.` }) : null,
-    building ? null : again);
+    building ? null : again));
 }
 
 async function openWorkspace(id, force) {
@@ -193,6 +194,8 @@ async function openWorkspace(id, force) {
 // ---------------- the frame ----------------
 
 function layout() {
+  // With a folder open, the line of help gives its place to the folder's own controls.
+  els.lead.hidden = !!st.list.length; els.pick.hidden = !st.list.length;
   if (!st.list.length) {
     swap(els.body, h('div', { class: 'panel ws-welcome' },
       st.error ? h('p', { class: 'note bad', text: st.error }) : null,
@@ -204,7 +207,6 @@ function layout() {
         h('button', { type: 'button', class: 'btn', 'data-key': 'ws-clone', onclick: e => cloneProject(e.currentTarget) }, label('download', 'Get a project from GitHub')))));
     return;
   }
-  els.pick = h('div', { class: 'ws-pick' });
   els.sideTabs = h('div', { class: 'tabs ws-side-tabs', role: 'tablist', 'aria-label': 'Files or changes' });
   els.side = h('div', { class: 'ws-side-body' });
   els.tabs = h('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Open files' });
@@ -216,12 +218,12 @@ function layout() {
   els.askForm = h('form', { class: 'ws-ask-form' });
   els.ws = h('div', { class: 'ws' });
   makeSplits();
-  const fold = (which, words) => h('button', { type: 'button', class: 'ws-fold', 'data-key': `ws-${which}-shut`, 'aria-label': words, title: words, onclick: () => setCols({ [which + 'Shut']: true }) }, which === 'side' ? [icon('left', 15), h('span', { text: 'Hide' })] : [h('span', { text: 'Hide' }), icon('right', 15)]);
+  const fold = (which, words) => h('button', { type: 'button', class: 'ws-fold', 'data-key': `ws-${which}-shut`, 'aria-label': words, title: words, onclick: () => setCols({ [which + 'Shut']: true }) }, icon(which === 'side' ? 'left' : 'right', 16));
   const back = (which, ico, words, name) => h('button', { type: 'button', class: 'ws-reopen', 'data-key': `ws-${which}-open`, 'aria-label': words, title: words, onclick: () => setCols({ [which + 'Shut']: false }) }, icon(ico, 20), h('span', { text: name }));
   els.askFold = fold('ask', 'Hide the Ask Atlas column');
   swap(els.ws,
     h('aside', { class: 'panel ws-side', 'aria-label': 'Files' }, back('side', 'folder', 'Show the files column', 'Files'),
-      h('div', { class: 'ws-col-head' }, h('span', { class: 'ws-col-title', text: 'Files' }), fold('side', 'Hide the files column')), els.pick, els.sideTabs, els.side),
+      h('div', { class: 'ws-side-head' }, els.sideTabs, fold('side', 'Hide the files column')), els.side),
     splits.side.el,
     h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, els.tabs, els.bar, els.view, splits.term.el, term.el),
     splits.ask.el,
@@ -238,22 +240,24 @@ function layout() {
 const SIDE_MIN = 220, MAIN_MIN = 320, ASK_MIN = 320, HANDLE = 14, STRIP = 48;
 /** True while the three parts sit side by side. In a narrower window they stack, and there are no handles. */
 const sideBySide = () => !!els.ws && getComputedStyle(els.ws).getPropertyValue('--ws-cols').trim() === '3';
-const widthOf = sel => els.ws.querySelector(sel)?.getBoundingClientRect().width || 0;
+const widthOf = sel => els.ws.querySelector(sel)?.offsetWidth || 0;      // page units, like the sizes the handles set
+
+const between = (lo, v, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
 
 function makeSplits() {
   const total = () => els.ws.clientWidth;
   const askNow = () => (cols.askWide ? ASK_MIN : cols.askShut ? STRIP : Math.max(ASK_MIN, widthOf('.ws-ask')));
   const sideNow = () => (cols.sideShut ? STRIP : Math.max(SIDE_MIN, widthOf('.ws-side')));
-  splits.side = splitter({ key: 'ws-side', label: 'Width of the files column', start: () => (total() < 1080 ? 250 : 290),
+  splits.side = splitter({ key: 'ws-side', label: 'Width of the files column', start: () => between(270, total() * 0.16, 360),
     limits: () => [SIDE_MIN, Math.max(SIDE_MIN, total() - askNow() - (cols.askWide ? 0 : MAIN_MIN) - 2 * HANDLE)],
     set: px => els.ws.style.setProperty('--ws-side', px + 'px') });
   // Ask Atlas may take up to 70% of the width, as long as the other two keep their smallest widths.
-  splits.ask = splitter({ key: 'ws-ask', label: 'Width of the Ask Atlas column', flip: true, start: () => 440,
+  splits.ask = splitter({ key: 'ws-ask', label: 'Width of the Ask Atlas column', flip: true, start: () => between(400, total() * 0.3, 760),
     limits: () => [ASK_MIN, Math.max(ASK_MIN, Math.min(Math.round(total() * 0.7), total() - sideNow() - MAIN_MIN - 2 * HANDLE))],
     set: px => els.ws.style.setProperty('--ws-ask', px + 'px') });
   // The Commands panel under the editor: drag its top edge up and down.
   splits.term = splitter({ key: 'ws-term', label: 'Height of the Commands panel', upDown: true, flip: true, start: () => 384,
-    limits: () => [200, Math.max(200, Math.round(window.innerHeight * 0.7))],
+    limits: () => [200, Math.max(200, Math.round(els.ws.clientHeight * 0.7))],
     set: px => els.ws.style.setProperty('--ws-term', px + 'px') });
 }
 
@@ -286,18 +290,18 @@ function renderPicker() {
   const select = h('select', { id: 'ws-select', 'data-key': 'ws-select', onchange: e => openWorkspace(e.target.value) },
     st.list.map(x => h('option', { value: x.id, selected: x.id === st.id, text: isWaiting(x) ? `${x.name} (waiting)` : x.exists ? x.name : `${x.name} (folder not found)` })));
   swap(els.pick,
-    h('label', { class: 'ws-label', for: 'ws-select', text: 'Workspace' }),
+    h('label', { class: 'sr-only', for: 'ws-select', text: 'Workspace' }),
     select,
     w ? h('div', { class: 'ws-mode' },
       h('span', { class: `ws-badge ${w.write ? 'write' : 'look'}` }, icon(w.write ? 'pencil' : 'eye', 15), h('span', { text: MODE_WORD[w.write] })),
       h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-mode', onclick: e => changeMode(e.currentTarget), text: 'Change' })) : null,
     h('div', { class: 'ws-pick-go' },
       h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-add', onclick: e => addFolder(e.currentTarget) }, label('plus', 'Add a folder', 15)),
-      h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-more', 'aria-expanded': String(moreOpen), onclick: () => { moreOpen = !moreOpen; renderPicker(); } }, label(moreOpen ? 'up' : 'down', moreOpen ? 'Less' : 'More', 15))),
-    moreOpen ? h('div', { class: 'ws-pick-more' },
-      w ? h('p', { class: 'ws-where', title: w.path }, h('span', { class: 'ws-label', text: 'Folder: ' }), w.path) : null,
       h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-clone', onclick: e => cloneProject(e.currentTarget) }, label('download', 'Get a project from GitHub', 15)),
-      w ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'ws-forget', onclick: e => forget(e.currentTarget) }, label('remove', 'Forget this workspace', 15)) : null) : null);
+      w ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-more', 'aria-expanded': String(moreOpen), onclick: () => { moreOpen = !moreOpen; renderPicker(); } }, label(moreOpen ? 'up' : 'down', moreOpen ? 'Less' : 'More', 15)) : null),
+    moreOpen && w ? h('div', { class: 'ws-pick-more' },
+      h('p', { class: 'ws-where', title: w.path }, h('span', { class: 'ws-label', text: 'Folder: ' }), w.path),
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'ws-forget', onclick: e => forget(e.currentTarget) }, label('remove', 'Forget this workspace', 15))) : null);
 }
 
 const MODES = [
@@ -492,14 +496,15 @@ function renderFiles() {
     h('label', { class: 'sr-only', for: 'ws-q', text: 'Search in the files of this workspace' }),
     h('input', { id: 'ws-q', type: 'text', 'data-key': 'ws-q', placeholder: 'Search in the files', value: st.search?.q || '', autocomplete: 'off' }),
     h('button', { type: 'submit', class: 'btn small', 'data-key': 'ws-q-go' }, label('search', 'Search', 15)));
-  if (st.search) { swap(els.side, form, searchResults()); return; }
-  swap(els.side, form,
+  // The search and the New buttons stay in sight at the top, and what can be done with the chosen file stays at the bottom.
+  const tools = h('div', { class: 'ws-side-tools' }, form, st.search ? null : newButtons());
+  if (st.search) { swap(els.side, tools, searchResults()); return; }
+  swap(els.side, tools,
     st.treeError ? h('p', { class: 'note bad', text: st.treeError }) : !top ? h('p', { class: 'working', text: 'Opening the folder...' })
       : top.entries.length ? h('ul', { class: 'ws-tree', role: 'tree', 'aria-label': 'Files in this workspace' }, treeRows(''))
         : h('p', { class: 'empty', text: 'This folder is empty.' }),
     top?.more ? h('p', { class: 'hint', text: 'Only the first 3,000 are shown.' }) : null,
-    top && !st.treeError ? mapCard() : null,
-    fileActions());
+    h('div', { class: 'ws-side-foot' }, fileActions(), top && !st.treeError ? mapCard() : null));
 }
 
 function treeRows(path) {
@@ -528,17 +533,25 @@ async function toggleFolder(e) {
   renderFiles();
 }
 
+/** Where a new file or folder goes: inside the chosen folder, or beside the chosen file. */
+const newPlace = () => (st.sel ? (st.sel.dir ? st.sel.path : dirOf(st.sel.path)) : '');
+
+function newButtons() {
+  if (!canWrite()) return null;
+  const where = newPlace(), tip = where ? `Goes inside "${nameOf(where)}"` : 'Goes in the top folder. Choose a folder first to put it inside that one.';
+  return h('div', { class: 'ws-actions-grid' },
+    h('button', { type: 'button', class: 'btn small', 'data-key': 'f-new', title: tip, onclick: e => newItem(e.currentTarget, where, false) }, label('plus', 'New file', 15)),
+    h('button', { type: 'button', class: 'btn small', 'data-key': 'f-newdir', title: tip, onclick: e => newItem(e.currentTarget, where, true) }, label('folder', 'New folder', 15)));
+}
+
 function fileActions() {
   if (!canWrite()) return h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'Look only. To change files, press Change beside "Look only" above.' }));
   const sel = st.sel;
-  const where = sel ? (sel.dir ? sel.path : dirOf(sel.path)) : '';
   return h('div', { class: 'ws-actions' },
-    h('p', { class: 'ws-actions-where', text: sel ? `Chosen: ${nameOf(sel.path)}` : 'New things go in the top folder. Press a folder first to put them inside it.' }),
-    h('div', { class: 'ws-actions-grid' },
-      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-new', onclick: e => newItem(e.currentTarget, where, false) }, label('plus', 'New file', 15)),
-      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-newdir', onclick: e => newItem(e.currentTarget, where, true) }, label('folder', 'New folder', 15)),
-      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', disabled: !sel, onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
-      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', disabled: !sel, onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))),
+    sel ? h('p', { class: 'ws-actions-where', title: sel.path, text: `Chosen: ${nameOf(sel.path)}` }) : null,
+    sel ? h('div', { class: 'ws-actions-grid' },
+      h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))) : null,
     h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)));
 }
 
@@ -1162,11 +1175,9 @@ function renderAskForm() {
     h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are switched off on the Tools screen.'
       : !canWrite() ? 'This workspace is look only, so Atlas cannot make or change files here. Press Change above to allow it.'
         : 'It can then look through this workspace itself, and make or change files in it. It asks you first.' })));
-  let hinted = true; try { hinted = localStorage.getItem('atlas.ws.hinted') === '1'; } catch { /* no hint */ }
-  const hint = !hinted && !st.ask.turns.length ? h('p', { class: 'ws-ask-hint', 'data-key': 'ws-ask-hint' }, icon('wand', 15), h('span', { text: 'Ask Atlas to make or change files here, for example: Make a web page called index.html that shows our opening hours.' })) : null;
   swap(els.askForm,
     h('p', { class: `ws-ask-ctx${ctx.private ? ' private' : ''}`, role: 'note' }, icon(ctx.private ? 'lock' : 'file', 15), h('span', { text: ctx.line })),
-    quick, hint, input, h('div', { class: 'ws-ask-go' }, useLine, stop || send));
+    quick, input, h('div', { class: 'ws-ask-go' }, useLine, stop || send));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
@@ -1183,7 +1194,6 @@ async function ask(text) {
   const messages = st.ask.turns.filter(t => t.done && !t.error).flatMap(t => [{ role: 'user', content: t.sent }, { role: 'assistant', content: t.text }]).slice(-6);
   const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', auto: st.ask.brainId === AUTO.id, brain: st.ask.brainId === AUTO.id ? 'Atlas' : texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
   st.ask.turns.push(turn);
-  try { localStorage.setItem('atlas.ws.hinted', '1'); } catch { /* shown again next time */ }
   st.ask.jobId = 'starting';
   const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
   renderAskHead(); renderAskLog(); renderAskForm();
@@ -1291,9 +1301,9 @@ function renderAskLog() {
   if (!els.askLog) return;
   if (!st.ask.turns.length) {
     swap(els.askLog, h('div', { class: 'ws-ask-empty' },
-      h('p', { text: 'Ask a brain about the file you have open: what it does, what is wrong with it, or how to change it.' }),
-      h('p', { text: 'A brain can suggest a change. You see it before and after, and nothing is written unless you press Apply.' }),
-      h('p', { text: 'With "Let Atlas use tools" ticked, it can also make new files in this workspace when you ask.' })));
+      h('p', { class: 'ws-ask-empty-title', text: 'Ask about your files' }),
+      h('p', { text: 'Open a file and ask what it does, what is wrong with it, or how to change it. Nothing is written unless you press Apply.' }),
+      h('p', { text: 'With "Let Atlas use tools" ticked, it can also make files. For example: Make a web page called index.html that shows our opening hours.' })));
     return;
   }
   // Each turn's element is made once and then only brought up to date, so selected text stays selected

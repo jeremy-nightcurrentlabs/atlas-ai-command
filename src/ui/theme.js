@@ -1,17 +1,17 @@
 // Sets the look before the page is drawn, so the wrong one never flashes:
 //   colours   Auto (follow this PC), Night or Day
-//   text size Normal, Large or Larger (the whole interface grows through one variable, --scale)
+//   text size Smaller, Small, Normal, Large or Larger (the whole interface grows through one variable, --scale)
 //   view      Simple (the default) or Detailed
 // Each choice is remembered on this PC only. For checking a look without changing the saved
 // choice, add ?theme=day, ?size=larger or ?view=detailed to the address.
 (function () {
   var root = document.documentElement;
   var mq = window.matchMedia('(prefers-color-scheme: light)');
-  var SCALE = { normal: 1, large: 1.125, larger: 1.25 };
+  var SCALE = { smaller: .8, small: .9, normal: 1, large: 1.125, larger: 1.25 };
   var forced = {};
   try {
     var m = /[?&]theme=(night|day)\b/.exec(location.search); if (m) forced.theme = m[1];
-    m = /[?&]size=(normal|large|larger)\b/.exec(location.search); if (m) forced.size = m[1];
+    m = /[?&]size=(smaller|small|normal|large|larger)\b/.exec(location.search); if (m) forced.size = m[1];
     m = /[?&]view=(simple|detailed)\b/.exec(location.search); if (m) forced.view = m[1];
   } catch (e) { /* no address */ }
 
@@ -22,7 +22,7 @@
     try { if (value === fallback) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* private window */ }
   }
   function theme() { return forced.theme || read('atlas-theme', ['night', 'day'], 'auto'); }
-  function size() { return forced.size || read('atlas-size', ['large', 'larger'], 'normal'); }
+  function size() { return forced.size || read('atlas-size', ['smaller', 'small', 'large', 'larger'], 'normal'); }
   function view() { return forced.view || read('atlas-view', ['detailed'], 'simple'); }
 
   // The layout follows the room there really is: the window width divided by the text size.

@@ -67,7 +67,7 @@ It is built for a home, and made to be easy for people who are not technical.
 - **Safety you can see.** A Safety screen says in plain words what is protected. It starts at
   "This PC only", and sharing of every kind is off until you turn it on. An optional PIN
   guards changes.
-- **Simple and Detailed views, Night and Day themes, three text sizes**, a desktop window and
+- **Simple and Detailed views, Night and Day themes, five text sizes**, a desktop window and
   a tray icon.
 
 ## What you need

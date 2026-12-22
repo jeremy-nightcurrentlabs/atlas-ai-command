@@ -514,7 +514,7 @@ const PAGES = {
       h('div', { class: 'setup-look' },
         h('h2', { class: 'question', text: 'First, how would you like Atlas to look?' }),
         segGroup('setup-colours', 'Colours', [['night', 'Night', 'Always dark'], ['day', 'Day', 'Always light'], ['auto', 'Auto', `Follows ${SYSTEM}`]], window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 18)),
-        segGroup('setup-size', 'Text size', [['normal', 'Normal', 15], ['large', 'Large', 18], ['larger', 'Larger', 21]], window.atlasLook.size(), v => window.atlasLook.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' })),
+        segGroup('setup-size', 'Text size', [['smaller', 'Smaller', 11], ['small', 'Small', 13], ['normal', 'Normal', 15], ['large', 'Large', 18], ['larger', 'Larger', 21]], window.atlasLook.size(), v => window.atlasLook.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' })),
         h('p', { class: 'setup-more', text: 'You can change both at any time, at the top of every screen.' })),
     ];
   },
