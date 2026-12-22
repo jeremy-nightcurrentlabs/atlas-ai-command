@@ -15,7 +15,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import {
   SYS, SERVICE, PROGRAM_DIR, CORE_SCRIPT, serviceDataDir, serviceAccount, serviceSid, readMarker, windowsAcl, sddlProblem,
-  windowsTrusted, unixProblem, winTool, POWERSHELL, programRoots, programTree, existingDataProblem, setExactAcl, sameAcl, windowsDataSddl, windowsMarkerSddl, systemdUnit, launchDaemonPlist, windowsServiceConf, winQuote, type ServicePlan,
+  windowsTrusted, unixProblem, winTool, POWERSHELL, programRoots, programTree, existingDataProblem, setExactAcl, makeFolderWithAcl, undoNewFolder, windowsAclMany, sameAcl, windowsDataSddl, windowsMarkerSddl, systemdUnit, launchDaemonPlist, windowsServiceConf, winQuote, type ServicePlan,
 } from '../src/core/startup.ts';
 
 const say = (...lines: string[]) => { for (const l of lines) console.log(l); };
@@ -39,6 +39,15 @@ const DATA = serviceDataDir();
 const MARKER = path.join(DATA, SERVICE.marker);
 const done: string[] = [];
 const did = (s: string) => { done.push(s); say('  - ' + s); };
+let madeData = false;      // this run made the data folder (so a failed run must not leave it for a later install to trust)
+/** After a failed install: the data folder this run made is removed, or renamed as untrusted, never left to be trusted later. */
+function undoData() {
+  if (!madeData) return;
+  const u = undoNewFolder(DATA, ['service.json', 'service.json.tmp']);
+  if (u.how === 'removed') say(`  - Removed the data folder ${DATA} made by this attempt`);
+  else if (u.how === 'renamed') say(`  - The data folder made by this attempt held other things, so it was renamed to ${u.where}. Atlas will never use it. Look at it, then delete it.`);
+  else say(`  - The data folder ${DATA} made by this attempt could not be removed or renamed. Move it away yourself before you try again: a later install would refuse it anyway if it is not exactly Atlas's own.`);
+}
 
 // ---------- who is running this
 
@@ -114,20 +123,6 @@ async function isPerson(sid: string, me: string): Promise<boolean> {
   if (sid === me) return true;
   const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command', "@(Get-CimInstance Win32_UserAccount -Filter \"SID='$env:ATLAS_WHO'\").Count"], { env: { ...process.env, ATLAS_WHO: sid } });
   return r.code === 0 && Number(r.out.trim()) > 0;
-}
-
-/** Windows: the permission lists of many files at once (empty text for one that could not be read). */
-async function windowsAclMany(paths: string[]): Promise<string[]> {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-acl-'));
-  const list = path.join(tmp, 'list.txt');
-  try {
-    fs.writeFileSync(list, paths.join('\r\n'), 'utf8');
-    const r = await run(POWERSHELL(), ['-NoProfile', '-NonInteractive', '-Command',
-      "Get-Content -LiteralPath $env:ATLAS_LIST -Encoding UTF8 | ForEach-Object { try { (Get-Acl -LiteralPath $_ -ErrorAction Stop).Sddl } catch { '-' } }"],
-      { env: { ...process.env, ATLAS_LIST: list }, timeout: 600000 });
-    const lines = r.out.split(/\r?\n/).filter(Boolean);
-    return paths.map((_, i) => lines[i] && lines[i] !== '-' ? lines[i] : '');
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 /**
@@ -212,10 +207,14 @@ async function winInstall() {
     //    The owner may read its permissions (so the desktop app can check them) and, below, two files.
     //    A new folder gets one complete permission list that replaces everything, read back and compared.
     if (!existed) {
-      fs.mkdirSync(DATA);                                   // not recursive: its parent is ProgramData, which is always there
+      // Made together with its complete permission list in one step: there is no moment in which it has ProgramData's
+      // permissions, under which other accounts could add things to it. Fails if anything is already there.
       const want = windowsDataSddl(SVC_SID, ownerSid);
-      const got = await setExactAcl(DATA, want);
-      if (!sameAcl(got, want)) { try { fs.rmdirSync(DATA); } catch { /* left for the administrator to look at */ } throw new Error(`The data folder did not get the expected permissions (it has: ${got || 'unknown'}).`); }
+      const made = await makeFolderWithAcl(DATA, want);
+      if (!made.ok) throw new Error(`The data folder could not be made (${made.why}).`);
+      madeData = true;
+      const got = made.sddl;
+      if (!sameAcl(got, want)) throw new Error(`The data folder did not get the expected permissions (it has: ${got || 'unknown'}).`);
       if (fs.readdirSync(DATA).length) throw new Error(`Something was put into ${DATA} while it was being made. Look at that folder, move it away, and run the install again.`);
       await must(WIN_LOW, ['--protect', DATA], 'Marking the data folder');
       did(`Made the data folder ${DATA} with exactly these permissions: ${want}`);
@@ -239,6 +238,7 @@ async function winInstall() {
   } catch (e) {
     say('', 'Something went wrong: ' + (e as Error).message, 'Undoing what was done so far...');
     await winRemove(true);
+    undoData();
     process.exitCode = 1; return;
   }
   await waitForCore();
@@ -291,7 +291,8 @@ async function linuxInstall() {
   }
   const existed = (() => { try { fs.lstatSync(DATA); return true; } catch { return false; } })();
   if (existed) {
-    const why = await existingDataProblem(DATA, { sys: 'linux', serviceUid: await idOf(SERVICE.linuxUser) });
+    const gr = await run('getent', ['group', SERVICE.group]);
+    const why = await existingDataProblem(DATA, { sys: 'linux', serviceUid: await idOf(SERVICE.linuxUser), ownersGid: gr.code === 0 ? Number(gr.out.split(':')[2]) : null });
     if (why) { say(...looseFolder(why)); process.exitCode = 1; return; }
   } else {
     const up = unixProblem(path.dirname(DATA), null, 0);
@@ -324,6 +325,7 @@ async function linuxInstall() {
   } catch (e) {
     say('', 'Something went wrong: ' + (e as Error).message, 'Undoing what was done so far...');
     await linuxRemove(true);
+    undoData();
     process.exitCode = 1; return;
   }
   await waitForCore();
@@ -392,6 +394,7 @@ async function macInstall() {
   } catch (e) {
     say('', 'Something went wrong: ' + (e as Error).message, 'Undoing what was done so far...');
     await macRemove(true);
+    undoData();
     process.exitCode = 1; return;
   }
   await waitForCore();
@@ -437,7 +440,10 @@ async function unixIsAdmin(user: string): Promise<boolean> {
 /** Linux and macOS: a new data folder is made (never through a link), or the one that passed the checks is kept. */
 function makeOrKeepData(existed: boolean, uid: number, gid: number) {
   if (!existed) {
-    fs.mkdirSync(DATA, { mode: 0o700 });                 // not recursive: the folder above is always there
+    // One step: mkdir as root with mode 700 makes the folder already private to root, so nobody else can add anything to it.
+    // Not recursive: the folder above is always there.
+    fs.mkdirSync(DATA, { mode: 0o700 });
+    madeData = true;
     const st = fs.lstatSync(DATA);
     if (st.isSymbolicLink() || !st.isDirectory() || st.uid !== 0 || fs.readdirSync(DATA).length) throw new Error(`The data folder ${DATA} was changed while it was being made.`);
   }

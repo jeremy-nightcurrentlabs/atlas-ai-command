@@ -67,7 +67,7 @@ Only if you press Yes is that one folder shared. A look-only workspace is shared
 
 You can add a workspace that the service cannot see yet. Atlas then shows it as waiting: "Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window." The desktop app asks you about it, as above. Until you say yes, Atlas cannot open, change or run anything in that folder. Once it can see the folder, Atlas makes every normal check on it before using it, so a folder that turns out to be, for example, a link to a system folder stays unusable and says why.
 
-The question always shows the real folder. If the workspace was added through a link, junction or shortcut, Atlas does not share it and asks you to add the real folder instead. Just before sharing, Atlas checks again that it is still exactly the same folder.
+The question always shows the real folder. If the workspace was added through a link, junction or shortcut, Atlas does not share it and asks you to add the real folder instead. Just before sharing, Atlas checks again that it is still exactly the same folder. On Windows it also holds the folder open while sharing it, so it cannot be renamed or swapped meanwhile. On Linux and macOS the sharing follows the check within a few milliseconds; that small gap remains.
 
 Atlas asks about at most 5 folders by itself each time the window starts. If more are waiting, it says so once and asks nothing more until you choose **Folders waiting for permission** from the Atlas icon near the clock.
 
@@ -91,7 +91,7 @@ It prints each thing it does. In short it:
 - builds a small service program from `tools/service/AtlasService.cs`, using the C# compiler that is part of Windows (nothing is downloaded), into `C:\Program Files\Atlas AI Command Service`;
 - registers a Windows service named **Atlas AI Command** (`AtlasAICommand`), running as the built-in account `NT SERVICE\AtlasAICommand`, starting shortly after the computer starts;
 - takes away every special right the service would otherwise have, except the right to pass through folders, so the service has nothing it could use to make itself the system;
-- makes the shared data folder `C:\ProgramData\Atlas AI Command` and gives it one complete permission list that replaces everything else: the system and administrators may do anything, the service may read and change, and your account may only see the list itself. It reads the list back and stops if it is not exactly that;
+- makes the shared data folder `C:\ProgramData\Atlas AI Command` together with its own complete permission list, in one step (so there is no moment in which other accounts could add anything to it): the system and administrators may do anything, the service may read and change, and your account may only see the list itself. It reads the list back and stops if it is not exactly that;
 - marks the data folder so that commands Atlas runs with reduced rights ("careful commands") cannot read it;
 - lets the service read (not change) the Atlas program folder;
 - writes the file `service.json` in the data folder, which tells the desktop app to use the service;
@@ -100,7 +100,8 @@ It prints each thing it does. In short it:
 The install refuses to go ahead, changing nothing, when:
 
 - **another account could change anything the service runs.** Every file and folder of the program is checked (its own code, its packages, its engines and Node.js itself), and links or junctions inside it are refused. The install tells you the exact command that makes the folder private to you. If your own account is not an administrator but can change the program, the install still goes ahead but warns you: anyone using your account can then control the service.
-- **the data folder already exists and might not be Atlas's own.** Someone else could have made `C:\ProgramData\Atlas AI Command` before you, to read what Atlas keeps there. An existing folder is only used if it is owned by the system, administrators or the service, nobody else has any permission on it, and it holds only what an earlier Atlas service leaves, with no links or junctions. Otherwise, look at the folder, move it away, and run the install again.
+- **the data folder already exists and might not be Atlas's own.** Someone else could have made `C:\ProgramData\Atlas AI Command` before you, to read what Atlas keeps there. An existing folder is only used if it, and every file and folder inside it at every level, is owned by the system, administrators or the service, nobody else has any permission on any of them, it holds only what an earlier Atlas service leaves, and nothing inside is a link or junction. Otherwise, look at the folder, move it away, and run the install again.
+- If an install fails after making the data folder, the folder is removed again, or, if anything other than what the install wrote is in it, renamed to "Atlas AI Command (untrusted ...)" so no later install uses it.
 
 To share Atlas with someone else's account instead of your own, add `--owner <their account name>`.
 

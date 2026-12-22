@@ -40,6 +40,8 @@ export const CAREFUL_MODES: CarefulMode[] = ['brains', 'all', 'off'];
 export const CAREFUL_NOTE = 'This command ran with reduced rights, so it could change files only in its workspace folder; if it needs more, the owner can allow full rights for this workspace on the Workspace screen.';
 /** Shown while a workspace folder is made ready the first time. */
 export const PREPARING_NOTE = 'Getting this workspace folder ready for careful commands. This is done once, and can take a while for a big folder.';
+/** Shown while a careful command waits for Atlas to finish fetching or sending version history with full rights. */
+export const WAITING_NOTE = 'Getting ready: waiting for Atlas to finish fetching or sending version history in this folder.';
 
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
@@ -120,9 +122,9 @@ export const SCRATCH_DIRS = ['tmp', 'npm', 'pip', 'go-build', 'nuget', 'yarn', '
 export const HOME_TOOLS = ['.nvm', '.volta', '.pyenv', '.rustup', '.cargo/bin', '.local/bin', '.local/share/pnpm', 'go/bin', '.deno/bin', '.bun/bin', '.gitconfig', '.config/git/config'];
 
 /** Linux: folders where programs of this account listen for local connections (the session bus, key agents, containers). Hidden in the box. */
-export const SOCKET_DIRS = (uid: number) => [`/run/user/${uid}`, '/run/podman', '/run/containerd'];
+export const SOCKET_DIRS = (uid: number) => [`/run/user/${uid}`, '/run/podman', '/run/containerd', '/run/dbus', '/run/incus', '/run/libvirt', '/var/run/libvirt', '/var/snap/lxd/common/lxd'];
 /** Linux: single listening files. Covered with an empty file in the box. */
-export const SOCKET_FILES = ['/var/run/docker.sock', '/run/docker.sock'];
+export const SOCKET_FILES = ['/var/run/docker.sock', '/run/docker.sock', '/run/lxd.socket'];
 /** Names taken out of a careful command's environment: they point at programs that would act for the owner. */
 export const HIDDEN_ENV: Record<'linux' | 'other', string[]> = {
   linux: ['DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'SSH_AUTH_SOCK', 'SSH_AGENT_PID', 'GPG_AGENT_INFO', 'DOCKER_HOST', 'WAYLAND_DISPLAY', 'DISPLAY', 'XAUTHORITY'],
@@ -243,13 +245,13 @@ const GIT_ALLOWED: Record<string, { sub: boolean; keys: string[]; urls?: string[
 };
 const GIT_CONFIG_MAX = 200 * 1024;
 
-/** A remote address git may be given: https, ssh, git, user@host:path, or a plain path; never another transport and never a leading dash. */
+/** A remote address Atlas may fetch from or send to with full rights: https, ssh, git or user@host:path; never a path on this PC, file://, another transport, or a leading dash. */
 export function plainGitUrl(u: string): boolean {
   if (!u || u.startsWith('-') || u.includes('::') || /[\0\r\n]/.test(u)) return false;
   if (/^(https|ssh|git):\/\/[^\s]+$/i.test(u)) return true;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) return false;                       // any other scheme (http, file, ext...)
-  if (/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]*$/.test(u)) return true;        // user@host:path
-  return !/^[a-z][a-z0-9+.-]+:(?![\\/])/i.test(u) || /^[A-Za-z]:[\\/]/.test(u);   // a plain path (a drive letter is fine)
+  // user@host:path. Never a path on this PC: a repository there brings its own hooks.
+  return /^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]*$/.test(u);
 }
 
 /** Checks the text of one git settings file. Answers null when every setting is on the short list, otherwise the first other one, by name. */
@@ -299,6 +301,8 @@ export function gitSettingsCheck(folder: string): { plain: true } | { plain: fal
     const dotgit = path.join(dir, '.git');
     let st: fs.Stats | null = null;
     try { st = fs.lstatSync(dotgit); } catch { /* not here */ }
+    // git also takes a folder that itself looks like its own folder (HEAD, objects, refs) as the repository.
+    if (!st && looksLikeGitFolder(dir)) return { plain: false, first: `the folder ${dir} itself is laid out as a version history folder` };
     if (st) {
       if (!st.isDirectory()) return { plain: false, first: '.git is a file or link, not a folder' };
       for (const extra of ['commondir', 'config.worktree']) if (fs.existsSync(path.join(dotgit, extra))) return { plain: false, first: `.git/${extra}` };
@@ -308,7 +312,12 @@ export function gitSettingsCheck(folder: string): { plain: true } | { plain: fal
       try { if (fs.statSync(cfg).size > GIT_CONFIG_MAX) return { plain: false, first: 'a .git/config file that is too big' }; text = fs.readFileSync(cfg, 'utf8'); }
       catch { return { plain: false, first: 'a .git/config file Atlas cannot read' }; }
       const first = gitConfigFirstProblem(text);
-      return first ? { plain: false, first } : { plain: true };
+      if (first) return { plain: false, first };
+      // A project inside the project (a "submodule") makes git run inside it too, with its own settings.
+      const links = gitlinksIn(path.join(dotgit, 'index'));
+      if (links === null) return { plain: false, first: 'a .git/index file Atlas cannot read' };
+      if (links > 0) return { plain: false, first: 'a project inside this project (a submodule)' };
+      return { plain: true };
     }
     const up = path.dirname(dir);
     if (up === dir) return { plain: true };
@@ -316,10 +325,35 @@ export function gitSettingsCheck(folder: string): { plain: true } | { plain: fal
   }
 }
 
-/** The plain refusal when a git call is not plain and cannot be run with reduced rights. */
-export function gitRefusal(first: string | null, why: string): string {
-  if (!first) return `Atlas did not use version history here just now, because a command with reduced rights is running in this folder and ${why.replace(/^./, c => c.toLowerCase())} Try again when it has ended.`;
-  return `This project's version history has a setting that can run a program (${first}). Atlas will not use it with full rights. Remove it from the file .git/config in this folder, and version history works here again. (${why})`;
+/** git's own test for a folder that is a repository folder: HEAD, objects and refs. */
+export function looksLikeGitFolder(dir: string): boolean {
+  try { return fs.statSync(path.join(dir, 'HEAD')).isFile() && fs.statSync(path.join(dir, 'objects')).isDirectory() && fs.statSync(path.join(dir, 'refs')).isDirectory(); } catch { return false; }
+}
+
+/** How many entries of git's index are projects inside the project (type 160000). 0 when there is no index; null when it cannot be told. */
+export function gitlinksIn(indexFile: string): number | null {
+  let b: Buffer;
+  try { if (!fs.existsSync(indexFile)) return 0; if (fs.statSync(indexFile).size > 256 * 1024 * 1024) return null; b = fs.readFileSync(indexFile); } catch { return null; }
+  if (b.length < 12 || b.toString('latin1', 0, 4) !== 'DIRC') return null;
+  const version = b.readUInt32BE(4), count = b.readUInt32BE(8);
+  if (version !== 2 && version !== 3) return null;               // version 4 packs names differently: not read here
+  let at = 12, links = 0;
+  for (let i = 0; i < count; i++) {
+    if (at + 62 > b.length) return null;
+    const mode = b.readUInt32BE(at + 24);
+    if ((mode & 0o170000) === 0o160000) links++;
+    const flags = b.readUInt16BE(at + 60);
+    const head = version === 3 && (flags & 0x4000) ? 64 : 62;
+    let nameLen = flags & 0x0fff;
+    if (nameLen === 0x0fff) { const end = b.indexOf(0, at + head); if (end < 0) return null; nameLen = end - at - head; }
+    at += Math.floor((head + nameLen + 8) / 8) * 8;
+  }
+  return links;
+}
+
+/** The plain refusal when one of Atlas's own git calls must run with reduced rights and cannot. */
+export function gitRefusal(why: string): string {
+  return `Commands with reduced rights have been used in this folder, so Atlas no longer trusts its version history and uses it only with reduced rights. That is not possible right now: ${why.replace(/\.?$/, '.')} Atlas did not run git here.`;
 }
 
 // ---------- can this PC do it?
@@ -443,17 +477,22 @@ export class Careful {
    * Everything a careful command in this workspace needs, made ready. `slow` is called first if the workspace
    * folder itself has to be marked (the first time only: that is the part that can take a while).
    */
-  prepare(w: { id: string; path: string }, slow: () => void): Promise<{ scratch: string; launcher?: string }> {
+  prepare(w: { id: string; path: string }, slow: () => void): Promise<{ scratch: string; folder: string; launcher?: string }> {
     return this.chain(w.id, async () => {
+      // The folder must still be the one that was checked when it was added; that checked path is used from here on.
+      let folder: string;
+      try { folder = fs.realpathSync(w.path); } catch { throw new Error(`the folder ${w.path} is no longer there`); }
+      if (!sameFolder(folder, w.path)) throw new Error('the workspace folder was moved or replaced by a link since it was added');
+      folder = w.path;
+      this.mark(w.id, folder);
       const scratch = this.scratchOf(w.id);
       fs.mkdirSync(scratch, { recursive: true, mode: 0o700 });
       for (const s of SCRATCH_DIRS) fs.mkdirSync(path.join(scratch, s), { recursive: true });
-      if (!WIN) return { scratch };
+      if (!WIN) return { scratch, folder };
       const exe = await this.launcher();
       if (!this.dataP) { this.dataP = run(exe, ['--protect', this.d.dataDir], 30 * 60_000).then(() => undefined); this.dataP.catch(() => { this.dataP = null; }); }
       await this.dataP;
       if (!this.scratchDone.has(w.id)) { await run(exe, ['--open', scratch], 10 * 60_000); this.scratchDone.add(w.id); }
-      const folder = fs.realpathSync(w.path);
       const before = this.prepared()[w.id];
       if (!before || !sameFolder(before, folder)) {
         if (before) await this.closeFolder(before);
@@ -461,9 +500,23 @@ export class Careful {
         await run(exe, ['--open', folder], 60 * 60_000);
         this.setPrepared({ ...this.prepared(), [w.id]: folder });
       }
-      return { scratch, launcher: exe };
+      return { scratch, folder, launcher: exe };
     });
   }
+
+  /**
+   * Workspaces where a command has run with reduced rights. Such a command could have left anything in the folder,
+   * so Atlas's own git calls there run with reduced rights from then on. Kept until the workspace is removed.
+   */
+  marked(): string[] { const v = this.d.store.getSetting<unknown>('commands.marked', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
+  mark(workspaceId: string, folder?: string) {
+    const m = this.marked(); if (!m.includes(workspaceId)) this.d.store.setSetting('commands.marked', [...m, workspaceId], 'atlas');
+    // The folder is remembered too, and never forgotten: removing a workspace and adding the same folder again does not make it trusted.
+    if (folder) { const f = this.markedFolders(); if (!f.includes(folder)) this.d.store.setSetting('commands.markedFolders', [...f, folder].slice(-1000), 'atlas'); }
+  }
+  markedFolders(): string[] { const v = this.d.store.getSetting<unknown>('commands.markedFolders', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
+  /** Only for workspaces that were removed. */
+  forgetMarks(keep: Set<string>) { const m = this.marked(); const next = m.filter(id => keep.has(id)); if (next.length !== m.length) this.d.store.setSetting('commands.marked', next, 'atlas'); }
 
   private async closeFolder(folder: string) {
     if (!WIN || !fs.existsSync(folder)) return;
