@@ -1,5 +1,6 @@
 // Careful commands: running a command with fewer rights than the owner's account has, so that a command
-// a brain asked for can change files only in its workspace folder and in a scratch folder.
+// a brain asked for cannot change most of the owner's files. On Linux it can change only its workspace and scratch
+// folders; on Windows it can change every folder Atlas prepared for careful commands (all share one mark), and no other.
 //
 // How, on each kind of PC (none of it needs administrator rights, and nothing is downloaded):
 //   - Windows: the command runs at LOW integrity level, started by a small launcher (tools/confine/AtlasLow.cs)
@@ -37,11 +38,11 @@ export type Confined = { program: string; args: string[]; env: Record<string, st
 
 export const CAREFUL_MODES: CarefulMode[] = ['brains', 'all', 'off'];
 /** Said to a brain (and kept on the run) when a careful command ends with a problem. One sentence. */
-export const CAREFUL_NOTE = 'This command ran with reduced rights, so it could change files only in its workspace folder; if it needs more, the owner can allow full rights for this workspace on the Workspace screen.';
+export const CAREFUL_NOTE = 'This command ran with reduced rights, so it could not change most files outside its workspace folder; if it needs more, the owner can allow full rights for this workspace on the Workspace screen.';
 /** Shown while a workspace folder is made ready the first time. */
 export const PREPARING_NOTE = 'Getting this workspace folder ready for careful commands. This is done once, and can take a while for a big folder.';
-/** Shown while a careful command waits for Atlas to finish fetching or sending version history. */
-export const WAITING_NOTE = 'Getting ready: waiting for Atlas to finish fetching or sending version history in this folder.';
+/** Shown while a careful command waits for one of Atlas's own version history actions in that folder to end. */
+export const WAITING_NOTE = 'Getting ready: waiting for Atlas to finish a version history action in this folder.';
 
 const WIN = process.platform === 'win32';
 const MAC = process.platform === 'darwin';
@@ -210,7 +211,7 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
     if (!app) throw Object.assign(new Error(`The program "${plan.program.slice(0, 80)}" was not found on this PC.`), { code: 'ENOENT' });
     const launcher = confineTest.breakStart ? plan.launcher + '.missing.exe' : plan.launcher;
     return { program: launcher, args: [], env: { ...env, ATLAS_LOW_APP: app, ATLAS_LOW_LINE: windowsLine(app, plan.args, plan.verbatim) }, how,
-      note: 'Runs at low integrity level: it can change only the workspace and scratch folders, and cannot read Atlas\'s own data.' };
+      note: 'Runs at low integrity level: it can change only folders prepared for careful commands (this workspace and its scratch folder, and those of other workspaces prepared the same way), and cannot read Atlas\'s own data.' };
   }
   if (how !== 'bubblewrap' && how !== 'mac-sandbox') throw new Error('Careful commands are not possible on this PC.');
   // Looked up first, so a missing program is said plainly rather than as a failure inside the box.
@@ -368,14 +369,23 @@ const sameFolder = (a: string, b: string) => (WIN || MAC ? a.toLowerCase() === b
 
 type Prepared = Record<string, string>;     // workspace id -> the folder that was opened for careful commands
 
+/** How many marked folders are kept at most. None is ever forgotten: at this many, no new folder is marked. */
+export const MAX_MARKED_FOLDERS = 100_000;
+/** Atlas's own full-rights git calls in workspace folders (see Workspaces.git). */
+export type FullGit = { busy(folder: string): boolean; idle(folder: string): Promise<void> };
+
 /** Keeps the launcher, the scratch folders and the folder marks of one data folder. */
 export class Careful {
-  private d: { store: Store; dataDir: string };
+  private d: { store: Store; dataDir: string; fullGit?: FullGit };
   private launcherP: Promise<string> | null = null;
   private dataP: Promise<void> | null = null;
   private scratchDone = new Set<string>();
   private chains = new Map<string, Promise<unknown>>();    // one change at a time per workspace
-  constructor(d: { store: Store; dataDir: string }) { this.d = d; }
+  /** Folders where a careful command is being made ready: from that moment Atlas's own git there runs with reduced rights only. */
+  private starting = new Map<string, number>();
+  constructor(d: { store: Store; dataDir: string; fullGit?: FullGit }) { this.d = d; }
+  /** Whether a careful command is being made ready in this folder, or in one inside or around it. */
+  startingIn(folder: string): boolean { const real = realNative(folder); return [...this.starting.keys()].some(f => overlapping(real, f)); }
 
   get root() { return path.join(this.d.dataDir, 'confine'); }
   scratchOf(workspaceId: string) { return path.join(this.root, 'scratch', workspaceId.replace(/[^0-9A-Za-z_-]/g, '_')); }
@@ -432,10 +442,17 @@ export class Careful {
 
   /**
    * Everything a careful command in this workspace needs, made ready. `slow` is called first if the workspace
-   * folder itself has to be marked (the first time only: that is the part that can take a while).
+   * folder itself has to be marked (the first time only: that is the part that can take a while). `waiting` is called
+   * if it must first wait for one of Atlas's own git calls with full rights to end in that folder.
    */
-  prepare(w: { id: string; path: string }, slow: () => void): Promise<{ scratch: string; folder: string; launcher?: string }> {
-    return this.chain(w.id, async () => {
+  prepare(w: { id: string; path: string }, slow: () => void, waiting?: () => void): Promise<{ scratch: string; folder: string; launcher?: string }> {
+    // From now on no new full-rights git call starts in this folder (it counts as marked), and those already
+    // running are waited for, so nothing with reduced rights can change git's files under them.
+    const key = realNative(w.path);
+    this.starting.set(key, (this.starting.get(key) ?? 0) + 1);
+    const done = () => { const n = (this.starting.get(key) ?? 1) - 1; if (n > 0) this.starting.set(key, n); else this.starting.delete(key); };
+    const out = this.chain(w.id, async () => {
+      if (this.d.fullGit?.busy(w.path)) { waiting?.(); await this.d.fullGit.idle(w.path); }
       // The folder must still be the one that was checked when it was added; that checked path is used from here on.
       let folder: string;
       try { folder = fs.realpathSync(w.path); } catch { throw new Error(`the folder ${w.path} is no longer there`); }
@@ -469,6 +486,8 @@ export class Careful {
       }
       return { scratch, folder, launcher: exe };
     });
+    void out.then(done, done);
+    return out;
   }
 
   /**
@@ -480,7 +499,11 @@ export class Careful {
     const m = this.marked(); if (!m.includes(workspaceId)) this.d.store.setSetting('commands.marked', [...m, workspaceId], 'atlas');
     // The folder is remembered too, and never forgotten: removing a workspace and adding the same folder again does not make it trusted.
     // It is kept as the file system really spells it, so another spelling of the same folder is still found.
-    if (folder) { const real = realNative(folder); const f = this.markedFolders(); if (!f.some(x => foldCase(x) === foldCase(real))) this.d.store.setSetting('commands.markedFolders', [...f, real].slice(-1000), 'atlas'); }
+    if (folder) { const real = realNative(folder); const f = this.markedFolders(); if (!f.some(x => foldCase(x) === foldCase(real))) {
+      // Never forgotten: at the ceiling, no new folder is marked (so no careful command runs in it) rather than an old one dropped.
+      if (f.length >= MAX_MARKED_FOLDERS) throw new Error('Atlas already keeps track of too many folders where commands with reduced rights have run, so it does not start one in a new folder');
+      this.d.store.setSetting('commands.markedFolders', [...f, real], 'atlas');
+    } }
   }
   /** The marked folders, each as the file system really spells it. Entries kept in another spelling (by older versions) are resolved again here, and the new spelling is kept as well. */
   markedFolders(): string[] {
@@ -488,7 +511,7 @@ export class Careful {
     const stored = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
     const out: string[] = [];
     for (const f of stored) for (const p of [realNative(f), f]) if (!out.some(x => foldCase(x) === foldCase(p))) out.push(p);
-    if (out.length !== stored.length || out.some((p, i) => p !== stored[i])) this.d.store.setSetting('commands.markedFolders', out.slice(-1000), 'atlas');
+    if (out.length !== stored.length || out.some((p, i) => p !== stored[i])) this.d.store.setSetting('commands.markedFolders', out, 'atlas');
     return out;
   }
   /** Only for workspaces that were removed: their mark, their remembered address and their private copy of the history are forgotten. */

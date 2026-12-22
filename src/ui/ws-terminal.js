@@ -37,15 +37,28 @@ const CAREFUL = [
   { mode: 'off', name: 'Every command runs with full rights', sub: 'A command can do anything you can do on this PC.' },
 ];
 /** The core's note on a run, said to the owner. Its sentence after a careful command reported a problem is written for a brain. */
-const noteWords = n => (!n ? '' : /^This command ran with reduced rights/.test(n)
-  ? 'This ran with reduced rights, so it could change files only in this folder. If it needed more than that, you can give this folder full rights under "How commands run" below.'
+const noteWords = (n, how) => (!n ? '' : /^This command ran with reduced rights/.test(n)
+  ? (how !== 'bubblewrap'
+    ? 'This ran with reduced rights, so it could not change most files outside this folder.'
+    : 'This ran with reduced rights, so it could change files only in this folder.') + ' If it needed more than that, you can give this folder full rights under "How commands run" below.'
   : n);
 const CAREFUL_SHORT = { brains: 'Commands a brain asks for run with reduced rights.', all: 'Every command runs with reduced rights.', off: 'Every command runs with full rights.' };
 
-/** What reduced rights do on this kind of computer, in plain words. */
-export function carefulWords(how) {
+/**
+ * What reduced rights do on this kind of computer, in plain words. `c` is the core's overview and `w` the workspace
+ * on screen: on Windows every folder where reduced-rights commands have been used carries the same mark, so a command
+ * in one of them can also change the others, and the words say which.
+ */
+export function carefulWords(how, c = null, w = null) {
   const base = 'With reduced rights, a command can change files only in its workspace folder and in a scratch folder of its own.';
-  if (how === 'windows-low') return [base, 'It cannot change your other folders, such as Documents, or your Windows settings.', 'It can still read most of your files. So reduced rights stop changes, not reading, and your yes to each command still matters most.'];
+  if (how === 'windows-low') {
+    const others = [...new Set((Array.isArray(c?.sharedWith) ? c.sharedWith : [])
+      .filter(x => (typeof x === 'string' ? x !== w?.name : x && x.workspaceId !== w?.id))
+      .map(x => String(typeof x === 'string' ? x : x.name || '').trim()).filter(Boolean))];
+    const listed = others.length > 8 ? `${others.slice(0, 8).join(', ')} and ${others.length - 8} more` : others.join(', ');
+    const where = `With reduced rights, a command can change files only in folders where reduced-rights commands have been used: this one${others.length ? `, and also: ${listed}` : ''}. It also has a scratch folder of its own.`;
+    return [where, 'It cannot change your other folders, such as Documents, or your Windows settings.', 'It can still read most of your files. So reduced rights stop changes, not reading, and your yes to each command still matters most.'];
+  }
   if (how === 'bubblewrap') return [base, 'It cannot change your other folders. Your home folder looks empty to it, so your keys and sign-ins stay out of its reach.'];
   if (how === 'mac-sandbox') return [base, 'It cannot change your other folders. It can still read your other files.', 'This has not been tried on a Mac yet.'];
   return [base];
@@ -90,7 +103,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         if (out.missed) b.missed = true;
         if (out.text) b.text = (b.text + plainOutput(out.text)).slice(-KEEP);
         b.next = out.next;
-        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, careful: !!out.careful, note: out.note || null };
+        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, careful: !!out.careful, how: out.how || null, note: out.note || null };
         if (out.next >= out.total) break;
       }
     } catch (e) { if (e.status === 404) b.gone = true; }
@@ -122,7 +135,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     const tag = body.querySelector('.ws-term-now-head .ws-careful-tag');
     if (tag) tag.hidden = !r?.careful;
     const noteEl = body.querySelector('.ws-term-note');
-    if (noteEl) { noteEl.textContent = noteWords(r?.note); noteEl.hidden = !r?.note; }
+    if (noteEl) { noteEl.textContent = noteWords(r?.note, r?.how); noteEl.hidden = !r?.note; }
   }
 
   // ---- reduced rights: the setting for every workspace, and full rights for this one ----
@@ -157,7 +170,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       if (want && !(await confirmBox(`Give commands in "${w.name}" full rights?`, ['Commands here, also the ones a brain asks for, could then change files anywhere on this PC.', 'You still see and approve every command first.'], 'Yes, full rights here', false))) return;
       save({ workspaceId: w.id, fullRights: want }, tick, want ? `Saved: commands in ${w.name} run with full rights.` : `Saved: commands in ${w.name} run with reduced rights again.`);
     });
-    const words = carefulWords(c.how);
+    const words = carefulWords(c.how, c, w);
     const needsReading = !c.can || !!blocked;
     const d = h('details', { class: 'ws-careful', 'data-key': 'careful', open: carefulOpen ?? needsReading },
       h('summary', {}, icon('lock', 16), h('span', { class: 'ws-careful-title', text: 'How commands run' }),
@@ -258,7 +271,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
           h('span', { class: 'ws-term-tags' }, h('span', { class: `pill ${TONE[r.state] || 'grey'}`, text: endWords(r) }),
             r.careful ? h('span', { class: 'tag plain ws-careful-tag', text: 'Reduced rights' }) : null),
           h('span', { class: 'ws-term-when', text: when(r.startedAt) }),
-          r.note ? h('span', { class: 'ws-term-run-note', text: noteWords(r.note) }) : null);
+          r.note ? h('span', { class: 'ws-term-run-note', text: noteWords(r.note, r.how) }) : null);
         b.addEventListener('click', () => { keep(); st.cur = r.id; draw(); read(r.id).then(tick); });
         return h('li', {}, b);
       }))) : null;
@@ -270,7 +283,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       cur ? h('div', { class: 'ws-term-now' },
         h('div', { class: 'ws-term-now-head' }, h('span', { class: 'ws-term-cmd', text: cur.command }), h('span', { class: 'ws-term-state pill grey', role: 'status' }),
           h('span', { class: 'tag plain ws-careful-tag', text: 'Reduced rights', hidden: !cur.careful })),
-        h('p', { class: 'ws-term-note', role: 'status', hidden: !cur.note, text: noteWords(cur.note) }),
+        h('p', { class: 'ws-term-note', role: 'status', hidden: !cur.note, text: noteWords(cur.note, cur.how) }),
         outEl, h('div', { class: 'ws-term-live', hidden: true }, answerForm))
         : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
       list,

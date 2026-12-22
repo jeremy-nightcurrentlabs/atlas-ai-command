@@ -687,7 +687,71 @@ test('while Atlas sends or gets the latest, a careful command waits; and Atlas d
   } finally { for (const s of held) s.destroy(); server.close(); await cleanUp(rig, [w.path]); }
 });
 
-test('a command in an outer workspace keeps Atlas from sending in an inner one, and Atlas sending in an inner one holds commands in the outer one', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+test('the first careful command in a folder waits for Atlas\'s own full-rights git there to end, and from then on Atlas\'s git there has reduced rights only', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const net = await import('node:net');
+  const held: import('node:net').Socket[] = [];
+  const server = net.createServer(s => { held.push(s); s.on('error', () => {}); });   // accepts and says nothing, so git waits
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as import('node:net').AddressInfo).port;
+  const rig = await makeRig(); const call = api(rig);
+  const w = workspace(rig);
+  const t = rig.core.parts.terminal;
+  try {
+    gitIn(w.path, 'init', '-q'); gitIn(w.path, 'add', '.'); gitIn(w.path, 'commit', '-q', '-m', 'first');
+    gitIn(w.path, 'remote', 'add', 'origin', `https://127.0.0.1:${port}/x.git`);
+    // Not marked yet: Get the latest runs with full rights, and hangs on the silent remote.
+    const pulling = rig.core.workspaces.gitDo(w.id, { action: 'pull' }).then(x => x, e => e);
+    await until(() => held.length > 0, 10_000, 'git to reach the remote');
+    assert.equal(rig.core.workspaces.fullGitBusy(w.path), true);
+    await call('/api/terminal/careful', { mode: 'all' });
+    const run = (await call('/api/terminal/run', { workspaceId: w.id, command: `${WIN ? '& ' : ''}'${process.execPath}' '${SCRIPT}' exit 0` })).body;
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.note === WAITING_NOTE, 5000, 'the waiting note');
+    await new Promise(r => setTimeout(r, 300));
+    assert.equal((await call(`/api/terminal/runs/${run.id}`)).body.state, 'running', 'still waiting');
+    assert.deepEqual(rig.core.store.getSetting('commands.marked', []), [], 'not marked while full-rights git runs');
+    // Meanwhile a new git call of Atlas there does not start with full rights.
+    assert.equal(rig.core.workspaces.gitGuard!.marked(w.path), true);
+    const c = t.gitConfinedCalls();
+    const looking = rig.core.workspaces.gitStatus(w.id);
+    assert.equal(rig.core.workspaces.fullGitBusy(w.path), true);
+    for (const s of held) s.destroy();
+    assert.ok(await pulling instanceof Error, 'the silent remote gave nothing');
+    await until(async () => (await call(`/api/terminal/runs/${run.id}`)).body.state === 'done', 20_000, 'the command to run after');
+    assert.deepEqual(rig.core.store.getSetting('commands.marked', []), [w.id]);
+    assert.equal((await looking).repo, true);
+    assert.ok(t.gitConfinedCalls() > c, 'the look ran with reduced rights');
+    assert.equal(rig.core.workspaces.fullGitBusy(w.path), false);
+  } finally { for (const s of held) s.destroy(); server.close(); await cleanUp(rig, [w.path]); }
+});
+
+test('on Windows the overview says when more than one workspace is prepared for careful commands, and which', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
+  const rig = await makeRig(); const call = api(rig);
+  const a = workspace(rig, undefined, 'first-site'), b = workspace(rig, undefined, 'second-site');
+  try {
+    await carefulNode(rig, a, 'console.log(1)');
+    assert.equal((await call('/api/terminal')).body.careful.shared, false, 'one prepared workspace shares with none');
+    await carefulNode(rig, b, 'console.log(1)');
+    const c = (await call('/api/terminal')).body.careful;
+    assert.equal(c.shared, WIN);
+    if (WIN) assert.deepEqual(c.sharedWith.map((x: any) => x.name).sort(), ['first-site', 'second-site']);
+    else assert.deepEqual(c.sharedWith, []);
+  } finally { await cleanUp(rig, [a.path, b.path]); }
+});
+
+test('marked folders are never forgotten, however many there are', async () => {
+  const { Careful } = await import('../src/core/confine.ts');
+  const rig = await makeRig();
+  try {
+    const c = new Careful({ store: rig.core.store, dataDir: rig.dir });
+    const old = Array.from({ length: 1500 }, (_, i) => path.join(rig.dir, 'gone', `folder-${i}`));
+    rig.core.store.setSetting('commands.markedFolders', old, 'atlas');
+    c.mark('a1b2c3d4e5f6', path.join(rig.dir, 'new-folder'));
+    const kept = rig.core.store.getSetting<string[]>('commands.markedFolders', []);
+    assert.equal(kept.length, 1501); assert.equal(kept[0], old[0], 'the oldest is still there');
+  } finally { await rig.close(); fs.rmSync(rig.dir, { recursive: true, force: true }); }
+});
+
+test('a command in an outer workspace keeps Atlas from sending in an inner one, and Atlas sending in an inner one holds commands in the outer one',{ skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
   const rig = await makeRig(); const call = api(rig);
   const outer = workspace(rig);
   const innerDir = path.join(outer.path, 'inner'); fs.mkdirSync(innerDir);

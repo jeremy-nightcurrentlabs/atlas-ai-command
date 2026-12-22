@@ -27,6 +27,8 @@ const st = {
   search: null,                         // { q, res, busy, error }
   tabs: [], cur: '',                    // open files and before/after views
   status: null, log: [], branches: [], statusError: '',
+  gitFail: '',                          // why the last Send or Get the latest did not work; stays until the next action
+  addr: { open: false, draft: '', error: '' },   // the form for the address Atlas sends to
   ask: { brainId: '', turns: [], jobId: null },
 };
 const REMEMBER = 'atlas-workspace';
@@ -177,6 +179,7 @@ async function openWorkspace(id, force) {
   try { localStorage.setItem(REMEMBER, id); } catch { /* no storage */ }
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
+  st.gitFail = ''; st.addr = { open: false, draft: '', error: '' };
   st.ask.turns = [];
   codemap.info = null; codemap.error = '';
   layout();
@@ -908,9 +911,20 @@ async function loadGit() {
 
 const fileState = f => (f.unstaged === '?' || f.staged === 'A' ? 'New' : f.staged === 'D' || f.unstaged === 'D' ? 'Deleted' : f.staged === 'R' ? 'Renamed' : f.staged === 'U' ? 'Changed in two places' : 'Changed');
 
+const REMOTE_ACTIONS = ['push', 'pull', 'fetch'];
+
 async function gitDo(btn, body, done) {
+  // A message from the last Send or Get the latest stays until the next action.
+  if (st.gitFail) { st.gitFail = ''; for (const n of els.side.querySelectorAll('.ws-git-fail')) n.remove(); }
   return act(btn, async () => {
-    st.status = await api(`${base()}/git`, { method: 'POST', body });
+    try { st.status = await api(`${base()}/git`, { method: 'POST', body }); }
+    catch (e) {
+      // These messages can be long (what git said, and a sentence about the saved sign-in): they stay in the Changes tab.
+      if (!REMOTE_ACTIONS.includes(body?.action) || e.cancelled) throw e;
+      st.gitFail = e.message;
+      if (st.side === 'changes') renderChanges();
+      return false;
+    }
     if (st.status.repo) [st.log, st.branches] = await Promise.all([api(`${base()}/git/log`).catch(() => []), api(`${base()}/git/branches`).catch(() => [])]);
     if (done) toast(done);
     st.tree = new Map([['', st.tree.get('')]]); await loadFolder(''); for (const p of st.open) if (p) await loadFolder(p);
@@ -979,7 +993,12 @@ function renderChanges() {
 
 function githubPart(s2, off, write, simple) {
   const signIn = st.git?.signIn ? h('p', { class: 'hint', text: st.git.signIn }) : null;
-  if (!s2.remote) {
+  const known = typeof s2.sendsTo === 'string';          // the core says where Send goes
+  const failed = st.gitFail ? h('p', { class: 'note bad ws-git-fail', role: 'alert' }, icon('warn', 17), h('span', { text: st.gitFail })) : null;
+  const sendsNote = s2.sendsToNote ? h('p', { class: 'note warn ws-sends-note', role: 'status' }, icon('warn', 17), h('span', { text: s2.sendsToNote })) : null;
+  // Where reduced-rights commands have run, Send uses only the address Atlas remembered. None yet: say so, and offer to set it.
+  if (known && !s2.sendsTo && s2.sendsToNote) return [addressPart(s2, write, simple), sendsNote, failed, signIn];
+  if (!s2.remote && !(known && s2.sendsTo)) {
     const url = h('input', { type: 'url', placeholder: 'https://github.com/name/project', 'aria-label': 'The address of the project on GitHub', autocomplete: 'off', spellcheck: 'false' });
     return [h('p', { class: 'ws-ch-lead', text: simple ? 'This project is not connected to GitHub yet. To send it there, paste the address of an empty project you made on GitHub.' : 'No remote named origin. Paste an https address to add one.' }),
       write ? [h('div', { class: 'field' }, url), h('button', { type: 'button', class: 'btn small', disabled: off, onclick: e => gitDo(e.currentTarget, { action: 'connect', url: url.value }, 'Connected.') }, label('plug', simple ? 'Connect to GitHub' : 'Add remote', 15))] : null,
@@ -988,13 +1007,56 @@ function githubPart(s2, off, write, simple) {
   const state = s2.ahead || s2.behind
     ? [s2.ahead ? (simple ? `${plural(s2.ahead, 'saved version')} not sent yet` : `${s2.ahead} ahead`) : '', s2.behind ? (simple ? `${plural(s2.behind, 'newer version')} to get` : `${s2.behind} behind`) : ''].filter(Boolean).join(', ')
     : s2.upstream ? (simple ? 'Everything is sent and up to date, as far as Atlas knows.' : 'Up to date with ' + s2.upstream) : (simple ? 'Nothing has been sent yet.' : 'No upstream branch yet.');
-  return [h('p', { class: 'ws-remote', title: s2.remote }, icon('plug', 15), h('span', { text: s2.github || s2.remote })),
+  return [known && s2.sendsTo ? addressPart(s2, write, simple) : h('p', { class: 'ws-remote', title: s2.remote }, icon('plug', 15), h('span', { text: s2.github || s2.remote })),
     h('p', { class: 'ws-ch-lead', role: 'status', text: state + '.'.repeat(/[.!]$/.test(state) ? 0 : 1) }),
     h('div', { class: 'ws-gh-go' },
       h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-push' + (simple ? 's' : 'd'), onclick: e => gitDo(e.currentTarget, { action: 'push' }, simple ? 'Sent to GitHub.' : 'Pushed.') }, label('upload', simple ? 'Send to GitHub' : 'Push', 15)),
       h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-pull' + (simple ? 's' : 'd'), onclick: e => gitDo(e.currentTarget, { action: 'pull' }, simple ? 'You have the latest.' : 'Pulled.') }, label('download', simple ? 'Get latest' : 'Pull', 15)),
-      simple ? null : h('button', { type: 'button', class: 'btn small', disabled: off || !write, onclick: e => gitDo(e.currentTarget, { action: 'fetch' }, 'Fetched.') }, label('refresh', 'Fetch', 15))),
-    signIn];
+      simple ? null : h('button', { type: 'button', class: 'btn small', disabled: off || !write, 'data-key': 'git-fetchd', onclick: e => gitDo(e.currentTarget, { action: 'fetch' }, 'Fetched.') }, label('refresh', 'Fetch', 15))),
+    failed, sendsNote, signIn];
+}
+
+/** "Sends to: <address>" with Change, or "No address to send to yet." with Set the address; and the small form for it. */
+function addressPart(s2, write, simple) {
+  const k = simple ? 's' : 'd', a = st.addr;
+  const openForm = () => { st.addr = { open: true, draft: s2.sendsTo || '', error: '' }; renderChanges(); els.side.querySelector(`#ws-addr-${k}`)?.focus(); };
+  const line = h('div', { class: 'ws-sends' }, icon('plug', 15), h('div', { class: 'ws-sends-body' },
+    s2.sendsTo
+      ? h('p', { class: 'ws-sends-what' }, h('span', { text: 'Sends to: ' }), h('span', { class: 'ws-sends-addr', text: s2.sendsTo }))
+      : h('p', { class: 'ws-sends-what', text: 'No address to send to yet.' }),
+    write && !a.open ? h('button', { type: 'button', class: 'btn small', 'data-key': `git-addr-${s2.sendsTo ? 'change' : 'set'}-${k}`, onclick: openForm }, s2.sendsTo ? 'Change' : 'Set the address') : null));
+  if (!write || !a.open) return line;
+  const input = h('input', { type: 'text', id: `ws-addr-${k}`, 'data-key': `git-addr-${k}`, value: a.draft, maxlength: 300, autocomplete: 'off', spellcheck: 'false', 'aria-describedby': `ws-addr-help-${k}` });
+  input.addEventListener('input', () => { st.addr.draft = input.value; });
+  const close = () => { st.addr = { open: false, draft: '', error: '' }; renderChanges(); els.side.querySelector(`[data-key="git-addr-${s2.sendsTo ? 'change' : 'set'}-${k}"]`)?.focus(); };
+  const save = h('button', { type: 'button', class: 'btn primary small', 'data-key': `git-addr-save-${k}` }, label('check', 'Save', 15));
+  const doSave = async () => {
+    const url = input.value.trim();
+    if (!url) { st.addr.error = 'Type the address first.'; renderChanges(); els.side.querySelector(`#ws-addr-${k}`)?.focus(); return; }
+    save.disabled = true;
+    st.gitFail = '';
+    try {
+      st.status = await api(`${base()}/remote`, { method: 'POST', body: { url }, pinFor: 'save the address to send to' });
+      st.addr = { open: false, draft: '', error: '' };
+      toast('Saved the address to send to.');
+    } catch (e) {
+      if (e.cancelled) { toast(e.message); save.disabled = false; return; }
+      st.addr.error = e.message;      // the core's own words, for example why the address is not accepted
+    }
+    if (st.side !== 'changes') return;
+    renderChanges();
+    els.side.querySelector(st.addr.open ? `#ws-addr-${k}` : `[data-key="git-addr-change-${k}"], [data-key="git-addr-set-${k}"]`)?.focus();
+  };
+  save.addEventListener('click', doSave);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); doSave(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+  });
+  return [line, h('div', { class: 'fc-new-box ws-addr-box' },
+    h('label', { for: `ws-addr-${k}`, text: 'Address to send to' }),
+    h('div', { class: 'fc-new-row' }, input, save, h('button', { type: 'button', class: 'btn small', 'data-key': `git-addr-cancel-${k}`, onclick: close }, 'Cancel')),
+    h('span', { class: 'hint', id: `ws-addr-help-${k}`, text: 'For example: https://github.com/your-name/your-project.git' }),
+    a.error ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 17), h('span', { text: a.error })) : null)];
 }
 
 function logPart(limit, title) {

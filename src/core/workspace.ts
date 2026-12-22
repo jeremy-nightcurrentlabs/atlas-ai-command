@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress } from './confine.ts';
+import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, realNative, overlapping } from './confine.ts';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
@@ -26,8 +26,10 @@ const MAX_TEXT = 2 * 1024 * 1024;          // the largest file opened as text
 const SKIP = new Set(['.git', 'node_modules', '.venv', 'venv', '__pycache__', 'dist', 'build', 'target', '.next', '.cache']);   // not searched; still shown
 // Files that usually hold passwords or keys. They can be opened by the owner, but are never handed to a brain.
 const SENSITIVE = /(^|[\\/])(\.env(\..*)?|.*\.env|\.envrc|.*\.(pem|key|pfx|p12|kdbx|ppk|jks|keystore|tfvars|tfstate)|.*\.tfstate\.backup|id_(rsa|ed25519|ecdsa|dsa)|\.npmrc|\.netrc|\.pypirc|\.pgpass|\.htpasswd|\.git-credentials|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
-/** One part of a path that is git's own folder, however it is spelled (Windows and macOS ignore case, and Windows has short names such as GIT~1). */
-const GIT_PART = (s: string) => /^\.git$/i.test(s) || /^git~\d+$/i.test(s);
+/** A name without the characters some file systems ignore (zero-width joiners and the like), so a look-alike cannot pass for another name. */
+export const withoutIgnorable = (s: string) => s.replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+/** One part of a path that is git's own folder, however it is spelled (Windows and macOS ignore case, Windows has short names such as GIT~1, and macOS ignores some invisible characters). */
+export const GIT_PART = (s: string) => { const t = withoutIgnorable(s); return /^\.git$/i.test(t) || /^git~\d+$/i.test(t); };
 const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.avif': 'image/avif' };
 const LANG: Record<string, string> = { '.md': 'markdown', '.markdown': 'markdown', '.html': 'html', '.htm': 'html', '.css': 'css', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
   '.ts': 'typescript', '.tsx': 'typescript', '.json': 'json', '.py': 'python', '.rs': 'rust', '.go': 'go', '.java': 'java', '.cs': 'csharp', '.c': 'c', '.h': 'c', '.cpp': 'cpp', '.hpp': 'cpp', '.php': 'php', '.rb': 'ruby',
@@ -220,7 +222,7 @@ export class Workspaces {
     // HEAD, objects and refs at the top of the folder, together, would make git take the folder itself for its own
     // files (with a settings file there that can run programs). So none of them is made there when it is not there yet.
     // The file tools a brain uses and the owner's editor come through here alike, so this holds for both.
-    const top = this.rel(w, full).split('/')[0];
+    const top = withoutIgnorable(this.rel(w, full).split('/')[0]);
     if (top && REPO_PART.test(top) && !fs.existsSync(path.join(w.path, top))) throw new WsError(403, REPO_PART_WORDS);
   }
 
@@ -395,6 +397,18 @@ export class Workspaces {
     scratchFile(cwd: string, prefix: string): Promise<{ file: string; fd: number }>;
   } = null;
 
+  /**
+   * git calls with full rights running now, by the folder they run in. A reduced-rights command that is about to mark a
+   * folder for the first time waits until none runs in that folder or one inside or around it (see Careful.prepare),
+   * and from the moment it starts waiting, git there runs with reduced rights only (the folder counts as marked).
+   */
+  private fullGit = new Map<string, number>();
+  private fullGitEnded = new Set<() => void>();
+  /** Whether a full-rights git call runs now in this folder, or in one inside or around it. */
+  fullGitBusy(folder: string): boolean { const real = realNative(folder); return [...this.fullGit.keys()].some(f => overlapping(real, f)); }
+  /** Resolves once no full-rights git call runs in this folder, or in one inside or around it. */
+  async fullGitIdle(folder: string): Promise<void> { while (this.fullGitBusy(folder)) await new Promise<void>(r => this.fullGitEnded.add(r)); }
+
   private static gitEnv() { return { GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0', LC_ALL: 'C', GIT_PAGER: 'cat', GIT_EDITOR: 'true', GIT_ASKPASS: process.env.GIT_ASKPASS ?? '' }; }
   private static lastLines(text: string) { return shown(text.trim().split('\n').filter(l => !/^hint:/.test(l)).slice(-4).join(' ')).slice(0, 600) || 'Git could not do that'; }
 
@@ -413,7 +427,14 @@ export class Workspaces {
       });
     }
     if (o.out) return Promise.reject(new WsError(500, 'Atlas meant to run this with reduced rights, so it did not run it'));
-    return new Promise((resolve, reject) => {
+    const key = realNative(cwd);
+    this.fullGit.set(key, (this.fullGit.get(key) ?? 0) + 1);
+    const ended = () => {
+      const n = (this.fullGit.get(key) ?? 1) - 1;
+      if (n > 0) this.fullGit.set(key, n); else this.fullGit.delete(key);
+      const wake = [...this.fullGitEnded]; this.fullGitEnded.clear(); for (const r of wake) r();
+    };
+    return new Promise<string>((resolve, reject) => {
       execFile(this.d.git ?? 'git', [...safe, ...args], { cwd, timeout: o.timeout ?? 20_000, maxBuffer: 8 * 1024 * 1024, windowsHide: true,
         env: { ...process.env, ...Workspaces.gitEnv() } },
         (err, stdout, stderr) => {
@@ -421,7 +442,7 @@ export class Workspaces {
           if (err && !(o.ok ?? []).includes((err as any).code)) return reject(new WsError(400, Workspaces.lastLines(String(stderr || stdout || err.message))));
           resolve(String(stdout));
         });
-    });
+    }).finally(ended);
   }
 
   /**
