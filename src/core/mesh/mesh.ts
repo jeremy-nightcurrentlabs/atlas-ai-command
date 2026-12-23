@@ -115,7 +115,8 @@ export class Mesh extends EventEmitter {
   // ---------- what this PC is doing
 
   private here(b: Brain | undefined): b is Brain { return !!b && !b.pool && (b.managed || b.usesLocalGpu) && !runsOnInternet(b); }
-  private sizeMb(b: Brain): number { const c = b.row.config; return typeof c.sizeBytes === 'number' && c.sizeBytes > 0 ? c.sizeBytes / 1048576 : b.needMb(); }
+  /** The table of a model of experts stays on the disk: it makes the model neither slower nor better. */
+  private sizeMb(b: Brain): number { const e = b.experts?.(); if (e) return e.expertsMb + e.inputMb + e.restMb; const c = b.row.config; return typeof c.sizeBytes === 'number' && c.sizeBytes > 0 ? c.sizeBytes / 1048576 : b.needMb(); }
   private ctx(b: Brain): number { const c = b.row.config; return typeof c.ctx === 'number' ? c.ctx : typeof c.numCtx === 'number' ? c.numCtx : b.managed ? DEFAULT_CTX : 32_000; }
   private loaded(b: Brain): boolean {
     if (b.managed) return this.d.governor.snapshotLease(b.row.id) !== null;
@@ -124,7 +125,12 @@ export class Mesh extends EventEmitter {
   private loadMs(b: Brain): number { return this.loaded(b) ? 0 : this.d.governor.loadTimes.get(b.row.id) ?? (b.managed ? 2000 + this.sizeMb(b) * 2.5 : 3000); }
   private runMs(b: Brain, z: Sized): number {
     if (z.task === 'picture') return this.scores.pictureMs(b.row.id) ?? 40_000;
-    return this.textMs(this.scores.speed(b.row.id) ?? guessSpeed(this.sizeMb(b), this.d.governor.lastReading?.kind !== 'system'), z);
+    return this.textMs(this.scores.speed(b.row.id) ?? this.guess(b), z);
+  }
+  /** Until it is measured. A model of experts uses a small part of itself for each word, so it is faster than its size says: carefully put, four times on the card alone, twice when shared. */
+  private guess(b: Brain): number {
+    const r = this.d.governor.lastReading, quick = !b.experts?.() ? 1 : r?.exact && b.needMb() > r.totalMb ? 2 : 4;
+    return guessSpeed(this.sizeMb(b) / quick, r?.kind !== 'system');
   }
   /** Reading goes about fifteen times as fast as writing. */
   private textMs(tps: number, z: Sized): number { return (z.tokensIn / (tps * 15) + this.scores.usualLength(z.task, z.tokensOut) / tps) * 1000; }

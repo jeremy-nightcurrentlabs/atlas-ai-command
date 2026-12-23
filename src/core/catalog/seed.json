@@ -23,37 +23,79 @@
      "file": "Qwen4-35B-A3B-Q6_K.gguf",
      "quant": "Q6_K",
      "sizeBytes": 53339214112,
-     "sha256": "2b424fdbea8fdc8ca74bd3ebf5b2558c987c33fb083607d331eb07c795fc784d"
+     "sha256": "2b424fdbea8fdc8ca74bd3ebf5b2558c987c33fb083607d331eb07c795fc784d",
+     "experts": {
+      "expertsMb": 27120,
+      "tableMb": 20752,
+      "inputMb": 515,
+      "restMb": 2470,
+      "share": 0.03125
+     }
     },
     {
      "file": "Qwen4-35B-A3B-Q5_K_M.gguf",
      "quant": "Q5_K_M",
      "sizeBytes": 43149517088,
-     "sha256": "834915d5447a8c8a589f3df50e69156ca2fdbc45e2a1f9651e2e1739471c5a8f"
+     "sha256": "834915d5447a8c8a589f3df50e69156ca2fdbc45e2a1f9651e2e1739471c5a8f",
+     "experts": {
+      "expertsMb": 23506,
+      "tableMb": 14649,
+      "inputMb": 515,
+      "restMb": 2470,
+      "share": 0.03125
+     }
     },
     {
      "file": "Qwen4-35B-A3B-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 37308182816,
-     "sha256": "e460b427a02773d2efb8f7c267460763333991ef46fb7e6db632894f7a2da3e7"
+     "sha256": "e460b427a02773d2efb8f7c267460763333991ef46fb7e6db632894f7a2da3e7",
+     "experts": {
+      "expertsMb": 19156,
+      "tableMb": 13428,
+      "inputMb": 515,
+      "restMb": 2470,
+      "share": 0.03125
+     }
     },
     {
      "file": "Qwen4-35B-A3B-Q4_0.gguf",
      "quant": "Q4_0",
      "sizeBytes": 32171284768,
-     "sha256": "5e11353aa0d491b399c67f6a27faec40574f33d85c8c6359a3fe1951c541f196"
+     "sha256": "5e11353aa0d491b399c67f6a27faec40574f33d85c8c6359a3fe1951c541f196",
+     "experts": {
+      "expertsMb": 17792,
+      "tableMb": 10987,
+      "inputMb": 273,
+      "restMb": 1619,
+      "share": 0.03125
+     }
     },
     {
      "file": "Qwen4-35B-A3B-Q4_K_S.gguf",
      "quant": "Q4_K_S",
      "sizeBytes": 35794039072,
-     "sha256": "acba1d97eafbc070ede51f98e68a747bd9a66beb980d78a58e9ed0ddb31ab4ba"
+     "sha256": "acba1d97eafbc070ede51f98e68a747bd9a66beb980d78a58e9ed0ddb31ab4ba",
+     "experts": {
+      "expertsMb": 17712,
+      "tableMb": 13428,
+      "inputMb": 515,
+      "restMb": 2470,
+      "share": 0.03125
+     }
     },
     {
      "file": "Qwen4-35B-A3B-Q3_K_M.gguf",
      "quant": "Q3_K_M",
      "sizeBytes": 29715747104,
-     "sha256": "e36621e05ecf7f35b40ed0b774fed9a0875f7862956842c3b3cb22fe2899b713"
+     "sha256": "e36621e05ecf7f35b40ed0b774fed9a0875f7862956842c3b3cb22fe2899b713",
+     "experts": {
+      "expertsMb": 14504,
+      "tableMb": 10987,
+      "inputMb": 515,
+      "restMb": 2323,
+      "share": 0.03125
+     }
     }
    ],
    "mmproj": {
@@ -85,7 +127,14 @@
      "file": "Inkling-2-Mini-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 27820099264,
-     "sha256": "d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da"
+     "sha256": "d57542f8aea5d7639beba5fc4ae7f584754916f63ac5d5a69328c27f652f45da",
+     "experts": {
+      "expertsMb": 24786,
+      "tableMb": 0,
+      "inputMb": 469,
+      "restMb": 1265,
+      "share": 0.0625
+     }
     }
    ],
    "mmproj": {
@@ -93,44 +142,6 @@
     "quant": "mmproj",
     "sizeBytes": 345910944,
     "sha256": "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb"
-   }
-  },
-  {
-   "id": "unsloth/Qwen3.8-Flash-Next-GGUF",
-   "kind": "text",
-   "name": "Qwen3.8 Flash Next",
-   "publisher": "unsloth",
-   "base": "Qwen/Qwen3.8-Flash-Next",
-   "licence": "other",
-   "paramsB": 4.5,
-   "tasks": [
-    "chat",
-    "vision",
-    "reasoning",
-    "fast"
-   ],
-   "downloads": 9379864,
-   "likes": 1904,
-   "createdAt": "2026-08-26T12:29:32.000Z",
-   "variants": [
-    {
-     "file": "MTP/mtp-Qwen3.8-Flash-Next-Q8_0.gguf",
-     "quant": "Q8_0",
-     "sizeBytes": 4137429120,
-     "sha256": "58a47d6a216307e9b97172d5bfdc3436a8994b632f5e436b9bb6edf8951da8d1"
-    },
-    {
-     "file": "MTP/mtp-Qwen3.8-Flash-Next-Q4_K_M.gguf",
-     "quant": "Q4_K_M",
-     "sizeBytes": 2786204800,
-     "sha256": "8087dbb39fc73f79ac069b1debe4069a44b73ada900c8bd761569d43a5a90231"
-    }
-   ],
-   "mmproj": {
-    "file": "mmproj-F16.gguf",
-    "quant": "mmproj",
-    "sizeBytes": 904004000,
-    "sha256": "1f7b7f0b984cf065c604360c29c8098362ed61b290db0ff12c6f360bb1a8a980"
    }
   },
   {
@@ -194,7 +205,14 @@
      "file": "gemma-4-26B_q4_0-it.gguf",
      "quant": "Q4_0",
      "sizeBytes": 14439363584,
-     "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d"
+     "sha256": "3eca3b8f6d7baf218a7dd6bba5fb59a56ee25fe2d567b6f5f589b4f697eca51d",
+     "experts": {
+      "expertsMb": 12251,
+      "tableMb": 0,
+      "inputMb": 578,
+      "restMb": 927,
+      "share": 0.0625
+     }
     }
    ],
    "mmproj": {
@@ -296,13 +314,27 @@
      "file": "Qwen3.6-35B-A3B-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 36903139616,
-     "sha256": "f189cedbe18dc524dd74014b23431081262bc9fcc57c18fec7a7a25149246570"
+     "sha256": "f189cedbe18dc524dd74014b23431081262bc9fcc57c18fec7a7a25149246570",
+     "experts": {
+      "expertsMb": 32640,
+      "tableMb": 0,
+      "inputMb": 515,
+      "restMb": 2028,
+      "share": 0.03125
+     }
     },
     {
      "file": "Qwen3.6-35B-A3B-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 20542732576,
-     "sha256": "f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8"
+     "sha256": "f4ffe03c9139e6a905a5d346f77d9fabdd179367c3280dfd005d1e75ca5ed8c8",
+     "experts": {
+      "expertsMb": 17280,
+      "tableMb": 0,
+      "inputMb": 273,
+      "restMb": 2028,
+      "share": 0.03125
+     }
     }
    ],
    "mmproj": {
@@ -550,39 +582,6 @@
    ]
   },
   {
-   "id": "unsloth/DeepSeek-V4.1-Flash-1214-GGUF",
-   "kind": "text",
-   "name": "DeepSeek V4.1 Flash 1214",
-   "publisher": "unsloth",
-   "base": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
-   "licence": "mit",
-   "paramsB": 7.5,
-   "tasks": [
-    "chat",
-    "coding-general",
-    "vision",
-    "ui",
-    "reasoning"
-   ],
-   "downloads": 1618145,
-   "likes": 517,
-   "createdAt": "2026-12-14T13:00:05.000Z",
-   "variants": [
-    {
-     "file": "dspark-DeepSeek-V4.1-Flash-1214-Q8_0.gguf",
-     "quant": "Q8_0",
-     "sizeBytes": 7976914912,
-     "sha256": "adb95a4eaf057dfbf5b7431e6479e56eaa83ca83af2587675de6d2f0d974c887"
-    }
-   ],
-   "mmproj": {
-    "file": "mmproj-F16.gguf",
-    "quant": "mmproj",
-    "sizeBytes": 971004064,
-    "sha256": "d3db8c80ef06a912622e9560d4a72e68f226a4c08e0c4779d475fbb001d7b24e"
-   }
-  },
-  {
    "id": "unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF",
    "kind": "text",
    "name": "Qwen3 Coder 30B A3B Instruct",
@@ -603,43 +602,92 @@
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 32483935392,
-     "sha256": "4ff1cff607804037bf6d2168249c570baa4e1621292b159c0e06591e0d7c3066"
+     "sha256": "4ff1cff607804037bf6d2168249c570baa4e1621292b159c0e06591e0d7c3066",
+     "experts": {
+      "expertsMb": 29376,
+      "tableMb": 0,
+      "inputMb": 315,
+      "restMb": 1282,
+      "share": 0.0625
+     }
     },
     {
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q6_K.gguf",
      "quant": "Q6_K",
      "sizeBytes": 25092535456,
-     "sha256": "100b5121d09553fb1af3b873b21fb3ec3da5c306fc5cb09bd338c48e21b10875"
+     "sha256": "100b5121d09553fb1af3b873b21fb3ec3da5c306fc5cb09bd338c48e21b10875",
+     "experts": {
+      "expertsMb": 22680,
+      "tableMb": 0,
+      "inputMb": 243,
+      "restMb": 1001,
+      "share": 0.0625
+     }
     },
     {
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q5_K_M.gguf",
      "quant": "Q5_K_M",
      "sizeBytes": 21725584544,
-     "sha256": "4b78837bbec5ee248e4a5642bf608b6793721af41b92589e40c8da0bce58b907"
+     "sha256": "4b78837bbec5ee248e4a5642bf608b6793721af41b92589e40c8da0bce58b907",
+     "experts": {
+      "expertsMb": 19620,
+      "tableMb": 0,
+      "inputMb": 204,
+      "restMb": 889,
+      "share": 0.0625
+     }
     },
     {
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 18556689568,
-     "sha256": "fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad"
+     "sha256": "fadc3e5f8d42bf7e894a785b05082e47daee4df26680389817e2093056f088ad",
+     "experts": {
+      "expertsMb": 16740,
+      "tableMb": 0,
+      "inputMb": 167,
+      "restMb": 784,
+      "share": 0.0625
+     }
     },
     {
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_0.gguf",
      "quant": "Q4_0",
      "sizeBytes": 17379990688,
-     "sha256": "cf9ea0572e8759348ef7f8cd899fbfecba5110929fc1aa620d18bb6d91e62700"
+     "sha256": "cf9ea0572e8759348ef7f8cd899fbfecba5110929fc1aa620d18bb6d91e62700",
+     "experts": {
+      "expertsMb": 15624,
+      "tableMb": 0,
+      "inputMb": 167,
+      "restMb": 778,
+      "share": 0.0625
+     }
     },
     {
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q4_K_S.gguf",
      "quant": "Q4_K_S",
      "sizeBytes": 17456012448,
-     "sha256": "56a7d00783419bcb0ae566253c371bcb3678261bb79881a553539f5679864db4"
+     "sha256": "56a7d00783419bcb0ae566253c371bcb3678261bb79881a553539f5679864db4",
+     "experts": {
+      "expertsMb": 15696,
+      "tableMb": 0,
+      "inputMb": 167,
+      "restMb": 779,
+      "share": 0.0625
+     }
     },
     {
      "file": "Qwen3-Coder-30B-A3B-Instruct-Q3_K_M.gguf",
      "quant": "Q3_K_M",
      "sizeBytes": 14711850144,
-     "sha256": "30c83da425db2324444b6a6cecaf4c410038a2ec73a78de2436879dc0316a371"
+     "sha256": "30c83da425db2324444b6a6cecaf4c410038a2ec73a78de2436879dc0316a371",
+     "experts": {
+      "expertsMb": 13176,
+      "tableMb": 0,
+      "inputMb": 128,
+      "restMb": 721,
+      "share": 0.0625
+     }
     }
    ]
   },
@@ -1057,13 +1105,27 @@
      "file": "LFM2.5-24B-A2B-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 25493733344,
-     "sha256": "97cd912b01124793a69ddebc309abbbad7ebb38ac2fb9c2bc55dfc1ad9d1809e"
+     "sha256": "97cd912b01124793a69ddebc309abbbad7ebb38ac2fb9c2bc55dfc1ad9d1809e",
+     "experts": {
+      "expertsMb": 23256,
+      "tableMb": 0,
+      "inputMb": 266,
+      "restMb": 783,
+      "share": 0.0625
+     }
     },
     {
      "file": "LFM2.5-24B-A2B-UD-Q6_K_XL.gguf",
      "quant": "Q6_K",
      "sizeBytes": 21861204224,
-     "sha256": "abcb7e21e006eb4c826a2b75fb91c0804db7b20f908a61beeebdbdd07c88f41d"
+     "sha256": "abcb7e21e006eb4c826a2b75fb91c0804db7b20f908a61beeebdbdd07c88f41d",
+     "experts": {
+      "expertsMb": 19908,
+      "tableMb": 0,
+      "inputMb": 266,
+      "restMb": 667,
+      "share": 0.0625
+     }
     }
    ]
   },
@@ -1127,13 +1189,27 @@
      "file": "medgemma-2-26B-A4B-it-UD-Q6_K_XL.gguf",
      "quant": "Q6_K",
      "sizeBytes": 23295391552,
-     "sha256": "ead1b6be335b39d919fc61f391c83cd27b9e7b5a3968f73f0ec59dd1cc6a0857"
+     "sha256": "ead1b6be335b39d919fc61f391c83cd27b9e7b5a3968f73f0ec59dd1cc6a0857",
+     "experts": {
+      "expertsMb": 19742,
+      "tableMb": 0,
+      "inputMb": 748,
+      "restMb": 1711,
+      "share": 0.0625
+     }
     },
     {
      "file": "medgemma-2-26B-A4B-it-UD-Q3_K_M.gguf",
      "quant": "Q3_K_M",
      "sizeBytes": 12728374080,
-     "sha256": "6ae7f7cdaa2975be3a19aaa1441e84dbc0462ed2579ebcffc83393fab7d5fb2e"
+     "sha256": "6ae7f7cdaa2975be3a19aaa1441e84dbc0462ed2579ebcffc83393fab7d5fb2e",
+     "experts": {
+      "expertsMb": 10141,
+      "tableMb": 0,
+      "inputMb": 484,
+      "restMb": 1498,
+      "share": 0.0625
+     }
     }
    ],
    "mmproj": {
@@ -1462,13 +1538,27 @@
      "file": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 33585495648,
-     "sha256": "dad34ec5cb8da3147ad8666bde0d59c4c7845e5d070a8011b29108326d741a06"
+     "sha256": "dad34ec5cb8da3147ad8666bde0d59c4c7845e5d070a8011b29108326d741a06",
+     "experts": {
+      "expertsMb": 29765,
+      "tableMb": 0,
+      "inputMb": 357,
+      "restMb": 1900,
+      "share": 0.046875
+     }
     },
     {
      "file": "NVIDIA-Nemotron-3.5-Lightning-30B-A3B-Q4_0.gguf",
      "quant": "Q4_0",
      "sizeBytes": 18898091616,
-     "sha256": "b09a3de2c7459c63590e23f4ddc52670d12dc7c28fd834e71cb6c917423b133b"
+     "sha256": "b09a3de2c7459c63590e23f4ddc52670d12dc7c28fd834e71cb6c917423b133b",
+     "experts": {
+      "expertsMb": 15758,
+      "tableMb": 0,
+      "inputMb": 357,
+      "restMb": 1900,
+      "share": 0.046875
+     }
     }
    ]
   },
@@ -1537,43 +1627,92 @@
      "file": "thomsonreuters_Thomson-1.0-Small-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 36914690688,
-     "sha256": "b1907e8638d5a7eea675d1bffe3b83f32bd3b8bfb587a8e160e49e0979e0670b"
+     "sha256": "b1907e8638d5a7eea675d1bffe3b83f32bd3b8bfb587a8e160e49e0979e0670b",
+     "experts": {
+      "expertsMb": 32640,
+      "tableMb": 0,
+      "inputMb": 515,
+      "restMb": 2039,
+      "share": 0.03125
+     }
     },
     {
      "file": "thomsonreuters_Thomson-1.0-Small-Q6_K.gguf",
      "quant": "Q6_K",
      "sizeBytes": 30053415552,
-     "sha256": "cd531b30f3d84ab9fd8d01afad3f2dd3a87f73426156a59933e3d51a12e85c7d"
+     "sha256": "cd531b30f3d84ab9fd8d01afad3f2dd3a87f73426156a59933e3d51a12e85c7d",
+     "experts": {
+      "expertsMb": 26440,
+      "tableMb": 0,
+      "inputMb": 398,
+      "restMb": 1813,
+      "share": 0.03125
+     }
     },
     {
      "file": "thomsonreuters_Thomson-1.0-Small-Q5_K_M.gguf",
      "quant": "Q5_K_M",
      "sizeBytes": 25017457280,
-     "sha256": "b1078915f94435a3372da13e53cd31d892008ba3487e2d2a3f319f1af9cd6979"
+     "sha256": "b1078915f94435a3372da13e53cd31d892008ba3487e2d2a3f319f1af9cd6979",
+     "experts": {
+      "expertsMb": 21800,
+      "tableMb": 0,
+      "inputMb": 333,
+      "restMb": 1715,
+      "share": 0.03125
+     }
     },
     {
      "file": "thomsonreuters_Thomson-1.0-Small-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 21391448704,
-     "sha256": "35dc9b7e66a988a639289099be6798e6e774da5bf2790516fb4cc74bb5befeac"
+     "sha256": "35dc9b7e66a988a639289099be6798e6e774da5bf2790516fb4cc74bb5befeac",
+     "experts": {
+      "expertsMb": 18600,
+      "tableMb": 0,
+      "inputMb": 273,
+      "restMb": 1517,
+      "share": 0.03125
+     }
     },
     {
      "file": "thomsonreuters_Thomson-1.0-Small-Q4_0.gguf",
      "quant": "Q4_0",
      "sizeBytes": 19942611584,
-     "sha256": "a715a3410e6db6f20de8879bde60c910330f5eb1c30be8db03f9f4dc3f6c4ff7"
+     "sha256": "a715a3410e6db6f20de8879bde60c910330f5eb1c30be8db03f9f4dc3f6c4ff7",
+     "experts": {
+      "expertsMb": 17360,
+      "tableMb": 0,
+      "inputMb": 273,
+      "restMb": 1375,
+      "share": 0.03125
+     }
     },
     {
      "file": "thomsonreuters_Thomson-1.0-Small-Q4_K_S.gguf",
      "quant": "Q4_K_S",
      "sizeBytes": 20592728704,
-     "sha256": "c18408b2eacaa30c923d8660614bbeb43a4101a35b4dfa5f0ae8683a8078e498"
+     "sha256": "c18408b2eacaa30c923d8660614bbeb43a4101a35b4dfa5f0ae8683a8078e498",
+     "experts": {
+      "expertsMb": 17920,
+      "tableMb": 0,
+      "inputMb": 273,
+      "restMb": 1435,
+      "share": 0.03125
+     }
     },
     {
      "file": "thomsonreuters_Thomson-1.0-Small-Q3_K_M.gguf",
      "quant": "Q3_K_M",
      "sizeBytes": 16226548352,
-     "sha256": "e36244c011d430be0be05b376984aadd2d3b2412f760e5a89610e9d011faa6be"
+     "sha256": "e36244c011d430be0be05b376984aadd2d3b2412f760e5a89610e9d011faa6be",
+     "experts": {
+      "expertsMb": 13880,
+      "tableMb": 0,
+      "inputMb": 208,
+      "restMb": 1376,
+      "share": 0.03125
+     }
     }
    ],
    "mmproj": {
@@ -1658,13 +1797,27 @@
      "file": "Flint-v1.1-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 42350359520,
-     "sha256": "f71e40abfa484f0592ed43a72f91b690c789ba3994a17c543b996fbc1f2d852f"
+     "sha256": "f71e40abfa484f0592ed43a72f91b690c789ba3994a17c543b996fbc1f2d852f",
+     "experts": {
+      "expertsMb": 38352,
+      "tableMb": 0,
+      "inputMb": 312,
+      "restMb": 1720,
+      "share": 0.0234375
+     }
     },
     {
      "file": "Flint-v1.1-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 23387911136,
-     "sha256": "fc382a81e3be5b848eb2d38e90037ee334ec3f7ffcaaffef2988f858ca09c637"
+     "sha256": "fc382a81e3be5b848eb2d38e90037ee334ec3f7ffcaaffef2988f858ca09c637",
+     "experts": {
+      "expertsMb": 20304,
+      "tableMb": 0,
+      "inputMb": 312,
+      "restMb": 1684,
+      "share": 0.0234375
+     }
     }
    ]
   },
@@ -1846,37 +1999,79 @@
      "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q6_K.gguf",
      "quant": "Q6_K",
      "sizeBytes": 25092535808,
-     "sha256": "72aafefc45be8afad7503211fe0de4c2bc9c6258dd92fa97ecbfe5a7c7cf8e32"
+     "sha256": "72aafefc45be8afad7503211fe0de4c2bc9c6258dd92fa97ecbfe5a7c7cf8e32",
+     "experts": {
+      "expertsMb": 22680,
+      "tableMb": 0,
+      "inputMb": 243,
+      "restMb": 1001,
+      "share": 0.0625
+     }
     },
     {
      "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q5_K_M.gguf",
      "quant": "Q5_K_M",
      "sizeBytes": 21725584896,
-     "sha256": "1ebc1d7463cf2c57ecf6dff01a86b7f449592ff082878126e571298dc8c6e837"
+     "sha256": "1ebc1d7463cf2c57ecf6dff01a86b7f449592ff082878126e571298dc8c6e837",
+     "experts": {
+      "expertsMb": 19620,
+      "tableMb": 0,
+      "inputMb": 204,
+      "restMb": 889,
+      "share": 0.0625
+     }
     },
     {
      "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 18556689920,
-     "sha256": "bf6c1462967444b5be32b103b793d93b9174c7b589300f9f279c390c7fb59036"
+     "sha256": "bf6c1462967444b5be32b103b793d93b9174c7b589300f9f279c390c7fb59036",
+     "experts": {
+      "expertsMb": 16740,
+      "tableMb": 0,
+      "inputMb": 167,
+      "restMb": 784,
+      "share": 0.0625
+     }
     },
     {
      "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_0.gguf",
      "quant": "Q4_0",
      "sizeBytes": 17379991040,
-     "sha256": "aaa43d969d24e11576f83bbddf741be1e5c91fa0286b9d2676dec3fec7fc5906"
+     "sha256": "aaa43d969d24e11576f83bbddf741be1e5c91fa0286b9d2676dec3fec7fc5906",
+     "experts": {
+      "expertsMb": 15624,
+      "tableMb": 0,
+      "inputMb": 167,
+      "restMb": 778,
+      "share": 0.0625
+     }
     },
     {
      "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q4_K_S.gguf",
      "quant": "Q4_K_S",
      "sizeBytes": 17456012800,
-     "sha256": "3602ace56b7b6531b190c5d9a2c4ad70bef8557050a6f3349145af38eaf49690"
+     "sha256": "3602ace56b7b6531b190c5d9a2c4ad70bef8557050a6f3349145af38eaf49690",
+     "experts": {
+      "expertsMb": 15696,
+      "tableMb": 0,
+      "inputMb": 167,
+      "restMb": 779,
+      "share": 0.0625
+     }
     },
     {
      "file": "Huihui-Qwen3-Coder-30B-A3B-Instruct-abliterated.i1-Q3_K_M.gguf",
      "quant": "Q3_K_M",
      "sizeBytes": 14711850496,
-     "sha256": "00e4bd529eb749e8eb3397fb9b20d3fedcc63ac82fbed238c7c7ef22c23facd7"
+     "sha256": "00e4bd529eb749e8eb3397fb9b20d3fedcc63ac82fbed238c7c7ef22c23facd7",
+     "experts": {
+      "expertsMb": 13176,
+      "tableMb": 0,
+      "inputMb": 128,
+      "restMb": 721,
+      "share": 0.0625
+     }
     }
    ],
    "abliterated": true
@@ -1902,19 +2097,40 @@
      "file": "GGUF/ggml-model-q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 22261910880,
-     "sha256": "f502921389443b29992ca9f075941d9ee0c8e56dd8a8712b8fb90286ef136d4c"
+     "sha256": "f502921389443b29992ca9f075941d9ee0c8e56dd8a8712b8fb90286ef136d4c",
+     "experts": {
+      "expertsMb": 19389,
+      "tableMb": 0,
+      "inputMb": 587,
+      "restMb": 1242,
+      "share": 0.125
+     }
     },
     {
      "file": "GGUF/ggml-model-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 15805135200,
-     "sha256": "e01aba477beff0c8c43bf4c0faa8b1b14ceaa1adba8d7849a30cb8ba79a8eeda"
+     "sha256": "e01aba477beff0c8c43bf4c0faa8b1b14ceaa1adba8d7849a30cb8ba79a8eeda",
+     "experts": {
+      "expertsMb": 13694,
+      "tableMb": 0,
+      "inputMb": 380,
+      "restMb": 987,
+      "share": 0.125
+     }
     },
     {
      "file": "GGUF/ggml-model-Q3_K_M.gguf",
      "quant": "Q3_K_M",
      "sizeBytes": 12916149600,
-     "sha256": "4a8b09386e8087d6ebf80f3172fdef7c365bba17aede493571a4d7db8bef3b06"
+     "sha256": "4a8b09386e8087d6ebf80f3172fdef7c365bba17aede493571a4d7db8bef3b06",
+     "experts": {
+      "expertsMb": 11052,
+      "tableMb": 0,
+      "inputMb": 311,
+      "restMb": 943,
+      "share": 0.125
+     }
     }
    ],
    "abliterated": true
@@ -1942,13 +2158,27 @@
      "file": "Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 37801096416,
-     "sha256": "1891e3eebada749ca13294ec1abb4462c75417628e006b2f479f464afb0f1b13"
+     "sha256": "1891e3eebada749ca13294ec1abb4462c75417628e006b2f479f464afb0f1b13",
+     "experts": {
+      "expertsMb": 33456,
+      "tableMb": 0,
+      "inputMb": 515,
+      "restMb": 2068,
+      "share": 0.03125
+     }
     },
     {
      "file": "Huihui-Qwen3.6-35B-A3B-abliterated-ggml-model-Q6_K.gguf",
      "quant": "Q6_K",
      "sizeBytes": 29207678176,
-     "sha256": "06aa67c944362aff75878ba732b18054485c3a1c89b7085796cfde5ad3c5041a"
+     "sha256": "06aa67c944362aff75878ba732b18054485c3a1c89b7085796cfde5ad3c5041a",
+     "experts": {
+      "expertsMb": 25830,
+      "tableMb": 0,
+      "inputMb": 398,
+      "restMb": 1616,
+      "share": 0.03125
+     }
     }
    ],
    "mmproj": {
@@ -2180,13 +2410,27 @@
      "file": "ggml-org/Huihui-Inkling-2-Mini-abliterated-Q8_0.gguf",
      "quant": "Q8_0",
      "sizeBytes": 27820099392,
-     "sha256": "4cb9101573a2d800fad96bf21db29c3d851fc0017674c753b9c4cb8d8288a37a"
+     "sha256": "4cb9101573a2d800fad96bf21db29c3d851fc0017674c753b9c4cb8d8288a37a",
+     "experts": {
+      "expertsMb": 24786,
+      "tableMb": 0,
+      "inputMb": 469,
+      "restMb": 1265,
+      "share": 0.0625
+     }
     },
     {
      "file": "unsloth/Inkling-2-Mini-UD-Q4_K_M.gguf",
      "quant": "Q4_K_M",
      "sizeBytes": 16610544736,
-     "sha256": "f211c80c43c5ea936aa6462e8240cc5840b6cc826e77b9fe8f67df5f26362768"
+     "sha256": "f211c80c43c5ea936aa6462e8240cc5840b6cc826e77b9fe8f67df5f26362768",
+     "experts": {
+      "expertsMb": 14094,
+      "tableMb": 0,
+      "inputMb": 469,
+      "restMb": 1266,
+      "share": 0.0625
+     }
     }
    ],
    "mmproj": {
@@ -2282,7 +2526,14 @@
      "file": "Huihui-gemma-4-26B-A4B-it-qat-q4_0-unquantized-abliterated-Q4_K.gguf",
      "quant": "Q4_0",
      "sizeBytes": 16796015648,
-     "sha256": "4b4f9d4b448fca16230f08d50c18a95c81ecfaefede95d3bdfcf1880b4b620f5"
+     "sha256": "4b4f9d4b448fca16230f08d50c18a95c81ecfaefede95d3bdfcf1880b4b620f5",
+     "experts": {
+      "expertsMb": 14429,
+      "tableMb": 0,
+      "inputMb": 578,
+      "restMb": 996,
+      "share": 0.0625
+     }
     }
    ],
    "mmproj": {

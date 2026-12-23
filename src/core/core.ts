@@ -141,6 +141,19 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     gpu, supervisor, env: { resolveExe, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: brains.get,
     remembered: id => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
     remember: (id, mb) => { store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
+    mayShare: () => store.getSetting('models.runMode', 'gpu') === 'mixed',
+    // Some graphics cards stop the engine in the middle of an answer because of one shortcut it takes ("flash attention").
+    // When that has happened with a model, the shortcut stays off for it: a little slower, but it finishes.
+    crashed: id => {
+      const b = brains.get(id);
+      if (!b?.managed || b.row.kind !== 'builtin-text' || b.row.config.flashAttention) return false;
+      try {
+        if (!/illegal memory access/i.test(fs.readFileSync(path.join(paths.logs, `engine-${id}.log`), 'utf8').slice(-20_000))) return false;
+        brains.update(id, { config: { flashAttention: 'off' } }, 'atlas');
+        log('core', `${b.row.name} stopped on this graphics card. It is started in a slower, safer way from now on.`);
+        return true;
+      } catch { return false; /* no log to read */ }
+    },
     askOthersToUnload: async busy => {
       let n = 0;
       for (const b of brains.list()) {
@@ -171,6 +184,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
   const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf,
+    cardMb: () => (governor.lastReading?.exact ? governor.lastReading.totalMb : undefined),
     atlasLoadedMb: () => governor.snapshot().loaded.reduce((n: number, l: any) => n + (l.vramMb ?? l.mb ?? 0), 0) });
   const ownerSwitch = new OwnerSwitch({ store, governor, jobs, brain: brains.get });
   // Made before unfinished jobs are put back, so a job that was running on another PC still finds its brain.

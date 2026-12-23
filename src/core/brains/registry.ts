@@ -13,10 +13,11 @@ const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'ollama', 'openai']
 export class BrainRegistry {
   private store: Store;
   private map = new Map<string, Brain>();
+  unread = 0;        // rows this version cannot read: what they use is not known, so their files must not be taken for unused
   constructor(store: Store) {
     this.store = store;
     for (const r of store.all<any>('SELECT * FROM brains ORDER BY created_at')) {
-      try { this.map.set(r.id, makeBrain({ id: r.id, name: r.name, kind: r.kind, config: JSON.parse(r.config) })); } catch { /* skip a row this version cannot read */ }
+      try { this.map.set(r.id, makeBrain({ id: r.id, name: r.name, kind: r.kind, config: JSON.parse(r.config) })); } catch { this.unread++; /* skip a row this version cannot read */ }
     }
   }
   /** Set by the pool: brains lent by other PCs. They are offered next to the owner's own, and are never kept in the database. */
@@ -74,7 +75,7 @@ export class BrainRegistry {
 
   view(b: Brain, remembered?: number) {
     return { id: b.row.id, name: b.row.name, kind: b.row.kind, place: b.place, where: placeLabel(b.place), managed: b.managed,
-      usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: remembered ?? b.needMb(), measured: remembered !== undefined,
+      usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: remembered ?? b.needMb(), measured: remembered !== undefined, ...(b.split?.() ? { sharesFromMb: b.split()!.leastMb } : {}),
       resume: b.caps.image ? 'restarts with the same seed' : b.caps.canContinue ? 'continues where it stopped' : 'restarts on resume',
       config: b.row.config, ...(b.pool ? { pool: b.pool } : {}) };
   }

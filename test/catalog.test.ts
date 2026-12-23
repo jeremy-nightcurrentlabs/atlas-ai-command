@@ -43,7 +43,7 @@ async function fakeHf() {
   const marked = [abl('mradermacher/Huihui-Small-abliterated-GGUF', 'huihui-ai/Huihui-Small-abliterated'), abl('huihui-ai/Huihui-Helper-abliterated-GGUF', 'Qwen/Helper'),
     abl('mradermacher/Remix-abliterated-GGUF', 'somebody/Remix-abliterated'), abl('huihui-ai/Unliked-abliterated-GGUF', 'Qwen/Unliked', { likes: 3 }),
     abl('huihui-ai/Unused-abliterated-GGUF', 'Qwen/Unused', { downloads: 40 }), abl('huihui-ai/Story-abliterated-roleplay-GGUF', 'Qwen/Story'), abl('huihui-ai/Plain-GGUF', 'Qwen/Plain')];
-  const seen: string[] = []; let hold: http.ServerResponse | null = null;
+  const seen: string[] = []; const odd: { next: ((s: http.ServerResponse, from: number, body: Buffer) => void)[] } = { next: [] }; let hold: http.ServerResponse | null = null;
   const srv = http.createServer((q, s) => {
     const u = new URL(q.url!, 'http://x'); seen.push(q.method + ' ' + u.pathname + (q.headers.range ? ' ' + q.headers.range : ''));
     if (u.pathname === '/api/models') return s.end(JSON.stringify(u.searchParams.get('search') === 'abliterated' ? marked.filter(m => m.id.startsWith(u.searchParams.get('author') + '/')) : u.searchParams.get('author') === 'unsloth' ? list : []));
@@ -53,12 +53,13 @@ async function fakeHf() {
     const body = m && files[`${m[1]}/${m[2]}`];
     if (!body) { s.writeHead(404); return s.end(); }
     const from = Number(/bytes=(\d+)-/.exec(String(q.headers.range ?? ''))?.[1] ?? 0);
+    const trick = odd.next.shift(); if (trick) return trick(s, from, body);
     s.writeHead(from ? 206 : 200, { 'Content-Length': body.length - from });
     if (m![2].includes('Q6_K')) { s.write(body.subarray(from, from + 400)); hold = s; return; }   // this one stalls part way
     s.end(body.subarray(from));
   });
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
-  return { url: `http://127.0.0.1:${(srv.address() as any).port}`, files, seen, close: () => { hold?.destroy(); (srv as any).closeAllConnections?.(); srv.close(); } };
+  return { url: `http://127.0.0.1:${(srv.address() as any).port}`, files, seen, odd, close: () => { hold?.destroy(); (srv as any).closeAllConnections?.(); srv.close(); } };
 }
 const J = { 'Content-Type': 'application/json' };
 const api = (rig: any) => async (p: string, body?: unknown) => {
@@ -258,4 +259,58 @@ test('files an older Atlas left behind are found, and files a brain uses are nev
     assert.equal((await api(rig)('/api/catalog/discard', { key: q4 })).status, 200);
     assert.deepEqual(fs.readdirSync(dir), ['Tiny-Chat-Q8_0.gguf'], 'the file a brain uses is still there');
   } finally { await rig.close(); hf.close(); }
+});
+
+test('what has arrived is never lost to a bad answer, a dropped connection or a file that cannot be written', async () => {
+  const hf = await fakeHf(), rig = await makeRig({ hf: hf.url }), id = 'unsloth/Tiny-Chat-GGUF', file = 'Tiny-Chat-Q8_0.gguf', key = `${id}/${file}`;
+  const whole = hf.files[key], dir = path.join(rig.dir, 'models', 'hf', 'unsloth__Tiny-Chat-GGUF'), part = path.join(dir, file + '.part');
+  const job = () => rig.core.catalog.downloads().find(d => d.key === key)!, go = () => api(rig)('/api/catalog/download', { id, file });
+  const fails = async (why: RegExp) => { assert.equal((await go()).status, 200); await until(() => job().state === 'failed'); assert.match(job().error!, why); };
+  try {
+    await api(rig)('/api/catalog/refresh', {}); rig.core.catalog.pauses = [5, 5];
+    fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(part, whole.subarray(0, 700));
+    hf.odd.next = [s => s.end('<html>Please sign in to this network</html>')];
+    await fails(/not the file in the list/); assert.equal(fs.statSync(part).size, 700);
+    hf.odd.next = [(s, from) => { s.writeHead(206, { 'Content-Range': `bytes ${from}-2999/3000` }); s.end('x'); }];
+    await fails(/not the file in the list/); assert.equal(fs.statSync(part).size, 700);
+    // The connection drops again and again without anything new: it gives up, keeps the part, and goes on at the next start.
+    hf.odd.next = Array(3).fill((s: http.ServerResponse) => s.destroy());
+    await fails(/connection was lost/); assert.equal(fs.statSync(part).size, 700);
+    await until(() => /"waiting"/.test(fs.readFileSync(path.join(rig.dir, 'downloads.json'), 'utf8')));
+    // It ends early once, then the rest comes.
+    hf.odd.next = [(s, from, b) => { s.writeHead(206, {}); s.end(b.subarray(from, from + 100)); }];
+    await go(); await until(() => job().state === 'done'); assert.deepEqual(fs.readFileSync(path.join(dir, file)), whole);
+    assert.ok(hf.seen.some(x => x.endsWith('bytes=800-')));
+    // A file that cannot be written is said, and Atlas goes on.
+    const q4 = path.join(dir, 'Tiny-Chat-Q4_K_M.gguf.part'); fs.writeFileSync(q4, 'x'); fs.chmodSync(q4, 0o444);
+    await api(rig)('/api/catalog/download', { id, file: 'Tiny-Chat-Q4_K_M.gguf' });
+    await until(() => rig.core.catalog.downloads().find(d => d.key.includes('Q4_K_M'))!.state === 'failed');
+    assert.match(rig.core.catalog.downloads().find(d => d.key.includes('Q4_K_M'))!.error!, /could not be written/); fs.chmodSync(q4, 0o666);
+  } finally { await rig.close(); hf.close(); }
+});
+
+test('downloads turned off stop the running one and those behind it', async () => {
+  const hf = await fakeHf(), rig = await makeRig({ hf: hf.url }), id = 'unsloth/Tiny-Chat-GGUF';
+  const state = (q: string) => rig.core.catalog.downloads().find(d => d.key.includes(q))?.state;
+  try {
+    await api(rig)('/api/catalog/refresh', {});
+    hf.odd.next = [(s, from, b) => { s.writeHead(200, { 'Content-Length': b.length }); let i = 0; const t = setInterval(() => { s.write(b.subarray(i, i + 100)); i += 100; if (i >= 1400) clearInterval(t); }, 100); }];
+    await api(rig)('/api/catalog/download', { id, file: 'Tiny-Chat-Q6_K.gguf' }); await api(rig)('/api/catalog/download', { id, file: 'Tiny-Chat-Q8_0.gguf' });
+    await api(rig)('/api/safety', { modelDownloads: false });
+    await until(() => state('Q6_K') === 'cancelled' && state('Q8_0') === 'cancelled');
+    assert.ok(!hf.seen.some(x => /resolve.*Q8_0/.test(x)));
+  } finally { await rig.close(); hf.close(); }
+});
+
+test('a file a brain reaches by another path is known to be in use', async () => {
+  const rig = await makeRig({ hf: 'http://127.0.0.1:9' }), root = path.join(rig.dir, 'models', 'hf'), dir = path.join(root, 'a__B'), link = path.join(rig.dir, 'elsewhere');
+  let again: any;
+  try {
+    fs.mkdirSync(dir, { recursive: true }); for (const f of ['one', 'two', 'three']) fs.writeFileSync(path.join(dir, f + '.gguf'), model(300));
+    fs.symlinkSync(root, link, 'junction');
+    rig.core.brains.add({ name: 'Linked', kind: 'builtin-text', config: { modelPath: path.join(link, 'a__B', 'one.gguf') } });
+    rig.core.brains.add({ name: 'Deep', kind: 'builtin-text', config: { ...textCfg(100), extraArgs: ['--lora', path.join(dir, 'two.gguf')] } });
+    await rig.close(); again = await makeRig({ dir: rig.dir, hf: 'http://127.0.0.1:9' });
+    assert.deepEqual(again.core.catalog.downloads().map((d: any) => d.key), ['file:a__B/three.gguf']);
+  } finally { await (again ?? rig).close(); }
 });

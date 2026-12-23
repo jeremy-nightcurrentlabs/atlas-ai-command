@@ -26,6 +26,12 @@ in the data folder; other websites and other computers are refused.
 - **Governor** (`governor.ts`): the single authority over the graphics card. It measures memory,
   decides what may load, unloads the least recently used model when room is needed, and never
   promises memory twice.
+- **Models of experts** (`experts.ts`): a mixture-of-experts model uses a small part of itself for each word, so one
+  bigger than the card can still be quick. Atlas reads from the model file how much of it is experts. When it does not
+  fit and the owner allows "graphics card and memory together", the Governor first unloads idle models, then the engine
+  measures the free memory and keeps what every word needs, plus the experts used most, on the card. This is planned
+  anew at every load. A load that fails is tried twice more, each time with less on the card. Where
+  graphics memory cannot be measured (cards other than NVIDIA) it starts with the second, more careful way.
 - **Jobs** (`jobs.ts`): every request is a job in a queue. Jobs can be paused, resumed and stopped,
   and unfinished work survives a restart.
 - **Owner switch** (`switch.ts`): open, paused, finishing up, or held. The owner's game or other

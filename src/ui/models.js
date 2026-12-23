@@ -15,12 +15,13 @@ const FIT = {
   great: { label: 'Runs well', cls: 'great', ico: 'check' },
   ok: { label: 'Fits, only just', cls: 'ok', ico: 'check' },
   mixed: { label: 'Slower, uses memory too', cls: 'mixed', ico: 'clock' },
+  shared: { label: 'Shares card and memory', cls: 'mixed', ico: 'check' },     // a model of experts: made for this
   slow: { label: 'Slow, no graphics card', cls: 'slow', ico: 'clock' },
   no: { label: 'Too big for this computer', cls: 'no', ico: 'cross' },
 };
 const RUN = [
   { key: 'gpu', name: 'Graphics card only', tag: 'Fastest', sub: 'Recommended. A model must fit on the graphics card, and it answers quickly.' },
-  { key: 'mixed', name: 'Graphics card and memory together', tag: '', sub: 'Lets bigger models run by using the computer\'s memory too. Answers are noticeably slower.' },
+  { key: 'mixed', name: 'Graphics card and memory together', tag: '', sub: 'Lets bigger models run by using the computer\'s memory too. Models made for sharing keep much of their speed. Others are noticeably slower.' },
 ];
 const BUSY = ['waiting', 'downloading', 'checking'];
 
@@ -215,6 +216,7 @@ function refusedNote(m) {
 }
 
 const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
+const fitOf = v => (v.fit === 'mixed' && v.experts ? 'shared' : v.fit);
 const fitBadge = fit => { const f = FIT[fit] || FIT.no; return h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })); };
 const sizeOf = v => bytes(v.downloadBytes || v.sizeBytes);
 
@@ -279,7 +281,7 @@ function miniCard(m) {
   return h('li', { class: 'pick' },
     h('div', { class: 'pick-name', text: m.name }),
     h('div', { class: 'pick-by' }, h('span', { text: `by ${m.publisher}` }), h('span', { class: 'figure', text: sizeOf(v) })),
-    fitBadge(m.fit),
+    fitBadge(fitOf(v)),
     m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
     m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null,
     action(m, v),
@@ -309,7 +311,7 @@ function card(m) {
     h('h3', { class: 'model-name', text: m.name }),
     h('div', { class: 'pick-by' }, h('span', { text: `by ${m.publisher}` }), h('span', { class: 'figure', text: sizeOf(v) }),
       m.readsPictures ? h('span', { class: 'reads', text: 'Reads pictures' }) : null),
-    fitBadge(m.fit),
+    fitBadge(fitOf(v)),
     h('p', { class: 'model-words', text: m.words }),
     m.abliterated ? h('p', { class: 'model-note' }, h('strong', { text: 'Abliterated. ' }), 'Its built-in refusals were taken out, so it answers things the original would not. It can also be a little less accurate.') : null,
     m.note ? h('p', { class: 'model-note', text: m.note }) : null,
@@ -328,8 +330,8 @@ function card(m) {
         h('summary', {}, h('span', { text: `All ${plural(m.variants.length, 'file')} of this model` }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show' }), h('span', { class: 'opened', text: 'Hide' }))),
         h('ul', { class: 'variant-list' }, m.variants.map(x => h('li', { class: 'variant' },
           h('div', { class: 'grow' },
-            h('div', { class: 'variant-name' }, h('span', { class: 'figure', text: x.quant || x.file }), h('span', { class: 'figure', text: sizeOf(x) }), fitBadge(x.fit), x.file === m.best ? h('span', { class: 'tag', text: 'Suggested' }) : null),
-            h('div', { class: 'variant-sub', text: [x.words, x.needMb ? `Needs ${gb(x.needMb)}, ${x.onCardPct}% on the graphics card.` : '', speed(x)].filter(Boolean).join(' ') })),
+            h('div', { class: 'variant-name' }, h('span', { class: 'figure', text: x.quant || x.file }), h('span', { class: 'figure', text: sizeOf(x) }), fitBadge(fitOf(x)), x.file === m.best ? h('span', { class: 'tag', text: 'Suggested' }) : null),
+            h('div', { class: 'variant-sub', text: [x.words, x.needMb ? (fitOf(x) === 'shared' ? '' : `Needs ${gb(x.needMb)}, ${x.onCardPct}% on the graphics card.`) : '', speed(x)].filter(Boolean).join(' ') })),
           action(m, x, { small: true }))))) : null));
 }
 

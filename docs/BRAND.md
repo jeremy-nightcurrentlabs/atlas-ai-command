@@ -361,7 +361,7 @@ Rules, made for people who do not see small print well:
   free memory. In Detailed the free figure is in the middle in MB with a key beside it; in Simple
   the middle is the plain sentence and "about N% free".
 - **Models.** Each model carries a fit badge with a sign and words: "Runs well", "Fits, only
-  just", "Slower, uses memory too", "Slow, no graphics card", "Too big for this computer". Only
+  just", "Shares card and memory" (models of experts), "Slower, uses memory too", "Slow, no graphics card", "Too big for this computer". Only
   "Runs well" is green; the others are neutral outlines, and "Too big" is dashed. Round chips
   filter the list; the chosen chip has the brass edge. Download progress uses the starlight bar.
 - **Workspace.** Three panes: files, the open file, Ask Atlas. The badge beside the workspace
