@@ -153,7 +153,7 @@ function draw(list) {
   const every = a.canJob === true ? h('input', { type: 'checkbox', id: 'approval-job', 'data-key': 'approval-job' }) : null;
   const no = h('button', { type: 'button', class: 'btn approval-no', 'data-key': 'approval-no', onclick: () => answer(a, false) }, icon('cross', 16), h('span', { text: 'No' }));
   // For a program or the internet, Yes is an outline in the risk colour, never the filled main button.
-  const once = h('button', { type: 'button', class: strong ? `btn approval-yes outline-${a.risk}` : 'btn approval-yes', 'data-key': 'approval-once', onclick: () => answer(a, true, { always: !!tick?.checked, trust: !!trust?.checked, job: !!every?.checked }) }, icon('check', 16), h('span', { text: tick || trust || every ? 'Yes' : 'Yes, once' }));
+  const once = h('button', { type: 'button', class: strong ? `btn approval-yes outline-${a.risk}` : 'btn approval-yes', 'data-key': 'approval-once', onclick: () => answer(a, true, { always: !!tick?.checked, trust: !!trust?.checked, job: !!every?.checked }) }, icon('check', 16), h('span', { text: a.reads ? 'Yes, for this answer' : tick || trust || every ? 'Yes' : 'Yes, once' }));
   const say = () => { once.lastChild.textContent = trust?.checked ? 'Yes, and do not ask again for this command' : tick?.checked ? 'Yes, and do not ask again' : every?.checked ? 'Yes, to every file change' : 'Yes'; };
   for (const el of [trust, tick, every]) el?.addEventListener('change', say);
   const buttons = [no, once];
@@ -166,6 +166,9 @@ function draw(list) {
       h('span', { class: 'approval-count', hidden: list.length < 2, text: list.length > 1 ? `1 of ${list.length}` : '' })),
     h('h2', { id: 'approval-title', tabindex: '-1', autofocus: '', text: a.title }),
     a.remote ? h('p', { class: 'approval-remote' }, icon('server', 20), h('span', {}, 'The model on ', h('strong', { text: a.remote }), ' wants to do this here, on this PC. What comes out of it is sent back to that PC.')) : null,
+    // Looking is not harmless here: what is read goes to the other PC.
+    a.reads ? h('p', { class: 'approval-remote' }, icon('server', 20), h('span', {}, 'If you say yes, the model on ', h('strong', { text: a.remote }), ' may read the files in the workspace you have open for the rest of this answer, and what it reads is sent to that PC. Files that usually hold passwords or keys are never sent. Atlas asks again at the next answer.')) : null,
+    a.warn ? h('p', { class: 'approval-remote' }, icon('warn', 20), h('strong', { text: a.warn })) : null,
     h('div', { class: 'approval-risk' }, riskTag(a.risk), h('p', { text: r.line })),
     plain ? h('p', { class: 'approval-nodetail', text: 'Atlas gave no more detail than this.' })
       : h('div', { class: `approval-summary${a.risk === 'run' ? ' mono' : ''}`, role: 'group', 'aria-label': 'Exactly what would be done', tabindex: '0' }, a.summary),

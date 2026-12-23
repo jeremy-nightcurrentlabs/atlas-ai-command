@@ -143,7 +143,7 @@ What each kind of computer does:
 | Can change your settings in the Windows registry | No | (not used) | (not used) |
 | Can read Atlas's own data, such as its sign-in key | No | No (hidden) | No |
 | Can read your other files | **Yes.** On Windows this protects against changes, not against reading. | Mostly yes, except your home folder, which looks empty | Yes |
-| Can use the network | Yes (builds and installs need it) | Yes | Yes |
+| Can use the network | Yes (builds and installs need it) | Yes, except a command for a model on another PC, which gets none | Yes, except a command for a model on another PC, which gets none (untested) |
 | Can send keystrokes or messages to your other programs | No | No new terminal input | Not limited |
 | Programs it leaves running after it ends | Ended | Ended | Not limited |
 | Where temporary files and download caches go | The scratch folder | The scratch folder | The scratch folder |
@@ -179,8 +179,12 @@ Limits to know about:
   with full rights as before, and the Commands panel says why. If careful running was set up and then fails, the
   command is not run at all; it is never quietly run with full rights instead.
 - On Windows a low-level command can still read most of your files and send what it read over the network. Your
-  approval of each command is the main protection against that.
-- On all three systems a careful command can still use the network, and can reach programs that listen on this
+  approval of each command is the main protection against that. When the command is for a model on another PC,
+  the question says so in plain words before you answer. Atlas cannot take the network away from a command on
+  Windows.
+- On Linux and macOS a command for a model on another PC runs with no network at all, so what it can read it
+  cannot send anywhere by itself. What it prints still goes back to that PC.
+- Apart from that, on all three systems a careful command can still use the network, and can reach programs that listen on this
   PC's own network address (for example a database or a local web service). On Linux the private connections of
   your account's programs (the session bus, key agents, container programs) are hidden, and the settings that point
   at them are taken out of its environment. On Windows and macOS the settings that point at a key agent or a
@@ -244,14 +248,18 @@ Limits to know about:
 - Each person has their own key, made from a one-time invitation. Keys and invitation codes are stored only as fingerprints. Wrong codes are slowed down.
 - A person can reach only their own requests and pictures. Settings, files, other people and the owner's sign-in key are not reachable through the door, and a member's key does not work on the owner's screens.
 - When a model writes a file for a person, Atlas holds it in memory for an hour and does not save it as a file on your disk. Only that person can fetch it, always as a download and never opened as a page of Atlas. Atlas does not check what is in it: a script a model wrote should be read before it is run.
-- The door does not encrypt by itself. Tailscale or a VPN does that. On plain home Wi-Fi it is not encrypted, and the Safety screen says so while the door is open.
+- A person who opens the door in a browser speaks plain http: for them the door does not encrypt by itself. Tailscale or a VPN does that. On plain home Wi-Fi it is not encrypted, and the Safety screen says so while the door is open. (A browser will not encrypt to a home PC without a certificate it trusts, and Atlas has none to give it.)
+- Another PC in a pool never speaks to the door in plain. See "The sealed line" below.
+- The name of your PC is told only to people who were let in, not to anyone who merely reaches the door.
 - Brains that reach the internet are not shared unless you switch that on for the one brain. Check your provider's terms first.
 
 ## Pools: several PCs sharing work
 
 - A pool is off until you turn it on. While it is off, Atlas contacts no other PC.
 - There is no server in the middle. Your PC talks straight to the door of each PC you joined, with a key it got from a one-time invitation. The keys are kept in one private file in the data folder, and are never shown again, sent to the screens or written in the record of changes.
-- A link to another PC is taken only as plain http to a numeric private address (Tailscale, a VPN, your home network or this PC). Names, public addresses and links that point somewhere else are refused. The pool does not encrypt by itself: Tailscale or a VPN does that.
+- A link to another PC is taken only as plain http to a numeric private address (Tailscale, a VPN, your home network or this PC). Names, public addresses and links that point somewhere else are refused. The link is written as http because people open the same link in a browser; a PC uses it only for the address.
+- **The sealed line.** Everything two PCs in a pool say to each other is encrypted by Atlas itself, on any network: joining, keys, questions, answers, files and tool calls. It is ordinary TLS 1.2 as built into Node.js, with a shared secret in place of certificates (TLS-PSK, ECDHE-PSK with ChaCha20-Poly1305 or AES-256-GCM). The secret is the invitation code while joining and the sign-in key afterwards; neither is ever sent, and each side makes the secret from what it holds. Whoever holds neither can not read the line and cannot stand in for the other PC, so a PC also knows it reached the door that made the invitation. A fresh key is agreed for every connection. If the other side does not hold the same secret, nothing is sent in plain instead: the request fails.
+  - What this does not do: it does not hide that two PCs are talking, how much, or when. It does not protect a person's browser (see above). An invitation code is as good as the way you passed it on: someone who reads the code before it is used can join in your friend's place.
 - "Where may Atlas send your work?" holds for the pool as well. On "This PC only", no other PC is contacted.
 - The owner of the PC that runs a request could see it. Pool only with people you trust.
 - One hop only. What another PC sends to yours is answered on yours or not at all; it is never passed on to a third PC. Your PC decides this from its own record of who is a PC and who is a person, not from anything the sender says.
@@ -259,7 +267,8 @@ Limits to know about:
 - What another PC answers is shown as text, and is never treated as instructions to Atlas.
 - "Models on this PC may work on your files" is off for each PC until you turn it on, for a while or for good. Then:
   - The model there is told about your tools and asks for them; your own Atlas uses them here. The other PC never gets a way in to yours: your Atlas asks it, never the other way round.
-  - The parts of your project the model reads are sent to that PC, and its owner could see them. Files whose names say that they usually hold passwords or keys are not sent. A password inside an ordinary file is not noticed.
+  - Whatever the model asks to read in the open workspace is sent to that PC, and its owner could see it. That can be any file there. Atlas asks you once in each answer before the model reads anything; your yes covers its reading for the rest of that answer and is not remembered after it. Files whose names say that they usually hold passwords or keys are not sent. A password inside an ordinary file is not noticed.
+  - "Yes to every file change in this answer" is not offered for a model on another PC: each change is shown and asked about.
   - It works in the one workspace the request is about. It gets no list of your other workspaces, no connectors, no reminders and no tools you made. It may ask to use GitHub for that one project; each use asks you, reading included.
   - Every file change and every command is asked about, whatever you allow your own models. You see the new text of a file before you say yes. You can say yes to all writing of files in one answer; deleting, renaming, saving versions and commands still ask each time. Commands always run with reduced rights, or not at all.
   - The owner of that PC decides what really runs there. It may be another model than it says, or a person. Read what you approve.
@@ -286,9 +295,9 @@ Limits to know about:
 - Chat encryption protects against a chat server that only watches. Atlas accepts devices that have not been verified, so someone who controls your chat server or your chat account could add a device, read Atlas's answers and write as you. That is why a chat yes never runs a command, and why your own tools are used only in encrypted rooms. Remembering your devices is planned.
 - The chat encryption library is downloaded by its own install step without a fingerprint check of ours.
 - A connector's tools are remembered by name. A connector that renames its tools could put a different tool under a name you allowed; keep "ask each time" on for connectors you do not fully trust.
-- A PC that joins a pool says that it is a PC. A changed copy of Atlas could leave that out and be treated as an invited person. If you have switched on passing on requests from people you invited, its requests could then take one hop to another PC of yours. An invitation can be made "for a PC", and then nothing that guest sends is ever passed on, whatever it says about itself. Leave passing on switched off unless you need it.
+- Only an invitation you made "for a PC" makes a PC. What a joiner says about itself gives it nothing: a PC that comes with an invitation made for a person is turned away, and the invitation stays good. (Before, saying "I am a PC" was believed, and a guest could use it to get around the daily limit.) A changed copy of Atlas could still join as a person with a person's invitation. If you have switched on passing on requests from people you invited, its requests could then take one hop to another PC of yours. Leave passing on switched off unless you need it.
 - Taking a PC out of your pool throws your key for it away and tells the other PC, which stops accepting that key. If the other PC cannot be reached at that moment the key stays valid there until its owner removes your PC.
-- Wrong invitation codes slow everyone's next try, so a neighbour on the same private network could delay a real invitee.
+- Wrong invitation codes slow the next try from the same address only, so one guesser cannot keep a real invitee out.
 - A Windows command that ends by itself can leave background programs running.
 - A model file is checked to be a genuine download, not to be a good or safe model. Atlas has not tested every model in the list.
 

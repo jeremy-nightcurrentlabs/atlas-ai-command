@@ -137,8 +137,8 @@ function peerRow(p) {
 // ---------------- may models on that PC work on the files of this one ----------------
 
 const HANDS_WORDS = [
-  'The parts of your project the model needs are sent to that PC, and its owner could see them.',
-  'The model asks here to read and change files in the workspace you have open, and to run commands there. Atlas on this PC does that work, and asks you before each change and each command.',
+  'Whatever the model on that PC asks to read in the workspace you have open is sent to that PC, and its owner could see it. That can be any file there, except files that usually hold passwords or keys.',
+  'The model asks here to read and change files in the workspace you have open, and to run commands there. Atlas on this PC does that work. It asks you once in each answer before the model reads anything, and before each change and each command.',
 ];
 // The promise above holds only while the stricter rules are on.
 const looseWords = () => (isLifted('remote') ? 'Right now the safeguard "Stricter rules for models on other PCs" is off, so Atlas may not ask you.' : '');
@@ -171,7 +171,7 @@ function handsPart(p) {
     toast(`Saved: models on ${p.name} may not work on your files.`); await load();
   });
   return h('div', { class: 'pool-hands' }, head,
-    h('p', { class: 'question-sub', text: looseWords() || 'Only in the workspace you have open. Atlas asks you before each change and each command.' }),
+    h('p', { class: 'question-sub', text: looseWords() || 'Only in the workspace you have open. Atlas asks you once in each answer before the model reads, and before each change and each command.' }),
     h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': q },
       option(!on, 'No', 'Its models only answer.', 'Safest', 'hands-no-' + p.id, off),
       option(forNow, 'For a while', forNow ? leftNode(p.hands.until) : 'You choose how long.', '', 'hands-while-' + p.id, () => handsBox(p.id, p.name)),

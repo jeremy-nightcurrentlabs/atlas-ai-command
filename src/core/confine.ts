@@ -36,6 +36,8 @@ export type Plan = {
   launcher?: string;
   /** Windows: the numbers of the workspaces this command is an outsider to. */
   outside?: string;
+  /** Linux and macOS: the command gets no network at all (for a model on another PC). Windows cannot do this at low integrity. */
+  noNetwork?: boolean;
 };
 export type Confined = { program: string; args: string[]; env: Record<string, string>; how: How; note: string };
 
@@ -142,7 +144,7 @@ export function withoutHidden(env: Record<string, string>, platform: NodeJS.Plat
 export function realHome(home = os.homedir()): string { try { return fs.realpathSync(home); } catch { return ''; } }
 
 /** Linux: the bubblewrap arguments. Later mounts are laid over earlier ones, so the order matters. `home` is its real path, or '' when there is none. */
-export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean }): string[] {
+export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; noNetwork?: boolean }): string[] {
   const exists = p.exists ?? ((x: string) => fs.existsSync(x));
   const uid = p.uid ?? (typeof process.getuid === 'function' ? process.getuid() : 0);
   const a = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
@@ -155,13 +157,14 @@ export function bwrapArgs(p: { program: string; args: string[]; cwd: string; wor
   a.push('--tmpfs', p.dataDir);                                            // Atlas's own data: not even seen
   a.push('--bind', p.scratch, p.scratch, '--bind', p.workspace, p.workspace);
   a.push('--setenv', 'HOME', p.home && exists(p.home) ? p.home : '/tmp');
+  if (p.noNetwork) a.push('--unshare-net');                                // a network of its own with nothing on it but itself
   a.push('--unshare-pid', '--die-with-parent', '--new-session', '--chdir', p.cwd, '--', p.program, ...p.args);
   return a;
 }
 
 const sbString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 /** macOS: the sandbox profile. Later rules win over earlier ones. UNTESTED: there is no Mac here. */
-export function macProfile(p: { workspace: string; scratch: string; dataDir: string; temp?: string[] }): string {
+export function macProfile(p: { workspace: string; scratch: string; dataDir: string; temp?: string[]; noNetwork?: boolean }): string {
   const temp = p.temp ?? ['/private/tmp', '/private/var/folders'];
   return [
     '(version 1)',
@@ -170,6 +173,7 @@ export function macProfile(p: { workspace: string; scratch: string; dataDir: str
     `(allow file-write* (subpath ${sbString(p.workspace)}) (subpath ${sbString(p.scratch)})${temp.map(t => ` (subpath ${sbString(t)})`).join('')} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper") (regex #"^/dev/tty") (regex #"^/dev/fd/"))`,
     `(deny file-read* file-write* (subpath ${sbString(p.dataDir)}))`,
     `(allow file-read* file-write* (subpath ${sbString(p.scratch)}))`,
+    ...(p.noNetwork ? ['(deny network*)'] : []),
     '',
   ].join('\n');
 }
@@ -223,10 +227,10 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
   plan = { ...plan, program: found };
   if (how === 'bubblewrap') {
     return { program: confineTest.breakStart ? '/nonexistent/bwrap' : 'bwrap', args: bwrapArgs({ ...plan, home: realHome() }), env, how,
-      note: 'Runs in a bubblewrap box: the system is read only, the home folder is empty, and Atlas\'s own data is hidden.' };
+      note: `Runs in a bubblewrap box: the system is read only, the home folder is empty, and Atlas's own data is hidden.${plan.noNetwork ? ' It has no network.' : ''}` };
   }
   return { program: confineTest.breakStart ? '/nonexistent/sandbox-exec' : '/usr/bin/sandbox-exec', args: ['-p', macProfile(plan), plan.program, ...plan.args], env, how,
-    note: 'Runs in a macOS sandbox: changes only in the workspace, scratch and temporary folders, and Atlas\'s own data cannot be read.' };
+    note: `Runs in a macOS sandbox: changes only in the workspace, scratch and temporary folders, and Atlas's own data cannot be read.${plan.noNetwork ? ' It has no network.' : ''}` };
 }
 
 // ---------- version history in a folder where careful commands have run
@@ -328,6 +332,8 @@ export function cscPath(): string | null {
 }
 
 /** Whether careful commands can be run on this PC, and how. Checked once (on Linux and macOS with a tiny trial run). */
+/** Can a careful command be kept off the network on this PC? Not on Windows: a program at low integrity can still use it. */
+export const cutsNetwork = (how: How = canConfine().how) => how === 'bubblewrap' || how === 'mac-sandbox';
 export function canConfine(): CanInfo {
   if (confineTest.can) return confineTest.can;
   if (cached) return cached;

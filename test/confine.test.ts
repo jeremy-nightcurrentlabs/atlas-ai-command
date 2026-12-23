@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, tmpDir, until, runningScript, gitServer, opensslPath, ROOT, type Rig } from './helpers.ts';
-import { bwrapArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, plainGitUrl, gitBranchOk, originInConfig, sendAddress, withoutHidden, WAITING_NOTE } from '../src/core/confine.ts';
+import { bwrapArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, plainGitUrl, gitBranchOk, originInConfig, sendAddress, withoutHidden, WAITING_NOTE, cutsNetwork } from '../src/core/confine.ts';
 import { gitTest } from '../src/core/workspace.ts';
 
 const WIN = process.platform === 'win32';
@@ -76,6 +76,17 @@ test('the Linux box: system read only, empty home, data hidden, only the workspa
     '--unshare-pid', '--die-with-parent', '--new-session', '--chdir', '/home/you/my site/sub', '--', '/bin/bash', '-c', 'make test',
   ]);
   assert.ok(!a.includes('--unshare-net'), 'the network stays on: builds need it');
+});
+
+test('a command for a model on another PC gets no network on Linux and macOS, so what it can read it cannot send', () => {
+  const box = { program: '/bin/sh', args: ['-c', 'x'], cwd: '/w', workspace: '/w', scratch: '/d/s', dataDir: '/d', home: '/home/you', uid: 1000, exists: () => false };
+  const a = bwrapArgs({ ...box, noNetwork: true });
+  assert.ok(a.includes('--unshare-net')); assert.ok(a.indexOf('--unshare-net') < a.indexOf('--'), 'it is an option of the box, not of the command');
+  assert.ok(!bwrapArgs(box).includes('--unshare-net'));
+  const mac = { workspace: '/w', scratch: '/s', dataDir: '/d' };
+  assert.ok(macProfile({ ...mac, noNetwork: true }).split('\n').includes('(deny network*)')); assert.ok(!macProfile(mac).includes('network'));
+  // Windows cannot do this at low integrity, and Atlas says so rather than pretending.
+  assert.equal(cutsNetwork('bubblewrap'), true); assert.equal(cutsNetwork('mac-sandbox'), true); assert.equal(cutsNetwork('windows-low'), false); assert.equal(cutsNetwork('none'), false);
 });
 
 test('the Linux box shows the tool places of the home folder read only, when they exist, and nothing else from home', () => {

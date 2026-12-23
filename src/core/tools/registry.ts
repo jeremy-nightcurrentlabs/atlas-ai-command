@@ -8,7 +8,7 @@ import type { ToolCall, ToolCtx, ToolDef, ToolPolicy, ToolRisk } from './types.t
 
 class ToolError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
-export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; userId: string; jobId?: string; space: string; askedAt: number };
+export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; userId: string; jobId?: string; space: string; askedAt: number };
 const NAME = /^[a-z][a-z0-9_]{1,47}$/;
 const MAX_RESULT = 60_000;                   // characters of a tool's answer handed back to the brain
 const DEFAULT: Record<ToolRisk, ToolPolicy> = { look: 'allow', change: 'ask', outside: 'ask', run: 'ask' };
@@ -36,6 +36,7 @@ export class Tools extends EventEmitter {
   private defs = new Map<string, ToolDef>();
   private waiting = new Map<string, Approval & { done: (ok: boolean) => void; trustKey: string | null }>();
   private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
+  private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
   constructor(d: Deps) { super(); this.d = d; }
 
   register(def: ToolDef) {
@@ -79,7 +80,8 @@ export class Tools extends EventEmitter {
   private mustAsk(def: ToolDef, ctx: ToolCtx): boolean {
     const p = this.policy(def), g = this.d.guards;
     // A model on another PC: every change and every command is asked about, whatever was allowed for the owner's own models.
-    if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look';
+    // Looking is asked about as well, once for each answer: what it reads in the workspace is sent to that PC.
+    if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
     if (p !== 'ask') return false;
     return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
   }
@@ -121,7 +123,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.yes.delete(id); }
+  jobEnded(id: string) { this.yes.delete(id); this.reads.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
   /** The owner's answer. `always` remembers "allow" for this tool from now on. */
   answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
@@ -132,6 +134,11 @@ export class Tools extends EventEmitter {
       // Questions of the same answer that are already waiting are covered by it too.
       for (const o of [...this.waiting.values()]) if (o !== w && o.canJob && o.jobId === w.jobId) o.done(true);
     }
+    // A yes to a model on another PC that wants to look covers its looking for the rest of this one answer, and nothing else.
+    if (allow === true && w.reads && w.jobId) {
+      this.reads.add(w.jobId);
+      for (const o of [...this.waiting.values()]) if (o !== w && o.reads && o.jobId === w.jobId) o.done(true);
+    }
     // What a model on another PC asks is never remembered beyond this answer.
     if (w.remote) { w.done(allow === true); return true; }
     // "Do not ask again for exactly this": only this one thing, word for word, and only where the tool offers it.
@@ -140,21 +147,26 @@ export class Tools extends EventEmitter {
     w.done(allow === true);
     return true;
   }
-  private ask(def: ToolDef, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string): Promise<boolean> {
+  private ask(def: ToolDef, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string): Promise<boolean> {
     return new Promise(resolve => {
       const id = crypto.randomBytes(8).toString('hex');
       const finish = (ok: boolean) => { if (!this.waiting.delete(id)) return; clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); this.emit('change'); resolve(ok); };
       const onAbort = () => finish(false);
       const timer = setTimeout(() => finish(false), this.d.askTimeoutMs ?? 5 * 60_000);
       ctx.signal.addEventListener('abort', onAbort);
-      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), userId: ctx.userId, jobId: ctx.jobId, space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
+      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
       this.emit('change');
       this.emit('ask', id);
     });
   }
 
-  /** "Yes to every file change in this answer" is offered for changes to files in the workspace, and for nothing else. */
-  private canJob(def: ToolDef, ctx: ToolCtx) { return JOB_YES.has(def.name) && def.risk === 'change' && !def.alwaysAsk && !!ctx.jobId; }
+  /**
+   * "Yes to every file change in this answer" is offered for changes to files in the workspace, and for nothing else.
+   * Never for a model on another PC: each of its changes is shown and asked about.
+   */
+  private canJob(def: ToolDef, ctx: ToolCtx) { return JOB_YES.has(def.name) && def.risk === 'change' && !def.alwaysAsk && !!ctx.jobId && !this.strict(ctx); }
+  /** Is this the question whether a model on another PC may look into the open workspace during this answer? */
+  private readsAsk(def: ToolDef, ctx: ToolCtx) { return this.strict(ctx) && def.risk === 'look' && this.inWorkspace(def) && !!ctx.jobId && this.policy(def) !== 'ask'; }
 
   // ---------- using a tool
 
@@ -189,7 +201,9 @@ export class Tools extends EventEmitter {
       const known = key !== null && this.trustedList().some(t => t.print === this.print(def.name, key!));
       let detail: string | undefined;
       try { { const all = def.detail?.(args, ctx); detail = all === undefined ? undefined : visible(all, false); if (detail && detail.length > MOST_DETAIL) detail = `[This is too long to show in full: ${(detail.length - MOST_DETAIL).toLocaleString('en-US')} characters at the end are not shown.]\n\n${detail.slice(0, MOST_DETAIL)}`; } } catch { detail = undefined; }
-      if (!known && !await this.ask(def, summary, ctx, key, detail)) return { ok: false, text: ctx.signal.aborted ? 'Stopped.' : 'The owner did not approve that, so it was not done.' };
+      let warn: string | undefined;
+      try { warn = visible(def.warn?.(args, ctx) ?? '').slice(0, 600) || undefined; } catch { warn = undefined; }
+      if (!known && !await this.ask(def, summary, ctx, key, detail, warn)) return { ok: false, text: ctx.signal.aborted ? 'Stopped.' : 'The owner did not approve that, so it was not done.' };
     }
     const started = Date.now();
     try {

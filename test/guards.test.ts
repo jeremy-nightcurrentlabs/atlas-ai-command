@@ -80,18 +80,25 @@ test('a model on another PC: the open workspace only, always asked, nothing reme
     assert.deepEqual(r.tools.offer(far).map(d => d.name).sort(), ['edit_file', 'read_it', 'run_it']);
     assert.deepEqual(r.tools.offer(ctx({ remote: 'Sam', workspaceId: undefined })).map(d => d.name), [], 'no open workspace, no files');
     assert.ok(!('workspace' in r.tools.describe(r.tools.offer(far)[0], far).parameters.properties));
-    const read = await r.tools.call({ id: '1', name: 'read_it', args: { workspace: 'another' } }, far);
+    // Looking is asked about too, once for this answer: what is read goes to the other PC.
+    const reading = r.tools.call({ id: '1', name: 'read_it', args: { workspace: 'another' } }, far); await settle();
+    assert.equal(r.tools.approvals().length, 1, 'reading asks first'); assert.equal(r.tools.approvals()[0].reads, true); assert.equal(r.tools.approvals()[0].canJob, false);
+    r.tools.answer(r.tools.approvals()[0].id, true, true);
+    const read = await reading;
+    assert.equal((await r.tools.call({ id: '1b', name: 'read_it', args: {} }, far)).ok, true, 'the yes covers reading for the rest of this answer');
     assert.match(read.text, /aaaaaaaaaaaa/); assert.ok(!read.text.includes('another'));
     const p = r.tools.call({ id: '2', name: 'edit_file', args: { workspace: 'another' } }, far); await settle();
-    const a = r.tools.approvals()[0]; assert.equal(a.remote, 'Sam'); assert.equal(a.canJob, true);
+    const a = r.tools.approvals()[0]; assert.equal(a.remote, 'Sam'); assert.equal(a.canJob, false, 'no yes to every change for a model on another PC'); assert.equal(a.reads, undefined);
     r.tools.answer(a.id, true, true, true); assert.equal((await p).ok, true);
     const again = r.tools.call({ id: '3', name: 'edit_file', args: {} }, far); await settle();
     assert.equal(r.tools.approvals().length, 1, '"always" was not remembered'); r.tools.answer(r.tools.approvals()[0].id, true, false, false, true); await again;
-    assert.equal((await r.tools.call({ id: '4', name: 'edit_file', args: {} }, far)).ok, true, 'yes to every file change in this answer');
+    const fourth = r.tools.call({ id: '4', name: 'edit_file', args: {} }, far); await settle();
+    assert.equal(r.tools.approvals().length, 1, 'a yes to every file change is not taken from a model on another PC: each change asks'); r.tools.answer(r.tools.approvals()[0].id, true); assert.equal((await fourth).ok, true);
     const run = r.tools.call({ id: '5', name: 'run_it', args: {} }, far); await settle();
     assert.equal(r.tools.approvals().length, 1, 'commands still ask'); assert.equal(r.tools.approvals()[0].canTrust, false); r.tools.answer(r.tools.approvals()[0].id, true, false, true, true); await run;
     const run2 = r.tools.call({ id: '6', name: 'run_it', args: {} }, far); await settle(); assert.equal(r.tools.approvals().length, 1); r.tools.answer(r.tools.approvals()[0].id, false); await run2;
     r.tools.jobEnded('job1');
+    const lookAgain = r.tools.call({ id: '6b', name: 'read_it', args: {} }, far); await settle(); assert.equal(r.tools.approvals().length, 1, 'the next answer asks about reading again'); r.tools.answer(r.tools.approvals()[0].id, false); assert.equal((await lookAgain).ok, false);
     const later = r.tools.call({ id: '7', name: 'edit_file', args: {} }, far); await settle(); assert.equal(r.tools.approvals().length, 1); r.tools.answer(r.tools.approvals()[0].id, false); await later;
     r.guards.set({ id: 'remote', lift: true, minutes: 15 });
     assert.equal((await r.tools.call({ id: '8', name: 'run_it', args: {} }, far)).ok, true, 'treated like one of the owner\'s own');
@@ -136,7 +143,8 @@ test('nothing hides in a question to the owner, and what a file will hold is sho
     }
     // Another workspace's name is not told to a model elsewhere, also when its own workspace is gone.
     const other = tmp(); core.workspaces.add(other, true, 'Divorce papers'); core.workspaces.remove(id);
-    assert.ok(!(await core.tools.call({ id: '9', name: 'read_file', args: { path: 'a' } }, far)).text.includes('Divorce')); fs.rmSync(other, { recursive: true, force: true });
+    const gone = core.tools.call({ id: '9', name: 'read_file', args: { path: 'a' } }, far); await settle(); for (const q of core.tools.approvals()) core.tools.answer(q.id, true);
+    assert.ok(!(await gone).text.includes('Divorce')); fs.rmSync(other, { recursive: true, force: true });
   } finally { await rg.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

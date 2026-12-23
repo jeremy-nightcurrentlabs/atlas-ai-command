@@ -49,8 +49,8 @@ reach. Atlas lists only the private addresses this PC really has.
 
 Things to know:
 
-- Atlas does not encrypt this connection by itself. A VPN encrypts it for you. On plain home
-  Wi-Fi it is not encrypted, so use that only at home with people you trust. The Safety screen
+- For a person in a browser, Atlas does not encrypt this connection by itself. A VPN encrypts it
+  for you. On plain home Wi-Fi it is not encrypted, so use that only at home with people you trust. The Safety screen
   shows a note while the door is open on a network like that.
 - If the address changes (many home networks hand out a new one now and then), the door closes
   and Atlas asks you to choose again.
@@ -203,7 +203,8 @@ Both PCs need this version of Atlas. Someone without Atlas can use the invite pa
   length, and picture settings other than the description and size, are not sent along.
 - At most 20 PCs can be added. A link must be a numeric private address, as Atlas shows it;
   names and public internet addresses are refused.
-- The pool does not encrypt by itself. Tailscale or a VPN does that, as for the door.
+- What two PCs in a pool say to each other is always encrypted by Atlas itself, on any network.
+  The invitation must be one made "for a PC".
 - Removing a PC throws its key away on your side and tells the other PC, which then stops
   accepting that key. Your PC still shows in the other owner's list of people until they remove it.
 

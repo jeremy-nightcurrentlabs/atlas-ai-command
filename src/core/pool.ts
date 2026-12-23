@@ -28,6 +28,7 @@ import type { Jobs, Job } from './jobs.ts';
 import type { Governor } from './governor.ts';
 import type { People } from './people.ts';
 import { log } from './log.ts';
+import { sealFromCode, sealFromKey, sealedFetch } from './sealed.ts';
 
 /** A brain another PC lends. model: the short label that says whether two PCs have the same model. hands: it can ask for tools. ctx: the size of its memory. */
 export type Lent = { id: string; name: string; kind: 'text' | 'picture'; model: string; hands?: boolean; ctx?: number };
@@ -61,7 +62,8 @@ const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? Math.
 const brainId = (peer: Peer, b: Lent) => `pool-${peer.id}-${b.id}`;
 
 /**
- * The link of another PC's door. Only plain http to a numeric private address with a port is taken:
+ * The link of another PC's door, as that PC shows it. It is written as http, and people open it in a browser that way;
+ * this PC speaks to it over a sealed line that Atlas encrypts itself (sealed.ts), never in plain. Only a numeric private address with a port is taken:
  * this PC itself, 10.x, 172.16 to 172.31, 192.168.x, and 100.64 to 100.127 (Tailscale). No names, so
  * nothing is ever looked up, no sign-in details in the link, and never a public address.
  */
@@ -84,6 +86,7 @@ function refusal(name: string, status: number, words: string): PoolError {
     : status === 429 ? (/limit/i.test(words) ? `${name} has reached today's limit for you` : `${name} is busy with your earlier requests. Try again in a moment`)
     : status === 403 ? (/not taking requests/i.test(words) ? `${name} is not taking requests from other PCs right now` : `${name} does not lend that brain to this PC`)
     : status === 404 ? `${name} no longer has that brain or that request`
+    : status === 400 && /for a person, not for a PC/i.test(words) ? `That invitation was made for a person, not for a PC. Ask the owner of ${name} for an invitation for a PC`
     : `${name} could not take the request`);
 }
 
@@ -239,8 +242,10 @@ export class Pool extends EventEmitter {
   /**
    * One request to another PC, as far as the first part of its answer. Nothing is sent while the pool is off, or
    * further than the owner's safety setting allows. Redirects are never followed. key '': a request without a key (joining).
+   * Always over a sealed line: its secret is the key, or the invitation code while joining (code). A door that does not hold
+   * the same secret cannot answer, and nothing is ever sent to it in plain instead.
    */
-  private async open(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; key?: string; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<{ res: Response; cut: AbortController; timer: NodeJS.Timeout }> {
+  private async open(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; key?: string; code?: string; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<{ res: Response; cut: AbortController; timer: NodeJS.Timeout }> {
     if (!this.on()) throw new PoolError(409, 'Sharing work with other PCs is turned off');
     try { await this.d.safety.allowUrl(peer.link); }
     catch { throw new PoolError(403, `${peer.name} is another computer, and your safety setting allows ${REACH_WORDS[this.d.safety.reach()]}. Nothing was sent. You can change this on the Safety screen`); }
@@ -249,13 +254,19 @@ export class Pool extends EventEmitter {
     const cut = new AbortController();
     const timer = setTimeout(() => cut.abort(), o.ms ?? TIMEOUT_MS);
     try {
-      const res = await fetch(peer.link + p, { method, redirect: 'error', signal: AbortSignal.any([cut.signal, this.closing.signal, ...(o.signal ? [o.signal] : [])]),
+      if (!key && !o.code) throw new Error('no secret for the line');
+      const res = await sealedFetch(peer.link + p, { method, seal: key ? sealFromKey(key) : sealFromCode(o.code!), signal: AbortSignal.any([cut.signal, this.closing.signal, ...(o.signal ? [o.signal] : [])]),
         headers: { ...(o.headers ?? {}), ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) });
       return { res, cut, timer };
-    } catch { clearTimeout(timer); throw new PoolError(502, `${peer.name} is not answering`); }
+    } catch (e) {
+      clearTimeout(timer);
+      // The other PC answered, but does not hold this PC's key (or, while joining, this code): the same as being told no.
+      if ((e as any)?.refused === true && !cut.signal.aborted) throw refusal(peer.name, 401, '');
+      throw new PoolError(502, `${peer.name} is not answering`);
+    }
   }
   /** A request and its whole answer, which may not be longer than the cap. */
-  private async ask(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; cap?: number; key?: string; signal?: AbortSignal; raw?: boolean } = {}): Promise<any> {
+  private async ask(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; cap?: number; key?: string; code?: string; signal?: AbortSignal; raw?: boolean } = {}): Promise<any> {
     const { res, timer } = await this.open(peer, method, p, body, o);
     try {
       if (!res.ok) {
@@ -348,10 +359,10 @@ export class Pool extends EventEmitter {
     if (b.both === true && !own) throw new PoolError(409, 'To link both ways, open the door of this PC first (People screen, "How do people reach this computer?").');
     const back = own ? this.d.people.newCode() : '';
     let key: unknown, joined: any;
-    try { joined = await this.ask(peer, 'POST', 'api/join', { code: b.code.trim(), device: 'A PC in a pool', pool: true, ...(back ? { back: { link: own, code: back } } : {}) }, { key: '', ms: 8000 }); key = joined?.key; }
+    try { joined = await this.ask(peer, 'POST', 'api/join', { code: b.code.trim(), device: 'A PC in a pool', pool: true, ...(back ? { back: { link: own, code: back } } : {}) }, { key: '', code: b.code, ms: 8000 }); key = joined?.key; }
     catch (e) {
       const s = (e as PoolError).status;
-      if (s === 409 || (s === 403 && /safety setting/.test((e as Error).message))) throw e;
+      if (s === 409 || (s === 403 && /safety setting/.test((e as Error).message)) || (s === 400 && /for a person, not for a PC/.test((e as Error).message))) throw e;
       throw new PoolError(s === 502 ? 502 : 400, s === 502 ? 'Nothing answered at that link. Check it, and that the door of the other PC is open.'
         : s === 429 ? 'Too many wrong codes were tried at that PC. Wait a minute and try again.'
         : 'That invitation code is not right, or it has run out. Ask the owner of the other PC for a new one.');
