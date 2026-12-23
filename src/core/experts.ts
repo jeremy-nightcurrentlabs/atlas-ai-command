@@ -1,0 +1,64 @@
+// Models made of "experts" (mixture of experts). Such a model holds many parts and uses only a few of them for each
+// word, so it can be much bigger than the graphics card and still answer quickly: everything that is needed for every
+// word goes on the card together with the experts that are used most, and the rest waits in ordinary memory.
+//
+// This file does the sums. The engine makes the exact choice at every load, from the memory that is free at that moment.
+import fs from 'node:fs';
+import { readGguf } from './engines/gguf.ts';
+
+const MB = 1024 * 1024;
+
+/** How a model of this kind is made up, in MB. */
+export type Experts = {
+  expertsMb: number;     // the experts, all together
+  tableMb: number;       // a very large lookup table: the engine reads the few rows it needs from the disk, so it takes no memory
+  inputMb: number;       // the word list at the start of the model: always in ordinary memory
+  restMb: number;        // everything that is used for every word
+  share: number;         // the part of the experts one word uses, 0 to 1
+  guess?: boolean;       // worked out from the model's name, not read from its file
+};
+
+/** Graphics memory when all of it is on the card: the same sum as for any other model, without the table. */
+export const fullMb = (e: Experts, mmprojMb = 0, ctx = 8192) => Math.ceil((e.expertsMb + e.inputMb + e.restMb) * 1.08 + mmprojMb + ctx / 1024 * 45 + 350);
+/** The least graphics memory it can work with: what every word needs, room to work in, and a small choice of experts. */
+export const leastMb = (e: Experts, mmprojMb = 0, ctx = 8192) => Math.ceil(e.restMb * 1.05 + mmprojMb + ctx / 1024 * 45 + 1600 + e.expertsMb * Math.max(0.05, e.share));
+/** With all of the experts in ordinary memory: slower, but it runs. */
+export const bareMb = (e: Experts, mmprojMb = 0, ctx = 8192) => Math.ceil(e.restMb * 1.05 + mmprojMb + ctx / 1024 * 45 + 1200);
+/** Ordinary memory it takes when shared. The engine keeps a whole copy of the experts there, also of those on the card. */
+export const ramMb = (e: Experts) => Math.ceil(e.expertsMb + e.inputMb + 1024);
+
+/** How the engine is asked to share a model, best first. When one of these cannot be loaded, the next is tried. */
+export const SPLITS = 3;
+export type Room = { step: number; keepFreeMb: number; ramFreeMb: number };
+export function splitArgs(e: Experts, r: Room): string[] {
+  const need = ramMb(e);
+  // The engine also keeps earlier conversations in ordinary memory, 8 GB of them unless told otherwise. Not at the cost of the model.
+  const args = ['--cache-ram', String(Math.max(0, Math.min(8192, Math.floor(r.ramFreeMb - need - 6144))))];
+  if (r.step >= 2) return [...args, '-ngl', '999', '--cpu-moe', '--fit', 'off'];                                       // all experts in ordinary memory: slowest, needs the least
+  if (r.step === 1) return [...args, '--fit', 'on', '--fit-target', String(r.keepFreeMb + 1024)];                       // whole layers on the card while they fit
+  // The engine measures, and fills the room that is left on the card with the experts in use. It may lock the experts in
+  // ordinary memory, which is faster, but only where that leaves plenty for other programs.
+  return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...(r.ramFreeMb >= need + 8192 ? [] : ['--load-mode', 'auto'])];
+}
+
+const known = new Map<string, { stamp: string; e: Experts | null }>();
+/** Reads how a model file is made up. Null for an ordinary model, or a file that cannot be read. */
+export function expertsOf(file: unknown): Experts | null {
+  if (typeof file !== 'string') return null;
+  let stamp = '';
+  try { const s = fs.statSync(file); stamp = `${s.size} ${s.mtimeMs}`; } catch { return null; }
+  const have = known.get(file);
+  if (have?.stamp === stamp) return have.e;
+  let e: Experts | null = null;
+  try { e = readGguf(file).experts ?? null; } catch (x) { if ((x as NodeJS.ErrnoException).code) return null; /* could not be opened just now: look again next time. Anything else is not a model: said elsewhere */ }
+  known.set(file, { stamp, e });
+  return e;
+}
+
+/** For a model that is not on this computer and not in the shipped list: told from its name ("35B-A3B" uses 3 of its 35 billion numbers for a word). */
+export function guessExperts(name: string, sizeBytes: number): Experts | null {
+  const m = /(?:^|[-_ ])(\d+(?:\.\d+)?)B[-_ ]A(\d+(?:\.\d+)?)B(?:[-_ .]|$)/i.exec(name);
+  if (!m || !(Number(m[2]) < Number(m[1]))) return null;
+  const mb = sizeBytes / MB;
+  return { expertsMb: Math.round(mb * 0.87), tableMb: 0, inputMb: Math.round(mb * 0.02), restMb: Math.round(mb * 0.11), share: Math.min(1, Number(m[2]) / Number(m[1])), guess: true };
+}

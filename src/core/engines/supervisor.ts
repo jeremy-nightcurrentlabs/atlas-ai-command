@@ -128,6 +128,7 @@ export class ProcessSupervisor implements Supervisor {
 
   async start(spec: EngineSpec, signal?: AbortSignal): Promise<EngineProc> {
     const port = await freePort();
+    if (signal?.aborted) throw new Error('start cancelled');
     const args = spec.args.map(a => a.replaceAll('{port}', String(port)));
     const out = spec.logFile ? fs.openSync(spec.logFile, 'w') : 'ignore';   // each start begins a fresh log, so logs do not grow for ever
     // The engine gets the owner's settings it needs to run, but nothing that looks like a secret.
@@ -152,7 +153,7 @@ export class ProcessSupervisor implements Supervisor {
     const deadline = Date.now() + (spec.readyTimeoutMs ?? 180_000);
     while (true) {
       if (signal?.aborted) { await proc.stop(); throw new Error('start cancelled'); }
-      if (!proc.alive) throw new Error(proc.spawnError ? `${spec.label} could not be started: ${proc.spawnError.message}` : `${spec.label} stopped while starting (see its log)`);
+      if (!proc.alive) throw proc.spawnError ? new Error(`${spec.label} could not be started: ${proc.spawnError.message}`) : Object.assign(new Error(`${spec.label} stopped while starting (see its log)`), { stoppedLoading: true });
       if (Date.now() > deadline) { await proc.stop(); throw new Error(`${spec.label} was not ready in time`); }
       try {
         const r = await fetch(proc.url + spec.healthPath, { headers: spec.healthHeaders, signal: AbortSignal.timeout(1500) });

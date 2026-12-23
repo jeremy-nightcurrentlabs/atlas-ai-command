@@ -1,8 +1,12 @@
 // For maintainers: rebuilds the model list that ships with Atlas (src/core/catalog/seed.json)
-// from Hugging Face.   node tools/update-catalog-seed.ts [--keep-text]
+// from Hugging Face.   node tools/update-catalog-seed.ts [--keep-text | --only-experts]
+// --only-experts: leaves the list as it is, and only reads again how the models of experts are made up.
 // Sends nothing but the public questions "what does publisher X offer" and "what files are in repository Y".
 import fs from 'node:fs';
-import { fetchAbliterated, fetchCatalog, type Entry, type Variant } from '../src/core/catalog.ts';
+import os from 'node:os';
+import path from 'node:path';
+import { readGguf } from '../src/core/engines/gguf.ts';
+import { fetchAbliterated, fetchCatalog, HELPER, type Entry, type Variant } from '../src/core/catalog.ts';
 
 const HF = 'https://huggingface.co', SEED = new URL('../src/core/catalog/seed.json', import.meta.url);
 const trees = new Map<string, any[]>();
@@ -65,6 +69,50 @@ const SETS: Set[] = [
     recipe: { steps: 10, cfg: 1, sampler: 'euler', ...size }, workingMb: 4000,
     note: 'For anime and drawings, not for photos. Three files are downloaded together.', terms: 'Licence: the model is for non-commercial use only. The pictures you make may be used for business too.' },
 ];
+/** Models made of experts: how much of each file they are. Only the start of a file is read (a few MB), never the model. */
+async function addExperts(entries: Entry[]) {
+  const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-seed-')), 'start.gguf');
+  let got = 0;
+  const part = async (e: Entry, v: Variant, from: number, to: number) => {
+    const res = await fetch(`${HF}/${v.repo ?? e.id}/resolve/main/${v.file.split('/').map(encodeURIComponent).join('/')}`, { headers: { 'User-Agent': 'atlas-ai-command', Range: `bytes=${from}-${to - 1}` }, redirect: 'follow' });
+    if (res.status !== 206) { await res.body?.cancel(); throw new Error(`${e.id}/${v.file}: ${res.status}`); }
+    const b = Buffer.from(await res.arrayBuffer()); got += b.length; return b;
+  };
+  const read = (b: Buffer, v: Variant) => { fs.writeFileSync(tmp, b); return readGguf(tmp, v.sizeBytes); };
+  for (const e of entries) {
+    if (e.kind !== 'text') continue;
+    let first: Buffer | null = null, at = 0, end = 0;
+    for (const v of e.variants) {
+      try {
+        let b: Buffer, info: ReturnType<typeof readGguf> | null = null;
+        if (first && (await part(e, v, 0, 24)).equals(first.subarray(0, 24))) {      // as many parts and as many lines about the model
+          // The files of one model differ only in the list of parts, which starts at the same place in each.
+          b = Buffer.concat([first.subarray(0, at), await part(e, v, at, end + 65_536)]);
+          try { info = read(b, v); } catch { /* it starts elsewhere after all: read it from the beginning */ }
+        }
+        if (!info?.experts) {
+          b = await part(e, v, 0, 131_072);
+          if (!b.includes('.expert_count')) break;
+          for (;;) { try { info = read(b, v); break; } catch (x) { if (b.length > 40e6) throw x; } b = Buffer.concat([b, await part(e, v, b.length, b.length + 4_000_000)]); }
+          first = b; at = info!.partsStart; end = info!.headerBytes;
+        }
+        if (info!.experts) v.experts = info!.experts; else delete v.experts;
+        console.log(' ', e.name, v.quant, JSON.stringify(v.experts));
+      } catch (x) { console.log('  not read:', (x as Error).message); }
+    }
+  }
+  fs.rmSync(path.dirname(tmp), { recursive: true, force: true });
+  console.log(`  ${(got / 1e6).toFixed(0)} MB read`);
+}
+if (process.argv.includes('--only-experts')) {
+  const seed = JSON.parse(fs.readFileSync(SEED, 'utf8')) as { updatedAt: string; entries: Entry[] };
+  for (const e of seed.entries) e.variants = e.variants.filter(v => !HELPER.test(v.file));
+  seed.entries = seed.entries.filter(e => e.variants.length);
+  await addExperts(seed.entries);
+  fs.writeFileSync(SEED, JSON.stringify(seed, null, 1) + '\n');
+  process.exit(0);
+}
+
 const pictures: Entry[] = [];
 for (const { files, with: extras, ...s } of SETS) {
   const e: Entry = { ...s, kind: 'picture', publisher: s.id.split('/')[0], tasks: ['pictures'], downloads: 0, likes: 0, variants: [], extras: [] };
@@ -77,5 +125,6 @@ const old = process.argv.includes('--keep-text') ? JSON.parse(fs.readFileSync(SE
 const text = old ? old.entries.filter(e => e.kind === 'text' && !e.abliterated) : await fetchCatalog(HF, m => console.log(' ', m));
 const abliterated = await fetchAbliterated(HF, m => console.log(' ', m));
 if (!text.length || !abliterated.length) throw new Error('Hugging Face sent nothing: the list was left as it was');
+await addExperts([...text, ...abliterated]);
 fs.writeFileSync(SEED, JSON.stringify({ updatedAt: old?.updatedAt ?? new Date().toISOString(), entries: [...text, ...abliterated, ...pictures] }, null, 1) + '\n');
 console.log(`${text.length} text, ${abliterated.length} abliterated and ${pictures.length} picture models written.`);

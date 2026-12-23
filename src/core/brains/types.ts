@@ -1,5 +1,6 @@
 // A "brain" is anything that can answer or make a picture. Every kind has the same description.
 import type { EngineSpec } from '../engines/supervisor.ts';
+import type { Experts, Room } from '../experts.ts';
 
 // 'pool' is a brain lent by another PC in the owner's pool. It is never kept in the list of brains: the pool offers it while that PC is reachable.
 export type BrainKind = 'builtin-text' | 'builtin-image' | 'ollama' | 'openai' | 'pool';
@@ -59,7 +60,11 @@ export interface Brain {
   readonly caps: { text: boolean; image: boolean; canContinue: boolean };
   /** Estimated graphics memory in MB before anything has been measured. */
   needMb(): number;
-  engineSpec?(env: EngineEnv): Promise<EngineSpec>;
+  engineSpec?(env: EngineEnv, room?: Room): Promise<EngineSpec>;
+  /** Set for a model made of experts: it can share the graphics card with ordinary memory. goodMb: from here on the card holds a useful choice of experts. leastMb: it runs. */
+  split?(): { leastMb: number; goodMb: number; ramMb: number } | null;
+  /** How such a model is made up. */
+  experts?(): Experts | null;
   chat?(req: ChatRequest, ctx: RunCtx): Promise<void>;
   image?(req: ImageRequest, ctx: RunCtx): Promise<Buffer>;
   /** External servers only: ask the server to give its graphics memory back. Never stops the server. */

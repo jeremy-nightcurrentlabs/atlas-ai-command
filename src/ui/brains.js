@@ -83,7 +83,7 @@ function canDo(b) {
 function memoryWord(b) {
   if (!b.usesLocalGpu) return 'Uses no graphics memory on this PC';
   if (!b.needMb) return 'Not known yet';
-  return `${mb(b.needMb)} (${b.measured ? 'measured' : 'estimated'})`;
+  return `${mb(b.needMb)} (${b.measured ? 'measured' : 'estimated'})${b.sharesFromMb ? `. Can share with ordinary memory instead, from ${mb(b.sharesFromMb)}, if you allow that on the Models screen` : ''}`;
 }
 
 function loadedWord(b, st) {

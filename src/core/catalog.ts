@@ -19,13 +19,14 @@ import type { BrainRegistry } from './brains/registry.ts';
 import type { Brain } from './brains/types.ts';
 import { readGguf } from './engines/gguf.ts';
 import { log } from './log.ts';
+import { fullMb, guessExperts, leastMb, ramMb, type Experts } from './experts.ts';
 
 export type RunMode = 'gpu' | 'mixed';
 export type Hardware = {
   gpu: { found: boolean; name: string; totalMb: number; otherProgramsMb: number; exact: boolean };
   ramMb: number; ramFreeMb: number; cpu: { name: string; cores: number }; diskFreeMb: number; system: string;
 };
-export type Variant = { file: string; quant: string; sizeBytes: number; sha256: string; repo?: string };
+export type Variant = { file: string; quant: string; sizeBytes: number; sha256: string; repo?: string; experts?: Experts };
 export type Entry = {
   id: string; kind: 'text' | 'picture'; name: string; publisher: string; base?: string; licence?: string;
   paramsB?: number; tasks: string[]; downloads: number; likes: number; createdAt: string;
@@ -56,6 +57,8 @@ export const ABLITERATED_BAR = { downloads: 5000, likes: 50 };
 const MAKERS = new Set(['Qwen', 'google', 'mistralai', 'microsoft', 'meta-llama', 'openai', 'deepseek-ai', 'zai-org', 'thinkingmachines', 'nvidia', 'ibm-granite', 'LiquidAI', 'openbmb', 'unsloth']);
 const NOT_DECENT = /uncensor|nsfw|erotic|lewd|heretic|role-?play|derestrict|jailbr|merge|distill/i;
 const NOT_CHAT = /embed|rerank|whisper|\basr\b|\btts\b|guard|bitnet|translat|ocr\b|imatrix/i;
+// Small companions that only help a bigger model along: they cannot answer by themselves.
+export const HELPER = /(?:^|\/)(?:mtp|dspark|dflash|eagle\d?)[-_/]/i;
 const PIPELINES = new Set(['text-generation', 'image-text-to-text', 'any-to-any']);
 // Compression levels, best quality first. Q4_K_M is the usual balance of quality and size.
 const QUANTS = ['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M', 'Q4_0', 'Q4_K_S', 'Q3_K_M'];
@@ -84,9 +87,9 @@ export function needMb(sizeBytes: number, mmprojBytes = 0, ctx = 8192): number {
 export const pictureNeedMb = (sizeBytes: number, workingMb = 2300, extras: { sizeBytes: number }[] = []) => Math.ceil(Math.max(sizeBytes, ...extras.map(x => x.sizeBytes)) / MB + workingMb);
 
 /** Does this file suit this computer? */
-export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode: RunMode, fixedNeedMb?: number): { fit: Fit; needMb: number; onCardPct: number; words: string } {
-  const need = fixedNeedMb ?? needMb(sizeBytes, mmprojBytes);
-  const inMemory = Math.ceil(sizeBytes / MB * 1.1 + mmprojBytes / MB + 1024);
+export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode: RunMode, fixedNeedMb?: number, experts?: Experts | null): { fit: Fit; needMb: number; onCardPct: number; words: string } {
+  const need = experts ? fullMb(experts, mmprojBytes / MB) : fixedNeedMb ?? needMb(sizeBytes, mmprojBytes);
+  const inMemory = Math.ceil((sizeBytes / MB - (experts?.tableMb ?? 0)) * 1.1 + mmprojBytes / MB + 1024);
   if (!hw.gpu.found) {
     return inMemory <= hw.ramMb * 0.7
       ? { fit: 'slow', needMb: need, onCardPct: 0, words: 'No graphics card was found, so this would run on the processor: it works, but slowly.' }
@@ -96,6 +99,14 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
   if (need <= budget * 0.88) return { fit: 'great', needMb: need, onCardPct: 100, words: 'Runs fully on your graphics card, with room to spare.' };
   if (need <= budget) return { fit: 'ok', needMb: need, onCardPct: 100, words: 'Fits on your graphics card, but only just. Close other graphics-heavy programs first.' };
   const pct = Math.max(0, Math.min(99, Math.floor(budget / need * 100)));
+  if (experts) {
+    const ram = ramMb(experts), gb = (n: number) => Math.round(n / 1024), table = experts.tableMb ? ` Another ${gb(experts.tableMb)} GB of it is a table that stays on the disk.` : '';
+    const est = experts.guess ? ' This is an estimate from the name of the model.' : '';
+    if (ram > hw.ramMb * 0.75) return { fit: 'no', needMb: need, onCardPct: pct, words: `Too big for this computer: it needs about ${gb(ram)} GB of ordinary memory for itself, and this computer has ${gb(hw.ramMb)} GB for everything.${est}` };
+    const least = leastMb(experts, mmprojBytes / MB);
+    if (least > budget) return { fit: 'no', needMb: need, onCardPct: pct, words: least <= hw.gpu.totalMb - 350 ? 'Other programs are using too much of the graphics card just now. Close them, and this model can share the card with ordinary memory.' : `Too big for this computer: it needs a graphics card with at least ${gb(least + 350)} GB.${est}` };
+    return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Bigger than your graphics card, but made for sharing: it uses only a small part of itself for each word. ${mode === 'mixed' ? 'Atlas keeps' : 'If you allow "graphics card and memory together", Atlas keeps'} the busiest parts on the card, and about ${gb(ram)} GB in ordinary memory.${table}${ram > hw.ramMb * 0.5 ? ' Close other big programs first.' : ''}${est}` };
+  }
   if (fixedNeedMb === undefined && inMemory - budget * 0.9 <= hw.ramMb * 0.6 && pct >= 20) {
     return { fit: 'mixed', needMb: need, onCardPct: pct, words: mode === 'mixed'
       ? `Too big for the graphics card alone. About ${pct}% would run on the card and the rest in ordinary memory: it works, but noticeably slower.`
@@ -143,7 +154,7 @@ async function getJson<T>(url: string): Promise<T> {
 /** Turns one repository's file list into a catalogue entry, or null if it has nothing Atlas can use. */
 function entryFrom(m: HfModel, files: HfFile[], base: string): Entry | null {
   const tags = m.tags ?? [];
-  const ggufs = files.filter(f => f.type === 'file' && /\.gguf$/i.test(f.path) && f.lfs?.oid && !/-\d{5}-of-\d{5}/.test(f.path));   // one-file models only
+  const ggufs = files.filter(f => f.type === 'file' && /\.gguf$/i.test(f.path) && !HELPER.test(f.path) && f.lfs?.oid && !/-\d{5}-of-\d{5}/.test(f.path));   // one-file models only
   const proj = ggufs.filter(f => /mmproj/i.test(f.path)).sort((a, b) => a.size - b.size)[0];
   const variants: Variant[] = [];
   for (const q of QUANTS) {
@@ -250,6 +261,7 @@ export async function fetchAbliterated(hf: string, onProgress: (msg: string) => 
 type Deps = {
   store: Store; paths: Paths; gpu: Gpu; brains: BrainRegistry;
   atlasLoadedMb: () => number;
+  cardMb?: () => number | undefined;       // graphics memory of the card, when it has been measured
   allowed: () => boolean;                  // the owner's safety choice: may Atlas fetch from the internet
   hf?: string;                             // tests point this at a stand-in
 };
@@ -260,7 +272,7 @@ export type Download = {
   keptBytes: number;       // what an unfinished download takes on the disk now
   loose?: boolean;         // files in the download folder that belong to no model in the list: they can only be deleted
 };
-type Job = Download & { parts: Part[]; variant?: Variant; entry?: Entry; ac: AbortController; mode: RunMode; files?: string[] };
+type Job = Download & { parts: Part[]; variant?: Variant; entry?: Entry; ac: AbortController; mode: RunMode; files?: string[]; offline?: boolean };   // offline: it failed only because the internet was away, so it goes on at the next start
 const BUSY = ['waiting', 'downloading', 'checking'];
 const sizeOf = (f: string) => { try { return fs.statSync(f).size; } catch { return 0; } };
 
@@ -282,7 +294,7 @@ export class Catalog extends EventEmitter {
   }
   /** A fetched list, with what a search does not bring: picture models (they come with Atlas, so a newer Atlas brings newer ones), and abliterated models when none were found. */
   private whole(fetched: Entry[]): Entry[] {
-    const text = fetched.filter(e => e.kind !== 'picture');
+    const text = fetched.filter(e => e.kind !== 'picture').map(e => ({ ...e, variants: e.variants.filter(v => !HELPER.test(v.file)) })).filter(e => e.variants.length);
     return [...text, ...this.seed.entries.filter(e => e.kind === 'picture' || (e.abliterated && !text.some(t => t.abliterated)))];
   }
   runMode(): RunMode { return this.d.store.getSetting<RunMode>('models.runMode', 'gpu') === 'mixed' ? 'mixed' : 'gpu'; }
@@ -292,10 +304,23 @@ export class Catalog extends EventEmitter {
   /** A model that needs ordinary memory as well is not run while the owner's choice is "graphics card only". */
   allowBrain(b: Brain) {
     const c = b.row.config;
-    if (b.row.kind === 'builtin-text' && typeof c.gpuLayers === 'number' && c.gpuLayers < 999 && this.runMode() === 'gpu') {
+    if (b.row.kind !== 'builtin-text' || this.runMode() !== 'gpu') return;
+    const card = this.d.cardMb?.();
+    if (b.experts?.() && card !== undefined ? b.needMb() + 350 > card : typeof c.gpuLayers === 'number' && c.gpuLayers < 999) {
       throw Object.assign(new Error(`"${b.row.name}" needs ordinary memory as well as the graphics card, and your setting is "graphics card only". Change the setting on the Models screen, or use a smaller model.`), { status: 409 });
     }
   }
+
+  /** How a listed model is made up: from the shipped list, or worked out from its name. After the download the file itself is read. */
+  private expertsFor(e: Entry, v: Variant): Experts | null {
+    if (v.experts) return v.experts;
+    const named = (x: Entry, y: Variant) => `${plain(x.base ?? x.id).split('/').pop()!.toLowerCase()} ${y.quant}${x.abliterated ? ' abliterated' : ''}`;
+    this.shipped ??= new Map(this.seed.entries.flatMap(x => x.variants.filter(y => y.experts).flatMap(y => [[y.sha256, y.experts!], [named(x, y), y.experts!]] as [string, Experts][])));
+    // The same model packed again: only when the size says so too.
+    const like = this.shipped.get(named(e, v)), size = v.sizeBytes / MB, sum = like ? like.expertsMb + like.tableMb + like.inputMb + like.restMb : 0;
+    return this.shipped.get(v.sha256) ?? (like && Math.abs(sum - size) < size * 0.03 ? like : null) ?? guessExperts(e.base ?? e.id, v.sizeBytes);
+  }
+  private shipped: Map<string, Experts> | null = null;
 
   private installed(): Map<string, Brain> { const m = new Map<string, Brain>(); for (const b of this.d.brains.list()) if (typeof b.row.config.source === 'string' && b.row.config.source.startsWith('hf:')) m.set(b.row.config.source, b); return m; }
   private speed(brainId: string): number | undefined {
@@ -309,11 +334,11 @@ export class Catalog extends EventEmitter {
     const models = cur.entries.map(e => {
       const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
       const variants = e.variants.map(v => {
-        const f = fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb, e.extras) : undefined);
+        const f = fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb, e.extras) : undefined, e.kind === 'text' ? this.expertsFor(e, v) : null);
         const brain = have.get(`hf:${e.id}/${v.file}`);
         return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
           usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
-          installed: !!brain, brainId: brain?.row.id, tokensPerSecond: brain ? this.speed(brain.row.id) : undefined };
+          experts: e.kind === 'text' && !!this.expertsFor(e, v), installed: !!brain, brainId: brain?.row.id, tokensPerSecond: brain ? this.speed(brain.row.id) : undefined };
       });
       // The best choice: the highest quality that runs with room to spare; else the usual balance; else anything that runs.
       const pick = variants.find(v => v.fit === 'great') ?? variants.find(v => v.quant === 'Q4_K_M' && v.usable) ?? [...variants].reverse().find(v => v.fit === 'ok')
@@ -355,7 +380,7 @@ export class Catalog extends EventEmitter {
 
   // ---------- getting a model
 
-  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, files, ...d }) => d); }
+  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, files, offline, ...d }) => d); }
 
   /** The files a model is made of, and where each one goes. A list entry that is not valid stops here. */
   private partsOf(entry: Entry, variant: Variant): Part[] {
@@ -377,15 +402,25 @@ export class Catalog extends EventEmitter {
   /** Files some brain uses. They are never offered for deleting. */
   private inUse(): Set<string> {
     const s = new Set<string>();
-    for (const b of this.d.brains.list()) for (const v of Object.values(b.row.config)) if (typeof v === 'string' && path.isAbsolute(v)) s.add(this.same(v));
+    const look = (v: unknown, deep = 0) => {
+      if (typeof v === 'string') { for (const x of [v, v.slice(v.indexOf('=') + 1)]) if (/\.(gguf|safetensors)$/i.test(x)) s.add(this.same(x)); }
+      else if (v && typeof v === 'object' && deep < 4) for (const x of Object.values(v)) look(x, deep + 1);
+    };
+    for (const b of this.d.brains.list()) look(b.row.config);
     return s;
   }
-  private same(f: string) { const p = path.resolve(f); return process.platform === 'win32' ? p.toLowerCase() : p; }
+  /** One name for one file, however it is reached: through a link, another drive letter, or in other letters. */
+  private same(f: string) {
+    let p = path.resolve(f);
+    try { p = fs.realpathSync.native(p); } catch { try { p = path.join(fs.realpathSync.native(path.dirname(p)), path.basename(p)); } catch { /* not there */ } }
+    return process.platform === 'win32' ? p.toLowerCase() : p;
+  }
   /** The files on the disk that only this download put there. */
   private filesOf(j: Job): string[] {
     const used = this.inUse();
     for (const o of this.jobs.values()) if (o.key !== j.key) for (const p of o.parts) for (const f of [p.dest, p.dest + '.part']) used.add(this.same(f));
-    return (j.files ?? j.parts.flatMap(p => [p.dest, p.dest + '.part'])).filter(f => !used.has(this.same(f)) && fs.existsSync(f));
+    // A brain that cannot be read may use a whole file. A part of a file is of no use to any.
+    return (j.files ?? j.parts.flatMap(p => [p.dest, p.dest + '.part'])).filter(f => (!this.d.brains.unread || f.endsWith('.part')) && !used.has(this.same(f)) && fs.existsSync(f));
   }
   private weigh(j: Job) {
     j.keptBytes = this.filesOf(j).reduce((n, f) => n + sizeOf(f), 0);
@@ -395,7 +430,7 @@ export class Catalog extends EventEmitter {
   /** Which downloads are not finished, so they are still in the list after Atlas was closed. Written only when that changes, not for every piece that arrives. */
   private save() {
     if (this.closing) return;
-    const now = JSON.stringify([...this.jobs.values()].filter(j => j.entry && j.state !== 'done').map(j => ({ state: j.state === 'checking' ? 'downloading' : j.state, error: j.error, startedAt: j.startedAt, entry: j.entry, variant: j.variant })));
+    const now = JSON.stringify([...this.jobs.values()].filter(j => j.entry && j.state !== 'done').map(j => ({ state: j.state === 'checking' ? 'downloading' : j.state === 'failed' && j.offline ? 'waiting' : j.state, error: j.error, startedAt: j.startedAt, entry: j.entry, variant: j.variant })));
     if (now === this.saved) return;
     try { writeFileAtomic(this.keepFile(), now); this.saved = now; } catch (e) { log('catalog', 'the list of downloads could not be kept: ' + (e as Error).message); }
   }
@@ -419,17 +454,18 @@ export class Catalog extends EventEmitter {
     const found: string[] = [];
     let dirs: fs.Dirent[] = [];
     try { dirs = fs.readdirSync(root, { withFileTypes: true }); } catch { /* nothing was ever downloaded */ }
-    for (const d of dirs) if (d.isDirectory()) for (const f of fs.readdirSync(path.join(root, d.name), { withFileTypes: true })) {
+    for (const d of dirs) if (d.isDirectory()) for (const f of ((): fs.Dirent[] => { try { return fs.readdirSync(path.join(root, d.name), { withFileTypes: true }); } catch { return []; } })()) {
       const full = path.join(root, d.name, f.name);
+      if (this.d.brains.unread && !f.name.endsWith('.part')) continue;
       if (f.isFile() && /\.(gguf|safetensors)(\.part)?$/i.test(f.name) && !used.has(this.same(full))) found.push(full);
     }
     if (!found.length) return;
     const left = new Set(found.map(f => this.same(f)));
     const known = [...this.current().entries, ...this.seed.entries];
-    for (const e of known) for (const v of e.variants) {
-      const main = this.same(path.join(root, (v.repo ?? e.id).replace('/', '__'), path.basename(v.file)));
-      if (!left.has(main) && !left.has(main + '.part')) continue;
+    for (const e of known) for (const v of Array.isArray(e?.variants) ? e.variants : []) {
       try {
+        const main = path.join(root, (v.repo ?? e.id).replace('/', '__'), path.basename(v.file));
+        if (!left.has(this.same(main)) && !left.has(this.same(main + '.part'))) continue;
         const j = this.jobFor(e, v, 'cancelled');
         if (have.has('hf:' + j.key) || this.jobs.has(j.key)) continue;
         this.jobs.set(j.key, j);
@@ -459,14 +495,21 @@ export class Catalog extends EventEmitter {
     if (live && BUSY.includes(live.state)) return this.downloads().find(d => d.key === key)!;
     if (this.installed().has('hf:' + key)) throw Object.assign(new Error('That model is already here. It is in your list of brains.'), { status: 409 });
     const job = this.jobFor(entry, variant, 'waiting');
-    const total = job.totalBytes - job.doneBytes;                  // what is here already needs no more room
-    let freeMb = Infinity;
-    try { fs.mkdirSync(this.d.paths.models, { recursive: true }); const s = fs.statfsSync(this.d.paths.models); freeMb = Number(s.bavail) * Number(s.bsize) / MB; } catch { /* unknown: try anyway */ }
-    if (freeMb < total / MB + 2048) throw Object.assign(new Error(`There is not enough free disk space. This model needs ${(total / 1e9).toFixed(1)} GB${job.doneBytes ? ' more' : ''} and about 2 GB to spare.`), { status: 409 });
+    // The makers put another file in its place: what is here does not go with the rest of it.
+    if (live?.parts.some(p => sizeOf(p.dest + '.part') > 0 && job.parts.some(n => n.dest === p.dest && n.sha256 !== p.sha256))) throw Object.assign(new Error('The makers have replaced this model since your download began, so it cannot be carried on. Delete the part you have, then download it again.'), { status: 409 });
+    this.needRoom(job, [...this.jobs.values()].filter(o => o.key !== key && BUSY.includes(o.state)));
     this.jobs.set(key, job);
     this.emit('change');
     this.pump();
     return this.downloads().find(d => d.key === key)!;
+  }
+
+  /** Is there room on the disk for the rest of this download, and for those ahead of it? What is here already needs no more. */
+  private needRoom(j: Job, others: Job[] = []) {
+    const rest = (x: Job) => Math.max(0, x.totalBytes - x.doneBytes);
+    let freeMb = Infinity;
+    try { fs.mkdirSync(this.d.paths.models, { recursive: true }); const s = fs.statfsSync(this.d.paths.models); freeMb = Number(s.bavail) * Number(s.bsize) / MB; } catch { /* unknown: try anyway */ }
+    if (freeMb < (rest(j) + others.reduce((n, x) => n + rest(x), 0)) / MB + 2048) throw Object.assign(new Error(`There is not enough free disk space. This model needs ${(rest(j) / 1e9).toFixed(1)} GB${j.doneBytes ? ' more' : ''} and about 2 GB to spare${others.length ? ', next to the downloads that are waiting' : ''}.`), { status: 409 });
   }
 
   cancel(key: unknown): boolean {
@@ -500,7 +543,9 @@ export class Catalog extends EventEmitter {
         try { fs.rmdirSync(path.dirname(f)); } catch { /* other files are in there */ }
       }
     } catch (e) { this.weigh(j); this.emit('change'); throw e; }
-    this.jobs.delete(j.key); this.emit('change');
+    this.jobs.delete(j.key);
+    for (const o of this.jobs.values()) if (!BUSY.includes(o.state) && o.state !== 'done') this.weigh(o);      // a file they shared is now theirs alone
+    this.emit('change');
     return { freedBytes };
   }
   /** Stops every download: used when Atlas closes. What was fetched so far is kept, and carried on with at the next start. */
@@ -518,8 +563,9 @@ export class Catalog extends EventEmitter {
       for (;;) {
         const j = this.closing ? undefined : [...this.jobs.values()].find(x => x.state === 'waiting');
         if (!j) break;
+        if (!this.d.allowed()) { j.state = 'cancelled'; this.emit('change'); continue; }      // turned off on the Safety screen meanwhile
         this.now = j;
-        try { await this.run(j); } catch (e) {
+        try { this.weigh(j); this.needRoom(j); await this.run(j); } catch (e) {
           if (j.state !== 'cancelled') { j.state = 'failed'; j.error = (e as Error).message; }
         } finally { this.now = null; }
         if (this.closing) break;
@@ -537,21 +583,17 @@ export class Catalog extends EventEmitter {
       const done = () => fs.existsSync(p.dest) && fs.statSync(p.dest).size === p.sizeBytes;
       if (!done()) {
         const tmp = p.dest + '.part';
-        let have = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
-        if (have > p.sizeBytes) { fs.rmSync(tmp); have = 0; }
-        if (have < p.sizeBytes) {
-          const res = await fetch(`${this.hf}/${p.repo}/resolve/main/${p.file.split('/').map(encodeURIComponent).join('/')}`, { headers: { ...UA, ...(have ? { Range: `bytes=${have}-` } : {}) }, redirect: 'follow', signal: j.ac.signal });
-          if (res.status === 200 && have) { fs.rmSync(tmp, { force: true }); have = 0; }          // the server started again from the beginning
-          else if (!(res.status === 200 || res.status === 206) || !res.body) throw new Error(`The download was refused (${res.status}).`);
-          const out = fs.createWriteStream(tmp, { flags: have ? 'a' : 'w' });
+        // A connection that drops is tried again, for about a quarter of an hour. Each piece that arrives starts the count anew.
+        for (let tries = 0, had = sizeOf(tmp); sizeOf(tmp) !== p.sizeBytes;) {
           try {
-            for await (const chunk of res.body as any) {
-              if (!out.write(chunk)) await new Promise<void>(r => out.once('drain', () => r()));
-              have += chunk.length; j.doneBytes = before + have;
-              if (have > p.sizeBytes) throw new Error('The download was larger than the list says. It was stopped.');
-              if (Date.now() - lastTick > 500) { lastTick = Date.now(); this.emit('change'); }
-            }
-          } finally { await new Promise<void>(r => out.end(() => r())); }
+            await this.fetchRest(j, p, tmp, have => { j.doneBytes = before + have; if (Date.now() - lastTick > 500) { lastTick = Date.now(); this.emit('change'); } });
+          } catch (e) {
+            if (j.ac.signal.aborted || !(e as any).offline) throw e;
+            if (sizeOf(tmp) > had) { had = sizeOf(tmp); tries = 0; }
+            if (tries >= this.pauses.length) { j.offline = true; throw new Error('The connection was lost. It goes on when Atlas is opened again, or when you press Carry on.'); }
+            await new Promise<void>(r => { const t = setTimeout(done, this.pauses[tries++]); function done() { clearTimeout(t); j.ac.signal.removeEventListener('abort', done); r(); } j.ac.signal.addEventListener('abort', done); });
+            if (j.ac.signal.aborted) throw new Error('cancelled');
+          }
         }
         // The whole file must match the fingerprint Hugging Face publishes for it.
         j.state = 'checking'; this.emit('change');
@@ -563,8 +605,40 @@ export class Catalog extends EventEmitter {
       }
       before += p.sizeBytes; j.doneBytes = before; this.emit('change');
     }
-    j.brainId = await this.addBrain(j);
+    if (j.ac.signal.aborted) throw new Error('cancelled');
+    j.brainId = this.installed().get('hf:' + j.key)?.row.id ?? await this.addBrain(j);
     j.state = 'done';
+  }
+
+  pauses = [2000, 5000, 15_000, 30_000, 60_000, 120_000, 300_000, 300_000];
+  /** Fetches what is still missing of one file. What arrived is always kept: it is only thrown away when a whole new copy is on its way. */
+  private async fetchRest(j: Job, p: Part, tmp: string, onHave: (have: number) => void) {
+    let have = sizeOf(tmp);
+    if (have > p.sizeBytes) throw new Error('The part that is here is larger than the list says. Delete it, then download the model again.');
+    const away = (m: string) => Object.assign(new Error(m), { offline: true });
+    const res = await fetch(`${this.hf}/${p.repo}/resolve/main/${p.file.split('/').map(encodeURIComponent).join('/')}`, { headers: { ...UA, ...(have ? { Range: `bytes=${have}-` } : {}) }, redirect: 'follow', signal: j.ac.signal }).catch(e => { throw away((e as Error).message); });
+    const refuse = async (e: Error) => { await res.body?.cancel().catch(() => {}); throw e; };
+    if (res.status === 429 || res.status >= 500) await refuse(away(`The server answered ${res.status}`));
+    if (!(res.status === 200 || res.status === 206) || !res.body) await refuse(new Error(`The download was refused (${res.status}).`));
+    const range = /^bytes (\d+)-\d+\/(\d+|\*)$/.exec(res.headers.get('content-range') ?? ''), length = res.headers.get('content-length');
+    const right = res.status === 206 ? have > 0 && (!range || (Number(range[1]) === have && (range[2] === '*' || Number(range[2]) === p.sizeBytes))) : length === null ? !have : Number(length) === p.sizeBytes;
+    if (!right) await refuse(new Error('What the server sent is not the file in the list. The makers may have replaced it, or something on your network answered instead. Nothing that is here was lost.'));
+    if (res.status === 200) have = 0;                                             // the server starts again from the beginning
+    let out: fs.promises.FileHandle | null = null;
+    const disk = (e: unknown) => new Error((e as NodeJS.ErrnoException).code === 'ENOSPC' ? 'The disk is full.' : `The file could not be written (${(e as NodeJS.ErrnoException).code ?? 'unknown'}).`);
+    try {
+      out = await fs.promises.open(tmp, have ? 'a' : 'w').catch(e => { throw disk(e); });
+      const body = (res.body as any)[Symbol.asyncIterator]() as AsyncIterator<Uint8Array>;
+      for (let looked = Date.now();;) {
+        const next = await body.next().catch(e => { throw away((e as Error).message); });
+        if (next.done) break;
+        if (have + next.value.length > p.sizeBytes) throw new Error('The download was larger than the list says. It was stopped.');
+        await out.appendFile(next.value).catch(e => { throw disk(e); });
+        have += next.value.length; onHave(have);
+        if (Date.now() - looked > 500) { looked = Date.now(); if (!this.d.allowed()) { j.state = 'cancelled'; throw new Error('cancelled'); } }
+      }
+    } finally { await out?.close().catch(() => {}); if (have < p.sizeBytes) await res.body!.cancel().catch(() => {}); }
+    if (have < p.sizeBytes) throw away('The connection ended early');
   }
 
   /** The downloaded model becomes a brain, set up for this computer and the owner's choice of how to run it. */
@@ -581,12 +655,14 @@ export class Catalog extends EventEmitter {
     const model = get('model')!, proj = get('mmproj');
     const info = readGguf(model);                                   // opened and read by Atlas itself: a file that is not a model stops here
     const hw = await this.hardware();
+    if (j.ac.signal.aborted) throw new Error('cancelled');
     const projBytes = proj ? fs.statSync(proj).size : 0;
     const need = needMb(variant.sizeBytes, projBytes);
     const budget = hw.gpu.totalMb - hw.gpu.otherProgramsMb - 350;
     const config: Record<string, any> = { modelPath: model, source, ctx: 8192, sizeBytes: variant.sizeBytes };
     if (proj) config.mmprojPath = proj;
-    if (hw.gpu.found && need > budget) {
+    // A model of experts is planned anew at every load, from what is free then: see the Governor.
+    if (hw.gpu.found && need > budget && !info.experts) {
       // Too big for the card alone: as many of the model's layers as fit go on the card, the rest stay in ordinary memory.
       const layers = (info.layers ?? 32) + 1;
       const fixed = projBytes / MB + 8192 / 1024 * 45 + 350;
