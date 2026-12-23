@@ -57,16 +57,16 @@ function render() {
     ['Who', '', r => r.who],
     showSpace ? ['Space', '', r => cap(r.space)] : null,
     ['Kind', '', r => {
-      // A finished picture can be opened from its row, and says so when a copy was kept.
-      if (r.kind !== 'image' || r.result !== 'ok' || !r.jobId || (r.space || 'dashboard') !== 'dashboard') return kindWord(r.kind);
+      // A finished picture or video can be opened from its row, and says so when a copy was kept.
+      if ((r.kind !== 'image' && r.kind !== 'video') || r.result !== 'ok' || !r.jobId || (r.space || 'dashboard') !== 'dashboard') return kindWord(r.kind);
       const see = h('button', { type: 'button', class: 'linkish', 'data-key': 'activity-picture-' + r.jobId, text: 'See it' });
-      see.addEventListener('click', () => openPicture(r.jobId, `Made ${timeOf(r.at)} with ${r.brain}.`, Number(r.at)));
+      see.addEventListener('click', () => openPicture(r.jobId, `Made ${timeOf(r.at)} with ${r.brain}.`, Number(r.at), r.kind));
       return [kindWord(r.kind), ' ', see, keptPath(r.jobId) ? h('span', { class: 'pill go kept-mark' }, icon('check', 12), 'Kept') : null];
     }],
     ['Brain', 'name-cell', r => [nameNode(r.rig && here && r.rig !== here ? plainBrain(r.brain, r.rig) : r.brain), r.rig && here && r.rig !== here ? h('div', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${r.rig}` })) : null]],
     showPlace ? ['Where it ran', '', r => r.place] : null,
     showRig ? ['Computer', '', r => r.rig] : null,
-    ['Tokens in / out', 'num wide nowrap detail-only', r => (r.kind === 'image' ? '' : `${num(r.tokensIn)} / ${num(r.tokensOut)}`)],
+    ['Tokens in / out', 'num wide nowrap detail-only', r => (r.kind !== 'text' ? '' : `${num(r.tokensIn)} / ${num(r.tokensOut)}`)],
     ['Pictures', 'num wide detail-only', r => (r.pictures ? num(r.pictures) : '')],
     ['Waited', 'num nowrap detail-only', r => dur(r.waitMs)],
     ['Took', 'num nowrap', r => dur(r.runMs)],

@@ -796,6 +796,14 @@ a.dash-pool:hover { border-color: var(--brass); }
 .pic-kept-line span { color: var(--text); }
 .pic-path { margin: 0; font-size: 14.5px; color: var(--text-2); overflow-wrap: anywhere; user-select: all; }
 dialog.confirm:has(.pic-dialog) { --box-w: 640px; }
+.vid-card { margin-top: var(--gap); }
+.vid-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 22px; align-items: start; }
+.vid-body:has(.vid-none) { display: block; }
+.vid-none { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; }
+.vid-none p { margin: 0; max-width: 60ch; }
+.vid-none .btn { text-decoration: none; }
+.vid-view .pic-frame { height: clamp(240px, 38vh, 420px); }
+.le1000 .vid-body { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .pic-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 dialog.confirm .pic-dialog .row { margin-top: 0; }
 .pic-frame.small { height: clamp(200px, calc(var(--vh) * .42), 420px); }

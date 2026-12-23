@@ -387,7 +387,7 @@ function editGroup(g) {
     const prio = h('input', { type: 'number', id: 'g-prio', min: 0, max: 8, value: v.priority, 'data-key': 'g-prio' });
     const pics = h('input', { type: 'checkbox', id: 'g-pics', checked: v.pictures, 'data-key': 'g-pics' });
     const list = h('div', { class: 'people-brain-ticks' });
-    const all = brainsOnState();
+    const all = brainsOnState().filter(b => !b.caps?.video);
     const draw = () => {
       const chosen = v.brains === 'local' ? null : new Set(v.brains);
       swap(list,

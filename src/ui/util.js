@@ -165,7 +165,7 @@ export const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one :
 export const cap = t => (t ? String(t).charAt(0).toUpperCase() + String(t).slice(1) : '');
 /** The core says who by user id (owner, kid). Show it as a name. */
 export const who = id => cap(id || 'owner');
-export const kindWord = k => (k === 'image' ? 'Picture' : 'Answer');
+export const kindWord = k => (k === 'image' ? 'Picture' : k === 'video' ? 'Video' : 'Answer');
 
 /** A waiting reason from the core, as a sentence. */
 export function plainReason(r) {
@@ -181,8 +181,9 @@ const STAGES = [
   [/sampl|denois|diffus|step/i, 'drawing'],
   [/vae|decod|sav|finish|upscal/i, 'finishing the picture'],
 ];
-export function stageWord(stage) {
+export function stageWord(stage, kind) {
   if (!stage) return '';
+  if (kind === 'video') return /^encoding$/i.test(stage) ? 'saving the video' : stageWord(stage).replace('drawing', 'making the video').replace('picture', 'video');
   for (const [re, word] of STAGES) if (re.test(stage)) return word;
   return '';
 }
@@ -193,8 +194,8 @@ export function stepBar(p) {
   if (total <= 40) return h('div', { class: 'steps', ...attrs }, Array.from({ length: total }, (_, i) => h('i', { class: i < done ? 'on' : null })));
   return h('div', { class: 'bar', ...attrs }, h('span', { style: { width: `${(done / total) * 100}%` } }));
 }
-export function stepText(p) {
-  const st = stageWord(p.stage);
+export function stepText(p, kind) {
+  const st = stageWord(p.stage, kind);
   return `Step ${p.done} of ${p.total}${st ? ', ' + st : ''}`;
 }
 
@@ -223,6 +224,7 @@ export const TOKENS_HINT = 'Tokens are pieces of words. Brains read and write in
 export const BRAIN_KIND = {
   'builtin-text': 'Built-in text model',
   'builtin-image': 'Built-in picture model',
+  'builtin-video': 'Built-in video model',
   ollama: 'Model server',
   openai: 'Model server (/v1)',
 };

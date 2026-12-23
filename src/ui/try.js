@@ -8,6 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons, fileCards, filesNote } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { splitter } from './splitter.js';
+import { videoPanel, videoState } from './video.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
 
@@ -68,7 +69,7 @@ export function init(el, l) {
   els.strip = h('div', { class: 'strip', 'aria-label': 'Pictures made this session' });
 
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), h('p', { class: 'lead', text: 'Ask a question, or have a picture drawn. Atlas picks the best free model for you, or you choose one yourself.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), h('p', { class: 'lead', text: 'Ask a question, or have a picture or a short video made. Atlas picks the best free model for you, or you choose one yourself.' })),
     els.grid = h('div', { class: 'grid try' },
       h('div', { class: 'panel chat-card' },
         h('div', { class: 'panel-head' }, h('h2', { text: 'Ask a question' }),
@@ -85,7 +86,8 @@ export function init(el, l) {
             h('div', { class: 'field' }, h('label', { for: 'pic-seed', text: 'Seed (optional)' }), els.seed)),
           h('p', { class: 'hint detail-only', text: 'Seed: leave it empty for a new picture each time, or type the seed of an earlier picture to get the same one again.' }),
           h('div', { class: 'row end pic-go' }, els.make)),
-        els.picStatus, els.picView, els.strip)));
+        els.picStatus, els.picView, els.strip)),
+    videoPanel(l));
   // A handle between the two columns, so the answers can be given more room.
   const split = splitter({ key: 'try', label: 'Width of the question column', start: () => Math.round((els.grid.clientWidth - 14) * 0.56),
     limits: () => [360, Math.max(360, els.grid.clientWidth - 14 - 340)], set: px => els.grid.style.setProperty('--try-chat', px + 'px') });
@@ -164,6 +166,7 @@ function onState(st) {
     }
   }
   renderPicStatus(st);
+  videoState(st);
 }
 
 // ---------------- chat ----------------
@@ -231,6 +234,7 @@ function metaLine(j) {
 
 function onFinished(j) {
   if (j.kind === 'image') return onPictureFinished(j);
+  if (j.kind === 'video') return;                 // see video.js
   const turn = chat.turns.find(t => t.jobId === j.id);
   if (!turn) return;
   const words = j.text ?? streams.get(j.id) ?? '';

@@ -1,9 +1,9 @@
-// A "brain" is anything that can answer or make a picture. Every kind has the same description.
+// A "brain" is anything that can answer, or make a picture or a video. Every kind has the same description.
 import type { EngineSpec } from '../engines/supervisor.ts';
 import type { Experts, Room } from '../experts.ts';
 
 // 'pool' is a brain lent by another PC in the owner's pool. It is never kept in the list of brains: the pool offers it while that PC is reachable.
-export type BrainKind = 'builtin-text' | 'builtin-image' | 'ollama' | 'openai' | 'pool';
+export type BrainKind = 'builtin-text' | 'builtin-image' | 'builtin-video' | 'ollama' | 'openai' | 'pool';
 export type Place = 'this-pc' | 'network' | 'cloud' | 'pool';
 
 export type BrainRow = { id: string; name: string; kind: BrainKind; config: Record<string, any> };
@@ -26,6 +26,11 @@ export type ChatRequest = {
 
 export type ImageRequest = {
   prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number;
+};
+
+/** frames: how many pictures the video is made of, always four times something plus one. fps: how many are shown in a second. */
+export type VideoRequest = {
+  prompt: string; negative?: string; width: number; height: number; frames: number; fps: number; steps: number; cfg: number; seed: number;
 };
 
 export type RunCtx = {
@@ -60,7 +65,7 @@ export interface Brain {
   readonly managed: boolean;        // true: the Governor starts and stops its engine
   readonly place: Place;
   readonly usesLocalGpu: boolean;   // true: running it takes graphics memory on this machine
-  readonly caps: { text: boolean; image: boolean; canContinue: boolean };
+  readonly caps: { text: boolean; image: boolean; video?: boolean; canContinue: boolean };
   /** Estimated graphics memory in MB before anything has been measured. */
   needMb(): number;
   engineSpec?(env: EngineEnv, room?: Room): Promise<EngineSpec>;
@@ -70,6 +75,8 @@ export interface Brain {
   experts?(): Experts | null;
   chat?(req: ChatRequest, ctx: RunCtx): Promise<void>;
   image?(req: ImageRequest, ctx: RunCtx): Promise<Buffer>;
+  /** A whole WebM file, without sound. */
+  video?(req: VideoRequest, ctx: RunCtx): Promise<Buffer>;
   /** External servers only: ask the server to give its graphics memory back. Never stops the server. */
   politeUnload?(): Promise<void>;
   /** Set for a brain that runs on another PC in the pool: whose PC, and which brain there. */

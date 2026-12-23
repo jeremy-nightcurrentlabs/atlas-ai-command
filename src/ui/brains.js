@@ -77,6 +77,7 @@ function canDo(b) {
   const bits = [];
   if (c.text) bits.push('Writes answers');
   if (c.image) bits.push('Draws pictures');
+  if (c.video) bits.push('Makes videos');
   return bits.join(', ') || 'Nothing yet';
 }
 
@@ -111,7 +112,7 @@ function renderList(st) {
         act(rm, async () => { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); toast(`Removed ${b.name}.`); });
       });
       return h('tr', {},
-        h('td', { class: 'strong name-cell' }, h('div', { class: 'name-in' }, h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)), nameNode(b.name))),
+        h('td', { class: 'strong name-cell' }, h('div', { class: 'name-in' }, h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.video ? 'video' : b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)), nameNode(b.name))),
         h('td', { class: 'detail-only', text: BRAIN_KIND[b.kind] || b.kind }),
         h('td', { text: cap1(b.where || '') }),
         h('td', { text: canDo(b) }),
@@ -144,7 +145,7 @@ function poolList(lent) {
       h('h3', { class: 'people-sub' }, icon('server', 16), h('span', { text: pc })),
       h('p', { class: 'row-sub', text: `Runs on ${pc}. That PC's owner could see what you ask.` }),
       h('ul', { class: 'share-rows' }, lent.filter(b => b.pool.peerName === pc).map(b => h('li', {},
-        h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)),
+        h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.video ? 'video' : b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)),
         h('div', { class: 'grow' }, h('div', { class: 'strong', text: b.pool.name || b.name }),
           h('div', { class: 'row-sub', text: canDo(b) }))))))),
     down.map(p => h('div', { class: 'pool-brains-pc', 'data-key': 'brains-pool-down-' + p.id },
@@ -344,7 +345,7 @@ function renderEngines() {
   swap(els.engines, h('div', { class: 'panel-head' }, h('h2', { text: 'What runs the models' })),
     h('p', { class: 'muted small', text: 'The programs Atlas uses to run built-in models.' }),
     enginesError ? h('p', { class: 'note bad', text: enginesError }) : null,
-    engines ? [part('For text', engines.text), part('For pictures', engines.picture),
+    engines ? [part('For text', engines.text), part('For pictures and videos', engines.picture),
       h('details', { class: 'tech' }, h('summary', { text: 'Technical details' }),
         h('p', { class: 'details', text: `Text part build ${engines.text?.build || 'unknown'}, picture part build ${engines.picture?.build || 'unknown'}` }))] : h('p', { class: 'muted', text: 'Looking...' }));
 }

@@ -84,7 +84,7 @@ export function plainText(s: string): string {
   return b === a ? a : a + '\n\n' + b.replace(HARMLESS, ' ');
 }
 
-type Asked = { kind: Sort; userId: string; space: string; messages?: ChatMessage[]; image?: { prompt: string }; theirTools?: unknown };
+type Asked = { kind: Sort | 'video'; userId: string; space: string; messages?: ChatMessage[]; image?: { prompt: string }; video?: { prompt: string }; theirTools?: unknown };
 /** refuse: no, at once. unclear: a model must judge the extract first. print: what a verdict is remembered by. */
 export type Look = { refuse?: Refusal; unclear: boolean; kinds: Kind[]; extract: string; print: string };
 
@@ -142,6 +142,7 @@ export class Content {
 
   /** Everything that needs no model. Fast enough to be done again each time a request gets its turn, so a stricter choice also counts for work that waits. */
   look(a: Asked): Look {
+    if (a.kind === 'video') return this.look({ ...a, kind: 'image', image: a.video });      // a video is as strict as a picture, in every way
     const exempt = this.guards.lifted('content') || (a.userId === 'owner' && OWN_SCREENS.has(a.space) && !this.mineToo());
     const off = this.off(), rules = exempt ? [] : RULES.filter(r => r.for === a.kind && !off.includes(r.id));
     const kinds: Kind[] = ['minors', ...rules.map(r => r.id)];

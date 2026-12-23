@@ -15,7 +15,7 @@ export function init(el) {
   chartEl = h('div', { class: 'panel chart-card', id: 'usage-panel', role: 'tabpanel' });
   tableEl = h('div', { class: 'panel flush usage-table' });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Usage' }), h('p', { class: 'lead', text: 'Who used Atlas, which brains they used, and how much, over time. A job is one question answered or one picture made.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Usage' }), h('p', { class: 'lead', text: 'Who used Atlas, which brains they used, and how much, over time. A job is one question answered or one picture or video made.' })),
     h('div', { class: 'row wrap between usage-controls' }, tabsEl, rangeEl),
     rigNote = h('p', { class: 'hint', hidden: true, text: 'The computer that did the work. Work that the pool sent to another PC is counted under that PC\'s name.' }),
     h('div', { class: 'usage-grid' }, chartEl, tableEl));

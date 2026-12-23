@@ -3,7 +3,7 @@ import { pieces } from '../pace.ts';
 import { engineAuth } from '../engines/key.ts';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx } from './types.ts';
+import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx, VideoRequest } from './types.ts';
 import { httpError, streamLines } from './types.ts';
 import { openAiChat } from './openaiStyle.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
@@ -86,42 +86,86 @@ export class BuiltinImageBrain implements Brain {
   }
   async image(req: ImageRequest, ctx: RunCtx): Promise<Buffer> {
     const c = this.row.config;
-    const base = ctx.engineUrl!;
     const sample: Record<string, unknown> = { sample_steps: req.steps, guidance: { txt_cfg: req.cfg } };
     if (c.sampler) sample.sample_method = c.sampler;
     if (c.scheduler) sample.scheduler = c.scheduler;
     if (typeof c.flowShift === 'number') sample.flow_shift = c.flowShift;
     // Some quick models were taught fixed steps. They only count when the asked number of steps is theirs.
     if (Array.isArray(c.sigmas) && c.sigmas.length === req.steps + 1) sample.custom_sigmas = c.sigmas;
-    const res = await fetch(base + '/sdcpp/v1/img_gen', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', ...engineAuth() }, signal: ctx.signal,
-      body: JSON.stringify({ prompt: req.prompt, negative_prompt: req.negative ?? '', width: req.width, height: req.height,
-        seed: req.seed, batch_count: 1, sample_params: sample, output_format: 'png', embed_image_metadata: false }),
-    });
-    if (!res.ok) throw await httpError(res, 'The picture engine');
-    const { id } = await res.json() as { id: string };
-    const cancel = () => { fetch(`${base}/sdcpp/v1/jobs/${id}/cancel`, { method: 'POST', headers: engineAuth() }).catch(() => {}); };
-    ctx.signal.addEventListener('abort', cancel, { once: true });
-    try {
-      while (true) {
-        if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('aborted');
-        await new Promise(r => setTimeout(r, 300));
-        const jr = await fetch(`${base}/sdcpp/v1/jobs/${id}`, { headers: engineAuth(), signal: AbortSignal.timeout(10_000) });
-        if (!jr.ok) throw await httpError(jr, 'The picture engine');
-        const j: any = await jr.json();
-        const p = j.progress;
-        if (p) ctx.onProgress?.(p.completed ?? 0, p.total ?? 0, String(p.stage ?? j.status));
-        if (j.status === 'completed') {
-          const b64 = j.result?.images?.[0]?.b64_json;
-          if (!b64) throw new Error('The picture engine finished without a picture');
-          return Buffer.from(b64, 'base64');
-        }
-        if (j.status === 'failed') throw new Error('The picture engine failed' + (j.error?.code ? ` (${String(j.error.code).slice(0, 40)})` : ''));
-        if (j.status === 'cancelled') throw ctx.signal.reason ?? new Error('cancelled');
-      }
-    } finally {
-      ctx.signal.removeEventListener('abort', cancel);
+    const r = await engineJob('img_gen', { prompt: req.prompt, negative_prompt: req.negative ?? '', width: req.width, height: req.height,
+      seed: req.seed, batch_count: 1, sample_params: sample, output_format: 'png', embed_image_metadata: false }, ctx, 'The picture engine');
+    const b64 = r?.images?.[0]?.b64_json;
+    if (!b64) throw new Error('The picture engine finished without a picture');
+    return Buffer.from(b64, 'base64');
+  }
+}
+
+/** Built-in video model: the same engine as for pictures, started by the Governor with the files of a video model. */
+export class BuiltinVideoBrain implements Brain {
+  row: BrainRow; managed = true; place: Place = 'this-pc'; usesLocalGpu = true;
+  caps = { text: false, image: false, video: true, canContinue: false };
+  constructor(row: BrainRow) { this.row = row; }
+  needMb() {
+    const c = this.row.config;
+    if (c.vramEstimateMb) return c.vramEstimateMb;
+    // The files wait in ordinary memory and take turns on the card, so the largest one counts.
+    return Math.ceil(Math.max(...[c.diffusionModel, c.highNoiseModel, c.t5xxl, c.vae].map(fileMb)) + 4000);
+  }
+  async engineSpec(env: EngineEnv): Promise<EngineSpec> {
+    const c = this.row.config;
+    const log = path.join(env.logDir, `engine-${this.row.id}.log`);
+    if (Array.isArray(c.engineCmd)) {
+      return { label: this.row.name, cmd: c.engineCmd[0], args: c.engineCmd.slice(1), healthPath: '/sdcpp/v1/capabilities', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
     }
+    const args = ['--listen-ip', '127.0.0.1', '--listen-port', '{port}', '--no-media-view'];
+    if (env.keyFile) args.push('--api-key-file', env.keyFile);
+    args.push('--diffusion-model', c.diffusionModel);
+    if (c.highNoiseModel) args.push('--high-noise-diffusion-model', c.highNoiseModel);
+    args.push('--t5xxl', c.t5xxl, '--vae', c.vae, '--offload-to-cpu');
+    return { label: this.row.name, cmd: await env.resolveExe('sd'), args, healthPath: '/sdcpp/v1/capabilities', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 600_000 };
+  }
+  async video(req: VideoRequest, ctx: RunCtx): Promise<Buffer> {
+    const c = this.row.config;
+    const sample: Record<string, unknown> = { sample_steps: req.steps, guidance: { txt_cfg: req.cfg } };
+    if (c.sampler) sample.sample_method = c.sampler;
+    if (c.scheduler) sample.scheduler = c.scheduler;
+    if (typeof c.flowShift === 'number') sample.flow_shift = c.flowShift;
+    if (Array.isArray(c.sigmas) && c.sigmas.length === req.steps + 1) sample.custom_sigmas = c.sigmas;
+    const r = await engineJob('vid_gen', { prompt: req.prompt, negative_prompt: req.negative ?? '', width: req.width, height: req.height, video_frames: req.frames, fps: req.fps,
+      seed: req.seed, sample_params: sample, ...(c.highNoiseModel ? { high_noise_sample_params: { ...sample, sample_steps: -1 }, moe_boundary: c.moeBoundary ?? 0.875 } : {}),
+      // The last step turns the result into frames piece by piece: all at once it needs more memory than the model itself.
+      vae_tiling_params: { enabled: true }, output_format: 'webm' }, ctx, 'The video engine');
+    const video = Buffer.from(String(r?.b64_json ?? ''), 'base64');
+    if (!isWebm(video)) throw new Error('The video engine finished without a video');
+    return video;
+  }
+}
+/** Every WebM file starts with these four bytes. */
+export const isWebm = (b: Buffer) => b.length > 64 && b.readUInt32BE(0) === 0x1a45dfa3;
+
+/** Hands one job to the picture and video engine and follows it to the end. Stop and Pause cancel it there. */
+async function engineJob(route: 'img_gen' | 'vid_gen', body: Record<string, unknown>, ctx: RunCtx, who: string): Promise<any> {
+  const base = ctx.engineUrl!;
+  const res = await fetch(`${base}/sdcpp/v1/${route}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...engineAuth() }, signal: ctx.signal, body: JSON.stringify(body) });
+  if (!res.ok) throw await httpError(res, who);
+  const { id } = await res.json() as { id: string };
+  const cancel = () => { fetch(`${base}/sdcpp/v1/jobs/${id}/cancel`, { method: 'POST', headers: engineAuth() }).catch(() => {}); };
+  ctx.signal.addEventListener('abort', cancel, { once: true });
+  try {
+    while (true) {
+      if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('aborted');
+      await new Promise(r => setTimeout(r, 300));
+      const jr = await fetch(`${base}/sdcpp/v1/jobs/${id}`, { headers: engineAuth(), signal: AbortSignal.timeout(route === 'vid_gen' ? 60_000 : 10_000) });
+      if (!jr.ok) throw await httpError(jr, who);
+      const j: any = await jr.json();
+      const p = j.progress;
+      if (p) ctx.onProgress?.(p.completed ?? 0, p.total ?? 0, String(p.stage ?? j.status));
+      if (j.status === 'completed') return j.result;
+      if (j.status === 'failed') throw new Error(who + ' failed' + (j.error?.code ? ` (${String(j.error.code).slice(0, 40)})` : ''));
+      if (j.status === 'cancelled') throw ctx.signal.reason ?? new Error('cancelled');
+    }
+  } finally {
+    ctx.signal.removeEventListener('abort', cancel);
   }
 }
 
@@ -204,6 +248,7 @@ export function makeBrain(row: BrainRow): Brain {
   switch (row.kind) {
     case 'builtin-text': return new BuiltinTextBrain(row);
     case 'builtin-image': return new BuiltinImageBrain(row);
+    case 'builtin-video': return new BuiltinVideoBrain(row);
     case 'ollama': return new OllamaBrain(row);
     case 'openai': return new OpenAiStyleBrain(row);
     default: throw new Error(`Unknown kind of brain: ${(row as any).kind}`);

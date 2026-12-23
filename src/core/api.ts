@@ -43,13 +43,13 @@ const num = (lo: number, hi: number) => (v: unknown) => { if (typeof v !== 'numb
 const bool = (v: unknown) => { if (typeof v !== 'boolean') throw new HttpError(400, 'Yes or no is needed'); return v; };
 const text = (max: number, pattern?: RegExp) => (v: unknown) => { if (typeof v !== 'string' || !v || v.length > max || (pattern && !pattern.test(v))) throw new HttpError(400, 'That value is not allowed'); return v; };
 const CONFIG: Record<string, (v: unknown, kind: string) => unknown> = {
-  modelPath: modelFile, mmprojPath: modelFile, diffusionModel: modelFile, llm: modelFile, vae: modelFile,
+  modelPath: modelFile, mmprojPath: modelFile, diffusionModel: modelFile, highNoiseModel: modelFile, llm: modelFile, t5xxl: modelFile, vae: modelFile,
   // "model" is a file for a built-in picture brain and a model's name for a server.
   model: (v, kind) => (kind === 'builtin-image' ? modelFile(v) : text(200, /^[\w.:/@ +-]+$/)(v)),
   url: text(2000), source: text(300), sampler: text(40, /^[\w .+-]+$/), scheduler: text(40, /^[\w .+-]+$/),
-  ctx: int(256, 1_048_576), numCtx: int(256, 1_048_576), gpuLayers: int(0, 999), steps: int(1, 150), width: int(64, 4096), height: int(64, 4096),
+  ctx: int(256, 1_048_576), numCtx: int(256, 1_048_576), gpuLayers: int(0, 999), steps: int(1, 150), width: int(64, 4096), height: int(64, 4096), frames: int(5, 241), fps: int(1, 60),
   sizeBytes: int(0, Number.MAX_SAFE_INTEGER), vramEstimateMb: int(0, 1_048_576),
-  cfg: num(0, 30), flowShift: num(0, 100),
+  cfg: num(0, 30), flowShift: num(0, 100), moeBoundary: num(0, 1), negative: text(2000),
   sigmas: v => { if (!Array.isArray(v) || v.length < 2 || v.length > 151) throw new HttpError(400, 'A list of numbers is needed'); return v.map(num(0, 1000)); },
   thinking: bool, think: bool, shareWithOthers: bool, tools: bool, offloadToCpu: bool, politeUnload: bool, canContinue: bool,
   keepAlive: v => { if (typeof v === 'number' ? !(v >= -1 && v <= 86_400) : typeof v !== 'string' || !/^-?\d+[smh]?$/.test(v)) throw new HttpError(400, 'That value is not allowed'); return v; },
@@ -167,14 +167,16 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   jobs.on('reset', job => send('reset', { jobId: job.id }));
   jobs.on('finished', job => send('finished', seen(job, true)));
 
-  /** Where a picture is held. The id is letters, digits, _ and - only, so it cannot point anywhere else. */
+  /** Where a picture or a video is held. The id is letters, digits, _ and - only, so it cannot point anywhere else. */
   const pictureFile = (id: string) => {
-    const file = jobs.get(id)?.pictureFile ?? path.join(core.paths.spaces, 'dashboard', 'pictures', id + '.png');
-    if (!fs.existsSync(file)) throw new HttpError(404, 'That picture is no longer there. Pictures are deleted after the time set on the Safety screen.');
+    const at = (end: string) => path.join(core.paths.spaces, 'dashboard', 'pictures', id + end);
+    const file = [jobs.get(id)?.pictureFile, at('.png'), at('.webm')].find(f => f && fs.existsSync(f));
+    if (!file) throw new HttpError(404, 'That picture or video is no longer there. Pictures and videos are deleted after the time set on the Safety screen.');
     return file;
   };
-  const keptCopy = (id: string) => { const dir = keptDir(); const n = fs.existsSync(dir) ? fs.readdirSync(dir).find(f => f.endsWith(` ${id.slice(0, 8)}.png`)) : undefined; return n ? path.join(dir, n) : null; };
-  /** Where kept pictures go: the owner's own Pictures folder. Atlas never deletes anything there. */
+  const keptCopy = (id: string) => { const dir = keptDir(); const n = fs.existsSync(dir) ? fs.readdirSync(dir).find(f => KEPT.some(end => f.endsWith(` ${id.slice(0, 8)}${end}`))) : undefined; return n ? path.join(dir, n) : null; };
+  const KEPT = ['.png', '.webm'];
+  /** Where kept pictures and videos go: the owner's own Pictures folder. Atlas never deletes anything there. */
   const keptDir = () => process.env.ATLAS_PICTURES_DIR ?? path.join(os.homedir(), 'Pictures', 'Atlas');
   const routes: Record<string, (req: http.IncomingMessage, res: http.ServerResponse, url: URL, m: RegExpMatchArray) => Promise<unknown> | unknown> = {
     'GET /api/state': () => state(),
@@ -241,14 +243,21 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       { const br = brains.get(String(b.brainId)); if (br) await safety.allowPerson(b.userId, br); }
       return jobs.view(jobs.submitImage({ brainId: String(b.brainId), prompt: String(b.prompt), negative: b.negative, width: b.width, height: b.height, steps: b.steps, cfg: b.cfg, seed: b.seed, userId: b.userId, space: b.space, priority: b.priority }));
     },
-    // Keeping a picture: a copy goes into the owner's own Pictures folder, where Atlas never deletes anything.
+    // Making a video. It is made on this PC only, and for the owner only (see people.ts).
+    'POST /api/video': async req => {
+      const b = await readJson(req);
+      if (typeof b.prompt !== 'string' || !b.prompt.trim()) throw new HttpError(400, 'Describe the video');
+      { const br = brains.get(String(b.brainId)); if (br) await safety.allowPerson(b.userId, br); }
+      return jobs.view(jobs.submitVideo({ brainId: String(b.brainId), prompt: b.prompt, negative: b.negative, width: b.width, height: b.height, seconds: b.seconds, steps: b.steps, cfg: b.cfg, seed: b.seed, userId: b.userId, space: b.space, priority: b.priority }));
+    },
+    // Keeping a picture or a video: a copy goes into the owner's own Pictures folder, where Atlas never deletes anything.
     'POST /api/pictures/([\\w-]+)/keep': (_req, _res, _u, m) => {
       const file = pictureFile(m[1]); const dir = keptDir();
       fs.mkdirSync(dir, { recursive: true });
-      const have = fs.readdirSync(dir).find(n => n.endsWith(` ${m[1].slice(0, 8)}.png`));
-      if (have) return { path: path.join(dir, have), folder: dir, already: true };
+      const have = keptCopy(m[1]);
+      if (have) return { path: have, folder: dir, already: true };
       const d = new Date(fs.statSync(file).mtimeMs); const two = (n: number) => String(n).padStart(2, '0');
-      const to = path.join(dir, `Atlas ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())} ${m[1].slice(0, 8)}.png`);
+      const to = path.join(dir, `Atlas ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())} ${m[1].slice(0, 8)}${path.extname(file)}`);
       fs.copyFileSync(file, to, fs.constants.COPYFILE_EXCL);
       return { path: to, folder: dir, already: false };
     },
@@ -270,8 +279,21 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return seen(j, true); },
     'POST /api/jobs/([\\w-]+)/stop': async (_req, _res, _u, m) => ({ stopped: await jobs.stopJob(m[1]) }),
+    // A player asks for a video in pieces, so that it can jump to any moment.
+    'GET /api/videos/([\\w-]+)\\.webm': (req, res, u, m) => {
+      const file = pictureFile(m[1]); if (path.extname(file) !== '.webm') throw new HttpError(404, 'That is not a video');
+      const size = fs.statSync(file).size, r = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
+      let from = 0, to = size - 1;
+      if (r && (r[1] || r[2])) { if (r[1]) { from = Number(r[1]); if (r[2]) to = Math.min(to, Number(r[2])); } else from = Math.max(0, size - Number(r[2])); }
+      const head = { ...BASE_HEADERS, 'Content-Type': 'video/webm', 'Cache-Control': 'no-store', 'Accept-Ranges': 'bytes' };
+      if (from > to) { res.writeHead(416, { ...head, 'Content-Range': `bytes */${size}` }); res.end(); return undefined; }
+      res.writeHead(r ? 206 : 200, { ...head, 'Content-Length': to - from + 1, ...(r ? { 'Content-Range': `bytes ${from}-${to}/${size}` } : {}),
+        ...(u.searchParams.get('download') === '1' ? { 'Content-Disposition': `attachment; filename="Atlas video ${m[1].slice(0, 8)}.webm"` } : {}) });
+      fs.createReadStream(file, { start: from, end: to }).on('error', () => res.destroy()).pipe(res);
+      return undefined;
+    },
     'GET /api/pictures/([\\w-]+)\\.png': (_req, res, u, m) => {
-      const file = pictureFile(m[1]);
+      const file = pictureFile(m[1]); if (path.extname(file) !== '.png') throw new HttpError(404, 'That is not a picture');
       // download=1: the browser or the window offers to save it, under a readable name.
       res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': 'image/png', 'Cache-Control': 'no-store', ...(u.searchParams.get('download') === '1' ? { 'Content-Disposition': `attachment; filename="Atlas picture ${m[1].slice(0, 8)}.png"` } : {}) });
       fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);

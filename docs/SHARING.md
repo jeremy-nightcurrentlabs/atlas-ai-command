@@ -62,6 +62,7 @@ Things to know:
 | They can | They cannot |
 | --- | --- |
 | Ask a brain their group allows, and see the answer | See or change any setting |
+| | Make videos: those are for the owner only |
 | Make pictures, if their group allows it | See your files, folders or workspaces |
 | Download files a model writes for them, for an hour after the answer | See or change files on your PC |
 | See where their request is in the queue | See anyone else's requests or pictures |

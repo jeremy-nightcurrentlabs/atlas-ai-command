@@ -303,7 +303,7 @@ function renderGood() {
       : h('p', { class: 'empty', text: 'Nothing in the list suits this computer as it is set now. Try "Graphics card and memory together" above.' }));
 }
 
-const taskMatch = (m, t) => t === 'all' || (t === 'pictures' ? m.kind === 'picture' : m.tasks.includes(t) || (t === 'coding' && m.tasks.includes('coding-general')));
+const taskMatch = (m, t) => t === 'all' || (t === 'pictures' ? m.kind === 'picture' : t === 'videos' ? m.kind === 'video' : m.tasks.includes(t) || (t === 'coding' && m.tasks.includes('coding-general')));
 
 function card(m) {
   const v = best(m);
@@ -402,7 +402,7 @@ function renderFresh() {
     h('div', { class: 'fresh-row' },
       h('div', { class: 'grow' },
         h('div', { class: 'strong', text: `List last updated ${date}` }),
-        h('div', { class: 'row-sub', text: cat.refreshed ? 'Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture models come with updates of Atlas.' : 'This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture models come with updates of Atlas.' }),
+        h('div', { class: 'row-sub', text: cat.refreshed ? 'Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture and video models come with updates of Atlas.' : 'This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture and video models come with updates of Atlas.' }),
         busy ? h('p', { class: 'working', role: 'status', text: 'Looking for new models. This can take up to a minute...' }) : null,
         refreshNote && !busy ? h('p', { class: 'dl-words done', role: 'status' }, icon('check', 16), h('span', { text: refreshNote })) : null),
       h('div', { class: 'fresh-act' }, b, !cat.canFetch ? h('a', { class: 'model-why', href: '#/safety/choices', text: 'Turned off on the Safety screen' }) : null)),

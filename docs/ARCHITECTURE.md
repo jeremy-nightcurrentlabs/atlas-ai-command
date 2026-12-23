@@ -37,13 +37,18 @@ in the data folder; other websites and other computers are refused.
 - **Speed** (`pace.ts`): how fast an answer is being written, in tokens a second, for the line under the chat in Try it and in
   the Workspace (`src/ui/pace.js`). Only the writing is timed: not the wait, the start of a brain, the reading of the question or
   a tool. The built-in engine and Ollama count exactly; for other servers and other PCs Atlas counts what arrives and says "about".
+- **Videos** (`BuiltinVideoBrain` in `brains/adapters.ts`): made by the picture engine with the files of a video model, as a WebM
+  file beside the saved pictures, so the same age limit and deleting hold. A video is made on this PC only: video brains are
+  never lent to the pool, never shown to other people, and never chosen by Atlas itself. A paused video starts again with its seed.
 - **Owner switch** (`switch.ts`): open, paused, finishing up, or held. The owner's game or other
   work always wins over Atlas.
 - **Safety** (`safety.ts`): where work may be sent (this PC, the home network, the internet), the
-  optional PIN, sign-in, how long pictures are kept, and the checks shown on the Safety screen.
+  optional PIN, sign-in, how long pictures and videos are kept, and the checks shown on the Safety screen.
 - **Model catalogue** (`catalog.ts`): profiles the computer, lists models from well-known
   publishers, says which will run well here, and downloads them with a fingerprint check. Picture models are sets of matching
   files, listed by hand in `tools/update-catalog-seed.ts`; they always come from the shipped list, not from a refreshed one.
+  Video models are listed there too (`--only-video` reads only those again). Their files all wait in ordinary memory for their
+  turn on the card, so a video model must fit both.
   Unfinished downloads are kept in `downloads.json`: one cut off by closing Atlas goes on at the next start, one the owner
   stopped waits. Files in the download folder that no brain uses are listed with their size and can be deleted.
   Abliterated models are fetched apart, must pass a bar (known publisher and maker, downloads, likes) and are marked.

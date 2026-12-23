@@ -173,7 +173,7 @@ const modelWord = m => (m ? (/[:/_\\]|\.gguf$/i.test(m) ? friendlyName(m) : m) :
 function workRow(n, w, i) {
   const running = w.state === 'running';
   return h('li', { class: `mesh-work${running ? ' running' : ''}${w.mine ? ' mine' : ''}` },
-    h('span', { class: 'mesh-work-ico', 'aria-hidden': 'true' }, icon(w.kind === 'picture' || w.kind === 'image' ? 'picture' : 'try', 17)),
+    h('span', { class: 'mesh-work-ico', 'aria-hidden': 'true' }, icon(w.kind === 'video' ? 'video' : w.kind === 'picture' || w.kind === 'image' ? 'picture' : 'try', 17)),
     h('div', { class: 'grow' },
       h('div', { class: 'mesh-work-top' }, h('span', { class: 'strong', text: cap(w.taskWords || w.task || 'Work') })),
       h('div', { class: 'row-sub mesh-work-top' }, h('span', { text: modelWord(w.model) }), w.mine ? h('span', { class: 'mesh-tag', text: 'Yours' }) : null, n.key === 'me' && w.who && !w.mine ? h('span', { class: 'mesh-tag quiet', text: `For ${w.who}` }) : null)),
@@ -201,7 +201,7 @@ function renderAll() {
 function renderOne(n) {
   const me = n.key === 'me', k = known(n), models = [...(n.models || [])].sort((a, b) => (b.loaded ? 1 : 0) - (a.loaded ? 1 : 0));
   const line = (name, value, cls) => h('div', { class: cls || null }, h('dt', { text: name }), h('dd', {}, value));
-  const speed = m => (Number.isFinite(m.tps) && m.tps > 0 ? [h('span', { class: 'simple-only', text: `about ${num(Math.max(1, m.tps * .75))} words a second` }), h('span', { class: 'detail-only', text: `${num(m.tps)} tokens a second` })] : m.kind === 'picture' ? 'draws pictures' : 'speed not measured yet');
+  const speed = m => (Number.isFinite(m.tps) && m.tps > 0 ? [h('span', { class: 'simple-only', text: `about ${num(Math.max(1, m.tps * .75))} words a second` }), h('span', { class: 'detail-only', text: `${num(m.tps)} tokens a second` })] : m.kind === 'picture' ? 'draws pictures' : m.kind === 'video' ? 'makes videos' : 'speed not measured yet');
   const card = n.gpu?.name ? `${n.gpu.name}${n.gpu.totalMb ? `, ${mem(n.gpu.freeMb || 0)} of ${mem(n.gpu.totalMb)} free` : ''}` : k ? 'No graphics card' : 'Not known';
   swap(els.detail,
     h('div', { class: 'mesh-one-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 18)), h('h2', { class: 'mesh-one-name', text: n.name }), me ? h('span', { class: 'mesh-tag quiet', text: 'This PC' }) : linkWord(n),
@@ -210,7 +210,7 @@ function renderOne(n) {
     h('div', { class: 'mesh-one' },
       h('div', {}, h('h3', { class: 'people-sub', text: 'Its queue' }), queueList(n)),
       h('div', {}, h('h3', { class: 'people-sub', text: me ? 'Its models' : 'Models it lends you' }),
-        models.length ? h('ul', { class: 'mesh-models' }, models.map(m => h('li', {}, h('span', { class: 'mesh-work-ico', 'aria-hidden': 'true' }, icon(m.kind === 'picture' ? 'picture' : 'try', 17)),
+        models.length ? h('ul', { class: 'mesh-models' }, models.map(m => h('li', {}, h('span', { class: 'mesh-work-ico', 'aria-hidden': 'true' }, icon(m.kind === 'video' ? 'video' : m.kind === 'picture' ? 'picture' : 'try', 17)),
           h('div', { class: 'grow' }, h('div', { class: 'strong', text: m.name || modelWord(m.family) }), h('div', { class: 'row-sub' }, speed(m))),
           h('span', { class: `mesh-loaded${m.loaded ? ' on' : ''}` }, m.loaded ? icon('check', 14) : icon('clock', 14), m.loaded ? 'Ready in memory' : Number.isFinite(m.loadMs) && m.loadMs > 0 ? `Starts in about ${seconds(m.loadMs)}` : 'Not loaded'))))
           : h('p', { class: 'empty', text: k ? (me ? 'There is no model on this PC yet.' : 'It lends you no model yet. Its owner chooses that.') : 'Its models are not known right now.' })),

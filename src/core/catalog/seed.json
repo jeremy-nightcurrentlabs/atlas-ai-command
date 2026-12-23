@@ -3302,6 +3302,284 @@
      "role": "vae"
     }
    ]
+  },
+  {
+   "id": "QuantStack/Wan2.2-TI2V-5B-GGUF",
+   "name": "Wan 2.2 5B",
+   "base": "Wan-AI/Wan2.2-TI2V-5B",
+   "licence": "apache-2.0",
+   "createdAt": "2025-07-28",
+   "untried": true,
+   "paramsB": 5,
+   "recipe": {
+    "steps": 20,
+    "cfg": 5,
+    "sampler": "euler",
+    "flowShift": 5,
+    "width": 1280,
+    "height": 704,
+    "frames": 73,
+    "fps": 24
+   },
+   "workingMb": 4000,
+   "note": "Sharp, smooth videos of a few seconds. A good first choice. Expect to wait many minutes for each one. Three files are downloaded together.",
+   "kind": "video",
+   "publisher": "QuantStack",
+   "tasks": [
+    "videos"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "Wan2.2-TI2V-5B-Q8_0.gguf",
+     "quant": "Q8_0",
+     "sizeBytes": 5400179040,
+     "sha256": "57bece983817ab2f957546683bb670f13be7d99022d45674840cd999a050ea8f"
+    },
+    {
+     "file": "Wan2.2-TI2V-5B-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 4211683680,
+     "sha256": "355f6bee35c4c6cbd0f275112619fe8ac6f7b9b067b885723667b3bde29497c3"
+    },
+    {
+     "file": "Wan2.2-TI2V-5B-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 3810603360,
+     "sha256": "4424633a876511b9be58a41119f7c9d762ea92b3cb74649cdb43cac850e42dba"
+    },
+    {
+     "file": "Wan2.2-TI2V-5B-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 3433116000,
+     "sha256": "95b19697b7f98e65b0a543640e9ca7b4dfec32e2a6e3731e8e10708be52655e2"
+    }
+   ],
+   "extras": [
+    {
+     "file": "umt5-xxl-encoder-Q5_K_M.gguf",
+     "quant": "t5xxl",
+     "sizeBytes": 4145878880,
+     "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce",
+     "repo": "city96/umt5-xxl-encoder-gguf",
+     "role": "t5xxl"
+    },
+    {
+     "file": "split_files/vae/wan2.2_vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 1409400960,
+     "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+     "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers",
+   "name": "FastWan 2.2 5B",
+   "base": "Wan-AI/Wan2.2-TI2V-5B",
+   "licence": "apache-2.0",
+   "createdAt": "2025-08-02",
+   "untried": true,
+   "paramsB": 5,
+   "recipe": {
+    "steps": 3,
+    "cfg": 1,
+    "sampler": "lcm",
+    "sigmas": [
+     1,
+     0.757,
+     0.522,
+     0
+    ],
+    "width": 832,
+    "height": 480,
+    "frames": 81,
+    "fps": 16
+   },
+   "workingMb": 3000,
+   "note": "The quick sister of Wan 2.2 5B: works in 3 steps in place of 20. Three files are downloaded together.",
+   "kind": "video",
+   "publisher": "FastVideo",
+   "tasks": [
+    "videos"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "transformer/diffusion_pytorch_model.safetensors",
+     "quant": "F16",
+     "sizeBytes": 9999660080,
+     "sha256": "a1cf4acd5d0242ca0cad68e115064f4ac7e748686c9cf0da050ce87decc6b9bf"
+    }
+   ],
+   "extras": [
+    {
+     "file": "umt5-xxl-encoder-Q5_K_M.gguf",
+     "quant": "t5xxl",
+     "sizeBytes": 4145878880,
+     "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce",
+     "repo": "city96/umt5-xxl-encoder-gguf",
+     "role": "t5xxl"
+    },
+    {
+     "file": "split_files/vae/wan2.2_vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 1409400960,
+     "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156",
+     "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "QuantStack/Wan2.2-T2V-A14B-GGUF",
+   "name": "Wan 2.2 14B",
+   "base": "Wan-AI/Wan2.2-T2V-A14B",
+   "licence": "apache-2.0",
+   "createdAt": "2025-07-28",
+   "untried": true,
+   "paramsB": 14,
+   "recipe": {
+    "steps": 20,
+    "cfg": 3,
+    "sampler": "euler",
+    "flowShift": 12,
+    "moeBoundary": 0.875,
+    "width": 832,
+    "height": 480,
+    "frames": 81,
+    "fps": 16
+   },
+   "workingMb": 4000,
+   "note": "The most capable one here, and the slowest: two large models take turns. Needs a lot of ordinary memory. Four files are downloaded together.",
+   "kind": "video",
+   "publisher": "QuantStack",
+   "tasks": [
+    "videos"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q6_K.gguf",
+     "quant": "Q6_K",
+     "sizeBytes": 12002013696,
+     "sha256": "db35061810049f77f571198d6a7bab422dec94fe0bf016b145b5cfc03eaaf661",
+     "first": {
+      "file": "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q6_K.gguf",
+      "sizeBytes": 12002013696,
+      "sha256": "504340d1d4eb9c754a824861234cedb5519155c125aa8dbb4c170716d899cd3b"
+     }
+    },
+    {
+     "file": "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q5_K_M.gguf",
+     "quant": "Q5_K_M",
+     "sizeBytes": 10790416896,
+     "sha256": "67242c61f055eb40c70fb421eb7dc1bdfde9c535f47c165fdfbf0b81b8b535dd",
+     "first": {
+      "file": "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q5_K_M.gguf",
+      "sizeBytes": 10790416896,
+      "sha256": "fe704eb3541b09edb9cb675d58443bebccbabba0c9f5353305a6e01d9d9a2478"
+     }
+    },
+    {
+     "file": "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_K_M.gguf",
+     "quant": "Q4_K_M",
+     "sizeBytes": 9650090496,
+     "sha256": "091a5bae02e14aa016bc9b10a7892efda4c629346b81c5dcebbe30ea2ac8923a",
+     "first": {
+      "file": "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_K_M.gguf",
+      "sizeBytes": 9650090496,
+      "sha256": "e0c490c6e316fd91ff52034e4ca66b825717e33ff11624585c0ccfcb5d410c59"
+     }
+    },
+    {
+     "file": "LowNoise/Wan2.2-T2V-A14B-LowNoise-Q3_K_M.gguf",
+     "quant": "Q3_K_M",
+     "sizeBytes": 7174468096,
+     "sha256": "13bf25ca46c94d210bd20796093f2f6cec35d3331004c0e50ff0f961c7b68947",
+     "first": {
+      "file": "HighNoise/Wan2.2-T2V-A14B-HighNoise-Q3_K_M.gguf",
+      "sizeBytes": 7174468096,
+      "sha256": "0a1166c9429630be04d5a9351abae7972acd18cee34ea52c130986ff1ab827b6"
+     }
+    }
+   ],
+   "extras": [
+    {
+     "file": "umt5-xxl-encoder-Q5_K_M.gguf",
+     "quant": "t5xxl",
+     "sizeBytes": 4145878880,
+     "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce",
+     "repo": "city96/umt5-xxl-encoder-gguf",
+     "role": "t5xxl"
+    },
+    {
+     "file": "split_files/vae/wan_2.1_vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 253815318,
+     "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+     "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+     "role": "vae"
+    }
+   ]
+  },
+  {
+   "id": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+   "name": "Wan 2.1 1.3B",
+   "base": "Wan-AI/Wan2.1-T2V-1.3B",
+   "licence": "apache-2.0",
+   "createdAt": "2025-02-25",
+   "untried": true,
+   "paramsB": 1.3,
+   "recipe": {
+    "steps": 20,
+    "cfg": 6,
+    "sampler": "euler",
+    "flowShift": 3,
+    "width": 832,
+    "height": 480,
+    "frames": 81,
+    "fps": 16
+   },
+   "workingMb": 3000,
+   "note": "Small, for graphics cards with 8 GB. Simpler videos than the larger ones. Three files are downloaded together.",
+   "kind": "video",
+   "publisher": "Comfy-Org",
+   "tasks": [
+    "videos"
+   ],
+   "downloads": 0,
+   "likes": 0,
+   "variants": [
+    {
+     "file": "split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors",
+     "quant": "F16",
+     "sizeBytes": 2838303560,
+     "sha256": "be531024cd9018cb5b48c40cfbb6a6191645b1c792eb8bf4f8c1c6e10f924dc5"
+    }
+   ],
+   "extras": [
+    {
+     "file": "umt5-xxl-encoder-Q5_K_M.gguf",
+     "quant": "t5xxl",
+     "sizeBytes": 4145878880,
+     "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce",
+     "repo": "city96/umt5-xxl-encoder-gguf",
+     "role": "t5xxl"
+    },
+    {
+     "file": "split_files/vae/wan_2.1_vae.safetensors",
+     "quant": "vae",
+     "sizeBytes": 253815318,
+     "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+     "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+     "role": "vae"
+    }
+   ]
   }
  ]
 }

@@ -392,9 +392,9 @@ export class Conversations {
     const lines = [s === 'open' ? 'Atlas is open and taking requests.' : s === 'paused' ? 'Atlas is paused by the owner. Requests wait until it is opened again.'
       : s === 'draining' ? 'Atlas is finishing what is running, then it will hold for the owner.' : 'Atlas is on hold for the owner. Requests wait until it is opened again.'];
     const running = this.core.jobs.runningJobs();
-    const answers = running.filter(j => j.kind === 'text').length, pictures = running.length - answers;
+    const answers = running.filter(j => j.kind === 'text').length, videos = running.filter(j => j.kind === 'video').length, pictures = running.length - answers - videos;
     const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-    lines.push(running.length ? `Running now: ${[answers ? count(answers, 'answer', 'answers') : '', pictures ? count(pictures, 'picture', 'pictures') : ''].filter(Boolean).join(' and ')}.` : 'Nothing is running right now.');
+    lines.push(running.length ? `Running now: ${[answers ? count(answers, 'answer', 'answers') : '', pictures ? count(pictures, 'picture', 'pictures') : '', videos ? count(videos, 'video', 'videos') : ''].filter(Boolean).join(' and ')}.` : 'Nothing is running right now.');
     const line = this.core.governor.snapshot().queue;
     const paused = this.core.jobs.pausedJobs().length;
     lines.push(line.length ? `${count(line.length, 'request is', 'requests are')} waiting in line.` : 'Nobody is waiting in line.');
@@ -402,7 +402,7 @@ export class Conversations {
     const mine = [...this.core.jobs.live.values()].filter(j => j.userId === person.id && !j.result);
     if (!mine.length) lines.push('You have nothing running or waiting.');
     for (const j of mine) {
-      const what = j.kind === 'image' ? 'Your picture' : 'Your request';
+      const what = j.kind === 'image' ? 'Your picture' : j.kind === 'video' ? 'Your video' : 'Your request';
       const at = line.findIndex(t => t.id === j.id);
       lines.push(j.state === 'running' ? `${what} is being worked on now.` : j.state === 'paused' ? `${what} is paused and keeps its place.` : at >= 0 ? `${what} is number ${at + 1} in line.` : `${what} is about to start.`);
     }

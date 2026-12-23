@@ -1,6 +1,7 @@
-// A stand-in for the picture engine. The "picture" is a small real PNG drawn from the seed
+// A stand-in for the picture and video engine. The "picture" is a small real PNG drawn from the seed
 // (a sky with stars), so the same seed always gives the same result, as with the real engine,
 // and the screens have something to show.
+import fs from 'node:fs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -37,7 +38,8 @@ const jobs = new Map(); let seq = 0;
 http.createServer(async (req, res) => {
   const json = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (req.url === '/sdcpp/v1/capabilities') return json(200, { ok: true });
-  if (req.url === '/sdcpp/v1/img_gen' && req.method === 'POST') {
+  const video = req.url === '/sdcpp/v1/vid_gen';
+  if ((video || req.url === '/sdcpp/v1/img_gen') && req.method === 'POST') {
     let body = ''; for await (const c of req) body += c;
     const j = JSON.parse(body);
     const id = 'j' + (++seq), steps = j.sample_params?.sample_steps ?? 8;
@@ -51,6 +53,10 @@ http.createServer(async (req, res) => {
         job.progress = { stage: 'sampling', completed: s, total: steps, unit: 'steps' };
       }
       const bytes = crypto.createHash('sha256').update(`${j.seed}|${j.prompt}|${j.width}x${j.height}|${steps}`).digest();
+      if (video && process.env.ATLAS_FAKE_SD_LOG) fs.writeFileSync(process.env.ATLAS_FAKE_SD_LOG, body);
+      // The "video" is a file given with --video, or just enough of a WebM file to be taken for one.
+      const file = arg('video');
+      if (video) { job.result = { output_format: 'webm', mime_type: 'video/webm', fps: j.fps, frame_count: j.video_frames, b64_json: (file ? fs.readFileSync(file) : Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), bytes, bytes, bytes])).toString('base64') }; job.status = 'completed'; return; }
       job.result = { output_format: 'png', images: [{ index: 0, b64_json: skyPng(bytes).toString('base64') }] };
       job.status = 'completed';
     })();
