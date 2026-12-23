@@ -117,7 +117,7 @@ function open(list) {
     box = { done, body };
     queueMicrotask(() => draw(list));
     return body;
-  }, { calm: true, label: 'approval-title' }).then(how => {
+  }, { calm: true, label: 'approval-title', firm: true }).then(how => {
     box = null; shownId = '';
     // Closed without an answer (Escape, or "Decide later"): keep the question in sight.
     if (how === 'later' || how === null) for (const a of waiting()) aside.add(a.id);

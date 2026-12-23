@@ -209,9 +209,9 @@ function renameBtn(p) {
         const name = input.value.trim();
         if (!name) { err.textContent = 'Type a name first.'; err.hidden = false; return; }
         if (name === p.name) { done(''); return; }
-        go.disabled = true;
+        go.disabled = true; done.busy(true);
         try { await api(`/api/pool/peers/${p.id}`, { method: 'PATCH', body: { name }, pinFor: `rename ${p.name} to ${name}` }); done(name); return; }
-        catch (x) { if (x.cancelled) { done(''); return; } err.textContent = x.message; err.hidden = false; }
+        catch (x) { if (x.cancelled) { done(''); return; } err.textContent = x.message; err.hidden = false; done.busy(false, x.message); }
         go.disabled = false;
       });
       return form;

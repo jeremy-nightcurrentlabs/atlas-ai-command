@@ -232,24 +232,63 @@ export const VARIANT = { cuda: 'NVIDIA cards', vulkan: 'AMD, Intel and other car
 // ---- dialogs ----
 // One helper for every box that asks something. The browser's own dialog keeps the keyboard
 // inside the box, closes on Escape, and puts focus back on the button that opened it.
-/** build(done) returns the children. done(value) closes the box and gives the value back. */
-export function modal(build, { calm = false, label = 'dialog-title' } = {}) {
+// Every box can be left in the same ways, whatever is inside it: the cross in its corner (always in
+// sight, also when the box scrolls), Escape, and going to another screen. A press beside the box
+// closes it too, unless there is something to fill in, so a stray press never loses typed words.
+/**
+ * build(done) returns the children. done(value) closes the box and gives the value back; leaving gives null.
+ * A box that sends something says so with done.busy(true), and done.busy(false, words) when it failed. Leaving
+ * meanwhile takes the box away at once, but the answer waits for what really happened: a change that was
+ * made is never reported as cancelled, and a failure is said at the bottom of the window.
+ * `firm` is for a question that must be answered or put aside on purpose: a press beside it does
+ * nothing, and it stays when the screen behind it changes.
+ */
+export function modal(build, { calm = false, label = 'dialog-title', firm = false } = {}) {
   return new Promise(resolve => {
     const box = h('dialog', { class: 'confirm', 'aria-labelledby': label });
     const opener = document.activeElement;
-    let finished = false;
+    let finished = false, gone = false, busy = false;
+    const away = () => {
+      if (gone) return;
+      gone = true;
+      window.removeEventListener('hashchange', moved);
+      if (box.open) box.close();
+      box.remove();
+      if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
+    };
     const done = v => {
       if (finished) return;
       finished = true;
-      box.close(); box.remove();
-      if (opener && opener.isConnected && typeof opener.focus === 'function') opener.focus({ preventScroll: true });
-      resolve(v);
+      away(); resolve(v);
     };
-    append(box, [h('div', { class: `confirm-mark${calm ? ' calm' : ''}`, 'aria-hidden': 'true' }), build(done)]);
-    box.addEventListener('cancel', e => { e.preventDefault(); done(null); });
+    const leave = () => { if (busy) away(); else done(null); };
+    done.busy = (on, words = '') => {
+      busy = on;
+      if (on || !gone || finished) return;
+      if (words) toast(words, true);
+      done(null);
+    };
+    // The address is compared, because a change made just before the box opened is only told afterwards.
+    const from = location.hash;
+    const moved = () => { if (!firm && location.hash !== from) leave(); };
+    const cross = h('div', { class: 'box-x' }, h('button', { type: 'button', 'data-key': 'box-close', 'aria-label': 'Close', title: 'Close', onclick: leave },
+      s('svg', { viewBox: '0 0 20 20', width: 18, height: 18, 'aria-hidden': 'true' }, s('path', { d: 'M5.2 5.2l9.6 9.6M14.8 5.2l-9.6 9.6', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round' }))));
+    append(box, [cross, h('div', { class: `confirm-mark${calm ? ' calm' : ''}`, 'aria-hidden': 'true' }), build(done)]);
+    // An Escape pressed inside a file chooser in the box belongs to the chooser, not to the box.
+    box.addEventListener('cancel', e => { if (e.target !== box) return; e.preventDefault(); leave(); });
+    // The browser may close the box by itself without asking first. Whoever waits for the answer still gets one.
+    box.addEventListener('close', e => { if (e.target === box) leave(); });
+    // Both the press and the release must be beside the box: marking text and letting go outside is not leaving.
+    const beside = e => { const r = box.getBoundingClientRect(); return e.target === box && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+    let pressed = false;
+    box.addEventListener('pointerdown', e => { pressed = beside(e); });
+    box.addEventListener('click', e => { if (pressed && beside(e) && !firm && !box.querySelector('input, textarea, select')) leave(); pressed = false; });
+    window.addEventListener('hashchange', moved);
     document.body.append(box);
     box.showModal();
-    const first = box.querySelector('[autofocus], input, .btn');
+    // Never the cross by itself, or Enter would close a box that has only just opened. With nothing else to press yet, the title.
+    let first = box.querySelector('[autofocus], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), .btn:not(:disabled)');
+    if (!first) { first = box.querySelector('h2'); if (first) first.tabIndex = -1; }
     if (first) first.focus();
   });
 }

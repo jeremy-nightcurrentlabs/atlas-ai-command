@@ -163,7 +163,7 @@ function change(r) {
       e.preventDefault();
       const p = f.problem();
       if (p) { err.textContent = p; err.hidden = false; return; }
-      go.disabled = true;
+      go.disabled = true; done.busy(true);
       try {
         const b = f.body(true);
         // The time is only sent when it was changed, so a reminder whose time has passed can still have its words changed.
@@ -171,7 +171,7 @@ function change(r) {
         if (same) delete b.when;
         done(await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: b }));
         return;
-      } catch (e2) { if (!e2.cancelled) { err.textContent = e2.message; err.hidden = false; } }
+      } catch (e2) { if (!e2.cancelled) { err.textContent = e2.message; err.hidden = false; } done.busy(false, e2.cancelled ? '' : e2.message); }
       go.disabled = false;
     });
     return form;

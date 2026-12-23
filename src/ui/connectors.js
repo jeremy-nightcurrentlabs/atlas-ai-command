@@ -207,14 +207,14 @@ export function addDialog(c) {
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (key && !key.input.value.trim()) { say('Paste the key first.'); key.input.focus(); return; }
-      go.disabled = true;
+      go.disabled = true; done.busy(true);
       try {
         const body = { id: c.id };
         if (key) body.key = key.input.value.trim();
         if (c.needs === 'workspaces') body.workspaces = [...picks];
         done(await api('/api/connectors', { method: 'POST', body }));
         return;
-      } catch (err) { say(err.message); }
+      } catch (err) { say(err.message); done.busy(false, err.cancelled ? '' : err.message); }
       go.disabled = false;
     });
     return form;
