@@ -163,6 +163,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   core.guards.on('change', pushState);
   tools.on('used', (u: unknown) => send('tool', u));
   jobs.on('delta', (job, text) => send('delta', { jobId: job.id, text }));
+  jobs.on('pace', job => send('pace', { jobId: job.id, thinking: job.thinking, ...job.meter!.view() }));
   jobs.on('reset', job => send('reset', { jobId: job.id }));
   jobs.on('finished', job => send('finished', seen(job, true)));
 

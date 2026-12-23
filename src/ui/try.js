@@ -6,6 +6,7 @@ import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-ke
 import { follow, keepNodes } from './follow.js';
 import { renderMarkdown } from './ws-markdown.js';
 import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons, fileCards, filesNote } from './answer-tools.js';
+import { paceLine } from './pace.js';
 import { splitter } from './splitter.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
@@ -44,6 +45,7 @@ export function init(el, l) {
   els.send = h('button', { type: 'submit', class: 'btn primary' }, h('span', { text: 'Send' }), icon('send', 17));
   els.stop = h('button', { type: 'button', class: 'btn danger-outline', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
   els.clear = h('button', { type: 'button', class: 'btn ghost', text: 'New conversation', onclick: newChat });
+  els.pace = paceLine(l);
   els.chatNote = h('p', { class: 'note small', hidden: true });
   els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; window.atlasKeep.set('atlas.tools.try', useTools ? '1' : ''); } });
   els.useToolsSub = h('span', { class: 'check-sub' });
@@ -71,7 +73,7 @@ export function init(el, l) {
       h('div', { class: 'panel chat-card' },
         h('div', { class: 'panel-head' }, h('h2', { text: 'Ask a question' }),
           h('div', { class: 'field inline' }, h('label', { for: 'chat-brain', text: 'Answered by' }), els.chatBrain)),
-        els.log, els.chatNote, els.form),
+        els.log, els.pace.el, els.chatNote, els.form),
       h('div', { class: 'panel pic-card' },
         h('div', { class: 'panel-head' }, h('h2', { text: 'Make a picture' }),
           h('div', { class: 'field inline' }, h('label', { for: 'pic-brain', text: 'Drawn by' }), els.picBrain)),
@@ -179,17 +181,20 @@ async function sendChat() {
   renderLog();
   chatFollow.start();
   setWriting(true);
+  els.pace.start();
   try {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
     const messages = told.map(t => ({ role: t.role, content: t === withFiles ? t.content + note : t.content }));
     const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}) } });
     turn.jobId = job.id; chat.jobId = job.id;
+    els.pace.follow(job.id);
     if (!streams.has(job.id)) streams.set(job.id, '');
     renderLog();
   } catch (e) {
     turn.status = 'failed'; turn.content = ''; turn.error = e.message;
     if (e.refused) leaveOut(turn);
     setWriting(false);
+    els.pace.clear();
     renderLog();
   }
 }
@@ -204,7 +209,7 @@ async function stopChat() {
 
 function newChat() {
   if (chat.jobId) { toast('Wait for the answer to finish, or press Stop first.', true); return; }
-  chat.turns = []; renderLog(); els.input.focus();
+  chat.turns = []; els.pace.clear(); renderLog(); els.input.focus();
 }
 
 function setWriting(on) {

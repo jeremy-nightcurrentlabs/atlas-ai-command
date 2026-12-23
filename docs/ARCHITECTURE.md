@@ -34,6 +34,9 @@ in the data folder; other websites and other computers are refused.
   graphics memory cannot be measured (cards other than NVIDIA) it starts with the second, more careful way.
 - **Jobs** (`jobs.ts`): every request is a job in a queue. Jobs can be paused, resumed and stopped,
   and unfinished work survives a restart.
+- **Speed** (`pace.ts`): how fast an answer is being written, in tokens a second, for the line under the chat in Try it and in
+  the Workspace (`src/ui/pace.js`). Only the writing is timed: not the wait, the start of a brain, the reading of the question or
+  a tool. The built-in engine and Ollama count exactly; for other servers and other PCs Atlas counts what arrives and says "about".
 - **Owner switch** (`switch.ts`): open, paused, finishing up, or held. The owner's game or other
   work always wins over Atlas.
 - **Safety** (`safety.ts`): where work may be sent (this PC, the home network, the internet), the

@@ -1,4 +1,5 @@
 // One adapter per kind of brain.
+import { pieces } from '../pace.ts';
 import { engineAuth } from '../engines/key.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -156,7 +157,7 @@ export class OllamaBrain implements Brain {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctx.signal,
     });
     if (!res.ok) throw await httpError(res, 'Ollama');
-    let chunks = 0, tin = 0;
+    let chunks = 0, tin = 0, arrived = 0;
     for await (const line of streamLines(res)) {
       let j: any;
       try { j = JSON.parse(line); } catch { continue; }
@@ -166,9 +167,10 @@ export class OllamaBrain implements Brain {
         const a = t?.function?.arguments;
         if (typeof t?.function?.name === 'string' && asked.length < 8) asked.push({ id: 'call_' + asked.length + '_' + Date.now().toString(36), name: t.function.name.slice(0, 64), args: a && typeof a === 'object' && !Array.isArray(a) ? a : {} });
       }
+      for (const t of [j.message?.thinking, j.message?.content]) if (typeof t === 'string' && t) { arrived += pieces(t); ctx.onPace?.(arrived, true); }
       if (j.message?.content) { chunks++; ctx.onDelta?.(j.message.content); ctx.onUsage?.(tin, chunks); }
       if (j.done && j.done_reason === 'length') ctx.onNote?.('reached the length limit');
-      if (j.done) { tin = j.prompt_eval_count ?? tin; ctx.onUsage?.(tin, j.eval_count ?? chunks); }
+      if (j.done) { tin = j.prompt_eval_count ?? tin; ctx.onUsage?.(tin, j.eval_count ?? chunks); if (j.eval_count > 0) ctx.onPaceTotal?.(j.eval_count, j.eval_duration > 0 ? j.eval_duration / 1e6 : undefined); }
     }
     if (asked.length && req.tools?.length) ctx.onToolCalls?.(asked);
   }

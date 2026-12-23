@@ -12,6 +12,7 @@
 //   - The owner's safety setting for where work may be sent is checked before every request.
 //   - Another PC reports its own load and its own models. Sending work there by itself trusts those reports, so the
 //     owner can switch that off for any one PC, and a request on another PC has limits on how long it may take.
+import { pieces } from './pace.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -510,12 +511,12 @@ export class Pool extends EventEmitter {
       const id = line.id = first.id;
       live();
 
-      let text = '';     // the words handed on so far
+      let text = '', arrived = 0;     // the words handed on so far, and about how many tokens they were
       const more = (t: string) => {
         live();
         if (!t) return;
         if (text.length + t.length > BIG) throw new PoolError(502, `${name} sent more than an answer may hold`);
-        text += t; words = true; moved = Date.now(); ctx.onDelta?.(t);
+        text += t; words = true; moved = Date.now(); ctx.onDelta?.(t); arrived += pieces(t); ctx.onPace?.(arrived, true);
       };
       const whole = (t: unknown) => {
         live();

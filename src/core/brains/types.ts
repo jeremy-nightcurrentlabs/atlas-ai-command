@@ -34,6 +34,9 @@ export type RunCtx = {
   onDelta?(text: string): void;                     // new words of the answer
   onThinking?(): void;                              // the model is in its hidden thinking phase
   onUsage?(tokensIn: number, tokensOut: number): void;   // running totals for this run
+  /** For the speed on the screens: tokens written so far in this run. about: counted from what arrives, because the server does not say. */
+  onPace?(tokens: number, about: boolean): void;
+  onPaceTotal?(tokens: number, ms?: number): void;  // the server's own count at the end, and how long the writing took
   onProgress?(done: number, total: number, stage: string): void;
   onNote?(note: string): void;                      // something worth putting in the usage record
   onWriting?(): void;                               // still busy with something that is not shown: thinking, or writing out a tool request
