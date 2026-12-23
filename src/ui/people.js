@@ -202,9 +202,9 @@ function chooseGroup(p) {
       h('div', { class: 'field' }, h('label', { for: 'pg-group', text: 'Group' }), sel), err,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
     form.addEventListener('submit', async e => {
-      e.preventDefault(); go.disabled = true;
+      e.preventDefault(); go.disabled = true; done.busy(true);
       try { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { groupId: sel.value } }); done(true); return; }
-      catch (x) { err.textContent = x.message; err.hidden = false; }
+      catch (x) { err.textContent = x.message; err.hidden = false; done.busy(false, x.cancelled ? '' : x.message); }
       go.disabled = false;
     });
     return form;
@@ -226,9 +226,9 @@ function linkChat(p) {
       e.preventDefault();
       const handle = input.value.trim();
       if (!handle) { err.textContent = 'Type the chat name first.'; err.hidden = false; return; }
-      go.disabled = true;
+      go.disabled = true; done.busy(true);
       try { await api(`/api/people/${p.id}/link`, { method: 'POST', body: { kind: 'matrix', handle } }); done(true); return; }
-      catch (x) { err.textContent = x.message; err.hidden = false; }
+      catch (x) { err.textContent = x.message; err.hidden = false; done.busy(false, x.cancelled ? '' : x.message); }
       go.disabled = false;
     });
     return form;
@@ -420,9 +420,9 @@ function editGroup(g) {
       const say = t => { err.textContent = t; err.hidden = false; };
       if (!body.name) return say('Give the group a name.');
       if (body.brains !== 'local' && !body.brains.length) return say('Tick at least one brain, or choose "Brains on this PC".');
-      go.disabled = true;
+      go.disabled = true; done.busy(true);
       try { await api(isNew ? '/api/groups' : `/api/groups/${g.id}`, { method: isNew ? 'POST' : 'PATCH', body }); done(true); return; }
-      catch (x) { say(x.message); }
+      catch (x) { say(x.message); done.busy(false, x.cancelled ? '' : x.message); }
       go.disabled = false;
     });
     return form;

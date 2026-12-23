@@ -6,7 +6,7 @@
 .gh-link { border: 0; background: none; padding: 4px 2px; min-height: 28px; font: inherit; color: var(--brass); text-decoration: underline; cursor: pointer; }
 
 /* forms in dialogs */
-dialog.confirm:has(.gh-form) { width: 600px; max-width: min(600px, 94vw); max-height: 92vh; overflow-y: auto; }
+dialog.confirm:has(.gh-form) { --box-w: 600px; }
 .gh-form ul:not(.gh-list) { margin: 6px 0 12px; padding-left: 22px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
 .gh-choices { border: 0; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
 .gh-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-panel); background: var(--surface-2); cursor: pointer; }
@@ -17,7 +17,7 @@ dialog.confirm:has(.gh-form) { width: 600px; max-width: min(600px, 94vw); max-he
 .gh-tick { display: flex; gap: 10px; align-items: flex-start; min-height: 40px; padding: 8px 0; font-size: 16px; color: var(--text); cursor: pointer; }
 
 /* one project: its issues and pull requests */
-dialog.confirm:has(.gh-project) { width: 860px; max-width: min(860px, 96vw); max-height: 92vh; overflow-y: auto; }
+dialog.confirm:has(.gh-project) { --box-w: 860px; }
 .gh-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .gh-top h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .gh-top .btn { flex: none; }
@@ -26,7 +26,7 @@ dialog.confirm:has(.gh-project) { width: 860px; max-width: min(860px, 96vw); max
 .gh-bar > .btn { margin-left: auto; }
 .gh-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .gh-list > li { border-bottom: 1px solid var(--line); }
-.gh-scroll { max-height: 46vh; overflow-y: auto; margin-bottom: 12px; }
+.gh-scroll { max-height: calc(var(--vh) * .46); overflow-y: auto; margin-bottom: 12px; }
 .gh-row { display: grid; gap: 3px; width: 100%; min-height: 48px; padding: 9px 8px; border: 0; background: none; color: var(--text); font: 500 16px/1.35 var(--font-body); text-align: left; cursor: pointer; }
 .gh-row:hover { background: var(--surface-2); }
 .gh-title { font-weight: 600; overflow-wrap: anywhere; }
@@ -38,7 +38,7 @@ dialog.confirm:has(.gh-project) { width: 860px; max-width: min(860px, 96vw); max
 .gh-file summary { padding: 10px 12px; cursor: pointer; }
 .gh-file summary .gh-meta { margin-left: 10px; }
 .gh-path { font: 500 14px/1.4 var(--font-mono); overflow-wrap: anywhere; }
-.gh-diff { max-height: 60vh; overflow: auto; border-top: 1px solid var(--line); }
+.gh-diff { max-height: calc(var(--vh) * .6); overflow: auto; border-top: 1px solid var(--line); }
 .gh-diff > p { padding: 8px 12px; margin: 0; }
 .gh-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .gh-check { display: flex; gap: 8px; align-items: center; font-size: 15px; color: var(--text-2); }

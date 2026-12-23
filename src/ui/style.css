@@ -573,9 +573,18 @@ details.tech summary { cursor: pointer; font-weight: 600; width: fit-content; mi
 
 /* ================= dialogs, toast, the not-answering banner ================= */
 dialog.confirm {
-  background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; padding: 0 24px 22px; width: min(480px, 92vw);
-  box-shadow: var(--shadow); overflow: hidden;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; padding: 0 24px 22px;
+  /* A box is never larger than the window, at any text size: a rule for one kind of box sets --box-w and nothing else. What does not fit in height scrolls. */
+  width: min(var(--box-w, 480px), calc(var(--vw) - 24px)); max-width: none; max-height: calc(var(--vh) - 24px);
+  box-shadow: var(--shadow); overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
 }
+/* the cross that closes a box: it takes no room of its own and stays in the corner while the box scrolls */
+.box-x { position: sticky; top: 0; z-index: 5; height: 0; margin-right: -14px; display: flex; justify-content: flex-end; }
+.box-x button { flex: none; width: 40px; height: 40px; margin-top: 12px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface-2); color: var(--text); cursor: pointer; }
+.box-x button:hover { border-color: var(--brass-fill); background: var(--surface-3); }
+dialog.confirm h2, dialog.confirm .approval-top, dialog.confirm p.lift-kicker { padding-right: 40px; }
+dialog.confirm h2, dialog.confirm p { overflow-wrap: anywhere; }
+dialog.confirm h2:focus { outline: none; }
 dialog.confirm[open] { animation: rise .22s var(--ease); }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 dialog.confirm::backdrop { background: var(--scrim); }
@@ -751,8 +760,11 @@ a.dash-pool:hover { border-color: var(--brass); }
 .pic-kept-line .ico { margin-top: 4px; flex: none; }
 .pic-kept-line span { color: var(--text); }
 .pic-path { margin: 0; font-size: 14.5px; color: var(--text-2); overflow-wrap: anywhere; user-select: all; }
-.pic-dialog { display: grid; gap: 12px; min-width: min(560px, 82vw); }
-.pic-frame.small { height: clamp(200px, 42vh, 420px); }
+dialog.confirm:has(.pic-dialog) { --box-w: 640px; }
+.pic-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+dialog.confirm .pic-dialog .row { margin-top: 0; }
+.pic-frame.small { height: clamp(200px, calc(var(--vh) * .42), 420px); }
+.pic-dialog .pic-frame.small { height: clamp(180px, calc(var(--vh) - 400px), 560px); }
 .kept-mark { margin-left: 6px; }
 .le720 .pic-keep-row .btn { flex: 1 1 100%; justify-content: center; }
 
@@ -803,5 +815,5 @@ a.dash-pool:hover { border-color: var(--brass); }
 .chat-pic-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-weight: 650; }
 .chat-pic-line.done .ico { color: var(--go); }
 .chat-pic-step { font-weight: 500; color: var(--text-2); }
-.chat-pic .pic-frame.small { height: clamp(180px, 34vh, 360px); }
+.chat-pic .pic-frame.small { height: clamp(180px, calc(var(--vh) * .34), 360px); }
 .chat-pic .pic-keep { margin-top: 0; }

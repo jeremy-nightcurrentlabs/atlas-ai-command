@@ -19,7 +19,7 @@
 .guards-each li { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 6px 0; border-top: 1px solid var(--line-2); }
 
 /* ---- the box ---- */
-dialog.confirm.lift { width: min(560px, calc(var(--vw) - 24px)); max-width: none; overflow: auto; }
+dialog.confirm.lift { --box-w: 560px; }
 dialog.confirm.lift .confirm-mark { background: var(--pause); }
 dialog.confirm.lift h2 { font-size: 22px; outline: none; }
 dialog.confirm p.lift-kicker { margin: 0 0 4px; font-size: 14.5px; font-weight: 650; color: var(--text-2); }

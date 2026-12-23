@@ -85,7 +85,7 @@
 .own-try-verdict { display: flex; align-items: center; gap: 8px; font-weight: 650; margin: 0 0 8px; }
 .own-try-verdict.ok { color: var(--go); }
 .own-try-verdict.bad { color: var(--stop); }
-.own-try-text { margin: 0; font: 500 15px/1.5 var(--font-mono); color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 12px 14px; max-height: 30vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.own-try-text { margin: 0; font: 500 15px/1.5 var(--font-mono); color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 12px 14px; max-height: calc(var(--vh) * .3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- reminders ---- */
 .grid.rem-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }

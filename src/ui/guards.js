@@ -91,9 +91,9 @@ export function timeBox({ kicker, title, words = [], riskTitle, risk, times = TI
     const cancel = h('button', { type: 'button', class: 'btn', 'data-key': 'lift-cancel', onclick: () => { if (!busy) done(false); }, text: 'Cancel' });
     go.addEventListener('click', async () => {
       if (busy) return;
-      busy = true; go.disabled = cancel.disabled = true; error.hidden = true;
+      busy = true; done.busy(true); go.disabled = cancel.disabled = true; error.hidden = true;
       try { await send(minutes); done(true); return; }
-      catch (e) { error.textContent = e.message; error.hidden = false; }
+      catch (e) { error.textContent = e.message; error.hidden = false; done.busy(false, e.cancelled ? '' : e.message); }
       busy = false; go.disabled = cancel.disabled = false;
       go.focus();
     });

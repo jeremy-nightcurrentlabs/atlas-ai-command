@@ -218,8 +218,8 @@ function pinDialog(title, intro, fields, okLabel, send) {
       e.preventDefault();
       const problem = send.check ? send.check() : '';
       if (problem) { say(problem); return; }
-      go.disabled = true;
-      try { done(await send.run()); return; } catch (err) { say(err.message); }
+      go.disabled = true; done.busy(true);
+      try { done(await send.run()); return; } catch (err) { say(err.message); done.busy(false, err.cancelled ? '' : err.message); }
       go.disabled = false;
     });
     return form;

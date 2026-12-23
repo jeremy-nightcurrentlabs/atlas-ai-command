@@ -66,7 +66,7 @@
 .people-members { font-weight: 500; font-size: 14.5px; color: var(--text-2); margin-left: 10px; }
 
 /* ---- the group box ---- */
-dialog.confirm:has(.people-group-form) { width: 620px; max-width: min(620px, 94vw); max-height: 94vh; overflow-y: auto; }
+dialog.confirm:has(.people-group-form) { --box-w: 620px; }
 .people-group-form .people-two { align-items: end; }
 .people-group-form .people-two .hint { grid-column: 1 / -1; }
 .people-form-q { margin: 14px 0 8px; }

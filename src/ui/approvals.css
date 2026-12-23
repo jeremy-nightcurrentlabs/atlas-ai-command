@@ -7,7 +7,7 @@
 .risk-tag.run { color: var(--stop); border-color: color-mix(in srgb, var(--stop) 55%, var(--line-2)); background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--surface-2); }
 
 /* ---- the prompt ---- */
-dialog.confirm.approval { width: min(620px, calc(var(--vw) - 24px)); max-width: none; }
+dialog.confirm.approval { --box-w: 620px; }
 dialog.confirm.approval[data-risk="outside"] .confirm-mark { background: var(--pause); }
 dialog.confirm.approval[data-risk="run"] .confirm-mark { background: var(--stop); height: 8px; }
 dialog.confirm.approval[data-risk="run"] { border-color: color-mix(in srgb, var(--stop) 60%, var(--line-2)); }
@@ -20,7 +20,7 @@ dialog.confirm.approval h2 { font-size: 24px; line-height: 1.25; margin-bottom: 
 dialog.confirm.approval[data-risk="run"] .approval-risk p { font-weight: 600; }
 .approval-summary {
   font-size: 17px; line-height: 1.5; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-left: 4px solid var(--brass-fill);
-  border-radius: var(--r-ctl); padding: 13px 15px; max-height: 34vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  border-radius: var(--r-ctl); padding: 13px 15px; max-height: calc(var(--vh) * .34); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .approval-summary.mono { font: 500 15.5px/1.55 var(--font-mono); border-left-color: var(--stop); }
 dialog.confirm.approval[data-risk="outside"] .approval-summary { border-left-color: var(--pause); }
@@ -116,7 +116,7 @@ dialog.confirm.approval .approval-remote { color: var(--text); font-size: 16px; 
 .risk-tag { white-space: nowrap; }
 
 /* ---- everything a tool would send, and why a tool did not work ---- */
-.approval-detail { margin: 10px 0 0; max-height: 40vh; overflow: auto; padding: 12px 14px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); font: 500 14.5px/1.55 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
+.approval-detail { margin: 10px 0 0; max-height: calc(var(--vh) * .4); overflow: auto; padding: 12px 14px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); font: 500 14.5px/1.55 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
 .approval-detail:focus-visible { outline: 2px solid var(--brass-fill); outline-offset: 2px; }
 .approval-detail-note { margin: 6px 0 0; font-size: 14.5px; color: var(--text-2); }
 .tools-used-why { margin: 6px 0 0; padding: 8px 11px; font-size: 14.5px; color: var(--text); background: var(--surface-2); border-left: 3px solid var(--stop); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; overflow-wrap: anywhere; }

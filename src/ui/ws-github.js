@@ -85,8 +85,8 @@ function formBox({ title, ok, ico, build, send, cls = '' }) {
     form.addEventListener('submit', async e => {
       e.preventDefault();
       if (go.disabled) return;
-      go.disabled = true; error.hidden = true;
-      try { done(await send()); } catch (x) { if (words(x)) { error.textContent = words(x); error.hidden = false; } go.disabled = false; }
+      go.disabled = true; error.hidden = true; done.busy(true);
+      try { done(await send()); } catch (x) { done.busy(false, words(x)); if (words(x)) { error.textContent = words(x); error.hidden = false; } go.disabled = false; }
     });
     return form;
   }, { calm: true });
@@ -172,8 +172,8 @@ async function pickBox(e) {
   const out = await modal(done => {
     const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
     const use = async (r, btn) => {
-      btn.disabled = true;
-      try { done(await api(`${base(o.id)}/remote`, { method: 'POST', body: { url: `${r.url}.git` }, pinFor: 'connect this workspace' })); } catch (x) { btn.disabled = false; if (words(x)) { error.textContent = words(x); error.hidden = false; } }
+      btn.disabled = true; done.busy(true);
+      try { done(await api(`${base(o.id)}/remote`, { method: 'POST', body: { url: `${r.url}.git` }, pinFor: 'connect this workspace' })); } catch (x) { btn.disabled = false; done.busy(false, words(x)); if (words(x)) { error.textContent = words(x); error.hidden = false; } }
     };
     const paint = () => {
       const t = find.value.trim().toLowerCase(), some = got.repos.filter(r => r.name.toLowerCase().includes(t));
@@ -308,7 +308,7 @@ function projectBox(first) {
   }
 
   const shown = modal(done => h('div', { class: 'gh-project' },
-    h('div', { class: 'gh-top' }, h('h2', { id: 'gh-title', text: project }), h('button', { type: 'button', class: 'btn small', onclick: () => done(null) }, label('cross', 'Close'))), view), { calm: true, label: 'gh-title' });
+    h('div', { class: 'gh-top' }, h('h2', { id: 'gh-title', text: project })), view), { calm: true, label: 'gh-title' });
   list();
   return shown;
 }
