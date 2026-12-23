@@ -16,6 +16,7 @@ export type SwitchReport = {
   jobsPaused: number; jobsStopped: number; jobsWaiting: number;
   answers: number; pictures: number; videos: number;      // what kind of running work was paused or stopped
   enginesStopped: number; gpuBefore: GpuReading | null; gpuAfter: GpuReading | null;
+  why?: string;                           // set when Atlas did it by itself
 };
 
 type Deps = { store: Store; governor: Governor; jobs: Jobs; brain: (id: string) => Brain | undefined };
@@ -50,6 +51,9 @@ export class OwnerSwitch extends EventEmitter {
     return !j.awayId && (!b || b.managed || b.usesLocalGpu);       // a job the pool sent to another PC is not work on this one
   };
 
+  /** Is this PC working for Atlas right now: an answer, a picture, or a model being loaded? */
+  busyHere(): boolean { return this.d.jobs.runningJobs().some(this.usesThisMachine) || this.d.governor.snapshot().loaded.some(l => l.state !== 'idle'); }
+
   /** One switch action at a time. */
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const p = this.busy.then(fn, fn);
@@ -57,7 +61,7 @@ export class OwnerSwitch extends EventEmitter {
     return p;
   }
 
-  private async freeCard(action: string, state: SwitchState, how: 'pause' | 'stop'): Promise<SwitchReport> {
+  private async freeCard(action: string, state: SwitchState, how: 'pause' | 'stop', why?: string): Promise<SwitchReport> {
     const g = this.d.governor, jobs = this.d.jobs;
     const gpuBefore = g.lastReading;
     g.setOpen(false);                          // nothing new starts from this moment
@@ -71,7 +75,7 @@ export class OwnerSwitch extends EventEmitter {
     if (how === 'pause') await jobs.pauseRunning(this.usesThisMachine);
     else { await jobs.stopRunning(this.usesThisMachine); jobs.stopPaused(this.usesThisMachine); }
     const engines = g.loadedCount();
-    await g.stopAllEngines(how === 'pause' ? 'the owner pressed Pause' : 'the owner pressed Stop');
+    await g.stopAllEngines(why ?? (how === 'pause' ? 'the owner pressed Pause' : 'the owner pressed Stop'));
     // Servers Atlas does not own are only asked, and only if you allowed it for that brain.
     for (const id of usedExternal) {
       const b = this.d.brain(id);
@@ -80,7 +84,7 @@ export class OwnerSwitch extends EventEmitter {
     const after = await this.measure();
     const rep: SwitchReport = { state, at: Date.now(), action, jobsPaused: how === 'pause' ? running.length : 0, jobsStopped: how === 'stop' ? running.length + pausedEarlier.length : 0,
       answers: [...running, ...pausedEarlier].filter(j => j.kind === 'text').length, pictures: [...running, ...pausedEarlier].filter(j => j.kind === 'image').length, videos: [...running, ...pausedEarlier].filter(j => j.kind === 'video').length,
-      jobsWaiting: g.snapshot().queue.length, enginesStopped: engines, gpuBefore: before ?? gpuBefore, gpuAfter: after };
+      jobsWaiting: g.snapshot().queue.length, enginesStopped: engines, gpuBefore: before ?? gpuBefore, gpuAfter: after, ...(why ? { why } : {}) };
     this.lastReport = rep;
     this.emit('change', this.state);
     return rep;
@@ -90,6 +94,18 @@ export class OwnerSwitch extends EventEmitter {
 
   /** Pause: running work stops now and keeps its place; graphics memory is freed. */
   pause() { return this.serial(() => this.freeCard('pause', 'paused', 'pause')); }
+
+  /**
+   * Pause without the owner, because this PC is too hot. If the owner has already paused or stopped Atlas by the time
+   * its turn comes, that stays as it is and the answer is null. first() is called just before anything is stopped.
+   */
+  tooHot(why: string, first?: () => void): Promise<SwitchReport | null> {
+    return this.serial(async () => {
+      if (this.state === 'paused' || this.state === 'held') return null;
+      first?.();
+      return this.freeCard('too hot', 'paused', 'pause', why);
+    });
+  }
 
   /** Stop: running work ends now, nothing saved; new work waits. */
   stop() { return this.serial(() => this.freeCard('stop', 'held', 'stop')); }

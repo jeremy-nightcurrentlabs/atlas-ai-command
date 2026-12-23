@@ -75,6 +75,9 @@ It is built for a home, and made to be easy for people who are not technical.
   in the middle. See [docs/SHARING.md](docs/SHARING.md).
 - **Usage, not content.** Who asked, which brain, how long it waited and ran. What was asked
   and answered is not kept.
+- **It watches the heat.** The Dashboard shows how warm the graphics card is (NVIDIA cards) and warns at a level
+  you set. If it gets hotter than your limit, Atlas pauses its models and keeps their place. The processor is watched
+  too: on Linux by itself, on Windows if you run the free Libre Hardware Monitor.
 - **Safety you can see.** A Safety screen says in plain words what is protected. It starts at
   "This PC only", and sharing of every kind is off until you turn it on. An optional PIN
   guards changes.

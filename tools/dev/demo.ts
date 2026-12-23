@@ -12,9 +12,9 @@ import { FakeGpu, MeteredSupervisor, textCfg, picCfg } from '../../test/helpers.
 os.hostname = () => process.env.ATLAS_DEMO_RIG || 'Home PC';
 
 const dir = tmpDir('demo');
-const gpu = new FakeGpu(8000); gpu.externalMb = 1500;
+const gpu = new FakeGpu(8000); gpu.externalMb = 1500; gpu.tempC = Number(process.env.ATLAS_DEMO_GPU_C ?? 61);
 const sup = new MeteredSupervisor(gpu);
-const core = await startCore({ dataDir: dir, port: Number(process.argv[2] ?? 47611), gpu, supervisor: sup, quiet: true, governor: { settleMs: 50, idleUnloadMs: 120000, marginMb: 300 } });
+const core = await startCore({ dataDir: dir, port: Number(process.argv[2] ?? 47611), gpu, supervisor: sup, quiet: true, cpuTemp: async () => (process.env.ATLAS_DEMO_CPU_C ? Number(process.env.ATLAS_DEMO_CPU_C) : null), governor: { settleMs: 50, idleUnloadMs: 120000, marginMb: 300 } });
 const slow = ['--delay', '120', '--words', '120', '--load', '1500'];
 const t1 = core.brains.add({ name: 'Writer 9B', kind: 'builtin-text', config: textCfg(5000, slow) });
 const t2 = core.brains.add({ name: 'Quick Helper 4B', kind: 'builtin-text', config: textCfg(1000, slow) });

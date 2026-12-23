@@ -122,7 +122,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     return {
       app: { name: APP_NAME, version: APP_VERSION, rig: core.rigName, listening: core.url },
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
-      gpu: g.gpu, loaded: g.loaded, events: g.events,
+      gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(),
       queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? '?', kind: jobs.live.get(q.id)?.kind })),
       jobs: [...jobs.live.values()].map(j => ({ ...seen(j), userName: person(j.userId) })),
       brains: brains.list().map(b => ({ ...brains.view(b, remembered(b.row.id)), ...(b.pool ? { hands: core.pool.handsOf(b) } : {}) })),

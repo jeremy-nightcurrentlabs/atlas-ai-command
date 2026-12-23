@@ -12,5 +12,6 @@ import { part as mesh } from './mesh.ts';
 import { part as github } from './github.ts';
 import { part as handed } from './handed.ts';
 import { part as screens } from './screens.ts';
+import { part as heat } from './heat.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens];
+export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat];

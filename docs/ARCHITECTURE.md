@@ -42,6 +42,12 @@ in the data folder; other websites and other computers are refused.
   never lent to the pool, never shown to other people, and never chosen by Atlas itself. A paused video starts again with its seed.
 - **Owner switch** (`switch.ts`): open, paused, finishing up, or held. The owner's game or other
   work always wins over Atlas.
+- **Temperatures** (`heat.ts`): how warm the graphics card and the processor are, the levels the owner set, and the
+  automatic stop. Two readings in a row at the stop level, while Atlas is working on this PC, turn the owner switch to paused.
+  It stays there until the owner opens it. The card's temperature comes from `nvidia-smi` with every measurement of its memory.
+  The processor's comes from the system on Linux. Windows gives ordinary programs no usable one, so there it is read from
+  Libre Hardware Monitor's web server, if the owner runs it. A reading that is missing or older than ten seconds is shown as
+  missing, never as cool, and the automatic stop does not work without one.
 - **Safety** (`safety.ts`): where work may be sent (this PC, the home network, the internet), the
   optional PIN, sign-in, how long pictures and videos are kept, and the checks shown on the Safety screen.
 - **Model catalogue** (`catalog.ts`): profiles the computer, lists models from well-known

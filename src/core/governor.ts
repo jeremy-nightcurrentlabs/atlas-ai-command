@@ -89,6 +89,9 @@ export class Governor extends EventEmitter {
     this.emit('change');
   }
 
+  /** A line for the recent decisions on the Dashboard, from another part that decides about the card. */
+  tell(what: string) { this.note(what); }
+
   start() {
     if (!this.timer) { this.timer = setInterval(() => this.tick().catch(e => log('governor', 'could not check the card: ' + (e as Error).message)), 2000); this.timer.unref(); }
   }
