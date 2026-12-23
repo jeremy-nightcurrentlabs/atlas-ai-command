@@ -315,6 +315,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'POST /api/catalog/refresh': () => catalog.refresh(),
     'POST /api/catalog/download': async (req: http.IncomingMessage) => { safety.needUnlocked(req.headers['x-atlas-unlock'] as string | undefined); const b = await readJson(req); return catalog.start(b.id, b.file); },
     'POST /api/catalog/clear': async (req: http.IncomingMessage) => ({ cleared: catalog.clear((await readJson(req)).key) }),
+    'POST /api/catalog/discard': async (req: http.IncomingMessage) => { safety.needUnlocked(req.headers['x-atlas-unlock'] as string | undefined); return catalog.discard((await readJson(req)).key); },
     'POST /api/catalog/cancel': async (req: http.IncomingMessage) => ({ cancelled: catalog.cancel((await readJson(req)).key) }),
   });
   // ---------- workspaces: folders the owner chose, their files, and their version history

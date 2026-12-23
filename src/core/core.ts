@@ -209,6 +209,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   await core.door.start();
   mesh.start();
   pool.start();
+  catalog.resume();                            // downloads that were cut off when Atlas closed
 
   let stopped = false;
   core.stop = async () => {
@@ -228,7 +229,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     for (const p of [...core.installed].reverse()) { try { await p.stop?.(); } catch (e) { log('core', `part ${p.name} did not stop cleanly: ${(e as Error).message}`); } }
     await core.api?.close();
     safety.close();
-    catalog.stopAll();
+    await catalog.stopAll();
     await connectors.stopAll();
     await governor.shutdown();
     try { fs.rmSync(paths.runtime, { force: true }); fs.rmSync(paths.lock, { force: true }); } catch { /* best effort */ }
