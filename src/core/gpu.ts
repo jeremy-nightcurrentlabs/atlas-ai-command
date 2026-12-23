@@ -9,6 +9,7 @@ export type GpuReading = {
   freeMb: number;
   usedMb: number;
   exact: boolean;                          // false when the number is approximate
+  tempC?: number;                          // how warm the card is, where it says so
   at: number;
 };
 
@@ -35,12 +36,12 @@ export class SystemGpu implements Gpu {
   private async read(): Promise<GpuReading> {
     if (process.env.ATLAS_NO_GPU !== '1' && this.nvidia !== false) {
       try {
-        const out = await run('nvidia-smi', ['--query-gpu=name,memory.total,memory.free,memory.used', '--format=csv,noheader,nounits']);
+        const out = await run('nvidia-smi', ['--query-gpu=name,memory.total,memory.free,memory.used,temperature.gpu', '--format=csv,noheader,nounits']);
         const first = out.trim().split(/\r?\n/)[0];
-        const [name, total, free, used] = first.split(',').map(s => s.trim());
+        const [name, total, free, used, temp] = first.split(',').map(s => s.trim());
         if (Number(total) > 0) {
           this.nvidia = true;
-          return { kind: 'nvidia', name, totalMb: Number(total), freeMb: Number(free), usedMb: Number(used), exact: true, at: Date.now() };
+          return { kind: 'nvidia', name, totalMb: Number(total), freeMb: Number(free), usedMb: Number(used), exact: true, at: Date.now(), ...(temp && Number.isFinite(Number(temp)) ? { tempC: Number(temp) } : {}) };
         }
       } catch (e) {
         // Once the card has been measured, a failed reading must never be replaced by a guess:

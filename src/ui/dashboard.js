@@ -2,6 +2,7 @@
 import { h, s, swap, api, act, confirmBox, toast, mb, mem, num, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { seal, verdictWords } from './safety.js';
+import { renderPanel as renderHeat } from './heat.js';
 
 const POSITIONS = {
   open: { label: 'Open', tone: 'go', text: 'Atlas is working normally.' },
@@ -41,6 +42,7 @@ export function init(el, l) {
         gpuEls.loaded),
       h('div', { class: 'stack dash-work' },
         h('div', { id: 'dash-working', class: 'panel' }),
+        h('div', { id: 'dash-heat', class: 'panel' }),
         h('div', { id: 'dash-waiting', class: 'panel' })),
       h('div', { class: 'stack dash-side' },
         h('div', { id: 'dash-safety', class: 'panel' }),
@@ -60,6 +62,7 @@ function render(st) {
   renderSwitch(st);
   renderPool(st);
   renderGpu(st);
+  if (st) renderHeat(root.querySelector('#dash-heat'), st.heat);
   renderWorking(st);
   renderWaiting(st);
   renderEvents(st);
@@ -118,7 +121,7 @@ function renderSwitch(st) {
       h('div', { class: 'switch-words' },
         h('h2', { class: 'eyebrow', text: 'Owner switch' }),
         h('div', { class: 'switch-now', 'aria-live': 'polite' }, stale ? h('span', { class: 'switch-last', text: 'Last known' }) : null, h('span', { text: pos.label })),
-        h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : pos.text }),
+        h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : state === 'paused' && st?.heat?.tripped ? 'Atlas paused itself because this PC got too hot. Running work kept its place. Press Open when it has cooled down.' : pos.text }),
         rep && state !== 'open' && !stale ? h('p', { class: 'report' }, reportText(rep, st), ' ', h('span', { class: 'report-at', text: `(at ${clock(rep.at)})` })) : null)),
     h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Owner switch' },
       BUTTONS.map(b => {

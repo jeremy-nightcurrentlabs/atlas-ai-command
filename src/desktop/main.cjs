@@ -2,7 +2,7 @@
 // owner switch. It starts the core if it is not already running. Closing the window does not
 // stop the core; Quit in the tray menu does.
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -200,10 +200,28 @@ async function doSwitch(action) {
   await refreshState();
 }
 
+// Atlas is often only an icon near the clock, so heat is also said by the system's own message. Once for each time.
+let heatTold = '';
+function tellHeat(v) {
+  if (!v) return;
+  const name = { gpu: 'graphics card', cpu: 'processor' };
+  const t = v.tripped, w = ['gpu', 'cpu'].find(k => v[k].level === 'hot') || ['gpu', 'cpu'].find(k => v[k].level === 'warm');
+  const key = t ? 'stop' + t.at : w ? w : '';
+  if (key === heatTold) return;
+  heatTold = key;
+  if (!key || !Notification.isSupported()) return;
+  const n = new Notification(t
+    ? { title: 'Atlas paused itself to cool down', body: `The ${name[t.which]} reached ${t.c} °C and your limit is ${t.limit} °C. Running work kept its place. Press Open in Atlas to carry on.` }
+    : { title: `The ${name[w]} is ${v[w].level === 'hot' ? 'too hot' : 'warm'}: ${v[w].c} °C`, body: `Your warning level is ${v[w].warn} °C.${v[w].auto ? ` Atlas pauses its models at ${v[w].stop} °C.` : ''}` });
+  n.on('click', showWindow);
+  n.show();
+}
+
 async function refreshState() {
   try {
     const s = await call('/api/state');
     const state = s.switch.state;
+    tellHeat(s.heat);
     const summary = `${s.jobs.filter(j => j.state === 'running').length} running, ${s.queue.length} waiting, ${s.loaded.length} model${s.loaded.length === 1 ? '' : 's'} loaded`;
     if (state !== lastState || summary !== refreshState.summary) { lastState = state; refreshState.summary = summary; refreshTray(); }
   } catch { if (lastState !== 'off') { lastState = 'off'; refreshTray(); } }

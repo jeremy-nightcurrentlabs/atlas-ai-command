@@ -28,6 +28,7 @@ import { Guards } from './guards.ts';
 import { Content } from './content.ts';
 import { refusalsRemoved, runsOnInternet } from './brains/types.ts';
 import { Handed } from './handed.ts';
+import { Heat, type CpuReader } from './heat.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
 import { Mesh } from './mesh/mesh.ts';
@@ -52,12 +53,13 @@ export type CoreOpts = {
   signInPort?: number;           // tests: the port a browser comes back to after signing in to a connector
   askTimeoutMs?: number;         // tests: how long a tool waits for the owner's approval                   // tests: a stand-in for the model site
   serveApi?: boolean;
+  cpuTemp?: CpuReader; heatEveryMs?: number;      // tests: a pretend processor, and shorter waits between looks
   meshTiming?: Partial<Timing>;  // tests: shorter waits between PCs
 };
 
 export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
-  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; door: Door; pool: Pool; mesh: Mesh;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; door: Door; pool: Pool; mesh: Mesh; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[];
   engineInfo(): Promise<any>;
@@ -187,12 +189,14 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     cardMb: () => (governor.lastReading?.exact ? governor.lastReading.totalMb : undefined),
     atlasLoadedMb: () => governor.snapshot().loaded.reduce((n: number, l: any) => n + (l.vramMb ?? l.mb ?? 0), 0) });
   const ownerSwitch = new OwnerSwitch({ store, governor, jobs, brain: brains.get });
+  const heat = new Heat({ store, governor, ownerSwitch, cpu: o.cpuTemp, everyMs: o.heatEveryMs });
   // Made before unfinished jobs are put back, so a job that was running on another PC still finds its brain.
   const pool = new Pool({ store, paths, safety, brains, jobs, governor, people });
   mesh = new Mesh({ store, jobs, governor, brains, people, safety, pool, rigName, switchState: () => ownerSwitch.state, mayRun: b => catalog.allowBrain(b), timing: o.meshTiming });
   pool.speaks = mesh.speaks;
   safety.onForget = () => mesh!.scores.forget();
   governor.start();
+  heat.start();
   await governor.measure();
   const recovered = jobs.recover();
   if (recovered) log('core', `${recovered} unfinished job(s) put back in line`);
@@ -207,7 +211,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), pool, mesh, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), pool, mesh, heat, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
   core.door = new Door(core, o.doorNets);
   people.liveJobs = id => { let n = 0; for (const j of jobs.live.values()) if (j.userId === id) n++; return n; };
   safety.door = () => core.door.status();
@@ -233,6 +237,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     log('core', 'stopping');
     // Running work keeps its place: it is paused, so the next start can continue it.
     jobs.closing = true;
+    heat.stop();
     governor.setOpen(false);                   // nothing new may start while shutting down
     await jobs.pauseRunning().catch(() => {});
     tools.close();
