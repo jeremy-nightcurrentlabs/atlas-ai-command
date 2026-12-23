@@ -40,7 +40,7 @@ export const GUARDS: Guard[] = [
     risk: 'A model that goes in circles can then keep this PC, or the PC that lends it, busy for a long time. You can always press Stop.' },
   { id: 'remote', title: 'Stricter rules for models on other PCs',
     words: 'A model on another PC may only work in the workspace you have open, and must ask before every change and every command, whatever else you allowed.',
-    risk: 'A model on another PC is then treated like one of your own: everything you allowed your own models, it may do too. The owner of that PC decides what runs there, so lift this only for people you would let sit at your keyboard.' },
+    risk: 'A model on another PC is then treated like one of your own: everything you allowed your own models, it may do too. The owner of that PC decides what runs there, so turn this off only for people you would let sit at your keyboard.' },
   { id: 'content', title: 'Refusing harmful requests from other people',
     words: 'What other people, other PCs and chat rooms ask is checked before this PC works on it. Nude or sexual pictures and other harmful requests are refused. You choose what is refused under Other people on the Safety screen.',
     risk: 'Unlike the other safeguards, this one counts for everybody you share this PC with. They can then have it make anything its models are able to make: nude or cruel pictures, sexual writing, or help with weapons and crime. It is made on your PC. Sexual content involving anyone under 18 is still refused.' },
@@ -50,7 +50,7 @@ export const FIXED = [
   { title: 'Atlas\'s own data stays closed to models', why: 'It holds the key that opens these screens. With it a model could change every setting, these safeguards included.' },
   { title: 'Guests cannot use the tools or files of this PC', why: 'People and PCs you share a model with get its answers. Their own Atlas does the work on their own PC.' },
   { title: 'No sexual content involving anyone under 18', why: 'This PC refuses it from everybody, you included. The check cannot be turned off.' },
-  { title: 'The safeguards of other PCs', why: 'The person at each PC decides for that PC only. You cannot lift theirs, and they cannot lift yours.' },
+  { title: 'The safeguards of other PCs', why: 'The person at each PC decides for that PC only. You cannot turn off theirs, and they cannot turn off yours.' },
 ];
 const SCREENS = new Set(['dashboard', 'workspace']);
 const MINUTES = [15, 60, 480];
