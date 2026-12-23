@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { makeRig, finished, until, textCfg, sleep, words, type Rig } from './helpers.ts';
+import { makeRig, finished, until, textCfg, sleep, words, sealFake, type Rig } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
 import { sizeUp } from '../src/core/mesh/tasks.ts';
 import { familyOf, paramsOf, Scores, startMark } from '../src/core/mesh/scores.ts';
@@ -312,6 +312,7 @@ test('asking for both ways opens nothing for a PC that says no, answers nonsense
     if (q.url !== '/api/join') { s.writeHead(404); return void s.end('{}'); }
     const b = JSON.parse(t); if (b.back) { const x = await fetch(b.back.link + 'api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: b.back.code, pool: true }) }); if (x.ok) early++; }
     const [st, o] = answer(b); s.writeHead(st); s.end(JSON.stringify(o)); }); });
+  sealFake(srv, 'AAAA', 'atlas_' + 'k'.repeat(43));
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r)); const link = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/`;
   try {
     await openDoor(a); await a.core.pool.set({ on: true });

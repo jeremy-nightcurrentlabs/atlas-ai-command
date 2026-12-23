@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Store } from './store.ts';
 import type { Brain } from './brains/types.ts';
+import { sealOf, tidyCode } from './sealed.ts';
 
 // pc: this "person" is another PC in a pool, not somebody at a keyboard. What a PC sends here is never passed on to a third PC.
 export type Person = { id: string; name: string; role: 'owner' | 'member'; priority: number; groupId: string | null; paused: boolean; addedAt: number; pc: boolean };
@@ -34,9 +35,11 @@ export class People extends EventEmitter {
   /** Set by the core: how many requests this person has waiting or running right now. */
   liveJobs: ((id: string) => number) | null = null;
   private s: Store;
-  private wrong = { n: 0, until: 0 };
+  private wrong = new Map<string, { n: number; until: number; at: number }>();     // wrong codes, counted for each address they came from
+  private seals: Map<string, Buffer> | null = null;                    // the secrets of sealed lines, by the name a caller gives
   constructor(store: Store) {
     super(); this.s = store;
+    this.on('change', () => { this.seals = null; });
     store.db.exec(SCHEMA);
     // Added later: whether a person, or an invitation, is for a PC in a pool.
     for (const t of ['user_more', 'invites']) if (!store.all<{ name: string }>(`PRAGMA table_info(${t})`).some(c => c.name === 'pc')) store.db.exec(`ALTER TABLE ${t} ADD COLUMN pc INTEGER NOT NULL DEFAULT 0`);
@@ -175,22 +178,30 @@ export class People extends EventEmitter {
 
   /**
    * An invited person accepts: the code is used up, they become a person here, and get their own key (shown once).
-   * isPc: the one joining says it is a PC in a pool. Saying so only ever takes rights away; an invitation the owner
-   * made for a PC counts as a PC whatever the joiner says.
+   * isPc: the one joining says it is a PC in a pool. Saying so gives no rights: only an invitation the owner made
+   * for a PC makes a PC, whatever the joiner says. A PC that comes with an invitation made for a person is turned
+   * away, and the invitation stays good for the person it was made for.
+   * from: the address the code came from. Wrong codes are counted for each address, so one guesser cannot lock everyone out.
    */
-  async accept(codeIn: unknown, label = 'first device', isPc = false): Promise<{ person: Person; key: string; both: boolean }> {
+  async accept(codeIn: unknown, label = 'first device', isPc = false, from = ''): Promise<{ person: Person; key: string; both: boolean }> {
     // Guessing codes is made slow: after five wrong tries, each further try waits.
-    if (Date.now() < this.wrong.until) throw new PeopleError(429, 'Too many wrong codes. Wait a minute and try again.');
-    const code = typeof codeIn === 'string' ? codeIn.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-') : '';
+    const now = Date.now();
+    for (const [k, w] of this.wrong) if (w.until < now && now - w.at > 15 * 60_000) this.wrong.delete(k);
+    if (this.wrong.size > 2000) this.wrong.clear();
+    const wrong = this.wrong.get(from) ?? { n: 0, until: 0, at: now };
+    if (now < wrong.until) throw new PeopleError(429, 'Too many wrong codes. Wait a minute and try again.');
+    const code = tidyCode(codeIn);
     const row = code.length === 19 ? this.s.get<any>('SELECT * FROM invites WHERE hash = ? AND expires_at >= ?', sha(code), Date.now()) : null;
     if (!row) {
-      if (++this.wrong.n >= 5) { this.wrong.until = Date.now() + Math.min(15 * 60_000, 30_000 * 2 ** (this.wrong.n - 5)); }
+      wrong.at = now; this.wrong.set(from, wrong);
+      if (++wrong.n >= 5) { wrong.until = Date.now() + Math.min(15 * 60_000, 30_000 * 2 ** (wrong.n - 5)); }
       await new Promise(r => setTimeout(r, 300));
       throw new PeopleError(403, 'That invitation code is not right, or it has run out. Ask the owner for a new one.');
     }
-    this.wrong = { n: 0, until: 0 };
+    this.wrong.delete(from);
+    if (isPc && !row.pc) throw new PeopleError(400, 'That invitation was made for a person, not for a PC. Ask the owner for an invitation for a PC.');
     this.s.run('DELETE FROM invites WHERE hash = ?', row.hash);
-    const person = this.add(row.name, row.group_id, !!row.pc || isPc);
+    const person = this.add(row.name, row.group_id, !!row.pc);
     return { person, key: this.newKey(person.id, label), both: !!row.both };
   }
   /** A new sign-in key for a person (for another device). Shown once. */
@@ -217,6 +228,18 @@ export class People extends EventEmitter {
     if (!p || p.paused) return null;
     if (Date.now() - r.last_used > 60_000) this.s.run('UPDATE user_keys SET last_used = ? WHERE hash = ?', Date.now(), sha(key));
     return p;
+  }
+
+  /**
+   * The secret of a sealed line (see sealed.ts), for the name a caller gave: made from the fingerprint of a key, or of
+   * an invitation that still waits. null when there is none, and then the line does not come about.
+   */
+  lineSecret(identity: string): Buffer | null {
+    if (!this.seals) {
+      this.seals = new Map();
+      for (const t of ['user_keys', 'invites']) for (const r of this.s.all<{ hash: string }>(`SELECT hash FROM ${t}`)) { const s = sealOf(r.hash); this.seals.set(s.identity, s.psk); }
+    }
+    return this.seals.get(identity) ?? null;
   }
 
   // ---------- what a person may use

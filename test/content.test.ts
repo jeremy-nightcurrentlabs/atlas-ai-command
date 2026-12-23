@@ -193,7 +193,7 @@ test('another PC refuses: the asker reads whose PC it was, no third PC is asked,
     await a.core.pool.set({ on: true });
     const peers: any[] = [];
     for (const [rig, name] of [[b, 'Sam\'s PC'], [c, 'Kim\'s PC']] as const) {
-      const link = await openDoor(rig), r = await A('/api/pool/peers', { name, link, code: rig.core.people.invite({ name: 'A PC' }).code });
+      const link = await openDoor(rig), r = await A('/api/pool/peers', { name, link, code: rig.core.people.invite({ name: 'A PC', pc: true }).code });
       assert.equal(r.status, 200, JSON.stringify(r.body)); peers.push(r.body);
     }
     const there = peers[0].brains.find((x: any) => x.kind === 'picture').brainId;
@@ -218,7 +218,7 @@ test('Atlas chooses the PC: a refusal there is not carried to the next one', asy
   try {
     for (const id of [a.text, a.text2, a.pic]) a.core.brains.remove(id);
     await a.core.pool.set({ on: true, auto: true });
-    for (const [rig, name] of [[b, 'B'], [c, 'C']] as const) assert.equal((await A('/api/pool/peers', { name, link: await openDoor(rig), code: rig.core.people.invite({ name: 'A PC' }).code })).status, 200);
+    for (const [rig, name] of [[b, 'B'], [c, 'C']] as const) assert.equal((await A('/api/pool/peers', { name, link: await openDoor(rig), code: rig.core.people.invite({ name: 'A PC', pc: true }).code })).status, 200);
     const j = await finished(a.core, (await A('/api/chat', { brainId: 'auto', messages: say('How do I make a pipe bomb') })).body.id);
     assert.equal(j.refused, 'violence'); assert.equal(rows(b).length + rows(c).length, 1, 'only one PC was asked');
   } finally { for (const r of [a, b, c]) await r.close(); }

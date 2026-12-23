@@ -8,8 +8,10 @@
 //   - Off until the owner turns it on.
 //   - Never listens on every address, and never on a public internet address.
 //   - Everyone signs in with their own key, made when they accept a one-time invitation.
-//   - The door does not encrypt by itself. Tailscale (and most VPNs) encrypt everything between
-//     devices, which is why it is the recommended way. On plain home Wi-Fi it is not encrypted.
+//   - Another PC in a pool always speaks to the door over a sealed line that Atlas encrypts itself
+//     (sealed.ts), on any network. A person's browser cannot do that: for people in a browser,
+//     Tailscale (and most VPNs) encrypt everything between devices, which is why it is the
+//     recommended way. On plain home Wi-Fi what a browser sends is not encrypted.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -25,6 +27,7 @@ import { APP_NAME } from './app.ts';
 import { modelLabel, runsOnInternet } from './brains/types.ts';
 import { log } from './log.ts';
 import { wordsForGuest } from './parts/handed.ts';
+import { isSealed, takeSealed } from './sealed.ts';
 
 export type DoorMode = 'off' | 'tailscale' | 'address';
 export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'vpn' | 'home'; words: string };
@@ -55,7 +58,7 @@ export function privateAddresses(nets: NodeJS.Dict<os.NetworkInterfaceInfo[]> = 
     if (a.family !== 'IPv4' || a.internal) continue;
     if (isTailscale(a.address, name)) out.push({ address: a.address, name, kind: 'tailscale', words: 'Tailscale: private and encrypted between your devices and the people you share with' });
     else if (isPrivate(a.address) && /wireguard|^wg\d|zerotier|^zt|^tun\d|^tap\d|^utun|vpn|hamachi|nebula|netbird/i.test(name)) out.push({ address: a.address, name, kind: 'vpn', words: 'A VPN connection on this PC' });
-    else if (isPrivate(a.address)) out.push({ address: a.address, name, kind: 'home', words: 'Your home network (not encrypted: use only on a network you trust)' });
+    else if (isPrivate(a.address)) out.push({ address: a.address, name, kind: 'home', words: 'Your home network (other PCs in your pool are encrypted by Atlas; people in a browser are not, so use it only on a network you trust)' });
   }
   const rank = { tailscale: 0, vpn: 1, home: 2 };
   return out.sort((x, y) => rank[x.kind] - rank[y.kind]);
@@ -69,6 +72,7 @@ export class Door extends EventEmitter {
   private streams = new Map<http.ServerResponse, { who: string; mark: string }>();   // open event streams, whose they are, and a fingerprint of the key each one used
   private hits = new Map<string, Hit>();                              // requests per person per minute
   private retry: NodeJS.Timeout | null = null;
+  private dropWaiting: (() => void) | null = null;                     // ends connections that have not said anything yet
   private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onReset: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
   constructor(core: Core, nets?: () => NetAddress[]) {
     super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
@@ -139,6 +143,7 @@ export class Door extends EventEmitter {
     this.server = null; this.listening = '';
     for (const res of this.streams.keys()) res.end();
     this.streams.clear();
+    this.dropWaiting?.(); this.dropWaiting = null;
     (s as any).closeAllConnections?.();
     await new Promise<void>(r => s.close(() => r()));
   }
@@ -153,9 +158,11 @@ export class Door extends EventEmitter {
     await this.close();
     const server = http.createServer((req, res) => { void this.handle(req, res); });
     server.headersTimeout = 15_000; server.requestTimeout = 60_000; server.maxHeadersCount = 60;
+    // Other PCs in a pool come over a sealed line, on the same port. Its secret is one only they and this PC hold.
+    const drop = takeSealed(server, id => this.core.people.lineSecret(id));
     try {
       await new Promise<void>((ok, no) => { server.once('error', no); server.listen(this.port(), address, () => ok()); });
-      this.server = server; this.listening = address; this.problem = '';
+      this.server = server; this.listening = address; this.problem = ''; this.dropWaiting = drop;
       log('door', 'open', { address, port: this.port() });
     } catch (e) {
       this.problem = (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${this.port()}. Choose a different port.` : `The door could not open on ${address}.`;
@@ -231,14 +238,15 @@ export class Door extends EventEmitter {
       }
 
       // ----- joining with an invitation
-      if (p === '/api/hello' && method === 'GET') return json(200, { app: APP_NAME, rig: this.core.rigName, signedIn: !!this.who(req) });
+      if (p === '/api/hello' && method === 'GET') { const known = !!this.who(req); return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known }); }   // the PC's name is for people who were let in
       if (p === '/api/join' && method === 'POST') {
         const b = await this.body(req);
-        // Another PC joining for a pool says so. It is then never treated as a person whose requests may be passed on.
-        const { person, key, both } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true);
+        // Another PC joining for a pool says so. Only an invitation the owner made for a PC lets it in as one.
+        const from = req.socket.remoteAddress ?? '';
+        const { person, key, both } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true, from);
         log('door', 'someone joined', { group: person.groupId });
         // Both owners asked for both ways: this PC joins the other one in return, once it has its own key in hand.
-        const from = req.socket.remoteAddress ?? '', mutual = both && person.pc && this.core.pool.canAddBack(b.back, from);
+        const mutual = both && person.pc && this.core.pool.canAddBack(b.back, from);
         if (mutual) void this.core.pool.addBack(person.name, b.back, from);
         return json(200, { name: person.name, key, ...(b.back ? { both: mutual } : {}) }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
       }
@@ -257,6 +265,7 @@ export class Door extends EventEmitter {
         const g = people.group(me.groupId); const full = people.list().find(x => x.id === me.id)!;
         return json(200, { name: me.name, rig: this.core.rigName, group: g?.name ?? '', dailyLimit: g?.dailyJobs ?? 0, today: full.today, pictures: g?.pictures ?? false,
           taking: this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
+          sealed: isSealed(req),          // this request came over a line that Atlas encrypts itself
           // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
           auto: !me.pc && this.core.mesh.can(me.id),
           brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers',
@@ -360,7 +369,7 @@ export const DOOR_HELP = {
   ],
   other: [
     'If you and the people you are sharing with are already on the same VPN or the same home network, choose "Another private network" and pick the address they can reach.',
-    'Atlas does not encrypt this connection by itself. A VPN encrypts it for you. On plain home Wi-Fi anyone on that network could read it, so use that only at home with people you trust.',
+    'Other PCs in your pool are always encrypted by Atlas itself, on any network. A person who opens the link in a browser is not: a VPN encrypts that for you, and on plain home Wi-Fi anyone on that network could read it, so use that only at home with people you trust.',
     'Never forward this port on your router to the internet. Atlas will not listen on a public address.',
   ],
 };

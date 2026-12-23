@@ -36,7 +36,7 @@ async function show() {
   let hello;
   try { hello = await call('/api/hello'); } catch { $('join').hidden = true; $('room').hidden = false; $('ask').hidden = true; status('This computer is not answering right now. Try again in a little while.', true); return; }
   $('ask').hidden = false;
-  $('rig').textContent = hello.rig;
+  $('rig').textContent = hello.rig ?? '';      // told only to people who were let in
   if (!hello.signedIn) { $('join').hidden = false; $('room').hidden = true; $('who').hidden = true; $('code').focus(); return; }
   await refresh();
   $('join').hidden = true; $('room').hidden = false; $('who').hidden = false;
@@ -44,7 +44,7 @@ async function show() {
 }
 async function refresh() {
   me = await call('/api/me');
-  $('who-name').textContent = me.name;
+  $('who-name').textContent = me.name; $('rig').textContent = me.rig ?? '';
   const sel = $('brain'), was = sel.value; sel.textContent = '';
   // Letting Atlas choose comes first. It is for answers: a picture is asked for by picking a brain that makes them.
   const list = me.auto === true && me.brains.some(b => b.makes !== 'pictures') ? [{ id: 'auto', name: 'Automatic (Atlas chooses)', makes: 'answers' }, ...me.brains] : me.brains;

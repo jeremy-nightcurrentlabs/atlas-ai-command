@@ -146,7 +146,7 @@ function renderDoor() {
       if (!a) return;
       const plain = a.kind === 'home';
       if (!(await confirmBox('Open the door on this network?', [plain
-        ? 'This is a plain home network. Atlas does not encrypt the connection by itself, so anyone on that network could read what is asked and answered. Use it only at home, with people you trust.'
+        ? 'This is a plain home network. Other PCs in your pool are encrypted by Atlas itself. A person who opens the link in a browser is not, so anyone on that network could read what they ask and what is answered. Use it only at home, with people you trust.'
         : 'Atlas will answer on this address, for invited people only. Your VPN encrypts the connection.', 'You can close the door again at any time.'], 'Yes, open it here', plain))) return;
       setDoor({ mode: 'address', address: a.address }, go, 'Saved: the door opens on the address you chose.');
     });
@@ -161,7 +161,7 @@ function renderDoor() {
     now = h('div', { class: 'people-open' },
       h('div', { class: 'row wrap' }, h('span', { class: 'pill go' }, icon('check', 14), 'The door is open'), h('span', { class: 'row-sub', text: 'This is the link to send to the people you invite.' })),
       h('div', { class: 'people-link' }, h('span', { class: 'mono', id: 'door-link', text: door.link }), copyBtn(door.link, 'The link', 'door-copy')),
-      !door.encrypted ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', {}, h('strong', { text: 'This connection is not encrypted. ' }), 'Anyone on the same network could read what is asked and answered. Use it only at home with people you trust, or choose Tailscale.')) : null);
+      !door.encrypted ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', {}, h('strong', { text: 'People in a browser are not encrypted here. ' }), 'Anyone on the same network could read what they ask and what is answered. Other PCs in your pool are encrypted by Atlas itself. Use it only at home with people you trust, or choose Tailscale.')) : null);
   } else if (mode !== 'off') {
     now = h('p', { class: 'note warn', role: 'status' }, icon('warn', 18), h('span', {}, h('strong', { text: 'The door is not open. ' }), door.problem || 'Atlas keeps trying, and opens it as soon as it can.'));
   }

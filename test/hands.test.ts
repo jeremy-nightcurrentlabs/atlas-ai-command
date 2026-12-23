@@ -29,7 +29,9 @@ async function pair() {
   const end = async (id: string) => { await until(() => !!a.core.jobs.get(id)?.result, 15_000, 'the end'); return a.core.jobs.get(id)!; };
   const allow = (minutes: number | null = null) => A(`/api/pool/peers/${peer.id}`, { hands: true, minutes }, 'PATCH');
   const door = async (p: string, body: unknown, k = key) => { const r = await fetch(link + p, { method: 'POST', headers: { ...J, Authorization: 'Bearer ' + k }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as any }; };
-  return { a, b, A, peer, there, dir, ws, key, brainId, ask, end, allow, door, link, close: async () => { await a.close(); await b.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+  /** The owner says yes whenever the model on the other PC asks to read in the open workspace. Changes and commands still wait. */
+  const yesToReading = () => a.core.tools.on('ask', (id: string) => { if (a.core.tools.approvals().find(q => q.id === id)?.reads) a.core.tools.answer(id, true); });
+  return { a, b, A, peer, there, dir, ws, key, brainId, ask, end, allow, door, link, yesToReading, close: async () => { await a.close(); await b.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 test('a model on another PC writes files here once the owner allowed it, asks first, and nothing happens on the PC that lends it', async () => {
@@ -43,9 +45,15 @@ test('a model on another PC writes files here once the owner allowed it, asks fi
     assert.equal((await p.allow()).status, 200);
     assert.equal((await p.A('/api/state')).body.brains.find((x: any) => x.id === p.brainId).hands.on, true);
     const j = await p.ask('use read_file {"path":"notes.txt"} then use write_file {"path":"site/index.html","content":"<h1>hi</h1>"}');
-    await until(() => p.a.core.tools.approvals().length === 1, 8000, 'the question');
+    // Reading comes first, and is asked about too: what is read goes to the other PC.
+    await until(() => p.a.core.tools.approvals().length === 1, 8000, 'the question about reading');
+    const look = p.a.core.tools.approvals()[0];
+    assert.equal(look.tool, 'read_file'); assert.equal(look.reads, true); assert.equal(look.remote, 'Sam');
+    assert.equal(p.a.core.tools.recent().length, 0, 'nothing was read before the yes');
+    assert.equal((await p.A(`/api/approvals/${look.id}`, { allow: true })).status, 200);
+    await until(() => p.a.core.tools.approvals().some(x => x.tool === 'write_file'), 8000, 'the question');
     const q = p.a.core.tools.approvals()[0];
-    assert.equal(q.remote, 'Sam'); assert.equal(q.canJob, true); assert.equal(q.canTrust, false);
+    assert.equal(q.remote, 'Sam'); assert.equal(q.canJob, false, 'no yes to every change for a model on another PC'); assert.equal(q.canTrust, false); assert.equal(q.reads, undefined);
     assert.ok(!fs.existsSync(path.join(p.dir, 'site')), 'nothing before the yes');
     assert.equal(p.b.core.tools.approvals().length, 0, 'the PC that lends the model is asked nothing');
     assert.equal((await p.A(`/api/approvals/${q.id}`, { allow: true, job: true })).status, 200);
@@ -66,6 +74,7 @@ test('it stays in the open workspace, cannot read password files or run without 
     fs.writeFileSync(path.join(other, 'private.txt'), 'other-secret'); fs.writeFileSync(path.join(p.dir, '.env'), 'KEY=env-secret');
     const w2 = p.a.core.workspaces.add(other, true).id;
     await p.allow(15); p.a.core.guards.set({ id: 'ask', lift: true, minutes: 15 }); p.a.core.guards.set({ id: 'private', lift: true, minutes: 15 });
+    p.yesToReading();
     const cross = await p.end((await p.ask(`use read_file {"workspace":"${w2}","path":"private.txt"}`)).id);
     assert.ok(!cross.partial.includes('other-secret'), cross.partial);
     const env = await p.end((await p.ask('use read_file {"path":".env"}')).id);
@@ -83,6 +92,52 @@ test('it stays in the open workspace, cannot read password files or run without 
     const none = await p.end((await p.ask('use read_file {"path":"notes.txt"}', { workspaceId: undefined })).id);
     assert.ok(!none.partial.includes('blue'), none.partial);
   } finally { await p.close(); fs.rmSync(other, { recursive: true, force: true }); }
+});
+
+test('a model on another PC reads nothing in the workspace until the owner says yes, once for each answer, and a no sends nothing', async () => {
+  const p = await pair();
+  try {
+    fs.writeFileSync(path.join(p.dir, 'more.txt'), 'the door code is green');
+    await p.allow();
+    // The owner asked something harmless; the model on the other PC answers by reaching for the files.
+    const j = await p.ask('use list_files {} then use read_file {"path":"notes.txt"} then use read_file {"path":"more.txt"}');
+    await until(() => p.a.core.tools.approvals().length === 1, 8000, 'the question');
+    const q = p.a.core.tools.approvals()[0];
+    assert.equal(q.reads, true); assert.equal(q.remote, 'Sam'); assert.equal(q.risk, 'look');
+    assert.equal(p.a.core.tools.recent().length, 0, 'no tool has run yet, so nothing has left this PC');
+    p.a.core.tools.answer(q.id, true);
+    const done = await p.end(j.id);
+    assert.equal(done.result, 'ok', done.detail); assert.equal(done.toolSteps, 3, 'one yes covered every read of this answer');
+    assert.match(done.partial, /green/); assert.equal(p.a.core.tools.approvals().length, 0);
+    // The next answer asks again, and a no means nothing is read.
+    const k = await p.ask('use read_file {"path":"more.txt"}');
+    await until(() => p.a.core.tools.approvals().length === 1, 8000, 'the question, again');
+    p.a.core.tools.answer(p.a.core.tools.approvals()[0].id, false);
+    const refused = await p.end(k.id);
+    assert.ok(!refused.partial.includes('green'), refused.partial);
+    // The owner's own models are not asked about looking: this is only for models on other PCs.
+    const own = await p.A('/api/chat', { brainId: p.a.text2, messages: [{ role: 'user', content: 'use read_file {"path":"notes.txt"}' }], tools: true, workspaceId: p.ws });
+    const mine = await p.end(own.body.id);
+    assert.match(mine.partial, /blue/); assert.equal(p.a.core.tools.approvals().length, 0);
+  } finally { await p.close(); }
+});
+
+test('a command for a model on another PC comes with a plain warning about what it can read and send', async () => {
+  const p = await pair();
+  try {
+    const def = p.a.core.tools.get('run_command')!;
+    const ctx = { userId: 'owner', isOwner: true, space: 'chat', signal: new AbortController().signal, workspaceId: p.ws };
+    assert.equal(def.warn!({ command: 'npm test' }, ctx as any), null, 'none for the owner\'s own models');
+    const words = def.warn!({ command: 'npm test' }, { ...ctx, remote: 'Sam' } as any)!;
+    assert.match(words, /can read/); assert.match(words, /Sam/);
+    assert.match(words, process.platform === 'win32' ? /can use the internet/ : /without any network|can use the internet/);
+    // The warning is on the question the owner sees.
+    p.a.core.tools.register({ name: 'pretend_run', title: 'Pretend', description: 'x', group: 'Commands', risk: 'run', parameters: { type: 'object', properties: {} }, warn: () => 'Mind the gap.', run: () => 'ran' } as any);
+    const asked = p.a.core.tools.call({ id: '1', name: 'pretend_run', args: {} }, { ...ctx, remote: 'Sam' } as any);
+    await until(() => p.a.core.tools.approvals().length === 1);
+    assert.equal(p.a.core.tools.approvals()[0].warn, 'Mind the gap.');
+    p.a.core.tools.answer(p.a.core.tools.approvals()[0].id, false); assert.equal((await asked).ok, false);
+  } finally { await p.close(); }
 });
 
 test('the lending PC: only a PC may hand over tools, they are never its own, and rounds and chains are limited', async () => {
@@ -135,7 +190,7 @@ test('Automatic may choose a model on another PC for work in a workspace only wh
     if (p.a.core.brains.list().some(b => b.caps.text && !b.pool)) return assert.fail('the test needs a PC without a text brain of its own');
     const go = () => p.A('/api/chat', { brainId: 'auto', messages: [{ role: 'user', content: 'use read_file {"path":"notes.txt"}' }], tools: true, workspaceId: p.ws });
     const no = await go(); assert.ok(no.status >= 400); assert.match(no.body.error, /have not let models on other PCs/);
-    await p.allow(60); await p.a.core.pool.checkAll();
+    await p.allow(60); await p.a.core.pool.checkAll(); p.yesToReading();
     const yes = await go(); assert.equal(yes.status, 200, JSON.stringify(yes.body));
     const done = await p.end(yes.body.id); assert.equal(done.result, 'ok', done.detail); assert.match(done.partial, /the plan is blue/);
   } finally { await p.close(); }

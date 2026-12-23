@@ -5,7 +5,7 @@ import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
-import { PREPARING_NOTE, WAITING_NOTE } from '../confine.ts';
+import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
 const live = new Map<Core, Terminal>();
@@ -122,6 +122,13 @@ export const part: Part = {
       available: () => term.where().some(w => w.allowed),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       trustKey(args, ctx) { try { return typeof args.command === 'string' && args.command.trim() ? `${findWorkspace(core, args.workspace, ctx).id}\n${args.command}` : null; } catch { return null; } },
+      // A command for a model on another PC: reduced rights keep it from changing things, not from reading them.
+      warn(_args, ctx) {
+        if (!core.guards.strict(ctx)) return null;
+        return cutsNetwork()
+          ? `This command can read files outside the workspace too. It runs without any network, so it cannot send them anywhere itself, but what it prints is sent to ${ctx.remote}.`
+          : `This command can read most of your files, not only the workspace, and it can use the internet, so it could send them anywhere. Windows cannot prevent that for a command. Say yes only if you understand every part of the command and trust the owner of ${ctx.remote}.`;
+      },
       summary(args, ctx) {
         shown.delete(args);
         let name: string, id: string;

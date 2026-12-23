@@ -449,12 +449,13 @@ export class Terminal extends EventEmitter {
 
     this.runs.set(run.id, run);
     this.emit('start', view(run));
-    void this.startCareful(run, w, sh, ms, o.strict === 'strict' ? false : o.apartLifted);
+    void this.startCareful(run, w, sh, ms, o.strict === 'strict' ? false : o.apartLifted, o.strict === 'strict');
     return view(run);
   }
 
   /** Makes the folders ready, then starts the command confined. Never starts it with full rights instead. */
-  private async startCareful(run: Live, w: Workspace, sh: { program: string; args: string[]; verbatim?: boolean }, ms: number, apartLifted?: boolean) {
+  /** noNetwork: for a model on another PC, so that what the command can read cannot be sent anywhere by the command itself. */
+  private async startCareful(run: Live, w: Workspace, sh: { program: string; args: string[]; verbatim?: boolean }, ms: number, apartLifted?: boolean, noNetwork = false) {
     let child: ChildProcess;
     try {
       await this.afterRelay(w.id, () => { run.note = WAITING_NOTE; this.emit('prepare', view(run)); });
@@ -463,7 +464,7 @@ export class Terminal extends EventEmitter {
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
       const cwd = ready.folder;
-      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined }, run.how);
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
       child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
       this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);

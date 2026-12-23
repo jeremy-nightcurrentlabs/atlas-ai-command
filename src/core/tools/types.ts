@@ -33,6 +33,8 @@ export type ToolDef = {
   alwaysAsk?: boolean;
   /** Everything the tool would send or do, in full, for the owner to read when asked (up to 6,000 characters). The summary stays one short sentence. */
   detail?(args: Record<string, any>, ctx: ToolCtx): string;
+  /** A plain warning the owner reads before answering, when this use is riskier than it looks. */
+  warn?(args: Record<string, any>, ctx: ToolCtx): string | null;
   /**
    * For a tool that always asks: one exact thing it would do, as a short text (for a command, the workspace and the command line).
    * The owner may then say "do not ask again for exactly this". Anything that differs by one character is asked about as before.

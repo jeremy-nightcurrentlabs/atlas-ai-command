@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { makeRig, finished, until, textCfg, words, type Rig } from './helpers.ts';
+import { makeRig, finished, until, textCfg, words, sealFake, type Rig } from './helpers.ts';
+import { lineTest } from '../src/core/sealed.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
 import { peerLink } from '../src/core/pool.ts';
 import { modelLabel } from '../src/core/brains/types.ts';
@@ -24,7 +25,7 @@ async function openDoor(rig: Rig): Promise<string> {
 }
 /** The owner of "to" makes an invitation; the owner of "from" enters the link and the code. Returns the PC as "from" sees it. */
 async function join(from: Rig, to: Rig, link: string, name: string, invite: Record<string, unknown> = {}) {
-  const inv = to.core.people.invite({ name: 'A PC', ...invite });
+  const inv = to.core.people.invite({ name: 'A PC', pc: true, ...invite });
   if (!from.core.pool.on()) await from.core.pool.set({ on: true });
   const r = await api(from)('/api/pool/peers', { name, link, code: inv.code });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -37,7 +38,8 @@ const model = (rig: Rig, name: string, file = SAME, delay = 15, n = 20) =>
 function watch(prefix: () => string) {
   const real = globalThis.fetch; let n = 0;
   globalThis.fetch = ((u: any, o: any) => { if (String(u).startsWith(prefix())) n++; return real(u, o); }) as typeof fetch;
-  return { get n() { return n; }, done() { globalThis.fetch = real; } };
+  lineTest.sent = u => { if (u.startsWith(prefix())) n++; };      // what goes to another PC goes over the sealed line
+  return { get n() { return n; }, done() { globalThis.fetch = real; lineTest.sent = null; } };
 }
 const usage = (rig: Rig) => rig.core.store.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage')!.n;
 const closeAll = async (...rigs: Rig[]) => { for (const r of rigs) await r.close(); };
@@ -53,7 +55,7 @@ test('the pool is off until the owner turns it on, and while it is off nothing i
     assert.ok(!(await A('/api/safety')).body.checks.some((c: any) => c.id === 'pool'));
     linkB = await openDoor(b);
     // Off: a PC cannot even be added, and the other PC hears nothing.
-    const inv = b.core.people.invite({ name: 'A PC' });
+    const inv = b.core.people.invite({ name: 'A PC', pc: true });
     const refused = await A('/api/pool/peers', { name: 'Sam\'s PC', link: linkB, code: inv.code });
     assert.equal(refused.status, 409); assert.match(refused.body.error, /Turn on sharing work/);
     assert.equal(sent.n, 0);
@@ -110,7 +112,7 @@ test('joining with a code keeps the key in a private file, and the key never app
     // The other PC sees a guest that is a PC.
     assert.equal(b.core.people.list().find(p => p.role !== 'owner')!.pc, true);
     // The same PC cannot be added twice.
-    assert.equal((await A('/api/pool/peers', { name: 'Again', link: linkB, code: b.core.people.invite({ name: 'x' }).code })).status, 409);
+    assert.equal((await A('/api/pool/peers', { name: 'Again', link: linkB, code: b.core.people.invite({ name: 'x', pc: true }).code })).status, 409);
     // Nowhere but the private file.
     const state = (await A('/api/state')).body;
     assert.deepEqual([state.pool.on, state.pool.peers, state.pool.reachable], [true, 1, 1]);
@@ -139,6 +141,7 @@ test('links are taken only as plain http to a numeric private address: no names,
   let elsewhere = 0;
   const target = http.createServer((_q, r) => { elsewhere++; r.end('{}'); });
   const bouncer = http.createServer((_q, r) => { r.writeHead(307, { Location: `http://127.0.0.1:${(target.address() as any).port}/api/join` }); r.end(); });
+  sealFake(target, 'AAAA'); sealFake(bouncer, 'AAAA');
   await new Promise<void>(r => target.listen(0, '127.0.0.1', () => r())); await new Promise<void>(r => bouncer.listen(0, '127.0.0.1', () => r()));
   const sent = watch(() => 'http://');
   try {
@@ -513,6 +516,7 @@ async function oddPeer(how: 'quiet' | 'no-line' | 'drip' | 'too-much' | 'bad-pic
     }
     json(404, {});
   });
+  sealFake(server, 'AAAA', 'atlas_' + 'k'.repeat(43));
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
   return { link: `http://127.0.0.1:${(server.address() as any).port}/`, got, close: () => { (server as any).closeAllConnections?.(); server.close(); } };
 }

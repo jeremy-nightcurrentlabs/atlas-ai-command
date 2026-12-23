@@ -1,4 +1,5 @@
 // Shared test equipment: a pretend graphics card and stand-in engines.
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import type { Gpu, GpuReading } from '../src/core/gpu.ts';
 import { ProcessSupervisor, type EngineProc, type EngineSpec, type Supervisor } from '../src/core/engines/supervisor.ts';
 import { startCore, type Core } from '../src/core/core.ts';
+import { takeSealed, sealFromCode, sealFromKey } from '../src/core/sealed.ts';
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const FAKE = (n: string) => path.join(ROOT, 'tools', 'dev', `fake-${n}.mjs`);
@@ -179,4 +181,10 @@ export function runningScript(script: string): boolean | null {
     try { if (fs.readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').includes(script)) return true; } catch { /* ended meanwhile, or not ours to read */ }
   }
   return false;
+}
+
+/** Makes a stand-in for another PC's door take the sealed line, as a real door does. secrets: the invitation codes and keys it "knows". */
+export function sealFake(server: http.Server, ...secrets: string[]) {
+  const all = secrets.map(s => (s.startsWith('atlas_') ? sealFromKey(s) : sealFromCode(s)));
+  takeSealed(server, id => all.find(s => s.identity === id)?.psk ?? null);
 }
