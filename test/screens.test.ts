@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, ROOT, type Rig } from './helpers.ts';
+import { GUARDS } from '../src/core/guards.ts';
 
 const auth = (r: Rig) => ({ Authorization: 'Bearer ' + r.core.token, 'Content-Type': 'application/json' });
 const put = (r: Rig, body: unknown) => fetch(r.core.url + '/api/screens', { method: 'POST', headers: auth(r), body: JSON.stringify(body) });
@@ -38,4 +39,17 @@ test('no screen uses the storage of the browser, which is lost when the port cha
   for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) {
     if (/\.(js|html)$/.test(f)) assert.ok(!/\b(local|session)Storage\b/.test(fs.readFileSync(path.join(dir, f), 'utf8')), f);
   }
+});
+
+test('every safeguard has its place on the Safety screen, and every way there leads to a tab that exists', () => {
+  const dir = path.join(ROOT, 'src', 'ui'), read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
+  const groups = /const GROUPS = \[([\s\S]*?)\n\];/.exec(read('guards.js'))![1];
+  const placed = [...groups.matchAll(/ids: \[([^\]]*)\]/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].map(x => x[1]));
+  assert.deepEqual([...placed].sort(), GUARDS.map(g => g.id).sort(), 'each safeguard once');
+  const tabs = [.../id: '(\w*)', key: 'safety/g[Symbol.matchAll](read('app.js'))].map(m => m[1]);
+  assert.ok(tabs.length > 1);
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.js'))) {
+    for (const [, id] of read(f).matchAll(/'#\/safety\/(\w+)'/g)) assert.ok(tabs.includes(id), `${f}: ${id}`);
+  }
+  for (const [, id] of read('safety.js').matchAll(/\brow\('(\w+)', '[^']+', (?!ask)/g)) assert.ok(tabs.includes(id) || id.startsWith('tidy'), id);
 });

@@ -27,7 +27,7 @@ export const GUARDS: Guard[] = [
     words: 'Commands a model runs may change files only in their own workspace, not in the rest of your PC.',
     risk: 'Commands a model runs then have the same rights as you: they can change or delete any of your files, install programs and change settings of this PC.' },
   { id: 'apart', title: 'Keeping workspaces apart',
-    words: 'On Windows, a command in one workspace cannot change your other workspaces. This also stops some programs from making secure connections, so lift it when a download in a command fails for that reason.',
+    words: 'On Windows, a command in one workspace cannot change your other workspaces. This also stops some programs from making secure connections, so turn it off when a download in a command fails for that reason.',
     risk: 'A command a model runs in one workspace can then also change or delete files in the other workspaces where such commands have run.' },
   { id: 'private', title: 'Keeping password files from models',
     words: 'Files that usually hold passwords or keys, such as .env, are never shown to a model.',
@@ -42,7 +42,7 @@ export const GUARDS: Guard[] = [
     words: 'A model on another PC may only work in the workspace you have open, and must ask before every change and every command, whatever else you allowed.',
     risk: 'A model on another PC is then treated like one of your own: everything you allowed your own models, it may do too. The owner of that PC decides what runs there, so lift this only for people you would let sit at your keyboard.' },
   { id: 'content', title: 'Refusing harmful requests from other people',
-    words: 'What other people, other PCs and chat rooms ask is checked before this PC works on it. Nude or sexual pictures and other harmful requests are refused. Below you choose what is refused.',
+    words: 'What other people, other PCs and chat rooms ask is checked before this PC works on it. Nude or sexual pictures and other harmful requests are refused. You choose what is refused under Other people on the Safety screen.',
     risk: 'Unlike the other safeguards, this one counts for everybody you share this PC with. They can then have it make anything its models are able to make: nude or cruel pictures, sexual writing, or help with weapons and crime. It is made on your PC. Sexual content involving anyone under 18 is still refused.' },
 ];
 /** What stays, and why. Shown beside the list, so nobody has to guess. */

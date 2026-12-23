@@ -99,7 +99,7 @@ Say the PCs are yours and Sam's.
    PCs is a good idea: it lets Sam choose which brains PCs may use and how many requests a day.
 4. On your PC, turn the pool on, then add a PC: a name you choose ("Sam's PC"), Sam's link, and
    the code. The code works once.
-5. Under "Where may Atlas send your work?" on the Safety screen, choose **this PC and your home
+5. Under "Where may Atlas send your work?" on the Safety screen (Your choices), choose **this PC and your home
    network**. Tailscale addresses count as your private network. On "This PC only" the pool
    contacts nobody.
 6. You do the same for Sam: make an invitation, send him your link and the code, and he adds

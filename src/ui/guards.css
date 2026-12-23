@@ -41,18 +41,23 @@ dialog.confirm p.lift-after { margin: 12px 0 0; font-size: 15px; }
 .lift-offer { min-height: 44px; }
 .btn.lift-offer { min-height: 44px; }
 
-/* ---- the list on the Safety screen ---- */
-.guards, .guards-fixed { list-style: none; margin: 0; padding: 0; }
-.guards li { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; padding: 13px 0; border-top: 1px solid var(--line); }
-.guards li:first-child { border-top: 0; }
-.guards h3 { margin: 0; font: 650 16px/1.35 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--text); }
-.guards p { margin: 4px 0 0; }
-.guards .pill { white-space: normal; }
-.guards .btn { flex: none; min-height: 44px; white-space: nowrap; }
-.guards-fixed-head { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--line-2); font: 650 16px/1.3 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--text); }
-.guards-fixed li { display: flex; gap: 10px; padding: 9px 0; }
-.guards-fixed .ico { color: var(--text-2); flex: none; margin-top: 3px; }
-.guards-fixed p { margin: 2px 0 0; }
+/* ---- the lists on the Safety screen: a title and a state in sight, the explanation one press away ---- */
+.folds { list-style: none; margin: 0; padding: 0; }
+.folds.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
+.folds li { display: flex; align-items: flex-start; gap: 14px; padding: 5px 0; border-top: 1px solid var(--line); }
+.folds:not(.two) li:first-child, .folds.two li:nth-child(-n+2) { border-top: 0; }
+.folds li.is-off { margin: 0 -10px; padding-left: 10px; padding-right: 10px; background: var(--pause-wash); border-radius: var(--r-ctl); }
+.folds details { flex: 1; min-width: 0; }
+.folds summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; min-height: 46px; font-size: 16px; line-height: 1.35; }
+.folds summary::-webkit-details-marker { display: none; }
+.fold-title { font-weight: 600; }
+.fold-state { font-size: 14px; font-weight: 600; color: var(--tone); text-align: right; }
+.folds details[open] .check-more .closed, .folds details:not([open]) .check-more .opened { display: none; }
+.folds summary:hover .check-more { color: var(--text); text-decoration: underline; }
+.fold-words { margin: 0 0 10px 40px; font-size: 15px; line-height: 1.5; color: var(--text-2); max-width: 70ch; }
+.folds .btn { flex: none; min-height: 44px; min-width: 96px; margin-top: 1px; white-space: nowrap; }
+.fold-note { margin: 10px 0 0; padding-top: 12px; border-top: 1px solid var(--line); max-width: 75ch; }
+.content-own { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
 
 /* ---- may models on a PC of the pool work on my files ---- */
 .pool-hands { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -74,8 +79,15 @@ dialog.confirm p.lift-after { margin: 12px 0 0; font-size: 15px; }
   .guards-line-acts { gap: 6px; }
   .guards-line .btn { padding: 6px 9px; font-size: 14px; }
   .guards-line .btn .ico { display: none; }
-  .guards li { flex-direction: column; }
-  .guards .btn { align-self: stretch; }
+  .folds.two { grid-template-columns: minmax(0, 1fr); }
+  .folds.two li:nth-child(2) { border-top: 1px solid var(--line); }
+  .folds li { gap: 8px; }
+  .folds summary { grid-template-columns: 30px auto minmax(0, 1fr); gap: 0 10px; padding: 6px 0; }
+  .fold-title { grid-column: 2 / -1; }
+  .fold-state { grid-column: 2; text-align: left; }
+  .folds .check-more { display: inline; }
+  .folds .fold-title:nth-last-child(2) + .check-more { grid-column: 2 / -1; }
+  .folds .btn { min-width: 0; align-self: flex-start; margin-top: 6px; padding: 8px 10px; }
   .guards-each li .btn { flex: none; }
   .lift-times { grid-template-columns: minmax(0, 1fr); }
 }

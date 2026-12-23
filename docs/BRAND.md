@@ -323,7 +323,8 @@ Rules, made for people who do not see small print well:
   Models, Workspace, People, Tools, Activity, Safety. On a phone the menu is a grid at the bottom,
   and the open item is marked by a tint. The ten names are the same at every width.
 - **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Tools:
-  Tools, Your own tools, Reminders, Connectors; Activity: Activity, Usage; People: People, Chat, Pool),
+  Tools, Your own tools, Reminders, Connectors; Activity: Activity, Usage; People: People, Chat, Pool;
+  Safety: Overview, Your choices, Safeguards, Other people, Clean up),
   two to a row on a phone so none is hidden.
 - **Display settings.** One strip under the top bar on every screen: View (Simple or Detailed),
   Text size (Smaller, Small, Normal, Large, Larger) and Colours (Night, Day, Auto). All three are kept on this PC.
@@ -343,6 +344,9 @@ Rules, made for people who do not see small print well:
   "Locked", open with "Lock now" while changes are unlocked on this screen.
 - **The Safety seal.** The instrument's seal: the ring, arc and star of the mark round a tick
   (green, "Atlas is protected") or a warning sign (amber, "1 thing needs your attention").
+- **Lines that open.** A long list (the safeguards, what is refused) shows a sign, a title and a state in
+  one line, with the explanation behind "Show more" and at most one button beside it. What could go wrong
+  is never only there: the box that asks says it in full before anything is turned off.
 - **Choice cards.** A question as the heading ("Where may Atlas send your work?"), then large
   options with a radio mark, a name and one line of meaning. The chosen one has the brass edge.
   The safest or fastest carries a small green tag with the word. Widening a choice asks first;
