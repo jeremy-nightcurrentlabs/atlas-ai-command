@@ -33,6 +33,9 @@
 .cn-ask input { width: 24px; height: 24px; flex: none; accent-color: var(--brass-fill); cursor: pointer; }
 .cn-result { margin: 0; display: flex; gap: 8px; align-items: center; font-weight: 600; color: var(--pause); }
 .cn-result.ok { color: var(--go); }
+.cn-signin { display: grid; gap: 10px; }
+.cn-signin .cn-foot { margin-top: 0; }
+.cn-signin-state:not(:empty) { margin-top: 14px; }
 .cn-tools { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); }
 .cn-tools > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; font-weight: 650; }
 .cn-tools > summary::-webkit-details-marker { display: none; }

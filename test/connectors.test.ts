@@ -64,11 +64,10 @@ test('a connector is used only after the owner adds it; its key is kept private;
   try {
     let list = (await call('/api/connectors')).body;
     assert.equal(list.connectors.find((c: any) => c.id === 'service').added, false);
-    assert.equal(list.connectors.find((c: any) => c.id === 'account').available, false);
+    assert.equal(list.connectors.find((c: any) => c.id === 'account').available, true);
     assert.match(list.connectors.find((c: any) => c.id === 'uv-tool').unavailableWhy, /uv/);
     assert.equal(svc.seen.length, 0, 'nothing is contacted just by looking at the list');
     assert.equal((await call('/api/connectors/service/check', {})).status, 404, 'not added means not used');
-    assert.equal((await call('/api/connectors', { id: 'account' })).status, 409);
     assert.equal((await call('/api/connectors', { id: 'uv-tool' })).status, 409);
     assert.equal((await call('/api/connectors', { id: 'service' })).status, 400, 'a key is needed');
     assert.equal((await call('/api/connectors', { id: 'nothing' })).status, 404);

@@ -4,6 +4,7 @@
 //   - A list of trusted connectors ships with Atlas. The owner turns on the ones they want.
 //   - Nothing is connected until the owner adds it, and adding shows what will leave the PC.
 //   - Keys the owner gives are kept in one private file and are never shown again or sent to screens.
+//   - Services that want the owner's account are signed in to in the owner's own browser (connector-signin.ts).
 //   - Programs that run on this PC are started with fixed, version-pinned commands and a bare environment.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,13 +14,18 @@ import { fileURLToPath } from 'node:url';
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { writeFileAtomic } from './paths.ts';
+import { SignIns, returnAddress, challengeValue } from './connector-signin.ts';
+import { reachOfUrl } from './safety.ts';
 
 export type ConnectorEntry = {
   id: string; name: string; maker: string; category: string; kind: 'remote' | 'local'; what: string; leaves: string;
   url?: string; run?: { with: 'npx' | 'uvx'; package: string; version: string; args?: string[] };
-  signIn: 'none' | 'key' | 'account'; keyHelp?: string; needs?: 'workspaces';
+  signIn: 'none' | 'key' | 'account'; keyHelp?: string;
+  register?: { help: string; url: string };   // the owner must register Atlas with this service by hand, there
+  noScope?: boolean;                          // the service wants no list of what is asked for
+  needs?: 'workspaces';
 };
-type Added = { id: string; enabled: boolean; ask: boolean; addedAt: number; custom?: { name: string; url: string }; workspaces?: string[] };
+type Added = { id: string; enabled: boolean; ask: boolean; addedAt: number; custom?: { name: string; url: string; account?: boolean }; workspaces?: string[] };
 export type Tool = { name: string; description?: string; inputSchema?: unknown };
 class CnError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
@@ -31,16 +37,28 @@ const CLIENT = { name: 'atlas-ai-command', version: '1' };
 
 interface Wire { request(method: string, params?: unknown, timeoutMs?: number): Promise<any>; notify(method: string, params?: unknown): Promise<void>; close(): Promise<void>; }
 
+type Pass = { token: (refused?: string) => Promise<string | null>; askWider: (scope?: string) => void };
+const SIGN_IN_AGAIN = 'The service ended your sign-in. Press Sign in to connect again.';
+
 /** A connector that is a web address. Each request is a POST; the answer is JSON or a short event stream. */
 class HttpWire implements Wire {
-  private url: string; private key?: string; private session?: string; private version?: string; private n = 0;
-  constructor(url: string, key?: string) { this.url = url; this.key = key; }
-  private async post(body: unknown, timeoutMs: number): Promise<any> {
+  private url: string; private key?: string; private pass?: Pass; private session?: string; private version?: string; private n = 0;
+  constructor(url: string, key?: string, pass?: Pass) { this.url = url; this.key = key; this.pass = pass; }
+  private async post(body: unknown, timeoutMs: number, refused?: string): Promise<any> {
+    const key = this.pass ? await this.pass.token(refused) : this.key;
+    if (this.pass && !key) throw new CnError(401, SIGN_IN_AGAIN);
     const r = await fetch(this.url, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
       headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': 'atlas-ai-command',
-        ...(this.key ? { Authorization: `Bearer ${this.key}` } : {}), ...(this.session ? { 'Mcp-Session-Id': this.session } : {}), ...(this.version ? { 'MCP-Protocol-Version': this.version } : {}) },
+        ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(this.session ? { 'Mcp-Session-Id': this.session } : {}), ...(this.version ? { 'MCP-Protocol-Version': this.version } : {}) },
       body: JSON.stringify(body) });
-    if (r.status === 401 || r.status === 403) throw new CnError(401, this.key ? 'The service did not accept the key. Check it and try again.' : 'This service needs you to sign in.');
+    if (this.pass && (r.status === 401 || r.status === 403)) {
+      const said = r.headers.get('www-authenticate'); await r.body?.cancel().catch(() => {});
+      // Refused means not done, so the same request may be sent once more with a renewed pass.
+      if (r.status === 401) { if (refused === undefined) return this.post(body, timeoutMs, key!); throw new CnError(401, SIGN_IN_AGAIN); }
+      if (challengeValue(said, 'error') === 'insufficient_scope') { this.pass.askWider(challengeValue(said, 'scope')); throw new CnError(403, 'The service wants you to allow more for this. Press Sign in again on the Connectors screen.'); }
+      throw new CnError(403, 'The service does not let your account do this.');
+    }
+    if (r.status === 401 || r.status === 403) throw new CnError(r.status, this.key ? 'The service did not accept the key. Check it and try again.' : 'This service needs you to sign in.');
     if (!r.ok) throw new CnError(502, `The service answered ${r.status}.`);
     const sid = r.headers.get('mcp-session-id'); if (sid && /^[\x21-\x7e]{1,200}$/.test(sid)) this.session = sid;
     if (r.status === 202) return null;
@@ -124,6 +142,7 @@ type Deps = {
   workspacePath: (id: string) => string | null;             // a chosen folder, for connectors that work on files
   programs?: Record<string, { cmd: string; args: string[] }>;   // tests: stand-ins for the programs
   seed?: ConnectorEntry[];                                  // tests: a stand-in list
+  signInPort?: number;                                      // tests: another way back from the browser
 };
 
 /** A connection problem in words a person can act on. */
@@ -139,8 +158,10 @@ export class Connectors extends EventEmitter {
   private d: Deps; private seed: ConnectorEntry[];
   private live = new Map<string, { wire: Wire; tools: Tool[]; server: string; at: number }>();
   private problems = new Map<string, string>();
+  private signIns: SignIns;
   constructor(d: Deps) {
     super(); this.d = d;
+    this.signIns = new SignIns({ file: path.join(d.paths.root, 'connector-signins.json'), allowed: d.allowed, reach: url => reachOfUrl(url), changed: () => this.emit('change'), port: d.signInPort });
     if (d.seed) this.seed = d.seed;
     else try { this.seed = JSON.parse(fs.readFileSync(path.join(HERE, 'connectors', 'seed.json'), 'utf8')).entries; } catch { this.seed = []; }
   }
@@ -150,7 +171,7 @@ export class Connectors extends EventEmitter {
   private keys(): Record<string, string> { try { return JSON.parse(fs.readFileSync(this.keyFile(), 'utf8')); } catch { return {}; } }
   private setKey(id: string, key: string | null) { const k = this.keys(); if (key === null) delete k[id]; else k[id] = key; writeFileAtomic(this.keyFile(), JSON.stringify(k)); }
   private entry(a: Added): ConnectorEntry | null {
-    if (a.custom) return { id: a.id, name: a.custom.name, maker: 'Added by you', category: 'Your own', kind: 'remote', url: a.custom.url, signIn: this.keys()[a.id] ? 'key' : 'none', what: 'A connector you added yourself.', leaves: `Requests go to ${new URL(a.custom.url).host}. This one is not from the trusted list.` };
+    if (a.custom) return { id: a.id, name: a.custom.name, maker: 'Added by you', category: 'Your own', kind: 'remote', url: a.custom.url, signIn: this.keys()[a.id] ? 'key' : a.custom.account ? 'account' : 'none', what: 'A connector you added yourself.', leaves: `Requests go to ${new URL(a.custom.url).host}. This one is not from the trusted list.` };
     return this.seed.find(e => e.id === a.id) ?? null;
   }
   private gate() { if (!this.d.allowed()) throw new CnError(403, 'Connectors are turned off on the Safety screen.'); }
@@ -176,13 +197,18 @@ export class Connectors extends EventEmitter {
       const missing = e.kind === 'local' && e.run && !this.program(e.run.with) ? (e.run.with === 'npx' ? 'Needs Node.js installed on this PC (nodejs.org).' : 'Needs the "uv" tool installed on this PC (docs.astral.sh/uv).') : '';
       return { id: e.id, name: e.name, maker: e.maker, category: e.category, kind: e.kind, what: e.what, leaves: e.leaves, signIn: e.signIn, keyHelp: e.keyHelp, needs: e.needs,
         where: e.kind === 'remote' ? new URL(e.url!).host : 'this PC', trusted: !a?.custom,
-        available: e.signIn !== 'account' && !missing, unavailableWhy: e.signIn === 'account' ? 'This service needs its own sign-in window, which Atlas does not have yet.' : missing,
+        available: !missing, unavailableWhy: missing,
+        ...(e.signIn === 'account' ? this.accountView(e) : {}),
         added: !!a, enabled: a?.enabled ?? false, ask: a?.ask ?? true, hasKey: !!keys[e.id], workspaces: a?.workspaces ?? [],
         connected: !!live, tools: live?.tools.map(t => ({ name: t.name, description: (t.description ?? '').slice(0, 400) })) ?? [], problem: this.problems.get(e.id) };
     };
     const out = this.seed.map(e => view(e, added.find(a => a.id === e.id)));
     for (const a of added.filter(x => x.custom)) { const e = this.entry(a); if (e) out.push(view(e, a)); }
     return { allowed: this.d.allowed(), connectors: out, categories: [...new Set(out.map(c => c.category))] };
+  }
+  private accountView(e: ConnectorEntry) {
+    const s = this.signIns.view(e.id);
+    return { ...s, needsApp: !!e.register || s.needsApp, register: e.register, returnTo: returnAddress(this.d.signInPort) };
   }
   count() { return this.added().filter(a => a.enabled).length; }
 
@@ -203,7 +229,6 @@ export class Connectors extends EventEmitter {
     } else {
       const e = this.seed.find(x => x.id === b?.id) ?? null;
       if (!e) throw new CnError(404, 'That connector is not in the list');
-      if (e.signIn === 'account') throw new CnError(409, 'This service needs its own sign-in window, which Atlas does not have yet.');
       if (e.run && !this.program(e.run.with)) throw new CnError(409, e.run.with === 'npx' ? 'This connector needs Node.js installed on this PC (nodejs.org).' : 'This connector needs the "uv" tool installed on this PC (docs.astral.sh/uv).');
       a = { id: e.id, enabled: true, ask: true, addedAt: Date.now() };
       if (e.needs === 'workspaces') {
@@ -217,7 +242,38 @@ export class Connectors extends EventEmitter {
     if (b.key !== undefined) { if (typeof b.key !== 'string' || b.key.length < 8 || b.key.length > 4000 || /\s/.test(b.key)) throw new CnError(400, 'That does not look like a key'); this.setKey(a.id, b.key); }
     this.save([...list, a]);
     this.emit('change');
-    return this.check(a.id).catch(err => ({ id: a.id, connected: false, problem: (err as Error).message }));
+    if (this.entry(a)?.signIn === 'account') return { id: a.id, connected: false, signIn: true };       // the owner signs in next
+    return this.check(a.id).catch(err => {
+      const now = this.added().find(x => x.id === a.id);
+      return now && this.entry(now)?.signIn === 'account' ? { id: a.id, connected: false, signIn: true } : { id: a.id, connected: false, problem: (err as Error).message };
+    });
+  }
+
+  /** Starts signing in: gives the address the owner's browser should open. The browser comes back to this PC by itself. */
+  async signIn(id: string, b: { clientId?: unknown; clientSecret?: unknown }, checkUrl: (url: string) => Promise<unknown>) {
+    this.gate();
+    const a = this.added().find(x => x.id === id); const e = a && this.entry(a);
+    if (!a || !e) throw new CnError(404, 'That connector is not added');
+    if (!a.enabled) throw new CnError(409, `"${e.name}" is switched off.`);
+    if (e.signIn !== 'account') throw new CnError(409, 'This connector does not use a sign-in');
+    const ok = (v: unknown, max: number) => typeof v === 'string' && v.length <= max && /^[\x21-\x7e]+$/.test(v);
+    if (b?.clientId !== undefined && !ok(b.clientId, 500)) throw new CnError(400, 'That does not look like a client ID');
+    if (b?.clientSecret !== undefined && (b.clientId === undefined || !ok(b.clientSecret, 2000))) throw new CnError(400, 'That does not look like a client secret');
+    const v = this.signIns.view(id);
+    if (e.register && !v.hasApp && b?.clientId === undefined) throw new CnError(400, `Register Atlas with ${e.maker} first, and give the client ID you get.`);
+    if (a.custom) await checkUrl(e.url!);
+    return this.signIns.start({ id, name: e.name, server: e.url!, noScope: e.noScope, checkUrl: a.custom ? checkUrl : undefined,
+      app: b?.clientId === undefined ? undefined : { clientId: b.clientId as string, clientSecret: b.clientSecret as string | undefined },
+      done: () => { this.d.store.logChange('owner', `Signed in to the connector "${e.name}"`, null, null); this.problems.delete(id); void this.check(id).catch(() => { /* shown as its problem */ }); } });
+  }
+  cancelSignIn(id: string) { this.signIns.cancel(id); return { id }; }
+  async signOut(id: string) {
+    const a = this.added().find(x => x.id === id); const e = a && this.entry(a);
+    if (!a || !e) throw new CnError(404, 'That connector is not added');
+    await this.disconnect(id); this.problems.delete(id);
+    const r = await this.signIns.signOut(id);
+    this.d.store.logChange('owner', `Signed out of the connector "${e.name}"`, null, null);
+    return { id, ...r };
   }
   update(id: string, b: { enabled?: unknown; ask?: unknown }) {
     const list = this.added(); const a = list.find(x => x.id === id);
@@ -232,6 +288,7 @@ export class Connectors extends EventEmitter {
     const list = this.added(); if (!list.some(x => x.id === id)) throw new CnError(404, 'That connector is not added');
     await this.disconnect(id);
     this.save(list.filter(x => x.id !== id)); this.setKey(id, null); this.problems.delete(id);
+    await this.signIns.signOut(id, true);
     this.emit('change');
   }
   private async disconnect(id: string) { const l = this.live.get(id); if (l) { this.live.delete(id); await l.wire.close().catch(() => {}); } }
@@ -243,8 +300,10 @@ export class Connectors extends EventEmitter {
     const a = this.added().find(x => x.id === id); const e = a && this.entry(a);
     if (!a || !e) throw new CnError(404, 'That connector is not added');
     if (!a.enabled) throw new CnError(409, `"${e.name}" is switched off.`);
+    const account = e.signIn === 'account';
+    if (account && !this.signIns.signedIn(id)) throw new CnError(401, `Sign in to "${e.name}" first, on the Connectors screen.`);
     let wire: Wire;
-    if (e.kind === 'remote') wire = new HttpWire(e.url!, this.keys()[id]);
+    if (e.kind === 'remote') wire = new HttpWire(e.url!, account ? undefined : this.keys()[id], account ? { token: refused => this.signIns.token(id, e.url!, refused), askWider: scope => this.signIns.askWider(id, scope) } : undefined);
     else {
       const prog = this.program(e.run!.with); if (!prog) throw new CnError(409, 'The program this connector needs is not installed on this PC.');
       const folders = (a.workspaces ?? []).map(w => this.d.workspacePath(w)).filter(Boolean) as string[];
@@ -268,7 +327,13 @@ export class Connectors extends EventEmitter {
       const l = { wire, tools, server: String(init?.serverInfo?.name ?? e.name).slice(0, 100), at: Date.now() };
       this.live.set(id, l); this.problems.delete(id); this.emit('change');
       return l;
-    } catch (err) { await wire.close().catch(() => {}); this.problems.set(id, plainProblem(err as Error)); this.emit('change'); throw err; }
+    } catch (err) {
+      await wire.close().catch(() => {});
+      // The owner's own connector may turn out to want an account: from then on it offers a sign-in.
+      if (a.custom && e.signIn === 'none' && (err as CnError).status === 401) { this.problems.delete(id); this.save(this.added().map(x => (x.id === id ? { ...x, custom: { ...x.custom!, account: true } } : x))); }
+      else if (!(account && !this.signIns.signedIn(id))) this.problems.set(id, plainProblem(err as Error));      // an ended sign-in says so itself
+      this.emit('change'); throw err;
+    }
   }
   /** "Check it works": connects and says what the connector offers. */
   async check(id: string) { await this.disconnect(id); const l = await this.connect(id); return { id, connected: true, server: l.server, tools: l.tools.map(t => ({ name: t.name, description: (t.description ?? '').slice(0, 400) })) }; }
@@ -286,10 +351,10 @@ export class Connectors extends EventEmitter {
     if (args !== undefined && (typeof args !== 'object' || args === null || Array.isArray(args))) throw new CnError(400, 'The tool needs its details as named values');
     let r: any;
     try { r = await l.wire.request('tools/call', { name: tool, arguments: args ?? {} }, 120_000); }
-    catch (e) { if (/not running|stopped/.test((e as Error).message)) await this.disconnect(id); throw e; }
+    catch (e) { if ((e as CnError).status === 401) await this.disconnect(id); if (/not running|stopped/.test((e as Error).message)) await this.disconnect(id); throw e; }
     const parts = Array.isArray(r?.content) ? r.content : [];
     const text = parts.filter((p: any) => p?.type === 'text' && typeof p.text === 'string').map((p: any) => p.text).join('\n').slice(0, 200_000);
     return { ok: r?.isError !== true, text, other: parts.filter((p: any) => p?.type !== 'text').map((p: any) => String(p?.type)).slice(0, 20) };
   }
-  async stopAll() { for (const id of [...this.live.keys()]) await this.disconnect(id); }
+  async stopAll() { this.signIns.close(); for (const id of [...this.live.keys()]) await this.disconnect(id); }
 }

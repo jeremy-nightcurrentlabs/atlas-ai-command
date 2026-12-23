@@ -360,6 +360,9 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'POST /api/connectors': async (req: Rq) => { pin(req); return connectors.add(await readJson(req), url => safety.allowUrl(url)); },
     [`PATCH ${C}`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return connectors.update(m[1], await readJson(req)); },
     [`DELETE ${C}`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); await connectors.remove(m[1]); return { ok: true }; },
+    [`POST ${C}/sign-in`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return connectors.signIn(m[1], await readJson(req), url => safety.allowUrl(url)); },
+    [`POST ${C}/sign-in/cancel`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => connectors.cancelSignIn(m[1]),
+    [`POST ${C}/sign-out`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return connectors.signOut(m[1]); },
     [`POST ${C}/check`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => connectors.check(m[1]),
     [`POST ${C}/call`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return connectors.call(m[1], b.tool, b.args); },
   });

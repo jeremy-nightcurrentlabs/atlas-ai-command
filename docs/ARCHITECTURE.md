@@ -42,6 +42,8 @@ in the data folder; other websites and other computers are refused.
   inside them; earlier versions are kept; version history uses the git program on the computer.
 - **Connectors** (`connectors.ts`): links to other services and tools through the open Model
   Context Protocol. A trusted list ships with Atlas; nothing connects until the owner adds it.
+  Services that want an account are signed in to in the owner's own browser (`connector-signin.ts`: OAuth 2.1 with
+  PKCE, as the protocol's 2026-07-28 text describes it).
 - **People and the door** (`people.ts`, `door.ts`): who was invited, what their group may use, and the small second
   address they reach this PC through. See [SHARING.md](SHARING.md).
 - **Files handed over** (`handed.ts`): files a model wrote for the person it answered, held in memory for an hour and
@@ -117,7 +119,7 @@ small index of the code in each workspace that a brain can ask instead.
 | What | Where |
 |---|---|
 | Settings, jobs, records | the data folder (`atlas.db`) |
-| Sign-in key, engine key, connector keys, pool keys | the data folder, readable by the owner's account only |
+| Sign-in key, engine key, connector keys and sign-ins, pool keys | the data folder, readable by the owner's account only |
 | Downloaded models | the data folder, `models/` |
 | Kept earlier versions of workspace files | the data folder, `workspace-kept/` |
 | Code maps (names and lines only) | the data folder, `codemap/` |
