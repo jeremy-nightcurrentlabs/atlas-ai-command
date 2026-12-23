@@ -124,6 +124,7 @@ export class Mesh extends EventEmitter {
   }
   private loadMs(b: Brain): number { return this.loaded(b) ? 0 : this.d.governor.loadTimes.get(b.row.id) ?? (b.managed ? 2000 + this.sizeMb(b) * 2.5 : 3000); }
   private runMs(b: Brain, z: Sized): number {
+    if (b.caps.video) return this.scores.videoMs(b.row.id) ?? 10 * 60_000;
     if (z.task === 'picture') return this.scores.pictureMs(b.row.id) ?? 40_000;
     return this.textMs(this.scores.speed(b.row.id) ?? this.guess(b), z);
   }
@@ -179,7 +180,7 @@ export class Mesh extends EventEmitter {
     const may = this.mayUse(who), g = this.d.governor.lastReading, share = this.shareWork();
     const families = new Set(this.d.brains.list().filter(b => may.has(b.row.id)).map(b => brainFamily(b)));
     const now = Date.now(), work = this.work();
-    const line: CardWork[] = !share ? [] : work.slice(0, 60).map(({ job, leftMs }) => ({ kind: job.kind === 'image' ? 'picture' : 'text', task: job.sized?.task ?? 'chat', mine: job.userId === who,
+    const line: CardWork[] = !share ? [] : work.slice(0, 60).map(({ job, leftMs }) => ({ kind: job.kind === 'text' ? 'text' : 'picture', task: job.sized?.task ?? (job.kind === 'video' ? 'picture' : 'chat'), mine: job.userId === who,
       model: may.has(job.brainId) ? job.brainName : '', state: job.state === 'running' ? 'running' : 'queued', forMs: now - (job.state === 'running' ? job.runningSince ?? now : job.createdAt), leftMs }));
     return {
       hello: { v: PULSE_VERSION, node: this.node },
@@ -452,8 +453,8 @@ export class Mesh extends EventEmitter {
     const g = governor.lastReading;
     const me = { key: 'me', name: this.d.rigName, link: 'live', words: 'This PC', rttMs: null, lastNewsAt: now, state: this.d.switchState(), waitMs: this.waitMs(0), busyPct: Math.round(this.busy() * 100),
       gpu: g && g.kind !== 'system' ? { name: g.name, totalMb: g.totalMb, freeMb: g.freeMb } : null, auto: true,
-      models: brains.list().filter(b => !b.pool).map(b => this.viewModel(this.model(b))),
-      work: this.work().map(({ job, leftMs }) => ({ id: job.id, kind: job.kind === 'image' ? 'picture' : 'text', task: job.sized?.task ?? 'chat', taskWords: TASK_WORDS[job.sized?.task ?? 'chat'], model: job.brainName, state: job.state,
+      models: brains.list().filter(b => !b.pool).map(b => ({ ...this.viewModel(this.model(b)), ...(b.caps.video ? { kind: 'video' } : {}) })),
+      work: this.work().map(({ job, leftMs }) => ({ id: job.id, kind: job.kind === 'image' ? 'picture' : job.kind, task: job.sized?.task ?? 'chat', taskWords: job.kind === 'video' ? 'Making a video' : TASK_WORDS[job.sized?.task ?? 'chat'], model: job.brainName, state: job.state,
         forMs: now - (job.state === 'running' ? job.runningSince ?? now : job.createdAt), leftMs, mine: job.userId === 'owner', who: job.userId === 'owner' ? 'You' : names.get(job.userId) ?? 'Someone' })),
       hidden: false, sentHere: 0, trust: 1, restUntil: 0 };
     const toNode = (j: Job) => brains.get(j.awayId ?? j.brainId)?.pool?.peerId;
@@ -480,7 +481,7 @@ export class Mesh extends EventEmitter {
   scoreView() {
     const all = new Map<string, { family: string; name: string; where: string[]; label: string; sizeMb: number; picture: boolean }>();
     const add = (family: string, name: string, where: string, label: string, sizeMb: number, picture: boolean) => { if (!family) return; const m = all.get(family); if (!m) all.set(family, { family, name, where: [where], label, sizeMb, picture }); else if (!m.where.includes(where)) m.where.push(where); };
-    for (const b of this.d.brains.list()) if (!b.pool) add(brainFamily(b), b.row.name, 'This PC', modelLabel(b.row), this.sizeMb(b), b.caps.image);
+    for (const b of this.d.brains.list()) if (!b.pool && !b.caps.video) add(brainFamily(b), b.row.name, 'This PC', modelLabel(b.row), this.sizeMb(b), b.caps.image);
     if (this.d.pool.on()) for (const p of this.d.pool.view().peers) for (const b of p.brains) add(familyOf(b.model, b.name), b.name, p.name, b.model, this.card(p.id)?.models.find(m => m.id === b.id)?.sizeMb ?? 0, b.kind === 'picture');
     return { tasks: Object.entries(TASK_WORDS).map(([id, words]) => ({ id, words })), models: this.scores.table([...all.values()]) };
   }

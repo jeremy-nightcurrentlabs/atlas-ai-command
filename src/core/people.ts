@@ -250,6 +250,7 @@ export class People extends EventEmitter {
     const p = this.get(id); const g = p && this.group(p.groupId);
     if (!p || !g || p.paused) return false;
     if (brain.place === 'pool') return false;       // a brain on another PC in the pool is the owner's to choose, never an invited person's
+    if (brain.caps.video) return false;             // a video keeps the card busy for many minutes: for the owner alone
     if (brain.caps.image && !g.pictures) return false;
     return g.brains === 'local' ? brain.place !== 'cloud' : g.brains.includes(brain.row.id);
   }
@@ -261,7 +262,7 @@ export class People extends EventEmitter {
     if (p.paused) throw new PeopleError(403, 'The owner has paused your use of this rig for now.');
     const g = this.group(p.groupId);
     if (!g) throw new PeopleError(403, 'You are not in a group yet. Ask the owner.');
-    if (!this.mayUse(id, brain)) throw new PeopleError(403, brain.caps.image && !g.pictures ? 'Your group cannot make pictures on this rig.' : `Your group cannot use "${brain.row.name}". Choose another brain.`);
+    if (!this.mayUse(id, brain)) throw new PeopleError(403, brain.caps.video ? 'Only the owner can make videos on this rig.' : brain.caps.image && !g.pictures ? 'Your group cannot make pictures on this rig.' : `Your group cannot use "${brain.row.name}". Choose another brain.`);
     const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
     const today = this.s.get<{ n: number }>('SELECT COUNT(*) AS n FROM usage WHERE user_id = ? AND at >= ? AND space != \'door step\'', id, dayStart.getTime())!.n;
     // Work still waiting or running counts as well, or many requests sent at once would all slip under the limit.

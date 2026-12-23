@@ -352,11 +352,11 @@ function renderStart() {
 function renderKeep() {
   const now = view.settings.keepPicturesDays;
   const pick = async (d, btn) => {
-    if (d < now && view.pictures > 0 && !(await confirmBox(`Keep pictures for ${d === 1 ? '1 day' : d + ' days'} only?`, `Saved pictures older than ${d === 1 ? '1 day' : d + ' days'} will be deleted.`, 'Yes, keep them for less time'))) return;
-    await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { keepPicturesDays: d } })); toast(`Saved: pictures are kept for ${d === 1 ? '1 day' : d + ' days'}.`); });
+    if (d < now && view.pictures > 0 && !(await confirmBox(`Keep pictures and videos for ${d === 1 ? '1 day' : d + ' days'} only?`, `Saved pictures and videos older than ${d === 1 ? '1 day' : d + ' days'} will be deleted.`, 'Yes, keep them for less time'))) return;
+    await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { keepPicturesDays: d } })); toast(`Saved: pictures and videos are kept for ${d === 1 ? '1 day' : d + ' days'}.`); });
   };
   swap(els.keep,
-    h('h2', { class: 'question', id: 'q-keep', text: 'How long should pictures be kept?' }),
+    h('h2', { class: 'question', id: 'q-keep', text: 'How long should pictures and videos be kept?' }),
     h('p', { class: 'question-sub', text: 'They are saved on this PC. Older ones are deleted by themselves.' }),
     h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'q-keep' },
       (view.settings.keepChoices || [1, 7, 30]).map(d => option(now === d, d === 1 ? '1 day' : `${d} days`, '', '', 'keep-' + d, btn => pick(d, btn)))));
@@ -409,9 +409,9 @@ function renderTidy() {
   swap(els.tidy,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Tidy up' })),
     h('ul', { class: 'tidy' },
-      row('tidy-pictures', 'Delete all saved pictures', view.pictures ? `${plural(view.pictures, 'picture')} saved on this PC now.` : 'No pictures are saved now.',
-        ['Delete all saved pictures?', `${plural(view.pictures, 'picture')} will be deleted from this PC. This cannot be undone.`, 'Delete the pictures'],
-        async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture')}.`); await load(); }),
+      row('tidy-pictures', 'Delete all saved pictures and videos', view.pictures ? `${plural(view.pictures, 'picture or video', 'pictures and videos')} saved on this PC now.` : 'No pictures or videos are saved now.',
+        ['Delete all saved pictures and videos?', `${plural(view.pictures, 'picture or video', 'pictures and videos')} will be deleted from this PC. This cannot be undone.`, 'Delete them'],
+        async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture or video', 'pictures and videos')}.`); await load(); }),
       row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
         ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
         async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),

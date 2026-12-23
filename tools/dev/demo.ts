@@ -19,6 +19,8 @@ const slow = ['--delay', '120', '--words', '120', '--load', '1500'];
 const t1 = core.brains.add({ name: 'Writer 9B', kind: 'builtin-text', config: textCfg(5000, slow) });
 const t2 = core.brains.add({ name: 'Quick Helper 4B', kind: 'builtin-text', config: textCfg(1000, slow) });
 const p1 = core.brains.add({ name: 'Painter', kind: 'builtin-image', config: picCfg(5000, ['--delay', '900']) });
+// ATLAS_DEMO_VIDEO: any WebM file, shown as the "finished" video. Without it there is no video brain.
+if (process.env.ATLAS_DEMO_VIDEO) core.brains.add({ name: 'Film maker', kind: 'builtin-video', config: { ...picCfg(5000, ['--delay', '400', '--video', process.env.ATLAS_DEMO_VIDEO]), width: 1280, height: 704, frames: 73, fps: 24 } });
 core.store.run("INSERT INTO users (id, name, role, priority) VALUES ('kid', 'Maya', 'member', 3), ('friend', 'Leo', 'adult', 5)");
 // Some history so the usage screens are not empty.
 const day = 86_400_000, now = Date.now();

@@ -1,5 +1,6 @@
 // For maintainers: rebuilds the model list that ships with Atlas (src/core/catalog/seed.json)
-// from Hugging Face.   node tools/update-catalog-seed.ts [--keep-text | --only-experts]
+// from Hugging Face.   node tools/update-catalog-seed.ts [--keep-text | --only-experts | --only-video]
+// --only-video: leaves the list as it is, and only reads again which files the video models are made of.
 // --only-experts: leaves the list as it is, and only reads again how the models of experts are made up.
 // Sends nothing but the public questions "what does publisher X offer" and "what files are in repository Y".
 import fs from 'node:fs';
@@ -69,6 +70,47 @@ const SETS: Set[] = [
     recipe: { steps: 10, cfg: 1, sampler: 'euler', ...size }, workingMb: 4000,
     note: 'For anime and drawings, not for photos. Three files are downloaded together.', terms: 'Licence: the model is for non-commercial use only. The pictures you make may be used for business too.' },
 ];
+// Video models: sets of files again, for the same engine, with the settings its guide gives (docs/models/wan.md there).
+// None of them has been run on a real card by this project yet, so all are "untried" and workingMb is an estimate.
+type VideoSet = Omit<Set, 'files' | 'with'> & { files: [quant: string, file: string, first?: string][]; with: [role: 't5xxl' | 'vae', repo: string, file: string][] };
+const UMT5: VideoSet['with'][number] = ['t5xxl', 'city96/umt5-xxl-encoder-gguf', 'umt5-xxl-encoder-Q5_K_M.gguf'];
+const WAN22_VAE: VideoSet['with'][number] = ['vae', 'Comfy-Org/Wan_2.2_ComfyUI_Repackaged', 'split_files/vae/wan2.2_vae.safetensors'];
+const WAN21_VAE: VideoSet['with'][number] = ['vae', 'Comfy-Org/Wan_2.1_ComfyUI_repackaged', 'split_files/vae/wan_2.1_vae.safetensors'];
+const VIDEO_SETS: VideoSet[] = [
+  { id: 'QuantStack/Wan2.2-TI2V-5B-GGUF', name: 'Wan 2.2 5B', base: 'Wan-AI/Wan2.2-TI2V-5B', licence: 'apache-2.0', createdAt: '2025-07-28', untried: true, paramsB: 5,
+    files: gguf('Wan2.2-TI2V-5B'), with: [UMT5, WAN22_VAE], recipe: { steps: 20, cfg: 5, sampler: 'euler', flowShift: 5, width: 1280, height: 704, frames: 73, fps: 24 }, workingMb: 4000,
+    note: 'Sharp, smooth videos of a few seconds. A good first choice. Expect to wait many minutes for each one. Three files are downloaded together.' },
+  { id: 'FastVideo/FastWan2.2-TI2V-5B-FullAttn-Diffusers', name: 'FastWan 2.2 5B', base: 'Wan-AI/Wan2.2-TI2V-5B', licence: 'apache-2.0', createdAt: '2025-08-02', untried: true, paramsB: 5,
+    files: [['F16', 'transformer/diffusion_pytorch_model.safetensors']], with: [UMT5, WAN22_VAE], recipe: { steps: 3, cfg: 1, sampler: 'lcm', sigmas: [1, 0.757, 0.522, 0], width: 832, height: 480, frames: 81, fps: 16 }, workingMb: 3000,
+    note: 'The quick sister of Wan 2.2 5B: works in 3 steps in place of 20. Three files are downloaded together.' },
+  { id: 'QuantStack/Wan2.2-T2V-A14B-GGUF', name: 'Wan 2.2 14B', base: 'Wan-AI/Wan2.2-T2V-A14B', licence: 'apache-2.0', createdAt: '2025-07-28', untried: true, paramsB: 14,
+    files: ['Q6_K', 'Q5_K_M', 'Q4_K_M', 'Q3_K_M'].map(q => [q, `LowNoise/Wan2.2-T2V-A14B-LowNoise-${q}.gguf`, `HighNoise/Wan2.2-T2V-A14B-HighNoise-${q}.gguf`]), with: [UMT5, WAN21_VAE],
+    recipe: { steps: 20, cfg: 3, sampler: 'euler', flowShift: 12, moeBoundary: 0.875, width: 832, height: 480, frames: 81, fps: 16 }, workingMb: 4000,
+    note: 'The most capable one here, and the slowest: two large models take turns. Needs a lot of ordinary memory. Four files are downloaded together.' },
+  { id: 'Comfy-Org/Wan_2.1_ComfyUI_repackaged', name: 'Wan 2.1 1.3B', base: 'Wan-AI/Wan2.1-T2V-1.3B', licence: 'apache-2.0', createdAt: '2025-02-25', untried: true, paramsB: 1.3,
+    files: [['F16', 'split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors']], with: [UMT5, WAN21_VAE], recipe: { steps: 20, cfg: 6, sampler: 'euler', flowShift: 3, width: 832, height: 480, frames: 81, fps: 16 }, workingMb: 3000,
+    note: 'Small, for graphics cards with 8 GB. Simpler videos than the larger ones. Three files are downloaded together.' },
+];
+async function videoEntries(): Promise<Entry[]> {
+  const out: Entry[] = [];
+  for (const { files, with: extras, ...s } of VIDEO_SETS) {
+    const e: Entry = { ...s, kind: 'video', publisher: s.id.split('/')[0], tasks: ['videos'], downloads: 0, likes: 0, variants: [], extras: [] };
+    for (const [q, f, first] of files) {
+      const v = await pick(s.id, f, q);
+      if (first) { const { file, sizeBytes, sha256 } = await pick(s.id, first, q); v.first = { file, sizeBytes, sha256 }; }
+      e.variants.push(v);
+    }
+    for (const [role, repo, f] of extras) e.extras!.push({ ...await pick(repo, f, role, true), role });
+    out.push(e);
+  }
+  return out;
+}
+if (process.argv.includes('--only-video')) {
+  const seed = JSON.parse(fs.readFileSync(SEED, 'utf8')) as { updatedAt: string; entries: Entry[] };
+  seed.entries = [...seed.entries.filter(e => e.kind !== 'video'), ...await videoEntries()];
+  fs.writeFileSync(SEED, JSON.stringify(seed, null, 1) + '\n');
+  process.exit(0);
+}
 /** Models made of experts: how much of each file they are. Only the start of a file is read (a few MB), never the model. */
 async function addExperts(entries: Entry[]) {
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-seed-')), 'start.gguf');
@@ -121,10 +163,12 @@ for (const { files, with: extras, ...s } of SETS) {
   pictures.push(e);
 }
 
+const videos = await videoEntries();
+
 const old = process.argv.includes('--keep-text') ? JSON.parse(fs.readFileSync(SEED, 'utf8')) as { updatedAt: string; entries: Entry[] } : null;
 const text = old ? old.entries.filter(e => e.kind === 'text' && !e.abliterated) : await fetchCatalog(HF, m => console.log(' ', m));
 const abliterated = await fetchAbliterated(HF, m => console.log(' ', m));
 if (!text.length || !abliterated.length) throw new Error('Hugging Face sent nothing: the list was left as it was');
 await addExperts([...text, ...abliterated]);
-fs.writeFileSync(SEED, JSON.stringify({ updatedAt: old?.updatedAt ?? new Date().toISOString(), entries: [...text, ...abliterated, ...pictures] }, null, 1) + '\n');
-console.log(`${text.length} text, ${abliterated.length} abliterated and ${pictures.length} picture models written.`);
+fs.writeFileSync(SEED, JSON.stringify({ updatedAt: old?.updatedAt ?? new Date().toISOString(), entries: [...text, ...abliterated, ...pictures, ...videos] }, null, 1) + '\n');
+console.log(`${text.length} text, ${abliterated.length} abliterated, ${pictures.length} picture and ${videos.length} video models written.`);

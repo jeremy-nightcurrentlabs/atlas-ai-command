@@ -123,7 +123,9 @@ computer and downloads it. You can add more at any time:
 - **Models** screen: a list of models with a plain note on how well each fits this computer.
   Press Download and Atlas does the rest. Each model has its own licence: read it.
   *Making pictures* has nine picture models. Only Z-Image Turbo has been run on a real card by this
-  project so far; the others say so on their card. *Show abliterated models* adds text models whose
+  project so far; the others say so on their card. *Making
+  videos* has four video models, set up from the engine's own guide; none of them has been run on a real
+  card by this project yet. *Show abliterated models* adds text models whose
   built-in refusals were taken out. They stay hidden until you tick it and are never recommended.
 - **Brains** screen, *A model file on this PC*: for a model file you already have.
 - **Brains** screen, *Models already on this PC* and *A model server*: for models another
@@ -132,6 +134,10 @@ computer and downloads it. You can add more at any time:
 
 Pictures need a picture model. Some are three files (the picture model, a text encoder and a
 "VAE"); Atlas fetches or asks for each.
+
+Videos need a video model from the **Models** screen (about 7 to 28 GB, three or four files). Atlas then makes
+short videos without sound from a description, on this PC and for the owner only. It takes a graphics card,
+a good deal of ordinary memory, and many minutes for each video.
 
 ## Try it
 
@@ -150,6 +156,7 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 |---|---|
 | Core service, screens, desktop window and tray icon | Working |
 | Built-in text and picture engines, model list with downloads | Working |
+| Short videos from a description, on this PC | Built and tested with a stand-in engine; not yet run with a real video model |
 | Graphics card decision-maker, jobs that pause and continue, owner switch | Working |
 | First-start guide, Safety screen, PIN | Working |
 | Tools with approvals, your own tools, reminders, commands in a workspace | Working |

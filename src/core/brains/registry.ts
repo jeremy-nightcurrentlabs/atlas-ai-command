@@ -8,7 +8,7 @@ import { placeLabel } from './types.ts';
 import { makeBrain } from './adapters.ts';
 import { ollamaModelsDir } from '../paths.ts';
 
-const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'ollama', 'openai'];
+const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai'];
 
 export class BrainRegistry {
   private store: Store;
@@ -69,6 +69,10 @@ export class BrainRegistry {
       if (!c.model && !c.diffusionModel) throw new Error('A picture brain needs a model file');
       for (const [k, w] of [['model', 'The model file'], ['diffusionModel', 'The picture model file'], ['llm', 'The text-encoder file'], ['vae', 'The VAE file']] as const) if (c[k]) file(c[k], w);
     }
+    if (kind === 'builtin-video' && !c.engineCmd) {
+      for (const [k, w] of [['diffusionModel', 'The video model file'], ['t5xxl', 'The text-encoder file'], ['vae', 'The VAE file']] as const) file(c[k], w);
+      if (c.highNoiseModel) file(c.highNoiseModel, 'The second video model file');
+    }
     if (kind === 'ollama') { url(c.url); if (!c.model) throw new Error('Choose one of the Ollama models'); }
     if (kind === 'openai') { url(c.url); }
   }
@@ -76,7 +80,7 @@ export class BrainRegistry {
   view(b: Brain, remembered?: number) {
     return { id: b.row.id, name: b.row.name, kind: b.row.kind, place: b.place, where: placeLabel(b.place), managed: b.managed,
       usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: remembered ?? b.needMb(), measured: remembered !== undefined, ...(b.split?.() ? { sharesFromMb: b.split()!.leastMb } : {}),
-      resume: b.caps.image ? 'restarts with the same seed' : b.caps.canContinue ? 'continues where it stopped' : 'restarts on resume',
+      resume: b.caps.image || b.caps.video ? 'restarts with the same seed' : b.caps.canContinue ? 'continues where it stopped' : 'restarts on resume',
       config: b.row.config, ...(b.pool ? { pool: b.pool } : {}) };
   }
 }

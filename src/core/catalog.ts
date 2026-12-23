@@ -26,13 +26,15 @@ export type Hardware = {
   gpu: { found: boolean; name: string; totalMb: number; otherProgramsMb: number; exact: boolean };
   ramMb: number; ramFreeMb: number; cpu: { name: string; cores: number }; diskFreeMb: number; system: string;
 };
-export type Variant = { file: string; quant: string; sizeBytes: number; sha256: string; repo?: string; experts?: Experts };
+export type Variant = { file: string; quant: string; sizeBytes: number; sha256: string; repo?: string; experts?: Experts;
+  /** Some video models are two files that take turns: this one draws the rough start, the main one the details. */
+  first?: { file: string; sizeBytes: number; sha256: string } };
 export type Entry = {
-  id: string; kind: 'text' | 'picture'; name: string; publisher: string; base?: string; licence?: string;
+  id: string; kind: 'text' | 'picture' | 'video'; name: string; publisher: string; base?: string; licence?: string;
   paramsB?: number; tasks: string[]; downloads: number; likes: number; createdAt: string;
   variants: Variant[]; mmproj?: Variant;
-  // picture models: the other files the set needs, the settings that suit it, and what it took when measured
-  extras?: (Variant & { role: 'llm' | 'vae' })[]; recipe?: Record<string, number | string | boolean | number[]>; workingMb?: number; note?: string;
+  // picture and video models: the other files the set needs, the settings that suit it, and what it took when measured
+  extras?: (Variant & { role: 'llm' | 'vae' | 't5xxl' })[]; recipe?: Record<string, number | string | boolean | number[]>; workingMb?: number; note?: string;
   terms?: string;          // what the licence does not allow, in plain words
   untried?: boolean;       // set up from its makers' instructions, not yet run on a real card by this project
   abliterated?: boolean;   // its built-in refusals were taken out: shown only when the owner asks for these
@@ -85,6 +87,17 @@ export function needMb(sizeBytes: number, mmprojBytes = 0, ctx = 8192): number {
 
 /** Graphics memory a picture model needs: the model itself plus room to work in. The files of a set take turns on the card, so the largest one counts. */
 export const pictureNeedMb = (sizeBytes: number, workingMb = 2300, extras: { sizeBytes: number }[] = []) => Math.ceil(Math.max(sizeBytes, ...extras.map(x => x.sizeBytes)) / MB + workingMb);
+
+/** What the files of a video model take in ordinary memory: they all wait there for their turn on the card. */
+const waitingMb = (v: Variant, extras: { sizeBytes: number }[] = []) => (v.sizeBytes + (v.first?.sizeBytes ?? 0) + extras.reduce((n, x) => n + x.sizeBytes, 0)) / MB;
+/** Does this video model suit this computer? It has to fit the card and ordinary memory, and is no use without a card. */
+export function videoFitOf(v: Variant, e: Pick<Entry, 'extras' | 'workingMb'>, hw: Hardware): ReturnType<typeof fitOf> {
+  const need = pictureNeedMb(v.sizeBytes, e.workingMb, e.extras), ram = waitingMb(v, e.extras), gb = (n: number) => Math.round(n / 1024);
+  if (!hw.gpu.found) return { fit: 'no', needMb: need, onCardPct: 0, words: 'Making videos needs a graphics card, and none was found.' };
+  const f = fitOf(v.sizeBytes, 0, hw, 'gpu', need);
+  if (f.fit !== 'no' && ram > hw.ramMb * 0.6) return { fit: 'no', needMb: need, onCardPct: f.onCardPct, words: `Too big for this computer: its files need about ${gb(ram)} GB of ordinary memory, and this computer has ${gb(hw.ramMb)} GB for everything.` };
+  return f;
+}
 
 /** Does this file suit this computer? */
 export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode: RunMode, fixedNeedMb?: number, experts?: Experts | null): { fit: Fit; needMb: number; onCardPct: number; words: string } {
@@ -265,7 +278,7 @@ type Deps = {
   allowed: () => boolean;                  // the owner's safety choice: may Atlas fetch from the internet
   hf?: string;                             // tests point this at a stand-in
 };
-type Part = { repo: string; file: string; sizeBytes: number; sha256: string; dest: string; role: 'model' | 'mmproj' | 'llm' | 'vae' };
+type Part = { repo: string; file: string; sizeBytes: number; sha256: string; dest: string; role: 'model' | 'mmproj' | 'llm' | 'vae' | 't5xxl' | 'first' };
 export type Download = {
   key: string; id: string; name: string; state: 'waiting' | 'downloading' | 'checking' | 'done' | 'failed' | 'cancelled';
   totalBytes: number; doneBytes: number; error?: string; brainId?: string; startedAt: number;
@@ -292,10 +305,10 @@ export class Catalog extends EventEmitter {
     try { const c = JSON.parse(fs.readFileSync(this.file(), 'utf8')); if (Array.isArray(c.entries) && c.entries.length) return { ...c, entries: this.whole(c.entries), refreshed: true }; } catch { /* use the list that came with Atlas */ }
     return { ...this.seed, refreshed: false };
   }
-  /** A fetched list, with what a search does not bring: picture models (they come with Atlas, so a newer Atlas brings newer ones), and abliterated models when none were found. */
+  /** A fetched list, with what a search does not bring: picture and video models (they come with Atlas, so a newer Atlas brings newer ones), and abliterated models when none were found. */
   private whole(fetched: Entry[]): Entry[] {
-    const text = fetched.filter(e => e.kind !== 'picture').map(e => ({ ...e, variants: e.variants.filter(v => !HELPER.test(v.file)) })).filter(e => e.variants.length);
-    return [...text, ...this.seed.entries.filter(e => e.kind === 'picture' || (e.abliterated && !text.some(t => t.abliterated)))];
+    const text = fetched.filter(e => e.kind === 'text').map(e => ({ ...e, variants: e.variants.filter(v => !HELPER.test(v.file)) })).filter(e => e.variants.length);
+    return [...text, ...this.seed.entries.filter(e => e.kind !== 'text' || (e.abliterated && !text.some(t => t.abliterated)))];
   }
   runMode(): RunMode { return this.d.store.getSetting<RunMode>('models.runMode', 'gpu') === 'mixed' ? 'mixed' : 'gpu'; }
   setRunMode(m: unknown) { if (m !== 'gpu' && m !== 'mixed') throw Object.assign(new Error('Choose graphics card only, or graphics card and memory together'), { status: 400 }); this.d.store.setSetting('models.runMode', m); }
@@ -334,9 +347,9 @@ export class Catalog extends EventEmitter {
     const models = cur.entries.map(e => {
       const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
       const variants = e.variants.map(v => {
-        const f = fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb, e.extras) : undefined, e.kind === 'text' ? this.expertsFor(e, v) : null);
+        const f = e.kind === 'video' ? videoFitOf(v, e, hw) : fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb, e.extras) : undefined, e.kind === 'text' ? this.expertsFor(e, v) : null);
         const brain = have.get(`hf:${e.id}/${v.file}`);
-        return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
+        return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (v.first?.sizeBytes ?? 0) + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
           usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
           experts: e.kind === 'text' && !!this.expertsFor(e, v), installed: !!brain, brainId: brain?.row.id, tokensPerSecond: brain ? this.speed(brain.row.id) : undefined };
       });
@@ -350,19 +363,19 @@ export class Catalog extends EventEmitter {
     // Recommended: for each kind of work, the largest models that run fully on the graphics card (larger usually means more capable).
     const good = (m: typeof models[number]) => m.fit === 'great' || m.fit === 'ok';
     const recommended: Record<string, string[]> = {};
-    for (const task of ['chat', 'coding', 'ui', 'vision', 'reasoning', 'fast', 'pictures']) {
-      const pool = models.filter(m => good(m) && !m.abliterated && (task === 'pictures' ? m.kind === 'picture' : m.kind === 'text' && (m.tasks.includes(task) || (task === 'coding' && m.tasks.includes('coding-general')))));
+    for (const task of ['chat', 'coding', 'ui', 'vision', 'reasoning', 'fast', 'pictures', 'videos']) {
+      const pool = models.filter(m => good(m) && !m.abliterated && (task === 'pictures' ? m.kind === 'picture' : task === 'videos' ? m.kind === 'video' : m.kind === 'text' && (m.tasks.includes(task) || (task === 'coding' && m.tasks.includes('coding-general')))));
       const rank = (m: typeof models[number]) => (task === 'coding' && m.tasks.includes('coding') ? 1000 : 0) + (task === 'chat' && m.tasks.includes('coding') ? -4 : 0)
         + (m.paramsB ?? 0) + (m.fit === 'great' ? 1.5 : 0) + Math.log10(m.downloads + 10) / 10;
-      // Picture models are listed by hand, best choice first. The rest are ranked.
-      recommended[task] = (task === 'pictures' ? pool : pool.sort((a, b) => rank(b) - rank(a))).slice(0, 3).map(m => m.id);
+      // Picture and video models are listed by hand, best choice first. The rest are ranked.
+      recommended[task] = (task === 'pictures' || task === 'videos' ? pool : pool.sort((a, b) => rank(b) - rank(a))).slice(0, 3).map(m => m.id);
     }
     return { hardware: hw, runMode: mode, updatedAt: cur.updatedAt, refreshed: cur.refreshed, canFetch: this.d.allowed(), refreshing: this.refreshing,
-      tasks: [['chat', 'Everyday chat'], ['coding', 'Writing code'], ['ui', 'Building screens and websites'], ['vision', 'Reading pictures'], ['reasoning', 'Careful step-by-step thinking'], ['fast', 'Small and quick'], ['pictures', 'Making pictures']],
+      tasks: [['chat', 'Everyday chat'], ['coding', 'Writing code'], ['ui', 'Building screens and websites'], ['vision', 'Reading pictures'], ['reasoning', 'Careful step-by-step thinking'], ['fast', 'Small and quick'], ['pictures', 'Making pictures'], ['videos', 'Making videos']],
       recommended, models, downloads: this.downloads() };
   }
 
-  /** Fetches a fresh list from Hugging Face. Picture models are kept from the shipped list. */
+  /** Fetches a fresh list from Hugging Face. Picture and video models are kept from the shipped list. */
   async refresh(): Promise<{ models: number; added: string[]; abliterated: string[] }> {
     if (!this.d.allowed()) throw Object.assign(new Error('Fetching from the internet is turned off on the Safety screen.'), { status: 403 });
     if (this.refreshing) throw Object.assign(new Error('Already looking for models. Give it a moment.'), { status: 409 });
@@ -385,7 +398,7 @@ export class Catalog extends EventEmitter {
   /** The files a model is made of, and where each one goes. A list entry that is not valid stops here. */
   private partsOf(entry: Entry, variant: Variant): Part[] {
     const part = (v: Variant, role: Part['role']): Part => { const repo = v.repo ?? entry.id; return { repo, file: v.file, sizeBytes: v.sizeBytes, sha256: v.sha256, dest: path.join(this.d.paths.models, 'hf', repo.replace('/', '__'), path.basename(v.file)), role }; };
-    const parts = [part(variant, 'model'), ...(entry.mmproj ? [part(entry.mmproj, 'mmproj')] : []), ...(entry.extras ?? []).map(x => part(x, x.role))];
+    const parts = [part(variant, 'model'), ...(variant.first ? [part({ ...variant.first, quant: variant.quant, repo: variant.repo }, 'first')] : []), ...(entry.mmproj ? [part(entry.mmproj, 'mmproj')] : []), ...(entry.extras ?? []).map(x => part(x, x.role))];
     for (const p of parts) if (!/^[\w.-]+\/[\w.-]+$/.test(p.repo) || !/^[\w./-]+\.(gguf|safetensors)$/.test(p.file) || p.file.includes('..') || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new Error('The list entry for that model is not valid.');
     return parts;
   }
@@ -650,6 +663,10 @@ export class Catalog extends EventEmitter {
     let name = j.name; for (let n = 2; names.has(name); n++) name = `${j.name} ${n}`;
     if (entry.kind === 'picture') {
       return this.d.brains.add({ name, kind: 'builtin-image', config: { diffusionModel: get('model'), llm: get('llm'), vae: get('vae'), source, offloadToCpu: true, ...(entry.recipe ?? {}),
+        vramEstimateMb: pictureNeedMb(variant.sizeBytes, entry.workingMb, entry.extras) } }).row.id;
+    }
+    if (entry.kind === 'video') {
+      return this.d.brains.add({ name, kind: 'builtin-video', config: { diffusionModel: get('model'), ...(get('first') ? { highNoiseModel: get('first') } : {}), t5xxl: get('t5xxl'), vae: get('vae'), source, ...(entry.recipe ?? {}),
         vramEstimateMb: pictureNeedMb(variant.sizeBytes, entry.workingMb, entry.extras) } }).row.id;
     }
     const model = get('model')!, proj = get('mmproj');

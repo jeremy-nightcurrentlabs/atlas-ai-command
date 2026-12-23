@@ -14,7 +14,7 @@ export type SwitchState = 'open' | 'paused' | 'draining' | 'held';
 export type SwitchReport = {
   state: SwitchState; at: number; action: string;
   jobsPaused: number; jobsStopped: number; jobsWaiting: number;
-  answers: number; pictures: number;      // what kind of running work was paused or stopped
+  answers: number; pictures: number; videos: number;      // what kind of running work was paused or stopped
   enginesStopped: number; gpuBefore: GpuReading | null; gpuAfter: GpuReading | null;
 };
 
@@ -79,7 +79,7 @@ export class OwnerSwitch extends EventEmitter {
     }
     const after = await this.measure();
     const rep: SwitchReport = { state, at: Date.now(), action, jobsPaused: how === 'pause' ? running.length : 0, jobsStopped: how === 'stop' ? running.length + pausedEarlier.length : 0,
-      answers: [...running, ...pausedEarlier].filter(j => j.kind === 'text').length, pictures: [...running, ...pausedEarlier].filter(j => j.kind === 'image').length,
+      answers: [...running, ...pausedEarlier].filter(j => j.kind === 'text').length, pictures: [...running, ...pausedEarlier].filter(j => j.kind === 'image').length, videos: [...running, ...pausedEarlier].filter(j => j.kind === 'video').length,
       jobsWaiting: g.snapshot().queue.length, enginesStopped: engines, gpuBefore: before ?? gpuBefore, gpuAfter: after };
     this.lastReport = rep;
     this.emit('change', this.state);

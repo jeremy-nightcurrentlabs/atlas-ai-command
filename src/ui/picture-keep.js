@@ -26,6 +26,7 @@ async function readDays() {
   return days;
 }
 
+const videoAddress = id => `/api/videos/${encodeURIComponent(id)}.webm`;
 const address = id => `/api/pictures/${encodeURIComponent(id)}.png`;
 
 /** "Pictures > Atlas" for the usual place; otherwise the last two folder names. */
@@ -59,8 +60,19 @@ export function pictureImg(id, cls, alt, gone, madeAt) {
   return img;
 }
 
-/** The buttons and lines under a finished picture. */
-export function pictureActions(id) {
+/** A finished video, with the buttons of a player. Words stand in its place when it is gone. */
+export function videoPlayer(id, cls, about, gone) {
+  const v = h('video', { class: cls, src: videoAddress(id), controls: true, loop: true, playsinline: true, preload: 'auto', 'aria-label': about || 'The video that was made' });
+  v.addEventListener('error', () => {
+    v.replaceWith(h('div', { class: `${cls} placeholder`, role: 'img', 'aria-label': 'This video is not there' }, icon('video', 22), h('span', { text: 'This video cannot be shown. It may have been deleted for its age.' })));
+    api(`/api/pictures/${encodeURIComponent(id)}/where`).then(w => { if (!w.here && gone) gone(); }).catch(() => {});
+  }, { once: true });
+  return v;
+}
+
+/** The buttons and lines under a finished picture, or a finished video. */
+export function pictureActions(id, kind = 'image') {
+  const video = kind === 'video', thing = video ? 'video' : 'picture';
   const box = h('div', { class: 'pic-keep', 'data-picture': id });
   let gone = false;
   const draw = () => {
@@ -78,16 +90,16 @@ export function pictureActions(id) {
     }
     const keep = path
       ? h('button', { type: 'button', class: 'btn kept', 'data-key': 'pic-keep', disabled: true }, icon('check', 17), h('span', { text: 'Kept' }))
-      : h('button', { type: 'button', class: 'btn primary', 'data-key': 'pic-keep' }, icon('download', 17), h('span', { text: 'Keep this picture' }));
+      : h('button', { type: 'button', class: 'btn primary', 'data-key': 'pic-keep' }, icon('download', 17), h('span', { text: `Keep this ${thing}` }));
     if (!path) keep.addEventListener('click', () => act(keep, async () => {
       const out = await api(`/api/pictures/${encodeURIComponent(id)}/keep`, { method: 'POST' });
       remember(id, out.path);
-      toast(out.already ? 'This picture was already kept. Atlas will not delete that copy.' : 'Kept. Atlas will not delete this copy.');
+      toast(out.already ? `This ${thing} was already kept. Atlas will not delete that copy.` : 'Kept. Atlas will not delete this copy.');
       draw();
       box.querySelector('[data-key="pic-show"]')?.focus({ preventScroll: true });
     }));
     // The core sends this address as a file to save, under a readable name; the window's own sign-in goes with it.
-    const save = h('a', { class: 'btn', 'data-key': 'pic-save', href: address(id) + '?download=1', download: `Atlas picture ${id.slice(0, 8)}.png` }, icon('file', 17), h('span', { text: 'Save a copy as...' }));
+    const save = h('a', { class: 'btn', 'data-key': 'pic-save', href: (video ? videoAddress(id) : address(id)) + '?download=1', download: `Atlas ${thing} ${id.slice(0, 8)}.${video ? 'webm' : 'png'}` }, icon('file', 17), h('span', { text: 'Save a copy as...' }));
     const setting = h('a', { class: 'linkish', href: '#/safety/cleanup', 'data-key': 'pic-setting', text: 'Change how long' });
     const line = path
       ? h('p', { class: 'pic-kept-line', role: 'status' }, icon('check', 17), h('span', {}, 'Kept in ', h('strong', { text: placeWords(folderOf(path)) }), '. Atlas never deletes anything there.'))
@@ -104,14 +116,14 @@ export function pictureActions(id) {
   return box;
 }
 
-/** A picture with its buttons, in a window of its own. Used where a list knows only that a picture was made. */
-export function openPicture(id, words, madeAt) {
+/** A picture or a video with its buttons, in a window of its own. Used where a list knows only that a picture was made. */
+export function openPicture(id, words, madeAt, kind = 'image') {
   return modal(done => {
-    const actions = pictureActions(id);
+    const actions = pictureActions(id, kind);
     return h('div', { class: 'pic-dialog' },
-      h('h2', { id: 'dialog-title', text: 'The picture' }),
+      h('h2', { id: 'dialog-title', text: kind === 'video' ? 'The video' : 'The picture' }),
       words ? h('p', { class: 'muted', text: words }) : null,
-      h('div', { class: 'pic-frame small' }, pictureImg(id, 'pic-big', 'The picture that was made', () => actions.markGone(), madeAt)),
+      h('div', { class: 'pic-frame small' }, kind === 'video' ? videoPlayer(id, 'pic-big', '', () => actions.markGone()) : pictureImg(id, 'pic-big', 'The picture that was made', () => actions.markGone(), madeAt)),
       actions,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', 'data-key': 'pic-close', onclick: () => done(false), text: 'Close' })));
   }, { calm: true });

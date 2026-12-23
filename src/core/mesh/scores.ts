@@ -154,6 +154,10 @@ export class Scores {
       return r?.o && r.ms ? Math.round(r.o * 10_000 / r.ms) / 10 : null;
     });
   }
+  /** Only this PC makes videos, so the record of activity knows how long they take. */
+  videoMs(brainId: string): number | null {
+    return this.keep(`v|${brainId}`, () => { const r = this.s.get<{ ms: number | null }>("SELECT AVG(run_ms) AS ms FROM (SELECT run_ms FROM usage WHERE brain_id = ? AND kind = 'video' AND result = 'ok' ORDER BY at DESC LIMIT 5)", brainId); return r?.ms ? Math.round(r.ms) : null; });
+  }
   pictureMs(brainId: string): number | null {
     return this.keep(`p|${brainId}`, () => { const r = this.s.get<{ ms: number | null }>("SELECT AVG(run_ms) AS ms FROM (SELECT run_ms FROM mesh_runs WHERE brain_id = ? AND node = '' AND ok = 1 AND task = 'picture' ORDER BY at DESC LIMIT 10)", brainId); return r?.ms ? Math.round(r.ms) : null; });
   }

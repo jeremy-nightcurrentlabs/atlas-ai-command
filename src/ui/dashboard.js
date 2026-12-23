@@ -1,5 +1,5 @@
 // Dashboard: the owner switch, the graphics card, what is running, who is waiting, recent decisions.
-import { h, s, swap, api, act, confirmBox, toast, mb, mem, num, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { h, s, swap, api, act, confirmBox, toast, mb, mem, num, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { seal, verdictWords } from './safety.js';
 
@@ -70,14 +70,14 @@ function render(st) {
 function reportText(r, st) {
   if (!r) return '';
   const parts = [];
-  const kinds = [r.answers ? plural(r.answers, 'answer') : '', r.pictures ? plural(r.pictures, 'picture') : ''].filter(Boolean).join(' and ') || plural(r.jobsPaused || r.jobsStopped, 'job');
+  const kinds = [r.answers ? plural(r.answers, 'answer') : '', r.pictures ? plural(r.pictures, 'picture') : '', r.videos ? plural(r.videos, 'video') : ''].filter(Boolean).join(' and ') || plural(r.jobsPaused || r.jobsStopped, 'job');
   if (r.jobsPaused) parts.push(`Paused ${kinds}.`);
   if (r.jobsStopped) parts.push(`Ended ${kinds}.`);
   if (r.enginesStopped) parts.push(`Stopped ${plural(r.enginesStopped, 'model')}.`);
   if (r.jobsWaiting) {
     const q = st?.queue || [];
-    const a = q.filter(x => x.kind !== 'image').length, p = q.filter(x => x.kind === 'image').length;
-    const w = a + p === r.jobsWaiting ? [a ? plural(a, 'answer') : '', p ? plural(p, 'picture') : ''].filter(Boolean).join(' and ') : plural(r.jobsWaiting, 'piece', 'pieces') + ' of work';
+    const n = k => q.filter(x => x.kind === k).length, p = n('image'), v = n('video'), a = q.length - p - v;
+    const w = q.length === r.jobsWaiting ? [a ? plural(a, 'answer') : '', p ? plural(p, 'picture') : '', v ? plural(v, 'video') : ''].filter(Boolean).join(' and ') : plural(r.jobsWaiting, 'piece', 'pieces') + ' of work';
     parts.push(`${w} waiting.`);
   }
   if (!parts.length) parts.push(r.action === 'stop' ? 'Nothing was running.' : 'Nothing was running, nothing to pause.');
@@ -284,10 +284,11 @@ function progressOf(j, st) {
   if (j.state === 'paused') return h('span', { class: 'pill pause' }, icon('paused', 11), 'Paused, place saved');
   const loading = (st.loaded || []).find(l => l.brainId === j.brainId && l.state === 'loading');
   if (loading) return h('span', { class: 'doing', text: 'Starting the brain...' });
-  if (j.kind === 'image') {
+  if (j.kind === 'image' || j.kind === 'video') {
     const p = j.progress;
+    if (j.kind === 'video' && p && !p.total && stageWord(p.stage, 'video')) return h('span', { class: 'doing', text: `Now ${stageWord(p.stage, 'video')}...` });
     if (!p || !p.total) return h('span', { class: 'doing', text: 'Getting ready...' });
-    return h('div', { class: 'prog' }, stepBar(p), h('span', { class: 'prog-text', text: stepText(p) }));
+    return h('div', { class: 'prog' }, stepBar(p), h('span', { class: 'prog-text', text: stepText(p, j.kind) }));
   }
   return h('span', { class: 'doing live', title: TOKENS_HINT }, j.thinking ? 'Thinking' : 'Writing', j.tokensOut ? h('span', { class: 'fig detail-only', text: ` · ${j.tokensOut} tokens so far` }) : '');
 }
@@ -308,7 +309,7 @@ function renderWorking(st) {
           act(btn, () => api(`/api/jobs/${encodeURIComponent(j.id)}/stop`, { method: 'POST' }));
         });
         return h('li', { class: 'row-item job' },
-          h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(j.kind === 'image' ? 'picture' : 'try', 16)),
+          h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(j.kind === 'image' ? 'picture' : j.kind === 'video' ? 'video' : 'try', 16)),
           h('div', { class: 'grow' },
             h('div', { class: 'strong' }, `${(j.userName || who(j.userId))} · ${kindWord(j.kind)}`),
             h('div', { class: 'row-sub' }, nameNode(plainBrain(j.brainName, j.ranOn)), j.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Running on ${j.ranOn}` })) : null)),

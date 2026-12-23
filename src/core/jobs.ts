@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Governor, Grant } from './governor.ts';
-import type { Brain, ChatMessage, ToolSpec } from './brains/types.ts';
+import type { Brain, ChatMessage, RunCtx, ToolSpec, VideoRequest } from './brains/types.ts';
 import { placeLabel, refusalsRemoved } from './brains/types.ts';
 import { log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
@@ -22,7 +22,7 @@ import { pictureSize, type Sized } from './mesh/tasks.ts';
 import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
-export type JobKind = 'text' | 'image';
+export type JobKind = 'text' | 'image' | 'video';
 
 export type Job = {
   id: string; kind: JobKind; userId: string; space: string; brainId: string; brainName: string; priority: number;
@@ -44,11 +44,12 @@ export type Job = {
   opened?: string[];               // tools the brain fetched with more_tools during this job (see toolbox.ts)
   squeeze?: number;                // less than 1 when the estimate of what fits turned out too high in this job
   image?: { prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number };
+  video?: VideoRequest;
   // progress
   partial: string;                 // words written so far (text)
   thinking: boolean;
   progress?: { done: number; total: number; stage: string };
-  pictureFile?: string;
+  pictureFile?: string;            // the finished picture or video
   // the pool: a job that would have had to wait here may be sent, once, to the same model on another PC
   awayId?: string;                 // the brain on another PC it was sent to
   awayTried?: boolean;
@@ -74,7 +75,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter'> & { text?: string; seed?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type Deps = {
   store: Store; governor: Governor;
@@ -96,6 +97,8 @@ type Deps = {
 };
 
 const PACE_MS = 500;             // how often the screens hear how fast an answer is being written
+/** The longest video that can be asked for. */
+export const MOST_SECONDS = 10;
 const PAUSE = 'pause', STOP = 'stop';
 const MOVED = 'moved to another PC in the pool';
 const HOME = 'home';             // a job the pool sent away is called back to this PC
@@ -161,10 +164,27 @@ export class Jobs extends EventEmitter {
     return this.begin(job);
   }
 
-  private need(brainId: string, cap: 'text' | 'image'): Brain {
+  /** A video is made on this PC only, and always by the brain that was asked for. */
+  submitVideo(a: { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; seconds?: number; steps?: number; cfg?: number; seed?: number; priority?: number }): Job {
+    const brain = this.need(a.brainId, 'video'), c = brain.row.config;
+    const job = this.blank('video', a, brain);
+    const int = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? v as number : d);
+    const size = (v: unknown, d: number) => Math.round(int(v, 128, 1920, d) / 32) * 32;
+    const fps = int(c.fps, 1, 60, 16), usual = int(c.frames, 5, 241, 81);
+    const asked = typeof a.seconds === 'number' && a.seconds >= 0.5 && a.seconds <= MOST_SECONDS ? a.seconds * fps : usual;
+    job.video = { prompt: String(a.prompt).slice(0, 20_000), negative: typeof a.negative === 'string' ? a.negative.slice(0, 20_000) : typeof c.negative === 'string' ? c.negative : undefined,
+      width: size(a.width, size(c.width, 832)), height: size(a.height, size(c.height, 480)),
+      frames: Math.max(1, Math.round(asked / 4)) * 4 + 1, fps,       // the models make four pictures at a time, after the first
+      steps: int(a.steps, 1, 100, int(c.steps, 1, 100, 20)),
+      cfg: typeof a.cfg === 'number' && a.cfg >= 0 && a.cfg <= 30 ? a.cfg : typeof c.cfg === 'number' ? c.cfg : 5,
+      seed: int(a.seed, 0, 2 ** 31 - 1, crypto.randomInt(1, 2 ** 31 - 1)) };
+    return this.begin(job);
+  }
+
+  private need(brainId: string, cap: 'text' | 'image' | 'video'): Brain {
     const b = this.d.brain(brainId);
     if (!b) throw new Error('That brain does not exist');
-    if (!b.caps[cap]) throw new Error(cap === 'text' ? 'That brain cannot write answers' : 'That brain cannot make pictures');
+    if (!b.caps[cap]) throw new Error(cap === 'text' ? 'That brain cannot write answers' : cap === 'image' ? 'That brain cannot make pictures' : 'That brain cannot make videos');
     return b;
   }
 
@@ -243,7 +263,7 @@ export class Jobs extends EventEmitter {
         state: 'queued', createdAt: r.created_at, partial: cp.partial ?? '', thinking: false,
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
-        messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image,
+        messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image, video: cp.video,
         useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
@@ -256,7 +276,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, useTools: job.useTools, theirTools: job.theirTools, touchedBy: job.touchedBy, later: job.later, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, touchedBy: job.touchedBy, later: job.later, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
@@ -278,6 +298,7 @@ export class Jobs extends EventEmitter {
   private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
   private consider(job: Job, inLine = false): boolean {
+    if (job.kind === 'video') return false;
     if (job.unclear) return false;         // first this PC's own rules, then perhaps another PC
     const mesh = this.d.mesh?.();
     if (job.auto && mesh) {
@@ -487,14 +508,13 @@ export class Jobs extends EventEmitter {
             this.save(job);
           }
         } else {
-          const png = await brain.image!(job.image!, {
-            signal: ac.signal, engineUrl: grant.engineUrl, ...this.toOther(job, brain),
-            onProgress: (done, total, stage) => { job.progress = { done, total, stage }; this.emit('job', job); },
-          });
+          const ctx: RunCtx = { signal: ac.signal, engineUrl: grant.engineUrl, ...this.toOther(job, brain),
+            onProgress: (done, total, stage) => { job.progress = { done, total, stage }; this.emit('job', job); } };
+          const made = job.kind === 'video' ? await brain.video!(job.video!, ctx) : await brain.image!(job.image!, ctx);
           if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
-          job.pictureFile = path.join(this.d.picturesDir, job.id + '.png');
-          fs.writeFileSync(job.pictureFile, png);
-          job.pictures = 1;
+          job.pictureFile = path.join(this.d.picturesDir, job.id + (job.kind === 'video' ? '.webm' : '.png'));
+          fs.writeFileSync(job.pictureFile, made);
+          if (job.kind === 'image') job.pictures = 1;
         }
       } catch (e) {
         error = e as Error;
@@ -532,7 +552,7 @@ export class Jobs extends EventEmitter {
         job.pauses++;
         // Work on another PC was stopped there. A job the pool sent away starts again here; one for a brain there is asked again from the start.
         if (job.awayId) this.home(job, brain.pool?.peerName ?? 'the other PC');
-        else if (job.kind === 'image') { job.restarts++; job.progress = undefined; }
+        else if (job.kind !== 'text') { job.restarts++; job.progress = undefined; }
         else if (!job.partial) job.restarts++;          // paused before the first word: nothing to continue from
         if (brain.pool && !job.awayId && job.ranOn) {
           const n = `stopped on ${brain.pool.peerName} at the pause, to be asked again from the start`;
@@ -581,7 +601,7 @@ export class Jobs extends EventEmitter {
         this.emit('away-failed', job, error, brain);
         (job.tried ??= []).push(brain.pool.peerId); job.hops = (job.hops ?? 0) + 1;
         let next: ReturnType<Mesh['place']> | null = null;
-        try { next = mesh.place({ kind: job.kind, userId: job.userId, sized: job.sized!, convo: job.convo, tried: job.tried, negative: !!job.image?.negative, hands: !!job.workspaceId || !!job.useTools, stay: !!job.toolSteps }); } catch { /* nowhere else */ }
+        try { next = mesh.place({ kind: job.kind as 'text' | 'image', userId: job.userId, sized: job.sized!, convo: job.convo, tried: job.tried, negative: !!job.image?.negative, hands: !!job.workspaceId || !!job.useTools, stay: !!job.toolSteps }); } catch { /* nowhere else */ }
         if (next) {
           (job.notes ??= []).push(`${brain.pool.peerName} could not finish it`);
           this.home(job); job.brainId = next.brain.row.id; job.brainName = next.brain.row.name; job.route = next.route; job.ask = next.ask;
@@ -596,7 +616,7 @@ export class Jobs extends EventEmitter {
       // Not when the answer was a plain refusal (marked final): asking again would get the same answer.
       if (job.retries < 1 && !(error as any).final && !/\(code 4\d\d\)/.test(error.message)) {
         job.retries++;
-        if (job.kind === 'image') job.progress = undefined;
+        if (job.kind !== 'text') job.progress = undefined;
         log('jobs', `job ${job.id.slice(0, 8)} failed once, trying again`);
         // While it waits to try again the job is back in line, not running: the owner switch must
         // not wait for it, and Finish-then-hold must see that nothing is running.
@@ -710,6 +730,7 @@ export class Jobs extends EventEmitter {
     if (job.theirTools) { job.messages = undefined; job.theirTools = []; }
     // The finished answer stays in memory for a few minutes so the screen that asked can show it.
     if (job.image) job.image = { ...job.image, prompt: '', negative: undefined };
+    if (job.video) job.video = { ...job.video, prompt: '', negative: undefined };
     setTimeout(() => { job.messages = undefined; job.partial = ''; job.theirTools = job.handBack = undefined; }, 5 * 60_000).unref();
     this.emit('job', job);
     this.emit('settled', job);
@@ -761,8 +782,8 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, meter, ...rest } = job;
-    return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed, pace: meter?.view() } as JobView;
+    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, meter, ...rest } = job;
+    return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }
   recent(): Job[] { return this.finished.slice(-30).reverse(); }

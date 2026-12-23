@@ -97,7 +97,9 @@ model here works in rounds with another PC's tools), chat rooms, and pictures a 
 - **The record** holds who asked, when, and the kind that was refused, never the words. For self-harm and for your own words the
   kind is left out.
 
-What it cannot do: it reads requests, not finished pictures or answers. A clever wording, another language or a picture model that
+A video is checked by the same rules as a picture. Only the owner can ask for one, and it is made on this PC only.
+
+What it cannot do: it reads requests, not finished pictures, videos or answers. A clever wording, another language or a picture model that
 draws more than it was asked can get past it, and a small model can judge wrongly in both directions. A model whose refusals were taken out ("abliterated") is used as judge only when there is no other text model, also for requests made to that model itself. The word lists are
 mostly English. Someone who changes the program on their own PC can remove the check there. It is a fence, not a guarantee:
 share your PC only with people you trust.
