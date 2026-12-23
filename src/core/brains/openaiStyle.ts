@@ -1,6 +1,7 @@
 // Talks to any server that speaks the OpenAI-style chat API: the built-in text engine
 // (llama-server), LM Studio, vLLM and many others.
 import crypto from 'node:crypto';
+import { pieces } from '../pace.ts';
 import { type ChatMessage, type ChatRequest, type RunCtx, streamLines, httpError } from './types.ts';
 
 const wire = (m: ChatMessage): Record<string, unknown> => m.role === 'tool' ? { role: 'tool', tool_call_id: m.toolCallId, content: m.content }
@@ -40,7 +41,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     signal: ctx.signal,
   });
   if (!res.ok) throw await httpError(res, 'The model server');
-  let tin = 0, tout = 0, chunks = 0, exact = false;
+  let tin = 0, tout = 0, chunks = 0, exact = false, arrived = 0, counts = o.llamaExtras === true;     // counts: the server says how many tokens it wrote with every piece
   // A request for tools arrives in pieces: the name once, the details as fragments of JSON text.
   const asked = new Map<number, { id: string; name: string; args: string }>();
   for await (const line of streamLines(res)) {
@@ -63,12 +64,16 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
       if (typeof t?.function?.arguments === 'string') cur.args += t.function.arguments;
       if (cur.args.length < 200_000) asked.set(i, cur);
     }
+    // Thinking and requests for tools are written at the same speed as words, so they count for the speed.
+    for (const t of [d?.reasoning_content, d?.content, ...(Array.isArray(d?.tool_calls) ? d.tool_calls.map((c: any) => c?.function?.arguments) : [])]) if (typeof t === 'string' && t) arrived += pieces(t);
+    if (typeof j.timings?.predicted_n === 'number') { counts = true; ctx.onPace?.(j.timings.predicted_n, false); }
+    else if (!counts) ctx.onPace?.(arrived, true);
     if (j.timings) {
       tin = (j.timings.prompt_n ?? 0) + (j.timings.cache_n ?? 0);
       tout = j.timings.predicted_n ?? tout;
       exact = true;
     }
-    if (j.usage) { tin = j.usage.prompt_tokens ?? tin; tout = j.usage.completion_tokens ?? tout; exact = true; }
+    if (j.usage) { tin = j.usage.prompt_tokens ?? tin; tout = j.usage.completion_tokens ?? tout; exact = true; if (typeof j.usage.completion_tokens === 'number') ctx.onPaceTotal?.(j.usage.completion_tokens); }
     ctx.onUsage?.(tin, exact ? tout : chunks);
   }
   if (asked.size && req.tools?.length) {

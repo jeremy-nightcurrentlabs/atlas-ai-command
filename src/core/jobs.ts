@@ -13,6 +13,7 @@ import type { Tools } from './tools/registry.ts';
 import type { ToolCall, ToolCtx } from './tools/types.ts';
 import { Compactor, weight, type Teller } from './compact.ts';
 import { MORE, answerRoom, choose, makeRoom, open, slim, tokens } from './toolbox.ts';
+import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
 export { fitTools } from './toolbox.ts';
@@ -64,6 +65,7 @@ export type Job = {
   unclear?: boolean;               // a model on this PC must judge the request before anything else happens with it
   vote?: boolean | null;
   // accounting
+  meter?: Pace;                    // how fast it is being written (see pace.ts)
   tokensIn: number; tokensOut: number; pictures: number;
   waitMs: number; runMs: number; pauses: number; restarts: number; retries: number;
   result?: 'ok' | 'failed' | 'stopped'; detail: string; notes?: string[];
@@ -72,7 +74,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear'> & { text?: string; seed?: number };
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter'> & { text?: string; seed?: number; pace?: PaceView };
 
 type Deps = {
   store: Store; governor: Governor;
@@ -93,6 +95,7 @@ type Deps = {
   mesh?: () => Mesh | null;
 };
 
+const PACE_MS = 500;             // how often the screens hear how fast an answer is being written
 const PAUSE = 'pause', STOP = 'stop';
 const MOVED = 'moved to another PC in the pool';
 const HOME = 'home';             // a job the pool sent away is called back to this PC
@@ -421,6 +424,9 @@ export class Jobs extends EventEmitter {
             let calls: ToolCall[] = [], full = false;
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
             const sent = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
+            const pace = job.meter ??= new Pace();
+            pace.begin();
+            const news = setInterval(() => this.emit('pace', job), PACE_MS);
             try {
               await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, maxTokens: job.maxTokens, temperature: job.temperature,
                 tools: specs.length ? specs : undefined }, {
@@ -428,6 +434,8 @@ export class Jobs extends EventEmitter {
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
                 onThinking: () => { if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
+                onPace: (n, about) => pace.tick(n, about),
+                onPaceTotal: (n, ms) => pace.total(n, ms),
                 onNote: n => { if (n === LENGTH) full = true; note(n); },
                 onToolCalls: c => { calls = c; },
                 onReset: () => { if (job.partial) { job.partial = ''; this.emit('reset', job); } },
@@ -458,7 +466,7 @@ export class Jobs extends EventEmitter {
               if (!offered.length && (e as any).tooLong) throw new Error('The conversation is too long for this model. Start a new conversation, or use a brain with more memory');
               if (offered.length && !ac.signal.aborted && !job.partial && !job.toolSteps && NO_TOOLS.test((e as Error).message)) { job.useTools = false; note('this brain cannot use tools'); continue; }
               throw e;
-            }
+            } finally { clearInterval(news); pace.end(); }
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
             job.tokensIn += job.segIn ?? 0; job.tokensOut += job.segOut ?? 0; job.segIn = 0; job.segOut = 0;
             // All of its room went to hidden thinking and not one word was written: ask once more, without the thinking.
@@ -753,8 +761,8 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, ...rest } = job;
-    return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed } as JobView;
+    const { messages, ac, resume, image, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, meter, ...rest } = job;
+    return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: image?.seed, pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }
   recent(): Job[] { return this.finished.slice(-30).reverse(); }

@@ -9,6 +9,7 @@ import { makeTerminal } from './ws-terminal.js';
 import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
 import { follow, keepNodes } from './follow.js';
 import { codeBar, copyAnswer, suggestName, notesLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
+import { paceLine } from './pace.js';
 import { chatPicture } from './picture-keep.js';
 import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
@@ -192,7 +193,7 @@ async function openWorkspace(id, force) {
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
   st.gitFail = ''; st.addr = { open: false, draft: '', error: '' };
-  st.ask.turns = [];
+  st.ask.turns = []; els.pace?.clear();
   codemap.info = null; codemap.error = '';
   layout();
   if (!id) return;
@@ -226,6 +227,7 @@ function layout() {
   els.askHead = h('div', { class: 'ws-ask-head' });
   els.askLog = h('div', { class: 'ws-ask-log', role: 'log', 'aria-live': 'polite', tabindex: 0, 'aria-label': 'Questions and answers' });
   askFollow = follow(els.askLog);
+  els.pace ||= paceLine(live);
   els.askForm = h('form', { class: 'ws-ask-form' });
   els.ws = h('div', { class: 'ws' });
   makeSplits();
@@ -238,7 +240,7 @@ function layout() {
     splits.side.el,
     h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, els.tabs, els.bar, els.view, splits.term.el, term.el),
     splits.ask.el,
-    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, els.askLog, els.askForm));
+    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, els.askLog, els.pace.el, els.askForm));
   swap(els.body, els.ws);
   els.ws.classList.toggle('term-open', term.isOpen());
   applyCols();
@@ -1160,7 +1162,7 @@ function renderAskHead() {
   if (!list.some(b => b.id === st.ask.brainId)) st.ask.brainId = list.find(b => b.id === keptBrain())?.id || list[0]?.id || '';
   swap(els.askHead,
     h('div', { class: 'panel-head ws-ask-top' }, h('h2', { text: 'Ask Atlas' }),
-      st.ask.turns.length ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ask-new', onclick: () => { if (st.ask.jobId) { toast('Wait for the answer to finish first.', true); return; } st.ask.turns = []; renderAskHead(); renderAskLog(); } }, 'Start again') : null,
+      st.ask.turns.length ? h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ask-new', onclick: () => { if (st.ask.jobId) { toast('Wait for the answer to finish first.', true); return; } st.ask.turns = []; els.pace.clear(); renderAskHead(); renderAskLog(); } }, 'Start again') : null,
       h('button', { type: 'button', class: 'btn small ws-wide-btn', 'data-key': 'ws-ask-wide', 'aria-pressed': String(cols.askWide), title: cols.askWide ? 'Show the open file again' : 'Give the answers the room of the open file', onclick: () => setCols({ askWide: !cols.askWide, askShut: false }) },
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
@@ -1242,11 +1244,13 @@ async function ask(text) {
   const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start();
+  els.pace.start();
   try {
     const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace' } : {}) } });
     turn.jobId = job.id; st.ask.jobId = job.id;
+    els.pace.follow(job.id);
     renderAskForm();
-  } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; renderAskLog(); renderAskForm(); }
+  } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; els.pace.clear(); renderAskLog(); renderAskForm(); }
 }
 
 function onAnswer(j) {
