@@ -9,12 +9,12 @@ const listeners = new Set();
 let days;                   // how long Atlas holds its own copies: undefined until asked
 
 /** Which pictures were kept from this window, and where. Remembered on this PC only. */
-function keptAll() { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; } }
+function keptAll() { try { return JSON.parse(window.atlasKeep.get(STORE) || '{}') || {}; } catch { return {}; } }
 export function keptPath(id) { return keptAll()[id] || ''; }
 function remember(id, path) {
   const all = keptAll(); delete all[id]; all[id] = path;
   const ids = Object.keys(all); for (const old of ids.slice(0, Math.max(0, ids.length - 300))) delete all[old];
-  try { localStorage.setItem(STORE, JSON.stringify(all)); } catch { /* the mark is only a convenience */ }
+  window.atlasKeep.set(STORE, JSON.stringify(all));
   for (const fn of listeners) fn(id);
 }
 /** Tells a screen when a picture was kept, so it can mark its row without asking the core again. */

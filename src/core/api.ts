@@ -1,4 +1,5 @@
 import { PARTS } from './parts/index.ts';
+import { keptScript } from './parts/screens.ts';
 import type { Job } from './jobs.ts';
 // The local web address the window and the browser talk to. This machine only (127.0.0.1),
 // and every request needs the sign-in token.
@@ -572,7 +573,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
         }
         throw new HttpError(404, 'No such address');
       }
-      // The screens.
+      // The screens. The owner's own look comes first, as a script, so a page never starts in the wrong one.
+      if (url.pathname === '/kept.js') { res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' }); res.end(keptScript(store)); return; }
       if (url.pathname.includes(':')) throw new HttpError(404, 'Not found');
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const file = path.normalize(path.join(UI_DIR, rel));

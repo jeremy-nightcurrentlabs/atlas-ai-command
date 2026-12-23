@@ -2,7 +2,7 @@
 //   colours   Auto (follow this PC), Night or Day
 //   text size Smaller, Small, Normal, Large or Larger (the whole interface grows through one variable, --scale)
 //   view      Simple (the default) or Detailed
-// Each choice is remembered on this PC only. For checking a look without changing the saved
+// Each choice is remembered on this PC only, by the core (keep.js). For checking a look without changing the saved
 // choice, add ?theme=day, ?size=larger or ?view=detailed to the address.
 (function () {
   var root = document.documentElement;
@@ -16,10 +16,10 @@
   } catch (e) { /* no address */ }
 
   function read(key, allowed, fallback) {
-    try { var v = localStorage.getItem(key); return allowed.indexOf(v) >= 0 ? v : fallback; } catch (e) { return fallback; }
+    var v = window.atlasKeep.get(key); return allowed.indexOf(v) >= 0 ? v : fallback;
   }
   function write(key, value, fallback) {
-    try { if (value === fallback) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch (e) { /* private window */ }
+    if (value === fallback) window.atlasKeep.remove(key); else window.atlasKeep.set(key, value);
   }
   function theme() { return forced.theme || read('atlas-theme', ['night', 'day'], 'auto'); }
   function size() { return forced.size || read('atlas-size', ['smaller', 'small', 'large', 'larger'], 'normal'); }

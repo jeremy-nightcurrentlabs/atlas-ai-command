@@ -3,6 +3,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- How the owner likes the screens: text size, colours, column widths (parts/screens.ts).
+CREATE TABLE IF NOT EXISTS screens (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS brains (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, config TEXT NOT NULL,
   created_at INTEGER NOT NULL

@@ -5,7 +5,7 @@ import { h } from './util.js';
 
 /**
  * o: {
- *   key        name it is remembered under (local storage), and its data-key
+ *   key        name it is remembered under (keep.js), and its data-key
  *   label      what it does, for a screen reader: "Width of the files column"
  *   upDown     true for a handle that moves up and down
  *   flip       true when dragging right (or down) makes the measured part SMALLER (it sits after the handle)
@@ -18,7 +18,7 @@ import { h } from './util.js';
 export function splitter(o) {
   const store = 'atlas.split.' + o.key;
   let size = 0, chosen = 0;      // chosen: what the person dragged it to, or 0 while it follows the window
-  try { chosen = Number(localStorage.getItem(store)) || 0; } catch { /* not remembered */ }
+  chosen = Number(window.atlasKeep.get(store)) || 0;
   const el = h('div', { class: `split${o.upDown ? ' updown' : ''}`, role: 'separator', tabindex: '0', 'data-key': 'split-' + o.key,
     'aria-orientation': o.upDown ? 'horizontal' : 'vertical', 'aria-label': o.label, title: 'Drag to resize. Double click to put it back.' }, h('span', { class: 'split-grip', 'aria-hidden': 'true' }));
   const clamp = v => { const [lo, hi] = o.limits(); return Math.round(Math.max(lo, Math.min(Math.max(lo, hi), v))); };
@@ -28,9 +28,9 @@ export function splitter(o) {
     const [lo, hi] = o.limits();
     el.setAttribute('aria-valuemin', lo); el.setAttribute('aria-valuemax', Math.max(lo, hi)); el.setAttribute('aria-valuenow', size);
     if (keep) chosen = size;
-    if (keep) try { localStorage.setItem(store, String(size)); } catch { /* not remembered */ }
+    if (keep) window.atlasKeep.set(store, size);
   };
-  const reset = () => { try { localStorage.removeItem(store); } catch { /* nothing kept */ } chosen = 0; put(o.start(), false); };
+  const reset = () => { window.atlasKeep.remove(store); chosen = 0; put(o.start(), false); };
 
   el.addEventListener('pointerdown', e => {
     if (e.button !== undefined && e.button > 0) return;

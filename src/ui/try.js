@@ -11,8 +11,8 @@ import { splitter } from './splitter.js';
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
 
 let root, live;
-let useTools = false;
-try { useTools = localStorage.getItem('atlas.tools.try') === '1'; } catch { /* stays off */ }
+let useTools = window.atlasKeep.get('atlas.tools.try') === '1';
+const CHAT_BRAIN = 'atlas.try.brain', PIC_BRAIN = 'atlas.try.picbrain';     // the brains last picked here
 
 // ---- chat state ----
 const chat = {
@@ -37,7 +37,7 @@ let chatFollow = null;
 
 export function init(el, l) {
   root = el; live = l;
-  els.chatBrain = h('select', { id: 'chat-brain', onchange: e => { chat.brainId = e.target.value; } });
+  els.chatBrain = h('select', { id: 'chat-brain', onchange: e => { chat.brainId = e.target.value; window.atlasKeep.set(CHAT_BRAIN, chat.brainId); } });
   els.log = h('div', { class: 'chat-log', 'aria-live': 'polite', 'aria-label': 'Conversation', tabindex: '0' });
   chatFollow = follow(els.log);
   els.input = h('textarea', { id: 'chat-input', rows: 3, placeholder: 'Type your question here, then press Send' });
@@ -45,7 +45,7 @@ export function init(el, l) {
   els.stop = h('button', { type: 'button', class: 'btn danger-outline', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
   els.clear = h('button', { type: 'button', class: 'btn ghost', text: 'New conversation', onclick: newChat });
   els.chatNote = h('p', { class: 'note small', hidden: true });
-  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; try { localStorage.setItem('atlas.tools.try', useTools ? '1' : ''); } catch { /* not kept */ } } });
+  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; window.atlasKeep.set('atlas.tools.try', useTools ? '1' : ''); } });
   els.useToolsSub = h('span', { class: 'check-sub' });
   els.useToolsLine = h('label', { class: 'check-line use-tools', for: 'chat-tools' }, els.useTools, h('span', {}, 'Let Atlas use tools', els.useToolsSub));
   els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.form.requestSubmit(); } });
@@ -55,7 +55,7 @@ export function init(el, l) {
     els.useToolsLine,
     h('div', { class: 'row end' }, els.clear, els.stop, els.send));
 
-  els.picBrain = h('select', { id: 'pic-brain', onchange: e => { pic.brainId = e.target.value; setPicDefaults(); } });
+  els.picBrain = h('select', { id: 'pic-brain', onchange: e => { pic.brainId = e.target.value; window.atlasKeep.set(PIC_BRAIN, pic.brainId); setPicDefaults(); } });
   els.prompt = h('textarea', { id: 'pic-prompt', rows: 3, placeholder: 'A lighthouse at dusk, oil painting' });
   els.width = h('input', { id: 'pic-w', type: 'number', min: 64, max: 4096, step: 64, value: 1024, oninput: () => { pic.sized = true; } });
   els.height = h('input', { id: 'pic-h', type: 'number', min: 64, max: 4096, step: 64, value: 1024, oninput: () => { pic.sized = true; } });
@@ -115,7 +115,8 @@ const withAuto = (list, kind) => (list.length && live.state?.auto?.[kind] !== fa
 /** A person's own brains first, then the ones other PCs in the pool lend. */
 export const ownFirst = list => [...list.filter(b => !b.pool), ...list.filter(b => b.pool)];
 
-function fillSelect(sel, brains, chosen) {
+function fillSelect(sel, brains, now, picked) {
+  const chosen = brains.some(b => b.id === now) ? now : picked;
   const ids = brains.map(b => b.id).join(',');
   if (sel.dataset.ids !== ids) {
     sel.dataset.ids = ids;
@@ -135,9 +136,9 @@ function setPicDefaults() {
 function onState(st) {
   const texters = st.brains.filter(b => b.caps?.text);
   const drawers = st.brains.filter(b => b.caps?.image);
-  chat.brainId = fillSelect(els.chatBrain, withAuto(ownFirst(texters), 'text'), chat.brainId);
+  chat.brainId = fillSelect(els.chatBrain, withAuto(ownFirst(texters), 'text'), chat.brainId, window.atlasKeep.get(CHAT_BRAIN));
   const before = pic.brainId;
-  pic.brainId = fillSelect(els.picBrain, withAuto(ownFirst(drawers), 'image'), pic.brainId);
+  pic.brainId = fillSelect(els.picBrain, withAuto(ownFirst(drawers), 'image'), pic.brainId, window.atlasKeep.get(PIC_BRAIN));
   if (before !== pic.brainId) setPicDefaults();
   els.send.disabled = !chat.brainId || !!chat.jobId;
   els.make.disabled = !pic.brainId || !!pic.jobId;
