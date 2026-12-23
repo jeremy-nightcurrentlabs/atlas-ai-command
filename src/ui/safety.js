@@ -1,10 +1,15 @@
 // Safety: one calm place to see that Atlas is protected, and to change the few choices that are yours.
-import { h, s, swap, api, act, toast, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural } from './util.js';
+//
+// Five short tabs, so nobody has to read it all to find one thing: Overview, Your choices, Safeguards, Other people
+// and Clean up. The first says how things stand and leads to the others. They share one picture of the core, read here.
+// A title and a state are always in sight; the explanation is one press away ("Show more").
+import { h, s, swap, api, act, toast, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural, cap } from './util.js';
 import { icon } from './icons.js';
-import { loadGuards, guardsPanel, inLine } from './guards.js';
-import { loadContent, contentPanel } from './content.js';
+import { remember, loadGuards, guardGroups, fixedPanel, inLine } from './guards.js';
+import { loadContent, contentPanels } from './content.js';
 
-let root, live, els = {};
+let live = null;
+const els = {};
 let view = null, error = '', checking = false;
 const opened = new Map();      // check id -> whether the person opened or closed it
 
@@ -20,52 +25,67 @@ export const WIDER = {
 const WHERE = { pc: 'on this PC', home: 'on your home network', internet: 'on the internet', unknown: 'somewhere Atlas could not work out' };
 const SIGN = { good: ['check', 'go', 'Good'], attention: ['warn', 'pause', 'Needs attention'], info: ['info', 'info', 'For your information'] };
 
-export function init(el, l) {
-  root = el; live = l;
-  els.verdict = h('div', { id: 'safety-verdict' });
-  els.checks = h('div', { class: 'panel', id: 'safety-checks' });
-  els.guards = h('div', { class: 'panel', id: 'safety-guards' });
-  els.content = h('div', { class: 'panel', id: 'safety-content' });
-  els.reach = h('div', { class: 'panel choice-card', id: 'safety-reach' });
-  els.pin = h('div', { class: 'panel choice-card', id: 'safety-pin' });
-  els.keep = h('div', { class: 'panel choice-card', id: 'safety-keep' });
-  els.net = h('div', { class: 'panel choice-card', id: 'safety-net' });
-  els.start = h('div', { class: 'panel choice-card', id: 'safety-start' });
-  els.tidy = h('div', { class: 'panel', id: 'safety-tidy' });
-  els.changes = h('div', { class: 'panel detail-only', id: 'safety-changes' });
-  root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Safety' }),
-      h('p', { class: 'lead', text: 'See that Atlas is protected, and change the few choices that are yours.' })),
-    els.verdict,
-    h('div', { class: 'safety-grid' },
-      h('div', { class: 'stack' }, els.checks, els.guards, els.content),
-      h('div', { class: 'choices' }, els.reach, els.pin, els.start, els.keep, els.net),
-      h('div', { class: 'stack safety-rest' }, els.tidy, els.changes)));
-  live.on('safety', v => { if (v) { view = v; error = ''; if (!root.hidden) render(); } });
-  live.on('look', () => { if (!root.hidden) render(); });
-  // A safeguard was lifted, put back, or its time ran out: read the list again.
-  live.on('state', st => { const k = JSON.stringify(st.guards?.lifted || []); if (k !== guardsKey) { guardsKey = k; if (!root.hidden) loadGuardList(); } });
-  render();
-}
+const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'net', 'guards', 'fixed', 'content', 'stricter', 'keep', 'tidy', 'changes'];
+const head = (title, lead) => h('div', { class: 'page-head' }, h('h1', { text: title }), h('p', { class: 'lead', text: lead }));
+const panel = (key, cls = 'panel') => (els[key] = h('div', { class: cls, id: 'safety-' + key }));
 
-export function show() { load(); loadStart(); loadGuardList(); }
+/** The first of the tabs to be drawn listens for news, for all of them. */
+function listen(l) {
+  if (live) return;
+  live = l;
+  live.on('safety', v => { if (v) { view = v; error = ''; render(); } });
+  live.on('look', render);
+  // A safeguard was lifted, put back, or its time ran out: read the list again.
+  live.on('state', st => { const k = JSON.stringify(st.guards?.lifted || []); if (k !== guardsKey) { guardsKey = k; loadGuardList(); } });
+}
+/** One tab: its title, a line about it, and its panels. `more` is read besides the checks when it is opened. */
+const tab = (title, lead, build, more) => ({
+  init(el, l) {
+    listen(l);
+    const wait = els['wait-' + title] = h('div', { class: 'panel' });
+    el.append(head(title, lead), wait, ...build());
+    render();
+  },
+  show() { load(); more?.(); },
+});
+
+export const overview = tab('Safety', 'See that Atlas is protected.', () => [
+  els.verdict = h('div', { id: 'safety-verdict' }),
+  h('div', { class: 'safety-two' }, panel('glance'), panel('checks'))], loadGuardList);
+export const choices = tab('Your choices', 'You can change these back at any time.', () => [
+  h('div', { class: 'safety-two' }, panel('reach', 'panel wide'), panel('pin'), panel('start'), panel('net', 'panel wide'))], loadStart);
+export const safeguards = tab('Safeguards', 'What models may not do without you.', () => [
+  h('p', { class: 'safety-intro', text: 'Is one in your way? Turn it off for a while, or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
+  els.guards = h('div', { class: 'safety-two', id: 'safety-guards' }), panel('fixed', 'panel safety-next')], loadGuardList);
+export const others = tab('Other people', 'What this PC refuses to make for them.', () => [
+  h('p', { class: 'safety-intro', text: 'This is for requests from other people, other PCs and chat rooms. Who asks is told that this PC does not permit it. Your PC decides, so they cannot switch it off.' }),
+  h('div', { class: 'safety-two' }, panel('content'), panel('stricter'))], loadGuardList);
+export const cleanup = tab('Clean up', 'What Atlas keeps on this PC, and how to delete it.', () => [
+  h('div', { class: 'safety-two' }, panel('keep', 'panel wide'), panel('tidy', 'panel wide'), panel('changes', 'panel wide detail-only'))]);
 
 // ---------------- safeguards that can be lifted ----------------
 
 let guardsView = null, guardsError = '', guardsKey = '', contentView = null, contentError = '';
 async function loadGuardList() {
-  loadContent().then(v => { contentView = v; contentError = ''; }, e => { contentError = e.message; }).then(() => { if (view) renderContent(); });
+  loadContent().then(v => { contentView = v; contentError = ''; }, e => { contentError = e.message; }).then(() => { if (view) { renderContent(); renderGlance(); } });
   try { guardsView = await loadGuards(); guardsError = ''; } catch (e) { guardsError = e.message; }
-  if (view) renderGuards();
+  if (view) { renderGuards(); renderGlance(); }
 }
+const waiting = err => (err ? h('p', { class: 'note bad', text: err }) : h('p', { class: 'working', text: 'Looking...' }));
+
 function renderGuards() {
-  swap(els.guards, guardsView ? guardsPanel(guardsView, loadGuardList)
-    : [h('div', { class: 'panel-head' }, h('h2', { text: 'Safeguards' })), guardsError ? h('p', { class: 'note bad', text: guardsError }) : h('p', { class: 'working', text: 'Looking...' })]);
+  els.fixed.hidden = !guardsView?.fixed?.length;
+  if (!guardsView) { swap(els.guards, h('div', { class: 'panel wide' }, waiting(guardsError))); return; }
+  swap(els.guards, guardGroups(guardsView, loadGuardList));
+  swap(els.fixed, fixedPanel(guardsView));
 }
 
 function renderContent() {
-  swap(els.content, contentView ? contentPanel(contentView, v => { contentView = v; renderContent(); })
-    : [h('div', { class: 'panel-head' }, h('h2', { text: 'What this PC refuses to make' })), contentError ? h('p', { class: 'note bad', text: contentError }) : h('p', { class: 'working', text: 'Looking...' })]);
+  els.stricter.hidden = !contentView;
+  if (!contentView) { swap(els.content, waiting(contentError)); return; }
+  const parts = contentPanels(contentView, v => { contentView = v; renderContent(); renderGlance(); });
+  swap(els.content, parts.kinds);
+  swap(els.stricter, parts.stricter);
 }
 
 async function load() {
@@ -117,17 +137,36 @@ export function verdictWords(v) {
 }
 
 function render() {
-  if (!view) {
-    swap(els.verdict, h('div', { class: 'panel' }, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Checking...' })));
-    for (const k of ['checks', 'guards', 'content', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = true;
-    return;
-  }
-  for (const k of ['checks', 'guards', 'content', 'reach', 'pin', 'start', 'keep', 'net', 'tidy', 'changes']) els[k].hidden = false;
+  if (ALL.some(k => !els[k])) return;            // not every tab has been drawn yet
+  const waits = Object.keys(els).filter(k => k.startsWith('wait-'));
+  for (const k of waits) { els[k].hidden = !!view; if (!view) swap(els[k], error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Checking...' })); }
+  for (const k of ['verdict', ...ALL]) els[k].hidden = !view;
+  if (!view) return;
   const w = verdictWords(view);
   swap(els.verdict, h('div', { class: `panel verdict ${w.state === 'good' ? 'go' : 'pause'}`, role: 'status' },
     seal(w.state),
     h('div', { class: 'grow' }, h('h2', { class: 'verdict-line', text: w.line }), h('p', { class: 'verdict-sub', text: w.sub }))));
-  renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+  renderGlance(); renderChecks(); renderGuards(); renderContent(); renderReach(); renderPin(); renderStart(); renderKeep(); renderNet(); renderTidy(); renderChanges();
+}
+
+// ---------------- at a glance: how each thing stands, and the way to change it ----------------
+
+const listed = l => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} and ${l.at(-1)}`);
+function renderGlance() {
+  const st = view.settings, guards = guardsView?.guards || [], kinds = contentView?.kinds || [];
+  const off = guards.filter(g => g.lifted).length, refused = kinds.filter(k => k.refused).length;
+  const net = [st.modelDownloads && 'model downloads', st.gitRemote && 'GitHub', st.connectors && 'connectors'].filter(Boolean);
+  const row = (to, name, words, tone = '') => h('li', {}, h('a', { class: 'glance', href: '#/safety/' + to, 'data-key': 'glance-' + name },
+    h('span', { class: 'glance-name', text: name }), h('span', { class: `glance-now ${tone}`, text: words }), icon('right', 16)));
+  swap(els.glance,
+    h('div', { class: 'panel-head' }, h('h2', { text: 'At a glance' })),
+    h('ul', { class: 'glances' },
+      row('choices', 'Your work may go to', { pc: 'This PC only', home: 'Your home network too', internet: 'Internet services too' }[st.reach] || ''),
+      row('choices', 'Allowed when you ask', net.length ? cap(listed(net)) : 'Nothing on the internet'),
+      row('choices', 'PIN before changes', st.pinSet ? 'On' : 'Off'),
+      row('safeguards', 'Safeguards', !guards.length ? '...' : off ? `${off} of ${guards.length} off for now` : `All ${guards.length} on`, off ? 'pause' : ''),
+      row('others', 'Harmful requests from others', !kinds.length ? '...' : !contentView.on ? 'Not checked for now' : refused === kinds.length ? 'Refused' : `${kinds.length - refused} of ${kinds.length} kinds allowed`, kinds.length && (!contentView.on || refused < kinds.length) ? 'pause' : ''),
+      row('cleanup', 'Pictures are kept for', plural(st.keepPicturesDays, 'day'))));
 }
 
 // ---------------- the checks ----------------
@@ -150,6 +189,7 @@ function renderChecks() {
       if (c.id === 'door') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people', 'data-key': 'check-door-go' }, icon('people', 15), h('span', { text: 'Open People' })));
       if (c.id === 'pool') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/pool', 'data-key': 'check-pool-go' }, icon('server', 15), h('span', { text: 'Open the Pool tab' })));
       if (c.id === 'chat') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/chat', 'data-key': 'check-chat-go' }, icon('try', 15), h('span', { text: 'Open the Chat tab' })));
+      if ((c.id === 'pin' && !view.settings.pinSet) || (c.id === 'reach' && c.state === 'attention')) extra = h('div', {}, h('a', { class: 'btn small', href: '#/safety/choices', 'data-key': `check-${c.id}-go` }, icon('safety', 15), h('span', { text: 'Open Your choices' })));
       const d = h('details', { open },
         h('summary', { 'data-key': 'check-' + c.id },
           h('span', { class: `check-sign ${tone}` }, icon(ico, 16)),
@@ -258,10 +298,10 @@ function renderPin() {
     h('h2', { class: 'question', text: 'Ask for a PIN before changes?' }),
     h('p', { class: 'question-sub', text: 'This guards against accidents and casual changes by people you share this PC with.' }),
     h('div', { class: 'row wrap' },
-      h('span', { class: `pill ${on ? 'go' : 'grey'}` }, on ? icon('check', 14) : null, on ? (isUnlocked() ? 'On. Unlocked on this screen for a few minutes.' : 'On. Atlas asks before changes.') : 'Off. Changes are not asked about.')),
+      h('span', { class: `pill ${on ? 'go' : 'grey'}` }, on ? icon('check', 14) : null, on ? (isUnlocked() ? 'On. Unlocked on this screen for a few minutes.' : 'On. Atlas asks before changes.') : 'Off')),
     h('div', { class: 'row wrap', style: { marginTop: '12px' } }, buttons),
     h('div', { class: 'plain-lines' },
-      h('p', { text: 'The owner switch always works without the PIN, so you can always pause or stop Atlas.' }),
+      h('p', { text: 'The owner switch always works without it.' }),
       on ? h('p', { text: 'Forgot your PIN? Close Atlas, put an empty file named reset-pin.txt in the Atlas data folder, and start Atlas again.' }) : null));
 }
 
@@ -276,13 +316,13 @@ async function loadStart() {
 
 export const START = [
   { on: false, name: 'No, I start it myself', sub: 'Atlas starts when you open it.' },
-  { on: true, name: 'Yes, when I sign in', sub: 'Atlas starts each time you sign in to this computer, and waits quietly near the clock until you open it.', tag: 'Recommended' },
+  { on: true, name: 'Yes, when I sign in', sub: 'Atlas waits quietly near the clock until you open it.', tag: 'Recommended' },
 ];
 
 function renderStart() {
   const v = startView;
   const head = [h('h2', { class: 'question', id: 'q-start', text: 'Start Atlas with this computer?' }),
-    h('p', { class: 'question-sub', text: 'Then Atlas is ready when you need it, also after the computer was restarted.' })];
+    h('p', { class: 'question-sub', text: 'Then Atlas is ready when you need it, also after a restart.' })];
   if (!v) { swap(els.start, head, startError ? h('p', { class: 'note bad', text: startError }) : h('p', { class: 'working', text: 'Looking...' })); return; }
   const pick = (to, btn) => act(btn, async () => {
     try { startView = await api('/api/startup', { method: 'POST', body: { atSignIn: to }, pinFor: to ? 'let Atlas start when you sign in' : 'stop Atlas starting by itself' }); }
@@ -298,7 +338,8 @@ function renderStart() {
       needs.length ? [h('p', { class: 'start-service-ask', text: 'These folders are waiting for your permission:' }),
         h('ul', { class: 'start-folders' }, needs.map(p => h('li', { text: p }))),
         h('p', { text: 'Answer the question in the Atlas window to let Atlas use these folders.' })] : null)
-    : h('p', { class: 'start-advanced', 'data-key': 'start-advanced', text: 'Advanced: Atlas can also run as a background service under its own account, from the moment the computer starts. The guide is the document "Starting Atlas by itself" (docs/STARTUP.md) that comes with Atlas.' });
+    : remember('start-advanced', h('details', { class: 'tech start-advanced' }, h('summary', { 'data-key': 'start-advanced' }, 'Advanced: start before anyone signs in', h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show more' }), h('span', { class: 'opened', text: 'Show less' }))),
+      h('p', { text: 'Atlas can also run as a background service under its own account, from the moment the computer starts. The guide is the document "Starting Atlas by itself" (docs/STARTUP.md) that comes with Atlas.' })));
   swap(els.start, head,
     v.can === false && s.on ? null
       : v.can === false
@@ -316,7 +357,7 @@ function renderKeep() {
   };
   swap(els.keep,
     h('h2', { class: 'question', id: 'q-keep', text: 'How long should pictures be kept?' }),
-    h('p', { class: 'question-sub', text: 'Pictures Atlas makes are saved on this PC so you can look at them again. Older ones are deleted by themselves.' }),
+    h('p', { class: 'question-sub', text: 'They are saved on this PC. Older ones are deleted by themselves.' }),
     h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'q-keep' },
       (view.settings.keepChoices || [1, 7, 30]).map(d => option(now === d, d === 1 ? '1 day' : `${d} days`, '', '', 'keep-' + d, btn => pick(d, btn)))));
 }
@@ -325,18 +366,18 @@ function renderKeep() {
 
 const NET = [
   { key: 'modelDownloads', id: 'q-downloads', q: 'May Atlas download models when you ask?',
-    sub: 'Atlas goes to the internet for models only when you press Download or Look for new models on the Models screen.',
-    yes: 'Yes, when I ask', yesSub: 'The Models screen can download.', no: 'No, never', noSub: 'Atlas does not go to the internet for models.',
+    sub: 'Only when you press Download or Look for new models on the Models screen.',
+    yes: 'Yes, when I ask', no: 'No, never',
     ask: ['Let Atlas download models?', 'When you press Download or Look for new models, Atlas will fetch from the internet. Nothing you ask a brain is sent.', 'Yes, allow downloads'],
     saved: ['Saved: Atlas may download models when you ask.', 'Saved: Atlas will not download models.'] },
   { key: 'gitRemote', id: 'q-github', q: 'May Atlas send your projects to GitHub?',
-    sub: 'This is for the Workspace screen. Atlas sends or fetches a project only when you press the button for it.',
-    yes: 'Yes, when I ask', yesSub: 'Send and get projects, and use issues and pull requests.', no: 'No, never', noSub: 'Projects stay on this PC.',
+    sub: 'For the Workspace screen. Only when you press the button, or say yes when a model asks.',
+    yes: 'Yes, when I ask', no: 'No, never',
     ask: ['Let Atlas send projects to GitHub?', 'When you send a project, its files go over the internet to GitHub. Nothing is sent unless you press the button, or say yes when a model asks. Once you are signed in, Atlas and its models may read the issues and pull requests of the project you have open.', 'Yes, allow sending'],
     saved: ['Saved: Atlas may send projects to GitHub when you ask.', 'Saved: Atlas will not send projects to GitHub.'] },
   { key: 'connectors', id: 'q-connectors', q: 'May Atlas use connectors?',
-    sub: 'Connectors link Atlas to other services and tools. Only the ones you add on the Connectors tab of the Tools screen are ever used.',
-    yes: 'Yes, the ones I add', yesSub: 'Connectors you have added can be used.', no: 'No, none', noSub: 'Every connector is switched off.',
+    sub: 'They link Atlas to other services. Only the ones you add on the Tools screen are ever used.',
+    yes: 'Yes, the ones I add', no: 'No, none',
     ask: ['Let Atlas use connectors?', 'The connectors you add on the Connectors tab of the Tools screen will be able to work. Each one says what leaves this computer before you add it.', 'Yes, allow connectors'],
     saved: ['Saved: Atlas may use the connectors you add.', 'Saved: every connector is switched off.'] },
 ];
@@ -350,12 +391,11 @@ function renderNet() {
     if (to && !(await confirmBox(n.ask[0], [n.ask[1], 'You can change this back at any time.'], n.ask[2], false))) return;
     await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { [n.key]: to } })); toast(n.saved[to ? 0 : 1]); });
   };
-  swap(els.net, known.map((n, i) => h('div', { class: i ? 'net-next' : '' },
-    h('h2', { class: 'question', id: n.id, text: n.q }),
-    h('p', { class: 'question-sub', text: n.sub }),
+  swap(els.net, known.map(n => h('div', { class: 'net-row' },
+    h('div', {}, h('h2', { class: 'question', id: n.id, text: n.q }), h('p', { class: 'question-sub', text: n.sub })),
     h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': n.id },
-      option(st[n.key] === true, n.yes, n.yesSub, '', n.key + '-yes', btn => set(n, true, btn)),
-      option(st[n.key] === false, n.no, n.noSub, '', n.key + '-no', btn => set(n, false, btn))))));
+      option(st[n.key] === true, n.yes, '', '', n.key + '-yes', btn => set(n, true, btn)),
+      option(st[n.key] === false, n.no, '', '', n.key + '-no', btn => set(n, false, btn))))));
 }
 
 // ---------------- tidy up, recent changes ----------------
@@ -372,10 +412,10 @@ function renderTidy() {
       row('tidy-pictures', 'Delete all saved pictures', view.pictures ? `${plural(view.pictures, 'picture')} saved on this PC now.` : 'No pictures are saved now.',
         ['Delete all saved pictures?', `${plural(view.pictures, 'picture')} will be deleted from this PC. This cannot be undone.`, 'Delete the pictures'],
         async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture')}.`); await load(); }),
-      row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when. The Activity screen and its Usage tab are made from these.` : 'There are no activity records now.',
+      row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
         ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
         async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
-      row('tidy-key', 'Make a new sign-in key', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.',
+      row('tidy-key', 'Make a new sign-in key', 'Signs out every browser. The desktop app carries on by itself.',
         ['Make a new sign-in key?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
         async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('A new sign-in key is in use.'); await load(); })));
 }

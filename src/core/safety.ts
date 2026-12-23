@@ -416,7 +416,7 @@ export class Safety {
           : engNew ? `A record of ${eng.checked} installed files was made just now. From now on "Check now" will notice any file that changes.`
           : eng.ok ? `${eng.checked} files match the record made when they were installed.` : `Changed: ${eng.changed.join(', ')}. Do not use Atlas until this is understood; ask for help.` },
       { id: 'pin', state: this.pinSet() ? 'good' : 'info', title: this.pinSet() ? 'A PIN is asked for before changes' : 'No PIN is set',
-        detail: this.pinSet() ? 'The screens ask for the PIN before brains or settings are changed. It guards against accidents and casual changes by people you share this PC with. It is not a defence against other programs on this PC. The owner switch always works without it.' : 'Anyone using these screens can change brains and settings. A PIN is optional; turn it on below if you share this PC.' },
+        detail: this.pinSet() ? 'The screens ask for the PIN before brains or settings are changed. It guards against accidents and casual changes by people you share this PC with. It is not a defence against other programs on this PC. The owner switch always works without it.' : 'Anyone using these screens can change brains and settings. A PIN is optional; turn it on under Your choices if you share this PC.' },
     ];
     return {
       overall: checks.some(c => c.state === 'attention') ? 'attention' : 'good',

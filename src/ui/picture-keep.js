@@ -88,7 +88,7 @@ export function pictureActions(id) {
     }));
     // The core sends this address as a file to save, under a readable name; the window's own sign-in goes with it.
     const save = h('a', { class: 'btn', 'data-key': 'pic-save', href: address(id) + '?download=1', download: `Atlas picture ${id.slice(0, 8)}.png` }, icon('file', 17), h('span', { text: 'Save a copy as...' }));
-    const setting = h('a', { class: 'linkish', href: '#/safety', 'data-key': 'pic-setting', text: 'Change how long' });
+    const setting = h('a', { class: 'linkish', href: '#/safety/cleanup', 'data-key': 'pic-setting', text: 'Change how long' });
     const line = path
       ? h('p', { class: 'pic-kept-line', role: 'status' }, icon('check', 17), h('span', {}, 'Kept in ', h('strong', { text: placeWords(folderOf(path)) }), '. Atlas never deletes anything there.'))
       : h('p', { class: 'pic-keep-line' }, h('span', { 'data-days': '', text: lineWords() }), ' ', setting);

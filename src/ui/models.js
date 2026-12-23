@@ -215,7 +215,7 @@ function refusedNote(m) {
   const r = refused.get(m.id);
   if (!r) return null;
   return h('div', { class: `note ${r.safety ? 'warn' : 'bad'}`, role: 'alert' }, icon(r.safety ? 'safety' : 'warn', 20),
-    h('div', {}, h('div', { text: r.text }), r.safety ? h('a', { class: 'btn small', href: '#/safety' }, icon('safety', 15), h('span', { text: 'Open Safety' })) : null));
+    h('div', {}, h('div', { text: r.text }), r.safety ? h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 15), h('span', { text: 'Open Safety' })) : null));
 }
 
 const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
@@ -405,6 +405,6 @@ function renderFresh() {
         h('div', { class: 'row-sub', text: cat.refreshed ? 'Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture models come with updates of Atlas.' : 'This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture models come with updates of Atlas.' }),
         busy ? h('p', { class: 'working', role: 'status', text: 'Looking for new models. This can take up to a minute...' }) : null,
         refreshNote && !busy ? h('p', { class: 'dl-words done', role: 'status' }, icon('check', 16), h('span', { text: refreshNote })) : null),
-      h('div', { class: 'fresh-act' }, b, !cat.canFetch ? h('a', { class: 'model-why', href: '#/safety', text: 'Turned off on the Safety screen' }) : null)),
+      h('div', { class: 'fresh-act' }, b, !cat.canFetch ? h('a', { class: 'model-why', href: '#/safety/choices', text: 'Turned off on the Safety screen' }) : null)),
     h('p', { class: 'honest', text: 'Suggestions are based on what fits your computer and what many people use. Atlas has not tested every model.' }));
 }

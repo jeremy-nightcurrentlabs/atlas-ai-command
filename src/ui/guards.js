@@ -190,27 +190,52 @@ function drawLine() {
     })) : null);
 }
 
-// ---------------- the list on the Safety screen ----------------
+// ---------------- the lists on the Safety screen ----------------
 
-/** The Safeguards panel. `view` is the core's answer of GET /api/guards; `redraw` asks for it again. */
-export function guardsPanel(view, redraw) {
+const opened = new Map();      // which explanations the person has opened, kept while a list is drawn again
+/** Keeps a <details> open or closed as the person left it, also when it is drawn again. */
+export function remember(key, el) {
+  if (opened.get(key)) el.open = true;
+  el.addEventListener('toggle', () => opened.set(key, el.open));
+  return el;
+}
+
+/** One line of a list: a sign, a title and how it stands, with the explanation one press away and at most one button. */
+export function foldRow({ key, title, tone, ico, state = '', words, btn = null, off = false }) {
+  return h('li', { class: off ? 'is-off' : '' },
+    remember(key, h('details', {},
+      h('summary', { 'data-key': 'more-' + key },
+        h('span', { class: `check-sign ${tone}` }, icon(ico, 16)),
+        h('span', { class: 'fold-title' }, title),
+        state ? h('span', { class: `fold-state ${tone}` }, h('span', { class: 'sr-only', text: ': ' }), state) : null,
+        h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show more' }), h('span', { class: 'opened', text: 'Show less' }))),
+      h('p', { class: 'fold-words', text: words }))),
+    btn);
+}
+
+const GROUPS = [
+  { title: 'Atlas asks you first', ids: ['ask', 'askRun'] },
+  { title: 'Limits for models', ids: ['careful', 'apart', 'private', 'folders', 'rounds'] },
+  { title: 'Other people and other PCs', ids: ['remote', 'content'] },
+];
+
+/** The safeguards in groups, a panel each. `view` is the core's answer of GET /api/guards; `redraw` asks for it again. */
+export function guardGroups(view, redraw) {
   const row = g => {
-    const btn = h('button', { type: 'button', class: 'btn small', 'data-key': 'guard-' + g.id, 'aria-label': g.lifted ? `Put back: ${inLine(g.title)}` : `Lift: ${inLine(g.title)}` },
-      g.lifted ? [icon('safety', 16), h('span', { text: 'Put back' })] : h('span', { text: 'Lift...' }));
+    const btn = h('button', { type: 'button', class: 'btn small', 'data-key': 'guard-' + g.id, 'aria-label': g.lifted ? `Put back: ${inLine(g.title)}` : `Turn off: ${inLine(g.title)}`, 'aria-haspopup': g.lifted ? null : 'dialog' },
+      g.lifted ? [icon('safety', 16), h('span', { text: 'Put back' })] : h('span', { text: 'Turn off...' }));
     btn.addEventListener('click', async () => { if (g.lifted ? await putBack(g.id, btn) : await liftBox(g)) redraw(); });
-    return h('li', { class: g.lifted ? 'is-off' : '' },
-      h('div', { class: 'grow' },
-        h('h3', { text: g.title }),
-        h('p', { class: `pill ${g.lifted ? 'pause' : 'go'}` }, icon(g.lifted ? 'unlock' : 'check', 14),
-          h('span', {}, g.lifted ? (g.until ? ['Off for now (', leftNode(g.until), ')'] : 'Off, until you put it back') : 'On')),
-        h('p', { class: 'row-sub', text: g.words })),
-      btn);
+    return foldRow({ key: 'guard-' + g.id, title: g.title, words: g.words, btn, off: g.lifted, tone: g.lifted ? 'pause' : 'go', ico: g.lifted ? 'unlock' : 'check',
+      state: !g.lifted ? 'On' : g.until ? ['Off, ', leftNode(g.until)] : 'Off until you put it back' });
   };
-  return [
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Safeguards' })),
-    h('p', { class: 'question-sub', text: 'Atlas starts careful. When a safeguard is in your way you can lift it, for a while or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
-    h('ul', { class: 'guards' }, view.guards.map(row)),
-    view.fixed?.length ? [h('h3', { class: 'guards-fixed-head', text: 'What always stays on' }),
-      h('ul', { class: 'guards-fixed' }, view.fixed.map(f => h('li', {}, icon('lock', 16), h('div', {}, h('strong', { text: f.title }), h('p', { class: 'row-sub', text: f.why })))))] : null,
-  ];
+  // A safeguard no group knows of is shown all the same.
+  const known = new Set(GROUPS.flatMap(x => x.ids));
+  const groups = [...GROUPS.map(x => ({ title: x.title, list: view.guards.filter(g => x.ids.includes(g.id)) })), { title: 'More safeguards', list: view.guards.filter(g => !known.has(g.id)) }];
+  return groups.filter(x => x.list.length).map(x => h('div', { class: 'panel' }, h('div', { class: 'panel-head' }, h('h2', { text: x.title })), h('ul', { class: 'folds' }, x.list.map(row))));
+}
+
+/** What nobody can turn off. */
+export function fixedPanel(view) {
+  return [h('div', { class: 'panel-head' }, h('h2', { text: 'Always on' })),
+    h('ul', { class: 'folds two' }, view.fixed.map((f, i) => foldRow({ key: 'fixed-' + i, title: f.title, words: f.why, tone: 'info', ico: 'lock' })))];
 }

@@ -184,7 +184,7 @@ async function addBrain(btn, name, kind, config) {
 
 /** A refusal that mentions the Safety screen, with a button that goes there. */
 function refusedNote(text) {
-  return h('div', { class: 'note warn', role: 'alert' }, icon('safety', 20), h('div', {}, h('div', { text }), h('a', { class: 'btn small', href: '#/safety' }, icon('safety', 15), h('span', { text: 'Open Safety' }))));
+  return h('div', { class: 'note warn', role: 'alert' }, icon('safety', 20), h('div', {}, h('div', { text }), h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 15), h('span', { text: 'Open Safety' }))));
 }
 
 /** Add a brain: a refusal from Safety (403) stays on the screen with a way to the Safety screen. */

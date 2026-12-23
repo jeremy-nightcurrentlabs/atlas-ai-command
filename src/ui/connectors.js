@@ -54,7 +54,7 @@ function render() {
   if (!view.allowed) swap(els.off, h('div', { class: 'note warn cn-offnote', role: 'status' }, icon('lock', 20),
     h('div', {}, h('div', { class: 'strong', text: `Connectors are off. ${OFF_WORDS}.` }),
       h('div', { text: 'You can read the list, but nothing can be added, changed or used until connectors are allowed again.' }),
-      h('a', { class: 'btn small', href: '#/safety' }, icon('safety', 16), h('span', { text: 'Open Safety' })))));
+      h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 16), h('span', { text: 'Open Safety' })))));
   const on = view.connectors.filter(c => c.added && c.enabled).length;
   const added = view.connectors.filter(c => c.added).length;
   const groups = (view.categories || []).map(cat => [cat, view.connectors.filter(c => c.category === cat)]).filter(g => g[1].length);
@@ -290,7 +290,7 @@ function renderOwn() {
       return;
     } catch (err) {
       if (!err.cancelled) swap(refused, h('div', { class: 'note bad', role: 'alert' }, icon('warn', 18),
-        h('div', {}, h('div', { text: err.message }), err.status === 403 ? h('a', { class: 'btn small', href: '#/safety' }, icon('safety', 16), h('span', { text: 'Open Safety' })) : null)));
+        h('div', {}, h('div', { text: err.message }), err.status === 403 ? h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 16), h('span', { text: 'Open Safety' })) : null)));
     }
     go.disabled = false;
   });

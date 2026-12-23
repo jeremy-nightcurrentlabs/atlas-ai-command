@@ -63,7 +63,13 @@ const SCREENS = {
     { id: '', key: 'activity', label: 'Activity', title: 'Activity', mod: activity },
     { id: 'usage', key: 'usage', label: 'Usage', title: 'Usage', mod: usage },
   ] },
-  safety: { title: 'Safety', mod: safety },
+  safety: { title: 'Safety', tabs: [
+    { id: '', key: 'safety', label: 'Overview', title: 'Safety', mod: safety.overview },
+    { id: 'choices', key: 'safety-choices', ico: 'pencil', label: 'Your choices', title: 'Safety choices', mod: safety.choices },
+    { id: 'safeguards', key: 'safety-safeguards', ico: 'lock', label: 'Safeguards', title: 'Safeguards', mod: safety.safeguards },
+    { id: 'others', key: 'safety-others', ico: 'people', label: 'Other people', title: 'Requests from other people', mod: safety.others },
+    { id: 'cleanup', key: 'safety-cleanup', ico: 'remove', label: 'Clean up', title: 'Clean up', mod: safety.cleanup },
+  ] },
 };
 // Addresses from before the screens were grouped still work.
 const MOVED = { connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'tools/reminders' };
