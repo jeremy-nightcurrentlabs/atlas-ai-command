@@ -47,6 +47,11 @@ you choose to share with. This is what it does and does not defend against today
 
 - A list of trusted connectors ships with Atlas. None is used until you add it, and adding shows what will leave your computer.
 - A key you give for a service is kept in one private file in the data folder. It is never shown again and never sent to the screens.
+- A service that wants your account (Notion, Linear, Jira and Confluence, Asana, Sentry) opens its own sign-in page in your normal browser. You type your password there; Atlas never sees it. What Atlas gets is a pass for that one service, which you can end at any time.
+  - The browser comes back to an address on this PC (127.0.0.1) that is open only while you sign in, ten minutes at most, and accepts only the answer to the sign-in you started.
+  - The pass is kept in a private file in the data folder, not encrypted: whoever can read your files can use it. It is sent only to the service it was made for, and never to a model, a screen, the record of changes or another PC.
+  - Before anything is opened, Atlas checks that the sign-in belongs to that service, uses https and has the protections of OAuth 2.1 (PKCE). If not, it refuses.
+  - "Sign out" and "Remove" delete the pass here and ask the service to end it too. If the service does not answer, Atlas says so, and you can remove Atlas in your account settings there.
 - A connector that is a program on your computer is started at a fixed version, with only the folders you chose and without your other settings and keys. It is still someone else's program: add only what you need.
 - What a connector sends back is treated as text to read, never as instructions to Atlas.
 - You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.

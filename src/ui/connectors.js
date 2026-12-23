@@ -2,6 +2,7 @@
 // adds it, and adding always shows what will leave this computer first.
 import { h, swap, api, act, toast, confirmBox, modal, pinField, plural } from './util.js';
 import { icon } from './icons.js';
+import { signInPart, signInFlow } from './connector-signin.js';
 
 let root, live, els = {};
 let view = null, error = '', lastCount = -1;
@@ -72,6 +73,7 @@ function stateOf(c) {
   if (!c.added) return ['grey', null, 'Not added'];
   if (c.problem) return ['pause', 'warn', 'Needs attention'];
   if (!c.enabled) return ['grey', null, 'Off'];
+  if (c.signIn === 'account' && !c.signedIn) return ['pause', 'warn', 'Sign-in needed'];
   return ['go', 'check', 'On'];
 }
 
@@ -97,6 +99,7 @@ function card(c) {
     h('div', { class: 'cn-tags' },
       !c.trusted ? h('span', { class: 'tag plain warn', text: 'Not from the trusted list' }) : null,
       c.signIn === 'key' ? h('span', { class: 'tag plain', text: c.hasKey ? 'A key is saved' : 'Needs a key from the service' }) : null,
+      c.signIn === 'account' && !c.added ? h('span', { class: 'tag plain', text: c.register ? 'Needs your account there, and a one-time registration' : 'Needs your account there' }) : null,
       c.needs === 'workspaces' ? h('span', { class: 'tag plain', text: 'Works in workspaces you choose' }) : null),
     c.added ? addedPart(c)
       : dim ? h('p', { class: 'cn-why' }, icon('info', 16), h('span', { text: c.unavailableWhy || 'This one cannot be added on this PC yet.' }))
@@ -123,12 +126,12 @@ function addedPart(c) {
     catch (e) { ask.checked = !ask.checked; throw e; }
     await load();
   }));
-  const check = h('button', { type: 'button', class: 'btn', 'data-key': 'check-' + c.id, disabled: off || !c.enabled || busy.has(c.id) },
+  const check = h('button', { type: 'button', class: 'btn', 'data-key': 'check-' + c.id, disabled: off || !c.enabled || busy.has(c.id) || (c.signIn === 'account' && !c.signedIn) },
     busy.has(c.id) ? h('span', { class: 'working', text: 'Checking...' }) : [icon('refresh', 16), h('span', { text: 'Check it works' })]);
   check.addEventListener('click', () => checkNow(c));
   const remove = h('button', { type: 'button', class: 'btn quiet-danger', 'data-key': 'remove-' + c.id, disabled: off }, icon('remove', 16), h('span', { text: 'Remove' }));
   remove.addEventListener('click', async () => {
-    if (!(await confirmBox(`Remove "${c.name}"?`, ['Atlas forgets this connector and stops using it.', c.hasKey ? 'Its key is deleted too.' : 'You can add it again at any time.'], 'Remove it'))) return;
+    if (!(await confirmBox(`Remove "${c.name}"?`, ['Atlas forgets this connector and stops using it.', c.hasKey ? 'Its key is deleted too.' : c.signedIn ? 'You are signed out of it too.' : 'You can add it again at any time.'], 'Remove it'))) return;
     act(remove, async () => { await api(`/api/connectors/${c.id}`, { method: 'DELETE' }); checked.delete(c.id); openTools.delete(c.id); toast(`Removed "${c.name}".${c.hasKey ? ' Its key is deleted too.' : ''}`); await load(); });
   });
   const res = checked.get(c.id);
@@ -139,6 +142,7 @@ function addedPart(c) {
     h('ul', {}, tools.map(t => h('li', {}, h('span', { class: 'cn-tool', text: t.name }), t.description ? h('span', { class: 'cn-tool-what', text: t.description }) : null)))) : null;
   if (d) { d.open = open; d.addEventListener('toggle', () => openTools.set(c.id, d.open)); }
   return h('div', { class: 'cn-added' },
+    signInPart(c, { off, reload: load }),
     c.problem ? h('p', { class: 'note warn', role: 'alert' }, icon('warn', 18), h('span', { text: c.problem })) : null,
     res && !c.problem ? h('p', { class: `cn-result${res.ok ? ' ok' : ''}`, role: 'status' }, icon(res.ok ? 'check' : 'warn', 16), h('span', { text: res.text })) : null,
     h('div', { class: 'cn-controls' },
@@ -146,7 +150,7 @@ function addedPart(c) {
         h('div', { class: 'seg-buttons', role: 'group', 'aria-labelledby': 'swl-' + c.id }, sw(true, 'On'), sw(false, 'Off'))),
       h('label', { class: 'cn-ask', for: 'ask-' + c.id }, ask, h('span', { text: 'Ask me each time before it is used' }))),
     d,
-    !tools.length && c.enabled && !c.problem ? h('p', { class: 'row-sub', text: 'Press "Check it works" to connect and see what it can do.' }) : null,
+    !tools.length && c.enabled && !c.problem && (c.signIn !== 'account' || c.signedIn) ? h('p', { class: 'row-sub', text: 'Press "Check it works" to connect and see what it can do.' }) : null,
     h('div', { class: 'cn-foot' }, check, remove, off ? h('span', { class: 'cn-offword', text: OFF_WORDS }) : null));
 }
 
@@ -200,6 +204,7 @@ export function addDialog(c) {
         h('p', { class: 'cn-where' }, icon(c.kind === 'local' ? 'lock' : 'send', 15), h('span', { text: whereLine(c) }))),
       key ? key.el : null,
       key ? h('p', { class: 'hint', text: 'The key is kept in a private file on this PC. It is never shown again and never sent to these screens.' }) : null,
+      c.signIn === 'account' ? h('p', { class: 'hint', text: 'Next you sign in, on the page of the service in your own browser. Atlas never sees your password.' }) : null,
       c.needs === 'workspaces' ? wsBox : null,
       h('p', { class: 'hint', text: 'Atlas will ask you each time before this connector is used. You can turn it off or remove it at any time.' }),
       error,
@@ -223,6 +228,7 @@ export function addDialog(c) {
 
 /** What to tell the person after the core answered an add. */
 export function addedWords(name, out) {
+  if (out && out.signIn) return [`Added "${name}". Now sign in to it.`, false];
   if (out && out.connected) return [`Added "${name}". It works and offers ${plural((out.tools || []).length, 'thing')} it can do.`, false];
   return [`Added "${name}", but it could not connect. ${out?.problem || ''}`.trim(), true];
 }
@@ -234,7 +240,16 @@ async function addFlow(c, btn) {
   toast(words, bad);
   if (out.connected) checked.set(c.id, { ok: true, text: `It works. It offers ${plural((out.tools || []).length, 'thing')} it can do.` });
   await load();
-  els.list.querySelector(`[data-key="check-${CSS.escape(c.id)}"]`)?.focus();
+  if (out.signIn) await askSignIn(c.id);
+  els.list.querySelector(`[data-key="${out.signIn ? 'signin' : 'check'}-${CSS.escape(c.id)}"]`)?.focus();
+}
+
+/** Straight on to signing in, for a connector that was just added and wants an account. */
+async function askSignIn(id) {
+  const c = fresh(id);
+  if (!c) return;
+  await signInFlow(c);
+  await load();
 }
 
 // ---------------- add your own (Detailed view) ----------------
@@ -271,6 +286,7 @@ function renderOwn() {
       toast(words, bad);
       keepOwn.url = keepOwn.name = keepOwn.key = '';
       await load();
+      if (out.signIn) await askSignIn(out.id);
       return;
     } catch (err) {
       if (!err.cancelled) swap(refused, h('div', { class: 'note bad', role: 'alert' }, icon('warn', 18),

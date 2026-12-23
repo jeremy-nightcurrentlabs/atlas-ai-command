@@ -49,6 +49,7 @@ export type CoreOpts = {
   doorNets?: () => import('./door.ts').NetAddress[];
   connectorPrograms?: Record<string, { cmd: string; args: string[] }>;   // tests: stand-ins for connector programs
   connectorSeed?: ConnectorEntry[];
+  signInPort?: number;           // tests: the port a browser comes back to after signing in to a connector
   askTimeoutMs?: number;         // tests: how long a tool waits for the owner's approval                   // tests: a stand-in for the model site
   serveApi?: boolean;
   meshTiming?: Partial<Timing>;  // tests: shorter waits between PCs
@@ -167,7 +168,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   let mesh: Mesh | null = null;
   const jobs = new Jobs({ mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
-  const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed,
+  const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
   const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf,
     atlasLoadedMb: () => governor.snapshot().loaded.reduce((n: number, l: any) => n + (l.vramMb ?? l.mb ?? 0), 0) });

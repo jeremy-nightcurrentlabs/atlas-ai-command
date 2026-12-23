@@ -154,7 +154,7 @@ Pictures need a picture model. Some are three files (the picture model, a text e
 | First-start guide, Safety screen, PIN | Working |
 | Tools with approvals, your own tools, reminders, commands in a workspace | Working |
 | Workspace with files and version history | Working |
-| Connectors | Working; sign-in flows for some services are not built |
+| Connectors | Working; signing in with an account is new and tested with a stand-in service only |
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
 | Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
 | Pools of several PCs | Built; not yet tried between two real PCs |
