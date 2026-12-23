@@ -22,7 +22,7 @@ let askFollow = null;
 const splits = {};
 // Which columns are folded away, and whether Ask Atlas has the wide reading layout. Remembered on this PC.
 const cols = { sideShut: false, askShut: false, askWide: false };
-try { Object.assign(cols, JSON.parse(localStorage.getItem('atlas.ws.cols') || '{}')); } catch { /* starts open */ }
+try { Object.assign(cols, JSON.parse(window.atlasKeep.get('atlas.ws.cols') || '{}')); } catch { /* starts open */ }
 const st = {
   list: [], git: null, id: '', error: '',
   side: 'files',                        // 'files' or 'changes'
@@ -101,7 +101,7 @@ export function init(rootEl, liveBus) {
 
 export async function show() {
   handsAsked.clear();
-  try { st.id = st.id || localStorage.getItem(REMEMBER) || ''; } catch { /* no storage */ }
+  st.id = st.id || window.atlasKeep.get(REMEMBER) || '';
   await loadList();
 }
 
@@ -188,7 +188,7 @@ async function openWorkspace(id, force) {
   if (!force && id === st.id) return;
   if (st.tabs.some(t => t.dirty) && !(await confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving'))) { renderPicker(); return; }
   st.id = id; showing = id;
-  try { localStorage.setItem(REMEMBER, id); } catch { /* no storage */ }
+  window.atlasKeep.set(REMEMBER, id);
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
   st.gitFail = ''; st.addr = { open: false, draft: '', error: '' };
@@ -285,7 +285,7 @@ function applyCols() {
 function setCols(change) {
   Object.assign(cols, change);
   if (change.askShut) cols.askWide = false;
-  try { localStorage.setItem('atlas.ws.cols', JSON.stringify(cols)); } catch { /* not remembered */ }
+  window.atlasKeep.set('atlas.ws.cols', JSON.stringify(cols));
   applyCols();
   renderAskHead();
   // Bring the keyboard to the button that undoes what was just done.
@@ -1146,13 +1146,12 @@ function renderDiffTab(tab, close) {
 
 // ---------------- Ask Atlas ----------------
 
-let askTools = false;
-try { askTools = localStorage.getItem('atlas.tools.ws') === '1'; } catch { /* stays off */ }
+let askTools = window.atlasKeep.get('atlas.tools.ws') === '1';
 const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?.text); return [...l.filter(b => !b.pool), ...l.filter(b => b.pool)]; };
 // Letting Atlas choose comes first, and is used until the person picks a brain. That pick is remembered on this PC.
 const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
 const ASK_BRAIN = 'atlas.ws.brain';
-const keptBrain = () => { try { return localStorage.getItem(ASK_BRAIN) || ''; } catch { return ''; } };
+const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
 const MAX_SEND = 60_000;
 
 function renderAskHead() {
@@ -1166,7 +1165,7 @@ function renderAskHead() {
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
-      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; try { localStorage.setItem(ASK_BRAIN, st.ask.brainId); } catch { /* not kept */ } renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
+      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
       : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))));
 }
 
@@ -1194,7 +1193,7 @@ function renderAskForm() {
   const quick = ctx.tab ? h('div', { class: 'ws-quick' }, ['Explain this file', 'Find mistakes', canWrite() ? 'Tidy it up' : null].filter(Boolean).map(t => h('button', { type: 'button', class: 'btn small', onclick: () => { input.value = t; input.focus(); } }, t))) : null;
   const toolsOff = live.state?.toolsOn === false;
   const useLine = h('label', { class: `check-line use-tools${toolsOff ? ' is-off' : ''}`, for: 'ws-ask-tools' },
-    h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; try { localStorage.setItem('atlas.tools.ws', askTools ? '1' : ''); } catch { /* not kept */ } } }),
+    h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; window.atlasKeep.set('atlas.tools.ws', askTools ? '1' : ''); } }),
     h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are switched off on the Tools screen.'
       : !canWrite() ? 'This workspace is look only, so Atlas cannot make or change files here. Press Change above to allow it.'
         : 'It can then look through this workspace itself, and make or change files in it. It asks you first.' })));

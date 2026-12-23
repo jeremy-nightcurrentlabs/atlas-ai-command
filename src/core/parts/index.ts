@@ -11,5 +11,6 @@ import { part as codeMap } from './code-map.ts';
 import { part as mesh } from './mesh.ts';
 import { part as github } from './github.ts';
 import { part as handed } from './handed.ts';
+import { part as screens } from './screens.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github];
+export const PARTS: Part[] = [fileTools, terminal, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens];

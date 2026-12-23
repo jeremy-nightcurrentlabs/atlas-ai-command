@@ -76,6 +76,8 @@ in the data folder; other websites and other computers are refused.
 - **GitHub** (`github.ts`): the owner's repositories, issues and pull requests through GitHub's documented address, for the
   repository a workspace sends to.
 - **Local address** (`api.ts`): the routes the screens use, with the sign-in and request checks.
+- **How the screens look** (`parts/screens.ts`, `src/ui/keep.js`): text size, colours, column widths and the like are kept by the core.
+  A browser would lose them, because the port, and so the web address, changes at every start. Do not use the browser's own storage.
 - **Store** (`store.ts`): one SQLite file in the data folder for settings, jobs, usage and the
   record of changes.
 

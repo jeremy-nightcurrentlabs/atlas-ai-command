@@ -5,7 +5,10 @@ import { h, swap, api, act, toast, bytes, gb, plural, confirmBox } from './util.
 import { icon } from './icons.js';
 
 let root, live, cat = null, error = '';
-let task = 'all', query = '', onlyRuns = true, showAbliterated = false, shown = 24;
+let task = 'all', query = '', shown = 24;
+// The two ticks above the list stay as the owner left them.
+const SHOW_ALL = 'atlas.models.all', ABLITERATED = 'atlas.models.abliterated';
+let onlyRuns = window.atlasKeep.get(SHOW_ALL) !== '1', showAbliterated = window.atlasKeep.get(ABLITERATED) === '1';
 let refreshNote = '', refreshing = false;
 const refused = new Map();      // model id -> the core's own words when a download was refused
 const spots = new Map();        // download key -> the places on screen that show that download
@@ -362,9 +365,9 @@ function renderAll() {
   const search = h('input', { type: 'search', id: 'models-search', placeholder: 'Type part of a name', value: query, autocomplete: 'off' });
   search.addEventListener('input', () => { query = search.value; shown = 24; renderList(); });
   const only = h('input', { type: 'checkbox', id: 'models-only', checked: onlyRuns });
-  only.addEventListener('change', () => { onlyRuns = only.checked; shown = 24; renderList(); });
+  only.addEventListener('change', () => { onlyRuns = only.checked; window.atlasKeep.set(SHOW_ALL, onlyRuns ? '' : '1'); shown = 24; renderList(); });
   const abl = h('input', { type: 'checkbox', id: 'models-abliterated', checked: showAbliterated, 'aria-describedby': 'models-abliterated-about' });
-  abl.addEventListener('change', () => { showAbliterated = abl.checked; shown = 24; about.hidden = !showAbliterated; renderList(); });
+  abl.addEventListener('change', () => { showAbliterated = abl.checked; window.atlasKeep.set(ABLITERATED, showAbliterated ? '1' : ''); shown = 24; about.hidden = !showAbliterated; renderList(); });
   const about = h('p', { class: 'model-note models-about', id: 'models-abliterated-about', hidden: !showAbliterated,
     text: 'Abliterated models are known models whose built-in refusals were taken out. Listed here: ones from four long-standing publishers, made from a known maker\'s model, with at least 5,000 downloads in the last month and 50 likes. Atlas has not tested them. What this PC refuses to other people stays the same, whichever model is used. These are text models.' });
   swap(els.all,
