@@ -185,3 +185,77 @@ test('"graphics card only" means a model that also needs ordinary memory is not 
     assert.equal(yes.result, 'ok');
   } finally { await rig.close(); }
 });
+
+test('a download cut off by closing Atlas carries on at the next start; a stopped one waits, says what it takes, and can be deleted', async () => {
+  const hf = await fakeHf();
+  let rig = await makeRig({ hf: hf.url });
+  const id = 'unsloth/Tiny-Chat-GGUF', dest = path.join(rig.dir, 'models', 'hf', 'unsloth__Tiny-Chat-GGUF');
+  const slow = `${id}/Tiny-Chat-Q6_K.gguf`, part = path.join(dest, 'Tiny-Chat-Q6_K.gguf.part');
+  const seen = () => hf.seen.filter(x => x.includes('Q6_K.gguf'));
+  const find = (key: string) => rig.core.catalog.downloads().find(d => d.key === key);
+  const again = async (before?: () => void) => { await rig.close(); before?.(); rig = await makeRig({ dir: rig.dir, hf: hf.url }); };
+  try {
+    assert.equal((await api(rig)('/api/catalog/refresh', {})).status, 200);
+    await api(rig)('/api/catalog/download', { id, file: 'Tiny-Chat-Q6_K.gguf' });
+    await until(() => (find(slow)?.doneBytes ?? 0) >= 400);
+    assert.equal((await api(rig)('/api/catalog/discard', { key: slow })).status, 409, 'not while it runs');
+
+    // Closed in the middle: it goes on by itself, from where it was.
+    await again();
+    await until(() => (find(slow)?.doneBytes ?? 0) >= 800);
+    assert.match(seen()[1], /bytes=400-$/);
+
+    // Stopped by the owner: it stays stopped after a restart, and the space it takes is shown.
+    assert.equal((await api(rig)('/api/catalog/cancel', { key: slow })).body.cancelled, true);
+    await again();
+    await new Promise(r => setTimeout(r, 100));
+    assert.equal(find(slow)!.state, 'cancelled'); assert.equal(find(slow)!.keptBytes, 800); assert.equal(find(slow)!.doneBytes, 800); assert.equal(seen().length, 2, 'nothing was fetched');
+    assert.equal((await api(rig)('/api/catalog/clear', { key: slow })).status, 409, 'files are never hidden from the owner');
+    // The owner carries on, then stops and deletes at once.
+    assert.equal((await api(rig)('/api/catalog/download', { id, file: 'Tiny-Chat-Q6_K.gguf' })).status, 200);
+    await until(() => (find(slow)?.doneBytes ?? 0) >= 1200);
+    await api(rig)('/api/catalog/cancel', { key: slow });
+    const gone = await api(rig)('/api/catalog/discard', { key: slow });
+    assert.deepEqual([gone.status, gone.body.freedBytes], [200, 1200]); assert.ok(!fs.existsSync(part)); assert.equal(find(slow), undefined);
+
+    // With downloading turned off on the Safety screen, nothing goes on by itself.
+    await api(rig)('/api/catalog/download', { id, file: 'Tiny-Chat-Q6_K.gguf' });
+    await until(() => (find(slow)?.doneBytes ?? 0) >= 400);
+    await api(rig)('/api/safety', { modelDownloads: false });
+    await again();
+    assert.equal(find(slow)!.state, 'cancelled'); assert.equal(seen().length, 4);
+    await api(rig)('/api/safety', { modelDownloads: true });
+    await api(rig)('/api/catalog/discard', { key: slow });
+  } finally { await rig.close(); hf.close(); }
+});
+
+test('files an older Atlas left behind are found, and files a brain uses are never offered for deleting', async () => {
+  const hf = await fakeHf();
+  let rig = await makeRig({ hf: hf.url });
+  const dir = path.join(rig.dir, 'models', 'hf', 'unsloth__Tiny-Chat-GGUF'), q8 = 'unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q8_0.gguf', q4 = 'unsloth/Tiny-Chat-GGUF/Tiny-Chat-Q4_K_M.gguf';
+  const find = (key: string) => rig.core.catalog.downloads().find(d => d.key === key);
+  try {
+    await api(rig)('/api/catalog/refresh', {});
+    await api(rig)('/api/catalog/download', { id: 'unsloth/Tiny-Chat-GGUF', file: 'Tiny-Chat-Q8_0.gguf' });
+    await until(() => find(q8)?.state === 'done');
+    await rig.close();
+    fs.rmSync(path.join(rig.dir, 'downloads.json'));                        // as an older Atlas leaves it
+    fs.writeFileSync(path.join(dir, 'Tiny-Chat-Q4_K_M.gguf.part'), hf.files[q4].subarray(0, 500));
+    const odd = path.join(rig.dir, 'models', 'hf', 'gone__Old'); fs.mkdirSync(odd); fs.writeFileSync(path.join(odd, 'Old-Q4_K_M.gguf.part'), Buffer.alloc(300));
+    fs.writeFileSync(path.join(odd, 'notes.txt'), 'mine');
+    rig = await makeRig({ dir: rig.dir, hf: hf.url });
+    assert.deepEqual(rig.core.catalog.downloads().map(d => [d.key, d.state, d.keptBytes, !!d.loose]).sort(), [['file:gone__Old/Old-Q4_K_M.gguf.part', 'cancelled', 300, true], [q4, 'cancelled', 500, false]]);
+    assert.equal((await api(rig)('/api/catalog/discard', { key: 'file:gone__Old/Old-Q4_K_M.gguf.part' })).body.freedBytes, 300);
+    assert.deepEqual(fs.readdirSync(odd), ['notes.txt'], 'only the model file goes');
+    assert.equal((await api(rig)('/api/catalog/discard', { key: '../../token' })).status, 404);
+    await api(rig)('/api/catalog/download', { id: 'unsloth/Tiny-Chat-GGUF', file: 'Tiny-Chat-Q4_K_M.gguf' });
+    await until(() => find(q4)?.state === 'done');
+    assert.ok(hf.seen.some(x => x.endsWith('Tiny-Chat-Q4_K_M.gguf bytes=500-')));
+    // A brain that was removed leaves its file: it shows up, whole, and can be added back or deleted.
+    rig.core.brains.remove(rig.core.brains.list().find(b => b.row.name === 'Tiny Chat (Q4_K_M)')!.row.id);
+    await rig.close(); rig = await makeRig({ dir: rig.dir, hf: hf.url });
+    assert.deepEqual(rig.core.catalog.downloads().map(d => [d.key, d.doneBytes === d.totalBytes]), [[q4, true]]);
+    assert.equal((await api(rig)('/api/catalog/discard', { key: q4 })).status, 200);
+    assert.deepEqual(fs.readdirSync(dir), ['Tiny-Chat-Q8_0.gguf'], 'the file a brain uses is still there');
+  } finally { await rig.close(); hf.close(); }
+});

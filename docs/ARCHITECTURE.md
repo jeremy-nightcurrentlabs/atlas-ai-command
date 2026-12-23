@@ -35,6 +35,8 @@ in the data folder; other websites and other computers are refused.
 - **Model catalogue** (`catalog.ts`): profiles the computer, lists models from well-known
   publishers, says which will run well here, and downloads them with a fingerprint check. Picture models are sets of matching
   files, listed by hand in `tools/update-catalog-seed.ts`; they always come from the shipped list, not from a refreshed one.
+  Unfinished downloads are kept in `downloads.json`: one cut off by closing Atlas goes on at the next start, one the owner
+  stopped waits. Files in the download folder that no brain uses are listed with their size and can be deleted.
   Abliterated models are fetched apart, must pass a bar (known publisher and maker, downloads, likes) and are marked.
 - **Workspaces** (`workspace.ts`): folders the owner has chosen. Files are read and changed only
   inside them; earlier versions are kept; version history uses the git program on the computer.

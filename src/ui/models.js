@@ -1,7 +1,7 @@
 // The Models screen: what this computer can run, good choices by task, every model in the
 // list, and downloads with their progress. Nothing is fetched from the internet by this file:
 // it only asks the core, and the core only goes out when the owner presses Download or Refresh.
-import { h, swap, api, act, toast, bytes, gb, plural } from './util.js';
+import { h, swap, api, act, toast, bytes, gb, plural, confirmBox } from './util.js';
 import { icon } from './icons.js';
 
 let root, live, cat = null, error = '';
@@ -68,7 +68,7 @@ let lastSig = '', lastDone = '';
 function onState() {
   if (!cat || root.hidden) return;
   const list = downloads();
-  const sig = JSON.stringify(list.map(d => [d.key, d.state, d.doneBytes, d.error]));
+  const sig = JSON.stringify(list.map(d => [d.key, d.state, d.doneBytes, d.keptBytes, d.error]));
   if (sig === lastSig) return;
   lastSig = sig;
   const done = list.filter(d => d.state === 'done').map(d => d.key).join('|');
@@ -80,13 +80,18 @@ function onState() {
 
 function pct(d) { return d.totalBytes > 0 ? Math.min(100, Math.floor(d.doneBytes / d.totalBytes * 100)) : 0; }
 
+/** Every file is here already, for example because its brain was removed. */
+const whole = d => !d.loose && d.totalBytes > 0 && d.doneBytes >= d.totalBytes;
+
 function stateWords(d) {
   if (d.state === 'waiting') return 'Waiting to start';
   if (d.state === 'downloading') return `Downloading: ${pct(d)}% (${bytes(d.doneBytes)} of ${bytes(d.totalBytes)})`;
   if (d.state === 'checking') return 'Checking the download is genuine';
   if (d.state === 'done') return 'Ready. It is in your brains.';
-  if (d.state === 'cancelled') return 'Stopped. Nothing was kept.';
-  if (d.state === 'failed') return d.error ? `The download did not finish. ${d.error}` : 'The download did not finish.';
+  if (d.loose) return `Takes up ${bytes(d.keptBytes)}. No brain uses it, and it is not in the list of models any more.`;
+  if (d.state === 'cancelled' && whole(d)) return `All of it is on this computer (${bytes(d.totalBytes)}), but it is not one of your brains.`;
+  if (d.state === 'cancelled') return d.keptBytes ? `Stopped at ${pct(d)}%. ${bytes(d.doneBytes)} of ${bytes(d.totalBytes)} is kept on this computer.` : 'Stopped. Nothing is kept on this computer.';
+  if (d.state === 'failed') return (d.error ? `The download did not finish. ${d.error}` : 'The download did not finish.') + (d.keptBytes ? ` ${bytes(d.keptBytes)} is kept on this computer.` : '');
   return '';
 }
 
@@ -95,7 +100,7 @@ function progressBar(d) {
   return h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': p, 'aria-label': `${d.name}: ${stateWords(d)}` }, h('span', { style: { width: p + '%' } }));
 }
 
-/** Takes a finished, failed or stopped download off the list. Nothing is deleted: a finished model stays in the brains. */
+/** Takes a finished download, or one that left nothing behind, off the list. Nothing is deleted: a finished model stays in the brains. */
 function clearButton(d) {
   const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'clear-' + d.key }, icon('cross', 15), h('span', { text: 'Clear' }));
   b.setAttribute('aria-label', `Clear ${d.name} from this list`);
@@ -103,9 +108,36 @@ function clearButton(d) {
   return b;
 }
 
+/** Deletes what a stopped download left on the disk. */
+function discardButton(d) {
+  const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'discard-' + d.key }, icon('cross', 15), h('span', { text: 'Delete' }));
+  b.setAttribute('aria-label', `Delete the files of ${d.name}`);
+  b.addEventListener('click', async () => {
+    if (!(await confirmBox(`Delete ${d.name}?`, [`This deletes ${bytes(d.keptBytes)} from this computer and cannot be undone.`, d.loose ? 'No brain uses this file.' : 'To use this model later, you would have to download it from the beginning.'], 'Delete it'))) return;
+    act(b, async () => {
+      try { const out = await api('/api/catalog/discard', { method: 'POST', body: { key: d.key }, pinFor: `delete the files of ${d.name}` }); toast(`Deleted. ${bytes(out.freedBytes)} is free again.`); }
+      finally { await load(); }
+    });
+  });
+  return b;
+}
+
+/** Starts a stopped download again. It goes on from what is already here. */
+function carryOnButton(d) {
+  const b = h('button', { type: 'button', class: 'btn small primary', 'data-key': 'carry-' + d.key, disabled: !cat.canFetch }, icon('download', 15), h('span', { text: carryOnWords(d) }));
+  b.setAttribute('aria-label', `${carryOnWords(d)}: ${d.name}`);
+  b.addEventListener('click', () => act(b, async () => {
+    try { await api('/api/catalog/download', { method: 'POST', body: { id: d.id, file: d.key.slice(d.id.length + 1) }, pinFor: `download the model ${d.name}` }); }
+    finally { await load(); }
+  }));
+  return b;
+}
+const carryOnWords = d => (whole(d) ? 'Add to brains' : d.keptBytes ? 'Carry on' : 'Try again');
+
 function cancelButton(d) {
-  const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'cancel-' + d.key }, icon('cross', 15), h('span', { text: 'Cancel' }));
-  b.addEventListener('click', () => act(b, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Stopped downloading ${d.name}.`); await load(); }));
+  const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'cancel-' + d.key }, icon('cross', 15), h('span', { text: 'Stop' }));
+  b.setAttribute('aria-label', `Stop downloading ${d.name}`);
+  b.addEventListener('click', () => act(b, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Stopped downloading ${d.name}. You can carry on or delete it under Downloads.`); await load(); }));
   return b;
 }
 const tryLink = () => h('a', { class: 'btn small primary', href: '#/try' }, icon('try', 15), h('span', { text: 'Try it' }));
@@ -114,15 +146,16 @@ function renderDownloads() {
   const list = downloads();
   els.downloads.hidden = !list.length;
   if (!list.length) return;
+  const idle = list.filter(d => !BUSY.includes(d.state) && d.state !== 'done').reduce((n, d) => n + (d.keptBytes || 0), 0);
   keepFocus(els.downloads, () => swap(els.downloads,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Downloads' })),
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Downloads' }), idle ? h('span', { class: 'panel-meta', text: `Not in use: ${bytes(idle)}` }) : null),
     h('ul', { class: 'dl-list' }, list.map(d => h('li', { class: `dl ${d.state}` },
       h('div', { class: 'grow' },
         h('div', { class: 'strong', text: d.name }),
         h('div', { class: `dl-words ${d.state}`, role: d.state === 'failed' ? 'alert' : null },
           d.state === 'done' ? icon('check', 16) : d.state === 'failed' ? icon('warn', 16) : null, h('span', { text: stateWords(d) })),
         BUSY.includes(d.state) ? progressBar(d) : null),
-      h('div', { class: 'row wrap dl-go' }, BUSY.includes(d.state) ? cancelButton(d) : [d.state === 'done' ? tryLink() : null, clearButton(d)]))))));
+      h('div', { class: 'row wrap dl-go' }, BUSY.includes(d.state) ? cancelButton(d) : d.state === 'done' ? [tryLink(), clearButton(d)] : [d.loose ? null : carryOnButton(d), d.keptBytes ? discardButton(d) : clearButton(d)]))))));
 }
 
 /** Redraw a part of the screen and put the keyboard back on the same button if it was there. */
@@ -160,8 +193,8 @@ function action(m, v, { small = false, label = 'Download' } = {}) {
       swap(el, h('div', { class: 'grow' }, h('div', { class: 'dl-words', text: stateWords(d) }), progressBar(d)), cancelButton(d));
     } else {
       const off = !cat.canFetch;
-      const b = h('button', { type: 'button', class: `btn ${small ? 'small' : 'primary'}`, disabled: off || !v.usable, 'data-key': 'get-' + key, 'aria-label': `${label} ${m.name}, ${bytes(v.downloadBytes || v.sizeBytes)}` },
-        icon('download', small ? 15 : 17), h('span', { text: label }));
+      const b = h('button', { type: 'button', class: `btn ${small ? 'small' : 'primary'}`, disabled: off || !v.usable, 'data-key': 'get-' + key, 'aria-label': `${d?.keptBytes ? carryOnWords(d) : label} ${m.name}, ${bytes(v.downloadBytes || v.sizeBytes)}` },
+        icon('download', small ? 15 : 17), h('span', { text: d?.keptBytes ? carryOnWords(d) : label }));
       b.addEventListener('click', () => startDownload(b, m, v));
       swap(el, b,
         off ? h('span', { class: 'model-why', text: 'Turned off on the Safety screen' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and memory together" at the top' }) : null,

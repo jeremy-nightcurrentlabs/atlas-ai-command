@@ -13,11 +13,12 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Store } from './store.ts';
-import type { Paths } from './paths.ts';
+import { writeFileAtomic, type Paths } from './paths.ts';
 import type { Gpu } from './gpu.ts';
 import type { BrainRegistry } from './brains/registry.ts';
 import type { Brain } from './brains/types.ts';
 import { readGguf } from './engines/gguf.ts';
+import { log } from './log.ts';
 
 export type RunMode = 'gpu' | 'mixed';
 export type Hardware = {
@@ -256,16 +257,23 @@ type Part = { repo: string; file: string; sizeBytes: number; sha256: string; des
 export type Download = {
   key: string; id: string; name: string; state: 'waiting' | 'downloading' | 'checking' | 'done' | 'failed' | 'cancelled';
   totalBytes: number; doneBytes: number; error?: string; brainId?: string; startedAt: number;
+  keptBytes: number;       // what an unfinished download takes on the disk now
+  loose?: boolean;         // files in the download folder that belong to no model in the list: they can only be deleted
 };
+type Job = Download & { parts: Part[]; variant?: Variant; entry?: Entry; ac: AbortController; mode: RunMode; files?: string[] };
+const BUSY = ['waiting', 'downloading', 'checking'];
+const sizeOf = (f: string) => { try { return fs.statSync(f).size; } catch { return 0; } };
 
 export class Catalog extends EventEmitter {
   private d: Deps; private hf: string;
   private seed: { updatedAt: string; entries: Entry[] };
-  private jobs = new Map<string, Download & { parts: Part[]; variant: Variant; entry: Entry; ac: AbortController; mode: RunMode }>();
-  private running = false; refreshing = false;
+  private jobs = new Map<string, Job>();
+  private running = false; refreshing = false; private closing = false; private saved = '';
   constructor(d: Deps) {
     super(); this.d = d; this.hf = d.hf ?? 'https://huggingface.co';
     try { this.seed = JSON.parse(fs.readFileSync(path.join(HERE, 'catalog', 'seed.json'), 'utf8')); } catch { this.seed = { updatedAt: '', entries: [] }; }
+    try { this.restore(); } catch (e) { log('catalog', 'unfinished downloads could not be read: ' + (e as Error).message); }
+    this.on('change', () => this.save());
   }
   private file() { return path.join(this.d.paths.root, 'catalog.json'); }
   private current(): { updatedAt: string; entries: Entry[]; refreshed: boolean } {
@@ -347,27 +355,114 @@ export class Catalog extends EventEmitter {
 
   // ---------- getting a model
 
-  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, ...d }) => d); }
+  downloads(): Download[] { return [...this.jobs.values()].map(({ parts, variant, entry, ac, mode, files, ...d }) => d); }
+
+  /** The files a model is made of, and where each one goes. A list entry that is not valid stops here. */
+  private partsOf(entry: Entry, variant: Variant): Part[] {
+    const part = (v: Variant, role: Part['role']): Part => { const repo = v.repo ?? entry.id; return { repo, file: v.file, sizeBytes: v.sizeBytes, sha256: v.sha256, dest: path.join(this.d.paths.models, 'hf', repo.replace('/', '__'), path.basename(v.file)), role }; };
+    const parts = [part(variant, 'model'), ...(entry.mmproj ? [part(entry.mmproj, 'mmproj')] : []), ...(entry.extras ?? []).map(x => part(x, x.role))];
+    for (const p of parts) if (!/^[\w.-]+\/[\w.-]+$/.test(p.repo) || !/^[\w./-]+\.(gguf|safetensors)$/.test(p.file) || p.file.includes('..') || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new Error('The list entry for that model is not valid.');
+    return parts;
+  }
+  private jobFor(entry: Entry, variant: Variant, state: Download['state'], startedAt = Date.now()): Job {
+    const parts = this.partsOf(entry, variant);
+    const j: Job = { key: `${entry.id}/${variant.file}`, id: entry.id, name: `${entry.name}${entry.kind === 'text' ? ` (${variant.quant})` : ''}`, state, totalBytes: parts.reduce((n, p) => n + p.sizeBytes, 0), doneBytes: 0, keptBytes: 0,
+      startedAt, parts, variant, entry, ac: new AbortController(), mode: this.runMode() };
+    this.weigh(j);
+    return j;
+  }
+
+  // ---------- downloads that did not finish
+
+  /** Files some brain uses. They are never offered for deleting. */
+  private inUse(): Set<string> {
+    const s = new Set<string>();
+    for (const b of this.d.brains.list()) for (const v of Object.values(b.row.config)) if (typeof v === 'string' && path.isAbsolute(v)) s.add(this.same(v));
+    return s;
+  }
+  private same(f: string) { const p = path.resolve(f); return process.platform === 'win32' ? p.toLowerCase() : p; }
+  /** The files on the disk that only this download put there. */
+  private filesOf(j: Job): string[] {
+    const used = this.inUse();
+    for (const o of this.jobs.values()) if (o.key !== j.key) for (const p of o.parts) for (const f of [p.dest, p.dest + '.part']) used.add(this.same(f));
+    return (j.files ?? j.parts.flatMap(p => [p.dest, p.dest + '.part'])).filter(f => !used.has(this.same(f)) && fs.existsSync(f));
+  }
+  private weigh(j: Job) {
+    j.keptBytes = this.filesOf(j).reduce((n, f) => n + sizeOf(f), 0);
+    if (!j.loose) j.doneBytes = j.parts.reduce((n, p) => n + (sizeOf(p.dest) === p.sizeBytes ? p.sizeBytes : Math.min(p.sizeBytes, sizeOf(p.dest + '.part'))), 0);
+  }
+  private keepFile() { return path.join(this.d.paths.root, 'downloads.json'); }
+  /** Which downloads are not finished, so they are still in the list after Atlas was closed. Written only when that changes, not for every piece that arrives. */
+  private save() {
+    if (this.closing) return;
+    const now = JSON.stringify([...this.jobs.values()].filter(j => j.entry && j.state !== 'done').map(j => ({ state: j.state === 'checking' ? 'downloading' : j.state, error: j.error, startedAt: j.startedAt, entry: j.entry, variant: j.variant })));
+    if (now === this.saved) return;
+    try { writeFileAtomic(this.keepFile(), now); this.saved = now; } catch (e) { log('catalog', 'the list of downloads could not be kept: ' + (e as Error).message); }
+  }
+
+  /** At start: the downloads that were not finished, and files in the download folder that nothing uses. */
+  private restore() {
+    let kept: any[] = [];
+    try { const k = JSON.parse(fs.readFileSync(this.keepFile(), 'utf8')); if (Array.isArray(k)) kept = k; } catch { /* none, or an older Atlas */ }
+    const have = this.installed();
+    for (const k of kept) {
+      try {
+        const j = this.jobFor(k.entry, k.variant, BUSY.includes(k.state) ? 'waiting' : k.state === 'failed' ? 'failed' : 'cancelled', Number(k.startedAt) || Date.now());
+        if (have.has('hf:' + j.key) || (j.state !== 'waiting' && !j.keptBytes)) continue;
+        if (j.state === 'failed' && typeof k.error === 'string') j.error = k.error;
+        this.jobs.set(j.key, j);
+      } catch { /* a line that cannot be read: its files are found below */ }
+    }
+    // What an older Atlas left behind, and files of brains that were removed.
+    const root = path.join(this.d.paths.models, 'hf'), used = this.inUse();
+    for (const j of this.jobs.values()) for (const p of j.parts) { used.add(this.same(p.dest)); used.add(this.same(p.dest + '.part')); }
+    const found: string[] = [];
+    let dirs: fs.Dirent[] = [];
+    try { dirs = fs.readdirSync(root, { withFileTypes: true }); } catch { /* nothing was ever downloaded */ }
+    for (const d of dirs) if (d.isDirectory()) for (const f of fs.readdirSync(path.join(root, d.name), { withFileTypes: true })) {
+      const full = path.join(root, d.name, f.name);
+      if (f.isFile() && /\.(gguf|safetensors)(\.part)?$/i.test(f.name) && !used.has(this.same(full))) found.push(full);
+    }
+    if (!found.length) return;
+    const left = new Set(found.map(f => this.same(f)));
+    const known = [...this.current().entries, ...this.seed.entries];
+    for (const e of known) for (const v of e.variants) {
+      const main = this.same(path.join(root, (v.repo ?? e.id).replace('/', '__'), path.basename(v.file)));
+      if (!left.has(main) && !left.has(main + '.part')) continue;
+      try {
+        const j = this.jobFor(e, v, 'cancelled');
+        if (have.has('hf:' + j.key) || this.jobs.has(j.key)) continue;
+        this.jobs.set(j.key, j);
+        for (const p of j.parts) { left.delete(this.same(p.dest)); left.delete(this.same(p.dest + '.part')); }
+      } catch { /* not a valid entry: its files are listed on their own */ }
+    }
+    for (const f of found) if (left.has(this.same(f))) {
+      const key = 'file:' + path.relative(root, f).split(path.sep).join('/'), size = sizeOf(f);
+      this.jobs.set(key, { key, id: '', name: path.basename(f).replace(/\.part$/, ''), state: 'cancelled', totalBytes: 0, doneBytes: 0, keptBytes: size, loose: true, startedAt: 0, parts: [], files: [f], ac: new AbortController(), mode: this.runMode() });
+    }
+    for (const j of this.jobs.values()) this.weigh(j);
+  }
+  /** Carries on with the downloads that were cut off when Atlas closed. One the owner stopped stays stopped. */
+  resume() {
+    if (![...this.jobs.values()].some(j => j.state === 'waiting')) return;
+    if (!this.d.allowed()) { for (const j of this.jobs.values()) if (j.state === 'waiting') j.state = 'cancelled'; this.emit('change'); return; }
+    this.pump();
+  }
 
   start(id: unknown, file: unknown): Download {
     if (!this.d.allowed()) throw Object.assign(new Error('Downloading from the internet is turned off on the Safety screen.'), { status: 403 });
-    const entry = this.current().entries.find(e => e.id === id);
+    const key = `${id}/${file}`, live = this.jobs.get(key);
+    // An unfinished download can be carried on with, also when its model has left the list since.
+    const entry = this.current().entries.find(e => e.id === id && e.variants.some(v => v.file === file)) ?? live?.entry;
     const variant = entry?.variants.find(v => v.file === file);
     if (!entry || !variant) throw Object.assign(new Error('That model is not in the list. Press Refresh and try again.'), { status: 404 });
-    const key = `${entry.id}/${variant.file}`;
-    const live = this.jobs.get(key);
-    if (live && ['waiting', 'downloading', 'checking'].includes(live.state)) return this.downloads().find(d => d.key === key)!;
+    if (live && BUSY.includes(live.state)) return this.downloads().find(d => d.key === key)!;
     if (this.installed().has('hf:' + key)) throw Object.assign(new Error('That model is already here. It is in your list of brains.'), { status: 409 });
-    const dir = (repo: string) => path.join(this.d.paths.models, 'hf', repo.replace('/', '__'));
-    const part = (v: Variant, role: Part['role']): Part => { const repo = v.repo ?? entry.id; return { repo, file: v.file, sizeBytes: v.sizeBytes, sha256: v.sha256, dest: path.join(dir(repo), path.basename(v.file)), role }; };
-    const parts = [part(variant, 'model'), ...(entry.mmproj ? [part(entry.mmproj, 'mmproj')] : []), ...(entry.extras ?? []).map(x => part(x, x.role))];
-    for (const p of parts) if (!/^[\w.-]+\/[\w.-]+$/.test(p.repo) || !/^[\w./-]+\.(gguf|safetensors)$/.test(p.file) || p.file.includes('..') || !/^[0-9a-f]{64}$/.test(p.sha256)) throw new Error('The list entry for that model is not valid.');
-    const total = parts.reduce((n, p) => n + p.sizeBytes, 0);
+    const job = this.jobFor(entry, variant, 'waiting');
+    const total = job.totalBytes - job.doneBytes;                  // what is here already needs no more room
     let freeMb = Infinity;
     try { fs.mkdirSync(this.d.paths.models, { recursive: true }); const s = fs.statfsSync(this.d.paths.models); freeMb = Number(s.bavail) * Number(s.bsize) / MB; } catch { /* unknown: try anyway */ }
-    if (freeMb < total / MB + 2048) throw Object.assign(new Error(`There is not enough free disk space. This model needs ${(total / 1e9).toFixed(1)} GB and about 2 GB to spare.`), { status: 409 });
-    const job = { key, id: entry.id, name: `${entry.name}${entry.kind === 'text' ? ` (${variant.quant})` : ''}`, state: 'waiting' as const, totalBytes: total, doneBytes: 0, startedAt: Date.now(),
-      parts, variant, entry, ac: new AbortController(), mode: this.runMode() };
+    if (freeMb < total / MB + 2048) throw Object.assign(new Error(`There is not enough free disk space. This model needs ${(total / 1e9).toFixed(1)} GB${job.doneBytes ? ' more' : ''} and about 2 GB to spare.`), { status: 409 });
     this.jobs.set(key, job);
     this.emit('change');
     this.pump();
@@ -376,36 +471,65 @@ export class Catalog extends EventEmitter {
 
   cancel(key: unknown): boolean {
     const j = this.jobs.get(String(key));
-    if (!j || !['waiting', 'downloading', 'checking'].includes(j.state)) return false;
-    j.state = 'cancelled'; j.ac.abort(); this.emit('change');
+    if (!j || !BUSY.includes(j.state)) return false;
+    j.state = 'cancelled'; j.ac.abort(); this.weigh(j); this.emit('change');
     return true;
   }
-  /** Takes a finished, failed or cancelled download off the list. */
+  /** Takes a finished download, or one that left nothing on the disk, off the list. */
   clear(key: unknown): boolean {
     const j = this.jobs.get(String(key));
-    if (!j || ['waiting', 'downloading', 'checking'].includes(j.state)) return false;
+    if (!j || BUSY.includes(j.state)) return false;
+    if (j.state !== 'done') { this.weigh(j); if (j.keptBytes) throw Object.assign(new Error('Part of this model is still on your disk. Delete it, or carry on with the download.'), { status: 409 }); }
     this.jobs.delete(String(key)); this.emit('change');
     return true;
   }
-  /** Stops every download: used when Atlas closes. What was fetched so far is kept and carried on from next time. */
-  stopAll() { for (const j of this.jobs.values()) if (['waiting', 'downloading', 'checking'].includes(j.state)) { j.state = 'cancelled'; j.ac.abort(); } }
+  /** Deletes what an unfinished download left on the disk, and takes it off the list. Files a brain or another download uses stay. */
+  async discard(key: unknown): Promise<{ freedBytes: number }> {
+    const j = this.jobs.get(String(key));
+    if (!j || j.state === 'done') throw Object.assign(new Error('That download is not in the list any more.'), { status: 404 });
+    if (BUSY.includes(j.state)) throw Object.assign(new Error('Stop the download first.'), { status: 409 });
+    for (let i = 0; i < 100 && this.now === j; i++) await new Promise(r => setTimeout(r, 50));      // just stopped: its file is still being closed
+    if (this.now === j) throw Object.assign(new Error('The download is still stopping. Try again in a moment.'), { status: 409 });
+    if (this.jobs.get(j.key) !== j || BUSY.includes(j.state)) throw Object.assign(new Error('That download was started again.'), { status: 409 });
+    let freedBytes = 0;
+    try {
+      for (const f of this.filesOf(j)) {
+        const n = sizeOf(f);
+        try { fs.rmSync(f); } catch { throw Object.assign(new Error(`${path.basename(f)} could not be deleted. Another program may be using it.`), { status: 409 }); }
+        freedBytes += n;
+        try { fs.rmdirSync(path.dirname(f)); } catch { /* other files are in there */ }
+      }
+    } catch (e) { this.weigh(j); this.emit('change'); throw e; }
+    this.jobs.delete(j.key); this.emit('change');
+    return { freedBytes };
+  }
+  /** Stops every download: used when Atlas closes. What was fetched so far is kept, and carried on with at the next start. */
+  async stopAll() {
+    this.save(); this.closing = true;
+    for (const j of this.jobs.values()) if (BUSY.includes(j.state)) { j.state = 'cancelled'; j.ac.abort(); }
+    for (let i = 0; i < 40 && this.now; i++) await new Promise(r => setTimeout(r, 50));             // let the file be closed properly
+  }
 
+  private now: Job | null = null;          // the one being fetched
   private async pump() {
     if (this.running) return;
     this.running = true;
     try {
       for (;;) {
-        const j = [...this.jobs.values()].find(x => x.state === 'waiting');
+        const j = this.closing ? undefined : [...this.jobs.values()].find(x => x.state === 'waiting');
         if (!j) break;
+        this.now = j;
         try { await this.run(j); } catch (e) {
           if (j.state !== 'cancelled') { j.state = 'failed'; j.error = (e as Error).message; }
-        }
+        } finally { this.now = null; }
+        if (this.closing) break;
+        if (j.state !== 'done') this.weigh(j); else j.keptBytes = 0;
         this.emit('change');
       }
     } finally { this.running = false; }
   }
 
-  private async run(j: NonNullable<ReturnType<Catalog['jobs']['get']>>) {
+  private async run(j: Job) {
     j.state = 'downloading';
     let before = 0, lastTick = 0;
     for (const p of j.parts) {
@@ -444,30 +568,31 @@ export class Catalog extends EventEmitter {
   }
 
   /** The downloaded model becomes a brain, set up for this computer and the owner's choice of how to run it. */
-  private async addBrain(j: NonNullable<ReturnType<Catalog['jobs']['get']>>): Promise<string> {
+  private async addBrain(j: Job): Promise<string> {
+    const entry = j.entry!, variant = j.variant!;
     const get = (role: Part['role']) => j.parts.find(p => p.role === role)?.dest;
     const source = `hf:${j.key}`;
     const names = new Set(this.d.brains.list().map(b => b.row.name));
     let name = j.name; for (let n = 2; names.has(name); n++) name = `${j.name} ${n}`;
-    if (j.entry.kind === 'picture') {
-      return this.d.brains.add({ name, kind: 'builtin-image', config: { diffusionModel: get('model'), llm: get('llm'), vae: get('vae'), source, offloadToCpu: true, ...(j.entry.recipe ?? {}),
-        vramEstimateMb: pictureNeedMb(j.variant.sizeBytes, j.entry.workingMb, j.entry.extras) } }).row.id;
+    if (entry.kind === 'picture') {
+      return this.d.brains.add({ name, kind: 'builtin-image', config: { diffusionModel: get('model'), llm: get('llm'), vae: get('vae'), source, offloadToCpu: true, ...(entry.recipe ?? {}),
+        vramEstimateMb: pictureNeedMb(variant.sizeBytes, entry.workingMb, entry.extras) } }).row.id;
     }
     const model = get('model')!, proj = get('mmproj');
     const info = readGguf(model);                                   // opened and read by Atlas itself: a file that is not a model stops here
     const hw = await this.hardware();
     const projBytes = proj ? fs.statSync(proj).size : 0;
-    const need = needMb(j.variant.sizeBytes, projBytes);
+    const need = needMb(variant.sizeBytes, projBytes);
     const budget = hw.gpu.totalMb - hw.gpu.otherProgramsMb - 350;
-    const config: Record<string, any> = { modelPath: model, source, ctx: 8192, sizeBytes: j.variant.sizeBytes };
+    const config: Record<string, any> = { modelPath: model, source, ctx: 8192, sizeBytes: variant.sizeBytes };
     if (proj) config.mmprojPath = proj;
     if (hw.gpu.found && need > budget) {
       // Too big for the card alone: as many of the model's layers as fit go on the card, the rest stay in ordinary memory.
       const layers = (info.layers ?? 32) + 1;
       const fixed = projBytes / MB + 8192 / 1024 * 45 + 350;
-      const onCard = Math.max(0, Math.min(layers, Math.floor(layers * (budget - fixed) / (j.variant.sizeBytes / MB * 1.08))));
+      const onCard = Math.max(0, Math.min(layers, Math.floor(layers * (budget - fixed) / (variant.sizeBytes / MB * 1.08))));
       config.gpuLayers = onCard;
-      config.vramEstimateMb = Math.ceil(j.variant.sizeBytes / MB * 1.08 * onCard / layers + fixed);
+      config.vramEstimateMb = Math.ceil(variant.sizeBytes / MB * 1.08 * onCard / layers + fixed);
     }
     return this.d.brains.add({ name, kind: 'builtin-text', config }).row.id;
   }
