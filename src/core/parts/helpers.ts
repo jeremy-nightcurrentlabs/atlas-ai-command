@@ -21,7 +21,7 @@ const REPORT = 5000;                  // letters of a report that reach the mode
 const LOOK = ['list_files', 'read_file', 'search_files', 'code_find', 'code_outline'];
 const TOOLS: Record<HelperRole, string[]> = {
   looker: LOOK,
-  builder: [...LOOK, 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'try_site'],
+  builder: [...LOOK, 'how_to', 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'try_site'],
   checker: [...LOOK, 'show_changes', 'calculate', 'try_page', 'run_command', 'try_site'],
 };
 /** Files worth a check: something that runs or is shown. Notes and lists are not. */
