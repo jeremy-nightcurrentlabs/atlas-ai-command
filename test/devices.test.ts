@@ -34,6 +34,8 @@ const NVK: Card = { name: 'NVIDIA GeForce RTX 3060 (NVK GA106)', total: 12288, f
 const VK = '/e/llama-b1-vulkan/llama-server', CUDA = '/e/llama-b1-cuda/llama-server';
 const reading = (r: Partial<GpuReading>): GpuReading => ({ kind: 'amd', name: '', totalMb: 0, freeMb: 0, usedMb: 0, exact: true, at: 0, ...r });
 
+// Linux names the place of a card like 0000:03:00.0, and Windows allows no folder with such a name. Atlas looks for Intel cards this way on Linux only.
+const noSeats = process.platform === 'win32' ? 'folders named like the places of cards on Linux cannot be made on Windows' : false;
 /** Stand-ins for what Linux shows of Intel cards: where the card sits, its driver, and for a card of its own its sensors. */
 function machine() {
   const root = tmpDir('cards'), drm = path.join(root, 'drm'), pci = path.join(root, 'pci.ids');
@@ -117,7 +119,7 @@ test('cards that cannot be told apart are left to the engine, and the same card 
   assert.deepEqual(await cardEnv(reading({ kind: 'amd', name: 'AMD Radeon RX 7900 XTX', totalMb: 24576 }), VK, e.devices()), { GGML_VK_VISIBLE_DEVICES: '1' });
 });
 
-test('an Intel card is found, with memory from the engine that is never called exact', async () => {
+test('an Intel card is found, with memory from the engine that is never called exact', { skip: noSeats }, async () => {
   const m = machine();
   m.intel(0, '0000:00:02.0', '0x4680');
   const arc = m.intel(1, '0000:03:00.0', '0x56a0', { temp: 52000 });
@@ -138,7 +140,7 @@ test('an Intel card is found, with memory from the engine that is never called e
   assert.equal(noDriver.kind, 'system'); assert.match(noDriver.name, /Intel Arc A770: the engine cannot use this card/);
 });
 
-test('graphics inside an Intel processor share ordinary memory', async () => {
+test('graphics inside an Intel processor share ordinary memory', { skip: noSeats }, async () => {
   const m = machine();
   m.intel(0, '0000:00:02.0', '0x4680', { driver: 'xe' });
   assert.equal(findIntel(m.files)!.builtIn, true);

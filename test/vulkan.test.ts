@@ -56,7 +56,7 @@ async function allSpecs(f: { dir: string; moe: string; plain: string }, cardEnv?
     const s = await makeBrain({ id: 'b1', name: 'B', kind, config } as any).engineSpec!(env as any, room);
     assert.deepEqual(Object.keys(s).sort(), ['args', 'cmd', ...(s.env ? ['env'] : []), 'healthHeaders', 'healthPath', 'label', 'logFile', 'readyTimeoutMs'], name);
     assert.equal(s.logFile, path.join('/logs', 'engine-b1.log'));
-    out[name] = [s.cmd, s.args.join(' ').replaceAll(f.dir, '<dir>'), s.env ?? null, s.readyTimeoutMs!, s.healthPath];
+    out[name] = [s.cmd, s.args.join(' ').replaceAll(f.dir + path.sep, '<dir>/'), s.env ?? null, s.readyTimeoutMs!, s.healthPath];
   };
   const chosen = process.env.CUDA_VISIBLE_DEVICES; delete process.env.CUDA_VISIBLE_DEVICES;
   try {

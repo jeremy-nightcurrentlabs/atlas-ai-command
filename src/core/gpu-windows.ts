@@ -134,7 +134,7 @@ export function readingOf(card: WinCard, u: WinUsage, ramFreeMb: number): WinRea
 // ---------- the helper program
 
 type Program = { cmd: string; args: string[] };
-type Waiting = { out: string; done: (out: string) => void; fail: (e: Error) => void; timer: NodeJS.Timeout };
+type Waiting = { child: ChildProcess; out: string; done: (out: string) => void; fail: (e: Error) => void; timer: NodeJS.Timeout };
 
 function run(cmd: string, args: string[], timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => execFile(cmd, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout) => err ? reject(new Error(String(stdout).trim().split(/\r?\n/)[0] || err.message)) : resolve(String(stdout))));
@@ -201,8 +201,9 @@ export class CardHelper {
     const child = spawn(p.cmd, p.args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     const gone = (why: string) => {
       if (this.child === child) this.child = null;
+      // Windows tells late that a helper stopped for being too slow has ended: by then the question may be another helper's.
       const w = this.waiting;
-      if (w) { this.waiting = null; clearTimeout(w.timer); w.fail(new Error(why)); }
+      if (w?.child === child) { this.waiting = null; clearTimeout(w.timer); w.fail(new Error(why)); }
     };
     child.on('error', e => gone(`the helper did not start (${(e as NodeJS.ErrnoException).code ?? e.message})`));
     child.on('exit', () => gone('the helper stopped'));
@@ -233,7 +234,7 @@ export class CardHelper {
         const out = await new Promise<string>((done, fail) => {
           // This timer is the only thing that keeps Atlas open for the helper, and only until its time is up.
           const timer = setTimeout(() => { if (this.waiting?.timer === timer) this.waiting = null; if (this.child === child) this.child = null; child.kill(); fail(new Error('the helper did not answer in time')); }, timeoutMs);
-          this.waiting = { out: '', done, fail, timer };
+          this.waiting = { child, out: '', done, fail, timer };
           if (child.exitCode !== null || !child.stdin!.writable) { this.waiting = null; clearTimeout(timer); if (this.child === child) this.child = null; fail(new Error('the helper stopped')); return; }
           child.stdin!.write(question + '\n');
         });
