@@ -1,0 +1,15 @@
+%%{init: {"themeVariables":{"fontSize":"20px"},"themeCSS": ".edgeLabel rect,.labelBkg,.edgeLabel .background{opacity:1 !important;fill:#ffffff !important;background-color:#ffffff !important}", "flowchart": {"rankSpacing": 22, "nodeSpacing": 18, "wrappingWidth": 330}}}%%
+flowchart TB
+  A["Examiner writes checks"] --> B["1. Readable, only agreed names,<br/>acts before it looks?"]
+  B -->|yes| C["2. Fails on the inert work?"]
+  C -->|yes| D["3. Second answer the same?"]
+  D -->|yes| E["4. Steps do what<br/>the sentence says?"]
+  E -->|yes| H["5. Fails on the page as it is at the start,<br/>or one of at most 3 that do not?"]
+  H -->|yes| G["Kept"]
+  G -->|enough kept| I["Stricter round,<br/>same filters, then the seal"]
+  B -->|no| R["Dropped, with the reason"]
+  C -->|no| R
+  D -->|no| R
+  E -->|no| R
+  H -->|no| R
+  R -->|too few kept: ask again| A

@@ -1,0 +1,12 @@
+%%{init: {"themeCSS": ".edgeLabel rect,.labelBkg,.edgeLabel .background{opacity:1 !important;fill:#ffffff !important;background-color:#ffffff !important}", "flowchart": {"wrappingWidth": 330, "rankSpacing": 34, "nodeSpacing": 22}}}%%
+flowchart LR
+  F["Proof file"] --> R{"Read strictly:<br/>valid?"}
+  R -->|no| X["Refused"]
+  R -->|yes| S["Signature<br/>valid?"]
+  R -->|yes| W["Work matches<br/>its fingerprint?"]
+  R -->|yes| E["Exam and plan match,<br/>sealed before first try?"]
+  R -->|yes| Q["Exam run again in the receiver's<br/>test room, without removed checks"]
+  S --> V["Report on<br/>each point"]
+  W --> V
+  E --> V
+  Q --> V
