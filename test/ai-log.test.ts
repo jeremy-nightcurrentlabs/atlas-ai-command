@@ -1,0 +1,73 @@
+// The AI log: what happens to every request to a model, without what was asked or answered.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { makeRig, finished, until, tmpDir } from './helpers.ts';
+import { plainReason } from '../src/core/log.ts';
+
+const read = (dir: string) => { try { return fs.readFileSync(path.join(dir, 'logs', 'ai.log'), 'utf8'); } catch { return ''; } };
+const ask = (content: string) => [{ role: 'user' as const, content }];
+
+/** A pretend model server that gives the same answer to everything. */
+async function server(answer: (res: http.ServerResponse) => void) {
+  const s = http.createServer((req, res) => { req.resume(); req.on('end', () => answer(res)); });
+  await new Promise<void>(r => s.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/v1`, close: () => { s.closeAllConnections(); s.close(); } };
+}
+const stream = (res: http.ServerResponse, parts: unknown[]) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); for (const p of parts) res.write('data: ' + JSON.stringify(p) + '\n\n'); res.end('data: [DONE]\n\n'); };
+
+test('the AI log follows a request from start to end, and holds nothing that was written', async () => {
+  const rig = await makeRig();
+  try {
+    const job = rig.core.jobs.submitText({ brainId: rig.text, messages: ask('MARKERWORD-zebra tell me a story') });
+    const done = await finished(rig.core, job.id);
+    await until(() => read(rig.dir).includes('finished'), 3000, 'the last line');
+    const log = read(rig.dir), id = job.id.slice(0, 8);
+    for (const what of ['request', 'asked the model', 'the model answered', 'finished']) assert.ok(log.includes(`${id} ${what} `), what);
+    assert.ok(!log.includes('MARKERWORD') && !log.includes(done.partial.slice(0, 11)), 'neither the question nor the answer');
+    rig.core.safety.deleteRecords();
+    assert.equal(read(rig.dir), '', 'deleting the records of activity empties it');
+  } finally { await rig.close(); }
+});
+
+test('the AI log says why a request failed', async () => {
+  const s = await server(res => { res.writeHead(400); res.end(JSON.stringify({ error: { message: 'request (8273 tokens) exceeds the available context size (8192 tokens), MARKERWORD' } })); });
+  const rig = await makeRig();
+  try {
+    const b = rig.core.brains.add({ name: 'Small', kind: 'openai', config: { url: s.url, model: 'small' } } as any);
+    const job = rig.core.jobs.submitText({ brainId: (b as any).row?.id ?? (b as any).id, messages: ask('MARKERWORD') });
+    assert.equal((await finished(rig.core, job.id)).result, 'failed');
+    await until(() => read(rig.dir).includes(' FAILED '), 3000, 'the last line');
+    assert.match(read(rig.dir), /THE MODEL DID NOT ANSWER .*"tooLong":true,"asked":8273,"fits":8192/);
+    assert.ok(!read(rig.dir).includes('MARKERWORD'));
+  } finally { await rig.close(); s.close(); }
+});
+
+test('the AI log says when an answer was cut off and when a tool request could not be read', async () => {
+  let n = 0;
+  const s = await server(res => n++ ? stream(res, [{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }])
+    : stream(res, [{ choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'write_file', arguments: '{"path":"MARKERWORD.html","content":"<html' } }] }, finish_reason: 'length' }] }]));
+  const rig = await makeRig(), dir = tmpDir('ailog');
+  try {
+    const w = rig.core.workspaces.add(dir, true);
+    const b = rig.core.brains.add({ name: 'Cut', kind: 'openai', config: { url: s.url, model: 'cut' } } as any);
+    const job = rig.core.jobs.submitText({ brainId: (b as any).row?.id ?? (b as any).id, messages: ask('make a page'), tools: true, workspaceId: w.id });
+    await finished(rig.core, job.id);
+    await until(() => read(rig.dir).includes('finished'), 3000, 'the last line');
+    const log = read(rig.dir);
+    assert.match(log, /THE ANSWER WAS CUT OFF/);
+    assert.match(log, /A TOOL REQUEST COULD NOT BE READ \{"tool":"write_file","chars":\d+\}/);
+    assert.match(log, /A TOOL DID NOT WORK .*write_file.*needs/);
+    assert.ok(!log.includes('MARKERWORD'));
+  } finally { await rig.close(); s.close(); }
+});
+
+test('why a tool did not work is kept without file names or anything the model wrote', () => {
+  const say = plainReason('That did not work: The text to find is not in notes/secret.md. Nothing was changed.', { path: 'notes/secret.md', find: 'let me in' }, ['path', 'find']);
+  assert.equal(say, 'That did not work: The text to find is not in <path>. Nothing was changed.');
+  assert.equal(plainReason('The tool write_file needs "path".', {}, ['path']), 'The tool write_file needs "path".');
+  assert.ok(!/Dana|secret/.test(plainReason('There is no workspace called "secret". EACCES: C:\\Users\\Dana\\x', {}, [])));
+});

@@ -8,7 +8,7 @@ import type { Store } from './store.ts';
 import type { Governor, Grant } from './governor.ts';
 import type { Brain, ChatMessage, RunCtx, ToolSpec, VideoRequest } from './brains/types.ts';
 import { placeLabel, refusalsRemoved } from './brains/types.ts';
-import { log } from './log.ts';
+import { aiLog, log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
 import type { ToolCall, ToolCtx } from './tools/types.ts';
 import { Compactor, weight, type Teller } from './compact.ts';
@@ -77,6 +77,12 @@ export type Job = {
 
 export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean };
+
+type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
+
+type VideoAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; seconds?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
+
 type Deps = {
   store: Store; governor: Governor;
   brain: (id: string) => Brain | undefined;
@@ -124,7 +130,16 @@ export class Jobs extends EventEmitter {
 
   // ---------- submitting
 
-  submitText(a: { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean }): Job {
+  /** A request that is turned away before it starts leaves a line in the AI log too. */
+  private taken(kind: JobKind, a: { space?: string }, take: () => Job): Job {
+    try { return take(); } catch (e) {
+      aiLog('--------', 'NOT ACCEPTED', { kind, space: String(a.space ?? 'dashboard').slice(0, 80), why: (e as Error).message.replace(/"[^"]*"/g, '"…"').slice(0, 200) });
+      throw e;
+    }
+  }
+
+  submitText(a: TextAsk): Job { return this.taken('text', a, () => this.takeText(a)); }
+  private takeText(a: TextAsk): Job {
     const maxTokens = Number.isInteger(a.maxTokens) && a.maxTokens! > 0 ? Math.min(a.maxTokens!, 32768) : undefined;
     const mesh = this.d.mesh?.(), who = typeof a.userId === 'string' ? a.userId : 'owner';
     const sized = mesh?.size(a.messages, maxTokens), convo = mesh?.key(who, a.messages);
@@ -144,7 +159,8 @@ export class Jobs extends EventEmitter {
     return this.begin(job);
   }
 
-  submitImage(a: { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number }): Job {
+  submitImage(a: ImageAsk): Job { return this.taken('image', a, () => this.takeImage(a)); }
+  private takeImage(a: ImageAsk): Job {
     const mesh = this.d.mesh?.(), who = typeof a.userId === 'string' ? a.userId : 'owner';
     const placed = a.brainId === AUTO && mesh ? mesh.place({ kind: 'image', userId: who, sized: pictureSize(), negative: !!a.negative }) : null;
     const brain = placed?.brain ?? this.need(a.brainId, 'image');
@@ -165,7 +181,8 @@ export class Jobs extends EventEmitter {
   }
 
   /** A video is made on this PC only, and always by the brain that was asked for. */
-  submitVideo(a: { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; seconds?: number; steps?: number; cfg?: number; seed?: number; priority?: number }): Job {
+  submitVideo(a: VideoAsk): Job { return this.taken('video', a, () => this.takeVideo(a)); }
+  private takeVideo(a: VideoAsk): Job {
     const brain = this.need(a.brainId, 'video'), c = brain.row.config;
     const job = this.blank('video', a, brain);
     const int = (v: unknown, lo: number, hi: number, d: number) => (Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi ? v as number : d);
@@ -211,6 +228,7 @@ export class Jobs extends EventEmitter {
     this.d.store.run('INSERT INTO jobs (id, kind, user_id, space, brain_id, priority, state, created_at, updated_at, checkpoint) VALUES (?,?,?,?,?,?,?,?,?,?)',
       job.id, job.kind, job.userId, job.space, job.brainId, job.priority, job.state, job.createdAt, Date.now(), this.checkpoint(job));
     this.live.set(job.id, job);
+    aiLog(job.id, 'request', { kind: job.kind, model: job.brainName, space: job.space, from: job.userId === 'owner' ? 'owner' : 'someone else', ...(job.messages ? { messages: job.messages.length, aboutTokens: weight(job.messages), tools: !!job.useTools, workspace: !!job.workspaceId, maxTokens: job.maxTokens } : {}) });
     this.emit('job', job);
     this.run(job).catch(e => log('jobs', 'run error: ' + (e as Error).message));
     return job;
@@ -445,6 +463,9 @@ export class Jobs extends EventEmitter {
             let calls: ToolCall[] = [], full = false;
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
             const sent = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
+            let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
+            const began = Date.now(), about = weight(sent) + (specs.length ? tokens(JSON.stringify(specs)) : 0);
+            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: about, ...(known ? { leftForAnswer: Math.max(0, known - about) } : {}), tools: specs.length, ...(sent !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
@@ -459,6 +480,7 @@ export class Jobs extends EventEmitter {
                 onPaceTotal: (n, ms) => pace.total(n, ms),
                 onNote: n => { if (n === LENGTH) full = true; note(n); },
                 onToolCalls: c => { calls = c; },
+                onEnd: e => { end = e; },
                 onReset: () => { if (job.partial) { job.partial = ''; this.emit('reset', job); } },
                 onDelta: text => {
                   if (ac.signal.aborted) return;
@@ -469,6 +491,7 @@ export class Jobs extends EventEmitter {
                 },
               });
             } catch (e) {
+              if (!ac.signal.aborted) aiLog(job.id, 'THE MODEL DID NOT ANSWER', { why: (e as Error).message.slice(0, 160), afterMs: Date.now() - began, ...((e as any).tooLong ? { tooLong: true, asked: (e as any).asked, fits: (e as any).fits } : {}) });
               // A brain that does not understand tools refuses the request outright: carry on without them.
               // Too long for the model's memory: try again with fewer tools, and only in the end with none.
               // Work for another PC: that PC decides what to leave out.
@@ -489,6 +512,9 @@ export class Jobs extends EventEmitter {
               throw e;
             } finally { clearInterval(news); pace.end(); }
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+            aiLog(job.id, end.finish === 'length' || full ? 'THE ANSWER WAS CUT OFF: no room left' : 'the model answered', { tokensIn: job.segIn, tokensOut: job.segOut, ms: Date.now() - began, ended: end.finish ?? 'not said', letters: job.partial.length,
+              ...(calls.length ? { wantsTools: calls.map(c => `${c.name.slice(0, 64)} (${JSON.stringify(c.args).length} letters)`) } : {}) });
+            for (const u of end.unreadable ?? []) aiLog(job.id, 'A TOOL REQUEST COULD NOT BE READ', u);
             job.tokensIn += job.segIn ?? 0; job.tokensOut += job.segOut ?? 0; job.segIn = 0; job.segOut = 0;
             // All of its room went to hidden thinking and not one word was written: ask once more, without the thinking.
             if (!calls.length && full && !job.partial && !brain.pool) {
@@ -618,6 +644,7 @@ export class Jobs extends EventEmitter {
         job.retries++;
         if (job.kind !== 'text') job.progress = undefined;
         log('jobs', `job ${job.id.slice(0, 8)} failed once, trying again`);
+        aiLog(job.id, 'FAILED ONCE, trying again', { why: error.message.slice(0, 160) });
         // While it waits to try again the job is back in line, not running: the owner switch must
         // not wait for it, and Finish-then-hold must see that nothing is running.
         job.state = 'queued';
@@ -710,6 +737,7 @@ export class Jobs extends EventEmitter {
     job.result = result; job.detail = detail;
     job.state = result === 'ok' ? 'done' : result;
     job.finishedAt = Date.now();
+    aiLog(job.id, result === 'ok' ? 'finished' : result === 'failed' ? 'FAILED' : 'stopped', { why: record || undefined, rounds: job.toolSteps + 1, tokensIn: job.tokensIn, tokensOut: job.tokensOut, waitMs: Math.round(job.waitMs), runMs: Math.round(job.runMs), ...(job.ranOn ? { on: 'another PC' } : {}) });
     const brain = this.d.brain(job.ranOn && job.awayId ? job.awayId : job.brainId);
     this.d.store.run(`INSERT OR REPLACE INTO usage (job_id, at, user_id, space, kind, brain_id, brain_name, rig, place, tokens_in, tokens_out, pictures, wait_ms, run_ms, result, detail, pauses, cost)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,

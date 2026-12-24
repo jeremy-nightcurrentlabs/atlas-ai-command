@@ -51,6 +51,8 @@ export type RunCtx = {
   /** The pool: what the other PC is asked first, when Atlas chose the place by itself. */
   ask?: { task: string; tokensIn: number; tokensOut: number; maxWaitMs: number };
   onAway?(state: 'queued' | 'running'): void;       // the pool: how the request stands on the other PC
+  /** For the log: how the model's turn ended, in the server's own word ("stop", "length", ...), and tool requests whose details could not be read. */
+  onEnd?(end: { finish?: string; unreadable?: { tool: string; chars: number }[] }): void;
   onReset?(): void;                                 // the words so far no longer count: the answer starts again
 };
 
@@ -135,5 +137,8 @@ export async function httpError(res: Response, what: string): Promise<Error> {
   const body = await res.text().catch(() => '');
   const e = new Error(`${what} had a problem (code ${res.status})`);
   if (/exceeds? the (available )?context|context (size|length|window)|too many tokens|maximum context/i.test(body.slice(0, 4000))) (e as any).tooLong = true;
+  // How long it was and how much fits: two numbers, for the log.
+  const n = /\((\d+) tokens\)[^()]*\((\d+) tokens\)/.exec(body.slice(0, 4000));
+  if (n) { (e as any).asked = Number(n[1]); (e as any).fits = Number(n[2]); }
   return e;
 }

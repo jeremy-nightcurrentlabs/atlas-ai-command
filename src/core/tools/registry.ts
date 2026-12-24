@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Store } from '../store.ts';
+import { aiLog, plainReason } from '../log.ts';
 import type { Guards } from '../guards.ts';
 import type { ToolCall, ToolCtx, ToolDef, ToolPolicy, ToolRisk } from './types.ts';
 
@@ -172,6 +173,13 @@ export class Tools extends EventEmitter {
 
   /** Runs one tool for a brain. Never throws: what went wrong is told to the brain in plain words, so it can tell the person. */
   async call(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string }> {
+    const began = Date.now(), out = await this.use(c, ctx), def = this.defs.get(c.name);
+    // Atlas's own words say why. What a connector, a command or an own tool says is theirs, so it stays out of the log.
+    const own = !def || ['Files', 'Code map', 'Everyday'].includes(def.group);
+    aiLog(ctx.jobId ?? '--------', out.ok ? 'used a tool' : 'A TOOL DID NOT WORK', { tool: def ? def.name : 'unknown', ms: Date.now() - began, ...(out.ok ? { answerLetters: out.text.length } : { why: def ? own ? plainReason(out.text, c.args ?? {}, Object.keys(def.parameters.properties)) : 'not kept: these are not Atlas\'s own words' : 'there is no such tool here' }) });
+    return out;
+  }
+  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string }> {
     const def = this.defs.get(c.name);
     if (!def || !this.offered(def, ctx)) return { ok: false, text: `There is no tool called "${String(c.name).slice(0, 60)}" available here.` };
     const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? { ...c.args } : {};

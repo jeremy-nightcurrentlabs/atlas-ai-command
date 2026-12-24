@@ -314,6 +314,8 @@ Limits to know about:
 
 1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise on the Safety screen.
 2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records.
+   `logs/ai.log` follows this too: it says how each request to a model went (sizes, times, why it stopped, which tools were
+   used and why one did not work), never what was asked, answered or read, and no file names. Deleting the records of activity empties it.
 3. The screens never build HTML from data: text goes onto the page as text.
 4. No request to any outside address at run time except ones the owner asked for (a brain's own
    address, and engine downloads from the pinned list).
