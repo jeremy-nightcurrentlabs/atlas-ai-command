@@ -10,6 +10,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 ## Next
 
 - **The coding agent finishes sooner:** when Atlas cannot check a line of its list, it now tells the model so and how to go on, instead of refusing the same line again and again.
+- **Atlas understands more of the checks a model writes:** remarks beside a check no longer make it unreadable, falling snow and "needs no internet" can be checked, and a check that would be right on every page no longer counts.
 - Before a repair, Atlas takes enough time to try the number keys you name, and after several changes in a row it tries the page once instead of after each.
 - Repaired: Atlas no longer calls a key dead when two light patterns that both run all the time look alike.
 - **Home, an assistant for the household:** a new item in the menu with a chat, your reminders, searches and games. Everything in it also works in a Matrix chat room, with the same words.
