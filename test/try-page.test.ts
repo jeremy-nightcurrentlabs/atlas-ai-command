@@ -45,6 +45,13 @@ test('a page is used like a person would: keys, buttons, typing, message boxes a
   assert.match(said, /Faults reported by the page: none/); assert.match(said, /message box: "Well done"/); assert.match(said, /No faults does not mean it works/);
 });
 
+test('"type ... in ..." goes into the field that is named, and stays ordinary text when no field is', { skip }, async () => {
+  const html = '<!doctype html><label>Your name <input id=name></label><textarea placeholder="Message"></textarea><input name=city value="">';
+  const steps = parseSteps(['type Ada in #name', 'type "Hello in there" in Message', 'type Rome into the city field', 'type meet me in Paris', 'type x in #gone', 'type y in Your name', 'js [document.querySelector("#name").value, document.querySelector("textarea").value, document.querySelector("[name=city]").value]']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
+  assert.equal(t.seen[7].said, JSON.stringify(['Aday', 'Hello in there', 'Romemeet me in Paris'])); assert.match(t.seen[5].said!, /no field #gone/);
+});
+
 test('faults, missing files and an endless loop are all reported, and the trial still ends', { skip }, async () => {
   const html = `<!doctype html><b>Hello</b><script src="gone.js"></script><script>addEventListener('keydown', e => { if (e.key === 'a') broken(); if (e.key === 'b') for (;;); }); console.error('odd', 4);</script>`;
   const steps = parseSteps(['press a x2', 'press b', 'press c']);
