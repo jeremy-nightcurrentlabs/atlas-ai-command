@@ -40,7 +40,7 @@ export type Entry = {
   untried?: boolean;       // set up from its makers' instructions, not yet run on a real card by this project
   abliterated?: boolean;   // its built-in refusals were taken out: shown only when the owner asks for these
 };
-export type Fit = 'great' | 'ok' | 'mixed' | 'slow' | 'no';
+export type Fit = 'great' | 'ok' | 'split' | 'mixed' | 'slow' | 'no';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MB = 1024 * 1024;
@@ -326,6 +326,8 @@ type Deps = {
   store: Store; paths: Paths; gpu: Gpu; brains: BrainRegistry;
   atlasLoadedMb: () => number;
   cardMb?: () => number | undefined;       // graphics memory of the card, when it has been measured
+  extraMb?: () => number;                  // graphics memory that other PCs lend this one now (split.ts)
+  far?: (b: Brain) => boolean;             // a model that runs on the cards of several PCs
   allowed: () => boolean;                  // the owner's safety choice: may Atlas fetch from the internet
   hf?: string;                             // tests point this at a stand-in
 };
@@ -368,7 +370,7 @@ export class Catalog extends EventEmitter {
   /** A model that needs ordinary memory as well is not run while the owner's choice is "graphics card only". */
   allowBrain(b: Brain) {
     const c = b.row.config;
-    if (b.row.kind !== 'builtin-text' || this.runMode() !== 'gpu') return;
+    if (b.row.kind !== 'builtin-text' || this.runMode() !== 'gpu' || this.d.far?.(b)) return;
     const card = this.d.cardMb?.();
     if (b.experts?.() && card !== undefined ? b.needMb() + 350 > card : typeof c.gpuLayers === 'number' && c.gpuLayers < 999) {
       throw Object.assign(new Error(`"${b.row.name}" needs ordinary memory as well as the graphics card, and your setting is "graphics card only". Change the setting on the Models screen, or use a smaller model.`), { status: 409 });
@@ -392,16 +394,25 @@ export class Catalog extends EventEmitter {
     return r?.ms ? Math.round(r.o * 10_000 / r.ms) / 10 : undefined;
   }
 
+  /** Too big for this PC alone, but not for the cards of several PCs together. The same sums as in split.ts. */
+  private together(v: Variant, e: Experts | null, hw: Hardware, f: ReturnType<typeof fitOf>): ReturnType<typeof fitOf> {
+    const extra = this.d.extraMb?.() ?? 0;
+    if (!extra || !hw.gpu.found || hw.gpu.builtIn || !(f.fit === 'no' || (f.fit === 'mixed' && !e))) return f;
+    const need = e ? fullMb(e) : needMb(v.sizeBytes);
+    if (need + 350 <= hw.gpu.totalMb || need * 1.03 > budgetMb(hw) * 0.92 + extra) return f;
+    return { ...f, fit: 'split', words: 'Too big for this PC alone. It runs on your graphics card and those of your other PCs together (Shared Model Split). It is slower than a model that fits on one card, and those PCs must be on.' };
+  }
+
   /** The list, with advice for this computer. */
   async list() {
     const hw = await this.hardware(), mode = this.runMode(), cur = this.current(), have = this.installed();
     const models = cur.entries.map(e => {
       const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
       const variants = e.variants.map(v => {
-        const f = e.kind === 'video' ? videoFitOf(v, e, hw) : e.kind === 'picture' ? pictureFitOf(v, e, hw, mode) : fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, undefined, this.expertsFor(e, v));
+        const f = e.kind === 'video' ? videoFitOf(v, e, hw) : e.kind === 'picture' ? pictureFitOf(v, e, hw, mode) : this.together(v, this.expertsFor(e, v), hw, fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, undefined, this.expertsFor(e, v)));
         const brain = have.get(`hf:${e.id}/${v.file}`);
         return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (v.first?.sizeBytes ?? 0) + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
-          usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
+          usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'split' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
           experts: e.kind === 'text' && !!this.expertsFor(e, v), installed: !!brain, brainId: brain?.row.id, tokensPerSecond: brain ? this.speed(brain.row.id) : undefined };
       });
       // The best choice: the highest quality that runs with room to spare; else the usual balance; else anything that runs.

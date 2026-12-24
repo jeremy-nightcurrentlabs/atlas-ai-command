@@ -161,6 +161,30 @@ Sending your requests to other PCs still has to be turned on in the Pool tab.
 **Linking both ways at once.** If the invitation was made with "link both ways" and the person who joins ticks it too, one
 code links both PCs. Both doors must be open. Otherwise, each owner invites the other as described above.
 
+### Shared Model Split: one big model on several PCs
+
+Everything above sends a whole request to one PC. Shared Model Split is for a model that is **too big for any one of them**:
+it is cut between its layers, and each PC holds a part on its graphics card. A 16 GB card and an 8 GB card together run
+models that need about 20 GB.
+
+1. Link the PCs as above. Both need the same version of Atlas.
+2. On the PC that lends its card: People, Pool tab, Shared Model Split, tick **"... may use this graphics card"**.
+3. On the PC that has the model: turn the pool on, and tick **"Let big models on this PC use the graphics cards of my other PCs"**.
+4. The Models screen now marks models as **"Runs with your other PCs"**. Download one and use it like any other. The model file is only needed on this PC.
+
+What to expect:
+
+- It gives **room, not speed**. The PCs take turns on every word, and each turn crosses the network. A model that fits on one PC is never split.
+- Use a network cable. The first load sends the other PC its part of the model: about a minute and a half for 10 GB on an
+  ordinary (gigabit) home network, much longer on Wi-Fi. Large parts are kept there, up to 40 GB, so later loads are quicker.
+- A model of experts that can share this PC's card with its own memory does that instead ("graphics card and memory together"). That memory is much nearer than another PC.
+- The owner of a lent card comes first. When their own work waits for the card, the loan ends at the next quiet moment. "Take it back now", Pause, Stop and a card that is too hot end it at once.
+- If a PC drops out in the middle of an answer, Atlas tries once more with the PCs that are left, and otherwise says why it cannot.
+- One card is lent to one PC at a time. A model that needs other PCs is not offered to PCs that are guests of yours.
+- NVIDIA cards, and other cards whose memory Atlas can measure exactly, can take part. A processor, graphics built into it, and Macs cannot lend yet.
+
+Lend your card only to a PC you trust fully: see "Shared Model Split" in [SECURITY.md](../SECURITY.md).
+
 ### What is shared
 
 - **Brains you pick.** Choose a brain "on Sam's PC" and your request is answered there. You see

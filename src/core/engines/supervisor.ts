@@ -15,6 +15,7 @@ export type EngineSpec = {
   env?: Record<string, string>;
   healthPath: string;             // answers 200 when the model is loaded and ready
   healthHeaders?: Record<string, string>;
+  healthPort?: boolean;           // it speaks no http: ready means that its port takes a connection
   readyTimeoutMs?: number;
   logFile?: string;
 };
@@ -79,6 +80,9 @@ export function stopWords(tail: string): 'card' | 'memory' | null {
   if (/ggml_vulkan: device lost|ErrorDeviceLost|DeviceLostError/.test(tail)) return 'card';
   return null;
 }
+
+/** Does something answer on this port of this PC? */
+const takes = (port: number) => new Promise<boolean>(r => { const s = net.connect(port, '127.0.0.1'); s.setTimeout(1500, () => { s.destroy(); r(false); }); s.once('connect', () => { s.destroy(); r(true); }); s.once('error', () => r(false)); });
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
@@ -189,6 +193,7 @@ export class ProcessSupervisor implements Supervisor {
       if (signal?.aborted) { await proc.stop(); throw new Error('start cancelled'); }
       if (!proc.alive) throw proc.spawnError ? new Error(`${spec.label} could not be started: ${proc.spawnError.message}`) : Object.assign(new Error(`${spec.label} stopped while starting (see its log)`), { stoppedLoading: true });
       if (Date.now() > deadline) { await proc.stop(); throw new Error(`${spec.label} was not ready in time`); }
+      if (spec.healthPort) { if (await takes(port)) break; await sleep(100); continue; }
       try {
         const r = await fetch(proc.url + spec.healthPath, { headers: spec.healthHeaders, signal: AbortSignal.timeout(1500) });
         if (r.ok) { await r.arrayBuffer().catch(() => {}); break; }

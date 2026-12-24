@@ -39,6 +39,7 @@ import { Pool } from './pool.ts';
 import { Linking } from './link.ts';
 import { Mesh } from './mesh/mesh.ts';
 import type { Timing } from './mesh/pulse.ts';
+import { deviceName, LOAN, lendProgram, Split, type LendProgram, type SplitTiming } from './split.ts';
 import type { Part } from './parts.ts';
 import { inServiceMode, shareWithOwners } from './startup.ts';
 
@@ -60,12 +61,13 @@ export type CoreOpts = {
   askTimeoutMs?: number;         // tests: how long a tool waits for the owner's approval                   // tests: a stand-in for the model site
   serveApi?: boolean;
   cpuTemp?: CpuReader; heatEveryMs?: number;      // tests: a pretend processor, and shorter waits between looks
+  splitTiming?: Partial<SplitTiming>; lendProgram?: LendProgram;      // tests: shorter waits, and a stand-in for the program that lends a card
   meshTiming?: Partial<Timing>;  // tests: shorter waits between PCs
 };
 
 export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
-  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; linking: Linking; mesh: Mesh; heat: Heat;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; linking: Linking; mesh: Mesh; split: Split; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[];
   engineInfo(): Promise<any>;
@@ -158,11 +160,13 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   };
   const engineLog = (id: string) => logTail(path.join(paths.logs, `engine-${id}.log`));
 
+  let split: Split | null = null;
   const governor = new Governor({
-    gpu, supervisor, env: { resolveExe, cardEnv: async engine => { const have = await installedEngine(engine); return have ? cardEnv(await gpu.measure(), have.exe) : undefined; }, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: brains.get,
-    remembered: id => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
-    remember: (id, mb) => { store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
-    mayShare: () => store.getSetting('models.runMode', 'gpu') === 'mixed',
+    gpu, supervisor, env: { resolveExe, cardEnv: async engine => { const have = await installedEngine(engine); return have ? cardEnv(await gpu.measure(), have.exe) : undefined; }, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: id => (id === LOAN ? split?.brain : brains.get(id)),
+    wide: async b => split?.plan(b) ?? null, borrow: (b, need, here, signal) => split!.borrow(b, need, here, signal),
+    remembered: id => id === LOAN ? undefined : store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
+    remember: (id, mb) => { if (id !== LOAN) store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
+    mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
     // Some graphics cards stop the engine in the middle of an answer because of one shortcut it takes ("flash attention").
     // When that has happened with a model, the shortcut stays off for it: a little slower, but it finishes.
     // An NVIDIA card says "illegal memory access", any other card "device lost" (see stopWords).
@@ -209,7 +213,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
-  const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf,
+  const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf, extraMb: () => split?.extraMb() ?? 0, far: b => !!split?.bigger(b),
     cardMb: () => (governor.lastReading?.exact ? governor.lastReading.totalMb : undefined),
     atlasLoadedMb: () => governor.snapshot().loaded.reduce((n: number, l: any) => n + (l.vramMb ?? l.mb ?? 0), 0) });
   const ownerSwitch = new OwnerSwitch({ store, governor, jobs, brain: brains.get });
@@ -217,6 +221,11 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   // Made before unfinished jobs are put back, so a job that was running on another PC still finds its brain.
   const pool = new Pool({ store, paths, safety, brains, jobs, governor, people });
   mesh = new Mesh({ store, jobs, governor, brains, people, safety, pool, rigName, switchState: () => ownerSwitch.state, mayRun: b => catalog.allowBrain(b), timing: o.meshTiming });
+  split = new Split({ store, governor, people, pool, logDir: paths.logs, cacheDir: path.join(paths.root, 'split-cache'), switchOpen: () => ownerSwitch.state === 'open', mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
+    program: async () => { if (o.lendProgram || o.supervisor) return o.lendProgram ?? null; await resolveExe('llama'); const have = await installedEngine('llama'); return lendProgram(have, path.join(paths.root, 'split-cache'), have ? await cardEnv(await gpu.measure(), have.exe) : undefined); },
+    device: async () => { const have = o.supervisor ? null : await installedEngine('llama'); return have ? deviceName(have.backend) : undefined; }, timing: o.splitTiming });
+  people.far = b => !!split!.bigger(b);
+  mesh.lent = () => split!.lent();
   pool.speaks = mesh.speaks;
   safety.onForget = () => mesh!.scores.forget();
   governor.start();
@@ -246,7 +255,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, heat, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, split, heat, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
   jobs.on('finished', job => core.answers.ended(job));
   core.door = new Door(core, o.doorNets);
   core.linking = new Linking(core);
@@ -266,6 +275,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   share();
   await core.door.start();
   mesh.start();
+  split.start();
   pool.start();
   catalog.resume();                            // downloads that were cut off when Atlas closed
 
@@ -284,6 +294,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     core.handed.close();
     mesh!.stop();
     core.linking.stop();
+    split!.stop();
     await core.door.stop().catch(() => {});
     pool.stop();
     for (const p of [...core.installed].reverse()) { try { await p.stop?.(); } catch (e) { log('core', `part ${p.name} did not stop cleanly: ${(e as Error).message}`); } }

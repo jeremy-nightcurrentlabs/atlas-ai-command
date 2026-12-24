@@ -18,6 +18,7 @@ const FIT = {
   great: { label: 'Runs well', cls: 'great', ico: 'check' },
   inside: { label: 'Runs, but not fast', cls: 'ok', ico: 'check' },            // graphics built into the processor
   ok: { label: 'Fits, only just', cls: 'ok', ico: 'check' },
+  split: { label: 'Runs with your other PCs', cls: 'mixed', ico: 'server' },       // Shared Model Split
   mixed: { label: 'Slower, uses memory too', cls: 'mixed', ico: 'clock' },
   shared: { label: 'Shares card and memory', cls: 'mixed', ico: 'check' },     // a model of experts: made for this
   slow: { label: 'Slow, no graphics card', cls: 'slow', ico: 'clock' },

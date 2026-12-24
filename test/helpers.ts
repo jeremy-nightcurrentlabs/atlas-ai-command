@@ -82,11 +82,11 @@ export const textCfg = (vram: number, extra: string[] = []) => ({ engineCmd: [pr
 export const picCfg = (vram: number, extra: string[] = []) => ({ engineCmd: [process.execPath, FAKE('sd'), '--port', '{port}', '--vram', String(vram), ...extra], vramEstimateMb: vram, steps: 8 });
 
 /** A whole core on a pretend 8 GB card with a 5 GB text brain, a 1 GB text brain and a 6 GB picture brain. */
-export async function makeRig(o: { dir?: string; totalMb?: number; delay?: number; words?: number; think?: number; hf?: string; mesh?: Record<string, number>; cpu?: () => Promise<number | null>; heatEveryMs?: number } = {}): Promise<Rig> {
+export async function makeRig(o: { dir?: string; totalMb?: number; delay?: number; words?: number; think?: number; hf?: string; mesh?: Record<string, number>; cpu?: () => Promise<number | null>; heatEveryMs?: number; split?: Record<string, number> } = {}): Promise<Rig> {
   const dir = o.dir ?? tmpDir('rig');
   const gpu = new FakeGpu(o.totalMb ?? 8000);
   const sup = new MeteredSupervisor(gpu);
-  const core = await startCore({ dataDir: dir, port: 0, gpu, supervisor: sup, quiet: true, hf: o.hf, meshTiming: o.mesh, cpuTemp: o.cpu ?? (async () => null), heatEveryMs: o.heatEveryMs, governor: { settleMs: 50, idleUnloadMs: 0, marginMb: 300 } });
+  const core = await startCore({ dataDir: dir, port: 0, gpu, supervisor: sup, quiet: true, hf: o.hf, meshTiming: o.mesh, cpuTemp: o.cpu ?? (async () => null), heatEveryMs: o.heatEveryMs, splitTiming: o.split, lendProgram: o.split && { cmd: process.execPath, args: [FAKE('lend'), '--port', '{port}', '--vram', '3000'] }, governor: { settleMs: 50, idleUnloadMs: 0, marginMb: 300 } });
   const find = (n: string) => core.brains.list().find(b => b.row.name === n)?.row.id;
   const extra = ['--delay', String(o.delay ?? 15), '--words', String(o.words ?? 40), '--think', String(o.think ?? 0)];
   const text = find('Text 5GB') ?? core.brains.add({ name: 'Text 5GB', kind: 'builtin-text', config: textCfg(5000, extra) }).row.id;

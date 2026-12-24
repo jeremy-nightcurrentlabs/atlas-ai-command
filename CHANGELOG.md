@@ -16,6 +16,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - Known: linking was tested between copies of Atlas on one computer, and not yet between two real PCs.
 - **Sign in with ChatGPT:** use your own ChatGPT plan as a brain, without an API key. You sign in on OpenAI's page, and Atlas adds it only after your clear yes, because that work leaves this PC.
 - **Sign in with Grok:** use your own SuperGrok or X Premium subscription as a brain, through Grok Build, xAI's own program, which you install first. The same clear yes is needed.
+- **Shared Model Split:** a model that is too big for one PC runs on the graphics cards of several PCs in your pool together. Both owners must say yes, and the owner of a lent card can take it back at any moment.
+- Known: Shared Model Split was tested with the real engine on processors on one computer, and not yet with two real graphics cards or over a real network.
 - Known: signing in with ChatGPT and Grok was tested with stand-ins for OpenAI and xAI, and not yet with a real account.
 
 ## 0.1.0-beta.2 (2026-12-24)

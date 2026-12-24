@@ -8,6 +8,7 @@ import type { Brain, EngineEnv } from './brains/types.ts';
 import { log } from './log.ts';
 import os from 'node:os';
 import { SPLITS } from './experts.ts';
+import type { Borrowed } from './split.ts';
 
 export type Ticket = {
   id: string; brainId: string; userId: string; priority: number;
@@ -27,6 +28,7 @@ export type Lease = {
   reserveMb: number;       // what this model may take at its busiest; held back even when it is idle
   loadedAt: number; lastUsed: number; abort?: AbortController;
   step?: number;           // which way of sharing it was loaded with
+  wide?: boolean;          // shared out over several PCs: what it takes here is only a part of what it needs
   shared?: boolean;        // a model of experts that is partly in ordinary memory: it fills the room it finds, so what it takes is no measure of what it needs
 };
 
@@ -54,9 +56,15 @@ export type GovernorDeps = {
   whyStopped?: (brainId: string) => 'card' | 'memory' | null;
   /** True when a running engine has lost its card. Cards other than NVIDIA's do not end the engine then: it stays, and every answer after fails. */
   cardLost?: (brainId: string) => boolean;
+  /** Shared Model Split: the model needs the cards of other PCs too. why: it does, and they cannot help now. */
+  wide?: (brain: Brain) => Promise<{ needMb: number } | { why: string } | null>;
+  borrow?: (brain: Brain, needMb: number, hereMb: number, signal: AbortSignal) => Promise<Borrowed>;
   opts?: Partial<GovernorOpts>;
   now?: () => number;
 };
+
+/** The least this PC's own card must have free for a model that is shared out over several PCs. */
+const WIDE_LEAST_MB = 1500;
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const mb = (n: number | undefined) => n === undefined ? '?' : n.toLocaleString('en-US');
@@ -202,7 +210,7 @@ export class Governor extends EventEmitter {
         const room = await this.ensureRoom(brain);
         if (!this.mayStart(t)) return;
         if (!this.queue.includes(t)) continue;
-        if (room.ok) { this.beginLoad(t, brain, room.reading, room.shareMb); continue; }
+        if (room.ok) { this.beginLoad(t, brain, room.reading, room.shareMb, room.wideMb); continue; }
         if (room.never) { this.take(t); t.reject(new Error(room.reason)); continue; }
         if (room.holdsLine) blocked = true;
         this.setReason(t, room.reason);
@@ -286,10 +294,13 @@ export class Governor extends EventEmitter {
   private needOf(brain: Brain): number { return Math.max(brain.needMb(), this.d.remembered?.(brain.row.id) ?? 0); }
 
   /** Is there measured room for this brain? Unloads idle models (least recently used first) to make room. */
-  private async ensureRoom(brain: Brain): Promise<{ ok: true; reading: GpuReading; shareMb?: number } | { ok: false; reason: string; reading: GpuReading; holdsLine: boolean; never?: boolean }> {
+  private async ensureRoom(brain: Brain): Promise<{ ok: true; reading: GpuReading; shareMb?: number; wideMb?: number } | { ok: false; reason: string; reading: GpuReading; holdsLine: boolean; never?: boolean }> {
     const need = this.needOf(brain);
     // A model of experts that does not fit on the card may take what room there is. First all idle models make way: more room is more speed.
-    const share = this.d.mayShare?.() ? brain.split?.() ?? null : null, least = share?.leastMb ?? need;
+    const far = this.d.wide ? await this.d.wide(brain) : null, wideMb = far && 'needMb' in far ? far.needMb : undefined;
+    // The other PCs cannot help. A model that may use ordinary memory still runs that way.
+    if (far && 'why' in far && !(this.d.mayShare?.() && this.lastReading && Math.min(need, brain.split?.()?.leastMb ?? need) + this.opts.marginMb <= this.lastReading.totalMb)) return { ok: false, never: true, holdsLine: false, reading: this.lastReading!, reason: far.why };
+    const share = this.d.mayShare?.() && !wideMb ? brain.split?.() ?? null : null, least = wideMb ? WIDE_LEAST_MB : share?.leastMb ?? need;
     let asked = false;
     while (true) {
       const r = this.lastReading = await this.d.gpu.measure(true);
@@ -306,7 +317,7 @@ export class Governor extends EventEmitter {
       const others = [...this.leases.keys()].some(id => id !== brain.row.id);
       // Where the numbers are only approximate (no card that tells them), they are not trusted to fit two
       // models together: one model of ours at a time.
-      const fits = r.exact ? r.freeMb - spokenFor - this.opts.marginMb >= need : !others && spokenFor === 0;
+      const fits = wideMb ? false : r.exact ? r.freeMb - spokenFor - this.opts.marginMb >= need : !others && spokenFor === 0;
       // On the processor all of the model is in ordinary memory. One that is bigger than that would bring the whole computer to a halt.
       if (r.kind === 'system' && Number.isFinite(need) && need > r.totalMb) return { ok: false, never: true, holdsLine: false, reading: r, reason: `This model needs about ${mb(need)} MB of memory. No graphics card was found, and this computer has ${mb(r.totalMb)} MB for everything` };
       // No exact numbers: the engine works out for itself how much fits.
@@ -325,6 +336,7 @@ export class Governor extends EventEmitter {
           const n = await this.d.askOthersToUnload([...this.running.keys()]);
           if (n > 0) { this.note(`Asked ${n} other model server${n > 1 ? 's' : ''} to give graphics memory back`); await this.settle(); continue; }
         }
+        if (!ours && wideMb && r.exact && r.freeMb - spokenFor - this.opts.marginMb >= least) return { ok: true, reading: r, shareMb: undefined, wideMb };
         if (!ours && share && r.exact && r.freeMb - spokenFor - this.opts.marginMb >= least) return { ok: true, reading: r, shareMb: spokenFor };
         const reason = !r.exact ? 'waiting: another model is using this machine' : ours ? 'waiting: the graphics card is busy with another model'
             : `waiting: does not fit right now, because another program is using the graphics card (this model needs ${share ? 'at least' : 'about'} ${(least / 1024).toFixed(1)} GB, ${(r.freeMb / 1024).toFixed(1)} GB is free). It starts by itself when there is room`;
@@ -335,16 +347,16 @@ export class Governor extends EventEmitter {
   }
 
   /** shareMb: set when the model is shared with ordinary memory. That much of the card is already promised to others. */
-  private beginLoad(t: Ticket, brain: Brain, before: GpuReading, shareMb?: number) {
+  private beginLoad(t: Ticket, brain: Brain, before: GpuReading, shareMb?: number, wideMb?: number) {
     const shared = shareMb !== undefined;
     const lease: Lease = { brainId: brain.row.id, name: brain.row.name, state: 'loading', vramMb: 0, peakMb: 0,
-      reserveMb: shared && before.exact ? brain.split!()!.leastMb : this.needOf(brain), shared,
+      reserveMb: shared && before.exact ? brain.split!()!.leastMb : wideMb ? before.freeMb - this.opts.marginMb : this.needOf(brain), shared, wide: !!wideMb,
       baselineFreeMb: before.freeMb, loadedAt: this.now(), lastUsed: this.now(), abort: new AbortController() };
     this.leases.set(brain.row.id, lease);
     this.setReason(t, 'loading the model');
     this.note(`Loading ${brain.row.name}. ${mb(before.freeMb)} MB free before.`);
     const began = Date.now();
-    let proc: EngineProc | undefined;
+    let proc: EngineProc | undefined, borrowed: Borrowed | undefined;
     (async () => {
       try {
         const id = brain.row.id, sp = shared ? brain.split!()! : null, ramFreeMb = Math.floor(os.freemem() / 1048576);
@@ -353,27 +365,31 @@ export class Governor extends EventEmitter {
         const from = !sp ? 0 : Math.max(kept, !before.exact ? 1 : before.freeMb - shareMb! - this.opts.marginMb < sp.goodMb ? 2 : 0);
         if (sp && sp.ramMb > ramFreeMb) this.note(`${brain.row.name} needs about ${mb(sp.ramMb)} MB of ordinary memory and ${mb(ramFreeMb)} MB is free. It will be slow until other programs are closed.`);
         let step = from;
+        if (wideMb) borrowed = await this.d.borrow!(brain, wideMb, before.freeMb - this.opts.marginMb, lease.abort!.signal);
         for (;;) {
-          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(1024, this.opts.marginMb) + shareMb, ramFreeMb } : undefined);
+          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(1024, this.opts.marginMb) + shareMb, ramFreeMb } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
           try { proc = await this.d.supervisor.start(spec, lease.abort!.signal); break; } catch (e) {
-            if (!shared || !(e as any).stoppedLoading || lease.abort!.signal.aborted) throw e;
-            if (!this.d.crashed?.(id) && ++step >= SPLITS) throw e;
-            this.note(`${brain.row.name} could not be loaded that way. Trying again with less of it on the graphics card.`);
+            if (borrowed && !borrowed.alive) throw new Error(borrowed.why || 'another PC left');
+            if (!(shared || borrowed) || !(e as any).stoppedLoading || lease.abort!.signal.aborted) throw e;
+            if (!this.d.crashed?.(id) && ++step >= (borrowed ? 2 : SPLITS)) throw e;
+            this.note(`${brain.row.name} could not be loaded that way. ${borrowed ? 'Trying again with another division between the PCs.' : 'Trying again with less of it on the graphics card.'}`);
             await this.settle().catch(() => { /* not measured just now: the engine measures for itself */ });
             if (lease.abort!.signal.aborted) throw new Error('start cancelled');
           }
         }
         lease.step = step;
-        if (step > from) this.steps.set(id, { step, at: Date.now() });
-        if (this.leases.get(brain.row.id) !== lease) { await proc.stop(); return; }   // unloaded while starting
+        if (step > from && !borrowed) this.steps.set(id, { step, at: Date.now() });
+        if (this.leases.get(brain.row.id) !== lease) { borrowed?.end(); await proc.stop(); return; }   // unloaded while starting
         lease.proc = proc;
+        const lender = borrowed;
         proc.onExit(expected => {
+          lender?.end();
           if (this.leases.get(brain.row.id) === lease) {
             // It ran out of room, or the card stopped it: less of it goes on the card for a while.
             if (!expected && !this.d.crashed?.(id) && lease.shared) this.steps.set(id, { step: Math.min(SPLITS - 1, (lease.step ?? 0) + 1), at: Date.now() });
             this.leases.delete(brain.row.id);
             this.running.delete(brain.row.id);
-            if (!expected) { const why = this.why(id); this.note(`${brain.row.name} stopped unexpectedly; its memory is counted as free again${why ? '. ' + why : ''}`); }
+            if (!expected) { const why = lender?.why || this.why(id); this.note(`${brain.row.name} stopped unexpectedly; its memory is counted as free again${why ? '. ' + why : ''}`); }
             this.emit('engine-exit', brain.row.id, expected);
             this.pump();
           }
@@ -383,9 +399,10 @@ export class Governor extends EventEmitter {
         lease.state = 'idle';
         lease.loadedAt = this.now();
         this.loadTimes.set(brain.row.id, Date.now() - began);
-        this.note(shared ? `${brain.row.name} is loaded, on the graphics card (${mb(lease.vramMb)} MB) and in ordinary memory together. ${mb(after.freeMb)} MB free now.` : lease.vramMb > 50 ? `${brain.row.name} is loaded and took ${mb(lease.vramMb)} MB. ${mb(after.freeMb)} MB free now.` : `${brain.row.name} is ready. It takes its memory (about ${mb(lease.reserveMb)} MB) only while working.`);
+        this.note(borrowed ? `${brain.row.name} is loaded on this PC (${mb(lease.vramMb)} MB) and on ${borrowed.names.join(' and ')} together. ${mb(after.freeMb)} MB free now.` : shared ? `${brain.row.name} is loaded, on the graphics card (${mb(lease.vramMb)} MB) and in ordinary memory together. ${mb(after.freeMb)} MB free now.` : lease.vramMb > 50 ? `${brain.row.name} is loaded and took ${mb(lease.vramMb)} MB. ${mb(after.freeMb)} MB free now.` : `${brain.row.name} is ready. It takes its memory (about ${mb(lease.reserveMb)} MB) only while working.`);
       } catch (e) {
         if (this.leases.get(brain.row.id) === lease) this.leases.delete(brain.row.id);
+        borrowed?.end();
         await proc?.stop();                      // it had started, but something went wrong after that: nothing may stay behind unseen
         let msg = (e as Error).message;
         if (msg !== 'start cancelled' && !lease.abort!.signal.aborted) {
@@ -409,7 +426,7 @@ export class Governor extends EventEmitter {
     const peak = Math.max(lease.vramMb, lease.peakMb);
     if (lease.proc) await lease.proc.stop();
     // Remembered use only ever goes up: a low reading (a model unloaded before it did any work) proves nothing.
-    if (!lease.shared && this.lastReading?.exact && peak > (this.d.remembered?.(brainId) ?? 0) && peak > 200) this.d.remember?.(brainId, peak);
+    if (!lease.shared && !lease.wide && this.lastReading?.exact && peak > (this.d.remembered?.(brainId) ?? 0) && peak > 200) this.d.remember?.(brainId, peak);
     await this.settle();
     this.note(`Unloaded ${lease.name}: ${why}. ${mb(this.lastReading?.freeMb)} MB free now.`);
     return true;

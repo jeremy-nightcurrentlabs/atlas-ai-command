@@ -1,6 +1,7 @@
 // A stand-in for the text engine, for tests that must run without a graphics card.
 // It "writes" the words w1 w2 w3 ... and can carry on a half-written answer, like the real one.
 import http from 'node:http';
+import net from 'node:net';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : d; };
 const port = Number(arg('port')), delay = Number(arg('delay', '20')), total = Number(arg('words', '40'));
 const loadMs = Number(arg('load', '50')), think = Number(arg('think', '0')), failLoad = arg('fail-load', '') === '1';
@@ -14,7 +15,7 @@ const aside = m => m.role === 'user' && (Array.isArray(m.content) || /^(?:You ca
 // --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
 // thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.
 const memory = Number(arg('ctx', '0')), thinkTokens = Number(arg('think-tokens', '0'));
-const started = Date.now();
+const started = Date.now(), needed = arg('rpc', '').split(',').filter(Boolean).length; let linked = 0;
 // For tests of tool use. A first request such as:  use echo {"text":"hi"} then use other {}
 // makes this stand-in ask for those tools one after the other, then answer "done: <the last tool's answer>".
 function toolPlan(j) {
@@ -31,9 +32,14 @@ function toolPlan(j) {
   return { say: (saw ? `saw ${saw}, ` : '') + 'done: ' + (done[done.length - 1].content ?? '') };
 }
 
+// A model shared out over PCs (split.ts): like the real one it needs every line to the others, and ends when one breaks.
+for (const at of arg('rpc', '').split(',').filter(Boolean)) {
+  const s = net.connect(Number(at.split(':')[1]), '127.0.0.1', () => s.write('hello'));
+  s.on('data', d => { if (d.toString() !== 'HELLO') process.exit(9); linked++; }); s.on('error', () => process.exit(9)); s.on('close', () => process.exit(9));
+}
 if (failLoad) setTimeout(() => process.exit(7), 100);
 http.createServer(async (req, res) => {
-  if (req.url === '/health') { const ok = Date.now() - started >= loadMs; res.writeHead(ok ? 200 : 503); res.end('{}'); return; }
+  if (req.url === '/health') { const ok = Date.now() - started >= loadMs && linked >= needed; res.writeHead(ok ? 200 : 503); res.end('{}'); return; }
   if (req.url === '/v1/chat/completions' && req.method === 'POST') {
     let body = ''; for await (const c of req) body += c;
     const j = JSON.parse(body);
