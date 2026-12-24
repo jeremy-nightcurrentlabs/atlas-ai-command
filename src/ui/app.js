@@ -3,6 +3,7 @@ import { h, swap, api, conn, isUnlocked, onLockChange, lockNow, askPin, toast, n
 import { icon, mark, wordmark } from './icons.js';
 import * as dashboard from './dashboard.js';
 import * as tryIt from './try.js';
+import * as proof from './proof.js';
 import * as brains from './brains.js';
 import * as mesh from './mesh.js';
 import * as models from './models.js';
@@ -27,7 +28,7 @@ export const live = {
   state: null,
   connected: false,
   safety: null,          // the last answer of GET /api/safety, for the verdict shown on every screen
-  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], preview: [] },
+  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], preview: [], proof: [] },
   on(ev, fn) { this.handlers[ev].push(fn); },
   emit(ev, data) { for (const fn of this.handlers[ev]) { try { fn(data); } catch (e) { console.warn(e); } } },
   /** Ask the core for the Safety picture again (never asks for the PIN by itself). */
@@ -45,9 +46,12 @@ export const live = {
 const SCREENS = {
   dashboard: { title: 'Dashboard', mod: dashboard },
   try: { title: 'Try it', mod: tryIt },
-  brains: { title: 'Brains', mod: brains },
+  proof: { title: 'Proof', mod: proof },
+  brains: { title: 'Brains', tabs: [
+    { id: '', key: 'brains', label: 'Your brains', title: 'Brains', mod: brains },
+    { id: 'models', key: 'models', label: 'Models', title: 'Models', mod: models },
+  ] },
   mesh: { title: 'Mesh', mod: mesh },
-  models: { title: 'Models', mod: models },
   workspace: { title: 'Workspace', mod: workspace },
   people: { title: 'People', tabs: [
     { id: '', key: 'people', label: 'People', title: 'People', mod: people },
@@ -73,7 +77,7 @@ const SCREENS = {
   ] },
 };
 // Addresses from before the screens were grouped still work.
-const MOVED = { connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'tools/reminders' };
+const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'tools/reminders' };
 
 let current = null;
 let showing = new Set();
@@ -298,7 +302,7 @@ function connect() {
     const key = JSON.stringify([live.state.safety, (live.state.brains || []).map(b => b.id)]);
     if (key !== safetyKey) { safetyKey = key; live.checkSafety(); }
   });
-  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'preview']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'preview', 'proof']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
 }
 
 async function start() {

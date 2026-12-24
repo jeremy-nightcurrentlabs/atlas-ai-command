@@ -62,3 +62,13 @@ test('the second click of a double-click on Send does not stop the request, and 
   assert.match(read('workspace.js'), /'ask-stop', onclick: e => tooSoon\(st\.ask\.stopSince\)/);
   assert.match(read('try.js'), /async function stopChat\(\) \{[^}]*tooSoon\(chat\.stopSince\)/);
 });
+
+test('the Proof screen hands work a model wrote over as a download only, and its buttons keep the keyboard', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'src', 'ui', 'proof.js'), 'utf8');
+  assert.doesNotMatch(text, /iframe|srcdoc|window\.open|innerHTML|target: *'_blank'|createObjectURL/);
+  const links = [...text.matchAll(/h\('a', \{([^}]*)\}/g)].map(m => m[1]).filter(a => !/href: '#\//.test(a));
+  assert.equal(links.length, 1); assert.match(links[0], /download: ''/);
+  // Whatever draws the screen anew goes through press(), which puts the keyboard at the new heading or back on the button.
+  for (const [, how, what] of text.matchAll(/\b(act|press)\([^\n]*?api\(url\(id(?:, '\/(\w+)')?\), \{ method/g)) assert.equal(how, 'press', what);
+  assert.doesNotMatch(text, /n\.addEventListener\('focus'/, 'passing the number of tries with Tab does not choose it');
+});
