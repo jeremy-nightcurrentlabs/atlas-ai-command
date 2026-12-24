@@ -37,7 +37,7 @@ sudo apt install ./Atlas-*.deb
 atlas-server
 ```
 
-It prints two lines: one to type on your own computer, which connects over SSH, and the address to open in your browser there. Atlas listens on the server itself only and is never open to the network.
+It prints two lines: one to type on your own computer, which connects over SSH, and the address to open in your browser there. Atlas listens on the server itself only. It is not open to the network unless you open it there yourself: the door for people, or "Link another PC".
 
 With an AMD or Intel card, your account must be allowed to use it. If it is not, `atlas-server` tells you the one line to type.
 

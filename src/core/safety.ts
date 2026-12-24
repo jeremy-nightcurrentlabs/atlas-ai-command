@@ -75,7 +75,7 @@ const SETTING_WORDS: Record<string, string> = {
   'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
   'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'github.signIn': 'How Atlas signs in to GitHub was changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.address': 'The network address for other people was changed',
   'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
-  'link.asks': 'Whether other PCs may find this one and ask to be linked was changed',
+  'door.also': 'Where linked PCs reach this one was changed',
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
@@ -89,7 +89,7 @@ export function plainChange(what: string): string | null {
 
 export class Safety {
   /** Set by the core: how the door for invited people stands. */
-  door: (() => { open: boolean; encrypted: boolean; link: string }) | null = null;
+  door: (() => { open: boolean; encrypted: boolean; link: string; pcs: string[]; asking: boolean }) | null = null;
   /** Set by the core: whether the pool is on, and the PCs in it. */
   pool: (() => { on: boolean; names: string[] }) | null = null;
   /** Set by the core: whether a chat channel is switched on. */
@@ -398,9 +398,11 @@ export class Safety {
     const eng = s.getSetting<{ at: number; ok: boolean; changed: string[]; checked: number; firstRecord?: number } | null>('safety.engineCheck', null);
     const engNew = !!eng && eng.ok && !!eng.firstRecord && eng.firstRecord >= eng.checked;
     const checks: Check[] = [
-      { id: 'local', state: local ? 'good' : 'attention', title: local ? (this.door?.().open ? 'Your own screens stay on this PC' : 'Only this PC can reach Atlas') : 'Atlas may be reachable from other computers',
+      { id: 'local', state: local ? 'good' : 'attention', title: local ? (this.door?.().open || this.door?.().pcs.length || this.door?.().asking ? 'Your own screens stay on this PC' : 'Only this PC can reach Atlas') : 'Atlas may be reachable from other computers',
         detail: local ? 'The screens answer on this PC only. Nothing on your network or the internet can open them.' : 'Atlas is not listening on this PC only. Quit Atlas and start it again.' },
       ...(this.door?.().open ? [{ id: 'door', state: this.door().encrypted ? 'info' : 'attention', title: 'People you invited can reach Atlas', detail: this.door().encrypted ? `The door for other people is open at ${this.door().link} on your private network. They can only send their own requests. Close it under People.` : `The door for other people is open at ${this.door().link} on a network that is not encrypted. Use this only on a network you trust, or switch to Tailscale under People.` } as Check] : []),
+      ...(this.door?.().pcs.length ? [{ id: 'linked', state: 'info', title: 'PCs you linked can reach Atlas', detail: `They come in at ${this.door().pcs.join(' and ')}, over a line that Atlas encrypts. Nobody else is let in there. Remove a PC under People to end that.` } as Check] : []),
+      ...(this.door?.().asking ? [{ id: 'asking', state: 'info', title: 'Other PCs can ask to be linked right now', detail: 'You pressed "Link another PC". For ten minutes other PCs on your network can see the name of this PC and ask. Nothing is linked without your Accept.' } as Check] : []),
       ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',
         detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'The pool is on, and no other PC has been added yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn the pool off at any time.' } as Check] : []),
       ...(this.chat && this.chat() !== 'off' ? [{ id: 'chat', state: 'info', title: 'Atlas answers in your chat rooms', detail: 'Chat through Matrix is on. Answers to people you linked are sent to your chat server, also when work otherwise stays on this PC. In encrypted rooms only the people in the room can read them. Turn it off under People.' } as Check] : []),

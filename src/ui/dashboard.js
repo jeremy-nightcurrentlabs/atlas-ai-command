@@ -1,6 +1,7 @@
 // Dashboard: the owner switch, the graphics card, what is running, who is waiting, recent decisions.
 import { h, s, swap, api, act, confirmBox, toast, mb, mem, num, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
 import { icon } from './icons.js';
+import { linkButton } from './link.js';
 import { seal, verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
 
@@ -48,6 +49,7 @@ export function init(el, l) {
       h('div', { class: 'stack dash-side' },
         h('div', { id: 'dash-safety', class: 'panel' }),
         h('a', { id: 'dash-pool', class: 'panel dash-pool', href: '#/people/pool', 'data-key': 'dash-pool', hidden: true }),
+        h('div', { id: 'dash-link', class: 'panel', hidden: true }, h('div', { class: 'panel-head' }, h('h2', { text: 'Another PC with Atlas?' })), h('p', { class: 'question-sub', text: 'Press this on both PCs, then Accept on one. They can then use each other\'s models.' }), h('div', { class: 'row' }, linkButton('dash-link-start', ''))),
         h('div', { id: 'dash-events', class: 'panel log detail-only' }))));
   live.on('safety', renderSafety);
   renderSafety(live.safety);
@@ -371,15 +373,16 @@ function renderPool(st) {
   const key = JSON.stringify(p || null);
   if (!el || key === poolKey) return;
   poolKey = key;
-  el.hidden = !p?.on;
+  el.hidden = !p?.on || !p.peers;
+  root.querySelector('#dash-link').hidden = !p || p.peers > 0;
   if (!p?.on) return;
   const all = p.peers > 0 && p.reachable === p.peers;
   swap(el,
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon('server', 17)),
     h('span', { class: 'grow' },
-      h('span', { class: 'strong', text: p.peers ? `Pool: ${p.reachable} of ${p.peers} ${p.peers === 1 ? 'PC' : 'PCs'} answering` : 'Pool: on, with no PC added yet' }),
-      h('span', { class: 'row-sub', text: !p.peers ? 'Add a PC on the Pool tab.' : p.auto ? 'Your requests may go to a free PC when this PC is busy.' : 'A request goes to another PC only when you pick a brain there.' })),
-    h('span', { class: `pill ${!p.peers ? 'grey' : all ? 'go' : p.reachable ? 'pause' : 'stop'}`, text: !p.peers ? 'Empty' : all ? 'All answering' : p.reachable ? 'Some not answering' : 'None answering' }),
+      h('span', { class: 'strong', text: `Pool: ${p.reachable} of ${p.peers} ${p.peers === 1 ? 'PC' : 'PCs'} answering` }),
+      h('span', { class: 'row-sub', text: p.auto ? 'Your requests may go to a free PC when this PC is busy.' : 'A request goes to another PC only when you pick a brain there.' })),
+    h('span', { class: `pill ${all ? 'go' : p.reachable ? 'pause' : 'stop'}`, text: all ? 'All answering' : p.reachable ? 'Some not answering' : 'None answering' }),
     icon('right', 16));
 }
 

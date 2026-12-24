@@ -145,7 +145,9 @@ function renderFooter(st) {
     setupAgain,
     st.door?.open
       ? h('span', { class: 'foot-item foot-lock' }, icon('people', 15), 'Your screens stay on this PC. Invited people can reach Atlas.')
-      : h('span', { class: 'foot-item foot-lock' }, icon('lock', 15), 'Only this PC can reach Atlas'));
+      : st.door?.pcs?.length || st.door?.asking
+        ? h('span', { class: 'foot-item foot-lock' }, icon('server', 15), st.door.pcs?.length ? 'Your screens stay on this PC. Linked PCs can reach Atlas.' : 'Other PCs can ask to be linked for a few minutes.')
+        : h('span', { class: 'foot-item foot-lock' }, icon('lock', 15), 'Only this PC can reach Atlas'));
   renderLamp();
   renderPadlock();
 }

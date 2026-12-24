@@ -13,7 +13,7 @@ you choose to share with. This is what it does and does not defend against today
 
 | Who or what | Protected? | How |
 |---|---|---|
-| Someone on your home network or the internet | Yes | Atlas listens on this computer only (127.0.0.1). Nothing outside it can connect. |
+| Someone on your home network or the internet | Yes | Atlas listens on this computer only (127.0.0.1). Nothing outside it can connect, until you open the door for people, link a PC, or press "Link another PC" (see "Sharing with other people" and "Pools"). |
 | A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
 | A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
 | A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
@@ -362,9 +362,11 @@ Limits to know about:
 
 ## Pools: several PCs sharing work
 
-- A pool is off until you turn it on. While it is off, Atlas contacts no other PC.
-- **Finding and asking.** Only after you press "Get this PC ready" may other PCs on that network learn this PC's name and ask to be linked. Asking gives no rights: a link needs your yes, and the PIN if one is set. "Find the other PC" tries Atlas's port once on each address of your own network (the last 254), or on the PCs Tailscale knows, and only when you press it.
-- **The number.** Before a link there is no shared secret, so the two PCs agree one (X25519) and both show six digits made from everything they said. The asking PC commits to its part before it sees the other's, so somebody in between has one guess in a million for each question. Compare the numbers: a yes without comparing gives that protection up. The PCs' names and addresses are not secret while they ask; the invitation code is encrypted with the agreed secret.
+- A pool is off until you turn it on or accept a link. While it is off, Atlas contacts no other PC, except to look for one and ask it when you press "Link another PC".
+- **Finding and asking.** Nothing answers on your network until you press "Link another PC". After that press, and for ten minutes, other PCs on your private networks can learn this PC's name and ask to be linked. They can do nothing else there. Asking gives no rights: a link needs an Accept on the PC that was asked, and the PIN if one is set. The same press tries Atlas's port once on each address of your own networks (the last 254 of each) and on the PCs Tailscale knows. If exactly one PC is ready to be linked, it is asked at once.
+- **What an Accept sets up.** On both PCs: the pool is turned on, Atlas may send work as far as your own networks (if it was "This PC only"), and the address the other PC used stays open for linked PCs. That address is not the door for people: only a linked PC gets anything there, only over the sealed line, and it is closed when the pool is off or the last linked PC is removed. Sending your requests to other PCs by themselves, and letting their models work on your files, stay off until you turn them on.
+- **The number.** Before a link there is no shared secret, so the two PCs agree one (X25519) and both show six digits made from everything they said. The asking PC commits to its part before it sees the other's, so somebody in between has one guess in a million for each question. Compare the numbers before you press Accept: a yes without comparing gives that protection up. The PCs' names and addresses are not secret while they ask; the invitation code is encrypted with the agreed secret.
+- **One yes, not two.** The PC that asks does not wait for a second yes on its own screen. So something on your network that pretends to be your other PC could answer yes in its place and be linked with the asking PC: it could then use that PC's models as a guest, and see what you send to it. The asking PC keeps showing the number after the link, with Undo beside it. If nobody pressed Accept on your other PC, or it showed another number, press Undo.
 - One address may have one question open and may ask six times a minute. After three times No it is quiet for half an hour. At most three questions wait at once, for five minutes each.
 - **The firewall button** (Windows) adds one rule: Atlas's program, the door's port, private addresses only. It also switches off rules that shut Atlas's program out. Windows asks for an administrator's yes, and Atlas records the change.
 - There is no server in the middle. Your PC talks straight to the door of each PC you joined, with a key it got from a one-time invitation. The keys are kept in one private file in the data folder, and are never shown again, sent to the screens or written in the record of changes.
@@ -421,7 +423,7 @@ Limits to know about:
 
 ## Design rules contributors must keep
 
-1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise on the Safety screen.
+1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise: the door for people, a PC they linked, or ten minutes after pressing "Link another PC".
 2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records. Proof keeps its
    content only in its own folder, `proofs`, and removes all of it with the proof.
    `logs/ai.log` follows this too: it says how each request to a model went (sizes, times, why it stopped, which tools were

@@ -9,7 +9,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
-- **Link two PCs without a code:** press "Get this PC ready" on both PCs (People, then Pool), find the other PC and ask. The other PC shows who asks, with Accept and Decline, and nothing is linked without that yes. Both screens show the same number, so you know it is the right PC.
+- **Link two PCs with one button:** press "Link another PC" on both PCs, on the Dashboard, the Mesh screen or the Pool tab. One of them shows who asks, on whatever screen you are, and Accept there sets up and saves everything. No links or codes to copy. Nothing on your network can reach Atlas before you press the button.
+- **After a link, one box says what is still missing:** no model on the other PC yet, or work that is not sent there yet, with the buttons beside it. Undo takes the link away on both PCs.
+- PCs you linked with a code stay linked.
 - **A link that fails says why:** the other PC is not ready, is on another network, is not on your Tailscale, or its firewall keeps yours out, and what to do about it. On Windows, Atlas can let itself through the firewall after you say yes to Windows.
 - Known: linking was tested between copies of Atlas on one computer, and not yet between two real PCs.
 - **Sign in with ChatGPT:** use your own ChatGPT plan as a brain, without an API key. You sign in on OpenAI's page, and Atlas adds it only after your clear yes, because that work leaves this PC.

@@ -129,6 +129,8 @@ class PoolBrain implements Brain {
 export class Pool extends EventEmitter {
   /** Set by the core: the link of this PC's own door, so that a PC is never added to its own pool. */
   ownLink: (() => string) | null = null;
+  /** Set by the core: is that link one of this PC's own addresses? */
+  isOwn: ((link: string) => boolean) | null = null;
   /** Set by the core: does that PC speak the mesh's language, so that it can be asked before work is sent? */
   speaks: ((peerId: string) => boolean) | null = null;
   /** Set by the core: looks for the reason why nothing answers at a link, in plain words. */
@@ -353,8 +355,11 @@ export class Pool extends EventEmitter {
 
   // ---------- adding and removing a PC
 
-  /** Joins another PC with its link and a one-time invitation code from its owner, and keeps the key it gives. */
-  async add(b: { name?: unknown; link?: unknown; code?: unknown; both?: unknown }, groupId?: string) {
+  /**
+   * Joins another PC with its link and a one-time invitation code from its owner, and keeps the key it gives.
+   * groupId: the group that PC gets here when the link goes both ways. own: the link it can reach this PC at, when that is not the door for people.
+   */
+  async add(b: { name?: unknown; link?: unknown; code?: unknown; both?: unknown }, o: { groupId?: string; own?: string } = {}) {
     if (!this.on()) throw new PoolError(409, 'Turn on sharing work with other PCs first');
     if (typeof b?.name !== 'string' || !b.name.trim() || b.name.trim().length > 40 || /[\0-\x1f<>]/.test(b.name)) throw new PoolError(400, 'Give the other PC a name of up to 40 letters');
     const held = this.keys();      // a key file that cannot be read is found out now, before an invitation is used up
@@ -364,11 +369,11 @@ export class Pool extends EventEmitter {
     if (typeof b.code !== 'string' || !b.code.trim() || b.code.length > 40) throw new PoolError(400, 'Type the invitation code the owner of the other PC gave you');
     if (this.list.length >= MAX_PEERS) throw new PoolError(409, 'That is a lot of PCs. Remove one first.');
     if (this.list.some(p => p.link === peer.link)) throw new PoolError(409, 'That PC is already in your pool. Remove it first to join it again.');
-    if (peer.link === this.ownLink?.()) throw new PoolError(400, 'That is the link of this PC itself');
+    if (peer.link === this.ownLink?.() || this.isOwn?.(peer.link)) throw new PoolError(400, 'That is the link of this PC itself');
     // Both ways: a code for that PC goes along. It opens nothing yet: it becomes an invitation only after that PC
     // has let this one in and said that its owner asked for both ways too.
     if (b.both !== undefined && typeof b.both !== 'boolean') throw new PoolError(400, 'Yes or no is needed');
-    const own = b.both === true ? this.ownLink?.() : '';
+    const own = b.both === true ? o.own ?? this.ownLink?.() : '';
     if (b.both === true && !own) throw new PoolError(409, 'To link both ways, open the door of this PC first (People screen, "How do people reach this computer?").');
     const back = own ? this.d.people.newCode() : '';
     let key: unknown, joined: any;
@@ -389,7 +394,7 @@ export class Pool extends EventEmitter {
     log('pool', 'a PC was added');
     const agreed = !!back && joined?.both === true && joined.already !== true;
     let why = 'it could not reach this PC back';
-    if (agreed) try { this.d.people.invite({ name: peer.name, pc: true, days: 1, groupId: groupId ? groupId : this.d.people.group('friends') ? 'friends' : this.d.people.groups()[0]?.id }, back); } catch (e) { why = (e as Error).message.replace(/\.$/, ''); }
+    if (agreed) try { this.d.people.invite({ name: peer.name, pc: true, days: 1, groupId: o.groupId ? o.groupId : this.d.people.group('friends') ? 'friends' : this.d.people.groups()[0]?.id }, back); } catch (e) { why = (e as Error).message.replace(/\.$/, ''); }
     await this.look(peer);
     this.emit('change');
     // That PC says it can use this one already. Only what is known here counts: it must be a guest that is a PC.

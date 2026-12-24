@@ -107,6 +107,7 @@ async function setDoor(body, btn, words) {
 }
 
 function doorSentence() {
+  if (door.mode === 'off' && door.pcs?.length) return 'Only the PCs you linked can reach Atlas now. Nobody can open it in a browser from outside.';
   if (door.mode === 'off') return 'Nobody outside this computer can reach Atlas now.';
   if (door.open) return door.mode === 'tailscale' ? 'People you invite reach this computer through Tailscale.' : 'People you invite reach this computer over the private network you chose.';
   return 'The door is not open yet. See why below.';
@@ -122,7 +123,7 @@ function renderDoor() {
   const mode = door.mode;
   const others = (door.addresses || []).filter(a => a.kind !== 'tailscale');
   const choose = async (to, btn) => {
-    if (to === 'off') return setDoor({ mode: 'off' }, btn, 'Saved: the door is closed. Nobody outside this computer can reach Atlas.');
+    if (to === 'off') return setDoor({ mode: 'off' }, btn, door.pcs?.length ? 'Saved: the door for people is closed. PCs you linked still work.' : 'Saved: the door is closed. Nobody outside this computer can reach Atlas.');
     if (to === 'address') { pickAddress = true; renderDoor(); els.door.querySelector('.people-addresses input')?.focus(); return; }
     if (mode === 'off' && !(await confirmBox('Open a door for the people you invite?', ['Atlas will answer on this computer\'s Tailscale address, for invited people only. They can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC.', 'You can close the door again at any time.'], 'Yes, open it through Tailscale', false))) return;
     return setDoor({ mode: 'tailscale' }, btn, 'Saved: the door opens through Tailscale.');
@@ -179,7 +180,7 @@ function renderDoor() {
     h('h2', { class: 'question', id: 'q-door', text: 'How do people reach this computer?' }),
     h('p', { class: 'question-sub', text: doorSentence() + ' Your own screens always stay on this PC only.' }),
     h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'q-door' },
-      option(!pickAddress && mode === 'off', 'They cannot', 'The door is closed. Atlas is for you alone.', 'Safest', 'door-off', btn => choose('off', btn)),
+      option(!pickAddress && mode === 'off', 'They cannot', door.pcs?.length ? 'The door for people is closed. PCs you linked still work.' : 'The door is closed. Atlas is for you alone.', 'Safest', 'door-off', btn => choose('off', btn)),
       option(!pickAddress && mode === 'tailscale', 'Through Tailscale', door.tailscale ? 'Private and encrypted between your devices and the people you share with.' : 'Private and encrypted. Tailscale is not running on this PC yet: the steps below say how.', 'Recommended', 'door-tailscale', btn => choose('tailscale', btn)),
       option(pickAddress || mode === 'address', 'Another private network', 'Your own VPN, or your home network. You pick the address.', '', 'door-address', btn => choose('address', btn))),
     addressPart, now,
