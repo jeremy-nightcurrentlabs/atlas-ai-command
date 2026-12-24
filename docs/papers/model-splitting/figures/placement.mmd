@@ -1,0 +1,17 @@
+%%{init: {"flowchart": {"wrappingWidth": 320, "htmlLabels": false}}}%%
+flowchart LR
+  subgraph DISK["Disk"]
+    T["N-gram table<br/>13,428 MiB<br/>rows read on demand"]
+  end
+  subgraph RAM["Ordinary memory"]
+    E["All experts<br/>19,156 MiB"]
+    I["Input embeddings<br/>515 MiB"]
+  end
+  subgraph CARD["Graphics memory"]
+    C["Expert cache<br/>copies of experts in use"]
+    R["Used for every token<br/>2,470 MiB"]
+    K["Context and<br/>working space"]
+  end
+  E -->|"cache misses"| C
+  T -.->|"rows"| K
+  I -->|"rows"| K

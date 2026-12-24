@@ -1,0 +1,37 @@
+{
+  "theme": "base",
+  "htmlLabels": false,
+  "flowchart": {
+    "htmlLabels": false,
+    "curve": "basis",
+    "nodeSpacing": 36,
+    "rankSpacing": 42
+  },
+  "themeVariables": {
+    "fontFamily": "Helvetica, Arial, sans-serif",
+    "fontSize": "15px",
+    "primaryColor": "#E8F1F5",
+    "primaryBorderColor": "#1F6F8B",
+    "primaryTextColor": "#14283C",
+    "lineColor": "#4A6072",
+    "secondaryColor": "#F5EFE3",
+    "tertiaryColor": "#F4F6F8",
+    "clusterBkg": "#F7F9FA",
+    "clusterBorder": "#B8C4CE",
+    "xyChart": {
+      "backgroundColor": "transparent",
+      "plotColorPalette": "#1F6F8B,#C9822B",
+      "titleColor": "#14283C",
+      "xAxisLabelColor": "#14283C",
+      "yAxisLabelColor": "#14283C",
+      "xAxisTitleColor": "#14283C",
+      "yAxisTitleColor": "#14283C",
+      "xAxisLineColor": "#4A6072",
+      "yAxisLineColor": "#4A6072"
+    }
+  },
+  "xyChart": {
+    "width": 720,
+    "height": 380
+  }
+}
