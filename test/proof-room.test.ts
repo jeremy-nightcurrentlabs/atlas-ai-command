@@ -253,8 +253,14 @@ test('a page cannot fake what it shows', { skip }, async () => {
 test('nothing gets out: not one connection of any kind', { skip }, async () => {
   const heard: string[] = [];
   const web = http.createServer((q, s) => { heard.push('http ' + q.url); s.end('x'); }); web.on('connection', () => heard.push('tcp')); web.on('upgrade', (_q, s) => { heard.push('ws'); s.destroy(); });
-  await new Promise<void>(r => web.listen(0, '127.0.0.1', r)); const port = (web.address() as net.AddressInfo).port;
-  const udp = dgram.createSocket('udp4'); udp.on('message', () => heard.push('udp')); await new Promise<void>(r => udp.bind(port, '127.0.0.1', r));
+  // One number for both. Windows keeps some numbers for itself, for one of the two only: then another is taken.
+  let port = 0, udp!: dgram.Socket;
+  for (let n = 0; ; n++) {
+    await new Promise<void>(r => web.listen(0, '127.0.0.1', r)); port = (web.address() as net.AddressInfo).port;
+    udp = dgram.createSocket('udp4'); udp.on('message', () => heard.push('udp'));
+    const no = await new Promise<Error | undefined>(r => { udp.once('error', r); udp.bind(port, '127.0.0.1', () => r(undefined)); }); if (!no) break;
+    udp.close(); await new Promise(r => web.close(r)); if (n > 20) throw no;
+  }
   // The listeners do hear: otherwise this test would prove nothing.
   await (await fetch(`http://127.0.0.1:${port}/try`)).text(); await new Promise<void>(r => udp.send('x', port, '127.0.0.1', () => setTimeout(r, 50))); assert.ok(heard.includes('http /try') && heard.includes('udp')); heard.length = 0;
   const U = `http://127.0.0.1:${port}`, L = `http://localhost:${port}`;
