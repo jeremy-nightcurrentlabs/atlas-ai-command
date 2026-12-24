@@ -4,6 +4,7 @@ Rules that are often broken:
 - Time the sound with the audio clock (`ctx.currentTime`), not with setTimeout or setInterval: those drift.
 - Stop must silence notes that are already planned and cancel the timers. A flag alone stops nothing.
 - Take the notes from a tune sheet (how_to with "tune-jingle-bells" and the like), never from memory.
+- Lights that follow the notes must be seen in every pattern, also in one where all are on: while the tune plays, dim all lights and light up those of the note. After the tune, draw the pattern again.
 - Add key and button listeners when the page loads, not inside playTune, so they work before any music.
 
 ```js

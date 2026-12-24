@@ -7,7 +7,7 @@ import { parseSteps, type Step, type Trial } from './try-page.ts';
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' } | { kind: 'text'; words: string } | { kind: 'changed' | 'true'; js: string; at?: number[] };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
-export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number };
+export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean };
 /** hint: the check itself could not be carried out, so it says nothing about the page. */
 export type Verdict = { ok: boolean; facts: string; hint?: boolean };
 
@@ -30,6 +30,8 @@ export const sameCheck = (a?: Check, b?: Check) => JSON.stringify(a ?? null) ===
 
 /** "Number keys 1 to 5 switch between patterns" says itself how it is checked: every key, on a fresh page, must change what one sees. The first key comes last, because the page may open with its pattern. */
 export function ownCheck(what: string, page?: string): Check | null {
+  // "Lights flash in time with the notes": on the freshly opened page, whatever pattern it opens with, playing must be seen and heard.
+  if (page && LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) && /\b(time|beat|rhythm|sync\w*|notes?|along|dance|music)\b/i.test(what) && /\bplay\b/i.test(what)) return { page, steps: ['click Play'], expect: ['looks changed', 'sound'] };
   const m = /\bkeys?\s+(\d)\s*(?:to|-|–|through|till|until)\s*(\d)\b/i.exec(what), from = Number(m?.[1]), to = Number(m?.[2]);
   if (!m || !page || to - from < 1 || !LOOKS.test(what)) return null;
   const keys = Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -69,7 +71,7 @@ export function ready(what: string, check: Check): Ready {
     if (w.kind === 'changed') { out.splice(at, 0, js(w.js)); out.push(js(w.js)); w.at = [at, out.length - 1]; if (near >= at) near++; at++; for (const o of wants) if (o !== w && 'at' in o && o.at) o.at = o.at.map(i => (i >= w.at![0] ? i + 1 : i)); }
     else if (w.kind === 'true') { out.push(js(w.js)); w.at = [out.length - 1]; }
   }
-  return { check, steps: out, wants, last: at, mark: near };
+  return { check, steps: out, wants, last: at, mark: near, strict: LOOKS.test(what) && !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what) };
 }
 
 const words = (s: Step) => `${s.do} ${s.do === 'wait' ? s.ms : s.text}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 60);
@@ -80,14 +82,15 @@ export function judge(r: Ready, t: Trial): Verdict {
   if (t.stuck !== undefined || !end || seen.length < steps.length + 1) return { ok: false, facts: t.dead || `the page stopped answering ${t.stuck ? `at "${words(steps[t.stuck - 1])}"` : 'while it was opening'}` };
   const mine = new Set(r.wants.flatMap(w => ('at' in w && w.at) || []));
   steps.forEach((s, i) => { const v = seen[i + 1]; if (v.said !== undefined && !mine.has(i) && s.do !== 'js') wrong.push(`"${words(s)}" could not be done: ${v.said.slice(0, 120)}`); });
+  const real = (v: Trial['seen'][number]) => r.strict && v.only ? 0 : v.moved ?? 0;
   const after = seen.slice(last + 1), did = last >= 0 ? `"${words(steps[last])}"` : 'opening';
   for (const w of r.wants) {
     if (w.kind === 'each') {
-      const dead = steps.flatMap((s, i) => (['press', 'click', 'hold'].includes(s.do) && !(seen[i + 1].moved ?? 0) && !seen[i + 1].livelier ? [`"${words(s)}"`] : []));
-      if (dead.length) bad.push(`${dead.join(', ')} changed at most a text, and nothing else one can see, on a freshly opened page with nothing else pressed before`); else good.push(`each of ${steps.length} steps changed what one sees, on a freshly opened page`);
-    } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(v => v.moved ?? 0)), live = after.some(v => v.livelier);
+      const dead = steps.flatMap((s, i) => (['press', 'click', 'hold'].includes(s.do) && !real(seen[i + 1]) && !seen[i + 1].livelier ? [`"${words(s)}"`] : []));
+      if (dead.length) bad.push(`${dead.join(', ')} changed at most a text or a button, and nothing else one can see, on a freshly opened page with nothing else pressed before`); else good.push(`each of ${steps.length} steps changed what one sees, on a freshly opened page`);
+    } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(real)), button = after.some(v => v.only && v.moved), live = after.some(v => v.livelier);
       if (m || live) good.push(m ? `after ${did}, ${m}% of the page besides the text looked different` : `after ${did}, something moves or flashes that did not before`);
-      else bad.push(`after ${did}, ${seen[mark + 1].text === seen[mark]?.text ? 'nothing changed at all' : 'ONLY THE TEXT CHANGED: nothing else on the page looked different'}`); }
+      else bad.push(`after ${did}, ${button ? 'ONLY A BUTTON OR SLIDER LOOKED DIFFERENT: nothing else on the page changed' : seen[mark + 1].text === seen[mark]?.text ? 'nothing changed at all' : 'ONLY THE TEXT CHANGED: nothing else on the page looked different'}`); }
     else if (w.kind === 'sound') { const after = seen.slice(mark + 1); if (after.some(v => v.sound?.heard)) good.push(`after ${did}, sound could be heard`); else bad.push(`after ${did}, nothing could be heard${end.sound?.held ? ' (the page has not started its sound: a browser allows that only after a key or a click)' : ''}`); }
     else if (w.kind === 'ended') { const s = end.sound, on = !!s && (s.heard || s.now > 0 || s.later > 0);
       if (!seen.slice(0, -1).some(v => v.sound?.heard)) bad.push('no sound was heard before the last step, so its end proves nothing. Start the sound in "steps" first');
