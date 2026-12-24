@@ -1,0 +1,26 @@
+.FEs
+======================================================================
+ERROR: test_div_zero (tests.test_calc.CalcTest.test_div_zero)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/work/pyp/tests/test_calc.py", line 13, in test_div_zero
+    self.assertEqual(div(1, 0), 0)
+                     ~~~^^^^^^
+  File "/work/pyp/calc.py", line 5, in div
+    return a / b
+           ~~^~~
+ZeroDivisionError: division by zero
+
+======================================================================
+FAIL: test_adds_negative (tests.test_calc.CalcTest.test_adds_negative)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/work/pyp/tests/test_calc.py", line 10, in test_adds_negative
+    self.assertEqual(add(-1, -1), -3)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+AssertionError: -2 != -3
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.001s
+
+FAILED (failures=1, errors=1, skipped=1)

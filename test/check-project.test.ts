@@ -1,0 +1,175 @@
+// The check_project tool: a project's own tests go through the same door as run_command, and a model that changed code
+// in a project with tests is sent back when it wants to end without having run them.
+import test, { after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { makeRig as makeRigFirst, finished, textCfg, tmpDir, until } from './helpers.ts';
+import { canConfine } from '../src/core/confine.ts';
+
+const WIN = process.platform === 'win32';
+// A brain's commands run with reduced rights where this PC can. On Windows that marks the test folders; the marks are taken off again here.
+const marked: string[] = [];
+const makeRig = async (o = {}) => { const r = await makeRigFirst(o); marked.push(r.dir); return r; };
+after(() => {
+  if (!WIN) return;
+  const exe = marked.map(d => path.join(d, 'confine', 'atlas-low.exe')).find(f => fs.existsSync(f));
+  if (!exe) return;
+  const home = path.dirname(path.dirname(exe));
+  for (const d of [...marked.filter(x => x !== home), home]) if (fs.existsSync(d)) { try { execFileSync(exe, ['--close', d], { windowsHide: true }); } catch { /* already gone */ } }
+});
+
+const RIGHTS = canConfine().can ? 'reduced' : 'FULL';
+const TEST = (want: number) => `const test = require("node:test"), assert = require("node:assert");\nconst { add } = require("../calc.js");\ntest("adds", () => { assert.equal(add(2, 2), 4); });\ntest("adds negative", () => {\n  assert.equal(add(-1, -1), ${want});\n});\n`;
+
+/** A core, and a small project in a workspace where commands are allowed. */
+async function bench(files: Record<string, string>, name = 'calc') {
+  // These tests are themselves run by node --test. A second one started from here must not think it is a part of this one.
+  delete process.env.NODE_TEST_CONTEXT;
+  const rig = await makeRig({ delay: 5 }), dir = tmpDir('check-project'); marked.unshift(dir);
+  for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); }
+  const w = rig.core.workspaces.add(dir, true, name); rig.core.parts.terminal.allow(w.id);
+  const asked: any[] = []; let say: boolean | 'trust' = true;
+  rig.core.tools.on('ask', (id: string) => { asked.push(rig.core.tools.approvals().find((a: any) => a.id === id)); setImmediate(() => rig.core.tools.answer(id, say !== false, false, say === 'trust')); });
+  const ctx = (more = {}) => ({ userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: w.id, ...more });
+  let n = 0;
+  const use = (args: any = {}, more = {}) => rig.core.tools.call({ id: String(++n), name: 'check_project', args }, ctx(more));
+  return { rig, dir, w, asked, use, ctx, answer: (v: boolean | 'trust') => { say = v; }, put: (f: string, text: string) => fs.writeFileSync(path.join(dir, f), text), runs: () => rig.core.parts.terminal.term.list() as any[] };
+}
+
+test('a project\'s tests: the owner sees the command first, and the model gets a few lines with what failed where', async () => {
+  const b = await bench({ 'calc.js': 'exports.add = (a, b) => a + b;\n', 'test/calc.test.js': TEST(-3) });
+  try {
+    const def = b.rig.core.tools.get('check_project')!;
+    assert.deepEqual([def.group, def.risk, def.alwaysAsk, !!def.everyone], ['Commands', 'run', true, false]);
+    assert.throws(() => b.rig.core.tools.setPolicy('check_project', 'allow'), /always asks/);
+    assert.equal(b.rig.core.tools.offer({ ...b.ctx(), userId: 'sam', isOwner: false }).some(t => t.name === 'check_project'), false, 'only for the owner\'s model');
+
+    // No: nothing runs.
+    b.answer(false);
+    let r = await b.use();
+    assert.equal(r.ok, false); assert.match(r.text, /did not approve/); assert.equal(b.runs().length, 0);
+    assert.equal(b.asked[0].summary, `Run with ${RIGHTS} rights in "calc": node --test`);
+    assert.equal(b.asked[0].tool, 'check_project'); assert.equal(b.asked[0].canTrust, true);
+
+    // Yes: it runs as a command of the terminal, and the answer is short.
+    b.answer(true);
+    r = await b.use({}, { jobId: 'j2' });
+    assert.equal(r.ok, true, r.text);
+    assert.match(r.text, /^Ran: node --test\nRESULT: 1 test FAILED, 1 passed\.\n1\. adds negative  \(test\/calc\.test\.js:5\)\n   AssertionError \[ERR_ASSERTION\]: -2 == -3\n.*\n   >   5\|   assert\.equal\(add\(-1, -1\), -3\);\n/);
+    assert.ok(r.text.length < 700, r.text);
+    assert.deepEqual(b.runs().map(x => [x.command, x.state, x.careful]), [['node --test', 'failed', canConfine().can]], 'the owner sees it among the commands, with the rights a model\'s command gets');
+
+    // Only what failed last time, then only one name, then one file.
+    b.put('test/calc.test.js', TEST(-2));
+    r = await b.use({ failed: true }, { jobId: 'j3' });
+    assert.equal(b.asked.at(-1).summary, `Run with ${RIGHTS} rights in "calc": node --test "test/calc.test.js"`);
+    assert.equal(r.text.split('\n').slice(0, 2).join('\n'), 'Ran: node --test "test/calc.test.js"\nRESULT: ALL PASSED. 2 tests.');
+    r = await b.use({ only: 'negative' }, { jobId: 'j4' });
+    assert.equal(b.asked.at(-1).summary, `Run with ${RIGHTS} rights in "calc": node --test --test-name-pattern="negative"`); assert.match(r.text, /ALL PASSED\. 1 test\./);
+    r = await b.use({ only: 'test\\calc.test.js' }, { jobId: 'j5' });
+    assert.match(r.text, /^Ran: node --test "test\/calc\.test\.js"\nRESULT: ALL PASSED/);
+    r = await b.use({ failed: true }, { jobId: 'j6' });
+    assert.match(r.text, /^Atlas remembers no failed tests.*so all tests were run\.\nRan: node --test\nRESULT: ALL PASSED\. 2 tests\./);
+
+    // What cannot be shown safely or matches nothing is refused in plain words, and nothing of it is asked or run.
+    const n = b.asked.length, ran = b.runs().length;
+    r = await b.use({ only: 'x"; echo hacked; "' }, { jobId: 'j7' });
+    assert.equal(r.ok, false); assert.match(r.text, /"only" may hold letters/);
+    r = await b.use({ what: 'lint' }, { jobId: 'j8' });
+    assert.equal(r.ok, false); assert.match(r.text, /no way to check "lint".*What it does have: set "what" to "tests"/);
+    assert.deepEqual([b.asked.length, b.runs().length], [n, ran]);
+    r = await b.use({ only: 'no such test' }, { jobId: 'j9' });
+    assert.equal(r.ok, false); assert.match(r.text, /No test was run: nothing matched/);
+    r = await b.use({ timeoutSeconds: 601 }, { jobId: 'j10' });
+    assert.equal(r.ok, false); assert.match(r.text, /from 1 to 600/);
+
+    // Nothing of what the tests printed is in the log.
+    const log = fs.readFileSync(path.join(b.rig.dir, 'logs', 'ai.log'), 'utf8');
+    assert.doesNotMatch(log, /adds negative|ERR_ASSERTION|calc\.test/);
+  } finally { await b.rig.close(); }
+});
+
+test('a command that comes from the project\'s files is shown as it is, and a changed script asks again', async () => {
+  const pkg = (test: string) => JSON.stringify({ scripts: { test } });
+  const b = await bench({ 'package.json': pkg('node --test'), 'test/a.test.js': '' }, 'shop');
+  try {
+    const def = b.rig.core.tools.get('check_project')!, real = def.run; def.run = async () => 'ran';
+    b.answer('trust');
+    await b.use();
+    assert.equal(b.asked[0].summary, `Run with ${RIGHTS} rights in "shop": npm test (package.json says "test" is: node --test)`);
+    await b.use(); assert.equal(b.asked.length, 1, 'exactly this was allowed without asking');
+    // The same "npm test" would now start something else: the owner is asked again, and sees it.
+    b.put('package.json', pkg('node --test && node -e "require(\'fs\').rmSync(\'x\')"'));
+    await b.use();
+    assert.equal(b.asked.length, 2); assert.match(b.asked[1].summary, /npm test \(package\.json says "test" is: node --test && node -e "require\('fs'\)\.rmSync\('x'\)"\)$/);
+    // Hidden characters in a script are made visible, and a script too long to show whole is not run.
+    b.put('package.json', pkg('node --test \u202e&& evil'));
+    await b.use(); assert.match(b.asked.at(-1).summary, /node --test ‹U\+202E›&& evil/);
+    def.run = real;
+    b.put('package.json', pkg(`node --test ${'x'.repeat(400)}`));
+    const r = await b.use();
+    assert.match(b.asked.at(-1).summary, /too long to show in full, so it will be refused/); assert.equal(r.ok, false); assert.match(r.text, /too long to show the owner in full/); assert.equal(b.runs().length, 0);
+
+    // A folder where Atlas may work freely: no question while the command really gets reduced rights, as for run_command.
+    def.run = async () => 'ran'; b.answer(true);
+    b.put('package.json', pkg('node --test test/'));
+    b.rig.core.workspaces.update(b.w.id, { free: true });
+    const term = b.rig.core.parts.terminal.term, was = term.rightsFor;
+    let n = b.asked.length;
+    term.rightsFor = () => ({ rights: 'reduced' }); await b.use({}, { jobId: 'f1' }); assert.equal(b.asked.length, n);
+    term.rightsFor = () => ({ rights: 'full' }); await b.use({}, { jobId: 'f2' }); assert.equal(b.asked.length, n + 1); assert.match(b.asked.at(-1).summary, /^Run with FULL rights in "shop": npm test/);
+    // Planned for later or for a model on another PC: asked as before, and the other PC's model is warned about.
+    term.rightsFor = () => ({ rights: 'reduced' }); n = b.asked.length;
+    await b.use({}, { jobId: 'f3', later: true }); await b.use({}, { jobId: 'f4', remote: 'other-pc' });
+    assert.equal(b.asked.length, n + 2); assert.match(b.asked.at(-1).warn, /other-pc/); assert.equal(b.asked.at(-1).canTrust, false);
+    term.rightsFor = was; def.run = real;
+  } finally { await b.rig.close(); }
+});
+
+test('no tests, or packages that are not installed: said plainly, nothing is run, installed or asked', async () => {
+  const b = await bench({ 'package.json': JSON.stringify({ type: 'module', scripts: { test: 'vitest run', build: 'node build.js' }, devDependencies: { vitest: '^3' } }), 'index.js': '' });
+  try {
+    let r = await b.use();
+    assert.equal(r.ok, false); assert.match(r.text, /packages of this project are not installed.*never installs anything/);
+    b.put('package.json', '{"type":"module"}');
+    r = await b.use();
+    assert.equal(r.ok, false);
+    assert.match(r.text, /^That did not work: This project has no tests that Atlas can find, so nothing was run and nothing is checked yet\.\nHow to add a small one with what is here, installing nothing: Node has a test runner built in\. Write a file test\/<name>\.test\.mjs/);
+    assert.deepEqual([b.asked.length, b.runs().length], [0, 0]);
+    // The Stop button ends a check that is running.
+    b.put('slow.test.js', 'require("node:test")("waits", () => new Promise(r => setTimeout(r, 60000)));\n'); b.put('package.json', '{}');
+    const stop = new AbortController(), going = b.use({}, { signal: stop.signal });
+    await until(() => b.runs().some(x => x.state === 'running'), 10_000, 'the check to start');
+    stop.abort();
+    r = await going;
+    assert.equal(r.ok, false); assert.match(r.text, /stopped before it ended/); assert.equal(b.runs()[0].state, 'stopped');
+  } finally { await b.rig.close(); }
+});
+
+test('code changed in a project with tests, and the answer wants to end without running them: it is sent back once', async () => {
+  const b = await bench({ 'calc.js': 'exports.add = (a, b) => a + b;\n', 'test/calc.test.js': TEST(-2), 'notes/readme.md': '' });
+  try {
+    const brain = b.rig.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '2']), ctx: 32_768 } }).row.id;
+    b.rig.core.tools.setPolicy('write_file', 'allow'); b.rig.core.tools.unregister('start_helpers');
+    const ask = (content: string) => finished(b.rig.core, b.rig.core.jobs.submitText({ brainId: brain, messages: [{ role: 'user', content }], tools: true, workspaceId: b.w.id, space: 'workspace' }).id, 40_000);
+    const write = (p: string, content: string) => `use write_file ${JSON.stringify({ path: p, content })}`;
+    const sentBack = (j: any) => j.messages.filter((m: any) => m.own && /^\[Atlas\] You changed code in a project that has tests/.test(m.content)).length;
+    // Changed and never checked.
+    let j = await ask(`${write('calc.js', 'exports.add = (a, b) => a + b;\n')} then report`);
+    assert.equal(j.result, 'ok', j.detail); assert.equal(sentBack(j), 1);
+    // Changed and checked: a run that found failures counts as a try as much as one that passed.
+    j = await ask(`${write('calc.js', 'exports.add = (a, b) => a - b - 1;\n')} then use check_project {} then report`);
+    assert.equal(sentBack(j), 0); assert.match(j.messages.findLast((m: any) => m.role === 'tool').content, /RESULT: 2 tests FAILED/);
+    // Checked, then changed again: not checked.
+    j = await ask(`use check_project {} then ${write('calc.js', 'exports.add = (a, b) => a + b;\n')} then report`);
+    assert.equal(sentBack(j), 1);
+    // A run the owner refused is no try. Notes are no code.
+    b.answer(false);
+    j = await ask(`${write('calc.js', 'exports.add = (a, b) => b + a;\n')} then use check_project {} then report`);
+    assert.equal(sentBack(j), 1);
+    j = await ask(`${write('notes/readme.md', 'hello')} then report`);
+    assert.equal(sentBack(j), 0);
+  } finally { await b.rig.close(); }
+});

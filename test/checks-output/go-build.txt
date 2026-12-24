@@ -1,0 +1,4 @@
+# calc [calc.test]
+./calc.go:5:28: cannot use "x" (untyped string constant) as int value in return statement
+FAIL	calc [build failed]
+FAIL

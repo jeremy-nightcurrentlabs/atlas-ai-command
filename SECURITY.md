@@ -121,6 +121,9 @@ share your PC only with people you trust.
   - Opening a website, using a service, sending to GitHub and installing Chromium still ask. Whole drives and system folders cannot have this choice.
   - The risk you take: a command can read many of your files and use the internet, and text a model read can mislead it. So it could send
     something out without you seeing it. Use it for project folders. Atlas keeps a copy of what its own file tools change, not of what a command changes.
+- A brain can run a project's own tests, type check, linter or build ("Run the project's own tests and checks"). That is a command like any other: the same question with the
+  whole command, the same reduced rights and time limit, the same Stop. When the command comes from a file of the project (a script in package.json, a Makefile, AGENTS.md),
+  the question shows what that file says, letter for letter, and "do not ask again for exactly this" ends when the script changes. Atlas never installs packages for it.
 - A question that got no yes is not asked a second time in the same answer.
 - A tool you made that runs a program asks every time, unless you mark that tool as trusted. Only you can do that, a tool a brain suggested can never arrive trusted, and changing what the tool runs takes the trust away. Be careful with a trusted tool that has blanks a brain fills in: text a brain read somewhere (a web page, a file) could steer what it puts in them.
 - A question nobody answers is treated as no after five minutes.

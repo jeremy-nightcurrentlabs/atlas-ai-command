@@ -1,0 +1,47 @@
+
+ RUN  v5.1.2 /work/vt
+
+ ❯ src/calc.test.ts (4 tests | 2 failed | 1 skipped) 8ms
+   ❯ calc (4)
+     × adds negative 5ms
+     × divides by zero 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/calc.test.ts > calc > adds negative
+AssertionError: expected -2 to be -3 // Object.is equality
+
+- Expected
++ Received
+
+- -3
++ -2
+
+ ❯ src/calc.test.ts:7:25
+      5|   it('adds', () => { expect(add(2, 2)).toBe(4); });
+      6|   it('adds negative', () => {
+      7|     expect(add(-1, -1)).toBe(-3);
+       |                         ^
+      8|   });
+      9|   it('divides by zero', () => {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  src/calc.test.ts > calc > divides by zero
+RangeError: cannot divide by zero
+ ❯ div src/calc.ts:2:72
+      1| export const add = (a: number, b: number): number => a + b;
+      2| export function div(a: number, b: number): number { if (b === 0) throw…
+       |                                                                        ^
+      3| export const bad: string = 5;
+      4|
+ ❯ src/calc.test.ts:10:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed | 1 skipped (4)
+   Start at  08:07:16
+   Duration  170ms (transform 55%, import 22%, tests 15%, worker 7%)
+
