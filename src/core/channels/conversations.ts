@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';
 import type { Person } from '../people.ts';
-import type { Brain, ChatMessage } from '../brains/types.ts';
+import { ownSignIn, type Brain, type ChatMessage } from '../brains/types.ts';
 import type { Incoming, Reply } from './types.ts';
 import { log } from '../log.ts';
 
@@ -226,7 +226,7 @@ export class Conversations {
     const mine = this.usable(person, 'text');
     const pick = (id: unknown) => mine.find(b => b.row.id === id);
     const chosen = this.choices()[this.talkKey(space, person.id)];
-    const auto = () => (this.core.mesh.can(person.id, 'text', true) ? null : mine[0] ?? null);      // chat may carry tools, which stay here. Nothing on this PC to choose from: the first one they may use
+    const auto = () => (this.core.mesh.can(person.id, 'text', true) ? null : mine.find(b => !ownSignIn(b)) ?? null);      // chat may carry tools, which stay here. Nothing on this PC to choose from: the first one they may use
     if (chosen === 'auto') return auto();
     return pick(chosen) ?? pick(this.core.store.getSetting<string>('channels.defaultBrain', '')) ?? auto();
   }

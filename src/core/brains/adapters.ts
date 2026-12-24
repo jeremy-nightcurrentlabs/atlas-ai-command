@@ -7,6 +7,8 @@ import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunC
 import { ctxMb, fileMb } from '../context.ts';
 import { httpError, streamLines } from './types.ts';
 import { openAiChat } from './openaiStyle.ts';
+import { ChatGptBrain } from './chatgpt.ts';
+import { GrokBrain } from './grok.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
 import { bareMb, expertsOf, fullMb, leastMb, ramMb, splitArgs, type Experts, type Room } from '../experts.ts';
 
@@ -261,6 +263,8 @@ export function makeBrain(row: BrainRow): Brain {
     case 'builtin-video': return new BuiltinVideoBrain(row);
     case 'ollama': return new OllamaBrain(row);
     case 'openai': return new OpenAiStyleBrain(row);
+    case 'chatgpt': return new ChatGptBrain(row);
+    case 'grok': return new GrokBrain(row);
     default: throw new Error(`Unknown kind of brain: ${(row as any).kind}`);
   }
 }

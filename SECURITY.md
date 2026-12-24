@@ -72,6 +72,26 @@ you choose to share with. This is what it does and does not defend against today
 - What a connector sends back is treated as text to read, never as instructions to Atlas.
 - You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.
 
+## Your own ChatGPT or Grok plan as a brain
+
+You can sign in with ChatGPT or Grok (Brains, "Your ChatGPT plan" and "Your Grok plan") and use your own subscription.
+
+- What you ask such a brain, and what it reads for that, goes to OpenAI or xAI. So it is added only after a clear yes, and works only
+  while "Where may Atlas send your work?" allows the internet. That setting is checked again each time.
+- You type your password on the page of OpenAI or xAI, in your own browser. Atlas never sees it.
+- ChatGPT uses the sign-in OpenAI offers to open-source programs. The passes it gives are kept in `chatgpt-signin.json` in Atlas's data folder, which
+  only your account can read. They are not encrypted there. They are sent to OpenAI alone, never shown on a screen and never written to the log. Signing out
+  deletes them and asks OpenAI to end them.
+- xAI offers no sign-in of that kind to other programs. It does let them use a subscription through its own program, Grok Build. You install that
+  yourself, it does the signing in, and it keeps the sign-in in a folder of its own inside Atlas's data folder. Atlas does not read it. A sign-in you
+  already have in Grok Build is not touched.
+- Neither brain gets tools other than those of Atlas, so the same questions, limits, kept copies and records apply as for any other brain. Grok Build
+  gets them through an address on this PC (127.0.0.1) with a key made for one conversation. It starts in an empty folder, without your keys and without
+  the settings of your other programs, and Atlas ends it if it brings a tool of its own. What it writes down about a conversation is removed afterwards.
+- They are for you alone. People you invited and other PCs cannot use them, they cannot be shared, and Atlas never chooses them by itself.
+- Limits to know about: Grok Build has the rights of your account, as when you start it yourself, so this rests on Grok Build keeping to its
+  settings. What OpenAI and xAI do with what they receive follows from your agreement with them.
+
 ## Lifting a safeguard
 
 Atlas starts careful. When a safeguard is in your way, you can lift it, after Atlas says what could go wrong: for 15

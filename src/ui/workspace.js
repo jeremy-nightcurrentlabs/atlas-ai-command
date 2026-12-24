@@ -17,6 +17,7 @@ import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
 import { handsBox } from './people-pool.js';
+import { planLine } from './plans.js';
 import { makePreview, startPreviews, isPage } from './ws-preview.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
@@ -1191,8 +1192,9 @@ function renderAskHead() {
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
-      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
-      : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))));
+      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
+      : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))),
+    planLine(list.find(b => b.id === st.ask.brainId)));
 }
 
 function askContext() {

@@ -13,7 +13,7 @@ import dns from 'node:dns/promises';
 import { execFileSync } from 'node:child_process';
 import type { Store } from './store.ts';
 import { writeFileAtomic, type Paths } from './paths.ts';
-import type { Brain } from './brains/types.ts';
+import { ownSignIn, type Brain } from './brains/types.ts';
 import { verifyEngineFiles } from './engines/fetch.ts';
 
 export type Reach = 'pc' | 'home' | 'internet';
@@ -132,6 +132,7 @@ export class Safety {
   }
   /** An online brain runs on the owner's own account with that service: other people may use it only if the owner shared it on purpose. */
   async allowPerson(userId: unknown, b: Brain): Promise<void> {
+    if (userId !== undefined && userId !== 'owner' && ownSignIn(b)) throw new SafetyError(403, `"${b.row.name}" works with the owner's own plan, which is for the owner alone. Choose another brain.`);
     if (userId === undefined || userId === 'owner' || b.managed || typeof b.row.config.url !== 'string') return;
     if (b.row.config.shareWithOthers === true) return;
     let where: Reach; try { where = await reachOfUrl(b.row.config.url); } catch { where = 'internet'; }
@@ -140,6 +141,10 @@ export class Safety {
   /** Checked every time a brain is about to be used, so a tighter setting takes effect at once. */
   async allowBrain(b: Brain): Promise<void> {
     if (b.managed) return;
+    if (ownSignIn(b)) {
+      if (this.reach() !== 'internet') throw new SafetyError(403, `"${b.row.name}" sends your work to the internet, and your safety setting allows ${REACH_WORDS[this.reach()]}. Nothing was sent.`);
+      return;
+    }
     if (typeof b.row.config.url !== 'string') throw new SafetyError(400, `"${b.row.name}" has no proper address. Nothing was sent.`);
     try { await this.allowUrl(b.row.config.url); } catch (e) {
       if ((e as SafetyError).status === 403) throw new SafetyError(403, `"${b.row.name}" is not on this PC, and your safety setting allows ${REACH_WORDS[this.reach()]}. Nothing was sent.`);
@@ -377,6 +382,7 @@ export class Safety {
     const brains: { id: string; name: string; where: Reach | 'unknown'; allowed: boolean }[] = [];
     for (const b of this.d.brains()) {
       if (b.managed) { brains.push({ id: b.row.id, name: b.row.name, where: 'pc', allowed: true }); continue; }
+      if (ownSignIn(b)) { brains.push({ id: b.row.id, name: b.row.name, where: 'internet', allowed: allowed === 'internet' }); continue; }
       if (typeof b.row.config.url !== 'string') { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); continue; }
       try { const w = await reachOfUrl(b.row.config.url, this.d.lookup); brains.push({ id: b.row.id, name: b.row.name, where: w, allowed: WIDTH[w] <= WIDTH[allowed] }); }
       catch { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); }

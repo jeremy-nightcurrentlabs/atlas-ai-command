@@ -227,6 +227,8 @@ export const BRAIN_KIND = {
   'builtin-video': 'Built-in video model',
   ollama: 'Model server',
   openai: 'Model server (/v1)',
+  chatgpt: 'Your ChatGPT plan',
+  grok: 'Your Grok plan',
 };
 
 export const VARIANT = { cuda: 'NVIDIA cards', vulkan: 'AMD, Intel and other cards', metal: 'Apple chips', cpu: 'processor only' };

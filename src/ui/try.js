@@ -10,6 +10,7 @@ import { paceLine } from './pace.js';
 import { splitter } from './splitter.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { videoPanel, videoState } from './video.js';
+import { planLine } from './plans.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
 
@@ -40,7 +41,8 @@ let chatFollow = null;
 
 export function init(el, l) {
   root = el; live = l;
-  els.chatBrain = h('select', { id: 'chat-brain', onchange: e => { chat.brainId = e.target.value; window.atlasKeep.set(CHAT_BRAIN, chat.brainId); } });
+  els.chatBrain = h('select', { id: 'chat-brain', onchange: e => { chat.brainId = e.target.value; window.atlasKeep.set(CHAT_BRAIN, chat.brainId); showPlan(); } });
+  els.plan = h('div');
   els.log = h('div', { class: 'chat-log', 'aria-live': 'polite', 'aria-label': 'Conversation', tabindex: '0' });
   chatFollow = follow(els.log);
   els.input = h('textarea', { id: 'chat-input', rows: 3, placeholder: 'Type your question here, then press Send' });
@@ -75,6 +77,7 @@ export function init(el, l) {
       h('div', { class: 'panel chat-card' },
         h('div', { class: 'panel-head' }, h('h2', { text: 'Ask a question' }),
           h('div', { class: 'field inline' }, h('label', { for: 'chat-brain', text: 'Answered by' }), els.chatBrain)),
+        els.plan,
         els.log, els.pace.el, els.chatNote, els.form),
       h('div', { class: 'panel pic-card' },
         h('div', { class: 'panel-head' }, h('h2', { text: 'Make a picture' }),
@@ -131,6 +134,8 @@ function fillSelect(sel, brains, now, picked) {
   return sel.value;
 }
 
+const showPlan = () => swap(els.plan, planLine((live.state?.brains || []).find(b => b.id === chat.brainId)));
+
 function setPicDefaults() {
   const b = (live.state?.brains || []).find(x => x.id === pic.brainId);
   pic.sized = false;
@@ -142,6 +147,7 @@ function onState(st) {
   const texters = st.brains.filter(b => b.caps?.text);
   const drawers = st.brains.filter(b => b.caps?.image);
   chat.brainId = fillSelect(els.chatBrain, withAuto(ownFirst(texters), 'text'), chat.brainId, window.atlasKeep.get(CHAT_BRAIN));
+  showPlan();
   const before = pic.brainId;
   pic.brainId = fillSelect(els.picBrain, withAuto(ownFirst(drawers), 'image'), pic.brainId, window.atlasKeep.get(PIC_BRAIN));
   if (before !== pic.brainId) setPicDefaults();

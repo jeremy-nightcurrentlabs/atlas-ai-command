@@ -2,6 +2,7 @@
 // and the tools that let a brain set, list and cancel a person's own reminders.
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
+import { ownSignIn } from '../brains/types.ts';
 import { Reminders, plainWhen, type Due, type Reminder } from '../reminders.ts';
 
 export type DueNotice = { reminder: Reminder; late: boolean; dueAt: number; answer?: string };
@@ -31,7 +32,7 @@ function install(d: PartDeps) {
   /** The brain for a scheduled request: the one chosen when it was made, or else the first one this person may use. */
   const brainFor = (r: Reminder) => {
     const usable = core.brains.list().filter(b => b.caps.text && !b.pool && core.people.mayUse(r.userId, b));
-    return usable.find(b => b.row.id === r.brainId) ?? usable[0];
+    return usable.find(b => b.row.id === r.brainId) ?? usable.find(b => !ownSignIn(b));      // the owner's own plan is only ever used when the owner chose it
   };
   const onDue = (due: Due) => {
     const r = due.reminder;
