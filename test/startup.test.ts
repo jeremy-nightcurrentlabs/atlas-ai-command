@@ -555,7 +555,7 @@ test('the program the service runs is checked whole: links refused on Windows, a
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
-test('before asking about a folder: the real folder is found, links are refused, and the grant only goes to the very same folder', () => {
+test('before asking about a folder: the real folder is found, links are refused, and the grant only goes to the very same folder', async () => {
   const base = fs.realpathSync.native(tmpDir('svc-grant'));
   // The scratch folder is inside this account's AppData, which is never shared: pretend the profile is elsewhere.
   const oldProfile = process.env.USERPROFILE, oldHome = process.env.HOME, oldPublic = process.env.PUBLIC;
@@ -573,8 +573,22 @@ test('before asking about a folder: the real folder is found, links are refused,
     assert.equal(linkOnPath(path.join(link, 'inner')), link);
     // A folder swapped for another between the question and the grant is noticed.
     const id = (ok as any).id;
-    fs.rmSync(site, { recursive: true }); fs.mkdirSync(site);
-    assert.equal(sameFolder(id, site), false, 'a new folder with the same name is not the same folder');
+    // Using the folder does not make it another one.
+    fs.writeFileSync(path.join(site, 'index.html'), 'x'); fs.mkdirSync(path.join(site, 'img')); if (!WIN) fs.chmodSync(site, 0o750);
+    assert.ok(sameFolder(id, site), 'the same folder after files were added');
+    // Linux often gives a new folder the file number of the one just deleted, so this is done several times. The short wait
+    // is there because its clock for files moves in steps of a few milliseconds.
+    for (let n = 0; n < 5; n++) {
+      const before = (prepareGrant(site, { sys: SYS_HERE }) as any).id;
+      await new Promise(r => setTimeout(r, 30));
+      fs.rmSync(site, { recursive: true }); fs.mkdirSync(site);
+      assert.equal(sameFolder(before, site), false, 'a new folder with the same name is not the same folder');
+      assert.equal(sameFolder(id, site), false, 'nor is it the first one');
+    }
+    // The time is what tells them apart there; Windows goes by its own numbers, as before.
+    const now = (prepareGrant(site, { sys: SYS_HERE }) as any).id;
+    assert.equal(now.born === undefined, WIN);
+    if (!WIN) assert.equal(sameFolder({ ...now, born: '1' }, site), false);
     assert.match((prepareGrant(path.join(base, 'missing'), { sys: SYS_HERE }) as any).message, /not found/);
   } finally {
     for (const [k, v] of [['USERPROFILE', oldProfile], ['HOME', oldHome], ['PUBLIC', oldPublic]] as [string, string | undefined][]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
