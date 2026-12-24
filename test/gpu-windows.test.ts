@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseAdapters, parseUsage, chooseCard, notACard, isBuiltIn, readingOf, findWindowsCard, CardHelper, HELPER_SOURCE, type WinAdapter } from '../src/core/gpu-windows.ts';
 import { tmpDir, sleep } from './helpers.ts';
 
@@ -172,6 +173,20 @@ test('a helper that does not answer is stopped when its time is up', async () =>
   } finally { s.helper.close(); }
 });
 
+test('the end of a helper that was too slow does not fail the question a new helper already has', async () => {
+  const s = standIn();
+  try {
+    await s.helper.ask('find', 5000);
+    const slow = s.helper.pid!;
+    s.set('silent');
+    const late = s.helper.ask('read 00000000_0000c5d3', 300), next = s.helper.ask('read 00000000_0000c5d3', 5000);
+    await assert.rejects(late, /in time/);
+    s.set('fine');
+    assert.match(await next, /dedicated/);
+    assert.notEqual(s.helper.pid, slow);
+  } finally { s.helper.close(); }
+});
+
 test('a helper that dies over the less usual questions is asked again without them', async () => {
   const s = standIn();
   try {
@@ -197,7 +212,7 @@ test('the helper\'s source is where Atlas looks for it, and never keeps Atlas op
   // A program that asks once and then just ends, with the helper still waiting: it must end by itself.
   const dir = tmpDir('wincard'), script = path.join(dir, 'ends.mjs'), helperScript = path.join(dir, 'h.mjs');
   fs.writeFileSync(helperScript, `import readline from 'node:readline';\nfor await (const l of readline.createInterface({ input: process.stdin })) process.stdout.write('end\\n');\n`);
-  fs.writeFileSync(script, `import { CardHelper } from ${JSON.stringify(path.resolve('src/core/gpu-windows.ts'))};\nconst h = new CardHelper(async () => ({ cmd: process.execPath, args: [${JSON.stringify(helperScript)}] }));\nawait h.ask('find', 5000);\nconsole.log(h.pid);\n`);
+  fs.writeFileSync(script, `import { CardHelper } from ${JSON.stringify(pathToFileURL(path.resolve('src/core/gpu-windows.ts')).href)};\nconst h = new CardHelper(async () => ({ cmd: process.execPath, args: [${JSON.stringify(helperScript)}] }));\nawait h.ask('find', 5000);\nconsole.log(h.pid);\n`);
   const { execFileSync } = await import('node:child_process');
   const pid = Number(execFileSync(process.execPath, [script], { timeout: 20000, encoding: 'utf8' }).trim());
   assert.ok(pid > 0);
