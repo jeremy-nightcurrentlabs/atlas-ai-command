@@ -38,6 +38,12 @@ const st = {
   addr: { open: false, draft: '', error: '' },   // the form for the address Atlas sends to
   ask: { brainId: '', turns: [], jobId: null },
 };
+/** The conversations of the workspaces that are not on screen. An answer goes on while the person looks at another one. */
+const talks = new Map();
+/** The answer with this id, on screen or not. */
+const turnOf = jobId => [st.ask, ...talks.values()].flatMap(t => t.turns).find(t => t.jobId === jobId);
+/** What the conversation of a workspace waits for now. */
+const waitFor = (id, jobId) => { const t = id === st.id ? st.ask : talks.get(id); if (t) { t.jobId = jobId; t.stopSince = Date.now(); } };
 const REMEMBER = 'atlas-workspace';
 const ws = () => st.list.find(w => w.id === st.id) || null;
 const canWrite = () => !!ws()?.write;
@@ -64,12 +70,12 @@ export function init(rootEl, liveBus) {
   let brainsSeen = '';
   startPreviews(live);
   live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); } });
-  live.on('delta', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
-  live.on('reset', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
+  live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
+  live.on('reset', d => { const t = turnOf(d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
   live.on('finished', onAnswer);
-  live.on('plan', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.plan = d.plan; renderAskLog(); } });
+  live.on('plan', d => { const t = turnOf(d.jobId); if (t) { t.plan = d.plan; renderAskLog(); } });
   // The model has read what was added while it works.
-  live.on('heard', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t?.added) { for (const a of t.added) a.read = true; renderAskLog(); } });
+  live.on('heard', d => { const t = turnOf(d.jobId); if (t?.added) { for (const a of t.added) a.read = true; renderAskLog(); } });
   // Tools: what the brain is using for the answer being written, and whether tools are switched on at all.
   let toolsSeen;
   live.on('state', s2 => {
@@ -198,17 +204,25 @@ function drawMap() {
     building ? null : again));
 }
 
+let typedBefore = '';
 async function openWorkspace(id, force) {
   if (!force && id === st.id) return;
   if (st.tabs.some(t => t.dirty) && !(await confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving'))) { renderPicker(); return; }
+  if (showing !== id) {
+    if (showing) talks.set(showing, { turns: st.ask.turns, jobId: st.ask.jobId, stopSince: st.ask.stopSince, typed: els.askForm?.querySelector('textarea')?.value || '' });
+    const was = talks.get(id); talks.delete(id);
+    Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || '';
+  }
   st.id = id; showing = id;
   window.atlasKeep.set(REMEMBER, id);
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
   st.gitFail = ''; st.addr = { open: false, draft: '', error: '' };
-  st.ask.turns = []; els.pace?.clear();
   codemap.info = null; codemap.error = '';
   layout();
+  const box = els.askForm?.querySelector('textarea'); if (box && typedBefore) box.value = typedBefore;
+  typedBefore = '';
+  els.pace?.clear(); if (st.ask.jobId && st.ask.jobId !== 'starting') els.pace?.follow(st.ask.jobId);
   if (!id) return;
   if (isShut(ws())) { renderSide(); return; }
   loadMap();
@@ -757,8 +771,9 @@ async function openPreview(path) {
   if (tab?.path === path && tab.mode !== 'preview') { keepDraft(tab); tab.mode = 'preview'; renderViewer(); }
 }
 
-async function reloadTab(tab) {
-  try { setText(tab, await api(`${base()}/file?path=${q(tab.path)}`)); } catch (e) { toast(e.message, true); return; }
+/** mayGo: the file may be gone now, and then its tab goes too. */
+async function reloadTab(tab, mayGo) {
+  try { setText(tab, await api(`${base()}/file?path=${q(tab.path)}`)); } catch (e) { if (mayGo && e.status === 404) await closeTab(tab); else toast(e.message, true); return; }
   renderTabs(); if (st.cur === tab.key) renderViewer();
 }
 
@@ -1266,10 +1281,10 @@ async function undoAnswer(turn, btn) {
   if (!(await confirmBox('Undo everything this answer changed?', ['Files it changed or deleted go back to how they were before, and files it made are taken away.', 'Atlas keeps a copy of how they are now. Files you changed after the answer are left alone, and so is anything a command changed.', ...(dirty.length ? [`Your unsaved changes in ${dirty.map(t => t.title).join(', ')} stay open and are not saved.`] : [])], 'Undo the changes', false))) return;
   await act(btn, async () => {
     const out = await api(`${base()}/undo-answer`, { method: 'POST', body: { answer: turn.jobId }, pinFor: 'undo the changes of this answer' });
-    turn.undone = out; turn.undoneKey = JSON.stringify(out);
+    turn.undone = { ...out, undone: [...new Set([...(turn.undone?.undone || []), ...out.undone])] }; turn.undoneKey = JSON.stringify(turn.undone);
     for (const dir of [...st.tree.keys()]) await loadFolder(dir);
     renderFiles(); loadGit().then(() => renderSide());
-    for (const p of new Set([...out.undone, ...turn.files.map(f => f.path)])) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab).catch(() => {}); }
+    for (const p of new Set([...out.undone, ...turn.files.map(f => f.path)])) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab, true).catch(() => {}); }
     renderAskLog();
     toast(out.left.length ? 'Some files were left as they are. See the list under the answer.' : `Undone: ${plural(out.undone.length, 'file')}.`, !!out.left.length);
   });
@@ -1309,21 +1324,21 @@ async function ask(text) {
   const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', auto: st.ask.brainId === AUTO.id, brain: st.ask.brainId === AUTO.id ? 'Atlas' : texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
   if (noHands) turn.note = 'Sent as a plain question, because models on that PC may not work on your files.';
   st.ask.turns.push(turn);
-  st.ask.jobId = 'starting';
+  st.ask.jobId = 'starting'; const here = st.id;
   const box = els.askForm.querySelector('textarea'); if (box && box.value.trim() === words) box.value = '';      // "Finish these" leaves alone what is being typed
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start();
   els.pace.start();
   try {
     const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}) } });
-    turn.jobId = job.id; st.ask.jobId = job.id; st.ask.stopSince = Date.now();
-    els.pace.follow(job.id);
+    turn.jobId = job.id; waitFor(here, job.id);
+    if (st.id === here) els.pace.follow(job.id);
     renderAskForm();
-  } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; els.pace.clear(); renderAskLog(); renderAskForm(); }
+  } catch (e) { turn.done = true; turn.error = e.message; waitFor(here, null); if (st.id === here) els.pace.clear(); renderAskLog(); renderAskForm(); }
 }
 
 function onAnswer(j) {
-  const turn = st.ask.turns.find(t => t.jobId === j.id);
+  const turn = turnOf(j.id);
   if (!turn) return;
   turn.text = j.text ?? turn.text;
   turn.done = true; turn.tool = null; turn.toolKey = '';
@@ -1338,7 +1353,7 @@ function onAnswer(j) {
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
   else if (j.result === 'stopped') turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
-  if (st.ask.jobId === j.id) st.ask.jobId = null;
+  for (const t of [st.ask, ...talks.values()]) if (t.jobId === j.id) t.jobId = null;
   renderAskLog(); renderAskForm();
 }
 
@@ -1460,7 +1475,7 @@ function renderAskLog() {
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
           f.change === 'deleted' || t.undone || f.path.endsWith('/') ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open'),
           isPage(f.path) && f.change !== 'deleted' && !t.undone ? h('button', { type: 'button', class: 'linkish', 'data-key': 'made-preview', onclick: () => openPreview(f.path) }, 'Preview') : null))) : null,
-        t.done && t.canUndo && !t.undone && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', 'Undo these changes', 15))) : null,
+        t.done && t.canUndo && (!t.undone || t.undone.again) && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', t.undone ? 'Try to undo the rest' : 'Undo these changes', 15))) : null,
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes) : null,

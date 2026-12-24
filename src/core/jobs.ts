@@ -118,6 +118,8 @@ type Deps = {
   check?: (job: Job, ctx: ToolCtx) => ToolCall | null;
   /** What a helper is told when it stops before its part is really done. */
   nudge?: (job: Job, ctx: ToolCtx) => string | null;
+  /** Was code changed after it was last tried, although lines of the list are ticked? */
+  stale?: (job: Job) => boolean;
   /** What a model is told about the workspace, in at most about so many letters. */
   brief?: (job: Job, ctx: ToolCtx, share: number) => string;
   guards?: Guards;
@@ -888,7 +890,8 @@ export class Jobs extends EventEmitter {
 
   private openLines(job: Job): string | null {
     const open = job.plan?.filter(l => !l.done).length ?? 0;
-    return open ? `${open} of the ${job.plan!.length} things on its list ${open === 1 ? 'was' : 'were'} not confirmed` : null;
+    const late = this.d.stale?.(job) ? 'it changed code after it last tried it' : '';
+    return [open ? `${open} of the ${job.plan!.length} things on its list ${open === 1 ? 'was' : 'were'} not confirmed` : '', late].filter(Boolean).join('; ') || null;
   }
   /** Files this job changed, itself or through a helper: what an earlier check said does not count for them. */
   touched(job: Job, files: string[]) {

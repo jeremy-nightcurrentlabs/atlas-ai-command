@@ -10,6 +10,16 @@ const TRIES = new Set(['try_page', 'try_site', 'run_command']);
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php|vue|svelte|sh|ps1)$/i;
 const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 
+/** Two lines that say the same in other words: most of the words of the shorter one are in both. */
+function alike(a: string, b: string): boolean {
+  const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []), x = words(a), y = words(b);
+  return [...x].filter(w => y.has(w)).length >= Math.max(1, Math.min(x.size, y.size) * 0.6);
+}
+/** Steps of the newest try that changed nothing one can see. See try-page.ts for the words. */
+function still(job: Job): string[] {
+  const said = (job.messages ?? []).findLast(m => m.role === 'tool' && (m.name === 'try_page' || m.name === 'try_site'))?.content ?? '';
+  return said.split(/\n+(?=STEP \d+: )/).filter(p => /^STEP \d/.test(p) && /ONLY THE TEXT CHANGED|NOTHING CHANGED/.test(p)).map(p => p.split('\n')[0].replace(/ NOTHING CHANGED.*$/, '').replace(/\.$/, '').slice(0, 90)).slice(0, 6);
+}
 /** The list as the model reads it. */
 export const planText = (p: PlanLine[]) => p.map((l, i) => `${i + 1}. [${l.done ? 'x' : ' '}] ${l.what}${l.done && l.seen ? ` (seen: ${l.seen})` : ''}`).join('\n');
 
@@ -28,7 +38,7 @@ function install(d: PartDeps) {
   tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
-  const HOW = 'Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. A label or a status text that changes proves nothing: look at the thing itself, for example the color of a light before and after. What starts must also stop, sound included. When a try reports "Only the text changed", the line is not finished. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.';
+  const HOW = 'Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. A label or a status text that changes proves nothing: look at the thing itself, for example the color of a light before and after. What starts must also stop, sound included. When a try reports "ONLY THE TEXT CHANGED" or "NOTHING CHANGED" for the step that should show it, the line is not finished. Compare the notes it lists with the tune that was asked for. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.';
   tools.register({
     name: 'keep_plan', title: 'Keep the list of what was asked', group: 'Everyday', risk: 'look',
     description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. Use it at the start of a job with more than two wishes: one line for each single thing asked for, in the person\'s words, each of which can be checked by itself. Use it again when lines are finished: send the whole list, and for each finished line set "done" and say in "seen" what you saw that proves it, such as "pressed 2: the lights ran from left to right". Reading the code is not seeing.',
@@ -51,11 +61,16 @@ function install(d: PartDeps) {
         if (stale) { says.push(`"${l.what}" was not ticked: you changed files since you last tried the work. Try it again first.`); return { what: l.what, done: false }; }
         return { what: l.what, done: true, seen: l.seen };
       });
-      // A line that is still open does not go away because the model stopped naming it.
+      // A line that is still open does not go away because the model stopped naming it. The same line in other words may take its place.
+      const fresh = next.filter(n => !old.some(o => same(o.what, n.what)));
       for (const o of old) if (!o.done && !next.some(n => same(n.what, o.what))) {
-        if (rows.length < old.length && next.length < MOST_LINES) { next.push(o); says.push(`"${o.what}" is still open, so it stays on the list.`); }
-        else says.push(`"${o.what}" was open and is not on the list any more. If you did not only word it differently, put it back.`);
+        const k = fresh.findIndex(n => alike(n.what, o.what));
+        if (k >= 0) { fresh.splice(k, 1); continue; }
+        if (next.length < MOST_LINES) { next.push({ what: o.what, done: false }); says.push(`"${o.what}" is still open, so it stays on the list.`); }
+        else says.push(`"${o.what}" is still open, but the list is full. Do not forget it.`);
       }
+      const doubt = next.some(l => l.done && !old.some(o => o.done && same(o.what, l.what))) ? still(job) : [];
+      if (doubt.length) says.push(`In your last try these steps changed nothing on the page but text, or nothing at all: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send the list again with that line open, and repair it.`);
       job.plan = next; tell(job);
       const open = next.filter(l => !l.done).length;
       return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}${old.length ? '' : '\n\n' + HOW}`;
@@ -69,13 +84,15 @@ function install(d: PartDeps) {
     const again = (text: string) => { back.set(job.id, n + 1); return `[Atlas] ${text}`; };
     const open = job.plan?.filter(l => !l.done) ?? [];
     if (open.length) return again(`Your list still has open lines:\n${planText(open)}\nFor each of them: finish it, try it, and tick it with keep_plan. If one cannot be done or tried, leave it open and say so plainly in your answer. Then write your answer.`);
+    // Ticked, and then changed once more: what was seen is not what is there now.
+    if (job.plan && untried.has(job.id) && canTry(ctx)) return again('You changed code after you last tried it, so nobody knows whether the lines you ticked still work. Try it once more the way the person would, repair what is wrong, and then write your answer.');
     if (job.plan || n) return null;
     // A long request whose code was changed, and no list was ever made: small wishes are what gets forgotten.
     const asked = (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '';
     if (asked.length < 250 || /\n```/.test(asked) || !job.touchedAny?.some(f => CODE.test(f))) return null;
     return again(`Before you finish, read the request once more and make a list with keep_plan: one line for each single thing that was asked for, also the small ones. Then ${canTry(ctx) ? 'try' : 'check'} each line the way the person would, starting from a freshly opened page or a fresh start. Look at whether the person really gets what was meant, not only at whether something reacts. Repair what is missing, tick what you saw, and then write your answer.`);
   };
-  core.parts.plan = { nudge, text: planText };
+  core.parts.plan = { nudge, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) };
 }
 
 export const part: Part = { name: 'plan', install };
