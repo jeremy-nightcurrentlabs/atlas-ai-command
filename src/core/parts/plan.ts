@@ -1,0 +1,74 @@
+// The list an answer works through: one line for each thing the person asked for. A model likes to say that everything works
+// after trying the first two things. So a line can only be ticked together with what was seen, and not while a change is still
+// untried; an answer that ends with open lines is sent back; and the person sees which lines nobody confirmed.
+import type { Part, PartDeps } from '../parts.ts';
+import type { Job, PlanLine } from '../jobs.ts';
+import type { ToolCtx } from '../tools/types.ts';
+
+const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
+const TRIES = new Set(['try_page', 'try_site', 'run_command']);
+const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php|vue|svelte|sh|ps1)$/i;
+const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
+
+/** The list as the model reads it. */
+export const planText = (p: PlanLine[]) => p.map((l, i) => `${i + 1}. [${l.done ? 'x' : ' '}] ${l.what}${l.done && l.seen ? ` (seen: ${l.seen})` : ''}`).join('\n');
+
+function install(d: PartDeps) {
+  const { core } = d, { tools, jobs } = core;
+  /** Changes nobody has tried yet, for each answer. */
+  const untried = new Set<string>(), back = new Map<string, number>();
+  const canTry = (ctx: ToolCtx) => tools.offer(ctx, [...TRIES]).length > 0;
+  const tell = (job: Job) => d.send('plan', { jobId: job.id, plan: job.plan });
+  tools.on('used', (u: { tool: string; ok: boolean; jobId?: string; root?: string }) => {
+    const id = u.root ?? u.jobId; if (!id || !u.ok) return;
+    if (u.tool === 'write_file' || u.tool === 'edit_file') untried.add(id); else if (TRIES.has(u.tool)) untried.delete(id);
+  });
+  tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); });
+
+  tools.register({
+    name: 'keep_plan', title: 'Keep the list of what was asked', group: 'Everyday', risk: 'look',
+    description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. Use it at the start of a job with more than two wishes: one line for each single thing asked for, in the person\'s words, each of which can be checked by itself. Use it again when lines are finished: send the whole list, and for each finished line set "done" and say in "seen" what you saw that proves it, such as "pressed 2: the lights ran from left to right". Reading the code is not seeing.',
+    parameters: { type: 'object', required: ['lines'], properties: { lines: { type: 'array', description: `The whole list, up to ${MOST_LINES} lines.`, items: { type: 'object', required: ['what'], properties: {
+      what: { type: 'string', description: 'One thing the person asked for.' }, done: { type: 'boolean', description: 'true when it is finished and was seen to work.' }, seen: { type: 'string', description: 'For a finished line: what you did and what you saw.' } } } } } },
+    available: ctx => ctx.isOwner && !!ctx.workspaceId && !ctx.root,
+    summary: () => 'Keep the list of what was asked',
+    async run(a, ctx) {
+      const job = ctx.jobId ? jobs.live.get(ctx.jobId) : undefined;
+      if (!job) throw new Error('A list can only be kept by an answer in a workspace.');
+      const rows = (Array.isArray(a.lines) ? a.lines : []).slice(0, MOST_LINES).map((l: any) => ({ what: flat(l?.what ?? l, LONG), done: l?.done === true, seen: flat(l?.seen, LONG) })).filter(l => l.what);
+      if (!rows.length) throw new Error('"lines" must have at least one line, each with "what".');
+      const old = job.plan ?? [], same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
+      const says: string[] = [], stale = untried.has(job.id) && canTry(ctx);
+      const next: PlanLine[] = rows.map(l => {
+        const was = old.find(o => same(o.what, l.what));
+        if (!l.done) return { what: l.what, done: false };
+        if (was?.done && (!l.seen || same(l.seen, was.seen ?? ''))) return was;
+        if (!l.seen) { says.push(`"${l.what}" was not ticked: say in "seen" what you did and what you saw.`); return { what: l.what, done: false }; }
+        if (stale) { says.push(`"${l.what}" was not ticked: you changed files since you last tried the work. Try it again first.`); return { what: l.what, done: false }; }
+        return { what: l.what, done: true, seen: l.seen };
+      });
+      // A line that is still open does not go away because the model stopped naming it.
+      for (const o of old) if (!o.done && !next.some(n => same(n.what, o.what)) && next.length < MOST_LINES && rows.length < old.length) { next.push(o); says.push(`"${o.what}" is still open, so it stays on the list.`); }
+      job.plan = next; tell(job);
+      const open = next.filter(l => !l.done).length;
+      return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}`;
+    },
+  });
+
+  /** The model wants to end its answer. What it still has to do, or null. */
+  const nudge = (job: Job, ctx: ToolCtx): string | null => {
+    if (job.helperOf || !job.workspaceId || !tools.offer(ctx, ['keep_plan']).length) return null;
+    const n = back.get(job.id) ?? 0; if (n >= MOST_BACK) return null;
+    const again = (text: string) => { back.set(job.id, n + 1); return `[Atlas] ${text}`; };
+    const open = job.plan?.filter(l => !l.done) ?? [];
+    if (open.length) return again(`Your list still has open lines:\n${planText(open)}\nFor each of them: finish it, try it, and tick it with keep_plan. If one cannot be done or tried, leave it open and say so plainly in your answer. Then write your answer.`);
+    if (job.plan || n) return null;
+    // A long request whose code was changed, and no list was ever made: small wishes are what gets forgotten.
+    const asked = (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '';
+    if (asked.length < 250 || /\n```/.test(asked) || !job.touchedAny?.some(f => CODE.test(f))) return null;
+    return again(`Before you finish, read the request once more and make a list with keep_plan: one line for each single thing that was asked for, also the small ones. Then ${canTry(ctx) ? 'try' : 'check'} each line the way the person would, starting from a freshly opened page or a fresh start. Look at whether the person really gets what was meant, not only at whether something reacts. Repair what is missing, tick what you saw, and then write your answer.`);
+  };
+  core.parts.plan = { nudge, text: planText };
+}
+
+export const part: Part = { name: 'plan', install };

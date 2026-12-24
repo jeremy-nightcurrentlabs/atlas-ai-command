@@ -9,7 +9,7 @@ const noTools = arg('no-tools', '') === '1';
 const checks = arg('checks', 'good').split(',');
 // --closing raw,empty,words: what it says each time it is told that it cannot use tools any more. The last one stays.
 const closing = arg('closing', '').split(',');
-const aside = m => m.role === 'user' && (Array.isArray(m.content) || /^You can(?:not)? use tools /.test(m.content ?? ''));      // Atlas's word about its turns, not the request
+const aside = m => m.role === 'user' && (Array.isArray(m.content) || /^(?:You can(?:not)? use tools |\[Atlas\] )/.test(m.content ?? ''));      // Atlas's word about its turns, not the request
 // --blind 1: it refuses pictures.
 // --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
 // thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.

@@ -41,7 +41,9 @@ export class Compactor {
     if (weight(msgs) <= limit) return null;
     const start = msgs.findIndex(m => m.role !== 'system');
     // Steps with tools already taken for the newest question are not part of the older conversation.
-    const ask = msgs.findLastIndex(m => m.role === 'user');
+    // A remark the person sent while the work went on belongs to those steps, so the question before the first step counts.
+    const work = msgs.findIndex((m, i) => i >= start && !talk(m));
+    const ask = (work < 0 ? msgs : msgs.slice(0, work)).findLastIndex(m => m.role === 'user');
     if (start < 0 || ask <= start || msgs.slice(start, ask).some(m => !talk(m))) return null;
     this.tidy();
     const head = msgs.slice(0, start), old = msgs.slice(start, ask), prints = this.prints(owner, old);

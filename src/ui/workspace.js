@@ -8,7 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
 import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
 import { follow, keepNodes } from './follow.js';
-import { codeBar, copyAnswer, suggestName, notesLines, helperLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
+import { codeBar, copyAnswer, suggestName, notesLines, helperLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { chatPicture } from './picture-keep.js';
 import { splitter } from './splitter.js';
@@ -64,6 +64,9 @@ export function init(rootEl, liveBus) {
   live.on('delta', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
   live.on('reset', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
   live.on('finished', onAnswer);
+  live.on('plan', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.plan = d.plan; renderAskLog(); } });
+  // The model has read what was added while it works.
+  live.on('heard', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t?.added) { for (const a of t.added) a.read = true; renderAskLog(); } });
   // Tools: what the brain is using for the answer being written, and whether tools are switched on at all.
   let toolsSeen;
   live.on('state', s2 => {
@@ -1205,11 +1208,13 @@ function renderAskForm() {
   const old = els.askForm.querySelector('textarea');
   const typed = old?.value || '';
   const had = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;      // typing carries on after a redraw
-  const input = h('textarea', { id: 'ws-ask-q', rows: 2, value: typed, 'data-key': 'ws-ask-q', placeholder: ctx.tab ? 'For example: explain this file' : 'Type your question here', 'aria-label': 'Your question or request' });
+  const busy = st.ask.jobId && st.ask.jobId !== 'starting';
+  const input = h('textarea', { id: 'ws-ask-q', rows: 2, value: typed, 'data-key': 'ws-ask-q', placeholder: busy ? 'Add something while Atlas works. For example: make the title bigger too' : ctx.tab ? 'For example: explain this file' : 'Type your question here', 'aria-label': 'Your question or request' });
   const send = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'ws-ask-send', disabled: !st.ask.brainId || !!st.ask.jobId }, h('span', { text: 'Send' }), icon('send', 16));
   // While an answer is being written, Stop stands where Send was: always in sight, however far the answers are scrolled.
   const running = st.ask.jobId && st.ask.jobId !== 'starting' ? st.ask.jobId : '';
   const stop = running ? h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'ask-stop', onclick: e => tooSoon(st.ask.stopSince) ? toast(EARLY_WORDS) : act(e.currentTarget, () => api(`/api/jobs/${q(running)}/stop`, { method: 'POST' })) }, label('stop', 'Stop', 15)) : null;
+  const add = running ? h('button', { type: 'submit', class: 'btn', 'data-key': 'ask-add', title: 'The model reads it at its next step. Nothing is stopped.' }, label('plus', 'Add', 15)) : null;
   const quick = ctx.tab ? h('div', { class: 'ws-quick' }, ['Explain this file', 'Find mistakes', canWrite() ? 'Tidy it up' : null].filter(Boolean).map(t => h('button', { type: 'button', class: 'btn small', onclick: () => { input.value = t; input.focus(); } }, t))) : null;
   const toolsOff = live.state?.toolsOn === false;
   const useLine = h('label', { class: `check-line use-tools${toolsOff ? ' is-off' : ''}`, for: 'ws-ask-tools' },
@@ -1222,8 +1227,10 @@ function renderAskForm() {
     h('input', { type: 'checkbox', id: 'ws-ask-check', 'data-key': 'ws-ask-check', checked: askCheck, onchange: e => { askCheck = e.target.checked; window.atlasKeep.set('atlas.check.ws', askCheck ? '1' : '0'); } }),
     h('span', { text: 'Have a helper check code first (slower)' })) : null;
   swap(els.askForm,
-    h('p', { class: `ws-ask-ctx${ctx.private ? ' private' : ''}`, role: 'note' }, icon(ctx.private ? 'lock' : 'file', 15), h('span', { text: ctx.line })),
-    quick, input, h('div', { class: 'ws-ask-go' }, h('div', { class: 'ws-ask-ticks' }, useLine, checkLine), stop || send));
+    h('p', { class: `ws-ask-ctx${ctx.private ? ' private' : ''}`, role: 'note' }, icon(ctx.private ? 'lock' : 'file', 15), h('span', { text: running ? 'Atlas is working. What you add is read at its next step.' : ctx.line }),
+      st.id && !running ? h('button', { type: 'button', class: 'linkish nowrap', 'data-key': 'ask-notes', title: 'Notes about this project that models read before every request here', onclick: e => openNotes(e.currentTarget) }, 'Project notes') : null),
+    // The choices are for the next question, so while an answer is written the room goes to the answer.
+    running ? null : quick, input, h('div', { class: 'ws-ask-go' }, running ? h('span', { class: 'grow' }) : h('div', { class: 'ws-ask-ticks' }, useLine, checkLine), add, stop || send));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
@@ -1251,8 +1258,57 @@ function startWords(s, j) {
   return 'Thinking...';
 }
 
+/** Something more for the answer that is being worked on. Nothing is stopped: the model reads it at its next step. */
+async function addRemark(words) {
+  const id = st.ask.jobId, turn = st.ask.turns.find(t => t.jobId === id), box = els.askForm.querySelector('textarea');
+  if (!turn || adding) return;
+  adding = true;
+  const said = { text: words, read: false };
+  (turn.added ||= []).push(said);
+  if (box) box.value = '';
+  renderAskLog();
+  try { await api(`/api/jobs/${q(id)}/remark`, { method: 'POST', body: { text: words } }); }
+  catch (e) {
+    // Not taken: the words go back where they were typed.
+    turn.added = turn.added.filter(a => a !== said);
+    const now = els.askForm.querySelector('textarea'); if (now && !now.value) now.value = words;
+    renderAskLog(); toast(e.message, true);
+  } finally { adding = false; }
+}
+let adding = false;
+
+/** Puts back every file one answer changed. */
+async function undoAnswer(turn, btn) {
+  if (!canWrite() || !turn.jobId) return;
+  const dirty = st.tabs.filter(t => t.dirty && turn.files.some(f => f.path === t.path));
+  if (!(await confirmBox('Undo everything this answer changed?', ['Files it changed or deleted go back to how they were before, and files it made are taken away.', 'Atlas keeps a copy of how they are now. Files you changed after the answer are left alone, and so is anything a command changed.', ...(dirty.length ? [`Your unsaved changes in ${dirty.map(t => t.title).join(', ')} stay open and are not saved.`] : [])], 'Undo the changes', false))) return;
+  await act(btn, async () => {
+    const out = await api(`${base()}/undo-answer`, { method: 'POST', body: { answer: turn.jobId }, pinFor: 'undo the changes of this answer' });
+    turn.undone = out; turn.undoneKey = JSON.stringify(out);
+    for (const dir of [...st.tree.keys()]) await loadFolder(dir);
+    renderFiles(); loadGit().then(() => renderSide());
+    for (const p of new Set([...out.undone, ...turn.files.map(f => f.path)])) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab).catch(() => {}); }
+    renderAskLog();
+    toast(out.left.length ? 'Some files were left as they are. See the list under the answer.' : `Undone: ${plural(out.undone.length, 'file')}.`, !!out.left.length);
+  });
+}
+
+/** The notes a model reads before every request in this workspace. Made with a short example when there are none yet. */
+async function openNotes(btn) {
+  await act(btn, async () => {
+    const have = (st.tree.get('')?.entries || []).find(e => !e.dir && /^(agents|atlas|claude)\.md$/i.test(e.path));
+    if (have) return openFile(have.path);
+    if (!canWrite()) { toast('This workspace is look only. Allow changes first, then the notes can be made.', true); return; }
+    if (!(await confirmBox('Make project notes?', ['Atlas makes a file called AGENTS.md in this workspace. Models read it before every request here, so you do not have to repeat yourself.', 'Write in plain words how you want things done in this project.'], 'Make the file', false))) return;
+    await api(`${base()}/file`, { method: 'POST', body: { path: 'AGENTS.md', create: true, text: '# Project notes\n\nWhat this project is:\n\nHow I want things done:\n- \n\nHow to start it and how to test it:\n- \n' }, pinFor: 'make the project notes' });
+    await refreshFolder('');
+    await openFile('AGENTS.md');
+  });
+}
+
 async function ask(text) {
   const words = text.trim();
+  if (words && st.ask.jobId && st.ask.jobId !== 'starting') return addRemark(words);
   if (!words || !st.ask.brainId || st.ask.jobId || handsOpen) return;
   let useTools = askTools && live.state?.toolsOn !== false, noHands = false;
   if (useTools) {
@@ -1291,6 +1347,7 @@ function onAnswer(j) {
   turn.done = true; turn.tool = null; turn.toolKey = '';
   turn.ranOn = j.ranOn || '';
   turn.notes = j.notes || [];
+  if (j.plan) turn.plan = j.plan;
   if (j.helpers) { turn.helpers = j.helpers; turn.teamKey = JSON.stringify(j.helpers); }
   if (turn.auto && j.brainName) turn.brain = j.brainName;
   turn.route = j.route || null;
@@ -1403,16 +1460,23 @@ function renderAskLog() {
       else { t.node = null; swap(t.bodyEl, renderMarkdown(t.text, { code: (block, pre) => codeBar(block, pre, { save: SAVE_BLOCK }) }).el); }
     }
     if (!t.done && !t.error) { const w = t.bodyEl.querySelector('.working'); if (w && (t.text || t.tool)) w.remove(); }
+    const addKey = JSON.stringify(t.added || []);
+    if (t.addKey !== addKey) {
+      t.addKey = addKey; t.addEl ||= h('div', { class: 'ws-turn-added' });
+      swap(t.addEl, (t.added || []).map(a => h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You added' }), h('div', { class: 'text', text: a.text }), h('div', { class: 'ws-turn-file', text: a.read ? 'Atlas has read it.' : t.done ? 'The answer ended before it was read.' : 'Atlas reads it at its next step.' }))));
+    }
     // what stands under the words
     const prop = proposalOf(t);
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '']);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '']);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       swap(t.extraEl,
-        t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
+        planLines(t.plan, t.done), t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
         t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
-          f.change === 'deleted' ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open')))) : null,
+          f.change === 'deleted' || t.undone ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open')))) : null,
+        t.done && t.files?.length && !t.undone && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', 'Undo these changes', 15))) : null,
+        t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes) : null,
         t.note ? h('p', { class: 'hint', text: t.note }) : null,
@@ -1425,7 +1489,7 @@ function renderAskLog() {
             canWrite() ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'prop-apply-side', onclick: e => applyProposal(t, e.currentTarget) }, label('check', 'Apply to file', 15))
               : h('span', { class: 'hint', text: 'Look only: it cannot be applied here.' }))) : null);
     }
-    return [t.meEl, t.el];
+    return [t.meEl, t.addEl, t.el].filter(Boolean);
   }));
   askFollow.wrote();
 }

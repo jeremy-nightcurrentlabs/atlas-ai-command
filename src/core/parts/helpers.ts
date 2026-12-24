@@ -193,9 +193,11 @@ function install(d: PartDeps) {
     const files = (job.changed ?? []).filter(f => CODE.test(f));
     if (!job.check || job.helperOf || !files.length || (job.checks ?? 0) >= MOST_CHECKS) return null;
     if (!tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).some(t => t.name === 'use_helpers')) return null;
-    const asked = job.messages!.findLast(m => m.role === 'user')?.content ?? '';
+    // The request, and what the person added while the work went on. What Atlas said in between is not part of it.
+    const said = job.messages!.filter(m => m.role === 'user' && !m.own), asked = said.slice(-1 - (job.added ?? 0)).map(m => m.content).join('\n\nAdded later:\n');
+    const lines = job.plan?.length ? `\n\nGo through these one by one, and say for each whether the person really gets it:\n${job.plan.map((l, i) => `${i + 1}. ${l.what}`).join('\n')}` : '';
     return { id: 'check_' + crypto.randomBytes(6).toString('hex'), name: 'use_helpers', args: { helpers: [{ role: 'checker', files,
-      task: `Somebody was asked to do the work below and says it is finished. Check whether the files do what was asked.\n\nThis was asked:\n${asked.length > 6000 ? asked.slice(0, 6000) + ' [...]' : asked}` }] } };
+      task: `Somebody was asked to do the work below and says it is finished. Check whether the files do what was asked.\n\nThis was asked:\n${asked.length > 6000 ? asked.slice(0, 6000) + ' [...]' : asked}${lines}` }] } };
   };
   core.parts.helpers = { check, nudge };
 }

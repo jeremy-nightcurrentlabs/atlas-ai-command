@@ -178,6 +178,7 @@ a good deal of ordinary memory, and many minutes for each video.
 | GitHub: repositories, issues, pull requests | Built; tested against a stand-in, not yet with a real account |
 | Files a model writes, as downloads for invited people | Working; not yet tried from a second device |
 | Helpers in a workspace (builder, looker, checker), and the check of changed code | Built; tested with stand-in models, also between two copies of Atlas on one PC |
+| A dependable workspace: a list of what was asked for, project notes (AGENTS.md), adding something while it works, undo for a whole answer | Built; tested with stand-in models |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one Windows PC; not yet tried between real PCs, with real models, or on Linux |
 | Public pools and a hosted meeting place | Planned, not built |
 | Installer, signed downloads | Not built yet |
