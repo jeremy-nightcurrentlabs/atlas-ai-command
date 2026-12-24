@@ -1,0 +1,8 @@
+/* New versions of Atlas: the line at the top and the box. */
+.guards-line.update-line { background: var(--surface-2); border-color: var(--brass); }
+.guards-line.update-line > .ico { color: var(--brass); }
+.top-lines:has(> .update-line:not([hidden])) { margin-bottom: 14px; }
+.update-notes { margin: 12px 0; padding: 12px 14px 12px 30px; max-height: 34vh; overflow: auto; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); display: grid; gap: 8px; font-size: 15.5px; line-height: 1.45; }
+.update-cmd { margin: 8px 0 14px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); font: 14.5px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.update-daily { display: flex; align-items: flex-start; gap: 10px; margin: 16px 0; }
+.update-daily .hint { display: block; }

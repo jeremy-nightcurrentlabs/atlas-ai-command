@@ -165,7 +165,7 @@ async function findOrStartCore() {
     const PATH = [process.env.PATH, ...(app.isPackaged && process.platform === 'win32' ? [path.dirname(process.execPath)] : [])].filter(Boolean).join(path.delimiter);
     const child = spawn(process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: { ...process.env, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND) },
+      env: { ...process.env, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND), ATLAS_DESKTOP: '1' },
     });
     coreChild = child;
     let out = '', err = '';
@@ -176,6 +176,7 @@ async function findOrStartCore() {
       if (m) { clearTimeout(timer); const j = JSON.parse(m[1]); resolve({ url: j.url, token: fs.readFileSync(j.tokenFile, 'utf8').trim(), ours: true }); }
     });
     child.stderr.on('data', d => { err += d; });
+    child.on('message', afterUpdate);
     child.on('exit', code => {
       clearTimeout(timer);
       coreChild = null;
@@ -267,7 +268,7 @@ function refreshTray() {
     { label: 'Show window', click: showWindow },
     { label: 'Open in browser', click: openInBrowser },
     { type: 'separator' },
-    { label: 'Quit Atlas AI Command', click: quit },
+    { label: 'Quit Atlas AI Command', click: () => quit() },
   ]));
 }
 
@@ -369,7 +370,23 @@ async function checkFolders(byOwner = false) {
 }
 let folderPoll = null;
 
-async function quit() {
+// A new version is in place, or its Setup file is ready (src/core/updates.ts): close as usual, then go on with the new one.
+// Whatever starts next waits until this program is gone, because only one copy may run.
+async function afterUpdate(m) {
+  if (quitting || !m || (m.do !== 'restart' && m.do !== 'setup')) return;
+  const env = { ...process.env };
+  if (m.do === 'setup') {
+    // The Setup file shows how far it is, waits for this program to end, and opens Atlas when it is done.
+    await quit(() => spawn(m.file, ['--updated'], { detached: true, stdio: 'ignore', env }).on('error', e => console.error('the Setup file could not be started:', e)).unref());
+    return;
+  }
+  // What an AppImage set for itself points into the old file.
+  for (const k of ['APPIMAGE', 'APPDIR', 'OWD', 'ARGV0']) delete env[k];
+  const [program, ...args] = APP_COMMAND.filter(a => a !== '--hidden');
+  await quit(() => spawn('/bin/sh', ['-c', 'n=0; while kill -0 "$1" 2>/dev/null && [ $n -lt 150 ]; do sleep 0.2; n=$((n+1)); done; shift; exec "$@"', 'sh', String(process.pid), program, ...args], { detached: true, stdio: 'ignore', env, cwd: os.homedir() }).unref());
+}
+
+async function quit(last) {
   if (quitting) return;
   quitting = true;
   clearInterval(poll);
@@ -380,6 +397,7 @@ async function quit() {
     await Promise.race([gone, new Promise(res => setTimeout(res, 15000))]);
     if (coreChild) coreChild.kill();
   }
+  if (typeof last === 'function') { last(); await new Promise(res => setTimeout(res, 300)); }
   app.exit(0);
 }
 

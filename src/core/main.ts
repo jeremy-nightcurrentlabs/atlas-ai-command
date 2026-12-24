@@ -9,7 +9,9 @@ const dataDir = defaultDataDir();
 // A fault in one request must be logged, not end the whole program.
 process.on('unhandledRejection', e => console.error('unexpected fault:', e instanceof Error ? e.message : e));
 try {
-  const core = await startCore({ dataDir, port: process.env.ATLAS_PORT ? Number(process.env.ATLAS_PORT) : undefined, quiet: process.env.ATLAS_GREETING === '1' });
+  // The desktop app that started this core can also start it again, after an update. A core started another way has nobody to do that.
+  const desktop = process.send && process.env.ATLAS_DESKTOP === '1' ? (m: object) => { process.send!(m); } : undefined;
+  const core = await startCore({ dataDir, updates: { desktop }, port: process.env.ATLAS_PORT ? Number(process.env.ATLAS_PORT) : undefined, quiet: process.env.ATLAS_GREETING === '1' });
   // One line the desktop app reads to find the address. The token is not printed.
   if (process.env.ATLAS_GREETING !== '1') console.log(`ATLAS_READY ${JSON.stringify({ url: core.url, tokenFile: core.paths.token })}`);
   if (process.env.ATLAS_GREETING === '1') console.log(greeting(core.url, core.token, core.paths.token, os.userInfo().username, os.hostname(), !!process.stdout.isTTY));

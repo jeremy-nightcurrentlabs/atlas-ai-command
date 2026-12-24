@@ -1,0 +1,28 @@
+#!/bin/sh
+# Installs a new version of Atlas that Atlas downloaded. It runs as the system administrator, after the system's own
+# password window (see com.atlas-ai-command.update.policy), and is started by src/core/updates.ts.
+#   install-update <version> <file.deb> <sha256>
+# The file lies where the person's own programs can change it. So it is copied first to a folder only the system can
+# change, and only that copy is looked at and installed. The fingerprint comes from the person's own account: it shows that
+# the file is whole and is the one Atlas checked, and nothing about who made it.
+# It ends with 40 when the file is not the one that was checked, and with 41 when it is not a newer Atlas.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 077
+[ $# -eq 3 ] || { echo "E: install-update needs a version, a file and its fingerprint" >&2; exit 41; }
+version=$1 file=$2 sum=$3
+case $file in /*.deb) ;; *) echo "E: that is not a package" >&2; exit 41;; esac
+if [ -L "$file" ] || [ ! -f "$file" ]; then echo "E: that is not a plain file" >&2; exit 41; fi
+dir=$(mktemp -d /var/tmp/atlas-update.XXXXXXXX)
+trap 'rm -rf "$dir"' EXIT; trap 'exit 1' HUP INT TERM
+# iflag=nofollow: a link put there in the meantime is refused too. nonblock: a pipe put there cannot hold this up.
+dd if="$file" of="$dir/atlas.deb" bs=4M iflag=nofollow,nonblock status=none
+[ "$(sha256sum < "$dir/atlas.deb")" = "$sum  -" ] || { echo "E: the file is not the one that was checked" >&2; exit 40; }
+name=$(dpkg-deb -f "$dir/atlas.deb" Package) is=$(dpkg-deb -f "$dir/atlas.deb" Version)
+[ "$name" = atlas-ai-command ] || { echo "E: that package is not Atlas" >&2; exit 41; }
+# A package writes 0.1.0-beta.2 as 0.1.0~beta.2.
+[ "$is" = "$(printf %s "$version" | tr - '~')" ] || { echo "E: that package is another version than it says" >&2; exit 41; }
+now=$(dpkg-query -W -f '${Version}' atlas-ai-command 2>/dev/null || true)
+if [ -n "$now" ] && ! dpkg --compare-versions "$is" gt "$now"; then echo "E: that version is not newer than the one that is here" >&2; exit 41; fi
+chmod 755 "$dir"; chmod 644 "$dir/atlas.deb"; umask 022
+# Ubuntu may be installing its own updates at this moment: wait for that a while.
+DEBIAN_FRONTEND=noninteractive apt-get install -y -o DPkg::Lock::Timeout=300 "$dir/atlas.deb"

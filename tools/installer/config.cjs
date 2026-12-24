@@ -50,7 +50,12 @@ module.exports = {
     artifactName: 'Atlas-${version}-${arch}.${ext}', compression: 'gz',
     depends: ['libgtk-3-0', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libsecret-1-0', 'libgbm1', 'libasound2t64 | libasound2', 'libgomp1', 'libvulkan1', 'mesa-vulkan-drivers', 'bubblewrap'],
     recommends: ['git'],
-    fpm: [path.join(ROOT, 'tools', 'installer', 'atlas-server') + '=/usr/bin/atlas-server'],
+    fpm: [
+      path.join(ROOT, 'tools', 'installer', 'atlas-server') + '=/usr/bin/atlas-server',
+      // For the update button: what installs a new version, and what the password window says about it (src/core/updates.ts).
+      path.join(ROOT, 'tools', 'installer', 'install-update') + '=/usr/lib/atlas-ai-command/install-update',
+      path.join(ROOT, 'tools', 'installer', 'com.atlas-ai-command.update.policy') + '=/usr/share/polkit-1/actions/com.atlas-ai-command.update.policy',
+    ],
   },
   appImage: { artifactName: 'Atlas-${version}-${arch}.${ext}' },
   toolsets: { appimage: '1.0.3' },

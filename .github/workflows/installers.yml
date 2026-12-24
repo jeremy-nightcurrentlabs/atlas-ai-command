@@ -140,6 +140,13 @@ jobs:
           for ($i = 0; $i -lt 60 -and (Test-Path $env:EXE); $i++) { Start-Sleep 1 }
           if (Test-Path $env:EXE) { throw 'Atlas was not removed' }
           if (!(Test-Path "$env:LOCALAPPDATA\Atlas AI Command\keep.txt")) { throw 'the data was removed too' }
+      - name: The update button, from a copy that believes it is old to the newest beta on GitHub
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          $p = Start-Process (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          node tools/installer/try-update.mjs $env:EXE update-data
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: tried-windows, path: "tried/*.png\ntried/*.json", retention-days: 7 }
@@ -179,6 +186,11 @@ jobs:
           chmod +x setup/*.AppImage
           ATLAS_DATA_DIR=$PWD/image-data ATLAS_DESKTOP_SELFTEST=$PWD/tried/appimage.png timeout 120 xvfb-run -a ./setup/*.AppImage
           cat tried/appimage.json; grep -q '"ok": true' tried/appimage.json
+      - name: The update button, from a copy that believes it is old to the newest beta on GitHub
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y pkexec polkitd > /dev/null
+          xvfb-run -a node tools/installer/try-update.mjs "/opt/Atlas AI Command/atlas-ai-command" update-data
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: tried-linux, path: "tried/*.png\ntried/*.json", retention-days: 7 }

@@ -380,6 +380,11 @@ const NET = [
     yes: 'Yes, the ones I add', no: 'No, none',
     ask: ['Let Atlas use connectors?', 'The connectors you add on the Connectors tab of the Tools screen will be able to work. Each one says what leaves this computer before you add it.', 'Yes, allow connectors'],
     saved: ['Saved: Atlas may use the connectors you add.', 'Saved: every connector is switched off.'] },
+  { key: 'updates', id: 'q-updates', q: 'May Atlas look for a new version of itself once a day?',
+    sub: 'It asks GitHub which versions there are. Nothing is downloaded or installed until you press for it.',
+    yes: 'Yes, once a day', no: 'No, only when I press',
+    ask: ['Look for a new version once a day?', 'Atlas will ask GitHub which versions there are. Nothing about you or your work is sent, but GitHub sees the internet address of this computer, as every website does.', 'Yes, once a day'],
+    saved: ['Saved: Atlas looks for a new version once a day.', 'Saved: Atlas looks only when you press "Look for a new version" at the bottom of a screen.'] },
 ];
 
 function renderNet() {

@@ -6,18 +6,12 @@
 // workflow make the git tag and the release. A number that was published is never used again.
 import fs from 'node:fs';
 import path from 'node:path';
+import { NUMBER, newer } from '../../src/core/app.ts';
 
-const NUMBER = /^\d+\.\d+\.\d+(-beta\.\d+)?$/;
 /** The notes of one version, or of "Next". null: there is no such part. */
 export function part(changelog: string, version: string): string | null {
   const parts = changelog.split(/^## /m).slice(1), p = parts.find(x => x.split(/[ \n]/, 1)[0] === version);
   return p === undefined ? null : p.slice(p.indexOf('\n') + 1).trim();
-}
-/** Is a newer than b? A beta comes before the version it leads to. */
-export function newer(a: string, b: string): boolean {
-  const n = (v: string) => { const [main, beta] = v.split('-beta.'); return [...main.split('.').map(Number), beta === undefined ? Infinity : Number(beta)]; };
-  const x = n(a), y = n(b), i = x.findIndex((v, k) => v !== y[k]);
-  return i >= 0 && x[i] > y[i];
 }
 /** What is wrong with a version that is about to be published. Empty: nothing. tags: the versions published before, as git names them. */
 export function problems(v: { release: string; app: string; package: string; lock: string; changelog: string }, tags: string[]): string[] {

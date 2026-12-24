@@ -23,6 +23,18 @@ you choose to share with. This is what it does and does not defend against today
 | Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
 | Another account on the same computer | Depends where Atlas is installed | Atlas's data folder is locked to your account. The program folder must also be one that other accounts cannot write to; the Safety screen checks this and tells you. |
 
+## New versions of Atlas
+
+- Atlas asks GitHub (`api.github.com`) which versions there are when you press "Look for a new version", and once a day, starting a minute
+  after Atlas starts, only if you said yes to that. Nothing about you, your work or your version is sent. GitHub sees your internet address.
+- Nothing is downloaded or installed without a press. The download must have the size and the fingerprint (SHA-256) GitHub lists for that
+  release, or it is deleted. This shows that the file is whole and is the one on the releases page. **The files are not signed**, so it does
+  not protect you if someone got into the project's GitHub account.
+- On Ubuntu, Debian and Mint the package is installed by a small script that belongs to the system (`tools/installer/install-update`), after your
+  system's own password window, every time. The script copies the file to a folder only the system can change, checks that copy, takes
+  only a newer version of Atlas, and installs that copy. A bad program running in your own account could still show you such a window
+  for a file of its own: give your password only right after you pressed Install in Atlas.
+
 ## Models from the internet, and your folders
 
 - Atlas goes to the internet for models only when you press Refresh or Download, only to Hugging Face, and only

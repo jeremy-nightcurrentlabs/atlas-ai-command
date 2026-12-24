@@ -129,6 +129,8 @@ and [the page invited people see on their phone](docs/screenshots/phone.png).
   Windows it does not stop reading. [SECURITY.md](SECURITY.md) says exactly what holds.
 - **Usage, not content.** Who asked, which brain, how long it waited and ran. What was asked
   and answered is not kept, except on the Proof screen, which keeps a proof until you delete it.
+- **Updates inside Atlas.** "Look for a new version" at the bottom of every screen shows what is new, downloads it, checks it and
+  installs it. Each step waits for your press, and your models, chats and settings stay.
 - **Starting by itself.** A switch to start Atlas when you sign in. For an always-on PC
   there is an advanced option to run Atlas as a background service under its own account;
   see [docs/STARTUP.md](docs/STARTUP.md).

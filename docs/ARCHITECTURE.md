@@ -53,6 +53,8 @@ on private network addresses, and only once the owner opened it for people, link
   itself. Ryzen processors get higher first levels (97 and 100), because they work at up to 95 by design, and graphics built into a
   processor get the levels of that processor. A reading that is missing or older than ten seconds is shown as
   missing, never as cool, and the automatic stop does not work without one.
+- **Updates** (`updates.ts`): looks on GitHub for a newer version, downloads it, checks it and puts it in place, each when the owner
+  presses for it. How depends on how this copy was installed; the desktop window closes and starts again.
 - **Safety** (`safety.ts`): where work may be sent (this PC, the home network, the internet), the
   optional PIN, sign-in, how long pictures and videos are kept, and the checks shown on the Safety screen.
 - **Model catalogue** (`catalog.ts`): profiles the computer, lists models from well-known
