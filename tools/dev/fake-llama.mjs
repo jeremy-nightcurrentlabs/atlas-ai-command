@@ -9,7 +9,8 @@ const noTools = arg('no-tools', '') === '1';
 const checks = arg('checks', 'good').split(',');
 // --closing raw,empty,words: what it says each time it is told that it cannot use tools any more. The last one stays.
 const closing = arg('closing', '').split(',');
-const aside = m => m.role === 'user' && /^You can(?:not)? use tools /.test(m.content ?? '');      // Atlas's word about its turns, not the request
+const aside = m => m.role === 'user' && (Array.isArray(m.content) || /^You can(?:not)? use tools /.test(m.content ?? ''));      // Atlas's word about its turns, not the request
+// --blind 1: it refuses pictures.
 // --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
 // thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.
 const memory = Number(arg('ctx', '0')), thinkTokens = Number(arg('think-tokens', '0'));
@@ -26,7 +27,8 @@ function toolPlan(j) {
   const repair = String(first.content).split(' then ').map(s => /^repair (\w+) (\{.*\})$/s.exec(s.trim())).find(Boolean);
   if (repair && done.length && /RESULT: PROBLEMS/.test(done[done.length - 1].content ?? '')) return { call: { name: repair[1], args: repair[2] } };
   if (done.length < steps.length) return { call: { name: steps[done.length][1], args: steps[done.length][2] } };
-  return { say: 'done: ' + (done[done.length - 1].content ?? '') };
+  const saw = Array.isArray(j.messages.at(-1).content) ? j.messages.at(-1).content.filter(c => c.type === 'image_url' && /^data:image\/jpeg;base64,[\w/]/.test(c.image_url?.url)).length : 0;
+  return { say: (saw ? `saw ${saw}, ` : '') + 'done: ' + (done[done.length - 1].content ?? '') };
 }
 
 if (failLoad) setTimeout(() => process.exit(7), 100);
@@ -38,6 +40,7 @@ http.createServer(async (req, res) => {
     const last = j.messages[j.messages.length - 1];
     const prefill = last.role === 'assistant' ? last.content : '';
     const done = prefill.trim() ? prefill.trim().split(/\s+/).length : 0;
+    if (arg('blind', '') === '1' && j.messages.some(m => Array.isArray(m.content))) { res.writeHead(500); res.end('{}'); return; }
     if (noTools && j.tools) { res.writeHead(400); res.end('{}'); return; }
     const promptN = j.messages.reduce((n, m) => n + String(m.content ?? '').split(/\s+/).length, 0);
     const size = Math.ceil((JSON.stringify(j.messages).length + JSON.stringify(j.tools ?? '').length) / 3.6);

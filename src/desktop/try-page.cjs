@@ -102,7 +102,7 @@ function rules(site, ses) {
     go: u => { const a = bare(first.hostname), b = bare(u.hostname); return /^https?:$/.test(u.protocol) && (a === b || a.endsWith('.' + b) || b.endsWith('.' + a)); } };
 }
 
-async function trial({ start, steps, site }) {
+async function trial({ start, steps, site, pictures }) {
   const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
   const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
   let now = 0;                                                    // the step being done; 0 while the page opens
@@ -154,6 +154,9 @@ async function trial({ start, steps, site }) {
   const soon = (p, ms = ONE_STEP) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stuck')), ms); })]).finally(() => clearTimeout(t)); };
   const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
   let shot = null;
+  // Pictures for a model that can see: where it asked to look, or else how the page is at the end.
+  const pics = [], wants = steps.filter(s => s.do === 'look').length;
+  const keep = async () => { if (!pictures || pics.length >= 3) return; try { const i = await soon(wc.capturePage(), 3000); if (!i.isEmpty()) pics.push({ step: now, data: i.resize({ width: 900 }).toJPEG(80).toString('base64') }); } catch { /* then without */ } };
   const picture = async () => { try { const i = await soon(wc.capturePage(), 2000); return i.resize({ width: 220, height: 160 }).toBitmap(); } catch { return null; } };
   const look = async () => {
     const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0 };
@@ -164,6 +167,7 @@ async function trial({ start, steps, site }) {
   };
 
   async function doStep(s) {
+    if (s.do === 'look') return void await keep();
     if (s.do === 'wait') return void await sleep(s.ms);
     if (s.do === 'js') { let r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false });
       // An answer that comes later (a promise) is waited for, but not for ever: that is slow, not stuck.
@@ -196,6 +200,7 @@ async function trial({ start, steps, site }) {
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
     await sleep(700); seen.push(await look());
     for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(), ...r }); if (dead) break; }
+    if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
-  return { seen, faults, boxes, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
+  return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
 }

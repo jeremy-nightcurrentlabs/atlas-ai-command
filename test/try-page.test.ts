@@ -105,3 +105,34 @@ test('the tool: only pages, only the owner\'s own models, and never a private fi
     assert.ok(r.ok, r.text); assert.doesNotMatch(r.text, /tulip/); assert.match(r.text, /\.env \(That file usually holds passwords/);
   } finally { await rig.close(); }
 });
+
+test('pictures: of the moments asked for or else of the end, and none when the model cannot see', { skip }, async () => {
+  const html = '<!doctype html><body style="background:#fff"><canvas id=c width=300 height=200></canvas><script>addEventListener("keydown", () => { document.body.style.background = "#d00"; });</script>';
+  const go = (steps: string[], pictures?: boolean) => tryPage({ start: 'a.html', steps: parseSteps(steps), signal: signal(), command, read: page(html), pictures });
+  const two = await go(['look', 'press a', 'look'], true), end = await go(['press a'], true), none = await go(['look']);
+  assert.deepEqual(two.pictures!.map(p => p.step), [1, 3]); assert.notEqual(two.pictures![0].data, two.pictures![1].data);
+  for (const p of [...two.pictures!, ...end.pictures!]) assert.deepEqual([...Buffer.from(p.data, 'base64').subarray(0, 2)], [0xff, 0xd8]);
+  assert.deepEqual(end.pictures!.map(p => p.step), [1]); assert.deepEqual(none.pictures, []);
+  const steps = parseSteps(['look', 'press a', 'look']);
+  assert.match(report('a.html', steps, two, undefined, true), /You get pictures of the page with this: when it had opened; after step 2 \(press a\)/);
+  assert.match(report('a.html', parseSteps(['look']), none, undefined, false), /You did not get a picture/);
+});
+
+test('a model that can see gets the pictures in its next round only, one that cannot is never sent any, and a refused picture is left out', async () => {
+  const { textCfg, finished } = await import('./helpers.ts');
+  const rig = await makeRig({ delay: 5 }); const data = Buffer.from([0xff, 0xd8, 1, 2, 3]).toString('base64');
+  try {
+    let could = false;
+    rig.core.tools.register({ name: 'peek', title: 'Peek', description: 'x', group: 'Everyday', risk: 'look', parameters: { type: 'object', properties: {} }, run: async (_a, ctx) => { could = !!ctx.show; ctx.show?.([{ of: 'when it had opened', data }, { of: 'after step 1', data }]); return 'peeked'; } });
+    const run = async (more: object, extra: string[] = []) => {
+      const id = rig.core.brains.add({ name: 'B' + Math.random(), kind: 'builtin-text', config: { ...textCfg(1000, ['--delay', '2', ...extra]), ctx: 16_384, ...more } }).row.id;
+      return finished(rig.core, rig.core.jobs.submitText({ brainId: id, messages: [{ role: 'user', content: 'use peek {} then report' }], tools: ['peek'], space: 'test' } as any).id);
+    };
+    const sees = { mmprojPath: path.join(rig.dir, 'eyes.gguf') };
+    const a = await run(sees); assert.equal(a.partial, 'saw 2, done: peeked'); assert.ok(could);
+    assert.ok(!JSON.stringify(a.messages).includes(data), 'a picture is not kept in the conversation');
+    const b = await run({}); assert.equal(b.partial, 'done: peeked'); assert.equal(could, false);
+    const c = await run(sees, ['--blind', '1']); assert.equal(c.result, 'ok', c.detail); assert.equal(c.partial, 'done: peeked');
+    const log = fs.readFileSync(path.join(rig.dir, 'logs', 'ai.log'), 'utf8'); assert.match(log, /"pictures":2/); assert.ok(!log.includes(data));
+  } finally { await rig.close(); }
+});
