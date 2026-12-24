@@ -436,12 +436,13 @@ export class Workspaces {
 
   /** Saves a text file. If the file changed on disk since it was opened, nothing is written and the screen is told. */
   write(id: string, rel: unknown, text: unknown, o: { expectChangedAt?: unknown; create?: boolean } = {}) {
-    const w = this.get(id); const full = this.resolve(w, rel); this.canWrite(w, full);
+    const w = this.get(id); let full = this.resolve(w, rel); this.canWrite(w, full);
     if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_TEXT) throw new WsError(400, 'That is too large to save from here (over 2 MB)');
     const exists = fs.existsSync(full);
     if (exists && fs.statSync(full).isDirectory()) throw new WsError(400, 'That is a folder');
     if (o.create && exists) throw new WsError(409, 'A file with that name is already there');
     if (exists && typeof o.expectChangedAt === 'number' && Math.abs(fs.statSync(full).mtimeMs - o.expectChangedAt) > 2) throw new WsError(409, 'This file was changed by another program since you opened it. Open it again to see the newer version.');
+    if (exists) full = path.join(w.path, this.spelled(w, full));          // it keeps the capitals it has
     const kept = exists ? this.keep(w, full, 'changed') : undefined, was = exists ? printOf(full) : undefined, folders = this.missing(w, path.dirname(full));
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const tmp = `${full}.atlas-${crypto.randomBytes(4).toString('hex')}.tmp`;
