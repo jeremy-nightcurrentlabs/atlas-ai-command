@@ -88,7 +88,9 @@ in the data folder; other websites and other computers are refused.
   candidates. `codecheck.ts` reads a file right after it was written (never runs it) and names the line that is broken. `parts/plan.ts` keeps
   the list of what was asked for: no tick without saying what was seen, none while a change is untried, and an answer with open lines is sent
   back twice at most. `brief.ts` tells a model on this PC the project's notes and the top folder; it is added when sending and not kept.
-  `answers.ts` undoes what the file tools changed in one answer; what a command changed is not known to it. `remark` in `jobs.ts` hands over
+  `answers.ts` undoes what the file tools changed in one answer; what a command changed is not known to it.
+  It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
+  The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over
   what the person adds while an answer is written.
 - **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
