@@ -1,0 +1,13 @@
+%%{init: {"flowchart": {"wrappingWidth": 460, "htmlLabels": false, "nodeSpacing": 24, "rankSpacing": 30, "curve": "linear"}, "themeVariables": {"fontSize": "21px"}}}%%
+flowchart TB
+  B{{"Measure the card.<br/>Does the whole model fit?"}}
+  B -->|yes| W["Load everything<br/>on the card"]
+  B -->|"cannot measure,<br/>card not in use"| S1["Step 1<br/>automatic fit, no cache"]
+  B -->|no| T{{"Could it be shared on<br/>this card if it were empty?"}}
+  T -->|no| X["Refuse, with a reason"]
+  T -->|yes| I{{"Is an idle model loaded?"}}
+  I -->|"yes: unload it"| B
+  I -->|no| R{{"Is no other Atlas model loaded,<br/>and is there room to share?"}}
+  R -->|no| Z["Wait"]
+  R -->|"yes, plenty"| S0["Step 0<br/>expert cache"]
+  R -->|"yes, a little"| S2["Step 2<br/>all experts in RAM"]

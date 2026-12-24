@@ -1,0 +1,408 @@
+\documentclass{atlas-paper}
+\addbibresource{references.bib}
+\title{Running Mixture-of-Experts Models Larger than Graphics Memory on a Home PC}
+\papersubtitle{Planning the split between graphics memory, ordinary memory and disk in Atlas AI Command}
+\author{NightCurrent Labs LLC}
+\date{24 December 2026}
+\paperversion{1.0}
+\paperrunning{Splitting expert models on a home PC}
+\paperkeywords{mixture of experts, large language models, local inference, memory offloading, expert cache, llama.cpp}
+\DeclareSIUnit\token{tokens}
+\newcommand{\MiB}[1]{\num{#1}\,\text{MiB}}
+\newcommand{\tps}[1]{\num{#1}\,tokens/s}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+% Keep the two hyphens of options such as --fit apart
+\usepackage{textcomp,upquote}
+\DisableLigatures[-]{encoding=T1,family=tt*}
+\ExecuteBibliographyOptions{urldate=long,date=long}
+\renewcommand*{\bibfont}{\footnotesize\raggedright}\setlength{\bibitemsep}{2.5pt}
+\algtext*{EndIf}\algtext*{EndWhile}\algtext*{EndLoop}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.85}
+\sisetup{group-separator={,},group-minimum-digits=4}
+\lstset{upquote=true}
+\begin{document}
+\makecover
+
+\begin{foreword}
+Atlas AI Command lets people run AI models on computers they own. The limit they meet first is graphics memory. A home graphics card is fast but small, and many of the most capable open models are larger than the card.
+
+One family of models makes this limit softer. A mixture-of-experts model holds many specialised parts and uses only a few of them for each token it writes. The rest can wait in ordinary memory. The engine that Atlas builds on, llama.cpp, already has the settings to do this. What a home user lacks is the knowledge to choose them, and a program that recovers when the choice turns out wrong.
+
+This paper describes how Atlas makes that choice. It gives the sums and the order in which things are tried, in enough detail that others can check or rebuild them. It also reports what has been measured so far on one PC, and says plainly what has not. In particular, no run without the split has been timed on that PC, so we claim a working rate and not a speed-up.
+
+\medskip\noindent\textit{NightCurrent Labs}
+\end{foreword}
+
+\begin{paperabstract}
+Mixture-of-experts language models activate a small fraction of their weights for each token, which makes them candidates for running on graphics cards that cannot hold the whole model. We describe the planner that Atlas AI Command uses to divide such a model between graphics memory, ordinary memory and disk. The planner reads tensor sizes from the header of a GGUF file, sorts them into four classes, and estimates the memory each way of splitting needs. It then starts the llama.cpp engine with the split that suits the memory free at that moment, and falls back through two more cautious splits when a load fails.
+
+For Qwen4 35B-A3B at Q4\_K\_M compression, a \SI{37.3}{GB} file, the planner estimates \MiB{24623} of graphics memory to run entirely on the card, but \MiB{5512} to try its preferred split, both at a context of 8,192 tokens. On a PC with a \SI{16}{GB} GeForce RTX 4080 and \SI{32}{GB} of memory, the engine started with the planner's settings and a context of 32,768 tokens kept a \MiB{8570} expert cache on the card. It produced \num{114066} tokens at \tps{88.2} in one workload and \num{31704} tokens at \tps{83.9} in another, one request at a time and with prompt reading included in the time. No baseline was run on that PC, so these figures show that the split is usable, not how much it gains. We discuss what they can and cannot support, and set out the comparison that is still needed.
+\end{paperabstract}
+
+{\setlength{\parskip}{0pt}\clearpage\tableofcontents\clearpage\listoffigures\bigskip\listoftables\clearpage}
+
+\section{Introduction}
+Running a language model at home is mostly a question of where its weights are kept. Graphics memory is fast, but consumer cards have little of it. Ordinary memory is larger and slower, and the disk is larger and slower again. A model that does not fit on the card has to be divided.
+
+The common division is by layers: as many whole layers as fit go on the card, and the processor computes the rest. Every token passes through every layer, so the layers left in ordinary memory delay every token. Atlas used this method for all models before the change described here, and it still does for ordinary (dense) models.
+
+Mixture-of-experts (MoE) models allow a finer division. In each layer, a router selects a few experts out of many \cite{shazeer2017}. The weights that every token needs are a small part of the file, and the experts are most of it. If the first group stays on the card, and the experts in current use are cached there, a model larger than the card may still run mostly on the card.
+
+The mechanisms for this exist in llama.cpp \cite{llamacpp}. The problem we address is planning. A home PC has an unknown amount of free memory, other programs that come and go, and an owner who should not need to know about engine options. Our contributions are:
+\begin{itemize}
+  \item a classification of the tensors in a GGUF file that needs only the file's header (\cref{sec:classes});
+  \item estimates of the memory needed by each way of splitting (\cref{sec:sums});
+  \item a planner that chooses a split at every load, with an ordered fallback (\cref{sec:planner});
+  \item a worked example and first measurements on one consumer PC, with their limits (\cref{sec:example,sec:evaluation}).
+\end{itemize}
+The engine's splitting and caching are not our work. The code described here is open \cite{atlas}.
+
+\section{Background}
+\subsection{Mixture-of-experts models}
+\textcite{shazeer2017} introduced a sparsely gated layer in which a trainable gating network selects a small set of feed-forward networks, the experts, for each input. Switch Transformers simplified the routing and scaled the approach to models with over a trillion parameters \cite{fedus2021}. Mixtral 8x7B brought it to openly available language models: a router picks two of eight experts in each layer, so about 13 billion of its 47 billion parameters are active for a token \cite{jiang2024}.
+
+The model used as the example in this paper, Qwen4 35B-A3B, has 40 layers with 256 experts each. A token uses 8 routed experts and one shared expert, about 3 billion of 35 billion core parameters \cite{qwen4card,raschka}. The model also has an n-gram embedding table of 20 billion parameters \cite{qwen4card}. The table is large, but it need not be in memory: the engine can read rows of it from disk for each token \cite{oteyo}.
+
+\subsection{Three ways of offloading}
+Keeping part of a model outside graphics memory is called offloading. Three granularities matter here.
+\begin{description}
+  \item[Whole layers.] A layer is either on the card or not. This works for any model, but slow layers are used by every token.
+  \item[Static experts.] Everything except the experts is on the card. The experts of some or all layers stay in ordinary memory for good.
+  \item[Cached experts.] All experts are kept in ordinary memory, and copies of those in use are held in a cache on the card. The choice follows the work instead of being fixed at load.
+\end{description}
+
+\subsection{What the engine provides}
+llama.cpp supports all three. The option \code{--n-gpu-layers} limits the number of layers on the card, and \code{--cpu-moe} keeps all expert weights in ordinary memory. With \code{--fit}, the engine adjusts settings that were not given so that the model fits in free device memory, leaving the margin set by \code{--fit-target} \cite{llamacpp}. For an MoE model it first places the layers without their experts, and adds experts only if all of the rest fits \cite{fitcpp}.
+
+The expert cache was added in October 2026 \cite{pr29887,digest}. For small batches, it computes expert layers on the card from a least-recently-used cache, and only experts missing from the cache are uploaded. It applies to batches of up to 32 tokens. Generation therefore benefits, while longer prompts take the ordinary offload path \cite{pr29887}. Its size can be set in MiB. Automatic sizing with \code{--moe-cache-fit} was proposed in December 2026 \cite{pr34318}. In the build Atlas ships, this option chooses from free memory all of the cache's settings that were not given, and the batch sizes, load mode and thread counts as well \cite{llamacpp}. A separate lazy mode leaves very large tables on disk and reads parts of them on demand \cite{llamacpp}.
+
+\section{Related work}
+Several systems divide a model between processor and graphics card. FlexGen pools graphics memory, ordinary memory and disk, and searches for a placement with linear programming. It aims at throughput with large batches \cite{sheng2023}. PowerInfer works inside dense models: it keeps frequently activated neurons on the card and computes rarely activated ones on the processor \cite{song2023}.
+
+For MoE models, \textcite{eliseev2023} combined offloading with mixed quantisation to run Mixtral 8x7B on desktop hardware. MoE-Infinity targets personal machines. It observes that expert activations are sparse and repetitive at batch size one, and uses activation traces to guide cache replacement and prefetching \cite{xue2024}. Fiddler chooses how to use processor and graphics card together for each situation \cite{kamahori2024}. KTransformers adds optimised processor kernels and asynchronous scheduling \cite{chen2025}, and HybriMoE builds on it with dynamic scheduling, prefetching and score-based caching \cite{zhong2025}. \textcite{huang2025} compute cache misses on the processor while the missing experts are copied to the card in the background. DALI assigns experts to processor or card at run time and makes cache replacement aware of the workload \cite{zhu2026}.
+
+These systems improve how an MoE model is executed. Our work sits one level above. It takes an existing engine as given, and decides on an owner's PC which of the engine's modes to ask for, with what margins, and what to do when that fails. We do not compare our planner with these systems, and we claim no advantage over them.
+
+\section{Method}
+\label{sec:method}
+\Cref{fig:placement} shows the result the planner aims for. All sizes use binary units, $1\,\text{MiB}=2^{20}$ bytes, unless a file size is given in GB.
+
+\chart[\linewidth]{placement}{Where the parts of Qwen4 35B-A3B (Q4\_K\_M) are kept in the preferred split. The expert cache holds copies, so all experts remain in ordinary memory.}{placement}
+
+\subsection{Reading the model}
+\label{sec:classes}
+A GGUF file starts with metadata and a list of its tensors with name, shape, type and offset \cite{gguf}. This is enough to know the size of every part without reading the weights. Atlas sorts the tensors by offset and takes the distance to the next tensor as the size, so padding is counted with the tensor before it. Each tensor then goes into one of four classes by its name (\cref{tab:classes}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Tensor classes and the rule for each.}\label{tab:classes}
+\begin{tabularx}{\linewidth}{@{}llX@{}}
+\toprule
+Class & Symbol & Rule\\
+\midrule
+Experts & $E$ & The name contains \code{.ffn_}, then \code{up}, \code{down}, \code{gate} or \code{gate_up}, then \code{_exps.} or \code{_chexps.}\\
+Table & $T$ & \code{per_layer_token_embd.weight}, if larger than 4 GiB\\
+Input & $I$ & \code{token_embd.weight}, and the per-layer table if it is not larger than 4 GiB\\
+Rest & $R$ & Everything else, including attention, routers, output and shared experts\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Shared experts (\code{shexp}) are used for every token, so they count as rest. The share of experts used per token is
+\begin{equation}
+  s=\min\left(1,\;\frac{n_\text{used}}{n_\text{experts}}\right),
+\end{equation}
+from the metadata keys \code{expert_used_count} and \code{expert_count}. If a file gives a list of used counts, the largest is taken, and if the count is missing, $s=0.1$. A file without experts, or a model divided over several files, is not planned this way.
+
+For a model that is not yet downloaded and has no known layout, Atlas estimates from the name. A name such as ``35B-A3B'' gives $s=3/35$, and the file is assumed to be 87\% experts, 2\% input and 11\% rest. The screen marks such advice as an estimate.
+
+\subsection{Estimating memory}
+\label{sec:sums}
+Let $c$ be the context length in tokens and $k$ the size in MiB of the attention cache for 1,024 tokens, read from the file. The context allowance is
+\begin{equation}
+  C(c,k)=45\,\frac{\min(c,8192)}{1024}+\max(45,k)\,\frac{\max(0,c-8192)}{1024}.
+  \label{eq:ctx}
+\end{equation}
+With $P$ for the size of an image projector, if there is one, three amounts of graphics memory are estimated, all in MiB and rounded up:
+\begin{align}
+  M_\text{full}&=1.08\,(E+I+R)+P+C+350, \label{eq:full}\\
+  M_\text{good}&=1.05\,R+P+C+1600+E\max(0.05,\,s), \label{eq:good}\\
+  M_\text{bare}&=1.05\,R+P+C+1200. \label{eq:bare}
+\end{align}
+$M_\text{full}$ is for the whole model on the card. $M_\text{good}$ is our threshold for trying the expert cache. It allows for a cache of at least 5\% of the experts, but it does not count the larger margin that step 0 then leaves free (\cref{sec:planner}), so the cache can be smaller. We have not tested the engine near this threshold. $M_\text{bare}$ is for all experts in ordinary memory. The table $T$ appears in none of them, because the engine leaves it on disk. The ordinary memory needed when sharing is
+\begin{equation}
+  M_\text{RAM}=E+I+1024.
+  \label{eq:ram}
+\end{equation}
+All of $E$ is counted here, because the engine keeps a full copy of the experts in ordinary memory, including those cached on the card. The constants are engineering allowances for working buffers and rounding. They were chosen by us and not fitted to measurements.
+
+\subsection{Choosing a split}
+\label{sec:planner}
+Atlas has one component, the Governor, that decides what may be loaded on the card. \Cref{fig:planner} and \cref{alg:planner} show how it handles a model of experts. Let $F$ be the free graphics memory, $Q$ the memory already promised to other models, and $m$ a margin that stays free (350 MiB unless the owner changes it).
+
+\chart[\linewidth]{planner}{How the Governor decides between running on the card and sharing.}{planner}
+
+The owner must have allowed sharing by choosing ``Graphics card and memory together''. The Governor then works in a loop. It measures the card, and loads the whole model on it if that fits. If not, it unloads the idle model that was used longest ago and measures again, because more room on the card means a larger cache. A model that could not reach $M_\text{bare}$ even on an empty card is refused with a reason before anything is unloaded. Sharing starts only when no other Atlas model is left on the card. Until then, the request waits.
+
+$M_\text{full}$ is replaced by the most the model was ever seen to use, if that is more. A card that cannot be measured exactly skips the comparisons. A model is then loaded only when no other model is in the way.
+
+\begin{algorithm}[htbp]
+\caption{Loading a model of experts when sharing is allowed}\label{alg:planner}
+\begin{algorithmic}[1]
+\Loop
+  \State measure $F$ and $Q$
+  \If{the card can be measured exactly}
+    \If{$F-Q-m\ge M_\text{full}$} load all of it on the card; \Return\EndIf
+    \If{$M_\text{bare}+m$ is more than the card's total memory} refuse; \Return\EndIf
+  \ElsIf{no other model is loaded and $Q=0$} \textbf{leave the loop}
+  \EndIf
+  \If{an Atlas model is idle} unload the least recently used one; \textbf{repeat}\EndIf
+  \If{no Atlas model is loaded, and another model server gives memory back when asked (once)} \textbf{repeat}\EndIf
+  \If{measured exactly, no Atlas model is loaded, and $F-Q-m\ge M_\text{bare}$} \textbf{leave the loop}\EndIf
+  \State wait until something changes
+\EndLoop
+\State $g\gets\max(1024,m)+Q$ \Comment{graphics memory to leave free}
+\If{the card cannot be measured exactly} $j\gets1$
+\ElsIf{$F-Q-m<M_\text{good}$} $j\gets2$
+\Else\ $j\gets0$
+\EndIf
+\State $j\gets\max(j,\,j_\text{kept})$ \Comment{a step that was needed in the last hour}
+\While{$j\le2$}
+  \State start the engine with the options of step $j$
+  \If{it becomes ready} remember $j$ for an hour if it was raised; \Return\EndIf
+  \If{the engine did not stop while loading} \textbf{leave the loop}\EndIf
+  \If{the cause was not an illegal memory access that is new for this model} $j\gets j+1$\EndIf
+\EndWhile
+\State report the failure to whoever asked
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{The three steps}
+\Cref{tab:steps} lists the engine options for each step. All steps also limit the memory in which the engine keeps earlier conversations. With $A$ for the free ordinary memory in MiB, this limit is
+\begin{equation}
+  \max\bigl(0,\,\min(8192,\,\lfloor A-M_\text{RAM}-6144\rfloor)\bigr),
+\end{equation}
+so old conversations never crowd out the model.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Engine options of each step. $g$ is the graphics memory to leave free.}\label{tab:steps}
+\setlength{\tabcolsep}{4pt}\begin{tabularx}{\linewidth}{@{}clXl@{}}
+\toprule
+Step & Split & Options & Aim\\
+\midrule
+0 & Expert cache & \code{--moe-cache-fit} \code{--fit on} \code{--fit-target} $g$ & Speed\\
+1 & Automatic fit, no cache & \code{--fit on} \code{--fit-target} $g+1024$ & Caution\\
+2 & All experts in RAM & \code{-ngl 999} \code{--cpu-moe} \code{--fit off} & Least memory\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In step 0 the engine makes the final choice of cache size, batch sizes, threads and, where it is not given, load mode, from the memory it measures itself. In step 1 it uses no cache. It places every layer without its experts first, and then adds the experts of as many layers as fit \cite{fitcpp}. The engine may also lock the experts in ordinary memory, which is faster but takes that memory away from other programs. Atlas permits this only when $A\ge M_\text{RAM}+8192$. Otherwise it adds \mbox{\code{--load-mode auto}}.
+
+\Cref{fig:fallback} shows the fallback. A step is abandoned only when the engine stops while loading. If a loaded model later stops unexpectedly, the next load within an hour starts one step further on, up to step 2. There is one exception. After an illegal memory access on the card, Atlas first turns off the engine's flash attention for that model and tries the same step again.
+
+\chart[0.68\linewidth]{fallback}{Fallback when a load fails, starting from step 0. A load may also start at step 1 or 2.}{fallback}
+
+\section{Worked example}
+\label{sec:example}
+We follow Qwen4 35B-A3B at Q4\_K\_M compression, a file of \num{37308182816} bytes. The class sizes in \cref{tab:qwen} were read from the header of the real file and are part of the test suite \cite{atlas}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Composition of the Qwen4 35B-A3B Q4\_K\_M file.}\label{tab:qwen}
+\begin{tabular}{@{}lS[table-format=5.0]S[table-format=3.1]l@{}}
+\toprule
+Class & {Size (MiB)} & {Share of file (\%)} & Kept in\\
+\midrule
+Experts, $E$ & 19156 & 53.9 & Ordinary memory, cached on the card\\
+Table, $T$ & 13428 & 37.8 & Disk\\
+Rest, $R$ & 2470 & 6.9 & Graphics memory\\
+Input, $I$ & 515 & 1.4 & Ordinary memory\\
+\midrule
+Total & 35569 & 100.0 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With $s=8/256$, no image projector and the basic context of 8,192 tokens, $C=360$ and the estimates are
+\begin{align*}
+  M_\text{full}&=\MiB{24623}, & M_\text{good}&=\MiB{5512},\\
+  M_\text{bare}&=\MiB{4154}, & M_\text{RAM}&=\MiB{20695}.
+\end{align*}
+The whole model cannot fit on a 16 GB card, but the preferred split is estimated to need at least about a third of the card.
+
+The earlier version of Atlas judged this file by its total size. For a PC with a \MiB{16376} card, \MiB{1500} of it used by other programs, and \MiB{32561} of ordinary memory, it allowed models whose remainder after filling the card took up to 60\% of ordinary memory, \MiB{19537}. By its sums, this file would have left \MiB{27088}, so it was reported as too big. The new check compares $M_\text{RAM}$ with 75\% of ordinary memory, \MiB{24421}, and $M_\text{good}$ with the \MiB{14526} available on the card. Both hold.
+
+\section{Evaluation}
+\label{sec:evaluation}
+\subsection{Setup}
+The measurements come from an unpublished run of another Atlas experiment, which used this model to write tests for ten small programming jobs (workload 1) and then the programs themselves (workload 2). They were not designed as a benchmark. The PC is described in \cref{tab:setup}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Test system and engine settings.}\label{tab:setup}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Item & Value\\
+\midrule
+Graphics card & NVIDIA GeForce RTX 4080, \MiB{16376}, driver 621.47\\
+Processor & Intel Core i7-13700KF\\
+Ordinary memory & \SI{32}{GB} at 3200 MT/s\\
+System & Windows 11\\
+Engine & llama.cpp build b13528, CUDA\\
+Model & Qwen4 35B-A3B, Q4\_K\_M, image part not loaded\\
+Context & 32,768 tokens, one request at a time\\
+Split options & \raggedright\arraybackslash\code{--cache-ram 0} \code{--moe-cache-fit} \code{--fit on} \code{--fit-target 1024} \mbox{\code{--load-mode auto}}\\
+Chosen by engine & Batch size 8,192, expert cache \MiB{8570}, 16 threads\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The experiment's script started the engine directly and not through Atlas. It used the options that Atlas's code works out for this model, which are those of step 0. The start line was not kept in the log, and was put together afterwards from the saved command and the script. This run therefore tests the settings the planner chooses. It does not test the Governor's loading and fallback.
+
+\subsection{How the engine used the card}
+At load, the engine found \MiB{15074} free on the card and reported that it kept all experts in ordinary memory and gave \MiB{8570} to the expert cache. \Cref{fig:cardmem} shows its accounting.
+
+\chart[0.88\linewidth]{card-memory}{The engine's division of the free graphics memory, in MiB: always-used weights 2,437, context 863, compute buffers 2,106, expert cache 8,570, margin and reserve 1,096 (1,024 + 72). The parts add up to 2~MiB less than the total because the engine rounds.}{cardmem}
+
+The cache could hold 45.8\% of the \MiB{18724} of experts the engine counted. The engine also noted that it keeps another \MiB{2073} of experts in the compute buffers during generation, which would bring the share to 56.8\%.
+
+\Cref{tab:estimates} sets the planner's estimates beside the engine's figures. For the 32,768-token context, \cref{eq:ctx} gives $C=1440$ if $k\le45$, which we assume here because $k$ was not recorded. The planner's figures were higher in four of the five rows, although two of them, experts and always-used weights, are sizes read from the file and not estimates. Its allowance for working buffers was lower than what the engine used, because the engine chose a large batch size when it had room. Without the cache, the engine's items add up to \MiB{5406}, which is more than $M_\text{bare}=\MiB{5234}$ at this context. The engine can choose smaller buffers when room is short, but we have not tested that. We therefore cannot say that the estimates err on the safe side.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Planner estimates and engine figures at a context of 32,768 tokens, in MiB. The two programs may not count exactly the same items.}\label{tab:estimates}
+\begin{tabular}{@{}lS[table-format=5.0]S[table-format=5.0]S[table-format=-2.1]@{}}
+\toprule
+Quantity & {Planner} & {Engine} & {Difference (\%)}\\
+\midrule
+Whole model on the card & 25703 & 22160 & 16.0\\
+Experts & 19156 & 18724 & 2.3\\
+Always-used weights & 2470 & 2437 & 1.4\\
+Context & 1440 & 863 & 66.9\\
+Working buffers & 1600 & 2106 & -24.0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Generation rate}
+\Cref{tab:rates} gives the rates over the two workloads. They count every generated token, including hidden reasoning, and divide by the whole time of the requests. Reading the prompt is part of that time, so the pure generation rate is somewhat higher.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Overall rates on the RTX 4080 PC with the expert cache.}\label{tab:rates}
+\begin{tabular}{@{}lS[table-format=6.0]S[table-format=2.1]S[table-format=2.1]@{}}
+\toprule
+Workload & {Generated tokens} & {Time (min)} & {Tokens/s}\\
+\midrule
+1 & 114066 & 21.5 & 88.2\\
+2 & 31704 & 6.3 & 83.9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The engine's own timing lines are available for five requests, three from the first workload and two from the second (\cref{fig:requests,tab:requests}). Their generation rates lie between \num{82.32} and \tps{94.02}. These five were picked from the log as examples and are not a random sample. Separately, the PC's owner had earlier noticed a rate of almost \tps{90} on screen while using Atlas. The conditions of that reading were not recorded, and we use it only as a sign that ordinary use is in the same range.
+
+\chart[0.88\linewidth]{request-rates}{Generation rate of the five requests in \cref{tab:requests}, labelled with the number of tokens generated.}{requests}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Timing lines from the engine's log. Rates are in tokens per second.}\label{tab:requests}
+\begin{tabular}{@{}lcS[table-format=3.0]S[table-format=3.2]S[table-format=4.0]S[table-format=2.2]@{}}
+\toprule
+Request & Workload & {Prompt tokens} & {Prompt rate} & {Generated tokens} & {Generation rate}\\
+\midrule
+A & 1 & 810 & 326.54 & 3015 & 87.03\\
+B & 1 & 546 & 405.03 & 7055 & 91.20\\
+C & 1 & 895 & 985.49 & 3651 & 94.02\\
+D & 2 & 747 & 632.57 & 6384 & 87.87\\
+E & 2 & 721 & 617.24 & 2012 & 82.32\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results reported by others}
+\Cref{tab:others} lists published figures for the same model and compression. We did not reproduce them, and none of them used Atlas. In \citeauthor{oteyo}'s test, the only pair here that differs in the cache alone, the reported rate was 4.3 to 4.5 times higher with the cache. The author calls the cached figure a best case, because one prompt was repeated and the same experts stayed in use. The same article quotes smaller gains from the maker of a compressed version, 131--138 tokens/s against 69--72 \cite{oteyo}. For another and larger model, the cache's author reports gains of 1.57 to 2.20 times \cite{digest}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Third-party results for Qwen4 35B-A3B Q4\_K\_M, as reported by their sources.}\label{tab:others}
+\begin{tabularx}{\linewidth}{@{}lXll@{}}
+\toprule
+Graphics card & Setup & Tokens/s & Source\\
+\midrule
+RTX 4090, 24 GB & Experts of 20 layers in RAM, no cache & 31.9--33.5 & \cite{oteyo}\\
+RTX 4090, 24 GB & The same, with a 6 GiB expert cache & 142.9--143.6 & \cite{oteyo}\\
+RTX 5060 Ti, 16 GB & Expert cache, 200K context, one user's report & 44--57 & \cite{pillitteri}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{What the rate implies about the cache}
+The engine's log gives no hit rate, but a bound can be worked out. If the bytes are spread evenly over the experts, one token uses $18724/32\approx\MiB{585}$ of routed experts, or \SI{0.614}{GB}. The cache was set to upload every miss and compute none on the processor. If the card had a PCIe 4.0 link with 16 lanes, which has a nominal rate of \SI{31.5}{GB/s} and was not checked on this PC, uploading all of them would take at least \SI{19.5}{ms}. No more than \tps{51} would be possible. For a hit rate $h$ the transfer alone limits the rate to
+\begin{equation}
+  r\le\frac{31.5}{0.614\,(1-h)}\;\text{tokens/s},
+\end{equation}
+so \tps{88.2} requires $h\ge0.42$.
+
+This is a lower limit under stated assumptions, not a measurement. The cache could hold 46--57\% of the experts, so even experts chosen evenly at random would reach such a hit rate. If the assumptions hold, the cache was in real use. The bound does not show that the workload favoured particular experts.
+
+\section{Threats to validity}
+\begin{description}
+  \item[No baseline.] The same model was not run on this PC without the expert cache, by layers or with all experts in ordinary memory. The effect of the split on speed is unknown there.
+  \item[One system, one model.] All local measurements use one PC, one engine build, one compression level and one context setting.
+  \item[Similar prompts.] The logged prompts have about 550 to 900 tokens. The two workloads are related tasks, which may keep the same experts in use and flatter the cache.
+  \item[Not started by Atlas.] The script used the planner's options but bypassed the Governor.
+  \item[Not controlled.] Temperature, power limit, link speed and other programs were not recorded.
+  \item[Outside sources.] Several third-party figures are from single testers, and one is a user's report collected by an article.
+\end{description}
+
+\section{Limitations}
+The method helps only MoE models. A dense model larger than the card is still divided by layers. Ordinary memory remains a practical requirement. The Models screen marks the example model as too big for a PC with less than about 27~GiB (\MiB{27593}), since $M_\text{RAM}$ may be at most 75\% of the total there. A model that is already installed is still loaded, with a warning that it will be slow.
+
+The expert cache does not speed up long prompts \cite{pr29887}. Work with large files, where much time goes into reading, may gain less than our short prompts suggest. Exact measurement of graphics memory is available only for NVIDIA cards. On other cards, Atlas starts at step 1, so the expert cache is not used. Only the first card in a PC is planned for. Finally, tensor classes rest on names, and a new model family with other names would need a new rule.
+
+\section{Conclusion and future work}
+A mixture-of-experts model that does not fit on a graphics card can be planned for with four sums, built from sizes in its file header and fixed allowances, and three ways of loading it. For Qwen4 35B-A3B with a context of 8,192 tokens, the planner's estimate falls from 24.0~GiB for the whole model on the card to 5.4~GiB for trying the expert cache, with about 20.2~GiB of ordinary memory. We have not tested it with so little graphics memory.
+
+In our run, the engine had 14.7~GiB free and a context of 32,768 tokens, and by its own count needed 1.35 times the card's total memory to hold the whole model. With the planner's settings, it wrote \num{145770} tokens in two workloads at \num{84} to \tps{88}.
+
+The most important next step is a controlled comparison on that PC: whole layers, the engine's automatic fit without a cache, all experts in ordinary memory, and the expert cache, with the same prompts, context and temperature, several repetitions, and the hit rate logged. Prompts of different kinds and lengths should be included to find where the cache stops helping. After that, the allowances in \cref{eq:full,eq:good,eq:bare} should be compared with the engine's figures for more models, and the fallback should be tested by loading under real memory pressure.
+
+\section*{Data and code availability}
+\addcontentsline{toc}{section}{Data and code availability}
+The code is available under the MIT licence \cite{atlas}. The planner is in \code{src/core/experts.ts}, the loading and fallback are in \code{src/core/governor.ts}, and \code{src/core/engines/gguf.ts} reads the file. The class sizes of the example come from \code{test/experts.test.ts}. The engine's report and the timing lines used here are reproduced in \cref{app:engine,tab:requests}. The raw logs of the run are not yet published and are to follow with the experiment they belong to.
+
+\section*{Acknowledgements}
+\addcontentsline{toc}{section}{Acknowledgements}
+We thank the developers of llama.cpp and of the expert cache, on whose work this rests, and the authors who published their measurements. This paper was drafted with Claude, an AI model by Anthropic, which also helped write the code it describes.
+
+
+\appendix
+\section{The engine's report on the split}
+\label{app:engine}
+The following lines are from the engine's log of the run in \cref{sec:evaluation}. They were the same for both workloads.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+MoE cache arguments, 18724 MiB of experts in the CPU:
+  experts in the CPU     : all, as -cmoe (the model needs 22160 MiB, the devices have 15074 MiB free)
+  --ubatch-size          : 8192, with --batch-size 8192 (2106 MiB of compute buffers on the devices, the cache keeps 2073 MiB of experts in them during generation)
+  --load-mode            : auto, kept as given
+  --moe-cache-cpu-share  : 0.00 (not measured on this machine)
+  --threads              : 16, batch 16 (not changed)
+  --moe-cache-mib        : 8570 (15074 free - 2437 model - 863 context - 2106 compute - 1024 margin - 72, at most the 19239 MiB of host weights)
+\end{lstlisting}
+
+\section{Repeating the calculation}
+\label{app:repeat}
+With Node.js 24, which Atlas requires, the following script prints the four estimates of \cref{sec:example} when run in the root of the source tree.
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+import { fullMb, leastMb, bareMb, ramMb } from './src/core/experts.ts';
+const qwen = { expertsMb: 19156, tableMb: 13428, inputMb: 515,
+               restMb: 2470, share: 8 / 256 };
+console.log(fullMb(qwen), leastMb(qwen), bareMb(qwen), ramMb(qwen));
+// 24623 5512 4154 20695
+\end{lstlisting}
+\makereferences
+\end{document}

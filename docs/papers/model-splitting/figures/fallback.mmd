@@ -1,0 +1,8 @@
+%%{init: {"flowchart": {"wrappingWidth": 320, "htmlLabels": false, "nodeSpacing": 60, "rankSpacing": 48, "curve": "linear"}}}%%
+flowchart TB
+  S0["Step 0: expert cache"] -->|"stops while loading"| S1["Step 1: automatic fit, no cache"]
+  S1 -->|"stops while loading"| S2["Step 2: all experts in RAM"]
+  S2 -->|"stops while loading"| X["Load fails, with a reason"]
+  S0 -->|loads| OK(["Model is ready"])
+  S1 -->|loads| OK
+  S2 -->|loads| OK
