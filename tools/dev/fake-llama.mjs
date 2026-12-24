@@ -59,6 +59,9 @@ http.createServer(async (req, res) => {
       const v = checks.length > 1 ? checks.shift() : checks[0]; await new Promise(r => setTimeout(r, delay)); send({ choices: [{ delta: { content: v === 'silent' ? 'I looked.' : `I looked.\nRESULT: ${v.toUpperCase()}` } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     if (closing[0] && aside(last) && /^You cannot/.test(last.content)) { const c = closing.length > 1 ? closing.shift() : closing[0], say = { raw: '<tool_call>\n<function=read_file>\n</function>\n</tool_call>', empty: '', words: 'All done, in words.' }[c];
       if (say) send({ choices: [{ delta: { content: say } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 4 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
+    // "say what Atlas tried": it repeats that part of its instructions, so that a test reads what a model was really told (parts/first-look.ts).
+    if (!prefill && /say what Atlas tried/.test(String(j.messages.findLast(m => m.role === 'user' && !aside(m))?.content))) { const sys = String(j.messages[0]?.role === 'system' ? j.messages[0].content : ''), at = sys.search(/Atlas (?:tried|opened) \S+ before you began/);
+      send({ choices: [{ delta: { content: at < 0 ? 'Atlas tried nothing.' : sys.slice(at, at + 2000) } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 5 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     const plan = prefill ? null : toolPlan(j);
     if (plan?.call) {
       // the name first, then the details in two pieces, the way real engines send them

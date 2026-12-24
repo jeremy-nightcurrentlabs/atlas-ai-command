@@ -97,6 +97,11 @@ in the data folder; other websites and other computers are refused.
   the list of what was asked for: no tick without saying what was seen, none while a change is untried, and an answer with open lines is sent
   back twice at most. A line about a web page comes with a check (`proof.ts`: page, steps, what must be true): Atlas runs it on a freshly opened page, only its
   result ticks that line, and it runs the checks again when code changed after them. `brief.ts` tells a model on this PC the project's notes and the top folder; it is added when sending and not kept.
+  `parts/first-look.ts` looks before the model does: when a request asks to repair or check a page that is there (the file that is open, the one that is named,
+  or the only page in the folder), Atlas opens it in the closed room before the first round and tries the page as it opens, the keys the request names, the
+  space bar and each button, each on a freshly opened page, three side by side and for 20 seconds at most. What it measured is said with the brief in at
+  most 1,200 letters, in the words of the checks of the list; it is not kept, and the log gets counts only. Buttons that may empty or leave the page are not
+  pressed, Stop ends it at once, and when anything goes wrong the model simply starts without it.
   `answers.ts` undoes what the file tools changed in one answer; what a command changed is not known to it.
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over

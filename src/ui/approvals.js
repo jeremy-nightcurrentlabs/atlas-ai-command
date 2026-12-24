@@ -231,7 +231,7 @@ export function toolLine(tool) {
   if (!tool) return null;
   const asking = tool.state === 'asking';
   return h('div', { class: `tool-now${asking ? ' asking' : ''}`, role: 'status' }, icon(asking ? 'hand' : 'tools', 17),
-    h('span', { text: asking ? `Waiting for your answer: ${tool.title || tool.name}` : `Using a tool: ${tool.title || tool.name}` }));
+    h('span', { text: asking ? `Waiting for your answer: ${tool.title || tool.name}` : tool.own ? tool.title : `Using a tool: ${tool.title || tool.name}` }));
 }
 export function usedLine(used) {
   if (!used?.length) return null;
