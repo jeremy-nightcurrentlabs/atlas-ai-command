@@ -13,7 +13,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 
 const W = 1280, H = 800;
-const OPEN_MS = 6000;          // the page must have opened by then
+const OPEN_MS = 6000;          // no sign of life for this long while it opens: it froze
+const OPEN_MOST_MS = 25_000;   // the page must have opened by then. On a slow computer a page with many parts needs its time
 const FROZE_MS = 4000;         // no answer for this long: it froze
 const CLOSE_AFTER_MS = 500;    // nobody closes a page in the same moment as pressing something: it has this long to store it
 const LOOK_MS = 1000;          // how long a check waits for something to show up
@@ -226,6 +227,7 @@ const EYES = `var eyes = (() => {
 class Froze extends Error { constructor(m = 'froze') { super(m); this.froze = true; } }
 class Gone extends Error { constructor(m) { super(m); this.gone = true; } }
 class No extends Error { }            // a check that did not pass: the message is the sentence
+const CUT = '\u0002';                 // in such a sentence: what was seen ends here, and what was expected begins
 const FROZE = 'it froze: the page stopped reacting. Look for a loop that never ends.';
 const TOO_BUSY = 'it kept the processor of this PC far too busy for a long time and had to be closed. Look for work that runs on several threads and never ends.';
 const TOO_BIG = 'it kept using more and more memory and had to be closed. Look for something that grows without end.';
@@ -316,7 +318,13 @@ class Page {
     if (this.closed) throw new Gone('the page is closed.');
     this.eyes = null; const loaded = new Promise(r => { this.loaded = r; });
     wc.loadURL(HOME).catch(() => { });
-    await this.hold(loaded, OPEN_MS);
+    // A page that still answers is only slow. One that no longer answers has frozen.
+    const end = Date.now() + OPEN_MOST_MS; let open = false; void loaded.then(() => { open = true; });
+    while (!open) {
+      if (Date.now() > end) throw new Gone(`it was still opening after ${OPEN_MOST_MS / 1000} seconds.`);
+      const alive = d.sendCommand('Runtime.evaluate', { expression: '1' }).catch(() => { });      // the old page may go while it is asked: that is an answer too
+      await this.hold(Promise.race([loaded, alive]), OPEN_MS); await this.hold(Promise.race([loaded, sleep(250)]));
+    }
     await this.see('ready()');
     await this.calm(wc);
   }
@@ -457,19 +465,19 @@ const isGlobal = n => /^[A-Za-z_$][\w$]*$/.test(n) ? `(typeof ${n} === 'undefine
 
 async function callStep(page, s) {
   const said = s.call + '(' + s.with.map(show).join(', ') + ')';
-  const expression = `(async () => { const f = ${isGlobal(s.call)}; if (typeof f !== 'function') return { no: 1 };
-    let v; try { v = await f(...${JSON.stringify(s.with).replace(/</g, '\\u003c')}); } catch (e) { return { threw: String(e && e.message || e).slice(0, 300) }; }
-    if (v === undefined) return { nothing: 1 };
-    try { return { json: JSON.stringify(v, (_k, x) => typeof x === 'number' && !Number.isFinite(x) ? '\\u0001' + x : typeof x === 'bigint' ? Number(x) : x) ?? '"\\u0001something that is not plain data"' }; } catch { return { json: '"\\u0001something that is not plain data"' }; } })()`;
+  const expression = `(async () => { const $f$ = ${isGlobal(s.call)}; if (typeof $f$ !== 'function') return { no: 1 };
+    let $v$; try { $v$ = await $f$(...${JSON.stringify(s.with).replace(/</g, '\\u003c')}); } catch (e) { return { threw: String(e && e.message || e).slice(0, 300) }; }
+    if ($v$ === undefined) return { nothing: 1 };
+    try { return { json: JSON.stringify($v$, (_k, x) => typeof x === 'number' && !Number.isFinite(x) ? '\\u0001' + x : typeof x === 'bigint' ? Number(x) : x) ?? '"\\u0001something that is not plain data"' }; } catch { return { json: '"\\u0001something that is not plain data"' }; } })()`;
   const a = await page.cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, timeout: FROZE_MS - 500 }).catch(e => { throw e.gone ? e : new Froze(said); });
   if (a.exceptionDetails) throw /terminated/i.test(JSON.stringify(a.exceptionDetails)) ? new Froze(said) : new No(said + ' could not be tried: ' + plainError(a.exceptionDetails));
   const r = a.result.value ?? {};
   if (r.no) throw new No('There is no function called ' + q(s.call) + '.');
-  if (r.threw !== undefined) throw new No(said + ' stopped with an error: ' + q(r.threw, 200) + '. ' + show(s.gives) + ' was expected.');
-  if (r.nothing) { if (s.gives === null) return; throw new No(said + ' gave nothing back, but ' + show(s.gives) + ' was expected.'); }
+  if (r.threw !== undefined) throw new No(said + ' stopped with an error: ' + q(r.threw, 200) + CUT + '. ' + show(s.gives) + ' was expected.');
+  if (r.nothing) { if (s.gives === null) return; throw new No(said + ' gave nothing back' + CUT + ', but ' + show(s.gives) + ' was expected.'); }
   if (typeof r.json !== 'string') { throw new No(said + ' gave no usable answer.'); }
   let got; try { got = JSON.parse(r.json); } catch { throw new No(said + ' gave no usable answer.'); }
-  if (!same(got, s.gives)) throw new No(said + ' gave ' + (unmark(got) ?? show(got)) + ', but ' + show(s.gives) + ' was expected.');
+  if (!same(got, s.gives)) throw new No(said + ' gave ' + (unmark(got) ?? show(got)) + CUT + ', but ' + show(s.gives) + ' was expected.');
 }
 
 async function keyDown(page, k, repeat) { page.input({ type: 'keyDown', keyCode: k.code, modifiers: repeat ? [...k.mods, 'isAutoRepeat'] : k.mods }); if (k.char) page.input({ type: 'char', keyCode: k.char === '\r' ? 'Enter' : k.char, modifiers: k.mods }); }
@@ -562,23 +570,23 @@ async function runCheck(page, check) {
         const l = s.on === undefined ? { text: [await page.eye('page'), ...page.said].join('\n'), visible: true } : await page.eye('look', s.on); if (!l) return WHY_NOT.missing(s.on);
         if (plain(l.text).includes(plain(s.has)) !== !!s.not) return '';
         if (s.on === undefined) return s.not ? 'the page still showed ' + q(s.has) + '.' : 'the page did not show ' + q(s.has) + ' anywhere. It showed ' + (plain(l.text) ? q(l.text, 160) : 'no words') + '.' + (await page.eye('drawn') ? ' Words drawn in a canvas cannot be read here; put them in an element of their own.' : '');
-        if (s.not) return 'the part ' + q(s.on) + ' showed ' + q(l.text) + ', which should not have ' + q(s.has) + ' in it.';
-        if (!l.visible) return 'the part ' + q(s.on) + ' could not be seen. It should show ' + q(s.has) + '.';
-        return 'the part ' + q(s.on) + ' showed ' + (plain(l.text) ? q(l.text) : l.canvas ? 'only a picture (words drawn in a canvas cannot be read here; put them in an element of their own)' : 'nothing') + ', but ' + q(s.has) + ' was expected.';
+        if (s.not) return 'the part ' + q(s.on) + ' showed ' + q(l.text) + CUT + ', which should not have ' + q(s.has) + ' in it.';
+        if (!l.visible) return 'the part ' + q(s.on) + ' could not be seen' + CUT + '. It should show ' + q(s.has) + '.';
+        return 'the part ' + q(s.on) + ' showed ' + (plain(l.text) ? q(l.text) : l.canvas ? 'only a picture (words drawn in a canvas cannot be read here; put them in an element of their own)' : 'nothing') + CUT + ', but ' + q(s.has) + ' was expected.';
       }, s.within);
       else if (s.see === 'empty') await look(async () => {
         const l = await page.eye('look', s.on); if (!l) return WHY_NOT.missing(s.on); const bare = !plain(l.text) && !l.kids;
-        return bare !== !!s.not ? '' : s.not ? 'the part ' + q(s.on) + ' was empty, but it should show something.' : 'the part ' + q(s.on) + ' showed ' + (plain(l.text) ? q(l.text) : 'something') + ', but it should be empty.';
+        return bare !== !!s.not ? '' : s.not ? 'the part ' + q(s.on) + ' was empty' + CUT + ', but it should show something.' : 'the part ' + q(s.on) + ' showed ' + (plain(l.text) ? q(l.text) : 'something') + CUT + ', but it should be empty.';
       }, s.within);
       else if (s.see === 'number') await look(async () => {
         const l = await page.eye('look', s.on); if (!l) return WHY_NOT.missing(s.on); const n = firstNumber(l.text);
         if (n !== null && compare(s.is, n, s.than, 0.005 + 1e-9)) return '';
-        const need = ', but ' + NEED[s.is] + s.than + ' was expected.'; if (!l.visible) return 'the part ' + q(s.on) + ' could not be seen' + need;
+        const need = CUT + ', but ' + NEED[s.is] + s.than + ' was expected.'; if (!l.visible) return 'the part ' + q(s.on) + ' could not be seen' + need;
         return 'the part ' + q(s.on) + ' showed ' + (plain(l.text) ? (n === null ? q(l.text) + ', which has no number in it' : q(l.text)) : l.canvas ? 'only a picture (numbers drawn in a canvas cannot be read here; put them in an element of their own)' : 'nothing') + need;
       }, s.within);
       else if (s.see === 'count') await look(async () => {
         const l = await page.eye('look', s.on); if (!l) return WHY_NOT.missing(s.on); if (compare(s.is, l.kids, s.than, 0)) return '';
-        return 'the part ' + q(s.on) + ' had ' + l.kids + (l.kids === 1 ? ' thing' : ' things') + ' in it, but ' + NEED[s.is] + s.than + ' was expected.';
+        return 'the part ' + q(s.on) + ' had ' + l.kids + (l.kids === 1 ? ' thing' : ' things') + ' in it' + CUT + ', but ' + NEED[s.is] + s.than + ' was expected.';
       }, s.within);
       else if (s.see === 'changed') {
         const was = base.get(s.on) ?? { look: null, px: null };
@@ -591,13 +599,13 @@ async function runCheck(page, check) {
           return differs(was.px, await page.pixels(s.on));
         };
         const said = was.look && plain(was.look.text) && !was.look.canvas ? q(was.look.text) : '';
-        if (s.not) { const c = await now(); if (c === null) throw new No('@' + WHY_NOT.missing(s.on)); if (c) { const l = await page.eye('look', s.on); throw new No('@the part ' + q(s.on) + ' changed' + (l && plain(l.text) !== plain(was.look?.text ?? '') ? ' from ' + (said || 'nothing') + ' to ' + (plain(l.text) ? q(l.text) : 'nothing') : '') + ', but it should have stayed the same.'); } }
+        if (s.not) { const c = await now(); if (c === null) throw new No('@' + WHY_NOT.missing(s.on)); if (c) { const l = await page.eye('look', s.on); throw new No('@the part ' + q(s.on) + ' changed' + (l && plain(l.text) !== plain(was.look?.text ?? '') ? ' from ' + (said || 'nothing') + ' to ' + (plain(l.text) ? q(l.text) : 'nothing') : '') + CUT + ', but it should have stayed the same.'); } }
         else await look(async () => { const c = await now(); return c === null ? WHY_NOT.missing(s.on) : c ? '' : 'the part ' + q(s.on) + (said ? ' still showed ' + said + '.' : ' still looked the same.'); });
       } else if (s.see === 'moved') {
         const from = base.get(s.on)?.at; if (s.not) await sleep(250);
         const gone = async () => { const at = await page.eye('place', s.on); if (!at || !from) return null; const x = at.x - from.x, y = at.y - from.y; return s.way ? { left: -x, right: x, up: -y, down: y }[s.way] >= 2 : Math.hypot(x, y) >= 2; };
         const way = s.way ? ' ' + s.way : '';
-        if (s.not) { const g = await gone(); if (g === null) throw new No('@' + WHY_NOT[await page.eye('look', s.on) ? 'hidden' : 'missing'](s.on)); if (g) throw new No('@the part ' + q(s.on) + ' moved' + way + ', but it should have stayed where it was.'); }
+        if (s.not) { const g = await gone(); if (g === null) throw new No('@' + WHY_NOT[await page.eye('look', s.on) ? 'hidden' : 'missing'](s.on)); if (g) throw new No('@the part ' + q(s.on) + ' moved' + way + CUT + ', but it should have stayed where it was.'); }
         else await look(async () => { const g = await gone(); return g === null ? WHY_NOT[await page.eye('look', s.on) ? 'hidden' : 'missing'](s.on) : g ? '' : 'the part ' + q(s.on) + ' did not move' + way + '.'; });
       } else throw new No('This check has a step the test room does not know.');
       if (s.on !== undefined) await lookedAt(s.on);
@@ -605,13 +613,13 @@ async function runCheck(page, check) {
     }
     return { ok: true };
   } catch (e) {
-    const doing = check.steps[did.length + looked], sofar = doing?.do ? [...did, didWords(doing)] : did;
+    const at = did.length + looked, doing = check.steps[at], sofar = doing?.do ? [...did, didWords(doing)] : did;
     if (e.froze) return { ok: false, froze: true, why: e.message !== 'froze' ? e.message + ' never came back: it froze. Look for a loop that never ends.' : after(sofar) + FROZE };
     if (e.gone) return { ok: false, why: after(sofar) + e.message };
     const err = page.errors[0], no = await page.eye('refused').catch(() => null);   // the browser itself stops a form with a field it finds wrong, and says so only in a small balloon
     const also = (no ? ' The browser did not accept what was in ' + q(no.on) + ' and stopped the form: ' + q(no.says, 160) + '.' : '') + (err ? ' The page also reported an error: ' + q(err, 200) + '.' : '');
     if (!(e instanceof No)) return { ok: false, why: after(did) + 'this could not be tried: ' + short(e.message, 160) };
-    const m = e.message; return { ok: false, why: short((m[0] === '@' ? after(did) + m.slice(1) : m) + also, 900) };
+    const saw = e.message.split(CUT)[0].replace(/^@/, ''), m = e.message.replaceAll(CUT, ''); return { ok: false, at, saw: short(saw, 300), why: short((m[0] === '@' ? after(did) + m.slice(1) : m) + also, 900) };
   }
 }
 
@@ -663,7 +671,7 @@ async function runJob(job) {
       if (job.stopped) return;
       if (i < 0) { const r = await runBasics(page, job, failed); if (r.lost) dead = 'It ' + (r.lost === 'froze' ? 'froze' : 'had to be closed') + ' while opening, so this could not be tried.'; tell({ t: 'done', id: job.id, n, ...r }); return; }
       const m = failed ? { ok: false, froze: !!failed.froze, why: failed.froze ? 'While opening, ' + FROZE : 'While opening, ' + (failed.gone ? failed.message : 'something went wrong: ' + short(failed.message)) } : await runCheck(page, job.checks[i].check);
-      if (!job.stopped) tell({ t: 'done', id: job.id, n, marked: { ok: m.ok, ...(m.why ? { why: m.why } : {}) }, froze: !!m.froze, errors: page.errors, asked: [...page.asked.values()] });
+      if (!job.stopped) tell({ t: 'done', id: job.id, n, marked: { ok: m.ok, ...(m.why ? { why: m.why } : {}), ...(m.saw ? { at: m.at, saw: m.saw } : {}) }, froze: !!m.froze, errors: page.errors, asked: [...page.asked.values()] });
     } finally { page.close(); job.pages.delete(page); }
   };
   const lane = async () => { while (todo.length && !job.stopped) await one(todo.shift()); };

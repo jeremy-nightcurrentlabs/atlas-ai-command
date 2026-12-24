@@ -47,7 +47,7 @@ export type Work = { kind: Kind; content: string };
 
 // ---------- the test room
 
-export type Marked = { id: string; ok: boolean; why?: string };     // why: one plain sentence when it is not ok
+export type Marked = { id: string; ok: boolean; why?: string; at?: number; saw?: string };     // why: one plain sentence when it is not ok. at, saw: the step it stopped at, from 0, and what was seen there, without what was expected
 /** The checks every piece of work gets, whatever the exam says. No model is needed for them. */
 export const BASICS = {
   opens: 'It opens without errors',

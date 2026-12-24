@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Atlas Proof finds more of its own wrong checks:** before an exam is sealed, Atlas makes sample answers and lets them take it. A check that they all fail is looked at once more, and it stays only if the agreed list really says so. Writing an exam takes a few minutes longer. A wrong check can still slip through, and you can take it out as before.
+- Repaired: in Atlas Proof a page that opens slowly on a slow computer is waited for as long as it still answers, and is no longer called frozen after six seconds.
 - **The coding agent finishes sooner:** when Atlas cannot check a line of its list, it now tells the model so and how to go on, instead of refusing the same line again and again.
 - **Long work keeps the file in mind:** when a model's memory gets full, Atlas now first leaves out what it read twice, and the file it is working on last. Before, a model forgot the file and read it again and again.
 - **Atlas understands more of the checks a model writes:** remarks beside a check no longer make it unreadable, falling snow and "needs no internet" can be checked, and a check that would be right on every page no longer counts.

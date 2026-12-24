@@ -150,7 +150,7 @@ process.on('exit', () => { for (const c of running) c.kill(); });
 
 const short = (w: string) => (/^https?:/.test(w) ? w : path.basename(w));
 const setup: Setup = { kind: 'setup', at: Date.now(), worker: short(a.worker!), examiner: short(a.examiner!), workerModel: a['worker-model'], examinerModel: a['examiner-model'], tasks: jobs.map(t => t.id), tries, mends, seed, room, memory, parallel, think: a.think, minutes: a.minutes ? Number(a.minutes) : undefined,
-  code: crypto.createHash('sha256').update(['../../src/core/proof/exam.ts', '../../src/core/proof/run.ts', '../../src/marker/room.cjs', './tasks.ts'].map(f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('')).digest('hex').slice(0, 12) };     // the prompts, the marking and the jobs: a run is about one version of them
+  code: crypto.createHash('sha256').update(['../../src/core/proof/exam.ts', '../../src/core/proof/run.ts', '../../src/core/proof/marker.ts', '../../src/marker/room.cjs', './tasks.ts'].map(f => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('')).digest('hex').slice(0, 12) };     // the prompts, the marking and the jobs: a run is about one version of them
 const before = read(), old = before.find((r): r is Setup => r.kind === 'setup');
 // Two different runs in one folder would be added up as if they were one.
 if (old && JSON.stringify({ ...old, at: 0 }) !== JSON.stringify({ ...JSON.parse(JSON.stringify(setup)), at: 0 })) quit(`${out} holds a run with other settings, or made with another version of Atlas. Choose another --out, or the same settings to go on with it.`);
@@ -185,7 +185,7 @@ if (todo.length) {
         const r = await on(brokenWork(t, x)), f = failed(r);
         broken.push({ what: x.what, caught: !basicsOk(r) || f.size > 0, caughtFairly: !basicsOk(r) || sound.some(y => f.has(y.id)) });
       }
-      rec = { kind: 'exam', task: t.id, exam, weak: made.weak.length, unsure: made.unsure.length, other: made.other.length, unsureWrong: made.unsure.length ? failed(await marker.mark({ work: work(t), names: t.plan.names, checks: made.unsure })).size : 0, ...c, broken,
+      rec = { kind: 'exam', task: t.id, exam, weak: made.weak.length, unsure: made.unsure.length, other: made.other.length, against: made.against.length, againstRight: made.against.length ? made.against.length - failed(await marker.mark({ work: work(t), names: t.plan.names, checks: made.against })).size : 0, unsureWrong: made.unsure.length ? failed(await marker.mark({ work: work(t), names: t.plan.names, checks: made.unsure })).size : 0, ...c, broken,
         wrong: exam.checks.filter(x => wrong.has(x.id)).map(x => ({ id: x.id, open: exam.open.includes(x.id), says: x.says, steps: x.steps, why: right.checks.find(m => m.id === x.id)?.why ?? '' })) };
     }
     put(rec); report();

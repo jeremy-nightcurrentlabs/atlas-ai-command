@@ -299,7 +299,7 @@ test('no files, no permissions, no way to the program around it', { skip }, asyn
     await t('import',()=>import(${S}));await t('picker',()=>showOpenFilePicker());await t('require',()=>require('fs').readFileSync(${JSON.stringify(secret)}));await t('process',()=>process.version);await t('module',()=>module.id);
     await t('camera',()=>navigator.mediaDevices.getUserMedia({video:true}));await t('place',()=>new Promise((y,n)=>navigator.geolocation.getCurrentPosition(y,n)));await t('notify',async()=>{if(await Notification.requestPermission()!=='granted')throw 1;return 'yes'});
     await t('clip',()=>navigator.clipboard.readText());await t('open',()=>window.open('about:blank').location.href);await t('sw',()=>navigator.serviceWorker.register('/work.js'));
-    out.textContent='done '+o.filter(x=>!x.endsWith(':no')).join(' ')})()</script>`, [check('out', { do: 'wait', ms: 500 }, { see: 'text', on: 'out', has: 'done' }), check('leak', { do: 'wait', ms: 500 }, { see: 'text', has: 'TOP-SECRET' }), check('any', { do: 'wait', ms: 500 }, { see: 'text', on: 'out', has: ':' })]);
+    out.textContent='done '+o.filter(x=>!x.endsWith(':no')).join(' ')})()</script>`, [['out', { see: 'text', on: 'out', has: 'done' }], ['leak', { see: 'text', has: 'TOP-SECRET' }], ['any', { see: 'text', on: 'out', has: ':' }]].map(([id, look]) => check(id as string, { see: 'text', on: 'out', has: 'done', within: 10_000 }, look as Step)));
   passes(r, 'out'); assert.ok(why(r, 'leak')); assert.match(why(r, 'any'), /showed "done", but/, why(r, 'any')); fs.rmSync(path.dirname(secret), { recursive: true });
 });
 
@@ -332,6 +332,18 @@ test('a look sees which way something moved, also in a page where other things m
     check('other key', hold('a'), { see: 'moved', on: 'paddle', not: true }), check('wrong way', hold('ArrowLeft'), { see: 'moved', on: 'paddle', way: 'right' })];
   const good = await page(html(true), checks, named('field', 'ball', 'paddle')), dead = await page(html(false), checks, named('field', 'ball', 'paddle'));
   passes(good, 'left', 'other key'); assert.match(why(good, 'wrong way'), /"paddle" did not move right/); assert.match(why(dead, 'left'), /"paddle" did not move left/); passes(dead, 'other key');
+});
+
+test('what was seen is said without what was expected, whatever the words are', { skip }, async () => {
+  const r = await page('<p id="msg">Nice try, but too low</p><p id="n">3</p>', [check('a', { see: 'text', on: 'msg', has: 'Close, but no' }), check('b', { see: 'text', on: 'msg', has: 'nice', not: true }), check('c', { see: 'number', on: 'n', is: 'equal', than: 4 }), check('d', { see: 'empty', on: 'msg' })], named('msg', 'n'));
+  assert.deepEqual(r.checks.map(c => c.saw), ['the part "msg" showed "Nice try, but too low"', 'the part "msg" showed "Nice try, but too low"', 'the part "n" showed "3"', 'the part "msg" showed "Nice try, but too low"']); assert.deepEqual(r.checks.map(c => c.at), [0, 0, 0, 0]); assert.match(why(r, 'a'), /but "Close, but no" was expected\.$/); assert.ok(r.checks.every(c => !/\u0002/.test(c.why! + c.saw)));
+  const f = await functions('function f(x) { return x + 1 }\nfunction v() { throw new Error("bad") }', [check('a', { call: 'f', with: [1], gives: 2 }), check('b', { call: 'f', with: [1], gives: 5 }), check('c', { call: 'v', with: [], gives: 'zzz' })], [{ name: 'f', is: 'function', means: '' }, { name: 'v', is: 'function', means: '' }]);
+  assert.equal(f.checks[0].ok, true, 'a function may be called f'); assert.equal(f.checks[1].saw, 'f(1) gave 2'); assert.doesNotMatch(f.checks[2].saw!, /zzz/);
+});
+
+test('a page that opens slowly but still answers is waited for', { skip }, async () => {
+  const busy = '<script>{const end=Date.now()+3500;while(Date.now()<end);}</script>', r = await page(`<p id="out">no</p>${busy}<p>a</p>${busy}<script>out.textContent='open'</script>`, [check('a', { see: 'text', on: 'out', has: 'open' })], named('out'));
+  assert.equal(basic(r, 'answers').ok, true, basic(r, 'answers').why); passes(r);
 });
 
 test('a page that reads its storage at once is never given one that nothing keeps', { skip }, async () => {

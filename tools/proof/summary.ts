@@ -6,7 +6,7 @@ import { stepWords } from '../../src/core/proof/exam.ts';
 type Cost = { ms: number; tokens: number; asks: number };
 export type Setup = { kind: 'setup'; at: number; worker: string; examiner: string; workerModel?: string; examinerModel?: string; tasks: string[]; tries: number; mends: number; seed: number; room: number; memory: number; parallel: number; think: boolean; minutes?: number; code: string };
 /** wrong: the checks a known right solution fails. caughtFairly: caught by a check that is itself right. */
-export type ExamRec = { kind: 'exam'; task: string; exam?: Exam; weak?: number; unsure?: number; unsureWrong?: number; other?: number; trouble?: string; wrong?: { id: string; open: boolean; says: string; steps: Step[]; why: string }[]; broken?: { what: string; caught: boolean; caughtFairly: boolean }[] } & Cost;
+export type ExamRec = { kind: 'exam'; task: string; exam?: Exam; weak?: number; unsure?: number; unsureWrong?: number; other?: number; against?: number; againstRight?: number; trouble?: string; wrong?: { id: string; open: boolean; says: string; steps: Step[]; why: string }[]; broken?: { what: string; caught: boolean; caughtFairly: boolean }[] } & Cost;
 type Truth = { ok: boolean; fails: string[] };
 /** first: the first answer of the try, as it came. last: what the try ended with, after mends. handed: Proof would hand it over. */
 export type TryRec = { kind: 'try'; task: string; n: number; first: Truth; last: Truth; examPass: boolean; handed: boolean; examFails: string[]; openOk?: number; openOf?: number; mended: number; trouble?: string } & Cost;
@@ -62,6 +62,7 @@ export function summary(recs: Rec[]): string {
     `- Quietly broken versions that no right check catches: ${of(broken.filter(b => !b.caughtFairly).length, broken.length)}`,
     `- Quietly broken versions the exam as a whole lets through: ${broken.filter(b => !b.caught).length} of ${broken.length}. This looks good only because a wrong check turns everything away, right work too`,
     `- Checks thrown away because a page that does nothing passes them: ${made.reduce((k, e) => k + (e.weak ?? 0), 0)}`,
+    `- Checks thrown away because no sample answer passed them and the plan does not bear them out: ${made.reduce((k, e) => k + (e.against ?? 0), 0)}, of which ${made.reduce((k, e) => k + (e.againstRight ?? 0), 0)} were right after all`,
     `- Checks thrown away because the examiner gave two different answers: ${made.reduce((k, e) => k + (e.unsure ?? 0), 0)}, of which ${made.reduce((k, e) => k + (e.unsureWrong ?? 0), 0)} were really wrong`,
     `- Checks thrown away because their steps do something else than their sentence says: ${made.reduce((k, e) => k + (e.other ?? 0), 0)}`, '');
   const cell = (a: boolean, b: boolean) => all.filter(t => t.last.ok === a && t.examPass === b).length;

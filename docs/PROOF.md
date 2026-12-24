@@ -17,9 +17,9 @@ somebody else can check.
 
 1. **Agree once.** The owner's wish is turned into a short list of what "done" means, in plain sentences, with a name for every
    part. The owner reads it, can change the sentences, and says yes.
-2. **An exam, before the work.** A model writes checks from the agreed list alone. It is never shown any work.
+2. **An exam, before the work.** A model writes checks from the agreed list alone. It is never shown any of the tries.
 3. **The exam is tried out itself**, so that checks which prove nothing, or that the examiner answers differently the second time,
-   are thrown away. This finds many wrong checks, not all.
+   are thrown away. Sample answers take it too, and a check that they all fail has to be borne out by the plan. This finds many wrong checks, not all.
 4. **Sealed.** The exam gets a fingerprint before the first try. An exam that is changed later no longer fits that fingerprint.
 5. **Mostly secret.** The working model is shown about a third of the checks as examples. It is never told what the rest are, how
    many there are, or how they went.
@@ -47,7 +47,7 @@ On our screen the owner can change, add and remove sentences. The names are show
 The names are what makes it possible for two models to work apart. The one that writes the exam and the one that does the work
 never speak to each other. What they share is the agreed list with its names: on a page the names are the ids of the elements, in a
 file of functions the names of the functions. The working model also gets the owner's own words and the open checks (step 5). The
-examiner gets neither the owner's words nor any work.
+examiner gets neither the owner's words nor any of the tries. For a check that its own samples fail (step 3) it is told what the sample showed.
 
 ### 2. Checks are data, never program code
 
@@ -109,6 +109,12 @@ exam is sealed, its checks go through these steps:
   (`Does message show "Write a book first"? yes or no`), so it still names what is looked for and is a weaker test.
 - **Does it do what it says?** The owner reads the sentence of a check, not its steps. So the model is asked for each check whether the
   steps bring about what the sentence speaks of. "Start works after the game is over" is thrown away when no step makes the game end.
+- **Sample answers.** A model makes a sample answer from the agreed list alone and it takes the checks. A second one takes those that the
+  first one failed. Samples are never shown to the working model, are never handed over and get no card. A check that a sample passes stays. For one that no
+  sample passes, the model is asked, in a new conversation, who is right: it gets the plan, the steps, what the check expects and what the
+  sample showed, as A and B in random order, without being told which is which. The check stays only if the plan bears it out. If the plan leaves it open, or bears out the sample, it is thrown
+  away. A failed sample alone is never the reason, because samples can be wrong too. A sample that does not open or passes nothing is not counted, and if none
+  can be made the exam goes on without this step.
 - **A stricter round.** Once there are 6 checks or more, the model is asked one last time. It picks the four sentences
   that are easiest to get wrong, names how somebody could get them wrong without noticing (a limit that is passed, something done a second time, an old value that stays), and
   writes 4 checks that such work fails. These go through the same filters.
@@ -124,7 +130,8 @@ None of this makes an exam right. A model can give the same wrong answer twice, 
 every good try. That is why the owner can read the exam afterwards and take a check out (step 8).
 
 We worked out one more filter on paper and do **not** use it: dropping checks that no try passes. In our first experiment that would
-have handed over six results, five of them wrong. Bad tries fail the good checks too.
+have handed over six results, five of them wrong. Bad tries fail the good checks too. The sample answers above differ in this: what they fail
+is only a reason to ask the plan again.
 
 ### 4. The seal
 
@@ -308,6 +315,29 @@ and the one about a shopping list were gone, and both got a card. One job still 
 worded. With better words, in one more run of four jobs, it was 2 of 12 there and 3 of 57 over all four; three of the four got a card, all on right
 work. The two in the guessing game could not be passed by any work. Atlas now throws that kind away by itself. So how a prompt is worded
 still decides a lot, and a wrong check that the model believes twice is not noticed.
+
+### Sample answers before the seal
+
+We looked at 41 real first answers to these exams. Whenever right work failed a check, the check was wrong. So sample answers now take the exam
+before it is sealed, and the plan settles what they fail (step 3). Both parts were tried with Qwen4 35B on the same graphics card.
+
+**Settling alone.** 143 disputes between a check and a page, whose right side we know (`tools/proof/disputes.ts`). We wrote most of them ourselves:
+
+| The right side is | Decided rightly |
+|---|---|
+| the check | kept 76 of 83 |
+| the work, so the check is wrong | thrown out 29 of 30 |
+| neither, the plan leaves it open | thrown out 28 of 30 |
+
+Six of the seven right checks that were lost were in two answers that ran out of room and settled nothing. Atlas now asks such cases again, two at a time. That was
+added after this test, and these two questions were not asked again.
+
+**Whole exams.** Six jobs that had made trouble before, once each: guess, clock-text, hangman, slide-row, tip-page and shopping. All six got a card on the first try and all six
+results are right by the hand-written truth. Of 83 checks one was wrong: with 0 people the tip page should show nothing, says the check, and the plan
+does not say so. The settling went wrong on just this point. In these six exams the new step threw away a single check, and that one was wrong. It costs time: an exam took 2½ to 7 minutes.
+Two of twelve broken versions got through, both of hangman, whose exam never plays until the game is lost.
+
+These are few jobs, run once, and the step was made with their faults in mind. They show that it does no harm there. How much it helps on new jobs is not measured yet.
 
 ### Whole jobs, from one sentence to the card
 
