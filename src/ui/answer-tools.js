@@ -117,7 +117,8 @@ export function notesLines(notes) {
       : /^the conversation is too long for this model to use tools/i.test(n) ? 'The conversation is too long for this model to use tools as well. Start a new conversation to use tools again.'
         : /^summed up the earlier part/i.test(n) ? 'This conversation got long, so Atlas summed up the earlier part to make room.'
         : /^left out the earlier part/i.test(n) ? 'This conversation got long, and the earlier part could not be summed up, so it was left out of this answer.'
-        : /^a checker looked at the work and found nothing/i.test(n) ? 'A checker looked at this work and found nothing wrong. That is a second opinion, not a guarantee.'
+        : /^a checker tried the work and found nothing/i.test(n) ? 'A checker opened this and used it, and found nothing wrong. It may still have missed something.'
+        : /^a checker read the work and found nothing/i.test(n) ? 'A checker read this work and found nothing wrong, but did not run it. Try it yourself before you rely on it.'
         : /^the last check found problems/i.test(n) ? 'The last check found problems, and nobody has checked the work since. Try it yourself before you rely on it.'
         : /^the check of the work did not finish/i.test(n) ? 'Atlas wanted to have this work checked, but the check did not finish.'
         : rounds ? `Atlas stopped using tools after ${rounds[1]} rounds, so the answer may not be finished.`

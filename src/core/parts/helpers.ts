@@ -33,7 +33,7 @@ const ORDERS: Record<HelperRole, string> = {
 };
 const TITLE: Record<HelperRole, string> = { looker: 'Looker', builder: 'Builder', checker: 'Checker' };
 
-type Done = Pick<Job, 'result' | 'detail' | 'partial' | 'changed' | 'touchedBy' | 'ranOn'>;
+type Done = Pick<Job, 'result' | 'detail' | 'partial' | 'changed' | 'touchedBy' | 'ranOn' | 'messages'>;
 type Want = { role: HelperRole; task: string; files: string[] };
 
 /** What a model asked for, checked. Throws in words the model can act on. */
@@ -68,6 +68,12 @@ export function verdictOf(text: string): 'good' | 'problems' | undefined {
 
 function install(d: PartDeps) {
   const { core } = d, { jobs, tools } = core;
+  /** Checkers of web pages: they must open the page, not only read it. */
+  const pages = new Set<string>();
+  const canTry = (ctx: ToolCtx) => tools.offer(ctx, ['try_page']).length > 0;
+  const didTry = (j: { messages?: Job['messages'] }) => !!j.messages?.some(m => m.role === 'tool' && m.name === 'try_page' && !/^(?:That did not work|There is no tool)/.test(m.content));
+  const nudge = (job: Job, ctx: ToolCtx) => (!pages.has(job.id) || didTry(job) || !canTry(ctx) ? null
+    : 'You judged this by reading only. Open the page with try_page now and use it like a person would: every key and button, also the ones that take something back or start again. Compare what the page shows after each step with what it should show. Then write your report again, from what you saw, with the RESULT line at the end.');
   const parentOf = (ctx: ToolCtx) => (ctx.jobId ? jobs.live.get(ctx.jobId) : undefined);
 
   const instructions = (h: Want, ctx: ToolCtx) => {
@@ -79,11 +85,13 @@ function install(d: PartDeps) {
   /** Starts one helper and waits for it. Never throws: what went wrong is in the report. */
   const start = async (h: Want, parent: Job, ctx: ToolCtx, names: string[]): Promise<Done> => {
     const task = h.task + (h.files.length ? `\n\n${h.role === 'builder' ? 'Change only these files' : 'Files to look at'}: ${h.files.join(', ')}` : '');
+    const page = h.role === 'checker' && [...h.files, h.task].some(f => /\.(html?|m?js|css)\b/i.test(f)) && canTry(ctx);
     let job: Job;
     try { job = jobs.submitText({ userId: parent.userId, space: parent.space, brainId: parent.brainId, priority: parent.priority, workspaceId: ctx.workspaceId, tools: names,
       messages: [{ role: 'system', own: true, content: instructions(h, ctx) }, { role: 'user', content: task }],
-      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined } }); }
+      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page } }); }
     catch (e) { return { result: 'failed', detail: (e as Error).message, partial: '' }; }
+    if (page) pages.add(job.id);
     const seen: HelperView = { id: job.id, role: h.role, state: job.state };
     (parent.helpers ??= []).push(seen);
     return new Promise(resolve => {
@@ -94,7 +102,7 @@ function install(d: PartDeps) {
         if (j.result === 'ok' && h.role === 'checker') seen.found = verdictOf(j.partial);
         if (JSON.stringify(seen) !== was) jobs.emit('job', parent);
         if (!j.result) return;
-        jobs.off('job', look); ctx.signal.removeEventListener('abort', stop);
+        pages.delete(job.id); jobs.off('job', look); ctx.signal.removeEventListener('abort', stop);
         resolve(j);
       };
       const stop = () => { void jobs.stopJob(job.id); };
@@ -126,9 +134,11 @@ function install(d: PartDeps) {
     if (checks.length) {
       const said = checks.map(j => (j.result === 'ok' ? verdictOf(j.partial) : undefined));
       parent.verdict = said.includes('problems') ? 'problems' : said.every(v => v === 'good') ? 'good' : undefined;
+      parent.byTrying = checks.every(didTry);
       if (parent.verdict) parent.changed = [];
       if (parent.verdict === 'problems') out.push('A checker can be wrong. Look at each fault it names, repair the real ones in the files, and then give your answer.');
     }
+    if (done.length > 1 && done.every(j => !j.ranOn)) out.push('(These helpers worked one after the other on this PC, not at the same time.)');
     return out.join('\n\n');
   };
 
@@ -158,7 +168,7 @@ function install(d: PartDeps) {
     return { id: 'check_' + crypto.randomBytes(6).toString('hex'), name: 'use_helpers', args: { helpers: [{ role: 'checker', files,
       task: `Somebody was asked to do the work below and says it is finished. Check whether the files do what was asked.\n\nThis was asked:\n${asked.length > 6000 ? asked.slice(0, 6000) + ' [...]' : asked}` }] } };
   };
-  core.parts.helpers = { check };
+  core.parts.helpers = { check, nudge };
 }
 
 export const part: Part = { name: 'helpers', install };
