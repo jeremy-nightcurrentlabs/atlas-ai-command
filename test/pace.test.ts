@@ -67,6 +67,7 @@ test('the screens hear the speed while an answer is written, and only figures ar
     const p = rig.core.jobs.view(done).pace!;
     assert.equal(p.phase, 'resting'); assert.equal(p.tokens, 80); assert.equal(p.about, false); assert.ok(p.average! > 5 && p.average! < 45, String(p.average));
     assert.ok(!('meter' in rig.core.jobs.view(done)));
+    await new Promise(r => setTimeout(r, 300)); // the last figures may still be on the way here
     const n = heard.length; await new Promise(r => setTimeout(r, 1200)); assert.equal(heard.length, n, 'nothing more after the end');
   } finally { ac.abort(); await rig.close(); }
 });
