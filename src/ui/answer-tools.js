@@ -67,6 +67,16 @@ export function helperLines(helpers) {
   }));
 }
 
+/** What was asked for, line by line: ticked with what the model saw, or still open. done: the answer has ended. */
+export function planLines(plan, done) {
+  if (!plan?.length) return null;
+  const n = plan.filter(l => l.done).length;
+  return h('div', { class: 'plan' },
+    h('p', { class: 'plan-head' }, h('strong', { text: 'What you asked for' }), h('span', { text: `${n} of ${plan.length} confirmed` })),
+    h('ul', { 'aria-label': 'What you asked for' }, plan.map(l => h('li', { class: l.done ? 'is-done' : done ? 'is-open' : '' }, icon(l.done ? 'check' : done ? 'info' : 'clock', 15),
+      h('span', {}, l.what, l.done && l.seen ? h('span', { class: 'plan-seen', text: `The model says: ${l.seen}` }) : !l.done && done ? h('span', { class: 'plan-seen', text: 'Not confirmed. Please check this one yourself.' }) : null)))));
+}
+
 /** "Copy answer", for the end of a finished answer. */
 export function copyAnswer(text) {
   const b = h('button', { type: 'button', class: 'code-btn copy-answer', 'data-key': 'copy-answer' }, icon('file', 14), h('span', { text: 'Copy answer' }));

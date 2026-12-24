@@ -351,17 +351,18 @@ export class Workspaces {
     return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
   /** Puts a kept version back where it was. What is there now is kept first, so this can be undone too. */
-  restore(id: string, keptId: unknown) {
+  /** to: another place in the workspace than the one it was kept from. */
+  restore(id: string, keptId: unknown, to?: string) {
     const w = this.get(id);
     if (typeof keptId !== 'string' || !/^[\w-]+$/.test(keptId)) throw new WsError(400, 'That kept version does not exist');
     const dir = path.join(this.keepDir(w), keptId);
     let about: { path: string; dir: boolean }; try { about = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8')); } catch { throw new WsError(404, 'That kept version does not exist'); }
-    const full = this.resolve(w, about.path); this.canWrite(w, full);
+    const full = this.resolve(w, to ?? about.path); this.canWrite(w, full);
     this.keep(w, full, 'changed');
     fs.mkdirSync(path.dirname(full), { recursive: true });
     if (about.dir) { fs.rmSync(full, { recursive: true, force: true }); fs.cpSync(path.join(dir, 'item'), full, { recursive: true, verbatimSymlinks: true }); }
     else fs.copyFileSync(path.join(dir, 'item'), full);
-    return { path: about.path };
+    return { path: to ?? about.path };
   }
 
   /** Saves a text file. If the file changed on disk since it was opened, nothing is written and the screen is told. */

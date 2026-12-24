@@ -10,6 +10,8 @@ import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
 import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage } from '../try-page.ts';
 import { aiLog } from '../log.ts';
+import { locate, placeholder } from '../patch.ts';
+import { faultIn } from '../codecheck.ts';
 import { Workspaces } from '../workspace.ts';
 
 type Args = Record<string, any>;
@@ -92,6 +94,15 @@ function tools(core: Core): ToolDef[] {
     const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
     if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
     return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
+  };
+  /** What changed belongs to the answer the person sees, also when a helper did it. */
+  const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId;
+  /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
+  const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx) => {
+    const fault = await faultIn(p, now);
+    if (!fault) return nowTry(w, p, ctx);
+    aiLog(ctx.jobId ?? '--------', 'wrote code that cannot be read', { kind: path.extname(p).slice(0, 8) });
+    return ` BUT the file is broken as it is now, at ${fault}. Repair that first: read the lines around it, then use edit_file.`;
   };
   const anyChangeable = () => here().some(w => w.write);
   const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
@@ -217,19 +228,23 @@ function tools(core: Core): ToolDef[] {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the file', MAX_PATH);
         if (typeof args.content !== 'string') throw new Error('The text of the file is needed.');
-        const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created);
-        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${nowTry(w, r.path, ctx)}`;
+        // "The rest stays the same" instead of the rest: writing that would lose everything else in the file.
+        const had = !isPrivate(w.id, p, ctx) && exists(w, p) && !isFolder(w, p) ? ws.read(w.id, p) as any : null;
+        const gap = had?.kind === 'text' && args.content.length < had.text.length ? placeholder(args.content, had.text) : null;
+        if (gap) throw new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code: "${gap}". Use edit_file to change only a part, or write the whole file.`);
+        const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r);
+        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx)}`;
       },
     }),
 
     change({
       name: 'edit_file', title: 'Change part of a file',
-      description: 'Changes one place in a text file: the text in "find" is replaced by the text in "replace". "find" must be in the file exactly once, so include enough of the surrounding lines to make it the only match, written exactly as in the file (without the line numbers read_file shows). Read the file first. Use this for small changes, and write_file for whole new files. A copy of the earlier version is kept.',
+      description: 'Changes one place in a text file: the text in "find" is replaced by the text in "replace". "find" must be in the file exactly once, so include enough of the surrounding lines to make it the only match (or set "all" to change every place, for example for a new name), written exactly as in the file (without the line numbers read_file shows). Read the file first. Use this for small changes, and write_file for whole new files. A copy of the earlier version is kept.',
       parameters: { type: 'object', required: ['path', 'find', 'replace'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file to change.' },
-        find: { type: 'string', description: 'The exact text to replace. It must be in the file exactly once.' }, replace: { type: 'string', description: 'The text to put in its place. Empty to take the text out.' } } },
+        find: { type: 'string', description: 'The exact text to replace. It must be in the file exactly once.' }, replace: { type: 'string', description: 'The text to put in its place. Empty to take the text out.' }, all: { type: 'boolean', description: 'true: change every place with exactly this text.' } } },
       summary(args, ctx) {
         const at = where(args, ctx);
-        return `Change the file ${shown(args.path)} in ${at.name}: replace ${count(lines(String(args.find ?? '')), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
+        return `Change the file ${shown(args.path)} in ${at.name}: ${args.all === true ? 'everywhere in it, ' : ''}replace ${count(lines(String(args.find ?? '')), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
       },
       detail: args => `This text goes:\n\n${String(args.find ?? '')}\n\nThis text comes in its place:\n\n${String(args.replace ?? '') || '(nothing)'}`,
       async run(args, ctx) {
@@ -243,16 +258,28 @@ function tools(core: Core): ToolDef[] {
         const f: any = ws.read(w.id, p);
         if (f.sensitive && !core.guards.lifted('private', ctx)) throw new Error(PRIVATE);
         if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so it cannot be changed this way.');
+        if (args.find === args.replace) throw new Error('"find" and "replace" are the same, so nothing would change.');
         // A file with Windows line endings is matched as it is shown: the brain writes plain line ends.
-        const crlf = f.lineEnding === 'crlf' && !args.find.includes('\r');
-        const find1 = crlf ? args.find.replace(/\n/g, '\r\n') : args.find;
-        const put = crlf ? args.replace.replace(/\r?\n/g, '\r\n') : args.replace;
-        const found = f.text.split(find1).length - 1;
-        if (found === 0) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
-        if (found > 1) throw new Error(`The text to find is in ${f.path} ${found} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
-        const at = f.text.indexOf(find1);
-        const r = ws.write(w.id, p, f.text.slice(0, at) + put + f.text.slice(at + find1.length), { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx);
-        return `Changed ${r.path} in "${w.name}" at line ${f.text.slice(0, at).split('\n').length}. A copy of the earlier version is kept.${nowTry(w, r.path, ctx)}`;
+        const crlf = f.lineEnding === 'crlf' && !args.find.includes('\r'), eol = (s: string) => (crlf ? s.replace(/\r?\n/g, '\r\n') : s);
+        const before: string = crlf ? f.text.replace(/\r\n/g, '\n') : f.text;
+        let now: string, line: number, how = '';
+        if (args.all === true) {
+          const n = before.split(args.find).length - 1;
+          if (!n) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
+          line = before.slice(0, before.indexOf(args.find)).split('\n').length; now = before.split(args.find).join(args.replace); how = `, in ${count(n, 'place')}, the first`;
+        } else {
+          const at = locate(before, args.find, args.replace);
+          if (!('from' in at)) {
+            if (at.times) throw new Error(`The text to find is in ${f.path} ${at.times} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
+            // A model on another PC may not have been allowed to read here, so it is not shown any lines.
+            throw Object.assign(new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`), at.near && !ctx.remote ? { forModel: `The lines that come closest, as they are in the file now:\n${at.near.text}` } : {});
+          }
+          line = before.slice(0, at.from).split('\n').length; now = before.slice(0, at.from) + at.put + before.slice(at.to);
+          if (at.how === 'spaces') how = ' (the spaces at the start of the lines were taken from the file)';
+        }
+        if (now === before) throw new Error('That is how the file is already, so nothing would change.');
+        const r = ws.write(w.id, p, eol(now), { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx); core.answers.wrote(answerOf(ctx), w.id, r);
+        return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}`;
       },
     }),
 
@@ -263,7 +290,7 @@ function tools(core: Core): ToolDef[] {
       summary(args, ctx) { const at = where(args, ctx); return `Make the folder ${shown(args.path)} in ${at.name}.${at.note}`; },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
-        const r = ws.makeFolder(w.id, text(args.path, 'The path of the folder', MAX_PATH));
+        const r = ws.makeFolder(w.id, text(args.path, 'The path of the folder', MAX_PATH)); core.answers.madeFolder(answerOf(ctx), w.id, r.path);
         return `Made the folder ${r.path} in "${w.name}".`;
       },
     }),
@@ -278,7 +305,8 @@ function tools(core: Core): ToolDef[] {
         const from = text(args.from, 'The present path', MAX_PATH), to = text(args.to, 'The new path', MAX_PATH);
         // Under another name a private file would no longer be recognised as private.
         if (isPrivate(w.id, from, ctx)) throw new Error('That file usually holds passwords or keys. Files like that are not renamed by a brain.');
-        const r = ws.rename(w.id, from, to);
+        const was = path.relative(w.path, nameOf(w.id, from)).replace(/\\/g, '/'), dir = isFolder(w, from);
+        const r = ws.rename(w.id, from, to); core.answers.moved(answerOf(ctx), w.id, was, r.path, dir);
         return `Renamed ${shown(from)} to ${r.path} in "${w.name}".`;
       },
     }),
@@ -295,7 +323,7 @@ function tools(core: Core): ToolDef[] {
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path', MAX_PATH);
-        const full = nameOf(w.id, p); ws.delete(w.id, p); about(ctx).made.delete(full);
+        const full = nameOf(w.id, p), dir = isFolder(w, p); const { kept } = ws.delete(w.id, p); core.answers.deleted(answerOf(ctx), w.id, path.relative(w.path, full).replace(/\\/g, '/'), kept, dir); about(ctx).made.delete(full);
         return `Deleted ${shown(p)} from "${w.name}". A copy is kept, so the owner can put it back.`;
       },
     }),

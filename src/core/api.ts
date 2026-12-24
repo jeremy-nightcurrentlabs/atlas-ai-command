@@ -165,6 +165,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   tools.on('used', (u: unknown) => send('tool', u));
   jobs.on('delta', (job, text) => send('delta', { jobId: job.id, text }));
   jobs.on('pace', job => send('pace', { jobId: job.id, thinking: job.thinking, ...job.meter!.view() }));
+  jobs.on('heard', job => send('heard', { jobId: job.id }));
   jobs.on('reset', job => send('reset', { jobId: job.id }));
   jobs.on('finished', job => send('finished', seen(job, true)));
 
@@ -235,7 +236,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
             : `You are working in the workspace "${w.name}", a folder on this computer that is look only: you can read its files but you cannot make or change files. If the person asks you to make or change a file, say first that this workspace is look only and that they can press "Change" beside "Look only" to allow it, then give the content in your answer.`)
             : 'No workspace is open, so you cannot see or change files on this computer. When the person asks for a file, code, a web page, a script or a document and you have the tool give_file, use it: one call for each file, with the whole content. They then get a Download button, so do not repeat the content in your answer. Without that tool, give the content in your answer. They can open a folder on the Workspace screen to have you work on files there.',
           w && w.write ? (canRun && w.free ? 'You may change files and run commands in this workspace without asking: the owner chose that. Use it to finish the job: install what the project needs, run its tests and its build, read what goes wrong, repair it and run them again. When it needs a server, try it with try_site. Stay inside this folder, and start nothing that has to keep running after your answer.' : canRun ? 'You may also ask to run a command in this workspace; the owner is shown it first.' : 'You cannot run commands in this workspace.') : '',
-          w && w.write ? 'Do small jobs yourself. For a job with several separate parts, or to have finished work tested by someone who did not write it, use use_helpers.' : '',
+          w && w.write ? 'When the person asks for more than two things, first make a list with keep_plan: one line for each thing asked for. Do small jobs yourself. For a job with several separate parts, or to have finished work tested by someone who did not write it, use use_helpers.' : '',
           w?.free && w.write ? 'The owner is still asked before anything is sent outside this PC or a website is opened. If they say no, do not try again; tell them what you would have done.' : 'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
         ].filter(Boolean).join(' ') });
       }
@@ -282,6 +283,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return { here, kept: !!kept, path: kept ?? null };
     },
     'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return seen(j, true); },
+    'POST /api/jobs/([\\w-]+)/remark': async (req, _res, _u, m) => jobs.remark(m[1], (await readJson(req)).text),
     'POST /api/jobs/([\\w-]+)/stop': async (_req, _res, _u, m) => ({ stopped: await jobs.stopJob(m[1]) }),
     // A player asks for a video in pieces, so that it can jump to any moment.
     'GET /api/videos/([\\w-]+)\\.webm': (req, res, u, m) => {
@@ -372,6 +374,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.makeFolder(m[1], (await readJson(req)).path); },
     [`POST ${W}/rename`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.rename(m[1], b.from, b.to); },
     [`POST ${W}/delete`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.delete(m[1], (await readJson(req)).path); },
+    [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return core.answers.undo(String((await readJson(req)).answer), m[1]); },
     [`POST ${W}/restore`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.restore(m[1], (await readJson(req)).kept); },
     [`GET ${W}/git`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitStatus(m[1]),
     [`GET ${W}/git/diff`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.gitDiff(m[1], u.searchParams.get('path'), u.searchParams.get('staged') === '1'),

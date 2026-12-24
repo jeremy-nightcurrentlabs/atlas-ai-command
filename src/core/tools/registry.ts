@@ -182,10 +182,12 @@ export class Tools extends EventEmitter {
     const began = Date.now(), out = await this.use(c, ctx), def = this.defs.get(c.name);
     // Atlas's own words say why. What a connector, a command or an own tool says is theirs, so it stays out of the log.
     const own = !def || ['Files', 'Code map', 'Everyday'].includes(def.group);
-    aiLog(ctx.jobId ?? '--------', out.ok ? 'used a tool' : 'A TOOL DID NOT WORK', { tool: def ? def.name : 'unknown', ms: Date.now() - began, ...(out.ok ? { answerLetters: out.text.length } : { why: def ? own ? plainReason(out.text, c.args ?? {}, Object.keys(def.parameters.properties)) : 'not kept: these are not Atlas\'s own words' : 'there is no such tool here' }) });
+    aiLog(ctx.jobId ?? '--------', out.ok ? 'used a tool' : 'A TOOL DID NOT WORK', { tool: def ? def.name : 'unknown', ms: Date.now() - began, ...(out.ok ? { answerLetters: out.text.length } : { why: def ? own ? plainReason(out.why ?? out.text, c.args ?? {}, Object.keys(def.parameters.properties)) : 'not kept: these are not Atlas\'s own words' : 'there is no such tool here' }) });
     return out;
   }
-  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string }> {
+  /** Would the owner be asked first? Also true when it may not be used at all. */
+  wouldAsk(name: string, ctx: ToolCtx): boolean { const def = this.defs.get(name); return !def || !this.offered(def, ctx) || this.mustAsk(def, ctx); }
+  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string }> {
     const def = this.defs.get(c.name);
     if (!def || !this.offered(def, ctx)) return { ok: false, text: `There is no tool called "${String(c.name).slice(0, 60)}" available here.` };
     const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? { ...c.args } : {};
@@ -238,7 +240,9 @@ export class Tools extends EventEmitter {
       return { ok: true, text: text.length > MAX_RESULT ? text.slice(0, MAX_RESULT) + '\n[The rest was left out because it is too long.]' : text };
     } catch (e) {
       this.record(def, ctx, false, Date.now() - started, { reason: String((e as Error).message ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 300) });
-      return { ok: false, text: `That did not work: ${String((e as Error).message ?? e).slice(0, 500)}` };
+      // forModel: more for the model's eyes, such as the lines of a file. It is not part of the reason that is logged and shown.
+      const why = `That did not work: ${String((e as Error).message ?? e).slice(0, 500)}`, more = (e as any).forModel;
+      return { ok: false, text: typeof more === 'string' ? `${why}\n${more.slice(0, 2500)}` : why, why };
     }
   }
   /** Counts only: which tool, for whom, whether it worked. Never what was asked or answered. */

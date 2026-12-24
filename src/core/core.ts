@@ -28,6 +28,8 @@ import { Guards } from './guards.ts';
 import { Content } from './content.ts';
 import { refusalsRemoved, runsOnInternet, type Brain } from './brains/types.ts';
 import { Handed } from './handed.ts';
+import { Answers } from './answers.ts';
+import { briefOf } from './brief.ts';
 import { BASIC, planCtx } from './context.ts';
 import { Heat, type CpuReader } from './heat.ts';
 import { Door } from './door.ts';
@@ -60,7 +62,7 @@ export type CoreOpts = {
 
 export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
-  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; door: Door; pool: Pool; mesh: Mesh; heat: Heat;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; mesh: Mesh; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[];
   engineInfo(): Promise<any>;
@@ -182,7 +184,9 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     .sort((a, b) => Number(refusalsRemoved(a)) - Number(refusalsRemoved(b)) || Number(!!governor.snapshotLease(b.row.id)) - Number(!!governor.snapshotLease(a.row.id)) || a.needMb() - b.needMb())[0];
   const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
   let mesh: Mesh | null = null;
-  const jobs = new Jobs({ nudge: (job, ctx) => core.parts.helpers?.nudge(job, ctx) ?? null, check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+  const jobs = new Jobs({ nudge: (job, ctx) => core.parts.helpers?.nudge(job, ctx) ?? core.parts.plan?.nudge(job, ctx) ?? null,
+    brief: (job, ctx, share) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write)),
+    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
@@ -221,7 +225,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), pool, mesh, heat, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, heat, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
   core.door = new Door(core, o.doorNets);
   people.liveJobs = id => { let n = 0; for (const j of jobs.live.values()) if (j.userId === id) n++; return n; };
   safety.door = () => core.door.status();

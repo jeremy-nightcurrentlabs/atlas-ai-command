@@ -14,6 +14,7 @@ import { part as handed } from './handed.ts';
 import { part as screens } from './screens.ts';
 import { part as helpers } from './helpers.ts';
 import { part as browser } from './browser.ts';
+import { part as plan } from './plan.ts';
 import { part as heat } from './heat.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers];
+export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers, plan];
