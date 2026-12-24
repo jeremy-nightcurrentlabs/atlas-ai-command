@@ -80,11 +80,11 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: windows, path: setup }
-      - name: The beta before this one, so that updating is tried too
+      - name: The newest beta there is, so that updating from it is tried too
         shell: pwsh
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          $before = gh release list --limit 30 --json tagName --jq '.[].tagName' | Where-Object { $_ -ne "v$(Get-Content tools\installer\RELEASE)" } | Select-Object -First 1
+          $before = gh release list --limit 1 --json tagName --jq '.[].tagName'
           if (!$before) { 'There is none'; exit 0 }
           gh release download $before --pattern '*.exe' --dir before
           $p = Start-Process (Get-ChildItem before\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
@@ -141,11 +141,11 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
         with: { name: linux, path: setup }
-      - name: The beta before this one, so that updating is tried too
+      - name: The newest beta there is, so that updating from it is tried too
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           sudo apt-get update -qq
-          before=$(gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -vx "v$(cat tools/installer/RELEASE)" | head -1)
+          before=$(gh release list --limit 1 --json tagName --jq '.[].tagName')
           [ -z "$before" ] && { echo "There is none"; exit 0; }
           gh release download "$before" --pattern '*.deb' --dir before
           sudo apt-get install -y ./before/*.deb > /dev/null && echo "$before is installed" && rm -r before
