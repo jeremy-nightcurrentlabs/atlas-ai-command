@@ -4,13 +4,12 @@ import { engineAuth } from '../engines/key.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx, VideoRequest } from './types.ts';
-import { ctxMb } from '../context.ts';
+import { ctxMb, fileMb } from '../context.ts';
 import { httpError, streamLines } from './types.ts';
 import { openAiChat } from './openaiStyle.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
 import { bareMb, expertsOf, fullMb, leastMb, ramMb, splitArgs, type Experts, type Room } from '../experts.ts';
 
-const fileMb = (p?: string) => { try { return p ? Math.ceil(fs.statSync(p).size / 1048576) : 0; } catch { return 0; } };
 const isLocalUrl = (u: string) => { try { return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
 
 /**
@@ -39,7 +38,7 @@ export class BuiltinTextBrain implements Brain {
     if (e && !(c.vramEstimateMb && !String(c.source ?? '').startsWith('hf:'))) return fullMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb);
     if (c.vramEstimateMb) return c.vramEstimateMb;
     const ctx = c.ctx ?? 8192;
-    return Math.ceil(fileMb(c.modelPath) * 1.08 + fileMb(c.mmprojPath) + ctxMb(ctx, c.kvMb) + 350);
+    return Math.ceil(fileMb(c.modelPath) * 1.08 + (c.eyesInRam === true ? 0 : fileMb(c.mmprojPath)) + ctxMb(ctx, c.kvMb) + 350);
   }
   /** room: given when the model does not fit on the card, and is shared with ordinary memory. */
   async engineSpec(env: EngineEnv, room?: Room): Promise<EngineSpec> {
@@ -53,7 +52,7 @@ export class BuiltinTextBrain implements Brain {
     const args = ['-m', c.modelPath, '--host', '127.0.0.1', '--port', '{port}', '-c', String(c.ctx ?? 8192),
       ...place, '-np', '1', '--no-webui', '--jinja'];
     if (env.keyFile) args.push('--api-key-file', env.keyFile);
-    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath);
+    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...(c.eyesInRam === true && !e ? ['--no-mmproj-offload'] : []));
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
     return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: room ? 600_000 : 240_000,
       // Only the first card is measured, so only that one is filled. These two settings mean something to a CUDA engine only.

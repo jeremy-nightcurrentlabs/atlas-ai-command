@@ -134,7 +134,9 @@ export function readGguf(file: string, wholeBytes?: number): GgufInfo {
     if (arch) {
       const layers = num(`${arch}.block_count`), heads = num(`${arch}.attention.head_count`), width = num(`${arch}.embedding_length`), kv = meta.get(`${arch}.attention.head_count_kv`) ?? heads;
       const each = heads && width ? width / heads : 0, row = (num(`${arch}.attention.key_length`) ?? each) + (num(`${arch}.attention.value_length`) ?? each);
-      const all = Array.isArray(kv) ? kv.reduce((n: number, x) => n + (typeof x === 'number' ? x : 0), 0) : typeof kv === 'number' && layers ? kv * layers : 0;
+      // Some kinds keep these rows only in every so many layers (Qwen3.5: every fourth, which its files need not say).
+      const every = num(`${arch}.full_attention_interval`) ?? (/^qwen35/.test(String(arch)) ? 4 : 1);
+      const all = Array.isArray(kv) ? kv.reduce((n: number, x) => n + (typeof x === 'number' ? x : 0), 0) : typeof kv === 'number' && layers ? kv * (every > 1 ? Math.ceil(layers / every) + 1 : layers) : 0;
       const mb = all * row * 2 * 1024 / 1048576;
       if (Number.isFinite(mb) && mb > 0) kvMb = Math.round(mb * 10) / 10;
     }
