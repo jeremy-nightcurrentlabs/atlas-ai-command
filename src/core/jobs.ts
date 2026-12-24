@@ -24,7 +24,9 @@ import { RefusedError, refusalRecord, refusalWords, type Content, type Look, typ
 export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
 export type HelperRole = 'builder' | 'looker' | 'checker';
 /** One line of the list an answer works through (see parts/plan.ts). seen: what the model says it saw. */
-export type PlanLine = { what: string; done: boolean; seen?: string };
+export type PlanLine = { what: string; done: boolean; seen?: string;
+  /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
+  by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[] } };
 export type HelperView = { id: string; role: HelperRole; state: JobState; where?: string; doing?: string; found?: 'good' | 'problems' };
 export type JobKind = 'text' | 'image' | 'video';
 
@@ -117,7 +119,7 @@ type Deps = {
   /** The use of a tool that has changed code looked at, when that is still to be done before an answer counts as finished. */
   check?: (job: Job, ctx: ToolCtx) => ToolCall | null;
   /** What a helper is told when it stops before its part is really done. */
-  nudge?: (job: Job, ctx: ToolCtx) => string | null;
+  nudge?: (job: Job, ctx: ToolCtx) => string | null | Promise<string | null>;
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
   /** What a model is told about the workspace, in at most about so many letters. */
@@ -664,7 +666,7 @@ export class Jobs extends EventEmitter {
               if (job.remarks?.length) { job.messages!.push({ role: 'assistant', content: job.partial || '...' }); job.partial = ''; this.emit('reset', job); hear(); continue; }
               // A checker that only read a page it could have opened is sent back once.
               // Other work is sent back while its list has open lines; how often is up to the one who sends it back.
-              const back = job.partial && !job.wordless && !(job.nudged && job.helperOf) && job.toolSteps < most - 1 ? this.d.nudge?.(job, toolCtx) : null;
+              const back = job.partial && !job.wordless && !(job.nudged && job.helperOf) && job.toolSteps < most - 1 ? await this.d.nudge?.(job, toolCtx) : null;
               if (back) {
                 job.nudged = true;
                 job.messages!.push({ role: 'assistant', content: job.partial }, { role: 'user', own: true, content: back });

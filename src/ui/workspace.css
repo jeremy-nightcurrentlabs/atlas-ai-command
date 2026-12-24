@@ -534,6 +534,8 @@ dialog.confirm.wide { --box-w: 680px; }
 .plan li > span { min-width: 0; }
 .plan li .ico { flex: none; margin-top: 3px; color: var(--text-3); }
 .plan li.is-done .ico { color: var(--go); }
+/* A green tick is one Atlas checked itself; a tick on the model's word stays grey. */
+.plan li.is-done:not(.is-proved) .ico { color: var(--text-3); }
 .plan li.is-open .ico { color: var(--pause); }
 .plan-finish { margin-top: 10px; }
 .plan-seen { display: block; font-size: 14px; color: var(--text-2); }

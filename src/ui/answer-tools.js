@@ -67,14 +67,16 @@ export function helperLines(helpers) {
   }));
 }
 
-/** What was asked for, line by line: ticked with what the model saw, or still open. done: the answer has ended. more: what stands under the list. */
+/** What was asked for, line by line: ticked with what Atlas measured or with what the model saw, or still open. done: the answer has ended. more: what stands under the list. */
 export function planLines(plan, done, more) {
   if (!plan?.length) return null;
-  const n = plan.filter(l => l.done).length;
+  const n = plan.filter(l => l.done).length, own = plan.filter(l => l.done && l.by === 'atlas').length;
+  const under = l => l.done ? (l.by === 'atlas' ? `Checked by Atlas: ${l.seen || 'it works'}` : l.seen ? `Not checked by Atlas. The model says: ${l.seen}` : '')
+    : l.failed ? `Atlas tried it and it does not work${done ? '' : ' yet'}: ${l.failed}` : done ? 'Not confirmed. Please check this one yourself.' : '';
   return h('div', { class: 'plan' },
-    h('p', { class: 'plan-head' }, h('strong', { text: 'What you asked for' }), h('span', { text: `${n} of ${plan.length} confirmed` })),
-    h('ul', { 'aria-label': 'What you asked for' }, plan.map(l => h('li', { class: l.done ? 'is-done' : done ? 'is-open' : '' }, icon(l.done ? 'check' : done ? 'info' : 'clock', 15),
-      h('span', {}, l.what, l.done && l.seen ? h('span', { class: 'plan-seen', text: `The model says: ${l.seen}` }) : !l.done && done ? h('span', { class: 'plan-seen', text: 'Not confirmed. Please check this one yourself.' }) : null)))), more);
+    h('p', { class: 'plan-head' }, h('strong', { text: 'What you asked for' }), h('span', { text: `${n} of ${plan.length} confirmed${n ? `, ${own === n ? (n === 1 ? 'checked' : 'all checked') : own ? `${own} checked` : 'none checked'} by Atlas` : ''}` })),
+    h('ul', { 'aria-label': 'What you asked for' }, plan.map(l => h('li', { class: l.done ? (l.by === 'atlas' ? 'is-done is-proved' : 'is-done') : done || l.failed ? 'is-open' : '' }, icon(l.done ? 'check' : done || l.failed ? 'info' : 'clock', 15),
+      h('span', {}, l.what, under(l) ? h('span', { class: 'plan-seen', text: under(l) }) : null)))), more);
 }
 
 /** "Copy answer", for the end of a finished answer. */
