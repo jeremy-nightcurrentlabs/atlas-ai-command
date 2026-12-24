@@ -110,6 +110,50 @@ export const part: Part = {
     /** Whose rules hold for a command: those for another PC's model, the usual ones, or whatever the owner lifted. */
     const how = (ctx: ToolCtx): Rules => core.guards.strict(ctx) ? 'strict' : core.guards.lifted('careful', ctx) ? 'lifted' : 'usual';
     const shown = new WeakMap<object, string>();       // the rights a question showed, by the details it was about
+    /**
+     * The one door for a command a brain asks for. run_command uses it, and so does check_project (check-project.ts), so both get the
+     * same question, the same rights and limits, and the same Stop. `more` is shown to the owner after the command, letter for
+     * letter: for a command that came from a file of the project, where it came from and what it starts.
+     */
+    const door = {
+      /** One exact command in one workspace, for "do not ask again for exactly this". */
+      key(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string | null { try { return typeof command === 'string' && command.trim() ? `${findWorkspace(core, workspace, ctx).id}\n${command}${more && `\n${more}`}` : null; } catch { return null; } },
+      /** "Work freely here": no question, but only while the command really gets reduced rights. */
+      free(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): boolean { const w = findWorkspace(core, workspace, ctx); return !!w.free && term.rightsNow(w.id, how(ctx)) === 'reduced' && String(command ?? '').length + visible(more).length < ASK_LIMIT; },
+      /** A command for a model on another PC: reduced rights keep it from changing things, not from reading them. */
+      warn(ctx: ToolCtx): string | null {
+        if (!core.guards.strict(ctx)) return null;
+        return cutsNetwork()
+          ? `This command can read files outside the workspace too. It runs without any network, so it cannot send them anywhere itself, but what it prints is sent to ${ctx.remote}.`
+          : `This command can read most of your files, not only the workspace, and it can use the internet, so it could send them anywhere. Windows cannot prevent that for a command. Say yes only if you understand every part of the command and trust the owner of ${ctx.remote}.`;
+      },
+      /** The question. `args` is the tool call it is about, so that the run can tell whether the rights changed meanwhile. */
+      summary(args: object, workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string {
+        shown.delete(args);
+        let name: string, id: string;
+        try { ({ name, id } = findWorkspace(core, workspace, ctx)); } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
+        const rights = term.rightsNow(id, how(ctx)); shown.set(args, rights);
+        const text = askText(rights, name, String(command)) + visible(more);
+        // The owner must see every character of what would run. A command too long to show is not run at all.
+        return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
+      },
+      /** Runs it and waits. Answers how it ended and a way to read the end of what it printed. */
+      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = ''): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string }> {
+        const w = findWorkspace(core, workspace, ctx);
+        if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
+        // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
+        if (shown.has(args) && shown.get(args) !== term.rightsNow(w.id, how(ctx))) throw new Error('The rights this command would get changed while the owner was being asked, so it was not run. Ask again.');
+        if ((askText(term.rightsNow(w.id, how(ctx)), w.name, command) + visible(more)).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
+        if (!Number.isInteger(seconds) || (seconds as number) < 1 || (seconds as number) > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
+        if (ctx.signal.aborted) throw new Error('Stopped.');
+        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) });
+        const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
+        ctx.signal.addEventListener('abort', onAbort);
+        try { return { ended: await term.wait(run.id), seconds: seconds as number, tail: chars => term.tail(run.id, chars) }; }
+        finally { ctx.signal.removeEventListener('abort', onAbort); }
+      },
+    };
+    core.parts.terminal.door = door;
     core.tools.register({
       name: 'run_command',
       title: 'Run a command',
@@ -127,42 +171,13 @@ export const part: Part = {
       } },
       available: () => term.where().some(w => w.allowed),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
-      trustKey(args, ctx) { try { return typeof args.command === 'string' && args.command.trim() ? `${findWorkspace(core, args.workspace, ctx).id}\n${args.command}` : null; } catch { return null; } },
-      // "Work freely here": no question, but only while the command really gets reduced rights.
-      free(args, ctx) { const w = findWorkspace(core, args.workspace, ctx); return !!w.free && term.rightsNow(w.id, how(ctx)) === 'reduced' && String(args.command ?? '').length < ASK_LIMIT; },
-      // A command for a model on another PC: reduced rights keep it from changing things, not from reading them.
-      warn(_args, ctx) {
-        if (!core.guards.strict(ctx)) return null;
-        return cutsNetwork()
-          ? `This command can read files outside the workspace too. It runs without any network, so it cannot send them anywhere itself, but what it prints is sent to ${ctx.remote}.`
-          : `This command can read most of your files, not only the workspace, and it can use the internet, so it could send them anywhere. Windows cannot prevent that for a command. Say yes only if you understand every part of the command and trust the owner of ${ctx.remote}.`;
-      },
-      summary(args, ctx) {
-        shown.delete(args);
-        let name: string, id: string;
-        try { ({ name, id } = findWorkspace(core, args.workspace, ctx)); } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
-        const rights = term.rightsNow(id, how(ctx)); shown.set(args, rights);
-        const text = askText(rights, name, String(args.command));
-        // The owner must see every character of what would run. A command too long to show is not run at all.
-        return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
-      },
+      trustKey: (args, ctx) => door.key(args.workspace, args.command, ctx),
+      free: (args, ctx) => door.free(args.workspace, args.command, ctx),
+      warn: (_args, ctx) => door.warn(ctx),
+      summary: (args, ctx) => door.summary(args, args.workspace, args.command, ctx),
       async run(args, ctx) {
-        const w = findWorkspace(core, args.workspace, ctx);
-        const command = args.command;
-        if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
-        // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
-        if (shown.has(args) && shown.get(args) !== term.rightsNow(w.id, how(ctx))) throw new Error('The rights this command would get changed while the owner was being asked, so it was not run. Ask again.');
-        if (askText(term.rightsNow(w.id, how(ctx)), w.name, command).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
-        const seconds = args.timeoutSeconds ?? 120;
-        if (!Number.isInteger(seconds) || seconds < 1 || seconds > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
-        if (ctx.signal.aborted) throw new Error('Stopped.');
-        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: seconds * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) });
-        const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
-        ctx.signal.addEventListener('abort', onAbort);
-        try {
-          const ended = await term.wait(run.id);
-          return said(ended, seconds, term.tail(run.id, TAIL));
-        } finally { ctx.signal.removeEventListener('abort', onAbort); }
+        const r = await door.run(args, args.workspace, args.command, args.timeoutSeconds ?? 120, ctx);
+        return said(r.ended, r.seconds, r.tail(TAIL));
       },
     });
   },

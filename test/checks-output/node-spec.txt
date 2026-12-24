@@ -1,0 +1,49 @@
+✔ adds two numbers (0.761643ms)
+✖ adds negative numbers (0.68302ms)
+▶ division
+  ✔ divides (0.183751ms)
+  ✖ by zero gives Infinity (0.106638ms)
+✖ division (0.541665ms)
+﹣ later (0.117128ms) # SKIP
+ℹ tests 5
+ℹ suites 1
+ℹ pass 2
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 75.663873
+
+✖ failing tests:
+
+test at test/calc.test.js:8:1
+✖ adds negative numbers (0.68302ms)
+  AssertionError [ERR_ASSERTION]: -2 == -3
+      at TestContext.<anonymous> (/work/nt/test/calc.test.js:9:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: -2,
+    expected: -3,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at test/calc.test.js:13:3
+✖ by zero gives Infinity (0.106638ms)
+  RangeError [Error]: cannot divide by zero
+      at exports.div (/work/nt/calc.js:2:46)
+      at TestContext.<anonymous> (/work/nt/test/calc.test.js:14:18)
+      at Test.runInAsyncScope (node:internal/test_runner/test:882:14)
+      at Test.run (node:internal/test_runner/test:1432:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1004:18)
+      at Test.postRun (node:internal/test_runner/test:1572:19)
+      at Test.run (node:internal/test_runner/test:1497:12)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1935:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1004:7)

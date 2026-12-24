@@ -6,7 +6,7 @@ import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 
 const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
-const TRIES = new Set(['try_page', 'try_site', 'run_command']);
+const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php|vue|svelte|sh|ps1)$/i;
 const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 
@@ -86,6 +86,8 @@ function install(d: PartDeps) {
     if (open.length) return again(`Your list still has open lines:\n${planText(open)}\nFor each of them: finish it, try it, and tick it with keep_plan. If one cannot be done or tried, leave it open and say so plainly in your answer. Then write your answer.`);
     // Ticked, and then changed once more: what was seen is not what is there now.
     if (job.plan && untried.has(job.id) && canTry(ctx)) return again('You changed code after you last tried it, so nobody knows whether the lines you ticked still work. Try it once more the way the person would, repair what is wrong, and then write your answer.');
+    // Code of a project with tests was changed, and they were not run since (see check-project.ts).
+    const tests = !n && untried.has(job.id) ? core.parts.checks?.nudge(job, ctx) : null; if (tests) return again(tests);
     if (job.plan || n) return null;
     // A long request whose code was changed, and no list was ever made: small wishes are what gets forgotten.
     const asked = (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '';

@@ -21,8 +21,8 @@ const REPORT = 5000;                  // letters of a report that reach the mode
 const LOOK = ['list_files', 'read_file', 'search_files', 'code_find', 'code_outline'];
 const TOOLS: Record<HelperRole, string[]> = {
   looker: LOOK,
-  builder: [...LOOK, 'how_to', 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'try_site'],
-  checker: [...LOOK, 'show_changes', 'calculate', 'try_page', 'run_command', 'try_site'],
+  builder: [...LOOK, 'how_to', 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'check_project', 'try_site'],
+  checker: [...LOOK, 'show_changes', 'calculate', 'try_page', 'run_command', 'check_project', 'try_site'],
 };
 /** Files worth a check: something that runs or is shown. Notes and lists are not. */
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|kt|cs|c|cc|cpp|h|hpp|go|rs|rb|php|swift|lua|sh|ps1|bat|sql|vue|svelte|json|ya?ml|toml|xml|svg)$/i;
@@ -135,7 +135,7 @@ function install(d: PartDeps) {
     const quiet = own && !core.guards.lifted('askRun', ctx) && !(w?.free && core.guards.mayBeFree(ctx) && core.parts.terminal?.rights(w.id, ctx) === 'reduced');
     // Builders working side by side get no commands either: a command could change the files of the others.
     const checking = wants.every(h => h.role === 'checker') && !!w, before = checking ? stamps(w.path) : null;
-    const done = await ctx.aside!(() => Promise.all(wants.map(h => start(h, parent, ctx, TOOLS[h.role].filter(n => !((quiet || (h.role === 'builder' && wants.length > 1)) && (n === 'run_command' || n === 'try_site')))))));
+    const done = await ctx.aside!(() => Promise.all(wants.map(h => start(h, parent, ctx, TOOLS[h.role].filter(n => !((quiet || (h.role === 'builder' && wants.length > 1)) && (n === 'run_command' || n === 'check_project' || n === 'try_site')))))));
     if (ctx.signal.aborted) throw new Error('Stopped.');
     const out: string[] = [];
     done.forEach((j, i) => {
