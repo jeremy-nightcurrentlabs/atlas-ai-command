@@ -165,7 +165,12 @@ dialog.confirm.wide { --box-w: 680px; }
 .md th, .md td { padding: 8px 14px; border: 1px solid var(--line-2); text-align: left; vertical-align: top; }
 .md th { background: var(--surface-2); font-weight: 700; }
 .ws-preview-note { display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 12px; font-size: 14.5px; color: var(--text-2); background: var(--surface-2); border-bottom: 1px solid var(--line); flex: none; }
-.ws-html { flex: 1; width: 100%; min-height: 0; border: 0; color-scheme: light; background: Canvas; }
+.ws-preview-note .grow { min-width: 0; }
+.ws-live { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ws-live-stage { flex: 1; min-height: 0; position: relative; color-scheme: light; background: Canvas; }
+.ws-html { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; color-scheme: light; background: Canvas; }
+.ws-html.coming { opacity: 0; pointer-events: none; }
+.ws-html:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
 .ws-pic-wrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: 18px; overflow: auto;
   background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 22px 22px; }
 .ws-pic { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 0 0 1px var(--line-2); }
