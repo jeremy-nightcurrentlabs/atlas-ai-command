@@ -154,7 +154,7 @@ is inside: no git, no Node.js, no CUDA. AI models are not included; you choose t
 | Your computer | File | What to do |
 |---|---|---|
 | Windows 10 or 11 | `Atlas-Setup-….exe` | Open it. It is not signed yet, so Windows asks first: **More info**, then **Run anyway**. |
-| Ubuntu, Debian or Mint | `Atlas-….deb` | `sudo apt install ./Atlas-*.deb`, then open **Atlas AI Command** from your applications. |
+| Ubuntu, Debian or Mint | `Atlas-….deb` | `sudo apt install ./Atlas-*.deb`, then open **Atlas AI Command** from your applications. A last line about "Permission denied" from apt is harmless: Atlas is installed. |
 | Another Linux with a screen | `Atlas-….AppImage` | Allow it to run in its file properties, then double-click it. |
 | A Linux server without a screen | `Atlas-….deb` | Install it the same way, then type `atlas-server`. It says how to open Atlas from your own computer over SSH. |
 
