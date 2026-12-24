@@ -91,7 +91,8 @@ in the data folder; other websites and other computers are refused.
 - **Dependable work in a workspace.** `patch.ts` finds the place of an edit when only line numbers or spaces differ, never between two
   candidates. `codecheck.ts` reads a file right after it was written (never runs it) and names the line that is broken. `parts/plan.ts` keeps
   the list of what was asked for: no tick without saying what was seen, none while a change is untried, and an answer with open lines is sent
-  back twice at most. `brief.ts` tells a model on this PC the project's notes and the top folder; it is added when sending and not kept.
+  back twice at most. A line about a web page comes with a check (`proof.ts`: page, steps, what must be true): Atlas runs it on a freshly opened page, only its
+  result ticks that line, and it runs the checks again when code changed after them. `brief.ts` tells a model on this PC the project's notes and the top folder; it is added when sending and not kept.
   `answers.ts` undoes what the file tools changed in one answer; what a command changed is not known to it.
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over

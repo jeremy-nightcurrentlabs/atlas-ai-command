@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
-import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage } from '../try-page.ts';
+import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Step, type Trial } from '../try-page.ts';
 import { aiLog } from '../log.ts';
 import { locate, placeholder } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
@@ -86,6 +86,21 @@ function tools(core: Core): ToolDef[] {
   const anyWorkspace = () => here().length > 0;
   // Trying out pages: one at a time, and only where the window of Atlas is installed.
   const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
+  /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
+  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number): Promise<{ start: string; trial: Trial }> {
+    const read = (f: string) => {
+      notPrivate(w.id, f, ctx);
+      const full = ws.resolve(ws.get(w.id), f);
+      if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error('there is no such file');
+      if (fs.statSync(full).size > 30 * 1024 * 1024) throw new Error('too large for a trial');
+      return fs.readFileSync(full);
+    };
+    const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
+    read(start);
+    const turn = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest }));
+    trying = turn.catch(() => {});
+    return { start, trial: await turn };
+  } };
   // For each answer still going on: the files it made itself, and how often it tried its pages.
   const mine = new Map<string, { made: Set<string>; trials: number; same: number }>();
   const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
@@ -228,18 +243,7 @@ function tools(core: Core): ToolDef[] {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the page', MAX_PATH), steps = parseSteps(args.steps);
         if (!/\.html?$/i.test(p)) throw new Error('Only a web page (a file ending in .html) can be tried. For a script or a style sheet, try the page that uses it.');
-        const read = (f: string) => {
-          notPrivate(w.id, f, ctx);
-          const full = ws.resolve(ws.get(w.id), f);
-          if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error('there is no such file');
-          if (fs.statSync(full).size > 30 * 1024 * 1024) throw new Error('too large for a trial');
-          return fs.readFileSync(full);
-        };
-        const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
-        read(start);
-        const turn = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: room, pictures: !!ctx.show }));
-        trying = turn.catch(() => {});
-        const t = await turn;
+        const { start, trial: t } = await pages.trial(w, p, steps, ctx, !!ctx.show);
         aiLog(ctx.jobId ?? '--------', 'tried a page', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, missingFiles: t.missing.length, internet: t.outside.length });
         if (t.pictures?.length) ctx.show?.(t.pictures.map(p => ({ of: of(p.step, steps), data: p.data })));
         const over = Array.isArray(args.steps) ? args.steps.length - steps.length : 0;
