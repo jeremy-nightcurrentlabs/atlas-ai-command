@@ -62,6 +62,13 @@ const LOOK = `(() => {
   return { text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
 })()`;
 
+// "type Ada in #name": the field that is meant, by selector, label, placeholder or name. It gets the focus, so the words go there.
+const FIELD = what => `(() => { const want = ${JSON.stringify(what)}, low = want.toLowerCase().replace(/\\s+field$/, ''), tidy = s => (s || '').replace(/\\s+/g, ' ').replace(/[:*]/g, '').trim().toLowerCase();
+  const fields = [...document.querySelectorAll('input,textarea,[contenteditable=""],[contenteditable=true]')].filter(e => !e.disabled && !/^(hidden|button|submit|reset|checkbox|radio|file|image)$/.test(e.type) && (!e.checkVisibility || e.checkVisibility({ visibilityProperty: true })));
+  let e; if (/[#.\\[]/.test(want) || /^(input|textarea)$/.test(want)) try { const f = document.querySelector(want); if (fields.includes(f)) e = f; } catch {}
+  e ??= fields.find(f => [f.id, f.name, f.placeholder, f.getAttribute('aria-label'), ...[...(f.labels ?? [])].map(l => l.innerText)].some(n => n && tidy(n) === low));
+  if (!e) return false; e.scrollIntoView({ block: 'center' }); e.focus(); return true; })()`;
+
 const FIND = what => `(() => { const want = ${JSON.stringify(what)}, low = want.toLowerCase();
   const seen = e => !e.checkVisibility || e.checkVisibility({ visibilityProperty: true });
   const word = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || e.placeholder || '').replace(/\\s+/g, ' ').trim().toLowerCase();
@@ -177,7 +184,17 @@ async function trial({ start, steps, site, pictures }) {
         else r = await soon(cdp('Runtime.callFunctionOn', { objectId: id, functionDeclaration: 'function () { return this; }', returnByValue: true })).catch(e => { if (e.message === 'stuck') throw e; return { result: { description: r.result.description } }; });
       }
       if (r.exceptionDetails) return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) }; const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
-    if (s.do === 'type') { for (const c of s.text) { const k = key(c); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k })); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined })); } return; }
+    if (s.do === 'type') {
+      // Only where such a field is really there: "type meet me in Paris" is ordinary text.
+      const m = /^([\s\S]+?)\s+(?:in|into)\s+((?:(?!\s(?:in|into)\s)[\s\S])+)$/i.exec(s.text); let words = s.text;
+      if (m) {
+        const field = m[2].trim().replace(/^the\s+/i, '').replace(/^(["'])(.+)\1$/, '$2');
+        if ((await ask(FIELD(field))).result?.value === true) words = m[1].replace(/^(["'])([\s\S]+)\1$/, '$2');
+        else if (/^(#[\w-]+|\.[\w-]+|(input|textarea)?\[[^\]]+\])$/.test(field)) return { said: `there is no field ${field} on the page, so nothing was typed` };
+      }
+      for (const c of words) { const k = key(c); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k })); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined })); }
+      return;
+    }
     for (let i = 0; i < s.times; i++) {
       if (s.do === 'press' || s.do === 'hold') {
         const k = key(s.text); if (!k) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space or a single letter.` };
