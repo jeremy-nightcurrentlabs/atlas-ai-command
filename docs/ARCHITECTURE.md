@@ -96,6 +96,7 @@ in the data folder; other websites and other computers are refused.
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over
   what the person adds while an answer is written.
+- **Know-how sheets** (`knowhow.ts`, `tunes.ts`, `know-how/*.md`, the tool `how_to` in `parts/know-how.ts`): short sheets with code that `test/know-how.test.ts` runs and the checked notes of a few old tunes; a model in a workspace is told their names. A project adds its own in `.atlas/know-how/*.md` (first line = what it is for); private files are never read this way.
 - **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take
