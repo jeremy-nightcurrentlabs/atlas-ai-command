@@ -144,6 +144,9 @@ test('undo names what it left and why, keeps a copy of every version, and can be
     let id = await ask(w('a.txt', 'second'), mv('a.txt', 'old.txt'), w('a.txt', 'third')); undo(id); assert.equal(b.read('a.txt'), 'first');
     const all = b.core.workspaces.kept(b.ws).map((k: any) => { try { b.core.workspaces.restore(b.ws, k.id); return b.read(k.path); } catch { return ''; } });
     for (const v of ['first', 'second', 'third']) assert.ok(all.includes(v), v);
+    // names keep the capitals they have, where capitals make no difference
+    fs.writeFileSync(b.file('README.md'), 'read');
+    if (fs.existsSync(b.file('readme.md'))) for (const step of [w('readme.md', 'new'), rm('readme.md')]) { undo(await ask(step)); assert.ok(fs.readdirSync(b.dir).includes('README.md'), step); assert.equal(b.read('README.md'), 'read'); }
     // a folder that was emptied and written anew, with a file the person changed since
     fs.mkdirSync(b.file('d')); fs.writeFileSync(b.file('d/x'), 'X'); fs.writeFileSync(b.file('d/y'), 'Y');
     id = await ask(rm('d'), w('d/x', 'new')); fs.writeFileSync(b.file('d/x'), 'mine');
