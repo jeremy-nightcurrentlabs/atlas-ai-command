@@ -115,7 +115,7 @@ export class OwnerSwitch extends EventEmitter {
   drain() {
     return this.serial(async () => {
       if (this.state !== 'open') return this.state;
-      this.d.governor.setOpen(false);
+      this.d.governor.setOpen(false, true);
       this.set('draining', 'finish then hold');
       await this.d.jobs.comeHome();              // work sent to another PC does not keep this one from holding
       await this.checkDrained();

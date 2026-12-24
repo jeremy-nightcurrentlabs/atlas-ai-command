@@ -8,7 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
 import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
 import { follow, keepNodes } from './follow.js';
-import { codeBar, copyAnswer, suggestName, notesLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
+import { codeBar, copyAnswer, suggestName, notesLines, helperLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { chatPicture } from './picture-keep.js';
 import { splitter } from './splitter.js';
@@ -74,12 +74,15 @@ export function init(rootEl, liveBus) {
     if (t.startWords !== words) { t.startWords = words; const w = t.bodyEl?.querySelector('.working'); if (w) w.textContent = words; }
     const now = toolNow(s2, j);
     const key = now ? `${now.state}:${now.title || now.name}` : '';
+    const team = JSON.stringify(j?.helpers || []);
+    if (j?.helpers && t.teamKey !== team) { t.teamKey = team; t.helpers = j.helpers; renderAskLog(); }
     if ((t.toolKey || '') !== key) { t.toolKey = key; t.tool = now; renderAskLog(); }
   });
   live.on('tool', u => {
     const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
     if (!t || t.done || (u.userId && u.userId !== 'owner')) return;
-    (t.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '' });
+    // What a helper uses is told on its own line.
+    if (!u.root && (u.tool !== 'use_helpers' || u.ok === false)) (t.used ||= []).push({ title: u.title || u.tool, ok: u.ok !== false, reason: u.reason || '' });
     // A picture the brain asked for: a card under the answer follows it until it is there.
     if (u.tool === 'make_picture' && u.ok !== false) (t.pics ||= []).push(chatPicture(live, { space: 'workspace', id: u.pictureJobId, wrote: () => askFollow.wrote() }));
     renderAskLog();
@@ -1152,6 +1155,7 @@ function renderDiffTab(tab, close) {
 // ---------------- Ask Atlas ----------------
 
 let askTools = window.atlasKeep.get('atlas.tools.ws') === '1';
+let askCheck = window.atlasKeep.get('atlas.check.ws') !== '0';      // have changed code checked before an answer is finished
 const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?.text); return [...l.filter(b => !b.pool), ...l.filter(b => b.pool)]; };
 // Letting Atlas choose comes first, and is used until the person picks a brain. That pick is remembered on this PC.
 const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
@@ -1198,13 +1202,16 @@ function renderAskForm() {
   const quick = ctx.tab ? h('div', { class: 'ws-quick' }, ['Explain this file', 'Find mistakes', canWrite() ? 'Tidy it up' : null].filter(Boolean).map(t => h('button', { type: 'button', class: 'btn small', onclick: () => { input.value = t; input.focus(); } }, t))) : null;
   const toolsOff = live.state?.toolsOn === false;
   const useLine = h('label', { class: `check-line use-tools${toolsOff ? ' is-off' : ''}`, for: 'ws-ask-tools' },
-    h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; window.atlasKeep.set('atlas.tools.ws', askTools ? '1' : ''); } }),
+    h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; window.atlasKeep.set('atlas.tools.ws', askTools ? '1' : ''); renderAskForm(); } }),
     h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are switched off on the Tools screen.'
       : !canWrite() ? 'This workspace is look only, so Atlas cannot make or change files here. Press Change above to allow it.'
         : 'It can then look through this workspace itself, and make or change files in it. It asks you first.' })));
+  const checkLine = askTools && !toolsOff && canWrite() ? h('label', { class: 'check-line use-tools', for: 'ws-ask-check' },
+    h('input', { type: 'checkbox', id: 'ws-ask-check', 'data-key': 'ws-ask-check', checked: askCheck, onchange: e => { askCheck = e.target.checked; window.atlasKeep.set('atlas.check.ws', askCheck ? '1' : '0'); } }),
+    h('span', { text: 'Have a helper check code first (slower)' })) : null;
   swap(els.askForm,
     h('p', { class: `ws-ask-ctx${ctx.private ? ' private' : ''}`, role: 'note' }, icon(ctx.private ? 'lock' : 'file', 15), h('span', { text: ctx.line })),
-    quick, input, h('div', { class: 'ws-ask-go' }, useLine, stop || send));
+    quick, input, h('div', { class: 'ws-ask-go' }, h('div', { class: 'ws-ask-ticks' }, useLine, checkLine), stop || send));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
@@ -1258,7 +1265,7 @@ async function ask(text) {
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace' } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck } : {}) } });
     turn.jobId = job.id; st.ask.jobId = job.id; st.ask.stopSince = Date.now();
     els.pace.follow(job.id);
     renderAskForm();
@@ -1272,6 +1279,7 @@ function onAnswer(j) {
   turn.done = true; turn.tool = null; turn.toolKey = '';
   turn.ranOn = j.ranOn || '';
   turn.notes = j.notes || [];
+  if (j.helpers) { turn.helpers = j.helpers; turn.teamKey = JSON.stringify(j.helpers); }
   if (turn.auto && j.brainName) turn.brain = j.brainName;
   turn.route = j.route || null;
   turn.vote = j.vote ?? null;
@@ -1385,11 +1393,11 @@ function renderAskLog() {
     if (!t.done && !t.error) { const w = t.bodyEl.querySelector('.working'); if (w && (t.text || t.tool)) w.remove(); }
     // what stands under the words
     const prop = proposalOf(t);
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '']);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '']);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       swap(t.extraEl,
-        t.done ? null : toolLine(t.tool), usedLine(t.used),
+        t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
         t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
           f.change === 'deleted' ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open')))) : null,

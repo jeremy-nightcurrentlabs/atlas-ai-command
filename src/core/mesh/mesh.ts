@@ -140,7 +140,7 @@ export class Mesh extends EventEmitter {
   private work(): { job: Job; leftMs: number }[] {
     const { jobs, governor, brains } = this.d;
     const place = new Map(governor.snapshot().queue.map((t, i) => [t.id, i]));
-    return [...jobs.live.values()].filter(j => !j.awayId && (j.state === 'running' || j.state === 'queued') && this.here(brains.get(j.brainId)))
+    return [...jobs.live.values()].filter(j => !j.awayId && !j.aside && (j.state === 'running' || j.state === 'queued') && this.here(brains.get(j.brainId)))
       .sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || (place.get(a.id) ?? 1e9) - (place.get(b.id) ?? 1e9))
       .map(job => { const all = this.runMs(brains.get(job.brainId)!, job.sized ?? pictureSize()); return { job, leftMs: Math.round(job.state === 'running' ? Math.max(1000, all - (Date.now() - (job.runningSince ?? Date.now()))) : all) }; });
   }
@@ -390,7 +390,7 @@ export class Mesh extends EventEmitter {
    */
   away(job: Job, inLine = false): string | null {
     if (!job.auto || !job.sized || this.d.brains.get(job.brainId)?.pool) return null;
-    const w = this.wish(job), home = this.atHome(w, inLine ? job : undefined).filter(o => !inLine || o.brainId === job.brainId);
+    const w = this.wish(job), home = this.atHome(w, inLine || job.helperOf ? job : undefined).filter(o => !(inLine || job.helperOf) || o.brainId === job.brainId);   // a helper stays with the model that is loaded, or goes to another PC
     const far = this.elsewhere(w, home);
     const c = choose(this.fitting([...home, ...far], w), job.sized, this.mode()); if (!c) return null;
     let best = c.best;

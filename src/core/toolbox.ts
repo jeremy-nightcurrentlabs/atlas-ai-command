@@ -31,7 +31,7 @@ const total = (l: ToolDef[]) => l.reduce((n, t) => n + cost(t), 0);
 
 /** The tools that fit, the most useful for this request first. Tools asked for by name always come first, then `first` in its order. */
 export function fitTools(all: ToolDef[], job: Want, ctx: number, first: string[] = []): ToolDef[] {
-  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Everyday', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
+  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Everyday', 'Helpers', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
   const named = new Set(Array.isArray(job.useTools) ? job.useTools.map(s => s.toLowerCase()) : []);
   const early = new Map(first.map((n, i) => [n, i - first.length]));
   const rank = (t: ToolDef) => (named.has(t.name) ? -1e6 : early.get(t.name) ?? (order.indexOf(t.group) < 0 ? order.length - 1.5 : order.indexOf(t.group)));
@@ -51,6 +51,7 @@ const SIGNS: [string, RegExp][] = [
   ['Code map', /\b(?:code ?base|source code|functions?|class(?:es)?|refactor|call(?:s|ed|ers)|where is .{1,40} (?:defined|used))\b/i],
   ['Commands', /\b(?:commands?|terminal|run|install|build|compile|npm|git|powershell|bash|tests?)\b/i],
   ['GitHub', /\b(?:git ?hub|pull requests?|issues?|repo(?:sitor(?:y|ies))?|push|commits?|merge)\b/i],
+  ['Helpers', /\b(?:helpers?|sub-?agents?|agents|second opinion|double.?check)\b/i],
   ['Your own tools', /\b(?:my (?:own )?tools?|new tool|suggest a tool)\b/i],
 ];
 const DULL = new Set('the and for are you now can not but has had was its our out all any how who why get got let may new one two see use about after also anything back been before connector connectors could does each find first from gets give gives have here into just like list make more most need only other over please send show some something tell text than that their them then there these they thing things this tool tools used uses using want what when where which will with would your'.split(' '));

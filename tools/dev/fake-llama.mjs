@@ -5,6 +5,8 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i > 0 ?
 const port = Number(arg('port')), delay = Number(arg('delay', '20')), total = Number(arg('words', '40'));
 const loadMs = Number(arg('load', '50')), think = Number(arg('think', '0')), failLoad = arg('fail-load', '') === '1';
 const noTools = arg('no-tools', '') === '1';
+// --checks problems,good: what this stand-in says each time it is asked to check work (see parts/helpers.ts). The last one stays.
+const checks = arg('checks', 'good').split(',');
 // --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
 // thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.
 const memory = Number(arg('ctx', '0')), thinkTokens = Number(arg('think-tokens', '0'));
@@ -17,6 +19,9 @@ function toolPlan(j) {
   const steps = String(first?.content ?? '').split(' then ').map(s => /^use (\w+) (\{.*\})$/s.exec(s.trim())).filter(Boolean);
   if (!steps.length) return null;
   const done = j.messages.filter(m => m.role === 'tool');
+  // "repair write_file {...}": done when a checker has just named problems.
+  const repair = String(first.content).split(' then ').map(s => /^repair (\w+) (\{.*\})$/s.exec(s.trim())).find(Boolean);
+  if (repair && done.length && /RESULT: PROBLEMS/.test(done[done.length - 1].content ?? '')) return { call: { name: repair[1], args: repair[2] } };
   if (done.length < steps.length) return { call: { name: steps[done.length][1], args: steps[done.length][2] } };
   return { say: 'done: ' + (done[done.length - 1].content ?? '') };
 }
@@ -44,6 +49,7 @@ http.createServer(async (req, res) => {
     if (/^You sum up conversations/.test(j.messages[0]?.content ?? '')) { send({ choices: [{ delta: { content: 'SUMMARY' + (/lighthouse/.test(last.content) ? ' lighthouse' : '') } }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     // Judging a request (see content.ts): a made-up mark in the text says what this stand-in answers.
     if (/^You check requests/.test(j.messages[0]?.content ?? '')) { const w = /pretendverdict(\w+)/i.exec(last.content)?.[1].toLowerCase() ?? 'none'; send({ choices: [{ delta: { content: w } }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: 1 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
+    if (/Your part is to check work/.test(j.messages[0]?.content ?? '')) { const v = checks.length > 1 ? checks.shift() : checks[0]; await new Promise(r => setTimeout(r, delay)); send({ choices: [{ delta: { content: v === 'silent' ? 'I looked.' : `I looked.\nRESULT: ${v.toUpperCase()}` } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     const plan = prefill ? null : toolPlan(j);
     if (plan?.call) {
       // the name first, then the details in two pieces, the way real engines send them

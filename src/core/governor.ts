@@ -12,6 +12,7 @@ import { SPLITS } from './experts.ts';
 export type Ticket = {
   id: string; brainId: string; userId: string; priority: number;
   front?: boolean;                 // paused work that is being resumed goes first
+  partOf?: boolean;                // part of work that is running already (a helper, or the job that waited for one): it still gets its turn while Atlas finishes its last work
   enqueuedAt: number;
   waitReason: string;
   resolve: (g: Grant) => void;
@@ -64,6 +65,7 @@ export class Governor extends EventEmitter {
   private running = new Map<string, number>();        // brainId -> jobs running on it
   private lastServed = new Map<string, number>();     // userId -> when last given a turn
   private open = true;
+  private finishing = false;   // not open, but running work may finish, and what belongs to it with it
   private closed = false;      // shutting down: nothing new is accepted
   private pumping = false;
   private again = false;
@@ -104,11 +106,13 @@ export class Governor extends EventEmitter {
     await this.stopAllEngines('shutdown');
   }
 
-  setOpen(open: boolean) { if (this.closed) return; this.open = open; this.emit('change'); if (open) this.pump(); }
+  /** finishing: nothing new starts, but what is part of running work still gets its turn, or that work could never end. */
+  setOpen(open: boolean, finishing = false) { if (this.closed) return; this.open = open; this.finishing = !open && finishing; this.emit('change'); if (open || finishing) this.pump(); }
+  private mayStart(t: Ticket) { return this.open || (this.finishing && !!t.partOf); }
   isOpen() { return this.open; }
 
   /** Ask for a turn. Resolves when the job may run; the caller must call release() when done. */
-  acquire(req: { id: string; brainId: string; userId: string; priority: number; front?: boolean; since?: number }): Promise<Grant> {
+  acquire(req: { id: string; brainId: string; userId: string; priority: number; front?: boolean; partOf?: boolean; since?: number }): Promise<Grant> {
     return new Promise((resolve, reject) => {
       if (this.closed) { reject(new Error('The core is shutting down')); return; }
       // since: a job that comes back into this line (from another PC in the pool) keeps the place its first asking gave it.
@@ -170,11 +174,12 @@ export class Governor extends EventEmitter {
   private setReason(t: Ticket, reason: string) { if (t.waitReason !== reason) { t.waitReason = reason; this.emit('change'); } }
 
   private async pumpOnce() {
-    if (!this.open) { for (const t of this.queue) this.setReason(t, 'waiting until the owner presses Open'); return; }
+    for (const t of this.queue) if (!this.mayStart(t)) this.setReason(t, 'waiting until the owner presses Open');
+    if (!this.open && !this.finishing) return;
     let blocked = false;       // a job ahead in line is waiting for graphics memory
     const loading = () => [...this.leases.values()].some(l => l.state === 'loading');
     for (const t of this.ordered()) {
-      if (!this.queue.includes(t)) continue;
+      if (!this.queue.includes(t) || !this.mayStart(t)) continue;
       const brain = this.d.brain(t.brainId);
       if (!brain) { this.take(t); t.reject(new Error('That brain no longer exists')); continue; }
       const busy = this.running.get(t.brainId) ?? 0;
@@ -191,7 +196,7 @@ export class Governor extends EventEmitter {
         }
         if (blocked || loading()) { this.setReason(t, 'waiting for a turn'); continue; }
         const room = await this.ensureRoom(brain);
-        if (!this.open) return;
+        if (!this.mayStart(t)) return;
         if (!this.queue.includes(t)) continue;
         if (room.ok) { this.beginLoad(t, brain, room.reading, room.shareMb); continue; }
         if (room.never) { this.take(t); t.reject(new Error(room.reason)); continue; }
@@ -206,7 +211,7 @@ export class Governor extends EventEmitter {
         // A server on this machine that Atlas does not own. Make room for it if we can.
         if (blocked || loading()) { this.setReason(t, 'waiting for a turn'); continue; }
         const room = await this.ensureRoom(brain);
-        if (!this.open) return;
+        if (!this.mayStart(t)) return;
         if (!this.queue.includes(t)) continue;
         const oursBusy = [...this.leases.values()].some(l => l.state !== 'idle');
         if (!room.ok && oursBusy) { blocked = true; this.setReason(t, room.reason); continue; }

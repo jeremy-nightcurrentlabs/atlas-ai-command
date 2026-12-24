@@ -119,6 +119,14 @@ share your PC only with people you trust.
 - People you invited are offered only the few tools marked safe for everyone, and a tool that needs approval is never run for them.
 - The record of tool use keeps the tool's name, who, when and whether it worked. It does not keep what was sent or returned.
 - A brain can use tools for at most twelve rounds in one answer, or forty when it works in a workspace, unless you lift that limit.
+- A brain working in a workspace can start helpers: other brains that each do one part of the job. A helper has no more rights than the
+  answer it works for. You are asked about the same things; a yes to every file change in an answer counts for its helpers too, and ends
+  with the answer. A helper cannot start helpers, a looker and a checker get no tools that change files (a checker can ask to run a command,
+  which you are asked about), and builders started together can each change only their own files. An answer has at most 12 helpers, plus
+  the checks Atlas starts by itself.
+- A helper goes to another PC only under the rules for work with tools there. After that, the rest of the answer is held to the stricter
+  rules for models on other PCs, because what the other PC wrote helps decide it.
+- What a checker says is the opinion of a model. "Found nothing wrong" is not a proof that there is nothing wrong.
 
 ## Careful commands
 
