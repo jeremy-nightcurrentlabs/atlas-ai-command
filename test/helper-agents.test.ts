@@ -100,9 +100,12 @@ test('an answer that passes stands as written; problems that stay are said; note
 test('a checker that only read a page it could have opened is sent back to try it, and the answer says which it was', async () => {
   const b = await bench(); b.yes(); let opened = 0;
   try {
-    b.rig.core.tools.register({ name: 'try_page', title: 'Try out a web page', group: 'Files', risk: 'look', description: 'Opens a page.', parameters: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, run: async () => { opened++; return 'It works.'; } });
+    b.rig.core.tools.register({ name: 'try_page', title: 'Try out a web page', group: 'Files', risk: 'look', description: 'Opens a page.', parameters: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, run: async () => { opened++; if (opened === 2) fs.writeFileSync(path.join(b.dir, 'entries.json'), '[1]'); return 'Tried p.html. It works.'; } });
     const page = await finished(b.rig.core, b.ask('use write_file {"path":"p.html","content":"1"}', { check: true }).id);
     assert.equal(opened, 1); assert.deepEqual(page.notes, ['a checker tried the work and found nothing wrong']); assert.match(page.partial, /^done: /);
+    // What trying the work leaves in the folder is said.
+    const left = await finished(b.rig.core, b.ask('use write_file {"path":"p.html","content":"2"}', { check: true }).id);
+    assert.ok(left.notes.some((n: string) => /changed while the work was being tried.*entries\.json/.test(n)), JSON.stringify(left.notes)); opened--;
     const other = await finished(b.rig.core, b.ask('use write_file {"path":"p.py","content":"1"}', { check: true }).id);
     assert.equal(opened, 1); assert.deepEqual(other.notes, ['a checker read the work and found nothing wrong']);
   } finally { await b.close(); }
