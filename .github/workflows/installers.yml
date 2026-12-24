@@ -15,7 +15,21 @@ env:
   MODEL: https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
 
 jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: The number is new, the same everywhere, and says what changed
+        if: github.event_name == 'push'
+        run: |
+          tags=$(git ls-remote --tags origin 'v*' | sed 's|.*refs/tags/||')
+          node tools/installer/new-version.ts --check $tags
+          node tools/installer/new-version.ts --notes
+
   windows:
+    needs: version
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -43,6 +57,7 @@ jobs:
         with: { name: windows, path: 'dist/*.exe', if-no-files-found: error, compression-level: 0, retention-days: 3 }
 
   linux:
+    needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -65,6 +80,17 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { name: windows, path: setup }
+      - name: The beta before this one, so that updating is tried too
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $before = gh release list --limit 30 --json tagName --jq '.[].tagName' | Where-Object { $_ -ne "v$(Get-Content tools\installer\RELEASE)" } | Select-Object -First 1
+          if (!$before) { 'There is none'; exit 0 }
+          gh release download $before --pattern '*.exe' --dir before
+          $p = Start-Process (Get-ChildItem before\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "The Setup of $before ended with $($p.ExitCode)" }
+          "$before is installed"
+          Remove-Item -Recurse before
       - name: Install, as a double-click does
         shell: pwsh
         run: |
@@ -74,6 +100,8 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
           $exe = "$env:LOCALAPPDATA\Programs\atlas-ai-command\Atlas AI Command.exe"
           if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs"; throw 'Atlas is not where it should be' }
+          $is = (Get-Content "$(Split-Path $exe)\resources\app\package.json" | ConvertFrom-Json).version
+          if ($is -ne (Get-Content package.json | ConvertFrom-Json).version) { throw "The installed Atlas says it is $is" }
           "EXE=$exe" >> $env:GITHUB_ENV
           curl.exe -sfL -o small.gguf $env:MODEL
           if (!(Test-Path small.gguf)) { throw 'no model' }
@@ -113,7 +141,18 @@ jobs:
         with: { node-version: 24 }
       - uses: actions/download-artifact@v8
         with: { name: linux, path: setup }
-      - run: ls -la setup; sudo apt-get update -qq; sudo apt-get install -y ./setup/*.deb xvfb; curl -sfL -o small.gguf "$MODEL"
+      - name: The beta before this one, so that updating is tried too
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          sudo apt-get update -qq
+          before=$(gh release list --limit 30 --json tagName --jq '.[].tagName' | grep -vx "v$(cat tools/installer/RELEASE)" | head -1)
+          [ -z "$before" ] && { echo "There is none"; exit 0; }
+          gh release download "$before" --pattern '*.deb' --dir before
+          sudo apt-get install -y ./before/*.deb > /dev/null && echo "$before is installed" && rm -r before
+      - run: ls -la setup; sudo apt-get install -y ./setup/*.deb xvfb; curl -sfL -o small.gguf "$MODEL"
+      - name: It is this version now
+        run: |
+          [ "$(node -p 'require("/opt/Atlas AI Command/resources/app/package.json").version')" = "$(node -p 'require("./package.json").version')" ]
       - name: With a screen
         run: xvfb-run -a node tools/installer/check.mjs "/opt/Atlas AI Command/atlas-ai-command" tried small.gguf
       - name: Without a screen
@@ -138,12 +177,14 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
       - uses: actions/download-artifact@v8
         with: { path: got }
       - env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           v=$(cat tools/installer/RELEASE)
-          [ "$v" = "$(node -p 'require("./package.json").version')" ] || { echo "RELEASE and package.json name different versions"; exit 1; }
+          node tools/installer/new-version.ts --notes > notes.md
           mkdir out; cp got/windows/*.exe got/linux/*.deb got/linux/*.AppImage out/
           (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release create "v$v" out/* --target "$GITHUB_SHA" --prerelease --title "Atlas AI Command $v" --notes-file tools/installer/NOTES.md
+          gh release create "v$v" out/* --target "$GITHUB_SHA" --prerelease --title "Atlas AI Command $v" --notes-file notes.md

@@ -17,6 +17,7 @@
     "evidence": "node tools/evidence.ts",
     "postinstall": "node tools/setup-engines.ts",
     "engine-check": "node tools/engine-check.ts",
+    "new-version": "node tools/installer/new-version.ts",
     "check-public": "node tools/check-public.ts",
     "service": "node tools/service.ts"
   },

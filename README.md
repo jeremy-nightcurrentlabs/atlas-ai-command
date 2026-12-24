@@ -162,6 +162,8 @@ A window opens with a short setup guide and an Atlas icon appears in the tray, n
 the window leaves Atlas running; choose **Quit** from the tray icon's menu to stop it and free
 the graphics card. Your models, chats and settings are kept when you update or remove Atlas.
 
+What changed in each beta is in [CHANGELOG.md](CHANGELOG.md). Older betas stay on the releases page, and Atlas shows its version at the bottom of its window.
+
 How the installers are made and tried: `tools/installer` and `.github/workflows/installers.yml`.
 
 ## Or run it from the source code

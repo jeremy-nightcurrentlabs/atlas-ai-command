@@ -1,0 +1,25 @@
+# What changed in each version
+
+Every beta has its own number, its own tag in git and its own downloads on the
+[releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases). Older betas stay there. Atlas shows its
+version, and the exact copy of the code it was built from, at the bottom of its window.
+
+Finished changes are written under "Next" when they reach `main`, in one plain line each. How a version is made:
+`tools/installer/new-version.ts`.
+
+## Next
+
+- **Atlas Proof:** say what you want made and agree once on what "done" means. Atlas writes a sealed exam from that, and hands over only work that passed it, with a card that says what was checked and what was not.
+- **Point at it:** click a thing in the live preview to talk about it, and let Atlas fix the faults a page ran into.
+- **Pictures in a request:** paste, drop or choose a picture in Ask Atlas, for a model that can see.
+- **Project tests:** a model can run a project's own tests and sees what failed and where.
+- **Know-how sheets:** short tested notes a model reads before it writes games, music, drawings and scripts. A project can add its own.
+- **Lines about a web page are checked by Atlas itself** on a freshly opened page before they are ticked.
+- Repaired: running a project's tests works on Windows where scripts are not allowed.
+- Repaired: saving a file keeps the capitals in its name.
+- Safety, Linux and macOS: a folder that was swapped for a new one is noticed before the background service gets access to it.
+
+## 0.1.0-beta.1 (2026-12-24)
+
+- The first version that installs from one file: a Setup file for Windows, a `.deb` and an AppImage for Linux, with the engines for NVIDIA, AMD, Intel and no card inside.
+- `atlas-server` for a Linux computer without a screen, used from a browser on another computer over SSH.
