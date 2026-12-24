@@ -78,12 +78,14 @@ const LOOK = `(() => {
   // The outline of what has the focus is not a change either; nor is a button that grew with its new words.
   const f = document.activeElement; if (f && f !== root) { const r = f.getBoundingClientRect(); for (const x of [r.left, r.right]) marks.push([x - 4, r.top - 4, 8, r.height + 8]); for (const y of [r.top, r.bottom]) marks.push([r.left - 4, y - 4, r.width + 8, 8]); }
   const labels = [...document.querySelectorAll('button,[role=button]')].slice(0, 200).filter(seen).map(e => { const r = e.getBoundingClientRect(); return [r.left - 2, r.top - 2, r.width + 4, r.height + 4, e.innerText || '']; });
+  // Buttons with words on them, sliders and boxes to tick: that these look pressed is not yet what the person wanted. A square of a game has no words, and counts.
+  const pad = 6, controls = [...document.querySelectorAll('button,[role=button],input[type=range],input[type=checkbox],input[type=radio],input[type=button],input[type=submit]')].slice(0, 200).filter(e => seen(e) && (/^(range|checkbox|radio)$/.test(e.type) || /[\\p{L}\\p{N}][^]*[\\p{L}\\p{N}]|[\u25B6\u25A0\u23F8\u23F9]/u.test(e.innerText || (e.tagName === 'INPUT' ? e.value : '')))).map(e => { const r = e.getBoundingClientRect(); return [r.left - pad, r.top - pad, r.width + 2 * pad, r.height + 2 * pad]; }).filter(r => r[2] * r[3] < innerWidth * innerHeight * 0.04);
   bits.sort((a, b) => a.y - b.y || a.x - b.x);
   const rows = []; for (const b of bits) { const last = rows.at(-1); if (last && b.y - last.y < 10) last.l.push(b); else rows.push({ y: b.y, l: [b] }); }
   let text = rows.map(r => { let s = ''; for (const b of r.l.sort((a, b) => a.x - b.x)) { const at = Math.max(0, Math.round(b.x / unit)); s = s ? s + ' '.repeat(Math.max(1, at - s.length)) + b.s : ' '.repeat(at) + b.s; } return s; }).join('\\n');
   const lead = Math.min(...text.split('\\n').map(l => l.length - l.trimStart().length)); if (lead > 0 && isFinite(lead)) text = text.split('\\n').map(l => l.slice(lead)).join('\\n');
   const buttons = [...document.querySelectorAll('button,a[href],[role=button],input[type=button],input[type=submit]')].filter(seen).map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).filter(Boolean);
-  return { labels, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
+  return { labels, controls, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
 })()`;
 
 // "type Ada in #name": the field that is meant, by selector, label, placeholder or name. It gets the focus, so the words go there.
@@ -184,7 +186,8 @@ async function trial({ start, steps, site, pictures }) {
   // A page caught in an endless loop never answers: every question to it has a time limit.
   const soon = (p, ms = ONE_STEP) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stuck')), ms); })]).finally(() => clearTimeout(t)); };
   const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
-  let was = null, marks = [], labels = [], noise = 0, stir = 0;
+  // was: the last two calm looks. noise: how much two looks differ by themselves; lasting: the same for what stays changed.
+  let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0;
   // Pictures for a model that can see: where it asked to look, or else how the page is at the end.
   const pics = [], wants = steps.filter(s => s.do === 'look').length;
   const keep = async () => { if (!pictures || pics.length >= 3) return; try { const i = await soon(wc.capturePage(), 3000); if (!i.isEmpty()) pics.push({ step: now, data: i.resize({ width: 900 }).toJPEG(80).toString('base64') }); } catch { /* then without */ } };
@@ -198,32 +201,44 @@ async function trial({ start, steps, site, pictures }) {
     for (let i = 0; i < out.length; i++) { if (i % 4 === 3) continue; for (let k = 0; k < MOMENTS; k++) v[k] = all[k][i]; v.sort((a, b) => a - b); out[i] = v[MOMENTS >> 1]; }
     return { out, all };
   };
-  /** How much of the page looks different, in percent, leaving out where text stands or stood. */
-  const differs = (a, b, marks) => {
+  /** How much of the page looks different, in percent, leaving out where text stands or stood. Given several looks before or
+   *  after, only what differs between all of them counts: a snowflake is seldom twice in one place, a lamp is. */
+  const differs = (before, after, marks) => {
+    const pairs = before.flatMap(a => after.map(b => [a, b]));
     const skip = new Uint8Array(PW * PH); let n = 0, of = 0;
     for (const [x, y, w, h] of marks) for (let r = Math.max(0, Math.floor(y * PH) - 1); r <= Math.min(PH - 1, Math.ceil((y + h) * PH) + 1); r++) for (let c = Math.max(0, Math.floor(x * PW) - 1); c <= Math.min(PW - 1, Math.ceil((x + w) * PW) + 1); c++) skip[r * PW + c] = 1;
-    for (let p = 0; p < PW * PH; p++) { if (skip[p]) continue; of++; const i = p * 4; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36) n++; }
+    for (let p = 0; p < PW * PH; p++) { if (skip[p]) continue; of++; const i = p * 4; if (pairs.every(([a, b]) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36)) n++; }
     return of ? n / of * 100 : 0;
   };
   const look = async (quiet = false) => {
     const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0, marks: [] };
-    const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part); delete v.marks; delete v.labels;
+    const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part), held = (v.controls ?? []).map(part); delete v.marks; delete v.labels; delete v.controls;
     const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); delete v.wide; delete v.high;
-    const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)]; let now, moved = null, livelier = false, stirs = 0;
+    const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)], most = [...near, ...controls, ...held]; let now, moved = null, only = false, livelier = false, stirs = 0; const looks = [];
     // "Nothing changed" is said only after three looks over about a second: a lamp that flashes may be dark at the first.
     for (let tries = 0; tries < 3; tries++) {
       if (tries) await sleep(180);
       if (!(now = await calm())) break;
+      looks.push(now.out);
       // What passes by or flashes is measured on its own: more of it than before counts as a change too.
-      stirs = Math.max(...now.all.map(p => differs(now.out, p, at)));
-      if (!was) break;
-      moved = differs(was, now.out, near); if (quiet) { noise = Math.max(noise, moved); break; }
-      moved = moved > Math.max(0.006, noise * 2.5) ? Math.max(0.01, Math.round(moved * 100) / 100) : 0;
-      livelier = stirs > Math.max(0.02, stir * 2.5); if (moved || livelier) break;
+      stirs = Math.max(stirs, ...now.all.map(p => differs([now.out], [p], [...at, ...held])));
+      if (quiet) { if (tries) break; continue; }
+      if (!was.length) break;
+      // A change is much more than the page does by itself, or it is small and still there at the next look.
+      const here = async marks => {
+        const m = differs(was.slice(-1), [now.out], marks); if (m > Math.max(0.006, noise * 2.5)) return m;
+        if (m <= 0.006) return 0;
+        if (looks.length < 2) { await sleep(150); const c = await calm(); if (c) looks.push(c.out); }
+        const l = differs(was, looks.slice(-2), marks); return looks.length > 1 && l > Math.max(0.006, lasting * 2.5) ? l : 0;
+      };
+      moved = await here(most); only = !moved && (moved = await here(near)) > 0;
+      moved = moved ? Math.max(0.01, Math.round(moved * 100) / 100) : 0;
+      livelier = stirs > Math.max(0.02, stir * 2.5); if ((moved && !only) || livelier) break;
     }
-    if (now) { was = now.out; stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags;
+    if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
+    if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
     const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null;
-    return { ...v, moved: quiet ? null : moved, ...(livelier ? { livelier } : {}), ...(sound ? { sound } : {}) };
+    return { ...v, moved: quiet ? null : moved, ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(sound ? { sound } : {}) };
   };
 
   async function doStep(s) {
@@ -259,7 +274,7 @@ async function trial({ start, steps, site, pictures }) {
         if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
-        if (!i) { await sleep(120); const c = await calm(); if (c) was = c.out; }     // a button that only lights up under the mouse has done nothing yet
+        if (!i) { await sleep(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(); if (c) l.push(c.out); } if (l.length) was = l; }     // a button that only lights up under the mouse has done nothing yet
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
       }
       if (s.times > 1) await sleep(Math.max(40, Math.min(250, 6000 / s.times)));
@@ -270,7 +285,7 @@ async function trial({ start, steps, site, pictures }) {
   try {
     const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
-    await sleep(700); await look(true); seen.push(await look(true));     // twice: what moves by itself is learned first
+    await sleep(700); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
     for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait'), ...r }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
