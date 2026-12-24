@@ -165,7 +165,9 @@ export class Jobs extends EventEmitter {
     deps.governor.on('change', () => {
       for (const q of deps.governor.snapshot().queue) {
         const j = this.live.get(q.id);
-        if (j && j.waitLogged !== q.reason) { j.waitLogged = q.reason; aiLog(j.id, 'waits', { why: q.reason, atlasIs: deps.governor.snapshot().open ? 'open' : 'not open' }); }
+        // The same reason with other numbers is not news: free memory changes all the time.
+        const why = String(q.reason ?? '').replace(/\d+(?:\.\d+)?/g, '#');
+        if (j && j.waitLogged !== why) { j.waitLogged = why; aiLog(j.id, 'waits', { why: q.reason, atlasIs: deps.governor.snapshot().open ? 'open' : 'not open' }); }
       }
     });
   }

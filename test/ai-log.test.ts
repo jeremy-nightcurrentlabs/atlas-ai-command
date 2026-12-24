@@ -96,6 +96,20 @@ test('the AI log says which copy started, whether Atlas is open, why a request w
   } finally { await rig.close(); }
 });
 
+test('while another program holds the graphics card, the reason says so and is logged once, not each time the free memory changes', async () => {
+  const rig = await makeRig();
+  try {
+    rig.gpu.externalMb = rig.gpu.totalMb - 300;
+    const job = rig.core.jobs.submitText({ brainId: rig.text, messages: ask('x') });
+    await until(() => read(rig.dir).includes(' waits '), 3000, 'the reason');
+    for (const mb of [500, 700, 400]) { rig.gpu.externalMb = rig.gpu.totalMb - mb; rig.core.governor.pump(); await new Promise(r => setTimeout(r, 40)); }
+    const said = read(rig.dir).split('\n').filter(l => l.includes(' waits '));
+    assert.equal(said.filter(l => /another program is using the graphics card/.test(l)).length, 1, said.join('\n'));
+    rig.gpu.externalMb = 0; rig.core.governor.pump();
+    assert.equal((await finished(rig.core, job.id)).result, 'ok');
+  } finally { await rig.close(); }
+});
+
 test('the copy of the code is told from git\'s own files', () => {
   const dir = tmpDir('build'), id = 'ab12cd3' + '0'.repeat(33);
   assert.equal(buildId(dir), '', 'not kept by git');
