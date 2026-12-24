@@ -21,7 +21,7 @@ import type { Pool } from '../pool.ts';
 import { brainFamily, familyOf, guessSpeed, Scores } from './scores.ts';
 import { pictureSize, sizeUp, TASK_WORDS, isTask, type Sized } from './tasks.ts';
 import { choose, explain, MODES, type Choice, type Mode, type Option, type Ranked } from './router.ts';
-import { Beacon, Listener, NODE_ID, PULSE_VERSION, TIMING, type Card, type CardModel, type CardWork, type Sections, type Timing } from './pulse.ts';
+import { meshCard, Beacon, Listener, NODE_ID, PULSE_VERSION, TIMING, type Card, type CardModel, type CardWork, type Sections, type Timing } from './pulse.ts';
 import { log } from '../log.ts';
 
 class MeshError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -186,7 +186,7 @@ export class Mesh extends EventEmitter {
       hello: { v: PULSE_VERSION, node: this.node },
       state: { switch: this.d.switchState(), taking: this.d.store.getSetting('others.allowed', true) === true },
       load: { waitMs: Math.round(this.waitMs(p.priority) / 500) * 500, waiting: work.filter(w => w.job.state === 'queued').length, running: work.filter(w => w.job.state === 'running').length, busy: Math.round(this.busy() * 20) / 20,
-        gpu: g && g.kind !== 'system' ? { name: g.name, totalMb: g.totalMb, freeMb: Math.round(g.freeMb / 512) * 512 } : null },
+        gpu: meshCard(g, 512) },
       models: this.d.brains.list().filter(b => may.has(b.row.id)).slice(0, 50).map(b => this.model(b)),
       work: line, hidden: !share,
       links: [...new Set([...this.ears.values()].map(e => (e.now.state === 'live' ? e.now.card?.hello.node : undefined)).filter((x): x is string => !!x))].slice(0, 40),
@@ -342,7 +342,7 @@ export class Mesh extends EventEmitter {
         out.push({ brainId: id, node: p.id, where: p.name, model: b.name, family, quality: this.scores.mark(family, w.sized.task, b.model, sizeMb),
           waitMs: (c ? Math.max(0, c.load.waitMs - (now - c.at)) : (p.waiting + p.running) * 20_000) + coming,
           loadMs: m ? (m.loaded ? 0 : m.loadMs ?? 2000 + sizeMb * 2.5) : 5000,
-          runMs: w.kind === 'image' ? m?.pictureMs ?? 40_000 : this.textMs(m?.tps ?? guessSpeed(sizeMb || 5000, !c || !!c.load.gpu), w.sized),
+          runMs: w.kind === 'image' ? m?.pictureMs ?? 40_000 : this.textMs(m?.tps ?? guessSpeed(sizeMb || 5000, !c || (!!c.load.gpu && !c.load.gpu.builtIn)), w.sized),
           busy: c?.load.busy ?? 0, slow: r?.slow ?? 1, trust: r?.trust ?? 1, ctx: m?.ctx ?? DEFAULT_CTX, sticky: last?.brainId === id });
       }
     }
@@ -452,7 +452,7 @@ export class Mesh extends EventEmitter {
     const names = new Map(people.list().map(p => [p.id, p.name]));
     const g = governor.lastReading;
     const me = { key: 'me', name: this.d.rigName, link: 'live', words: 'This PC', rttMs: null, lastNewsAt: now, state: this.d.switchState(), waitMs: this.waitMs(0), busyPct: Math.round(this.busy() * 100),
-      gpu: g && g.kind !== 'system' ? { name: g.name, totalMb: g.totalMb, freeMb: g.freeMb } : null, auto: true,
+      gpu: meshCard(g), auto: true,
       models: brains.list().filter(b => !b.pool).map(b => ({ ...this.viewModel(this.model(b)), ...(b.caps.video ? { kind: 'video' } : {}) })),
       work: this.work().map(({ job, leftMs }) => ({ id: job.id, kind: job.kind === 'image' ? 'picture' : job.kind, task: job.sized?.task ?? 'chat', taskWords: job.kind === 'video' ? 'Making a video' : TASK_WORDS[job.sized?.task ?? 'chat'], model: job.brainName, state: job.state,
         forMs: now - (job.state === 'running' ? job.runningSince ?? now : job.createdAt), leftMs, mine: job.userId === 'owner', who: job.userId === 'owner' ? 'You' : names.get(job.userId) ?? 'Someone' })),

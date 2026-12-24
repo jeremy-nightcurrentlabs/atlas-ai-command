@@ -61,6 +61,12 @@ export type EngineEnv = {
   resolveExe(engine: 'llama' | 'sd'): Promise<string>;
   logDir: string;
   keyFile?: string;                                 // file holding the key the engine must ask for
+  /**
+   * Settings that tie the engine to the one card Atlas measures, where a computer has more than one. Not given: the
+   * engine chooses for itself, as it always did. For a Vulkan engine (both engines) that is
+   * { GGML_VK_VISIBLE_DEVICES: 'n' }, n being the card's place in Vulkan's own list. For CUDA see adapters.ts.
+   */
+  cardEnv?(engine: 'llama' | 'sd'): Promise<Record<string, string> | undefined> | Record<string, string> | undefined;
 };
 
 export interface Brain {

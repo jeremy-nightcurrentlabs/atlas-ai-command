@@ -23,7 +23,7 @@ export function planCtx(b: Brain, card: GpuReading | null | undefined, mayShare:
   if (b.row.kind !== 'builtin-text' || Array.isArray(c.engineCmd) || typeof c.modelPath !== 'string') return null;
   if (c.ctxAuto !== true && (c.ctxAuto === false || (c.ctx ?? BASIC) !== BASIC)) return null;      // the owner's own choice
   if (typeof c.gpuLayers === 'number' || c.vramEstimateMb) return null;                            // does not fit the card as it is
-  if (!card?.exact || !card.totalMb) return null;
+  if (!card?.exact || !card.totalMb || card.builtIn) return null;      // graphics in the processor use ordinary memory, which other programs need too
   let info; try { info = readGguf(c.modelPath); } catch { return null; }
   if (!info.kvMb) return null;
   const now = c.ctx ?? BASIC, e = b.split?.(), kvMb = Math.ceil(info.kvMb);

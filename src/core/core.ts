@@ -9,7 +9,9 @@ import { makePaths, writeFileAtomic, type Paths } from './paths.ts';
 import { newEngineKey } from './engines/key.ts';
 import { Store } from './store.ts';
 import { SystemGpu, type Gpu } from './gpu.ts';
-import { ProcessSupervisor, type Supervisor } from './engines/supervisor.ts';
+import { logTail, ProcessSupervisor, stopWords, type Supervisor } from './engines/supervisor.ts';
+import { cardEnv } from './engines/devices.ts';
+import { CardWatch } from './engines/watch.ts';
 import { backendOrder, findBuild, LLAMA_BUILD, SD_BUILD, type Backend, type EngineName } from './engines/manifest.ts';
 import { installBuild, installedExe } from './engines/fetch.ts';
 import { BrainRegistry } from './brains/registry.ts';
@@ -111,7 +113,9 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   lockDownFolder(paths.root);
   ownerOnly(paths.root);
   const store = new Store(paths.db);
-  const gpu = o.gpu ?? new SystemGpu();
+  // The card as it is measured, unless the engines turn out not to reach it: see engines/watch.ts.
+  const card = o.gpu ?? new SystemGpu();
+  const gpu = new CardWatch(card, what => governor.tell(what));
   const own = o.supervisor ? null : new ProcessSupervisor(path.join(paths.root, 'engines-running.json'));
   const supervisor = o.supervisor ?? own!;
   const leftovers = own?.cleanupOrphans() ?? 0;
@@ -129,36 +133,48 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const keyFile = path.join(paths.root, 'engine-key');
   if (!o.supervisor) newEngineKey(keyFile);
 
+  /** The engine program Atlas would start now, if it is on this computer already. */
+  const installedEngine = async (engine: EngineName): Promise<{ backend: Backend; exe: string } | null> => {
+    const reading = await gpu.measure();
+    const forced = store.getSetting<Backend | 'auto'>(`engine.${engine}.backend`, 'auto');
+    for (const b of forced !== 'auto' ? [forced] : backendOrder(reading.kind, engine)) { const build = findBuild(engine, b); const exe = build && installedExe(paths, build); if (exe) return { backend: b, exe }; }
+    return null;
+  };
+  // A Vulkan engine that finds no card works on the processor without a word. Atlas asks it first, and says what is missing.
+  const looked = async (engine: EngineName, backend: Backend, exe: string) => { if (backend === 'vulkan') await gpu.check(engine, exe); return exe; };
   const resolveExe = async (engine: EngineName): Promise<string> => {
+    const have = await installedEngine(engine);
+    if (have) return looked(engine, have.backend, have.exe);
     const reading = await gpu.measure();
     const forced = store.getSetting<Backend | 'auto'>(`engine.${engine}.backend`, 'auto');
     const order = forced !== 'auto' ? [forced] : backendOrder(reading.kind, engine);
-    for (const b of order) { const build = findBuild(engine, b); const exe = build && installedExe(paths, build); if (exe) return exe; }
     for (const b of order) {
       const build = findBuild(engine, b);
       if (!build) continue;
-      return installBuild(paths, build, m => log('engines', m));
+      return looked(engine, b, await installBuild(paths, build, m => log('engines', m)));
     }
     throw new Error(`No ${engine === 'llama' ? 'text' : 'picture'} engine is published for this kind of machine (${process.platform} ${process.arch})`);
   };
+  const engineLog = (id: string) => logTail(path.join(paths.logs, `engine-${id}.log`));
 
   const governor = new Governor({
-    gpu, supervisor, env: { resolveExe, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: brains.get,
+    gpu, supervisor, env: { resolveExe, cardEnv: async engine => { const have = await installedEngine(engine); return have ? cardEnv(await gpu.measure(), have.exe) : undefined; }, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: brains.get,
     remembered: id => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
     remember: (id, mb) => { store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
     mayShare: () => store.getSetting('models.runMode', 'gpu') === 'mixed',
     // Some graphics cards stop the engine in the middle of an answer because of one shortcut it takes ("flash attention").
     // When that has happened with a model, the shortcut stays off for it: a little slower, but it finishes.
+    // An NVIDIA card says "illegal memory access", any other card "device lost" (see stopWords).
     crashed: id => {
       const b = brains.get(id);
       if (!b?.managed || b.row.kind !== 'builtin-text' || b.row.config.flashAttention) return false;
-      try {
-        if (!/illegal memory access/i.test(fs.readFileSync(path.join(paths.logs, `engine-${id}.log`), 'utf8').slice(-20_000))) return false;
-        brains.update(id, { config: { flashAttention: 'off' } }, 'atlas');
-        log('core', `${b.row.name} stopped on this graphics card. It is started in a slower, safer way from now on.`);
-        return true;
-      } catch { return false; /* no log to read */ }
+      if (stopWords(engineLog(id)) !== 'card') return false;
+      brains.update(id, { config: { flashAttention: 'off' } }, 'atlas');
+      log('core', `${b.row.name} stopped on this graphics card. It is started in a slower, safer way from now on.`);
+      return true;
     },
+    whyStopped: id => stopWords(engineLog(id)),
+    cardLost: id => /ggml_vulkan: device lost/.test(engineLog(id)),
     askOthersToUnload: async busy => {
       let n = 0;
       for (const b of brains.list()) {
@@ -203,6 +219,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   safety.onForget = () => mesh!.scores.forget();
   governor.start();
   heat.start();
+  // Said at the start, and not only when the first model is loaded: a card the engines cannot reach.
+  if (!o.supervisor && !o.gpu) for (const engine of ['llama', 'sd'] as EngineName[]) { const have = await installedEngine(engine).catch(() => null); if (have) await looked(engine, have.backend, have.exe); }
   await governor.measure();
   // Each text model gets as much memory as this card has room for (see context.ts). Looked at again at every start.
   const fit = (b: Brain) => {
@@ -268,6 +286,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     await catalog.stopAll();
     await connectors.stopAll();
     await governor.shutdown();
+    if (card instanceof SystemGpu) card.close();
     try { fs.rmSync(paths.runtime, { force: true }); fs.rmSync(paths.lock, { force: true }); } catch { /* best effort */ }
     inUse.delete(paths.root);
     store.close();

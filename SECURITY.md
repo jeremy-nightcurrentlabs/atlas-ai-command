@@ -319,10 +319,10 @@ Limits to know about:
 - "Automatic" keeps every rule in this list. It never chooses an internet brain by itself.
 - Turning the pool off, removing a PC, or leaving Open on your own switch stops what the shared queue had sent away, and the other PC is told. Tightening "Where may Atlas send your work?" ends it on your side, but the other PC is not told.
 
-## The temperature of the processor
+## Temperatures
 
-- On Windows, Atlas asks the address 127.0.0.1:8085 on this same PC for the processor's temperature, where Libre Hardware
-  Monitor answers if you run it. Nothing about you or your work is sent. A program that pretended to be it could at most
+- On Windows, Atlas asks the address 127.0.0.1:8085 on this same PC for the processor's temperature, and for that of an
+  AMD or Intel graphics card that tells none itself. Libre Hardware Monitor answers there if you run it. Nothing about you or your work is sent. A program that pretended to be it could at most
   cause or prevent a warning or a pause.
 - The program that answers there reads the hardware through a driver it adds to Windows, and runs as administrator. It is not part of Atlas, and Atlas never installs or starts it. The Dashboard says how to set it so that only this PC can reach it.
 

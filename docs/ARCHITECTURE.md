@@ -31,7 +31,7 @@ in the data folder; other websites and other computers are refused.
   fit and the owner allows "graphics card and memory together", the Governor first unloads idle models, then the engine
   measures the free memory and keeps what every word needs, plus the experts used most, on the card. This is planned
   anew at every load. A load that fails is tried twice more, each time with less on the card. Where
-  graphics memory cannot be measured (cards other than NVIDIA, and AMD on Linux) it starts with the second, more careful way.
+  graphics memory cannot be measured (graphics built into the processor, and Intel and other cards on Linux) it starts with the second, more careful way.
 - **Jobs** (`jobs.ts`): every request is a job in a queue. Jobs can be paused, resumed and stopped,
   and unfinished work survives a restart.
 - **Speed** (`pace.ts`): how fast an answer is being written, in tokens a second, for the line under the chat in Try it and in
@@ -44,9 +44,13 @@ in the data folder; other websites and other computers are refused.
   work always wins over Atlas.
 - **Temperatures** (`heat.ts`): how warm the graphics card and the processor are, the levels the owner set, and the
   automatic stop. Two readings in a row at the stop level, while Atlas is working on this PC, turn the owner switch to paused.
-  It stays there until the owner opens it. The card's temperature comes from `nvidia-smi` with every measurement of its memory.
-  The processor's comes from the system on Linux. Windows gives ordinary programs no usable one, so there it is read from
-  Libre Hardware Monitor's web server, if the owner runs it. A reading that is missing or older than ten seconds is shown as
+  It stays there until the owner opens it. The card's temperature comes with every measurement of its memory (`gpu.ts`:
+  from `nvidia-smi`, from the system for an AMD card on Linux (`amd.ts`), from a small helper program for any other card on Windows (`gpu-windows.ts`), and otherwise from the engine's own list of cards (`engines/devices.ts`)). A card that sleeps has none, and that is not a fault.
+  The processor's comes from the system on Linux: for AMD the sensor called Tdie where there is one, because Tctl is 10 to 27
+  degrees too high on some models. Windows gives ordinary programs no usable one, so there it is read from
+  Libre Hardware Monitor's web server, if the owner runs it, and with it the temperature of an AMD or Intel card that told none
+  itself. Ryzen processors get higher first levels (97 and 100), because they work at up to 95 by design, and graphics built into a
+  processor get the levels of that processor. A reading that is missing or older than ten seconds is shown as
   missing, never as cool, and the automatic stop does not work without one.
 - **Safety** (`safety.ts`): where work may be sent (this PC, the home network, the internet), the
   optional PIN, sign-in, how long pictures and videos are kept, and the checks shown on the Safety screen.

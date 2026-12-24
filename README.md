@@ -79,9 +79,10 @@ It is built for a home, and made to be easy for people who are not technical.
   in the middle. See [docs/SHARING.md](docs/SHARING.md).
 - **Usage, not content.** Who asked, which brain, how long it waited and ran. What was asked
   and answered is not kept.
-- **It watches the heat.** The Dashboard shows how warm the graphics card is (NVIDIA cards, and AMD cards on Linux) and warns at a level
+- **It watches the heat.** The Dashboard shows how warm the graphics card is, where the card tells it (NVIDIA and AMD cards, and Intel cards of their own), and warns at a level
   you set. If it gets hotter than your limit, Atlas pauses its models and keeps their place. The processor is watched
-  too: on Linux by itself, on Windows if you run the free Libre Hardware Monitor.
+  too, whether Intel or AMD: on Linux by itself, on Windows if you run the free Libre Hardware Monitor. That program can also
+  tell the temperature of an AMD or Intel card on Windows, once Atlas recognizes the card. Tried with stand-ins only, not on AMD or Intel hardware.
 - **Safety you can see.** A Safety screen says in plain words what is protected. It starts at
   "This PC only", and sharing of every kind is off until you turn it on. An optional PIN
   guards changes.
@@ -93,7 +94,8 @@ It is built for a home, and made to be easy for people who are not technical.
 | | |
 |---|---|
 | Computer | Windows 10 or 11 (tested). Linux and Apple-silicon Macs are written for but **not yet tested** with real models. |
-| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD and Intel cards use a different engine build (Vulkan) that has not been tested on real AMD or Intel hardware. On Linux, Atlas measures an AMD card's memory and temperature itself; the engine needs the system's Vulkan driver (on Ubuntu: `sudo apt install libvulkan1 mesa-vulkan-drivers`), and your account needs to be in the `render` group. With no card, small text models still run on the processor. |
+| Processor | Intel or AMD, 64-bit. Both use the same programs. How the temperature of an AMD processor is read has only been tried with stand-ins. On Ryzen processors the first warning is set higher, because they are made to run at up to 95 °C. |
+| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD, Intel and other cards that support Vulkan use a different engine build. Atlas measures them on Windows and Linux and uses the card it measures when there are several, but this has only been tried with stand-ins, not on real AMD or Intel hardware. On Linux the engine needs the system's Vulkan driver (on Ubuntu: `sudo apt install libvulkan1 mesa-vulkan-drivers`), and your account needs to be in the `render` group; Atlas says so when something is missing. With no card, small text models still run on the processor, slowly; pictures take many minutes there, and videos are not offered. |
 | Software | [Node.js](https://nodejs.org) version 24 or newer, and [git](https://git-scm.com). |
 | Disk space | About 2 GB for the engines, plus the models you choose (a small text model is about 3 GB). |
 
@@ -121,8 +123,8 @@ the window leaves Atlas running; choose **Quit** from the tray icon's menu to st
 the graphics card.
 
 `npm install` also puts the model engines for your computer inside the application's own
-`engines` folder (a large download, once: about 2.5 GB for an NVIDIA card, much less
-otherwise). Each file is checked against a fingerprint written in the source code and refused
+`engines` folder (a download of about 1 GB for an NVIDIA card and under
+100 MB for any other, once). Each file is checked against a fingerprint written in the source code and refused
 if it differs. After that Atlas needs no download to run.
 
 ## Add your first brain
