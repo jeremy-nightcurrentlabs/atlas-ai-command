@@ -222,7 +222,7 @@ async function answer(a, allow, { always = false, trust = false, job = false } =
 // The tool a job is using right now. It counts as waiting while a question about that job is open.
 export function toolNow(state, job) {
   if (!job?.tool) return null;
-  const asking = job.tool.state === 'asking' || (state?.approvals || []).some(a => a.jobId === job.id);
+  const asking = job.tool.state === 'asking' || (state?.approvals || []).some(a => (a.root || a.jobId) === job.id);
   return { ...job.tool, state: asking ? 'asking' : 'working' };
 }
 

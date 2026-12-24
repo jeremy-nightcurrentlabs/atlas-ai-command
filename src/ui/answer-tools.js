@@ -54,6 +54,19 @@ export function codeBar(block, pre, o = {}) {
   return wrap;
 }
 
+const HELPER = { builder: ['Builder', 'Building'], looker: ['Looker', 'Looking something up'], checker: ['Checker', 'Checking the work'] };
+/** The helpers a model started for an answer: what each is doing now, or how it ended. */
+export function helperLines(helpers) {
+  if (!helpers?.length) return null;
+  return h('ul', { class: 'helpers', 'aria-label': 'Helpers of this answer' }, helpers.map(p => {
+    const [name, busy] = HELPER[p.role] || ['Helper', 'Working'];
+    const words = p.state === 'running' ? (p.doing ? `${busy}: ${p.doing}` : busy) : p.state === 'queued' ? 'Waiting for its turn' : p.state === 'paused' ? 'Paused'
+      : p.state === 'done' ? (p.found === 'good' ? 'Found nothing wrong' : p.found === 'problems' ? 'Found problems' : 'Finished') : p.state === 'stopped' ? 'Stopped' : 'Did not finish';
+    return h('li', { class: p.state }, icon(p.state === 'done' ? (p.found === 'problems' ? 'info' : 'check') : p.state === 'failed' || p.state === 'stopped' ? 'cross' : 'people', 15),
+      h('span', {}, h('strong', { text: name }), p.where ? ` on ${p.where}` : '', `: ${words}`));
+  }));
+}
+
 /** "Copy answer", for the end of a finished answer. */
 export function copyAnswer(text) {
   const b = h('button', { type: 'button', class: 'code-btn copy-answer', 'data-key': 'copy-answer' }, icon('file', 14), h('span', { text: 'Copy answer' }));
@@ -104,6 +117,9 @@ export function notesLines(notes) {
       : /^the conversation is too long for this model to use tools/i.test(n) ? 'The conversation is too long for this model to use tools as well. Start a new conversation to use tools again.'
         : /^summed up the earlier part/i.test(n) ? 'This conversation got long, so Atlas summed up the earlier part to make room.'
         : /^left out the earlier part/i.test(n) ? 'This conversation got long, and the earlier part could not be summed up, so it was left out of this answer.'
+        : /^a checker looked at the work and found nothing/i.test(n) ? 'A checker looked at this work and found nothing wrong. That is a second opinion, not a guarantee.'
+        : /^the last check found problems/i.test(n) ? 'The last check found problems, and nobody has checked the work since. Try it yourself before you rely on it.'
+        : /^the check of the work did not finish/i.test(n) ? 'Atlas wanted to have this work checked, but the check did not finish.'
         : rounds ? `Atlas stopped using tools after ${rounds[1]} rounds, so the answer may not be finished.`
           : /could not take it, so it ran here$|^started again on this PC$|^stopped on .* at the pause/i.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) + '.' : '';
     if (words) out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: words }))));

@@ -81,6 +81,11 @@ in the data folder; other websites and other computers are refused.
   safeguards and sends the next round. Rounds are kept together by a thread the door hands out, so a piece of work counts once.
   Both sides rebuild what the other sent from the few fields it may hold. Long work is shortened a step at a time when it no longer
   fits the model's memory.
+- **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
+  empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
+  that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take
+  turns on the loaded model; the mesh may place some on other PCs, and those run at the same time. When an answer changed code that nobody
+  has looked at, Atlas starts a checker itself, hands its findings back to be repaired, and checks at most twice.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.
 - **What this PC refuses** (`content.ts`): looked at in `jobs.ts` when a request comes in and again at each turn in line, so every

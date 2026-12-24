@@ -9,7 +9,7 @@ import type { ToolCall, ToolCtx, ToolDef, ToolPolicy, ToolRisk } from './types.t
 
 class ToolError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
-export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; userId: string; jobId?: string; space: string; askedAt: number };
+export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; userId: string; jobId?: string; root?: string; space: string; askedAt: number };
 const NAME = /^[a-z][a-z0-9_]{1,47}$/;
 const MAX_RESULT = 60_000;                   // characters of a tool's answer handed back to the brain
 const DEFAULT: Record<ToolRisk, ToolPolicy> = { look: 'allow', change: 'ask', outside: 'ask', run: 'ask' };
@@ -23,11 +23,13 @@ export function visible(s: string, oneLine = true): string {
     .replace(oneLine ? / {8,}/g : / {200,}/g, m => ` ‹${m.length} spaces› `)
     .replace(/(?:[^\S\n]*\n){20,}/g, m => `\n\n‹${m.split('\n').length - 1} empty lines›\n\n`);
 }
+/** The same file, however its path is written. */
+export const plainPath = (p: unknown) => String(p ?? '').trim().replace(/\\/g, '/').split('/').filter(x => x && x !== '.').join('/').toLowerCase();
 const MOST_DETAIL = 60_000;
 /** The only changes "yes to every file change in this answer" covers. */
 const JOB_YES = new Set(['write_file', 'edit_file', 'make_folder']);
 /** What a model on another PC may be offered at all: work in the open workspace, and a few harmless helpers. */
-const REMOTE_GROUPS = new Set(['Files', 'Code map', 'Commands', 'GitHub', 'Everyday']);
+const REMOTE_GROUPS = new Set(['Files', 'Code map', 'Commands', 'GitHub', 'Everyday', 'Helpers']);
 /** Tools that look beyond the open workspace. */
 const REMOTE_NOT = new Set(['list_workspaces']);
 type Deps = { store: Store; guards?: Guards; allowedFor?: (userId: string, tool: ToolDef) => boolean; askTimeoutMs?: number };
@@ -131,9 +133,10 @@ export class Tools extends EventEmitter {
     const w = this.waiting.get(id);
     if (!w) return false;
     if (allow === true && job === true && w.canJob && w.jobId) {
-      this.yes.set(w.jobId, Date.now());
+      const answer = w.root ?? w.jobId;
+      this.yes.set(answer, Date.now());
       // Questions of the same answer that are already waiting are covered by it too.
-      for (const o of [...this.waiting.values()]) if (o !== w && o.canJob && o.jobId === w.jobId) o.done(true);
+      for (const o of [...this.waiting.values()]) if (o !== w && o.canJob && (o.root ?? o.jobId) === answer) o.done(true);
     }
     // A yes to a model on another PC that wants to look covers its looking for the rest of this one answer, and nothing else.
     if (allow === true && w.reads && w.jobId) {
@@ -155,7 +158,7 @@ export class Tools extends EventEmitter {
       const onAbort = () => finish(false);
       const timer = setTimeout(() => finish(false), this.d.askTimeoutMs ?? 5 * 60_000);
       ctx.signal.addEventListener('abort', onAbort);
-      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
+      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
       this.emit('change');
       this.emit('ask', id);
     });
@@ -192,6 +195,7 @@ export class Tools extends EventEmitter {
       const is = Array.isArray(v) ? 'array' : v === null ? 'null' : Number.isInteger(v) ? 'integer' : typeof v;
       if (want && want !== is && !(want === 'number' && is === 'integer')) return { ok: false, text: `For the tool ${def.name}, "${k}" must be ${want === 'string' ? 'text' : `a ${want}`}.` };
     }
+    if (ctx.mayChange && def.risk === 'change' && !ctx.mayChange.includes(plainPath(args.path))) return { ok: false, text: `You may only change these files: ${ctx.mayChange.join(', ')}. Another helper may be working on the others. Say in your report what else should change.` };
     let summary = def.title;
     try { if (def.summary) { summary = visible(def.summary(args, ctx)); if (summary.length > 1200) summary = summary.slice(0, 1200) + ' ... and more that does not fit here.'; } } catch { /* the title will do */ }
     // A tool without words of its own: show what it was handed, in plain form, and say so when not all of it fits.
@@ -201,7 +205,7 @@ export class Tools extends EventEmitter {
       if (all) summary = `${def.title}. ${all.length > 300 ? all.slice(0, 300) + ' ... and more that does not fit here.' : all}`;
     }
     // People other than the owner cannot approve anything: a tool that would need asking is not run for them.
-    if (this.mustAsk(def, ctx) && !(ctx.jobId && this.yes.has(ctx.jobId) && this.canJob(def, ctx))) {
+    if (this.mustAsk(def, ctx) && !(ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) {
       if (!ctx.isOwner) return { ok: false, text: 'That needs the owner\'s approval, so it was not done.' };
       if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
       let key: string | null = null;
@@ -229,7 +233,7 @@ export class Tools extends EventEmitter {
   /** more: told to the owner's screens at that moment and not kept: why it did not work, and a picture it started. */
   private record(def: ToolDef, ctx: ToolCtx, ok: boolean, ms: number, more: { reason?: string; pictureJobId?: string } = {}) {
     try { this.d.store.run('INSERT INTO tool_use (at, tool, user_id, space, ok, ms) VALUES (?,?,?,?,?,?)', Date.now(), def.name, ctx.userId, ctx.space.slice(0, 80), ok ? 1 : 0, Math.round(ms)); } catch { /* the record is not worth failing for */ }
-    this.emit('used', { tool: def.name, title: def.title, userId: ctx.userId, jobId: ctx.jobId, space: ctx.space, ok, ...more });
+    this.emit('used', { tool: def.name, title: def.title, userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), space: ctx.space, ok, ...more });
   }
   recent(limit = 50) { return this.d.store.all<any>('SELECT at, tool, user_id AS userId, space, ok, ms FROM tool_use ORDER BY at DESC LIMIT ?', Math.max(1, Math.min(500, limit))); }
   /** Refuses everything still waiting: used when Atlas closes. */

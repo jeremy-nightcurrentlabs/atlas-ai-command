@@ -17,6 +17,10 @@ export type ToolCtx = {
   signal: AbortSignal;          // aborted when the job is paused or stopped: stop work promptly
   workspaceId?: string;         // the workspace the request is about, when there is one
   later?: boolean;              // a request the owner planned for later: nobody is at the screen, so nothing that is lifted counts for it
+  root?: string;                // a helper: the answer it works for. A yes "to every file change in this answer" counts for its helpers too
+  mayChange?: string[];         // a helper: the only files it may change, so that two of them never write the same one
+  /** Gives this answer's turn on the model away while fn runs, so that a helper can use the same model, and takes it back afterwards. */
+  aside?<T>(fn: () => Promise<T>): Promise<T>;
   remote?: string;              // the PC in the pool whose model asked for this, or helped decide it: stricter rules hold (see guards.ts)
 };
 

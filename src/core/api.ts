@@ -235,10 +235,11 @@ export async function startApi(core: Core, port: number): Promise<Api> {
             : `You are working in the workspace "${w.name}", a folder on this computer that is look only: you can read its files but you cannot make or change files. If the person asks you to make or change a file, say first that this workspace is look only and that they can press "Change" beside "Look only" to allow it, then give the content in your answer.`)
             : 'No workspace is open, so you cannot see or change files on this computer. When the person asks for a file, code, a web page, a script or a document and you have the tool give_file, use it: one call for each file, with the whole content. They then get a Download button, so do not repeat the content in your answer. Without that tool, give the content in your answer. They can open a folder on the Workspace screen to have you work on files there.',
           w && w.write ? (canRun ? 'You may also ask to run a command in this workspace; the owner is shown it first.' : 'You cannot run commands in this workspace.') : '',
+          w && w.write ? 'Do small jobs yourself. For a job with several separate parts, or to have finished work tested by someone who did not write it, use use_helpers.' : '',
           'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
         ].filter(Boolean).join(' ') });
       }
-      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId }));
+      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true }));
     },
     'POST /api/picture': async req => {
       const b = await readJson(req);
