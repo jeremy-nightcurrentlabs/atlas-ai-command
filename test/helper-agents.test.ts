@@ -17,6 +17,7 @@ async function bench(extra: string[] = [], o: Parameters<typeof makeRig>[0] = {}
   const brain = rig.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '20', '--words', '30', ...extra]), ctx: 32_768 } }).row.id;
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-team-')));
   const ws = rig.core.workspaces.add(dir, true).id;
+  rig.core.tools.unregister('try_page');      // on a PC with a window it would really open pages
   const ask = (content: string, more: object = {}) => rig.core.jobs.submitText({ brainId: brain, messages: [{ role: 'user', content }], tools: true, workspaceId: ws, space: 'workspace', ...more });
   const yes = (job = true) => { let n = 0; rig.core.tools.on('ask', (id: string) => { n++; setImmediate(() => rig.core.tools.answer(id, true, false, false, job)); }); return () => n; };
   return { rig, brain, dir, ws, ask, yes, has: (f: string) => fs.existsSync(path.join(dir, f)), close: async () => { await rig.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
@@ -75,7 +76,7 @@ test('changed code is checked before the answer counts as finished: problems go 
     assert.equal(done.result, 'ok', done.detail);
     assert.equal(fs.readFileSync(path.join(b.dir, 'g.js'), 'utf8'), 'good');
     assert.deepEqual(done.helpers.map((h: any) => [h.role, h.found]), [['checker', 'problems'], ['checker', 'good']]);
-    assert.match(done.partial, /^done: /); assert.deepEqual(done.notes, ['a checker looked at the work and found nothing wrong']);
+    assert.match(done.partial, /^done: /); assert.deepEqual(done.notes, ['a checker read the work and found nothing wrong']);
     assert.ok(resets >= 1);
     // Nothing of the check is left in the view the screens get, apart from the helpers.
     const v: any = b.rig.core.jobs.view(done); for (const k of ['firstAnswer', 'changed', 'verdict', 'messages', 'mayChange']) assert.equal(v[k], undefined, k);
@@ -86,13 +87,24 @@ test('an answer that passes stands as written; problems that stay are said; note
   const b = await bench(['--checks', 'good,silent,problems']); b.yes();
   try {
     const good = await finished(b.rig.core, b.ask('use write_file {"path":"a.js","content":"1"}', { check: true }).id);
-    assert.match(good.partial, /^done: /); assert.equal(good.helpers.length, 1); assert.deepEqual(good.notes, ['a checker looked at the work and found nothing wrong']);
+    assert.match(good.partial, /^done: /); assert.equal(good.helpers.length, 1); assert.deepEqual(good.notes, ['a checker read the work and found nothing wrong']);
     const silent = await finished(b.rig.core, b.ask('use write_file {"path":"b.js","content":"1"}', { check: true }).id);
     assert.deepEqual(silent.notes, ['the check of the work did not finish']); assert.match(silent.partial, /^done: /);
     const bad = await finished(b.rig.core, b.ask('use write_file {"path":"c.js","content":"1"} then repair write_file {"path":"c.js","content":"2"}', { check: true }).id);
     assert.equal(bad.result, 'ok'); assert.equal(bad.helpers.length, 2, 'two checks at the most'); assert.ok(bad.notes.includes('the last check found problems, and nobody has checked since'));
     assert.equal((await finished(b.rig.core, b.ask('use write_file {"path":"n.txt","content":"1"}', { check: true }).id)).helpers, undefined);
     assert.equal((await finished(b.rig.core, b.ask('use write_file {"path":"d.js","content":"1"}').id)).helpers, undefined);
+  } finally { await b.close(); }
+});
+
+test('a checker that only read a page it could have opened is sent back to try it, and the answer says which it was', async () => {
+  const b = await bench(); b.yes(); let opened = 0;
+  try {
+    b.rig.core.tools.register({ name: 'try_page', title: 'Try out a web page', group: 'Files', risk: 'look', description: 'Opens a page.', parameters: { type: 'object', required: ['path'], properties: { path: { type: 'string' } } }, run: async () => { opened++; return 'It works.'; } });
+    const page = await finished(b.rig.core, b.ask('use write_file {"path":"p.html","content":"1"}', { check: true }).id);
+    assert.equal(opened, 1); assert.deepEqual(page.notes, ['a checker tried the work and found nothing wrong']); assert.match(page.partial, /^done: /);
+    const other = await finished(b.rig.core, b.ask('use write_file {"path":"p.py","content":"1"}', { check: true }).id);
+    assert.equal(opened, 1); assert.deepEqual(other.notes, ['a checker read the work and found nothing wrong']);
   } finally { await b.close(); }
 });
 
