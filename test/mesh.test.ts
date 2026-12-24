@@ -246,7 +246,7 @@ test('a PC that dies in the middle of an answer: the answer starts again elsewhe
     const pb = await join(a, b, 'PC B'); a.core.mesh.set({ mode: 'best' });
     const j = ask(a, long); await until(() => !!a.core.jobs.get(j.id)!.partial, 8000, 'the first words from PC B');
     const done = finished(a.core, j.id, 20_000);
-    (b.core.door as any).server?.closeAllConnections?.(); await b.close();
+    for (const o of (b.core.door as any).openings.values()) o.server.closeAllConnections(); await b.close();
     const f = await done; assert.equal(f.result, 'ok', f.detail); assert.equal(f.ranOn, undefined); assert.equal(f.partial, words(20));
     assert.notEqual(node(a, pb).link, 'live'); assert.ok(node(a, pb).trust < 1);
     const next = await finished(a.core, ask(a, long).id); assert.equal(next.result, 'ok');
@@ -376,7 +376,7 @@ test('without a brain here, or with an older Atlas on the other side, it still w
     assert.throws(() => ask(a), /no brain here/);
     const real = b.core.mesh.listen; const link = await openDoor(b);
     // An Atlas from before the mesh does not know these addresses.
-    const handler = (b.core.door as any).handle?.bind(b.core.door); if (handler) (b.core.door as any).handle = (q: any, s: any) => (q.url.startsWith('/api/mesh') ? (s.writeHead(404), s.end('{}')) : handler(q, s));
+    const handler = (b.core.door as any).handle?.bind(b.core.door); if (handler) (b.core.door as any).handle = (q: any, s: any, at: any) => (q.url.startsWith('/api/mesh') ? (s.writeHead(404), s.end('{}')) : handler(q, s, at));
     void real; await a.core.pool.set({ on: true, auto: true });
     const p = await a.core.pool.add({ name: 'PC B', link, code: b.core.people.invite({ name: 'A', pc: true }).code });
     if (handler) await until(() => node(a, p.id).link === 'older', 4000, 'the older Atlas to be recognised');

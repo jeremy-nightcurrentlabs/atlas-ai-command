@@ -255,6 +255,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   safety.door = () => core.door.status();
   safety.pool = () => ({ on: pool.on(), names: pool.names() });
   pool.ownLink = () => core.door.status().link;
+  pool.isOwn = link => { const u = new URL(link); return Number(u.port) === core.door.port() && core.door.nets().some(a => a.address === u.hostname); };
   safety.chat = () => { try { return String((core.installed.find(p => p.name === 'channels')?.state?.() as any)?.matrix ?? 'off'); } catch { return 'off'; } };
 
   if (o.serveApi !== false) {

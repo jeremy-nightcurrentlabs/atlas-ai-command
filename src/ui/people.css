@@ -124,12 +124,7 @@ dialog.confirm:has(.people-group-form) { --box-w: 620px; }
 
 /* ---- linking two PCs ---- */
 #pool-link .note { margin: 0 0 14px; max-width: 90ch; }
-#pool-link > .row, .link-acts { margin-top: 14px; gap: 10px; }
-.link-nets { margin: 14px 0; max-width: 720px; }
-.link-does { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 6px; font-size: 15.5px; max-width: 90ch; }
-.link-does li::marker { color: var(--brass); }
-.link-me { margin: 0 0 14px; font-size: 16.5px; }
-.link-me .mono { user-select: all; }
+#pool-link .link-acts { margin-top: 14px; gap: 10px; }
 .link-wall { flex-wrap: wrap; align-items: center; }
 .link-wall .grow { flex: 1 1 260px; min-width: 0; }
 .link-command { display: block; margin-top: 8px; padding: 8px 10px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); overflow-wrap: anywhere; user-select: all; }
@@ -141,7 +136,9 @@ dialog.confirm:has(.people-group-form) { --box-w: 620px; }
 .link-by-hand input { flex: 1 1 220px; max-width: 340px; }
 #pool-link .people-steps { margin-top: 14px; }
 .link-number { font: 650 44px/1.15 var(--font-mono); letter-spacing: .04em; text-align: center; margin: 12px 0 16px !important; padding: 14px; color: var(--text) !important; background: var(--inset); border: 1px solid var(--brass-fill); border-radius: var(--r-ctl); }
-#pool-link .link-number { max-width: 420px; }
-.link-mine { margin: 6px 0; align-items: flex-start; }
-.link-choices { display: grid; gap: 10px; margin: 14px 0; }
 .pool-code[hidden] { display: none; }
+
+/* The box of "Link another PC": the same width in every step, so it does not jump. */
+.link-box { min-height: 200px; }
+.link-box .row.end { margin-top: 18px; }
+.link-box .people-steps { margin-top: 14px; }

@@ -133,7 +133,7 @@ function peerRow(p) {
     h('dl', { class: 'person-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))),
     h('p', { class: 'row-sub detail-only' }, 'Its link: ', h('span', { class: 'mono', text: p.link })),
     h('div', { class: 'pool-lends' },
-      h('span', { class: 'row-sub', text: lends.length ? 'Brains it lends you:' : p.reachable ? 'It lends you no brain yet. Its owner chooses that in the group your PC is in.' : 'The brains it lends are not known yet.' }),
+      h('span', { class: 'row-sub', text: lends.length ? 'Brains it lends you:' : p.reachable ? 'No model there that this PC may use yet. Add one on that PC. If it has one, its owner chooses who may use it in the group your PC is in.' : 'Its models are not known, because it does not answer.' }),
       lends.length ? h('ul', { class: 'pool-brains' }, lends.map(b => h('li', {}, icon(b.kind === 'picture' ? 'picture' : 'try', 15), h('span', { class: 'strong', text: b.name }), h('span', { class: 'row-sub', text: b.kind === 'picture' ? 'draws pictures' : 'writes answers' }), h('span', { class: 'row-sub mono detail-only', text: b.model || '' })))) : null),
     view.auto ? autoLine(p) : null,
     handsPart(p),
@@ -235,7 +235,7 @@ function renderList() {
     peers.length
       ? h('ul', { class: 'people-rows' }, peers.map(peerRow))
       : h('div', { class: 'empty pool-empty' }, h('p', { class: 'strong', text: 'No PC yet.' }),
-        h('p', { text: 'Use "Link two PCs" above. It takes one press on each PC, and a yes.' })));
+        h('p', { text: 'Press "Link another PC" above, and the same button on the other PC.' })));
 }
 
 function renderAdd() {

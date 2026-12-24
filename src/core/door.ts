@@ -7,6 +7,9 @@
 //
 //   - Off until the owner turns it on.
 //   - Never listens on every address, and never on a public internet address.
+//   - Next to that one address for people there may be others, which offer far less:
+//       'pcs': where PCs the owner linked reach this one. Only their sealed lines are taken; a browser gets nothing.
+//       'ear': where a PC that is not linked yet may ask to be (link.ts). It can do nothing else there.
 //   - Everyone signs in with their own key, made when they accept a one-time invitation.
 //   - Another PC in a pool always speaks to the door over a sealed line that Atlas encrypts itself
 //     (sealed.ts), on any network. A person's browser cannot do that: for people in a browser,
@@ -70,14 +73,23 @@ export function privateAddresses(nets: NodeJS.Dict<os.NetworkInterfaceInfo[]> = 
 }
 
 type Hit = { n: number; at: number };
+/** What an address offers. full: people and PCs; pcs: linked PCs only; ear: only the question whether two PCs may be linked. */
+export type Level = 'full' | 'pcs' | 'ear';
+const WIDTH: Record<Level, number> = { ear: 0, pcs: 1, full: 2 };
+/** One address the door answers on. Every request knows the one it came in through. */
+export type Opening = { address: string; port: number; level: Level; server: http.Server; drop: () => void };
+const SETTLE_MS = 10 * 60_000;      // how long an address stays open for a PC that has said yes but has not come yet
 
 export class Door extends EventEmitter {
   private core: Core; nets: () => NetAddress[];
-  private server: http.Server | null = null; private listening = ''; private problem = '';
-  private streams = new Map<http.ServerResponse, { who: string; mark: string }>();   // open event streams, whose they are, and a fingerprint of the key each one used
+  private openings = new Map<string, Opening>(); private problem = '';
+  private admitted = new Map<string, number>();                       // addresses opened for a PC that is being linked, and when
+  /** Set by link.ts: may PCs that are not linked yet ask this one? */
+  ear: () => boolean = () => false;
+  private streams = new Map<http.ServerResponse, { who: string; mark: string; at: Opening }>();   // open event streams, whose they are, and a fingerprint of the key each one used
   private hits = new Map<string, Hit>();                              // requests per person per minute
   private retry: NodeJS.Timeout | null = null;
-  private dropWaiting: (() => void) | null = null;                     // ends connections that have not said anything yet
+  private onPool: () => void;
   private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onReset: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
   constructor(core: Core, nets?: () => NetAddress[]) {
     super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
@@ -87,7 +99,8 @@ export class Door extends EventEmitter {
     this.onReset = (job: Job) => { for (const r of mine(job)) send(r, 'reset', { id: job.id }); };
     this.onDelta = (job: Job, text: string) => { for (const r of mine(job)) send(r, 'delta', { id: job.id, text }); };
     this.onFinished = (job: Job) => { for (const r of mine(job)) send(r, 'finished', this.view(job, true)); };
-    this.onGone = (id: string) => { for (const [res, s] of this.streams) if (s.who === id) res.end(); };
+    this.onGone = (id: string) => { for (const [res, s] of this.streams) if (s.who === id) res.end(); void this.apply(); };
+    let shared: boolean | null = null; this.onPool = () => { const on = core.pool.on(); if (on !== shared) { shared = on; void this.apply(); } };
     // Signing out on one device also ends the lines that device still has open.
     this.onDropped = (mark: string) => { for (const [res, s] of this.streams) if (mark && s.mark === mark) res.end(); };
   }
@@ -121,18 +134,43 @@ export class Door extends EventEmitter {
     await this.apply();
     return this.status();
   }
+  /** The door for people, as the owner chose it. pcs: where linked PCs may come in besides. asking: whether PCs that are not linked may ask. */
   status() {
-    const m = this.mode();
-    return { mode: m, port: this.port(), open: !!this.server, address: this.listening, link: this.server ? `http://${this.listening}:${this.port()}/` : '', problem: m === 'off' ? '' : this.problem,
-      addresses: this.nets(), tailscale: this.nets().some(a => a.kind === 'tailscale'),
-      encrypted: !!this.server && this.nets().find(a => a.address === this.listening)?.kind !== 'home' };
+    const m = this.mode(), all = [...this.openings.values()], main = all.find(o => o.level === 'full'), nets = this.nets();
+    return { mode: m, port: this.port(), open: !!main, address: main?.address ?? '', link: main ? this.linkAt(main.address) : '', problem: m === 'off' ? '' : this.problem,
+      pcs: all.filter(o => o.level === 'pcs').map(o => o.address), asking: all.length > 0 && this.ear(),
+      addresses: nets, tailscale: nets.some(a => a.kind === 'tailscale'),
+      encrypted: !!main && nets.find(a => a.address === main.address)?.kind !== 'home' };
+  }
+  linkAt(address: string) { return `http://${address}:${this.port()}/`; }
+  /** Does this PC answer on that address, for at least this much? */
+  answers(address: string, level: Level = 'ear'): boolean { const o = this.openings.get(address); return !!o && WIDTH[o.level] >= WIDTH[level]; }
+
+  // ---------- linked PCs: the address they reach this PC at stays open for them, whatever is chosen for people
+
+  private also(): string[] { const l = this.core.store.getSetting<unknown>('door.also', []); return Array.isArray(l) ? l.filter(a => typeof a === 'string') : []; }
+  /** Opens one of this PC's own private addresses for PCs that are linked, and for nobody else. */
+  async admit(address: string) {
+    if (!this.nets().some(a => a.address === address)) throw new DoorError(409, 'That network is not there any more');
+    this.admitted.set(address, Date.now());
+    if (!this.also().includes(address)) this.core.store.setSetting('door.also', [...this.also(), address]);
+    await this.apply();
+    if (!this.answers(address, 'pcs')) throw new DoorError(409, `This PC could not be opened for other PCs: another program may be using port ${this.port()}. You can choose another port on the People tab.`);
+  }
+  /** With no linked PC left, and none on its way, nothing stays open for them. */
+  private forPcs(): string[] {
+    const now = Date.now(); for (const [a, t] of this.admitted) if (now - t > SETTLE_MS) this.admitted.delete(a);
+    let also = this.also(); if (!also.length) return [];
+    const { people } = this.core;
+    if (!people.list().some(p => p.pc) && !people.invites().some(i => i.pc)) { const keep = also.filter(a => this.admitted.has(a)); if (keep.length !== also.length) this.core.store.setSetting('door.also', keep); also = keep; }
+    return this.core.pool.on() ? also : [];
   }
 
   // ---------- opening and closing
 
   async start() {
     this.core.jobs.on('job', this.onJob); this.core.jobs.on('delta', this.onDelta); this.core.jobs.on('reset', this.onReset); this.core.jobs.on('finished', this.onFinished);
-    this.core.people.on('removed', this.onGone); this.core.people.on('revoked', this.onGone); this.core.people.on('dropped', this.onDropped);
+    this.core.people.on('removed', this.onGone); this.core.people.on('revoked', this.onGone); this.core.people.on('dropped', this.onDropped); this.core.pool.addListener('change', this.onPool);
     await this.apply();
     // Tailscale may start after Atlas, and addresses change: look again now and then.
     this.retry = setInterval(() => { void this.apply(); }, 30_000); this.retry.unref();
@@ -140,39 +178,52 @@ export class Door extends EventEmitter {
   async stop() {
     if (this.retry) clearInterval(this.retry);
     this.core.jobs.off('job', this.onJob); this.core.jobs.off('delta', this.onDelta); this.core.jobs.off('reset', this.onReset); this.core.jobs.off('finished', this.onFinished);
-    this.core.people.off('removed', this.onGone); this.core.people.off('revoked', this.onGone); this.core.people.off('dropped', this.onDropped);
-    await this.close();
+    this.core.people.off('removed', this.onGone); this.core.people.off('revoked', this.onGone); this.core.people.off('dropped', this.onDropped); this.core.pool.off('change', this.onPool);
+    await this.applying;
+    for (const o of [...this.openings.values()]) await this.close(o);
   }
-  private async close() {
-    const s = this.server; if (!s) return;
-    this.server = null; this.listening = '';
-    for (const res of this.streams.keys()) res.end();
-    this.streams.clear();
-    this.dropWaiting?.(); this.dropWaiting = null;
-    (s as any).closeAllConnections?.();
-    await new Promise<void>(r => s.close(() => r()));
+  /** Closes one address, and ends every line that came in through it. */
+  private async close(o: Opening) {
+    this.openings.delete(o.address);
+    for (const [res, s] of this.streams) if (s.at === o) { res.end(); this.streams.delete(res); }
+    o.drop();
+    (o.server as any).closeAllConnections?.();
+    await new Promise<void>(r => o.server.close(() => r()));
   }
   /** Makes what is listening match what the owner chose. */
   private applying: Promise<void> = Promise.resolve();
   apply(): Promise<void> { return this.applying = this.applying.then(() => this.applyNow()).catch(() => {}); }
   private async applyNow() {
+    const nets = this.nets(), port = this.port(), before = this.shape(), had = this.problem;
+    const want = new Map<string, Level>();
+    if (this.ear()) for (const a of nets) if (!a.inside) want.set(a.address, 'ear');
+    for (const a of this.forPcs()) if (nets.some(n => n.address === a)) want.set(a, 'pcs');
     const { address, why } = this.wanted();
-    const before = this.problem;
-    if (!address) { this.problem = why ?? ''; if (this.server) { await this.close(); log('door', 'closed'); } if (before !== this.problem) this.emit('change'); return; }
-    if (this.server && this.listening === address && (this.server.address() as any)?.port === this.port()) return;
-    await this.close();
-    const server = http.createServer((req, res) => { void this.handle(req, res); });
+    if (address) want.set(address, 'full');
+    this.problem = why ?? '';
+    // An address that may offer more than before just does. One that must offer less is closed first, with every line it has.
+    for (const o of [...this.openings.values()]) { const w = want.get(o.address); if (!w || o.port !== port || WIDTH[w] < WIDTH[o.level]) await this.close(o); else o.level = w; }
+    for (const [a, level] of want) {
+      if (this.openings.has(a)) continue;
+      const words = await this.listen(a, port, level);
+      if (words && level === 'full') this.problem = words;
+    }
+    if (this.shape() !== before) log('door', 'changed', { open: [...this.openings.values()].map(o => `${o.address} ${o.level}`).join(', ') || 'nothing', port });
+    if (this.shape() !== before || this.problem !== had) this.emit('change');
+  }
+  private shape() { return [...this.openings.values()].map(o => `${o.address}:${o.port} ${o.level}`).sort().join(); }
+  /** Starts answering on one address. Says what went wrong, if anything did. */
+  private async listen(address: string, port: number, level: Level): Promise<string> {
+    const server = http.createServer((req, res) => { void this.handle(req, res, at); });
     server.headersTimeout = 15_000; server.requestTimeout = 60_000; server.maxHeadersCount = 60;
     // Other PCs in a pool come over a sealed line, on the same port. Its secret is one only they and this PC hold.
-    const drop = takeSealed(server, id => this.core.people.lineSecret(id));
-    try {
-      await new Promise<void>((ok, no) => { server.once('error', no); server.listen(this.port(), address, () => ok()); });
-      this.server = server; this.listening = address; this.problem = ''; this.dropWaiting = drop;
-      log('door', 'open', { address, port: this.port() });
-    } catch (e) {
-      this.problem = (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${this.port()}. Choose a different port.` : `The door could not open on ${address}.`;
-    }
-    this.emit('change');
+    const drop = takeSealed(server, id => (at.level === 'ear' ? null : this.core.people.lineSecret(id)));
+    const at: Opening = { address, port, level, server, drop };
+    try { await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, address, () => ok()); }); }
+    catch (e) { return (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${port}. Choose a different port.` : `The door could not open on ${address}.`; }
+    server.on('error', () => { /* one connection that failed is not the end of the door */ });
+    this.openings.set(address, at);
+    return '';
   }
 
   // ---------- answering
@@ -216,10 +267,10 @@ export class Door extends EventEmitter {
     return j;
   }
 
-  private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
+  private async handle(req: http.IncomingMessage, res: http.ServerResponse, at: Opening) {
     const json = (status: number, data: unknown, more: Record<string, string> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
     try {
-      const own = `${this.listening}:${this.port()}`;
+      const own = `${at.address}:${at.port}`;
       // The address in the request must be the door's own: a web page elsewhere cannot aim a browser at it under another name.
       if (req.headers.host !== own) throw new DoorError(403, 'This address is not right');
       const origin = req.headers.origin;
@@ -231,6 +282,13 @@ export class Door extends EventEmitter {
       const site = req.headers['sec-fetch-site'];
       if (typeof site === 'string' && !['same-origin', 'none'].includes(site) && !followedLink) throw new DoorError(403, 'Not allowed from another site');
       if (!['GET', 'POST'].includes(method)) throw new DoorError(405, 'Not allowed');
+
+      // ----- linking: another PC may see whether it can ask, ask, and wait for the owner's answer (see link.ts).
+      if (p === '/api/link' && method === 'GET') return json(200, this.core.linking.hello());
+      const ask = /^\/api\/link\/(ask|show|wait|cancel|undo)$/.exec(p);
+      if (ask && method === 'POST') return json(200, this.core.linking.answer(ask[1], await this.body(req, 4000), req.socket.remoteAddress ?? '', `http://${own}/`));
+      // Nothing else is offered on an address that is not the one for people, except to linked PCs over their sealed line.
+      if (at.level !== 'full' && (at.level === 'ear' || !isSealed(req))) throw new DoorError(403, 'This address is only for PCs that are linked');
 
       // ----- pages (the same for everyone; they hold nothing private)
       if (!p.startsWith('/api/')) {
@@ -244,12 +302,9 @@ export class Door extends EventEmitter {
 
       // ----- joining with an invitation
       if (p === '/api/hello' && method === 'GET') { const known = !!this.who(req); return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known }); }   // the PC's name is for people who were let in
-      // Another PC that wants to be linked: it may see whether it can ask, ask, and wait for the owner's answer (see link.ts).
-      if (p === '/api/link' && method === 'GET') return json(200, this.core.linking.hello());
-      const ask = /^\/api\/link\/(ask|show|wait|cancel)$/.exec(p);
-      if (ask && method === 'POST') return json(200, this.core.linking.answer(ask[1], await this.body(req, 4000), req.socket.remoteAddress ?? ''));
       if (p === '/api/join' && method === 'POST') {
         const b = await this.body(req);
+        if (at.level !== 'full' && b.pool !== true) throw new DoorError(403, 'This address is only for PCs that are linked');
         // Another PC joining for a pool says so. Only an invitation the owner made for a PC lets it in as one.
         const from = req.socket.remoteAddress ?? '';
         const { person, key, both } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true, from);
@@ -265,6 +320,7 @@ export class Door extends EventEmitter {
       // ----- everything else needs the person's own key
       const me = this.who(req);
       if (!me) throw new DoorError(401, 'Sign in with your invitation first');
+      if (at.level !== 'full' && !me.pc) throw new DoorError(403, 'This address is only for PCs that are linked');
       const hit = this.hits.get(me.id); const now = Date.now();
       if (!hit || now - hit.at > 60_000) this.hits.set(me.id, { n: 1, at: now });
       else if (++hit.n > 240) throw new DoorError(429, 'That is a lot of requests. Wait a minute.');
@@ -353,7 +409,7 @@ export class Door extends EventEmitter {
         if ([...this.streams.values()].filter(s => s.who === me.id).length >= 5) throw new DoorError(429, 'Too many open pages');
         res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         res.write(': connected\n\n');
-        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)) });
+        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)), at });
         const beat = setInterval(() => { try { res.write(': still here\n\n'); } catch { /* closed */ } }, 25_000);
         res.on('close', () => { clearInterval(beat); this.streams.delete(res); });
         return;

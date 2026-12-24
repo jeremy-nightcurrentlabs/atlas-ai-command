@@ -1,6 +1,7 @@
 // Mesh: every PC that shares its models and its queue, as a live map. Also shown in a window of its own
 // (mesh.html), so nothing here may import app.js: everything comes in through init().
 import { h, swap, api, act, toast, dur, mem, ago, plural, num, friendlyName, cap } from './util.js';
+import { startLink } from './link.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import { optionsList } from './answer-tools.js';
@@ -16,7 +17,7 @@ const els = {}, drawn = {};
 export function init(el, l, o = {}) {
   root = el; live = l; windowed = !!o.windowed;
   map = createMap({
-    pick, add: POOL, onAdd: windowed ? toPool : null,
+    pick, add: POOL, onAdd: windowed ? toPool : startLink,
     // In its own window the map takes all the height there is.
     tall: () => (windowed ? Math.round(window.innerHeight / (Number(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1)) - 115 - (els.foot?.offsetHeight || 44) : 0),
   });
@@ -117,9 +118,9 @@ function renderHead() {
     swap(els.summary, h('strong', { text: alone ? 'Only this PC' : `${plural(n.length + 1, 'PC')} in your mesh` }),
       h('span', { text: [alone ? '' : `${up} of ${n.length} other${n.length === 1 ? '' : 's'} answering`, running ? `${running} running` : 'nothing running', waits ? `${waits} waiting` : 'nothing waiting'].filter(Boolean).join(', ') }));
     els.invite.hidden = !alone;
-    const go = h('a', { class: 'btn primary', href: POOL, 'data-key': 'mesh-add', onclick: windowed ? toPool : null }, icon('plus', 17), h('span', { text: view.on || !n.length ? 'Add a PC' : 'Turn the pool on' }));
+    const go = h('a', { class: 'btn primary', href: POOL, 'data-key': 'mesh-add', onclick: windowed ? toPool : n.length ? null : startLink }, icon('plus', 17), h('span', { text: n.length ? 'Turn the pool on' : 'Link another PC' }));
     swap(els.invite, h('div', { class: 'grow' }, h('p', { class: 'strong', text: !view.on && n.length ? 'The pool is off, so the other PCs are not asked for anything.' : 'This PC works on its own for now.' }),
-      h('p', { text: 'Link another PC that runs Atlas and the two share their models and their waiting lines. Each request then goes to the best model on the PC that can do it soonest.' })), go);
+      h('p', { text: 'Press this on both PCs, then Accept on one. The two then share their models and their waiting lines. Each request then goes to the best model on the PC that can do it soonest.' })), go);
   });
   part('legend', [[...new Set(n.map(linkOf))].sort(), (view.links || []).length > 0, (view.flows || []).map(f => f.state).sort()], () => swap(els.legend, legend(view)));
   // A PC that is on the map already is not named again.
