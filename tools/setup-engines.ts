@@ -24,10 +24,11 @@ async function sizeWords(b: EngineBuild): Promise<string> {
   return n > 0 ? ` The download is about ${n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`}, once.` : '';
 }
 
-if (process.env.ATLAS_SKIP_ENGINES === '1' || process.env.CI) { console.log('Atlas: engine setup skipped.'); process.exit(0); }
+if (process.env.ATLAS_SKIP_ENGINES === '1' || (process.env.CI && process.env.ATLAS_ALL_ENGINES !== '1')) { console.log('Atlas: engine setup skipped.'); process.exit(0); }
 const args = process.argv.slice(2);
 const lock = args.includes('--lock');
-const wanted = args.filter(a => !a.startsWith('--')) as Backend[];
+// ATLAS_ALL_ENGINES=1: every kind for this system, for making an installer.
+const wanted = (process.env.ATLAS_ALL_ENGINES === '1' ? ['cuda', 'vulkan', 'cpu'] : args.filter(a => !a.startsWith('--'))) as Backend[];
 const dest = bundledEnginesDir();
 try {
   fs.mkdirSync(dest, { recursive: true });
