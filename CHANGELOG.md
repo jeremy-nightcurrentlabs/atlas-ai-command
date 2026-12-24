@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- Repaired: the report of a helper is no longer lost when the other helpers need much longer.
+- Repaired: when Atlas tries out a page, dates, times and colors are filled in correctly.
 - **Atlas updates itself:** "Look for a new version" at the bottom of every screen shows what is new, downloads it, checks it and installs it, each after your press. Once a day by itself only if you say yes. This version still has to be installed by hand.
 
 ## 0.1.0-beta.3 (2026-12-24)
