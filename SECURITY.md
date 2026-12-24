@@ -17,7 +17,7 @@ you choose to share with. This is what it does and does not defend against today
 | A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
 | A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
 | A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
-| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. |
+| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. |
 | Work leaving your computer without you knowing | Yes | "Where may Atlas send your work?" starts at "This PC only" and is checked every time a brain is used. |
 | Another person using your Windows account at the keyboard | Partly | An optional PIN stops casual or accidental changes. It is not a strong lock. |
 | Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
@@ -163,6 +163,43 @@ share your PC only with people you trust.
 - A helper goes to another PC only under the rules for work with tools there. After that, the rest of the answer is held to the stricter
   rules for models on other PCs, because what the other PC wrote helps decide it.
 - What a checker says is the opinion of a model. "Found nothing wrong" is not a proof that there is nothing wrong.
+
+## The test room of Proof
+
+Proof opens work a model wrote, and files somebody sent you, in a closed test room. The work is taken to be hostile. What it does
+is described in [docs/PROOF.md](docs/PROOF.md); this is what keeps it closed.
+
+- **A program of its own.** The room is a second Electron program that is never shown. Atlas starts it with a folder of its own
+  that is deleted afterwards, and without Atlas's keys and settings.
+- **The browser's sandbox.** The work runs in the sandbox of Chromium, and has no bridge to the room or to Atlas. There is no switch to
+  turn that off. The room looks at itself first: when the sandbox is not on, or its own trial page does not work, no work is opened.
+- **No network.** Requests to anything but the work itself are refused in the page, by the browser session and by a proxy that does
+  not exist. That holds for the internet, your home network and this PC.
+- **No files, no permissions.** No reading of files, no downloads, no camera, microphone or place, no reading of the clipboard, no other windows, no message boxes.
+- **Nothing stays.** Every check gets a fresh session that is only in memory.
+- **An exam cannot do more than its steps.** It is a list of clicks, keys, looks and calls, never program code. A proof file from somebody else is read
+  strictly, and refused when anything in it is not as Atlas writes it.
+- **Work is never opened by Atlas itself.** The screen offers it as a download.
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| How Atlas sees that the sandbox is on | It asks Electron | It reads it from the system for the running page (seccomp) | It asks Electron |
+| If it cannot be on | Proof does not run | Proof does not run. This is so when Atlas runs as root, or where the system does not let ordinary programs make a sandbox (user namespaces) | Proof does not run |
+| Tested: no connection gets out, a file cannot be read, a page that freezes or eats memory is closed | Yes, on Windows 11 | Yes | **No, not tested** |
+| Tested in a packed app | **No** | Yes, laid out as the installer does it | **No** |
+
+Limits to know about:
+
+- The sandbox is Chromium's. A fault in Chromium could let hostile work out, and the room itself runs with your rights: it does not
+  have the reduced rights of careful commands. Keep Atlas and its Electron up to date.
+- A page can use up to 700 MB and a good part of the processor for a while before it is closed, and several checks run at once.
+- Copying to the clipboard from inside the room is answered without doing it, by a rule in the page itself and not by the sandbox. We closed the ways
+  round it that we found. Work made to find another could replace what you copied last.
+- The room protects your PC. It does not find bad intentions. Work can notice that it is being tested and behave well there. **When you
+  open the finished file, it runs in your ordinary browser with the internet and all that your browser allows.** The card says that nobody looked for this.
+- The signature on a card shows which key signed it, not that the sender or the sender's PC was honest. See "Checking somebody
+  else's proof" in PROOF.md.
+- What you ask, the plan and the work are sent to the models you choose. If one is on another PC or on the internet, they go there.
 
 ## Careful commands
 
@@ -361,7 +398,8 @@ Limits to know about:
 ## Design rules contributors must keep
 
 1. Nothing listens anywhere but 127.0.0.1 unless the owner has chosen otherwise on the Safety screen.
-2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records.
+2. No message content in logs, the database (beyond the saved place of unfinished work), or usage records. Proof keeps its
+   content only in its own folder, `proofs`, and removes all of it with the proof.
    `logs/ai.log` follows this too: it says how each request to a model went (sizes, times, why it stopped, which tools were
    used and why one did not work), never what was asked, answered or read, and no file names. Deleting the records of activity empties it.
 3. The screens never build HTML from data: text goes onto the page as text.

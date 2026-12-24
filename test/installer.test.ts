@@ -26,7 +26,7 @@ test('every engine goes in, and an installer without one is refused', () => {
   add('llama-b1-vulkan');
   const c = load();
   assert.deepEqual(c.extraResources.map((r: any) => r.to).sort(), ['app/engines/llama-b1-cpu', 'app/engines/llama-b1-cuda', 'app/engines/llama-b1-vulkan', 'app/engines/sd-1-cuda']);
-  for (const d of fs.readdirSync(path.join(ROOT, 'tools'), { withFileTypes: true })) if (d.isDirectory() && !['dev', 'installer'].includes(d.name)) assert.ok(c.files.includes(`tools/${d.name}/**/*`), `tools/${d.name} goes in too`);
+  for (const d of fs.readdirSync(path.join(ROOT, 'tools'), { withFileTypes: true })) if (d.isDirectory() && !['dev', 'installer', 'proof'].includes(d.name)) assert.ok(c.files.includes(`tools/${d.name}/**/*`), `tools/${d.name} goes in too`);
   assert.equal(c.asar, false); assert.equal(c.nsis.deleteAppDataOnUninstall, false);
 });
 

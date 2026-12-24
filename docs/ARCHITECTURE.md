@@ -11,7 +11,7 @@ One application, three layers:
 |---|---|---|
 | Core | `src/core/` | Everything that matters: brains, the Governor, jobs, safety, the model catalogue, workspaces, connectors, and the local web address the screens talk to. TypeScript run directly by Node.js, with one runtime package (for chat encryption) and otherwise only what Node.js has built in. |
 | Screens | `src/ui/` | Plain HTML, CSS and JavaScript served by the core. No build step, nothing loaded from the internet. |
-| Desktop shell | `src/desktop/` | A window and a tray icon (Electron). It starts the core and shows the screens. The core also runs without it. |
+| Desktop shell | `src/desktop/` | A window and a tray icon (Electron). It starts the core and shows the screens. The core also runs without it. The test room of Proof (`src/marker/`) is a second Electron program that the core starts itself. |
 
 The core listens on `127.0.0.1` only, on a port chosen at start. Screens sign in with a key kept
 in the data folder; other websites and other computers are refused.
@@ -87,6 +87,9 @@ in the data folder; other websites and other computers are refused.
   fits the model's memory.
 - **Browser** (`parts/browser.ts`, `chromium.ts`): `try_site` and `open_website` open an address in the closed room of `try-page.ts` (`site`: "here" for a server
   started for that trial, "web" for a website); `get_chromium` and `/api/chromium` install a separate Chromium that commands find through `CHROME_PATH`.
+- **Proof** (`parts/proof.ts`, `proof/`): a wish becomes an agreed list, a model (the same one or another) writes an exam from it that is sealed and mostly secret, and
+  tries are marked in a test room of their own (`src/marker/room.cjs`) until one passes or the time is over. Models are asked through the ordinary
+  queue. Everything about a proof is in `proofs/<id>` in the data folder. The method is described in [PROOF.md](PROOF.md).
 - **Talking about the preview** (`parts/preview-report.ts`, `src/ui/ws-point.js`, `src/ui/point-words.js`): a helper in a previewed page reports its faults and the thing the person points at; the screen reads that strictly, as words of a stranger, and sends it with the next request marked as reported by the page.
 - **Working freely** (`Workspace.free`, `ToolDef.free`, `guards.mayBeFree`): a yes the owner gave for a whole folder. The registry looks at it only for the owner's own requests on this PC.
 - **Dependable work in a workspace.** `patch.ts` finds the place of an edit when only line numbers or spaces differ, never between two

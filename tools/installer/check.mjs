@@ -35,6 +35,13 @@ result.page = JSON.parse(inside(`import { tryPage, parseSteps } from ${lib('try-
   const t = await tryPage({ start: 'a.html', steps: parseSteps(['click Go', 'js document.title']), read: () => Buffer.from('<title>x</title><button onclick="document.title=String(6*7)">Go</button>'), signal: AbortSignal.timeout(50000) });
   console.log(JSON.stringify({ last: t.seen.at(-1)?.said, faults: t.faults, dead: t.dead ?? null })); process.exit(0);`));
 need(/42/.test(result.page.last ?? ''), 'a page could not be tried');
+// The test room of Proof: right work passes, wrong work does not. Where it cannot run (as root on Linux), it must say why.
+result.proof = JSON.parse(inside(`import { makeMarker } from ${lib('proof/marker.ts')};
+  const m = makeMarker(), can = await m.can(); if (!can.can) { console.log(JSON.stringify(can)); process.exit(0); }
+  const sees = (id, than) => ({ id, says: id, steps: [{ do: 'click', on: 'go' }, { see: 'number', on: 'out', is: 'equal', than }] });
+  const r = await m.mark({ work: { kind: 'page', content: '<button id="go" onclick="out.textContent=6*7">Go</button><p id="out">0</p>' }, names: [{ name: 'go', is: 'button', means: '' }, { name: 'out', is: 'output', means: '' }], checks: [sees('right', 42), sees('wrong', 43)] });
+  console.log(JSON.stringify({ can: true, basics: r.basics.every(b => b.ok), right: r.checks[0].ok, wrong: r.checks[1].ok })); process.exit(0);`));
+need(result.proof.can ? result.proof.basics && result.proof.right && !result.proof.wrong : result.proof.why, 'the test room of Proof does not work');
 
 const data = path.join(out, 'data-core');
 const core = spawn(exe, [path.join(app, 'src', 'core', 'main.ts')], { env: { ...node, ATLAS_DATA_DIR: data }, stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });

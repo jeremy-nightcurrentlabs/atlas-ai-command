@@ -77,6 +77,11 @@ and [the page invited people see on their phone](docs/screenshots/phone.png).
 - **A coding agent that finishes the job.** A model keeps a list of what you asked for and may only tick a line after saying what
   it saw. It hears at once when its code is broken, can hand parts to helpers, and changed code is checked before the answer ends. You can add
   something while it works, give it notes about the project (`AGENTS.md`), and undo everything one answer changed.
+- **Proof.** Say what you want made: a web page, such as a small game or a calculator, or a set of functions. You agree
+  once to what "done" means. A model writes an exam, most of it secret, and the exam is sealed before the work begins. Then
+  Atlas tries until one passes or the time you allowed is over. It opens each try in a closed test room and hands over the first one
+  that passes everything, with a signed card that says what was checked and what was not. An exam can be wrong too: you can read it
+  afterwards. A pass is not a guarantee. See [docs/PROOF.md](docs/PROOF.md).
 - **A real browser for its work.** A model opens the pages it makes, starts a project's own server and uses the site like a
   person would, and can open websites when you say yes. For tests that need a browser of their own, a button installs Chromium.
 - **As much freedom as you give.** For each folder you choose: look only, ask before every change, or work freely. A model that
@@ -123,7 +128,7 @@ and [the page invited people see on their phone](docs/screenshots/phone.png).
   your Documents, your settings or other folders. What this stops differs by system, and on
   Windows it does not stop reading. [SECURITY.md](SECURITY.md) says exactly what holds.
 - **Usage, not content.** Who asked, which brain, how long it waited and ran. What was asked
-  and answered is not kept.
+  and answered is not kept, except on the Proof screen, which keeps a proof until you delete it.
 - **Starting by itself.** A switch to start Atlas when you sign in. For an always-on PC
   there is an advanced option to run Atlas as a background service under its own account;
   see [docs/STARTUP.md](docs/STARTUP.md).
@@ -246,6 +251,7 @@ a good deal of ordinary memory, and many minutes for each video.
 | Helpers in a workspace (builder, looker, checker), and the check of changed code | Working; tried with a real model on one PC, and with stand-ins between two copies of Atlas |
 | The coding agent: a list of what was asked for, project notes (AGENTS.md), adding something while it works, undo for a whole answer | New; an earlier version was tried with a real model, the newest repairs only with stand-ins |
 | The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one PC, on Windows and Linux; not yet tried between real PCs or with real models |
+| Proof: an agreed list, a sealed exam, tries, a signed card | Built. Measured with real models on small jobs, and tried from a wish to a card with games and a small tool ([results](docs/PROOF.md#what-we-measured)). On 20 new small jobs 16 got a card, and 1 of those 16 was wrong |
 | Public pools and a hosted meeting place | Planned, not built |
 | One-file installers for Windows and Linux, and `atlas-server` | New, in beta; tried automatically on clean Windows and Ubuntu computers without a graphics card |
 | Signed downloads, and a Mac version | Not built yet |
@@ -262,6 +268,8 @@ Be clear about this before relying on it.
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
 - **The installers:** GitHub installs each one on a clean Windows and a clean Ubuntu computer, opens the window, gets an answer from a
   tiny model, tries `atlas-server`, and on Windows removes Atlas again. Those computers have no graphics card.
+- **Proof and its test room:** the tests pass on Windows 11 and on Linux, and use real pages in the real test room. It was tried on Linux
+  in a folder laid out as the installer does it, not yet in the installed app on Windows. On macOS it has not been tried.
 - **Careful commands:** tried with real commands on Windows 11 (low integrity) and on Linux
   (bubblewrap), and attacked by an independent reviewer over four rounds, with the holes
   found fixed. Known limits are listed in [SECURITY.md](SECURITY.md).
@@ -292,11 +300,11 @@ and how to report a problem privately.
 - **Language:** TypeScript, run directly by Node.js 24. There is no build step. The core uses
   what is built into Node.js for the database, web server and tests, plus one package for
   chat encryption.
-- **Desktop shell:** Electron, used only for the window and the tray icon.
+- **Desktop shell:** Electron, used for the window and the tray icon, and for the closed rooms where pages made by a model are tried.
 - **Engines:** one process per loaded model. Stopping the process is what frees graphics
   memory, which is why Pause can be trusted.
 - **Layout:** `src/core` (the service), `src/ui` (the screens), `src/desktop` (window and
-  tray), `test` (automatic tests), `tools` (developer tools).
+  tray), `src/marker` (the test room of Proof), `test` (automatic tests), `tools` (developer tools).
 
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The engines, the contract any engine
 must keep, and the plan for engines of our own are in [docs/OWN-ENGINE.md](docs/OWN-ENGINE.md). The look and its rules are in
