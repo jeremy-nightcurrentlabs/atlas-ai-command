@@ -82,7 +82,7 @@ export const readCpu: CpuReader = async () => (process.platform === 'win32' ? fr
 // ---------- the levels and the stop
 
 type Deps = { store: Store; governor: Governor; ownerSwitch: OwnerSwitch; cpu?: CpuReader; everyMs?: number };
-type Sensor = { c: number | null; at: number; level: Level; over: number; seen: boolean };
+type Sensor = { c: number | null; at: number; level: Level; over: number; seen: boolean; resting?: boolean };
 
 export class Heat extends EventEmitter {
   private d: Deps;
@@ -164,7 +164,11 @@ export class Heat extends EventEmitter {
         const s = this.sensors[g.w], l = this.limits()[g.w];
         const fresh = g.c !== null && g.at !== s.at;
         changed ||= Math.round(g.c ?? -1) !== Math.round(s.c ?? -1);
-        if ((s.c === null) !== (g.c === null) && s.seen) this.d.governor.tell(g.c === null ? `The temperature of the ${NAMES[g.w]} cannot be read any more${l.auto ? '. The automatic stop cannot work until it can' : ''}` : `The temperature of the ${NAMES[g.w]} can be read again`);
+        // A card that sleeps because it has nothing to do is not a sensor that stopped working.
+        const rested = s.resting, resting = g.w === 'gpu' && g.c === null && !!r?.asleep && now - r.at < TOO_OLD_MS;
+        s.resting = resting;
+        changed ||= !!rested !== resting;
+        if ((s.c === null) !== (g.c === null) && s.seen && !resting && !rested) this.d.governor.tell(g.c === null ? `The temperature of the ${NAMES[g.w]} cannot be read any more${l.auto ? '. The automatic stop cannot work until it can' : ''}` : `The temperature of the ${NAMES[g.w]} can be read again`);
         s.c = g.c;
         if (g.c !== null) { s.at = g.at; s.seen = true; }
         const before = s.level;
@@ -198,7 +202,7 @@ export class Heat extends EventEmitter {
 
   view() {
     const l = this.limits();
-    const one = (w: Which) => { const s = this.sensors[w]; return { c: s.c === null ? null : Math.round(s.c), level: s.level, lost: s.seen && s.c === null, ...l[w] }; };
+    const one = (w: Which) => { const s = this.sensors[w]; return { c: s.c === null ? null : Math.round(s.c), level: s.level, lost: s.seen && s.c === null && !s.resting, resting: !!s.resting, ...l[w] }; };
     return { gpu: one('gpu'), cpu: one('cpu'), tripped: this.tripped, busy: this.d.ownerSwitch.busyHere(), system: process.platform, lowest: LOWEST, highest: HIGHEST };
   }
 }

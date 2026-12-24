@@ -31,7 +31,7 @@ in the data folder; other websites and other computers are refused.
   fit and the owner allows "graphics card and memory together", the Governor first unloads idle models, then the engine
   measures the free memory and keeps what every word needs, plus the experts used most, on the card. This is planned
   anew at every load. A load that fails is tried twice more, each time with less on the card. Where
-  graphics memory cannot be measured (cards other than NVIDIA) it starts with the second, more careful way.
+  graphics memory cannot be measured (cards other than NVIDIA, and AMD on Linux) it starts with the second, more careful way.
 - **Jobs** (`jobs.ts`): every request is a job in a queue. Jobs can be paused, resumed and stopped,
   and unfinished work survives a restart.
 - **Speed** (`pace.ts`): how fast an answer is being written, in tokens a second, for the line under the chat in Try it and in

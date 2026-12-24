@@ -286,7 +286,7 @@ export class Governor extends EventEmitter {
         if (other && !other.managed && other.usesLocalGpu && id !== brain.row.id) spokenFor += other.needMb();
       }
       const others = [...this.leases.keys()].some(id => id !== brain.row.id);
-      // Where the numbers are only approximate (no NVIDIA tool), they are not trusted to fit two
+      // Where the numbers are only approximate (no card that tells them), they are not trusted to fit two
       // models together: one model of ours at a time.
       const fits = r.exact ? r.freeMb - spokenFor - this.opts.marginMb >= need : !others && spokenFor === 0;
       // No exact numbers: the engine works out for itself how much fits.
