@@ -1330,6 +1330,8 @@ function onAnswer(j) {
   turn.ranOn = j.ranOn || '';
   turn.notes = j.notes || [];
   if (j.plan) turn.plan = j.plan;
+  // The core knows every file it changed, also in folders that are not open here. What a command changed was found by looking.
+  if (j.changes) { turn.canUndo = j.changes.length > 0; const known = new Set(j.changes.map(f => f.path)); turn.files = [...j.changes, ...(turn.files || []).filter(f => !known.has(f.path) && !f.path.endsWith('/'))]; }
   if (j.helpers) { turn.helpers = j.helpers; turn.teamKey = JSON.stringify(j.helpers); }
   if (turn.auto && j.brainName) turn.brain = j.brainName;
   turn.route = j.route || null;
@@ -1456,9 +1458,9 @@ function renderAskLog() {
         planLines(t.plan, t.done, open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open)) }, label('check', 'Finish these', 15)) : null), t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
         t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
-          f.change === 'deleted' || t.undone ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open'),
+          f.change === 'deleted' || t.undone || f.path.endsWith('/') ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open'),
           isPage(f.path) && f.change !== 'deleted' && !t.undone ? h('button', { type: 'button', class: 'linkish', 'data-key': 'made-preview', onclick: () => openPreview(f.path) }, 'Preview') : null))) : null,
-        t.done && t.files?.length && !t.undone && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', 'Undo these changes', 15))) : null,
+        t.done && t.canUndo && !t.undone && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', 'Undo these changes', 15))) : null,
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes) : null,

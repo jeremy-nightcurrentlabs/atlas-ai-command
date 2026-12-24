@@ -23,11 +23,17 @@ function asModule(code: string): Fault | null | undefined {
     return { line, what: plain(e.message) };
   } finally { process.emitWarning = warn; }
 }
+/** Tags in a script (JSX): a build step reads that, and this cannot. */
+const TAGS = /(?:\breturn|=>|[=(,?:&|[])\s*\(?\s*<(?:[A-Za-z][\w.]*[\s/>]|>)/;
+/** Marks another program fills in before the page is used. */
+const MARKS = /\{\{|\{%|<%|<\?/;
 function script(code: string, module: boolean): Fault | null {
+  if (TAGS.test(code)) return null;
   let first: Fault;
   if (!module) {
     try { new vm.Script(code, { filename: 'checked' }); return null; }
     catch (e: any) { if (!(e instanceof SyntaxError) && e?.name !== 'SyntaxError') return null; first = { line: Number(/^checked:(\d+)/.exec(String(e.stack))?.[1]) || undefined, what: plain(e.message) }; }
+    if (/Illegal return/.test(first.what)) return classic(`(function () {${code.replace(/^#!.*/, '')}\n})`);          // Node allows it at the top of a file
     if (!/^\s*(?:import|export)\b|\bawait\b/m.test(code) && !/import statement|import\.meta|'export'/.test(first.what)) return first;
   }
   return asModule(code) ?? null;
@@ -59,14 +65,14 @@ function html(text: string): Fault | null {
   // Comments are blanked out, not cut, so that the lines keep their numbers.
   const page = text.replace(/<script\b[\s\S]*?<\/script\s*>|<!--[\s\S]*?-->/gi, m => (m.startsWith('<!--') ? m.replace(/[^\n]/g, ' ') : m));
   let end = 0;
-  for (const m of page.matchAll(/<(script|style)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi)) {
+  for (const m of page.matchAll(/<(script|style)\b([^>]*)(?<!\/)>([\s\S]*?)<\/\1\s*>/gi)) {
     end = m.index + m[0].length;
     const start = m.index + m[0].indexOf('>') + 1, type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[2])?.[1].toLowerCase() ?? '', body = m[3];
-    if (/\bsrc\s*=/i.test(m[2]) || !body.trim()) continue;
+    if (/\bsrc\s*=/i.test(m[2]) || !body.trim() || MARKS.test(body)) continue;
     const f = m[1].toLowerCase() === 'style' ? css(body) : type === 'module' ? script(body, true) : !type || /javascript|ecmascript/.test(type) ? classic(body) : /json$|importmap/.test(type) ? json(body) : null;
     if (f) return { what: f.what, line: f.line === undefined ? undefined : f.line + lineAt(start) };
   }
-  const left = /<(script|style)\b[^>]*>/i.exec(page.slice(end));
+  const left = /<(script|style)\b[^>]*(?<!\/)>/i.exec(page.slice(end));
   return left ? { line: lineAt(end + left.index) + 1, what: `<${left[1].toLowerCase()}> is never closed` } : null;
 }
 /** A script in a page without type="module" may not import, so it is read as it stands. */
@@ -100,10 +106,10 @@ export async function faultIn(file: string, text: string): Promise<string | null
   const name = path.basename(file).toLowerCase(), ext = path.extname(name); let f: Fault | null | undefined = null;
   try {
     if (ext === '.js') f = script(text, false);
-    else if (ext === '.cjs') f = classic(text.replace(/^#!.*/, ''));
+    else if (ext === '.cjs') f = TAGS.test(text) ? null : classic(`(function () {${text.replace(/^#!.*/, '')}\n})`);
     else if (ext === '.mjs') f = script(text, true);
-    else if (ext === '.ts' || ext === '.mts' || ext === '.cts') f = asModule(text);
-    else if (ext === '.json' && !/^(?:[tj]sconfig.*|\..*|devcontainer|settings|launch|tasks|extensions)\.json$/.test(name)) f = json(text);
+    else if (ext === '.ts' || ext === '.mts' || ext === '.cts') f = /^\s*</.test(text) ? null : asModule(text);      // a list of translations has this ending too
+    else if (ext === '.json' && !/^(?:[tj]sconfig.*|\..*|devcontainer|settings|launch|tasks|extensions)\.json$/.test(name) && !/^\s*(?:\/\/|\/\*)/m.test(text)) f = json(text);
     else if (ext === '.css') f = css(text);
     else if (ext === '.html' || ext === '.htm') f = html(text);
     else if (ext === '.py') f = await python(text);

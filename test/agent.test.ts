@@ -22,12 +22,17 @@ test('an edit finds its place in spite of line numbers and other spaces, and nev
   const miss = edit(code, 'let score = 1;\nreturn score + 1;', 'x') as any;
   assert.equal(miss.times, 0); assert.match(miss.near.text, /2:     let score = 0;/);
   assert.equal((edit(code, 'nothing like it whatever', 'x') as any).near, undefined);
+  assert.equal(edit('let max = 10;\nx = 1\n', '2: x = 1', '2: x = 5'), 'let max = 10;\nx = 5\n');
+  assert.equal((edit('let max = 10;\n', '7: x = 1', '7: x = 5') as any).times, 0);
+  assert.equal((edit('1: red\n2: blue\n', '3: red', '3: green') as any).times, 0, 'these numbers are the text itself');
+  assert.equal(edit('alpha\nbeta\n', '1: alpha\n2: beta', '1: alpha\nnew line\n2: beta'), 'alpha\nnew line\nbeta\n');
+  assert.equal(edit('same\nother\nsame\n', '3: same', 'new'), 'same\nother\nnew\n');
   assert.equal(edit('a $& b', 'a $& b', "c $' d"), "c $' d");
 });
 
 test('a line that stands for code that was left out is noticed, and ordinary comments are not', () => {
   for (const s of ['// ... rest of the code remains the same', '/* existing styles stay the same */', '# ... rest of the code ...', '<!-- rest of the page unchanged -->', '// ... existing code ...', '// (the rest of your functions stay the same)']) assert.ok(placeholder(`let a;\n${s}\n`, ''), s);
-  for (const s of ['// draw the rest of the snake', '// remaining lives', '// all other keys are ignored', '# The original file is kept as a copy', 'const rest = code;', '// previous score', '...items,', '// the previous code was slower']) assert.equal(placeholder(`let a;\n${s}\n`, ''), null, s);
+  for (const s of ['// draw the rest of the snake', '// remaining lives', '// all other keys are ignored', '// All other requests are handled here', '// Everything else goes here', '# The code is here', '# Existing content is kept as before', '# The original file is kept as a copy', 'const rest = code;', '// previous score', '...items,', '// the previous code was slower']) assert.equal(placeholder(`let a;\n${s}\n`, ''), null, s);
   assert.equal(placeholder('// ... existing code ...', 'x\n// ... existing code ...'), null, 'it was in the file before');
 });
 
@@ -42,7 +47,8 @@ test('code that cannot be read is named with its line, and correct code never is
   assert.match(String(await faultIn('a.ts', 'const a: number = 1;\nconst b: = 2;')), /line 2/);
   assert.match(String(await faultIn('a.css', 'a { b: c }\n}')), /line 2: .*too many/);
   for (const [f, t] of [['a.js', 'import x from "y";\nexport const a = await x();'], ['a.js', '#!/usr/bin/env node\nconst a = require("b"); return_;'], ['a.mjs', 'export default { a: 1 }'], ['a.html', page('import a from "./b.js";', ' type="module"')], ['a.html', '<!-- <script> let ( -->\n<p>x</p>'], ['a.html', page('{"a":1}', ' type="application/json"')],
-    ['a.css', '/* } */ a::before { content: "}"; background: url(data:image/svg+xml;x{y) } @media (a) { b { c: d } }'], ['a.css', "/* it's */ a { b: c }"], ['tsconfig.json', '{ // yes\n}'], ['a.ts', 'enum A { B }'], ['a.md', '{{{'], ['a.js', '']] as const) assert.equal(await faultIn(f, t), null, `${f}: ${t}`);
+    ['a.css', '/* } */ a::before { content: "}"; background: url(data:image/svg+xml;x{y) } @media (a) { b { c: d } }'], ['a.css', "/* it's */ a { b: c }"], ['tsconfig.json', '{ // yes\n}'], ['a.ts', 'enum A { B }'], ['a.md', '{{{'], ['a.js', ''],
+    ['App.js', 'import React from "react";\nexport default () => <div className="a">hi</div>;'], ['a.js', 'function A() { return (\n  <App />\n); }'], ['t.html', page('let a = {{ value }};')], ['a.js', 'if (x) return;\nlet b;'], ['a.cjs', 'return;'], ['de.ts', '<?xml version="1.0"?><TS></TS>'], ['turbo.json', '{\n  // yes\n  "a": 1\n}'], ['s.html', '<svg><style/></svg>']] as const) assert.equal(await faultIn(f, t), null, `${f}: ${t}`);
 });
 
 async function bench(o: { words?: number; delay?: number; ctx?: number } = {}) {
@@ -70,6 +76,9 @@ test('the tools: Windows line ends stay, every place at once, broken code and le
     assert.match(b.said(j)[0], /The lines that come closest.*\n1: function secretword/);
     j = await b.ask(`${b.use('write_file', { path: 'w.js', content: '// ... rest of the code stays the same' })} then report`);
     assert.match(b.said(j)[0], /Nothing was written/); assert.match(b.read('w.js'), /secretword/);
+    fs.writeFileSync(b.file('mix.txt'), 'one\r\ntwo\nthree\nfour');
+    await b.ask(`${b.use('edit_file', { path: 'mix.txt', find: 'two\nthree', replace: '2\n3' })} then report`);
+    assert.match(b.read('mix.txt'), /^one\r\n2\r?\n3\nfour$/);
     fs.writeFileSync(b.file('n.txt'), 'a b a');
     await b.ask(`${b.use('edit_file', { path: 'n.txt', find: 'a', replace: 'c', all: true })} then report`);
     assert.equal(b.read('n.txt'), 'c b c');
@@ -94,8 +103,29 @@ test('one button undoes an answer: changed, made, moved and deleted files; what 
     assert.deepEqual(b.core.answers.undo(j.id, b.ws).left, []); assert.deepEqual(all(), before);
     j = await b.ask(`${b.use('write_file', { path: 'a.txt', content: 'model' })} then ${b.use('write_file', { path: 'gone.txt', content: 'model' })} then report`);
     fs.writeFileSync(b.file('a.txt'), 'mine');
+    assert.deepEqual(b.core.answers.changes(j.id, b.ws).map(c => c.path), ['a.txt', 'gone.txt']);
     const r = b.core.answers.undo(j.id, b.ws);
     assert.deepEqual(r.undone, ['gone.txt']); assert.match(r.left[0].why, /changed after/); assert.equal(b.read('a.txt'), 'mine'); assert.equal(b.read('gone.txt'), 'gone');
+  } finally { await b.rig.close(); }
+});
+
+test('undo takes the steps back in order: safe replaces, swaps, a folder made anew, and a person who changed something in between', async () => {
+  const b = await bench();
+  try {
+    const w = (path: string, content = 'model') => b.use('write_file', { path, content }), mv = (from: string, to: string) => b.use('rename_file', { from, to }), rm = (path: string) => b.use('delete_file', { path });
+    const files = () => Object.fromEntries(fs.readdirSync(b.dir, { recursive: true, withFileTypes: true }).map(e => { const p = path.join(e.parentPath, e.name); return [path.relative(b.dir, p).replace(/\\/g, '/'), e.isFile() ? fs.readFileSync(p, 'utf8') : null]; }).sort((x, y) => String(x[0]).localeCompare(String(y[0]))));
+    for (const steps of [[mv('a.txt', 'c.txt'), w('c.txt')], [rm('b.txt'), mv('a.txt', 'b.txt')], [w('a.new'), rm('a.txt'), mv('a.new', 'a.txt')], [mv('a.txt', 'c.txt'), rm('c.txt')], [rm('dist'), w('dist/x.js', 'let a;')], [mv('a.txt', 'a.bak'), w('a.txt')],
+      [mv('a.txt', 't'), mv('b.txt', 'a.txt'), mv('t', 'b.txt')], [mv('dist', 'e'), w('dist/x', 'n')], [w('p/q/r.txt')], [b.use('make_folder', { path: 'm/n' }), w('m/n/o.txt'), mv('m', 'z')], [w('a.txt', '1'), w('b.txt', '2'), w('a.txt', '3'), rm('a.txt'), w('a.txt', '4')]]) {
+      for (const f of fs.readdirSync(b.dir)) fs.rmSync(b.file(f), { recursive: true });
+      fs.mkdirSync(b.file('dist')); fs.writeFileSync(b.file('dist/old.js'), 'old'); fs.writeFileSync(b.file('a.txt'), 'AA'); fs.writeFileSync(b.file('b.txt'), 'BB');
+      const was = files(), j = await b.ask([...steps, 'report'].join(' then ')); assert.notDeepEqual(files(), was, steps.join());
+      assert.ok(b.core.answers.changes(j.id, b.ws).length);
+      assert.deepEqual(b.core.answers.undo(j.id, b.ws).left, [], steps.join()); assert.deepEqual(files(), was, steps.join());
+    }
+    // the person writes between two steps of the answer: the person's version comes back, and the answer's first step stays named
+    b.core.tools.register({ name: 'person', title: 'x', description: 'x', group: 'Files', risk: 'look', parameters: { type: 'object', properties: {} }, run: async () => { fs.writeFileSync(b.file('a.txt'), 'mine'); return 'ok'; } });
+    const j = await b.ask([w('a.txt', 'one'), b.use('person', {}), w('a.txt', 'two'), 'report'].join(' then ')), r = b.core.answers.undo(j.id, b.ws);
+    assert.equal(b.read('a.txt'), 'mine'); assert.equal(r.left.length, 1); assert.deepEqual(r.undone, []);
   } finally { await b.rig.close(); }
 });
 
@@ -104,13 +134,16 @@ test('the list: no tick without having seen it, none over an untried change, and
   try {
     b.core.tools.register({ name: 'try_page', title: 'Try', description: 'x', group: 'Files', risk: 'look', parameters: { type: 'object', properties: {} }, run: async () => 'Tried it' });
     const plan = (...lines: any[]) => b.use('keep_plan', { lines });
-    let j = await b.ask([plan({ what: 'red bulbs' }, { what: 'a song' }), b.use('write_file', { path: 'p.txt', content: 'x' }), plan({ what: 'red bulbs', done: true, seen: 'they are red' }, { what: 'a song', done: true }), b.use('try_page', {}), plan({ what: 'red bulbs', done: true, seen: 'they are red' }), 'report'].join(' then '));
+    let j = await b.ask([plan({ what: 'red bulbs' }, { what: 'a song' }), b.use('write_file', { path: 'p.js', content: 'let x;' }), plan({ what: 'red bulbs', done: true, seen: 'they are red' }, { what: 'a song', done: true }), b.use('try_page', {}), plan({ what: 'red bulbs', done: true, seen: 'they are red' }), 'report'].join(' then '));
     const s = b.said(j);
     assert.match(s[2], /"red bulbs" was not ticked: you changed files/); assert.match(s[2], /"a song" was not ticked: say in "seen"/);
     assert.match(s[4], /1\. \[x\] red bulbs \(seen: they are red\)\n2\. \[ \] a song/); assert.match(s[4], /"a song" is still open/);
     assert.equal(j.messages.filter((m: any) => m.own && /^\[Atlas\] Your list still has open lines:\n1\. \[ \] a song/.test(m.content)).length, 2, 'sent back, but not for ever');
     assert.match(j.detail, /1 of the 2 things on its list was not confirmed/); assert.doesNotMatch(j.detail, /song/);
     assert.equal(b.core.jobs.view(j, true).plan!.length, 2); assert.equal(b.core.jobs.view(j).plan, undefined);
+    // notes need no trial, and a line does not vanish in silence
+    j = await b.ask([plan({ what: 'notes' }, { what: 'song' }), b.use('write_file', { path: 'n.md', content: 'x' }), plan({ what: 'notes', done: true, seen: 'read it again' }, { what: 'other', done: true, seen: 'yes' }), 'report'].join(' then '));
+    assert.match(b.said(j)[0], /A label or a status text that changes proves nothing/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" was open and is not on the list any more/);
     // a long request whose code was changed without a list
     j = await b.ask(`${b.use('write_file', { path: 'l.js', content: 'let a;' })} then ${'please do all of this carefully. '.repeat(10)}`);
     assert.equal(j.messages.filter((m: any) => /^\[Atlas\] Before you finish/.test(m.content)).length, 1);
@@ -125,6 +158,9 @@ test('project notes and the top folder are told at the start, private names and 
     const t = briefOf(b.core.workspaces, b.ws, 6000, true);
     assert.match(t, /Always use tabs\./); assert.match(t, /npm run <name>": test\./); assert.doesNotMatch(t, /\.env|bad name/); assert.equal(t.match(/<\/project_notes>/g)!.length, 1);
     assert.ok(briefOf(b.core.workspaces, b.ws, 5).includes('There is more in AGENTS.md'));
+    fs.rmSync(b.file('AGENTS.md')); let linked = true; try { fs.symlinkSync(b.file('.env'), b.file('AGENTS.md')); } catch { linked = false; }        // Windows asks for a right to make links
+    if (linked) { assert.doesNotMatch(briefOf(b.core.workspaces, b.ws), /KEY=1/); fs.rmSync(b.file('AGENTS.md')); }
+    fs.writeFileSync(b.file('AGENTS.md'), 'Always use tabs.');
     const j = await b.ask('hello');
     assert.ok(!JSON.stringify(j.messages).includes('Always use tabs'), 'it is sent, not kept');
     const n = j.tokensIn; b.core.tools.setPolicy('read_file', 'ask');

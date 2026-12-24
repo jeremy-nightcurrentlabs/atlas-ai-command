@@ -21,10 +21,14 @@ function install(d: PartDeps) {
   const tell = (job: Job) => d.send('plan', { jobId: job.id, plan: job.plan });
   tools.on('used', (u: { tool: string; ok: boolean; jobId?: string; root?: string }) => {
     const id = u.root ?? u.jobId; if (!id || !u.ok) return;
-    if (u.tool === 'write_file' || u.tool === 'edit_file') untried.add(id); else if (TRIES.has(u.tool)) untried.delete(id);
+    if (TRIES.has(u.tool)) untried.delete(id);
   });
+  // Only what runs or is shown has to be tried. Notes and lists are finished when they are written.
+  jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) untried.add(job.helperOf ?? job.id); });
   tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); });
 
+  /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
+  const HOW = 'Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. A label or a status text that changes proves nothing: look at the thing itself, for example the color of a light before and after. What starts must also stop, sound included. When a try reports "Only the text changed", the line is not finished. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.';
   tools.register({
     name: 'keep_plan', title: 'Keep the list of what was asked', group: 'Everyday', risk: 'look',
     description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. Use it at the start of a job with more than two wishes: one line for each single thing asked for, in the person\'s words, each of which can be checked by itself. Use it again when lines are finished: send the whole list, and for each finished line set "done" and say in "seen" what you saw that proves it, such as "pressed 2: the lights ran from left to right". Reading the code is not seeing.',
@@ -48,10 +52,13 @@ function install(d: PartDeps) {
         return { what: l.what, done: true, seen: l.seen };
       });
       // A line that is still open does not go away because the model stopped naming it.
-      for (const o of old) if (!o.done && !next.some(n => same(n.what, o.what)) && next.length < MOST_LINES && rows.length < old.length) { next.push(o); says.push(`"${o.what}" is still open, so it stays on the list.`); }
+      for (const o of old) if (!o.done && !next.some(n => same(n.what, o.what))) {
+        if (rows.length < old.length && next.length < MOST_LINES) { next.push(o); says.push(`"${o.what}" is still open, so it stays on the list.`); }
+        else says.push(`"${o.what}" was open and is not on the list any more. If you did not only word it differently, put it back.`);
+      }
       job.plan = next; tell(job);
       const open = next.filter(l => !l.done).length;
-      return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}`;
+      return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}${old.length ? '' : '\n\n' + HOW}`;
     },
   });
 

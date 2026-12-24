@@ -76,6 +76,11 @@ const shown = (u: string) => u.replace(/\/\/[^/@]+@/, '//');
 const inside = (root: string, p: string) => { const r = path.relative(root, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 const same = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
+/** A fingerprint of a file as it is now. A folder is only known to be there; null: nothing is. */
+export function printOf(full: string): string | null {
+  try { return fs.statSync(full).isDirectory() ? 'folder' : crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex'); } catch { return null; }
+}
+
 export class Workspaces {
   private d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean };
   constructor(d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean }) { this.d = d; }
@@ -411,18 +416,18 @@ export class Workspaces {
     return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
   /** Puts a kept version back where it was. What is there now is kept first, so this can be undone too. */
-  /** to: another place in the workspace than the one it was kept from. */
-  restore(id: string, keptId: unknown, to?: string) {
+  /** again: what is there now has been kept already. */
+  restore(id: string, keptId: unknown, again = false) {
     const w = this.get(id);
     if (typeof keptId !== 'string' || !/^[\w-]+$/.test(keptId)) throw new WsError(400, 'That kept version does not exist');
     const dir = path.join(this.keepDir(w), keptId);
     let about: { path: string; dir: boolean }; try { about = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8')); } catch { throw new WsError(404, 'That kept version does not exist'); }
-    const full = this.resolve(w, to ?? about.path); this.canWrite(w, full);
-    this.keep(w, full, 'changed');
+    const full = this.resolve(w, about.path); this.canWrite(w, full);
+    if (!again) this.keep(w, full, 'changed');
     fs.mkdirSync(path.dirname(full), { recursive: true });
     if (about.dir) { fs.rmSync(full, { recursive: true, force: true }); fs.cpSync(path.join(dir, 'item'), full, { recursive: true, verbatimSymlinks: true }); }
     else fs.copyFileSync(path.join(dir, 'item'), full);
-    return { path: to ?? about.path };
+    return { path: about.path };
   }
 
   /** Saves a text file. If the file changed on disk since it was opened, nothing is written and the screen is told. */
@@ -433,17 +438,24 @@ export class Workspaces {
     if (exists && fs.statSync(full).isDirectory()) throw new WsError(400, 'That is a folder');
     if (o.create && exists) throw new WsError(409, 'A file with that name is already there');
     if (exists && typeof o.expectChangedAt === 'number' && Math.abs(fs.statSync(full).mtimeMs - o.expectChangedAt) > 2) throw new WsError(409, 'This file was changed by another program since you opened it. Open it again to see the newer version.');
-    const kept = exists ? this.keep(w, full, 'changed') : undefined;
+    const kept = exists ? this.keep(w, full, 'changed') : undefined, was = exists ? printOf(full) : undefined, folders = this.missing(w, path.dirname(full));
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const tmp = `${full}.atlas-${crypto.randomBytes(4).toString('hex')}.tmp`;
     try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, full); } catch (e) { fs.rmSync(tmp, { force: true }); throw new WsError(500, `The file could not be saved: ${(e as Error).message}`); }
-    return { path: this.rel(w, full), changedAt: fs.statSync(full).mtimeMs, kept, created: !exists };
+    return { path: this.rel(w, full), changedAt: fs.statSync(full).mtimeMs, kept, created: !exists, was, folders };
+  }
+  /** The folders that will be made on the way to this one, the outermost first. */
+  private missing(w: Workspace, dir: string): string[] {
+    const out: string[] = [];
+    for (let d = dir; inside(w.path, d) && !same(d, w.path) && !fs.existsSync(d); d = path.dirname(d)) out.unshift(this.rel(w, d));
+    return out;
   }
   makeFolder(id: string, rel: unknown) {
     const w = this.get(id); const full = this.resolve(w, rel); this.canWrite(w, full);
     if (fs.existsSync(full)) throw new WsError(409, 'Something with that name is already there');
+    const folders = this.missing(w, full);
     fs.mkdirSync(full, { recursive: true });
-    return { path: this.rel(w, full) };
+    return { path: this.rel(w, full), folders };
   }
   rename(id: string, from: unknown, to: unknown) {
     const w = this.get(id); const a = this.resolve(w, from, { mustExist: true }), b = this.resolve(w, to);
@@ -451,9 +463,10 @@ export class Workspaces {
     if (inside(realPath(a), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not renamed from here.");
     if (same(a, w.path)) throw new WsError(400, 'The workspace folder itself is not renamed from here');
     if (fs.existsSync(b) && !same(a, b)) throw new WsError(409, 'Something with that name is already there');
+    const folders = this.missing(w, path.dirname(b));
     fs.mkdirSync(path.dirname(b), { recursive: true });
     fs.renameSync(a, b);
-    return { path: this.rel(w, b) };
+    return { path: this.rel(w, b), folders };
   }
   /** Deleting keeps a copy in Atlas's own folder first, so it can be put back. */
   delete(id: string, rel: unknown) {

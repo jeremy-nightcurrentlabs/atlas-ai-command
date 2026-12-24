@@ -58,7 +58,7 @@ export type Job = {
   pictureFile?: string;            // the finished picture or video
   // the pool: a job that would have had to wait here may be sent, once, to the same model on another PC
   awayId?: string;                 // the brain on another PC it was sent to
-  awayTried?: boolean;
+  awayTried?: boolean; awayAt?: number;   // awayAt: how long the conversation was then
   ranOn?: string;                  // the name of the PC that is running it or ran it
   awayState?: 'queued' | 'running'; // how it stands there, once that PC has said so
   // the mesh: the choice of model and PC was left to Atlas
@@ -394,13 +394,13 @@ export class Jobs extends EventEmitter {
       if (job.partial || job.pauses || job.toolSteps || (job.hops ?? 0) >= MAX_HOPS) return false;
       const id = mesh.away(job, inLine);
       if (!id) return false;
-      job.awayId = id; job.awayState = undefined; job.hops = (job.hops ?? 0) + 1;
+      job.awayId = id; job.awayAt = job.messages?.length; job.awayState = undefined; job.hops = (job.hops ?? 0) + 1;
       return true;
     }
     if (job.awayTried || job.toolSteps || job.partial || job.retries || job.pauses || !this.d.away) return false;
     const id = this.d.away(job);
     if (!id) return false;
-    job.awayId = id; job.awayTried = true;
+    job.awayId = id; job.awayAt = job.messages?.length; job.awayTried = true;
     return true;
   }
   /**
@@ -411,6 +411,9 @@ export class Jobs extends EventEmitter {
     job.awayId = undefined; job.ranOn = undefined; job.chain = undefined; job.progress = undefined; job.thinking = false; job.awayState = undefined; job.ask = undefined;
     if (job.auto) job.brainName = this.d.brain(job.brainId)?.row.name ?? job.brainName;
     if (job.partial) { job.partial = ''; this.emit('reset', job); }
+    // What the person added meanwhile stays; the answer of the other PC it was added to does not.
+    if (job.awayAt !== undefined && job.messages && !job.toolSteps) job.messages = job.messages.filter((m, i) => i < job.awayAt! || (m.role === 'user' && !m.own));
+    job.awayAt = undefined;
     if (!ran) return;
     job.restarts++;
     const n = job.auto ? `stopped on ${ran} and started again` : `stopped on ${ran} and started again on this PC`;
@@ -518,7 +521,8 @@ export class Jobs extends EventEmitter {
           };
           if (known && !job.toolSteps) await compact(Math.floor((known - answerRoom(known, job.maxTokens)) * (job.useTools ? 0.45 : 1)));
           let halved = 0, lost: Error | null = null;
-          // Said with the instructions and not kept: it is looked up again whenever the work starts, and never goes to another PC.
+          // Said with the instructions and not kept: it is looked up again whenever the work starts. A PC in the pool never gets it.
+          // A brain the owner connected themselves does, as it gets what read_file gives it.
           let about = '';
           if (job.workspaceId && job.useTools && !job.theirTools && !brain.pool && toolCtx.isOwner && !job.helperOf) try { about = this.d.brief?.(job, toolCtx, Math.floor(memory * 0.25)) ?? ''; } catch { /* it works without */ }
           const withAbout = (l: ChatMessage[]) => (!about ? l : l[0]?.role === 'system' ? [{ ...l[0], content: l[0].content + '\n\n' + about }, ...l.slice(1)] : [{ role: 'system' as const, own: true, content: about }, ...l]);
@@ -658,7 +662,7 @@ export class Jobs extends EventEmitter {
               if (job.remarks?.length) { job.messages!.push({ role: 'assistant', content: job.partial || '...' }); job.partial = ''; this.emit('reset', job); hear(); continue; }
               // A checker that only read a page it could have opened is sent back once.
               // Other work is sent back while its list has open lines; how often is up to the one who sends it back.
-              const back = job.partial && !(job.nudged && job.helperOf) && job.toolSteps < most - 1 ? this.d.nudge?.(job, toolCtx) : null;
+              const back = job.partial && !job.wordless && !(job.nudged && job.helperOf) && job.toolSteps < most - 1 ? this.d.nudge?.(job, toolCtx) : null;
               if (back) {
                 job.nudged = true;
                 job.messages!.push({ role: 'assistant', content: job.partial }, { role: 'user', own: true, content: back });
@@ -890,6 +894,7 @@ export class Jobs extends EventEmitter {
   touched(job: Job, files: string[]) {
     job.changed = [...new Set([...(job.changed ?? []), ...files])].slice(-60);
     job.touchedAny = [...new Set([...(job.touchedAny ?? []), ...files])].slice(-60);
+    this.emit('touched', job, files);
     if (job.verdict === 'good') job.verdict = undefined;
     job.notes = job.notes?.filter(n => n !== CHECKED && n !== TRIED);
   }
