@@ -152,6 +152,8 @@ const AUTO = 'auto';             // the brain id that means: Atlas chooses
 const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000, ROUNDS_LOOK = 20;
 /** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
 export const STEP_SPACE = 'door step';
+/** Where the questions of a game are written. The answers are in them, so the door never shows this work to the person who asked. */
+export const GAME_SPACE = 'home game';
 
 const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does not understand tools refuses
 const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools (see toolbox.ts)

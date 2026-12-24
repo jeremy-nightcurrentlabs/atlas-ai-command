@@ -77,6 +77,7 @@ const SETTING_WORDS: Record<string, string> = {
   'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
   'door.also': 'Where linked PCs reach this one was changed',
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
+  'home.caps': 'How many searches a month Atlas may use was changed', 'home.place': 'The place Atlas looks around for cars was changed',
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
 /** Settings that write a line of their own, in better words. */

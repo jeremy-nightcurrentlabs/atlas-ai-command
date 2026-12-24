@@ -1,0 +1,420 @@
+// Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games.
+// Everything here can also be asked from a chat app; the core does the work either way.
+import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, when, who } from './util.js';
+import { icon } from './icons.js';
+import { follow, keepNodes } from './follow.js';
+
+let live = null;
+let view = null, error = '';
+let timer = 0, asked = 0;
+const screens = [];            // the three tabs: { root, draw }
+
+const open = () => screens.some(s => !s.root.hidden);
+function later() { if (!open()) return; clearTimeout(timer); timer = setTimeout(load, 250); }
+async function load() {
+  const mine = ++asked;
+  try { const v = await api('/api/home', { noPin: true }); if (mine !== asked) return; view = v; error = ''; }
+  catch (e) { if (mine !== asked) return; error = e.message; }
+  draw();
+}
+function draw() { for (const s of screens) if (!s.root.hidden) s.draw(); }
+
+/** What all three tabs need from the live connection, set up once. */
+function wire(l) {
+  if (live) return;
+  live = l;
+  let seen = '';
+  live.on('state', st => { const k = JSON.stringify([st.parts?.home, st.parts?.reminders, st.parts?.channels, st.safety, (st.brains || []).length]); if (k !== seen) { seen = k; later(); } });
+  live.on('home', e => {
+    if (!view) return;
+    if (e.line && !view.talk.some(t => t.id === e.line.id)) view.talk.push(e.line);
+    if ('typing' in e) view.typing = e.typing;
+    draw();
+  });
+  live.on('home-news', n => {
+    later();
+    // Whoever has the chat or the searches in front of them sees it there.
+    if (!document.hidden && screens.slice(0, 2).some(s => !s.root.hidden)) return;
+    const mine = n.userId === 'owner';
+    notice(mine ? n.title : `${n.title}, for ${view?.people.find(p => p.id === n.userId)?.name || who(n.userId)}`, [...n.lines, n.more ? `And ${n.more} more. They are on the Home screen, under Searches.` : 'See it on the Home screen, under Searches.'], { ico: icon('search', 20), key: 'find-' + n.id });
+  });
+  live.on('reminder', later);
+  live.on('connection', on => { if (on) later(); });      // what was said in the meantime
+  live.on('look', draw);
+}
+const screen = (root, drawIt) => { screens.push({ root, draw: drawIt }); };
+const loading = () => (error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'One moment...' }));
+const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+const away = (url, text, cls) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: cls || null }, text);
+const say = text => api('/api/home/say', { method: 'POST', body: { text } });
+const isText = b => b.caps?.text;
+
+/** Words with the web addresses in them as links. Nothing else in them is ever read as anything but words. */
+function withLinks(text) {
+  const out = []; let from = 0;
+  for (const m of text.matchAll(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)]/g)) { out.push(text.slice(from, m.index), away(m[0], m[0])); from = m.index + m[0].length; }
+  out.push(text.slice(from));
+  return out;
+}
+
+// ---------------- the assistant ----------------
+
+const CHIPS = [
+  ['bell', 'Set a reminder', 'Remind me tomorrow at 9am to '],
+  ['search', 'Find something', '.find standing desk under 300'],
+  ['car', 'Find a car', '.car 2015-2020 honda civic under 15000 near '],
+  ['game', 'Play trivia', '.trivia space 5 easy'],
+  ['info', 'What can you do?', '.help'],
+];
+const a = {};
+const bubbles = new Map();
+
+export const assistant = {
+  init(el, l) {
+    wire(l);
+    a.log = h('div', { class: 'chat-log home-log', role: 'log', 'aria-label': 'Conversation with your home assistant', tabindex: '0' });
+    a.follow = follow(a.log);
+    a.input = h('textarea', { id: 'home-say', rows: 2, maxlength: 12000, 'data-key': 'home-say', placeholder: 'For example: remind me in 20 minutes to take the bread out' });
+    a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
+    a.send = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'home-send' }, h('span', { text: 'Send' }), icon('send', 17));
+    a.clear = h('button', { type: 'button', class: 'btn ghost', 'data-key': 'home-clear', text: 'New conversation' });
+    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); if (view) view.talk = []; draw(); }));
+    a.chips = h('div', { class: 'home-chips', role: 'group' });
+    a.form = h('form', { class: 'chat-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } },
+      h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.input,
+      h('div', { class: 'row end' }, a.clear, a.send));
+    a.trouble = h('p', { class: 'note bad', role: 'alert', hidden: true });
+    a.soon = h('div', { class: 'panel', id: 'home-soon' });
+    a.watch = h('div', { class: 'panel', id: 'home-watch' });
+    a.phone = h('div', { class: 'panel', id: 'home-phone' });
+    el.append(
+      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }),
+        h('p', { class: 'lead', text: 'Reminders, searches and games in one place. Write to it here, or from a chat app on your phone.' })),
+      h('div', { class: 'grid home-grid' },
+        h('div', { class: 'panel chat-card home-chat' }, a.log, a.trouble, a.chips, a.form),
+        h('div', { class: 'stack' }, a.soon, a.watch, a.phone)));
+    screen(el, drawAssistant);
+  },
+  show() { load(); a.follow.jump(); },
+};
+
+async function send(text, btn = a.send) {
+  text = text.trim(); if (!text || btn.disabled) return;
+  btn.disabled = true; a.trouble.hidden = true; a.follow.start();
+  try { await say(text); if (a.input.value.trim() === text) a.input.value = ''; }
+  catch (e) { if (!e.cancelled) { a.trouble.textContent = e.message; a.trouble.hidden = false; } }
+  btn.disabled = false;
+  if (btn === a.send) a.input.focus();
+}
+
+function bubble(t) {
+  let el = bubbles.get(t.id);
+  if (!el) {
+    el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
+      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })),
+      t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
+      t.text ? h('div', { class: 'text' }, t.from === 'you' ? t.text : withLinks(t.text)) : null);
+    bubbles.set(t.id, el);
+  }
+  return el;
+}
+
+function drawAssistant() {
+  if (!view) { swap(a.log, loading()); return; }
+  const ids = new Set(view.talk.map(t => t.id));
+  for (const id of bubbles.keys()) if (!ids.has(id)) bubbles.delete(id);
+  a.empty ||= h('p', { class: 'empty', text: 'Say what you need in your own words, or press one of the buttons below for an example.' });
+  a.typing ||= h('div', { class: 'msg brain' }, h('div', { class: 'who', text: 'Atlas' }), h('div', { class: 'text typing', text: '...' }));
+  const nodes = view.talk.length || view.typing ? [...view.talk.map(bubble), ...(view.typing ? [a.typing] : [])] : [a.empty];
+  const last = nodes.at(-1), grew = last !== a.last || nodes.length !== a.count; a.last = last; a.count = nodes.length;
+  keepNodes(a.log, nodes);
+  if (grew) a.follow.wrote();
+  drawChips(); drawSide();
+}
+
+function drawChips() {
+  const g = view.game, key = g?.kind === 'trivia' ? `t${g.at}` : g?.kind || '';
+  if (a.chips.dataset.for === key && a.chips.firstChild) return;
+  a.chips.dataset.for = key;
+  a.chips.setAttribute('aria-label', g ? 'The game that is on' : 'Examples');
+  const chip = (k, ico, word, press) => h('button', { type: 'button', class: 'btn small', 'data-key': 'home-chip-' + k, onclick: press }, ico ? icon(ico, 16) : null, h('span', { text: word }));
+  const now = (k, word, text) => { const b = chip(k, null, word, () => send(text, b)); return b; };
+  if (g?.kind === 'trivia') swap(a.chips, g.choices.map((c, i) => now('abcd'[i], `${'ABCD'[i]}. ${c}`, '.' + 'abcd'[i])), now('next', 'Skip', '.next'), now('stop', 'End the game', '.stop'));
+  else if (g) swap(a.chips, g.kind === 'price' ? chip('guess', 'game', 'Guess', () => fill('.guess ')) : null, g.kind === 'price' && !g.solo ? now('done', 'Show the price', '.done') : null, now('stop', g.kind === 'making' ? 'Stop' : 'End the game', '.stop'));
+  else swap(a.chips, CHIPS.map(([ico, word, text]) => chip(ico, ico, word, () => (text === '.help' ? send(text) : fill(text)))));
+}
+/** Puts an example in the box, never over words the person typed. */
+function fill(text) { const has = a.input.value; if (has.trim() && has !== a.filled) { toast('Your words are still in the box. Send them or clear them first.'); a.input.focus(); return; } a.filled = text; a.input.value = text; a.input.focus(); a.input.setSelectionRange(text.length, text.length); }
+
+const soonWhen = (ms, now) => {
+  const d = new Date(ms), n = new Date(now), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), days = Math.round((day(d) - day(n)) / 86_400_000);
+  return `${days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+};
+
+function drawSide() {
+  swap(a.soon, h('div', { class: 'panel-head' }, h('h2', { text: 'Coming up' }), h('a', { class: 'panel-meta', href: '#/home/reminders', 'data-key': 'home-all-rem', text: 'All reminders' })),
+    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { text: r.text }))))
+      : h('p', { class: 'empty', text: 'No reminders are waiting.' }));
+  const s = view.searches.filter(x => !x.paused);
+  swap(a.watch, h('div', { class: 'panel-head' }, h('h2', { text: 'Watching for' }), h('a', { class: 'panel-meta', href: '#/home/searches', 'data-key': 'home-all-find', text: 'All searches' })),
+    s.length ? h('ul', { class: 'home-list' }, s.slice(0, 5).map(x => h('li', {}, h('span', { text: x.words }), h('span', { class: 'row-sub', text: x.found[0] ? `Cheapest now ${money(Math.min(...x.found.map(f => f.price)))}` : 'Nothing found yet' }))))
+      : h('p', { class: 'empty', text: 'Atlas is not looking for anything.' }));
+  const on = live.state?.parts?.channels?.matrix === 'on', rooms = view.rooms.length;
+  swap(a.phone, h('div', { class: 'panel-head' }, h('h2', { text: 'On your phone' })),
+    h('p', { class: 'home-p', text: rooms ? `Atlas is in ${plural(rooms, 'chat room')}. Everything here works there too, with the same words. Send .help for the list.` : on ? 'Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.' : 'The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.' }),
+    rooms || on ? null : h('p', { class: 'home-p' }, h('a', { href: '#/people/chat', 'data-key': 'home-phone-go', text: 'Set up chat' })));
+}
+
+// ---------------- searches ----------------
+
+const f = {};
+const look = { kind: 'item', busy: false, out: null, error: '' };
+const EVERY = [[4, 'Every 4 hours'], [8, 'Every 8 hours'], [12, 'Every 12 hours'], [24, 'Once a day']];
+const EXAMPLE = {
+  item: ['standing desk under 300', 'Say what it is, and what it may cost. Add "on ikea.com" for one shop.'],
+  car: ['2015-2020 honda civic under 15000 under 80000 miles', 'Say the make and model. Years, price, miles, and "near" with a ZIP code are read too.'],
+};
+
+export const searches = {
+  init(el, l) {
+    wire(l);
+    f.kind = h('div', { class: 'seg-buttons', role: 'group', 'aria-label': 'What to look for' });
+    f.words = h('input', { type: 'text', id: 'home-look', maxlength: 300, 'data-key': 'home-look', autocomplete: 'off' });
+    f.hint = h('span', { class: 'hint', id: 'home-look-hint' }); f.words.setAttribute('aria-describedby', 'home-look-hint');
+    f.go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'home-look-go' }, icon('search', 17), h('span', { text: 'Look now' }));
+    f.keep = h('button', { type: 'button', class: 'btn', 'data-key': 'home-keep' }, icon('eye', 17), h('span', { text: 'Keep looking' }));
+    f.keep.addEventListener('click', keepLooking);
+    f.form = h('form', { class: 'home-look', onsubmit: e => { e.preventDefault(); lookNow(); } },
+      f.kind, h('div', { class: 'field' }, h('label', { for: 'home-look', text: 'What are you looking for?' }), f.words, f.hint),
+      h('div', { class: 'row wrap' }, f.go, f.keep));
+    f.out = h('div', { class: 'home-out', 'aria-live': 'polite' });
+    f.list = h('div', { class: 'panel', id: 'home-searches' });
+    f.services = h('div', { class: 'panel', id: 'home-services' });
+    f.place = h('div', { class: 'panel', id: 'home-place' });
+    el.append(
+      h('div', { class: 'page-head' }, h('h1', { text: 'Searches' }),
+        h('p', { class: 'lead', text: 'Look for things and used cars at your price. Atlas can keep looking and tell you when something new turns up or gets cheaper.' })),
+      h('div', { class: 'grid home-grid' }, h('div', { class: 'stack' }, h('div', { class: 'panel' }, f.form, f.out), f.list), h('div', { class: 'stack' }, f.services, f.place)));
+    screen(el, drawSearches); drawKind();
+  },
+  show() { load(); },
+};
+
+const ready = kind => !!view?.services.find(x => x.id === kind)?.ready;
+function drawKind() {
+  swap(f.kind, [['item', 'search', 'Things'], ['car', 'car', 'Used cars']].map(([k, ico, word]) => h('button', { type: 'button', class: `seg-btn${look.kind === k ? ' on' : ''}`, 'aria-pressed': look.kind === k ? 'true' : 'false', 'data-key': 'home-kind-' + k, onclick: () => { look.kind = k; look.out = null; look.error = ''; drawKind(); drawSearches(); } }, icon(ico, 17), h('span', { text: word }))));
+  f.words.placeholder = 'For example: ' + EXAMPLE[look.kind][0]; f.hint.textContent = EXAMPLE[look.kind][1];
+}
+async function lookNow() {
+  if (look.busy) return;
+  const text = f.words.value.trim();
+  if (!text) { look.error = 'Type what to look for first.'; drawLook(); f.words.focus(); return; }
+  look.busy = true; look.error = ''; look.out = null; drawLook();
+  try { look.out = await api('/api/home/look', { method: 'POST', body: { kind: look.kind, text } }); } catch (e) { look.error = e.cancelled ? '' : e.message; }
+  look.busy = false; drawLook(); later();
+}
+function keepLooking() {
+  const text = f.words.value.trim();
+  if (!text) { look.error = 'Type what to look for first.'; drawLook(); f.words.focus(); return; }
+  if (!ready(look.kind)) { look.error = `To keep looking, Atlas needs a key for ${view?.services.find(x => x.id === look.kind)?.name || 'the search service'} first. "Look now" gives you ready-made links without one.`; drawLook(); return; }
+  look.error = ''; drawLook();
+  watchBox({ kind: look.kind, text, fresh: true, title: 'Keep looking for this?', ok: 'Keep looking', every: look.kind === 'car' ? 8 : 12, space: '', save: b => api('/api/home-searches', { method: 'POST', body: { kind: look.kind, ...b } }) })
+    .then(ok => { if (ok) { toast('Atlas keeps looking and tells you when something turns up.'); f.words.value = ''; look.out = null; load(); } });
+}
+/** One small box for a search that is kept: what, how often, and where Atlas tells you. */
+function watchBox({ kind, text, fresh = false, title, ok, every, space, save }) {
+  return modal(done => {
+    const words = h('input', { type: 'text', id: 'hw-text', maxlength: 300, value: text });
+    const often = h('select', { id: 'hw-every' }, EVERY.map(([n, w]) => h('option', { value: n, selected: n === every, text: w })));
+    const room = h('select', { id: 'hw-room' }, h('option', { value: '', selected: !space || space.startsWith('home:'), text: 'On this PC only' }), view.rooms.map(r => h('option', { value: r.space, selected: r.space.slice(0, 80) === space, text: `Also in ${r.name}${r.shared ? ' (others can read it)' : ''}` })));
+    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
+    const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'hw-go' }, h('span', { text: ok }));
+    return h('form', { class: 'home-box', onsubmit: async e => {
+      e.preventDefault(); go.disabled = true; err.hidden = true; done.busy(true);
+      try { await save({ ...(words.value.trim() === text && !fresh ? {} : { text: words.value.trim() }), everyHours: Number(often.value), space: room.value }); done(true); return; }
+      catch (x) { if (!x.cancelled) { err.textContent = x.message; err.hidden = false; } done.busy(false, x.cancelled ? '' : x.message); }
+      go.disabled = false;
+    } }, h('h2', { id: 'dialog-title', text: title }),
+      h('div', { class: 'field' }, h('label', { for: 'hw-text', text: kind === 'car' ? 'The car' : 'What to look for' }), words),
+      h('div', { class: 'field' }, h('label', { for: 'hw-every', text: 'How often should Atlas look?' }), often, h('span', { class: 'hint', text: 'Each look counts toward the month\'s searches.' })),
+      h('div', { class: 'field' }, h('label', { for: 'hw-room', text: 'Where should Atlas tell you?' }), room),
+      err, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+  }, { calm: true });
+}
+
+const findRow = x => h('li', { class: 'home-find' },
+  h('span', { class: 'home-price', text: money(x.price) }),
+  h('div', { class: 'grow' }, away(x.url, x.title), h('div', { class: 'row-sub', text: [x.where, x.note].filter(Boolean).join(', ') })));
+const linkRow = list => h('div', { class: 'row wrap home-links' }, list.map(l => away(l.url, l.name, 'btn small')));
+
+function drawLook() {
+  f.go.disabled = look.busy;
+  const o = look.out, none = o && Array.isArray(o.finds) && !o.finds.length;
+  swap(f.out,
+    look.error ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: look.error })) : null,
+    look.busy ? h('p', { class: 'working', text: 'Looking. This can take half a minute.' }) : null,
+    !o ? null : [
+      h('h3', { class: 'home-sub', text: o.finds ? `${none ? 'Nothing' : plural(o.finds.length, 'result')} for ${o.words}` : `Ready to open: ${o.words}` }),
+      o.finds?.length ? h('ul', { class: 'home-finds' }, o.finds.map(findRow)) : null,
+      none ? h('p', { class: 'empty', text: 'Atlas found nothing with a price it could check. Try fewer words, or a higher price.' }) : null,
+      o.near?.length ? [h('h3', { class: 'home-sub', text: 'Just over your price' }), h('ul', { class: 'home-finds' }, o.near.map(findRow))] : null,
+      o.note ? h('p', { class: 'row-sub', text: o.note }) : null,
+      h('p', { class: 'home-p', text: o.finds ? 'Or look yourself, with the search filled in:' : 'Atlas has no key for this kind of search yet, so it cannot look by itself. These pages open in your browser with the search filled in:' }),
+      linkRow(o.links),
+    ]);
+}
+
+function searchRow(s) {
+  const paused = s.paused, mine = s.userId === 'owner';
+  const btn = (k, ico, word, fn, cls = '') => { const b = h('button', { type: 'button', class: 'btn small ' + cls, 'data-key': `hs-${k}-${s.id}` }, icon(ico, 15), h('span', { text: word })); b.addEventListener('click', () => fn(b)); return b; };
+  const room = view.rooms.find(r => r.space.slice(0, 80) === s.space);
+  const run = btn('run', 'search', 'Look now', b => act(b, async () => { const r = await api(`/api/home-searches/${s.id}/run`, { method: 'POST', body: {} }); toast(r.news ? `${plural(r.news, 'new thing')} found.` : 'Nothing new.'); await load(); }));
+  if (s.running) run.disabled = true;
+  return h('li', { class: 'home-search' },
+    h('div', { class: 'home-search-top' }, icon(s.kind === 'car' ? 'car' : 'search', 18), h('div', { class: 'grow' }, h('div', { class: 'strong', text: s.words }),
+      h('div', { class: 'row-sub', text: [paused ? 'Paused' : EVERY.find(e => e[0] === s.everyHours)?.[1], s.running ? 'looking now' : s.lastAt ? `last looked ${ago(s.lastAt)}` : 'not looked yet', room ? `also told in ${room.name}` : '', mine ? '' : `for ${s.userName}`].filter(Boolean).join(', ') }))),
+    s.trouble ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: `The last look did not work. ${s.trouble}` })) : null,
+    s.found.length ? h('details', { class: 'home-found', open: shown.has(s.id), ontoggle: e => { if (e.target.open) shown.add(s.id); else shown.delete(s.id); } }, h('summary', { 'data-key': 'hs-sum-' + s.id, text: `${plural(s.found.length, 'result')}, from ${money(Math.min(...s.found.map(x => x.price)))}` }), h('ul', { class: 'home-finds' }, s.found.map(findRow)), linkRow(s.links)) : null,
+    h('div', { class: 'row wrap home-acts' }, run,
+      btn('pause', paused ? 'open' : 'paused', paused ? 'Go on' : 'Pause', b => act(b, async () => { await api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: { paused: !paused } }); await load(); })),
+      btn('edit', 'pencil', 'Change', () => watchBox({ kind: s.kind, text: textOf(s), title: 'Change this search', ok: 'Save the changes', every: s.everyHours, space: s.space, save: b => api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: b.space === '' && !room && !s.space.startsWith('home:') ? { ...b, space: undefined } : b }) }).then(ok => { if (ok) { toast('Saved.'); load(); } })),
+      btn('del', 'remove', 'Remove', async b => { if (await confirmBox('Stop looking for this?', [s.words, 'What was found for it is removed too.'], 'Remove it')) act(b, async () => { await api(`/api/home-searches/${s.id}`, { method: 'DELETE' }); toast('Removed.'); await load(); }); }, 'quiet-danger')));
+}
+const shown = new Set();
+/** A kept search as one line that can be typed again. */
+const textOf = s => { const p = s.spec; return [p.yearMin ? (p.yearMax === undefined ? `${p.yearMin}+` : p.yearMax === p.yearMin ? p.yearMin : `${p.yearMin}-${p.yearMax}`) : '', p.words, p.min !== undefined ? `over ${p.min}` : '', p.max !== undefined ? `under ${p.max}` : '', p.maxMiles !== undefined ? `under ${p.maxMiles} miles` : '', s.kind === 'car' ? `within ${p.radius} miles of ${p.zip}` : '', p.sites?.length ? `on ${p.sites.join(', ')}` : ''].filter(Boolean).join(' '); };
+
+function drawSearches() {
+  if (!view) { swap(f.list, loading()); f.services.hidden = f.place.hidden = true; return; }
+  f.services.hidden = f.place.hidden = false;
+  drawLook();
+  swap(f.list, h('div', { class: 'panel-head' }, h('h2', { text: 'Atlas keeps looking for' }), h('span', { class: 'panel-meta', text: view.searches.length ? plural(view.searches.length, 'search', 'searches') : '' })),
+    view.searches.length ? h('ul', { class: 'home-searches' }, view.searches.map(searchRow)) : h('p', { class: 'empty', text: 'Nothing yet. Type a search above and press "Keep looking".' }));
+  drawServices(); drawPlace();
+}
+
+function keyBox(s) {
+  return modal(done => {
+    const key = h('input', { type: 'password', id: 'hk-key', autocomplete: 'off', spellcheck: 'false', maxlength: 320 });
+    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
+    const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'hk-go' }, h('span', { text: 'Save the key' }));
+    return h('form', { class: 'home-box', onsubmit: async e => {
+      e.preventDefault(); go.disabled = true; err.hidden = true; done.busy(true);
+      try { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: key.value } }); key.value = ''; done(true); return; }
+      catch (x) { if (!x.cancelled) { err.textContent = x.message; err.hidden = false; } done.busy(false, x.cancelled ? '' : x.message); }
+      go.disabled = false;
+    } }, h('h2', { id: 'dialog-title', text: `Your key for ${s.name}` }),
+      h('p', { class: 'home-p' }, 'Make an account and a key on ', away(s.signUp, `the page of ${s.name}`), ', then paste the key here. It stays in a file on this PC and is only sent to that service.'),
+      h('div', { class: 'field' }, h('label', { for: 'hk-key', text: 'The key' }), key), err,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+  }, { calm: true }).then(ok => { if (ok) { toast('Saved. Atlas can search now.'); load(); } });
+}
+
+function drawServices() {
+  if (f.services.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;     // do not take away what is being typed
+  swap(f.services, h('div', { class: 'panel-head' }, h('h2', { text: 'Search services' })),
+    view.internet ? null : h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under ', h('a', { href: '#/safety/choices', 'data-key': 'hs-safety', text: 'Safety, Your choices' }), '.')),
+    h('p', { class: 'home-p', text: 'To look by itself, Atlas uses two outside services. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.' }),
+    view.services.map(s => {
+      const cap = h('input', { type: 'number', id: 'hc-' + s.id, min: 0, max: 100000, step: 50, value: s.cap, 'data-key': 'hc-' + s.id });
+      cap.addEventListener('change', () => act(cap, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { kind: s.id, cap: Number(cap.value) } }); view.services = r.services; toast('Saved.'); cap.blur(); draw(); }));
+      return h('div', { class: 'home-service' },
+        h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'No key yet')),
+        h('p', { class: 'row-sub', text: s.what }),
+        s.ready ? h('p', { class: 'row-sub', text: `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
+        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: 'Most searches a month' }), cap) : null,
+        h('div', { class: 'row wrap' },
+          h('button', { type: 'button', class: `btn small${s.ready ? '' : ' primary'}`, 'data-key': 'hk-' + s.id, onclick: () => keyBox(s) }, icon('key', 15), h('span', { text: s.ready ? 'Change the key' : 'Add a key' })),
+          s.ready ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'hkr-' + s.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the key for ${s.name}?`, 'Atlas cannot search with it any more until you add one again.', 'Remove it')) act(b, async () => { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: null } }); toast('The key is removed from this PC.'); await load(); }); } }, h('span', { text: 'Remove' })) : away(s.signUp, 'Get a key', 'btn small')));
+    }));
+}
+
+function drawPlace() {
+  if (f.place.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const zip = h('input', { type: 'text', id: 'home-zip', inputmode: 'numeric', maxlength: 5, value: view.place.zip || '', 'data-key': 'home-zip', autocomplete: 'off' });
+  const save = h('button', { type: 'submit', class: 'btn small', 'data-key': 'home-zip-save' }, h('span', { text: 'Save' }));
+  swap(f.place, h('div', { class: 'panel-head' }, h('h2', { text: 'Your area' })),
+    h('form', { onsubmit: e => { e.preventDefault(); act(save, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { zip: zip.value.trim() } }); view.place = r.place; zip.blur(); toast('Saved.'); draw(); }); } },
+      h('div', { class: 'field' }, h('label', { for: 'home-zip', text: 'ZIP code' }), h('div', { class: 'row' }, zip, save), h('span', { class: 'hint', text: 'Used only to look for cars near you, when a search does not name a place.' }))));
+}
+
+// ---------------- games ----------------
+
+const g = {};
+const pick = { do: 'trivia', count: 5, level: 'medium', together: false, who: 'owner' };
+
+export const games = {
+  init(el, l) {
+    wire(l);
+    g.topic = h('input', { type: 'text', id: 'hg-topic', maxlength: 80, 'data-key': 'hg-topic', autocomplete: 'off' });
+    g.amount = h('input', { type: 'number', id: 'hg-amount', min: 0, step: 'any', inputmode: 'decimal', 'data-key': 'hg-amount' });
+    g.play = h('div', { class: 'panel', id: 'home-game' });
+    g.scores = h('div', { class: 'panel', id: 'home-scores' });
+    g.last = '';
+    el.append(
+      h('div', { class: 'page-head' }, h('h1', { text: 'Games' }),
+        h('p', { class: 'lead', text: 'Play here alone or together, or in a chat room with everyone in it. The points are shared.' })),
+      h('div', { class: 'grid home-grid' }, g.play, h('div', { class: 'stack' }, g.scores)));
+    screen(el, drawGames);
+  },
+  show() { load(); },
+};
+
+async function play(btn, body) {
+  g.trouble = '';
+  await act(btn, async () => {
+    try { const r = await api('/api/home/game', { method: 'POST', body: { userId: (view.game ? !view.game.solo : pick.together) ? pick.who : 'owner', together: pick.together, ...body } }); g.last = body.do === 'trivia' || body.do === 'price' || body.do === 'stop' ? '' : r.said; }
+    catch (e) { if (!e.cancelled) g.trouble = e.message; }
+    await load();
+  });
+}
+const segment = (label, name, list) => h('div', { class: 'field' }, h('span', { class: 'field-label', id: 'hg-l-' + name, text: label }),
+  h('div', { class: 'seg-buttons', role: 'group', 'aria-labelledby': 'hg-l-' + name }, list.map(([v, w]) => h('button', { type: 'button', class: `seg-btn${pick[name] === v ? ' on' : ''}`, 'aria-pressed': pick[name] === v ? 'true' : 'false', 'data-key': `hg-${name}-${v}`, onclick: () => { pick[name] = v; if (name === 'do') g.topic.value = ''; g.trouble = ''; drawGames(); }, text: w }))));
+/** What was said about the last answer, without the next question: that one stands on the screen itself. */
+const lastSaid = () => { const t = g.last.split(/\n\nQuestion \d+ of \d+:/)[0].replace(/ ?(?:Send \.\w+[^.]*\.|Play again with \.\w+\.|Anyone else\?)/g, '').trim(); return t ? h('div', { class: 'note home-said', role: 'status' }, h('span', {}, withLinks(t))) : null; };
+
+function drawGames() {
+  if (!view) { swap(g.play, loading()); g.scores.hidden = true; return; }
+  g.scores.hidden = false;
+  const on = view.game, solo = view.people.length < 2;
+  if (!view.people.some(p => p.id === pick.who)) pick.who = 'owner';
+  const trouble = g.trouble ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: g.trouble })) : null;
+  const whose = () => (solo || on.solo ? null : segment('Who is answering?', 'who', view.people.map(p => [p.id, p.id === 'owner' ? 'You' : p.name])));
+  const b = (key, cls, word, body, ico) => { const x = h('button', { type: 'button', class: cls, 'data-key': key }, ico ? icon(ico, 17) : null, h('span', { text: word })); x.addEventListener('click', () => play(x, typeof body === 'function' ? body() : body)); return x; };
+  const stop = word => b('hg-stop', 'btn', word, { do: 'stop' });
+  if (!on) {
+    const trivia = pick.do === 'trivia', noText = !(live.state?.brains || []).some(isText);
+    g.topic.placeholder = trivia ? 'For example: space, or movies from the 90s' : 'For example: coffee maker';
+    swap(g.play, lastSaid(), trouble,
+      h('div', { class: 'panel-head' }, h('h2', { text: 'Start a game' })),
+      segment('Which game?', 'do', [['trivia', 'Trivia'], ['price', 'Guess the price']]),
+      h('p', { class: 'home-p', text: trivia ? 'A model on your PC writes the questions, so a wrong one can slip in now and then.' : 'Atlas picks something from a shop, and you guess what it costs.' }),
+      h('div', { class: 'field' }, h('label', { for: 'hg-topic', text: trivia ? 'About what?' : 'What kind of thing?' }), g.topic, h('span', { class: 'hint', text: 'Leave it empty for a surprise.' })),
+      trivia ? h('div', { class: 'row wrap home-segs' }, segment('How many questions?', 'count', [[5, '5'], [10, '10'], [15, '15']]), segment('How hard?', 'level', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']])) : null,
+      solo ? null : segment('Who plays?', 'together', [[false, 'Just me'], [true, 'Together']]),
+      trivia && noText ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'A model that can write is needed for this. Add one under ', h('a', { href: '#/brains', 'data-key': 'hg-brains', text: 'Brains' }), '.')) : null,
+      !trivia && !ready('item') ? h('p', { class: 'note' }, icon('info', 18), h('span', {}, 'This game needs the key for searching things. Add it under ', h('a', { href: '#/home/searches', 'data-key': 'hg-key', text: 'Searches' }), '. Or paste the https address of one product above, and let the others guess.')) : null,
+      h('div', { class: 'row end' }, b('hg-go', 'btn primary', 'Start', () => ({ do: pick.do, topic: g.topic.value.trim(), count: pick.count, level: pick.level }), 'game')));
+  } else if (on.kind === 'making') {
+    swap(g.play, h('div', { class: 'panel-head' }, h('h2', { text: on.what === 'trivia' ? 'Trivia' : 'Guess the price' })),
+      h('p', { class: 'working', role: 'status', text: on.what === 'trivia' ? 'Writing the questions. This can take a minute.' : 'Looking for something to guess.' }), h('div', { class: 'row end' }, stop('Stop')));
+  } else if (on.kind === 'trivia') {
+    swap(g.play, lastSaid(), trouble, h('div', { class: 'panel-head' }, h('h2', { text: `Trivia: ${on.topic}` }), h('span', { class: 'panel-meta', text: `Question ${on.at} of ${on.of}` })),
+      whose(), h('p', { class: 'home-question', id: 'hg-q', text: on.question }),
+      h('div', { class: 'home-answers', role: 'group', 'aria-labelledby': 'hg-q' }, on.choices.map((c, i) => { const x = b('hg-' + 'abcd'[i], 'btn home-answer', '', { do: 'answer', letter: 'abcd'[i] }); swap(x, h('span', { class: 'home-letter', text: 'ABCD'[i] }), h('span', { text: c })); return x; })),
+      h('div', { class: 'row end' }, stop('End the game'), b('hg-next', 'btn', 'Show the answer', { do: 'next' })));
+  } else {
+    const all = !on.solo;
+    swap(g.play, lastSaid(), trouble, h('div', { class: 'panel-head' }, h('h2', { text: 'Guess the price' }), h('span', { class: 'panel-meta', text: on.where })),
+      h('p', { class: 'home-question', text: on.title }), whose(),
+      h('form', { onsubmit: e => { e.preventDefault(); const v = g.amount.value; if (v === '') { g.amount.focus(); return; } play(e.submitter, { do: 'guess', amount: Number(v) }).then(() => { if (!g.trouble) g.amount.value = ''; }); } },
+        h('div', { class: 'field' }, h('label', { for: 'hg-amount', text: 'Your guess, in dollars' }), h('div', { class: 'row' }, g.amount, h('button', { type: 'submit', class: 'btn primary', 'data-key': 'hg-guess' }, h('span', { text: 'Guess' }))),
+          h('span', { class: 'hint', text: all ? 'Everyone guesses once. The closest without going over wins.' : 'The closer you are, the more points.' }))),
+      h('div', { class: 'row end' }, stop('End the game'), all ? b('hg-done', 'btn', 'Show the price', { do: 'next' }) : null));
+  }
+  const s = view.scores;
+  swap(g.scores, h('div', { class: 'panel-head' }, h('h2', { text: 'Points' })),
+    s.length ? [h('ol', { class: 'home-list home-points' }, s.map(x => h('li', {}, h('span', { class: 'grow', text: x.userId === 'owner' ? 'You' : x.name }), h('span', { class: 'row-sub', text: `trivia ${num(x.trivia)}, prices ${num(x.price)}` }), h('span', { class: 'home-total', text: num(x.total) })))),
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'hg-reset', onclick: async e => { const btn = e.currentTarget; if (await confirmBox('Start again from zero?', 'Everyone\'s points are wiped, also those from chat rooms.', 'Yes, start again')) play(btn, { do: 'reset' }).then(() => { g.last = ''; }); }, text: 'Start again from zero' }))]
+      : h('p', { class: 'empty', text: 'No points yet.' }));
+}

@@ -96,6 +96,9 @@ and [the page invited people see on their phone](docs/screenshots/phone.png).
   work out sums, read a web page, run a command or use a tool you made yourself. Each tool is
   Ask first, Allow or Off. Anything that runs a program asks every time, unless you
   said "do not ask again" for that exact command, let Atlas work freely in that folder, or marked your own tool as trusted.
+- **A home assistant.** Reminders in plain words, looking for things and used cars at your price
+  (once, or every few hours until something turns up), trivia and a guess-the-price game. On the
+  Home screen, and in a chat room on your phone. Searching needs your own keys for two outside services.
 - **Connectors.** A list of services Atlas can link to, each one off until you add it.
 
 ### Sharing with people and PCs
@@ -243,6 +246,7 @@ a good deal of ordinary memory, and many minutes for each video.
 | First-start guide, Safety screen, PIN | Working |
 | Tools with approvals, your own tools, reminders, commands in a workspace | Working |
 | Workspace with files, version history and a live preview | Working |
+| Home assistant: reminders in plain words, searches for things and cars, games | New; tested with stand-ins for the search services and the shops, not yet with real keys |
 | Connectors | Working; signing in with an account is new and tested with a stand-in service only |
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
 | Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |

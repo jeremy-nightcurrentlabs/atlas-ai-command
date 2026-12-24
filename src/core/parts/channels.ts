@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
-import { Conversations } from '../channels/conversations.ts';
+import { Conversations, type RoomReply, type RoomVoice } from '../channels/conversations.ts';
 import { MatrixChannel, MatrixProblem, matrixFile } from '../channels/matrix.ts';
 import { log } from '../log.ts';
 
@@ -70,7 +70,14 @@ async function install(d: PartDeps) {
   });
 
   /** For other parts: say something in a chat room ("matrix:!room..."). Resolves false when that room cannot be reached. */
-  core.parts.channels = { speak: (space: string, text: string) => conv.speak(space, text).catch(() => false) };
+  core.parts.channels = {
+    speak: (space: string, text: string) => conv.speak(space, text).catch(() => false),
+    /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
+    here: (space: string, text: string, reply: RoomReply) => conv.here(space, text, reply),
+    voice: (kind: string, voice: RoomVoice) => conv.addChannel(kind, voice),
+    /** The chat rooms something can be sent to. */
+    rooms: () => matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })),
+  };
 
   // Not awaited: signing in takes network time, and the core must not wait for it.
   if (wanted() && fs.existsSync(file)) startMatrix().catch(() => {});

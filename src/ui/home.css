@@ -1,0 +1,62 @@
+/* Home: the assistant, reminders, searches and games. */
+
+#screen-home .subscreen > .panel { margin-bottom: var(--gap); }
+.grid.home-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+.home-p { margin: 0 0 12px; font-size: 15.5px; color: var(--text); max-width: 70ch; }
+.home-p:last-child { margin-bottom: 0; }
+.home-sub { margin: 16px 0 6px; font: 650 16px/1.35 var(--font-body); color: var(--text); }
+
+.home-at { margin-left: 8px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.home-pic { display: block; max-width: min(100%, 420px); height: auto; margin: 6px 0; border-radius: var(--r-ctl); }
+.home-chat > .note { margin: 0 0 12px; }
+.home-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.home-chips .btn { white-space: normal; text-align: left; }
+
+.home-list, .home-finds, .home-searches { list-style: none; margin: 0; padding: 0; }
+.home-list li { display: grid; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; overflow-wrap: anywhere; }
+.home-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
+.home-when { font-weight: 650; color: var(--brass); font-size: 14.5px; }
+.home-points li { display: flex; align-items: baseline; gap: 12px; }
+.home-total { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2.5ch; text-align: right; }
+
+.home-look .seg-buttons { margin-bottom: 14px; }
+.home-look input, .home-box input, .home-box select, #hg-topic { width: 100%; }
+.home-look .row, .home-links, .home-acts { gap: 8px; }
+.home-out:not(:empty) { margin-top: 16px; }
+.home-out .note, .home-out .working { margin: 0; }
+.home-find { display: flex; align-items: baseline; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; overflow-wrap: anywhere; }
+.home-find:last-child { border-bottom: 0; }
+.home-price { flex: 0 0 84px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.home-search { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.home-search:first-child { padding-top: 2px; }
+.home-search:last-child { border-bottom: 0; padding-bottom: 2px; }
+.home-search-top { display: flex; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; }
+.home-search-top > .ico { margin-top: 3px; color: var(--brass); flex: none; }
+.home-search .note { margin: 0; }
+.home-found summary { cursor: pointer; min-height: 32px; color: var(--brass); font-weight: 600; font-size: 15px; }
+.home-found .home-links { margin-top: 8px; }
+.home-service { display: grid; gap: 8px; padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
+.home-service p { margin: 0; }
+.home-service input { width: 110px; }
+#home-services > .note { margin-bottom: 12px; }
+#home-zip { width: 110px; }
+#home-place .row { gap: 8px; }
+
+.field-label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 15px; }
+#home-game .seg-buttons { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+#home-game > .note { margin: 0 0 14px; }
+.home-segs { gap: 0 28px; }
+.home-question { margin: 4px 0 16px; font-size: 21px; line-height: 1.4; font-weight: 600; max-width: 60ch; overflow-wrap: anywhere; }
+.home-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.home-answer { justify-content: flex-start; text-align: left; white-space: normal; min-height: 56px; overflow-wrap: anywhere; font-size: 16.5px; }
+.home-letter { color: var(--brass); font-weight: 700; }
+.home-said { font-size: 16.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#home-game .row.end { gap: 8px; }
+#hg-amount { width: 150px; }
+
+:root.le1000 .grid.home-grid { grid-template-columns: minmax(0, 1fr); }
+:root.le720 {
+  .home-answers { grid-template-columns: minmax(0, 1fr); }
+  .home-log { min-height: 220px; }
+  .home-price { flex-basis: 70px; }
+}

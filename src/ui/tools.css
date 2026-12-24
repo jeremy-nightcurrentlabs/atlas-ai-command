@@ -1,4 +1,4 @@
-/* Tools: what a brain may do, your own tools, reminders. */
+/* Tools: what a brain may do and your own tools. The reminders tab is on Home. */
 
 #screen-tools .subscreen > .panel, #screen-tools .subscreen > .tools-groups, #screen-tools .subscreen > section { margin-bottom: var(--gap); }
 .tools-groups { display: grid; gap: var(--gap); }
