@@ -34,7 +34,7 @@ test('only a request to repair or check a page that is there is looked at, and t
   assert.deepEqual(keysOf('Leave some space between the keys 5 to 1'), { space: false, arrows: [] }); assert.equal(keysOf('press Space to jump').space, true);
   // buttons the request names come first; what may empty or leave the page, or has nothing to stop yet, is not pressed
   const b = buttonsOf(['Stop', 'Faster', 'Play', 'Reset all', 'Send', 'Play', '#x', 'A', 'B', 'C', 'D', 'E', 'F'], 'the play button is wrong');
-  assert.deepEqual(b, { press: ['Play', 'Faster', 'A', 'B', 'C', 'D'], risky: ['Reset all', 'Send'], ends: ['Stop'], more: 2 });
+  assert.deepEqual(b, { press: ['Play', 'Faster', 'A', 'B', 'C', 'D'], named: ['Play'], risky: ['Reset all', 'Send'], ends: ['Stop'], more: 2 });
 });
 
 test('the section says what was measured, in few letters, and one line when nothing stands out', () => {
@@ -108,6 +108,26 @@ test('before the first round the model is told what Atlas measured, the person s
     assert.equal(await b.ask(LIGHTS), 'Atlas tried nothing.');
     await sleep(150); const log = fs.readFileSync(path.join(b.rig.dir, 'logs', 'ai.log'), 'utf8');
     assert.match(log, /tried the page first \{"trials":5,"told":\d+,"ms":\d+,"stopped":false\}/); assert.doesNotMatch(log, /SECRETWORD|Pattern|lights\.html|Christmas|press 2|Faster|changed at most/, 'nothing of the request, the page or the section is written to the log');
+  } finally { await b.rig.close(); }
+});
+
+test('a page that was written is tried again by Atlas, only for what the request names, and small changes only while something is dead', async () => {
+  const b = await bench();
+  try {
+    for (const t of ['write_file', 'edit_file']) b.core.tools.setPolicy(t, 'allow');
+    const write = (p: string) => `use write_file ${JSON.stringify({ path: p, content: '<p>one two</p>' })}`, edit = (from: string, to: string) => `use edit_file ${JSON.stringify({ path: 'show.html', find: from, replace: to })}`;
+    const told = async (words: string, ...c: string[]) => { const j = await finished(b.core, b.send([words, ...c, 'report'].join(' then ')).id, 60_000); return j.messages.filter((m: any) => m.role === 'tool').map((m: any) => m.content as string); };
+    const NEW = 'Make show.html: lights where keys 1 to 5 switch the patterns and the space bar starts them, with a Play button.';
+    let looks = 0; const works = (s: string[]) => (s.length ? trial(view('a', null), ...s.map(() => view('b', 4))) : answers(s));
+    // dead when written, still dead after the first small change, repaired by the second; a third is not looked at any more
+    b.state.answer = s => { if (!s.length) looks++; return looks < 3 ? answers(s) : works(s); };
+    let t = await told(NEW, write('show.html'), edit('one', '1'), edit('two', '2'), edit('1', '3'));
+    assert.match(t[0], /^Created the file show\.html[^]*not been tried yet[^]*\n\nAtlas tried show\.html as it is now[^]*"press 2", [^]*changed at most a text or a button[^]*With Space pressed first, each of the keys 1 to 5 changed[^]*After "click Play", nothing changed at all[^]*Repair what did nothing or reported a fault before anything else/);
+    assert.match(t[1], /changed at most a text or a button/); assert.match(t[2], /Atlas tried show\.html as it is now[^]*each of these changed what one sees: keys 1 to 5; press Space; click "Play"/); assert.doesNotMatch(t[3], /Atlas tried/);
+    assert.ok(!b.runs.some(r => /Faster|Reset|Stop/.test(r.join())), 'only what the request names');
+    // no key is named: nothing is opened. And never more than four times in one answer.
+    let n = b.runs.length; t = await told('Make plain.html: our opening hours.', write('plain.html')); assert.doesNotMatch(t[0], /Atlas tried/); assert.equal(b.runs.length, n);
+    b.state.answer = answers; t = await told(NEW, ...Array.from({ length: 5 }, () => write('show.html'))); assert.deepEqual(t.map(x => /Atlas tried/.test(x)), [true, true, true, true, false]);
   } finally { await b.rig.close(); }
 });
 

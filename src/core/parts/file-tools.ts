@@ -131,9 +131,9 @@ function tools(core: Core): ToolDef[] {
   /** What changed belongs to the answer the person sees, also when a helper did it. */
   const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId;
   /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
-  const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx) => {
+  const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx, whole = false) => {
     const fault = await faultIn(p, now);
-    if (!fault) return nowTry(w, p, ctx);
+    if (!fault) { const seen = await core.parts.firstLook?.after(ctx, p, whole); return nowTry(w, p, ctx) + (seen ? `\n\n${seen}` : ''); }
     aiLog(ctx.jobId ?? '--------', 'wrote code that cannot be read', { kind: path.extname(p).slice(0, 8) });
     // The reason can name something in the file. A model on another PC may not have been allowed to read it.
     return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;
@@ -278,7 +278,7 @@ function tools(core: Core): ToolDef[] {
         const gap = had?.kind === 'text' && args.content.length < had.text.length ? placeholder(args.content, had.text) : null;
         if (gap) throw Object.assign(new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code. Use edit_file to change only a part, or write the whole file.`), { forModel: `The line: ${gap}` });
         const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r);
-        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx)}`;
+        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}`;
       },
     }),
 
