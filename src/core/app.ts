@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const APP_NAME = 'Atlas AI Command';
-export const APP_VERSION = '0.1.0-beta.1';
+export const APP_VERSION = '0.1.0-beta.2';
 
 /**
  * Which copy of the code this is, in seven letters, when it runs from a folder kept by git: it tells two copies of the

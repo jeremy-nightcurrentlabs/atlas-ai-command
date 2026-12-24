@@ -1,4 +1,4 @@
-**This is a beta.** It is the first version you can install with one file. Expect rough edges, and please report what breaks.
+**This is a beta.** Expect rough edges, and please report what breaks.
 
 Everything Atlas needs is inside: no git, no Node.js, no Python, no CUDA. NVIDIA, AMD and Intel cards each have their engine in it. You only need your card's normal driver. AI models are not included; you choose and download them inside Atlas.
 
@@ -11,6 +11,8 @@ Everything Atlas needs is inside: no git, no Node.js, no Python, no CUDA. NVIDIA
 | Another Linux, with a screen | `Atlas-….AppImage` |
 
 All of them are for a 64-bit Intel or AMD processor. There is no Mac version yet.
+
+**Already have an older beta?** Close Atlas and install this one over it. Your models, chats and settings stay.
 
 ## Windows
 
@@ -40,6 +42,6 @@ With an AMD or Intel card, your account must be allowed to use it. If it is not,
 ## Good to know
 
 - Tested automatically on clean Windows and Ubuntu computers without a graphics card. Of real graphics cards, only NVIDIA on Windows has been tried so far, not yet from this Setup file. AMD, Intel and every card on Linux are waiting for the first testers.
-- Your models, chats and settings are kept when you update or remove Atlas.
+- Your models, chats and settings are also kept when you remove Atlas.
 - A copy you started from the source code keeps its own data. The installed Atlas starts fresh beside it.
 - `SHA256SUMS.txt` holds the fingerprint of each file, if you want to check your download.
