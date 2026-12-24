@@ -39,7 +39,7 @@ export type Job = {
   messages?: ChatMessage[]; maxTokens?: number; temperature?: number;
   useTools?: boolean | string[];   // may the brain use tools for this request: all it is allowed, or only the named ones
   workspaceId?: string;            // the workspace the request is about, if any
-  tool?: { name: string; title: string; state: 'asking' | 'working' };   // the tool in use right now, for the screens
+  tool?: { name: string; title: string; state: 'asking' | 'working'; own?: boolean };   // the tool in use right now, for the screens. own: something Atlas does itself, in its own words
   toolSteps: number;               // how many times the brain has asked for tools in this job
   touchedBy?: string;              // a model on this PC in the pool decided some of the steps: stricter rules hold to the end of the job (see guards.ts)
   later?: boolean;                 // planned for later by the owner: nothing that is lifted counts for it
@@ -126,8 +126,8 @@ type Deps = {
   nudge?: (job: Job, ctx: ToolCtx) => string | null | Promise<string | null>;
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
-  /** What a model is told about the workspace, in at most about so many letters. */
-  brief?: (job: Job, ctx: ToolCtx, share: number) => string;
+  /** What a model is told about the workspace, in at most about so many letters. It may take a while (parts/first-look.ts): doing tells the person what goes on, and nothing ends it. */
+  brief?: (job: Job, ctx: ToolCtx, share: number, doing: (title?: string) => void) => string | Promise<string>;
   guards?: Guards;
   /** What this PC refuses to make, and the text brain here that judges what the quick rules cannot. */
   content?: Content; judge?: () => Brain | undefined;
@@ -546,7 +546,10 @@ export class Jobs extends EventEmitter {
           // Said with the instructions and not kept: it is looked up again whenever the work starts. A PC in the pool never gets it.
           // A brain the owner connected themselves does, as it gets what read_file gives it.
           let about = '';
-          if (job.workspaceId && job.useTools && !job.theirTools && !brain.pool && toolCtx.isOwner && !job.helperOf) try { about = this.d.brief?.(job, toolCtx, Math.floor(memory * 0.25)) ?? ''; } catch { /* it works without */ }
+          if (job.workspaceId && job.useTools && !job.theirTools && !brain.pool && toolCtx.isOwner && !job.helperOf) {
+            const doing = (title?: string) => { job.tool = title ? { name: 'atlas', title, state: 'working', own: true } : undefined; this.emit('job', job); };
+            try { about = await this.d.brief?.(job, toolCtx, Math.floor(memory * 0.25), doing) ?? ''; } catch { /* it works without */ } finally { if (job.tool) doing(); }
+          }
           const withAbout = (l: ChatMessage[]) => (!about ? l : l[0]?.role === 'system' ? [{ ...l[0], content: l[0].content + '\n\n' + about }, ...l.slice(1)] : [{ role: 'system' as const, own: true, content: about }, ...l]);
           /** What the person added meanwhile. True when there was something. */
           const hear = () => {
