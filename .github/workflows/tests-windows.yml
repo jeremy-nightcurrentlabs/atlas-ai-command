@@ -2,6 +2,8 @@
 name: Tests on Windows
 on:
   workflow_dispatch:
+    inputs:
+      files: { description: 'Only these test files', default: 'test/*.test.ts' }
   workflow_call:
 permissions:
   contents: read
@@ -11,15 +13,20 @@ jobs:
     timeout-minutes: 40
     # As on a PC: the temporary folder has its full name, not a short one (RUNNER~1), and the tests are started from the
     # plain command prompt. PowerShell 7 would hand its own modules to the Windows PowerShell that Atlas uses.
-    env: { TEMP: 'C:\atlas-temp', TMP: 'C:\atlas-temp' }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 24 }
-      - run: mkdir C:\atlas-temp
-        shell: cmd
+      - name: A temporary folder on the drive with the most room
+        shell: pwsh
+        run: |
+          $drives = Get-PSDrive -PSProvider FileSystem | Where-Object { $_.Free } | Sort-Object Free -Descending
+          $drives | ForEach-Object { "$($_.Name): $([int]($_.Free / 1GB)) GB free" }
+          $dir = "$($drives[0].Root)atlas-temp"; New-Item -ItemType Directory -Force $dir | Out-Null
+          "TEMP=$dir", "TMP=$dir" >> $env:GITHUB_ENV
       - run: npm ci
         env: { ATLAS_SKIP_ENGINES: '1' }
       - run: node tools/setup-engines.ts cpu
-      - run: npm test
+      - run: node --test --test-concurrency=1 %FILES%
         shell: cmd
+        env: { FILES: "${{ inputs.files || 'test/*.test.ts' }}" }
