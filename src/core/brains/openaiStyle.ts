@@ -41,7 +41,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     signal: ctx.signal,
   });
   if (!res.ok) throw await httpError(res, 'The model server');
-  let tin = 0, tout = 0, chunks = 0, exact = false, arrived = 0, counts = o.llamaExtras === true;     // counts: the server says how many tokens it wrote with every piece
+  let tin = 0, tout = 0, chunks = 0, exact = false, arrived = 0, finish: string | undefined, counts = o.llamaExtras === true;     // counts: the server says how many tokens it wrote with every piece
   // A request for tools arrives in pieces: the name once, the details as fragments of JSON text.
   const asked = new Map<number, { id: string; name: string; args: string }>();
   for await (const line of streamLines(res)) {
@@ -52,6 +52,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     try { j = JSON.parse(data); } catch { continue; }
     if (j.error) throw new Error('The model server reported an error');
     const d = j.choices?.[0]?.delta;
+    if (typeof j.choices?.[0]?.finish_reason === 'string') finish = j.choices[0].finish_reason;
     if (j.choices?.[0]?.finish_reason === 'length') ctx.onNote?.('reached the length limit');
     if (d?.reasoning_content) { ctx.onThinking?.(); ctx.onWriting?.(); }
     if (typeof d?.content === 'string' && d.content) { chunks++; ctx.onDelta?.(d.content); }
@@ -76,13 +77,15 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     if (j.usage) { tin = j.usage.prompt_tokens ?? tin; tout = j.usage.completion_tokens ?? tout; exact = true; if (typeof j.usage.completion_tokens === 'number') ctx.onPaceTotal?.(j.usage.completion_tokens); }
     ctx.onUsage?.(tin, exact ? tout : chunks);
   }
+  const unreadable: { tool: string; chars: number }[] = [];
   if (asked.size && req.tools?.length) {
     ctx.onToolCalls?.([...asked.values()].filter(c => c.name).slice(0, 8).map(c => {
       let args: Record<string, any> = {};
-      try { const p = JSON.parse(c.args || '{}'); if (p && typeof p === 'object' && !Array.isArray(p)) args = p; } catch { /* unreadable details: the tool will say what it needs */ }
+      try { const p = JSON.parse(c.args || '{}'); if (p && typeof p === 'object' && !Array.isArray(p)) args = p; } catch { unreadable.push({ tool: c.name.slice(0, 64), chars: c.args.length }); /* the tool will say what it needs */ }
       return { id: c.id || 'call_' + crypto.randomBytes(6).toString('hex'), name: c.name.slice(0, 64), args };
     }));
   }
+  ctx.onEnd?.({ finish, unreadable });
 }
 
 export async function openAiListModels(baseUrl: string, apiKey?: string): Promise<string[]> {

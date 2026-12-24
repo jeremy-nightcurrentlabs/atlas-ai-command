@@ -4,6 +4,7 @@
 //   - how long pictures are kept, and deleting pictures and records on request
 //   - a new sign-in key, and one-time codes for opening the screens in a browser
 //   - a list of checks in plain words
+import { clearAiLog } from './log.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
@@ -248,6 +249,7 @@ export class Safety {
   deleteRecords(): number {
     const n = Number(this.d.store.run('DELETE FROM usage').changes);
     this.onForget?.();
+    clearAiLog();
     // The list of changes keeps what was done and when, but no longer the old and new settings (addresses, file names).
     this.d.store.run('UPDATE change_log SET before = NULL, after = NULL');
     this.d.store.logChange('owner', `all activity records deleted (${n})`, null, null);
