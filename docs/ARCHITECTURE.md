@@ -87,6 +87,7 @@ in the data folder; other websites and other computers are refused.
   fits the model's memory.
 - **Browser** (`parts/browser.ts`, `chromium.ts`): `try_site` and `open_website` open an address in the closed room of `try-page.ts` (`site`: "here" for a server
   started for that trial, "web" for a website); `get_chromium` and `/api/chromium` install a separate Chromium that commands find through `CHROME_PATH`.
+- **Talking about the preview** (`parts/preview-report.ts`, `src/ui/ws-point.js`, `src/ui/point-words.js`): a helper in a previewed page reports its faults and the thing the person points at; the screen reads that strictly, as words of a stranger, and sends it with the next request marked as reported by the page.
 - **Working freely** (`Workspace.free`, `ToolDef.free`, `guards.mayBeFree`): a yes the owner gave for a whole folder. The registry looks at it only for the owner's own requests on this PC.
 - **Dependable work in a workspace.** `patch.ts` finds the place of an edit when only line numbers or spaces differ, never between two
   candidates. `codecheck.ts` reads a file right after it was written (never runs it) and names the line that is broken. `parts/plan.ts` keeps
