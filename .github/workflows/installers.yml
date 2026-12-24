@@ -30,16 +30,7 @@ jobs:
 
   tests-windows:
     needs: version
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - run: npm ci
-        env: { ATLAS_SKIP_ENGINES: '1' }
-      - run: node tools/setup-engines.ts cpu
-      - run: npm test
+    uses: ./.github/workflows/tests-windows.yml
 
   windows:
     needs: version

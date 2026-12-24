@@ -1,0 +1,25 @@
+# All tests on a clean Windows computer. Started by hand, and by the installers before they publish.
+name: Tests on Windows
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    # As on a PC: the temporary folder has its full name, not a short one (RUNNER~1), and the tests are started from the
+    # plain command prompt. PowerShell 7 would hand its own modules to the Windows PowerShell that Atlas uses.
+    env: { TEMP: 'C:\atlas-temp', TMP: 'C:\atlas-temp' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: mkdir C:\atlas-temp
+        shell: cmd
+      - run: npm ci
+        env: { ATLAS_SKIP_ENGINES: '1' }
+      - run: node tools/setup-engines.ts cpu
+      - run: npm test
+        shell: cmd
