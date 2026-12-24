@@ -130,7 +130,14 @@ async function trial({ start, steps }) {
 
   async function doStep(s) {
     if (s.do === 'wait') return void await sleep(s.ms);
-    if (s.do === 'js') { const r = await ask(s.text, { timeout: 3000, replMode: true }); if (r.exceptionDetails) return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) }; const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
+    if (s.do === 'js') { let r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false });
+      // An answer that comes later (a promise) is waited for, but not for ever: that is slow, not stuck.
+      const id = r.result?.objectId;
+      if (id && !r.exceptionDetails) {
+        if (r.result.subtype === 'promise') { let t; r = await Promise.race([cdp('Runtime.awaitPromise', { promiseObjectId: id, returnByValue: true }), new Promise(ok => { t = setTimeout(() => ok(null), 8000); })]); clearTimeout(t); if (!r) return { said: 'no answer came within 8 seconds' }; }
+        else r = await soon(cdp('Runtime.callFunctionOn', { objectId: id, functionDeclaration: 'function () { return this; }', returnByValue: true })).catch(e => { if (e.message === 'stuck') throw e; return { result: { description: r.result.description } }; });
+      }
+      if (r.exceptionDetails) return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) }; const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
     if (s.do === 'type') { for (const c of s.text) { const k = key(c); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k })); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined })); } return; }
     for (let i = 0; i < s.times; i++) {
       if (s.do === 'press' || s.do === 'hold') {

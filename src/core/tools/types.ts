@@ -35,6 +35,8 @@ export type ToolDef = {
   usual?: ToolPolicy;
   /** true: the owner is asked every single time; "allow without asking" cannot be chosen for this tool. */
   alwaysAsk?: boolean;
+  /** true: this one use needs no question, because it only takes back something this same answer made. Never asked for a model on another PC. */
+  noAsk?(args: Record<string, any>, ctx: ToolCtx): boolean;
   /** Everything the tool would send or do, in full, for the owner to read when asked (up to 6,000 characters). The summary stays one short sentence. */
   detail?(args: Record<string, any>, ctx: ToolCtx): string;
   /** A plain warning the owner reads before answering, when this use is riskier than it looks. */

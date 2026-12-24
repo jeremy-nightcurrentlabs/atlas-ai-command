@@ -126,7 +126,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.yes.delete(id); this.reads.delete(id); }
+  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
   /** The owner's answer. `always` remembers "allow" for this tool from now on. */
   answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
@@ -205,7 +205,9 @@ export class Tools extends EventEmitter {
       if (all) summary = `${def.title}. ${all.length > 300 ? all.slice(0, 300) + ' ... and more that does not fit here.' : all}`;
     }
     // People other than the owner cannot approve anything: a tool that would need asking is not run for them.
-    if (this.mustAsk(def, ctx) && !(ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) {
+    let own = false;
+    try { own = !this.strict(ctx) && def.noAsk?.(args, ctx) === true; } catch { /* then it is asked about */ }
+    if (!own && this.mustAsk(def, ctx) && !(ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) {
       if (!ctx.isOwner) return { ok: false, text: 'That needs the owner\'s approval, so it was not done.' };
       if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
       let key: string | null = null;

@@ -7,6 +7,9 @@ const loadMs = Number(arg('load', '50')), think = Number(arg('think', '0')), fai
 const noTools = arg('no-tools', '') === '1';
 // --checks problems,good: what this stand-in says each time it is asked to check work (see parts/helpers.ts). The last one stays.
 const checks = arg('checks', 'good').split(',');
+// --closing raw,empty,words: what it says each time it is told that it cannot use tools any more. The last one stays.
+const closing = arg('closing', '').split(',');
+const aside = m => m.role === 'user' && /^You can(?:not)? use tools /.test(m.content ?? '');      // Atlas's word about its turns, not the request
 // --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
 // thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.
 const memory = Number(arg('ctx', '0')), thinkTokens = Number(arg('think-tokens', '0'));
@@ -15,8 +18,8 @@ const started = Date.now();
 // makes this stand-in ask for those tools one after the other, then answer "done: <the last tool's answer>".
 function toolPlan(j) {
   if (!Array.isArray(j.tools) || !j.tools.length) return null;
-  const first = j.messages.findLast(m => m.role === 'user');
-  const steps = String(first?.content ?? '').split(' then ').map(s => /^use (\w+) (\{.*\})$/s.exec(s.trim())).filter(Boolean);
+  const first = j.messages.findLast(m => m.role === 'user' && !aside(m));
+  const steps = String(first?.content ?? '').split(' then ').flatMap(s => { const m = /^(\d+) times (.*)$/s.exec(s); return m ? Array(Number(m[1])).fill(m[2]) : [s]; }).map(s => /^use (\w+) (\{.*\})$/s.exec(s.trim())).filter(Boolean);
   if (!steps.length) return null;
   const done = j.messages.filter(m => m.role === 'tool');
   // "repair write_file {...}": done when a checker has just named problems.
@@ -51,6 +54,8 @@ http.createServer(async (req, res) => {
     if (/^You check requests/.test(j.messages[0]?.content ?? '')) { const w = /pretendverdict(\w+)/i.exec(last.content)?.[1].toLowerCase() ?? 'none'; send({ choices: [{ delta: { content: w } }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: 1 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     if (/Your part is to check work/.test(j.messages[0]?.content ?? '')) { if (/with try_page now/.test(last.content)) { send({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_try', function: { name: 'try_page', arguments: '{"path":"p.html"}' } }] }, finish_reason: 'tool_calls' }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
       const v = checks.length > 1 ? checks.shift() : checks[0]; await new Promise(r => setTimeout(r, delay)); send({ choices: [{ delta: { content: v === 'silent' ? 'I looked.' : `I looked.\nRESULT: ${v.toUpperCase()}` } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 3 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
+    if (closing[0] && aside(last) && /^You cannot/.test(last.content)) { const c = closing.length > 1 ? closing.shift() : closing[0], say = { raw: '<tool_call>\n<function=read_file>\n</function>\n</tool_call>', empty: '', words: 'All done, in words.' }[c];
+      if (say) send({ choices: [{ delta: { content: say } }] }); send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: 4 } }); res.write('data: [DONE]\n\n'); res.end(); return; }
     const plan = prefill ? null : toolPlan(j);
     if (plan?.call) {
       // the name first, then the details in two pieces, the way real engines send them
