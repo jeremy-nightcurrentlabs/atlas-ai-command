@@ -18,7 +18,7 @@ const line = text => h('p', { class: 'muted small', text });
 
 /** What stands in the way, or null when Claude Code is ready. */
 function hurdle(s) {
-  if (s.state === 'missing') return say('warn', 'info', h('div', { class: 'strong', text: 'Claude Code was not found on this PC.' }), line('Install it from Anthropic, open it, and sign in there. Then press Look again.'));
+  if (s.state === 'missing') return say('warn', 'info', h('div', { class: 'strong', text: 'Claude Code was not found on this PC.' }), line('The Claude desktop app is not enough: it keeps a copy for itself. Install Claude Code from Anthropic as a program of its own, open it, and sign in there. Then press Look again.'));
   if (s.state === 'old') return say('warn', 'info', h('div', { class: 'strong', text: `This Claude Code is too old for Atlas${s.version ? ` (${s.version})` : ''}.` }), line('Update it by typing "claude update" in a terminal. Then press Look again.'));
   if (s.state === 'signed-out') return say('warn', 'info', h('div', { class: 'strong', text: 'Claude Code is here, but not signed in.' }), line('Open Claude Code and sign in with your Claude account there. Atlas never sees your password or your sign-in. Then press Look again.'));
   if (s.state !== 'ready') return say('warn', 'info', h('div', { text: 'Claude Code did not say whether it is signed in. Open it once, then press Look again.' }));
