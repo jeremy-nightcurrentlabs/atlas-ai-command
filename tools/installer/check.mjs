@@ -3,6 +3,7 @@
 //   node tools/installer/check.mjs <program> <new empty folder for results> [model.gguf] [--no-window]
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -42,6 +43,18 @@ result.proof = JSON.parse(inside(`import { makeMarker } from ${lib('proof/marker
   const r = await m.mark({ work: { kind: 'page', content: '<button id="go" onclick="out.textContent=6*7">Go</button><p id="out">0</p>' }, names: [{ name: 'go', is: 'button', means: '' }, { name: 'out', is: 'output', means: '' }], checks: [sees('right', 42), sees('wrong', 43)] });
   console.log(JSON.stringify({ can: true, basics: r.basics.every(b => b.ok), right: r.checks[0].ok, wrong: r.checks[1].ok })); process.exit(0);`));
 need(result.proof.can ? result.proof.basics && result.proof.right && !result.proof.wrong : result.proof.why, 'the test room of Proof does not work');
+
+// The program that lends a card to another PC sits beside every text engine, and the one for the processor opens its line.
+const lenders = fs.globSync(`engines/llama-*/**/ggml-rpc-server${WIN ? '.exe' : ''}`, { cwd: app }).map(f => path.join(app, f));
+for (const kind of ['cuda', 'vulkan', 'cpu']) need(lenders.some(f => f.includes('-' + kind) && fs.existsSync(path.join(path.dirname(f), WIN ? 'llama-server.exe' : 'llama-server'))), `the ${kind} engine cannot lend its card`);
+{
+  const file = lenders.find(f => f.includes('-cpu')), port = 47000 + process.pid % 700;
+  const p = spawn(file, ['-H', '127.0.0.1', '-p', String(port)], { cwd: path.dirname(file), env: node, stdio: 'ignore' }); p.on('error', () => {});
+  const open = () => new Promise(res => { const c = net.connect(port, '127.0.0.1', () => { c.destroy(); res(true); }); c.on('error', () => res(false)); });
+  result.lender = false;
+  for (let i = 0; i < 40 && p.exitCode === null && !result.lender; i++) { await new Promise(r => setTimeout(r, 500)); result.lender = await open(); }
+  p.kill(); need(result.lender, `the program that lends a card did not start (${p.exitCode})`);
+}
 
 const data = path.join(out, 'data-core');
 const core = spawn(exe, [path.join(app, 'src', 'core', 'main.ts')], { env: { ...node, ATLAS_DATA_DIR: data }, stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
