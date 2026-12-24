@@ -67,6 +67,30 @@ export function takeSealed(server: http.Server, secret: (identity: string) => Bu
   return () => { for (const s of waiting) s.destroy(); waiting.clear(); };
 }
 
+/**
+ * A sealed line that stays open and carries whatever both ends say, for work that is not a question and an answer.
+ * It begins as a request that asks the door for it, so it goes through the same sign-in as everything else.
+ */
+export function sealedLine(url: string, o: { headers?: Record<string, string>; kind: string; signal?: AbortSignal; seal: Seal; ms?: number }): Promise<tls.TLSSocket> {
+  const u = new URL(url);
+  lineTest.sent?.(url);
+  return new Promise((ok, no) => {
+    const connect = () => tls.connect({ host: u.hostname, port: Number(u.port) || 80, ...TLS, pskCallback: () => o.seal, checkServerIdentity: () => undefined });
+    const rq = http.request({ host: u.hostname, port: Number(u.port) || 80, path: u.pathname + u.search, method: 'GET', headers: { ...o.headers, Connection: 'Upgrade', Upgrade: o.kind }, signal: o.signal, createConnection: connect as any });
+    const slow = setTimeout(() => rq.destroy(new Error('no answer')), o.ms ?? 10_000);
+    rq.on('socket', s => { if ((s as tls.TLSSocket).encrypted !== true) rq.destroy(new Error('the line is not sealed')); });
+    rq.on('upgrade', (rs, sock, head) => {
+      clearTimeout(slow);
+      if (rs.headers.upgrade !== o.kind) { sock.destroy(); return no(new Error('not the line that was asked for')); }
+      if (head.length) sock.unshift(head);
+      ok(sock as tls.TLSSocket);
+    });
+    rq.on('response', rs => { clearTimeout(slow); rs.destroy(); no(new Error('the line was refused')); });
+    rq.on('error', e => { clearTimeout(slow); no(e); });
+    rq.end();
+  });
+}
+
 /** For tests: told each address a request is sent to over a sealed line. */
 export const lineTest: { sent: ((url: string) => void) | null } = { sent: null };
 

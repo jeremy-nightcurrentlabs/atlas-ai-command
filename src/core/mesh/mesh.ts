@@ -62,6 +62,8 @@ export class Mesh extends EventEmitter {
   private looked = new Map<string, number>();
   private undo: (() => void)[] = [];
 
+  /** Set by the core: is this PC's card lent to another PC? Then work that comes here waits a while. */
+  lent: (() => boolean) | null = null;
   constructor(d: Deps) {
     super(); this.d = d; this.t = { ...TIMING, ...(d.timing ?? {}) };
     this.scores = new Scores(d.store);
@@ -146,7 +148,7 @@ export class Mesh extends EventEmitter {
   }
   /** How long someone of this priority would wait here. before: a job that already has its place in line. */
   waitMs(priority = 9, before?: Job): number {
-    let ms = 0;
+    let ms = this.lent?.() ? 120_000 : 0;
     for (const { job, leftMs } of this.work()) {
       if (job === before) break;
       if (job.state === 'running' || job.priority >= priority) ms += leftMs;

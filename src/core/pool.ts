@@ -29,7 +29,9 @@ import type { Jobs, Job } from './jobs.ts';
 import type { Governor } from './governor.ts';
 import type { People } from './people.ts';
 import { log } from './log.ts';
-import { sealFromCode, sealFromKey, sealedFetch } from './sealed.ts';
+import { sealFromCode, sealFromKey, sealedFetch, sealedLine } from './sealed.ts';
+import type { Offer } from './split.ts';
+import type { TLSSocket } from 'node:tls';
 
 /** A brain another PC lends. model: the short label that says whether two PCs have the same model. hands: it can ask for tools. ctx: the size of its memory. */
 export type Lent = { id: string; name: string; kind: 'text' | 'picture'; model: string; hands?: boolean; ctx?: number };
@@ -38,7 +40,7 @@ type Peer = { id: string; name: string; link: string; addedAt: number; brains: L
 /** One request under way on another PC. id: its request there. why: the reason this PC let it go. done: when run() has finished with it. */
 type Line = { peer: Peer; stop: AbortController; id: string; why?: PoolError; done: Promise<void> };
 /** What the last look at another PC found. sent: requests sent there since, which its own count does not show yet. */
-type Seen = { reachable: boolean; usable: boolean; words: string; checkedAt: number; waiting: number; running: number; left: number; sent: number; rttMs: number | null; status?: number };
+type Seen = { reachable: boolean; usable: boolean; words: string; checkedAt: number; waiting: number; running: number; left: number; sent: number; rttMs: number | null; status?: number; split?: Offer | null };
 type Deps = { store: Store; paths: Paths; safety: Safety; brains: BrainRegistry; jobs: Jobs; governor: Governor; people: People };
 
 /** A plain sentence for the owner. final: asking again would get the same answer, so the job is not tried a second time. */
@@ -59,6 +61,8 @@ const PICTURE = 20_000_000;
 const nap = (ms: number, signal: AbortSignal) => new Promise<void>(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal.removeEventListener('abort', done); r(); } signal.addEventListener('abort', done, { once: true }); });
 /** Text from another PC, made safe to show: no control characters, no markup, not too long. */
 export const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\0-\x1f<>]/g, ' ').trim().slice(0, max) : '');
+const offerOf = (v: any): Offer | null => (v && typeof v === 'object' ? { freeMb: mbOf(v.freeMb), totalMb: mbOf(v.totalMb), build: clean(v.build, 40) } : null);
+const mbOf = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? Math.min(v as number, 10_000_000) : 0);
 const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? Math.min(v as number, 100_000) : 0);
 const brainId = (peer: Peer, b: Lent) => `pool-${peer.id}-${b.id}`;
 
@@ -241,6 +245,28 @@ export class Pool extends EventEmitter {
     clearTimeout(o.timer); return o.res;
   }
 
+  // ---------- Shared Model Split (split.ts): the cards of other PCs
+
+  /** What each PC says it could lend of its card. A claim, like everything it says. */
+  splits(): { id: string; name: string; reachable: boolean; offer: Offer | null }[] {
+    return !this.on() ? [] : this.list.map(p => { const s = this.seen.get(p.id); return { id: p.id, name: p.name, reachable: !!s?.reachable, offer: s?.split ?? null }; });
+  }
+  /** A fresh look at every PC, without setting anything else in motion: the Governor asks this while it decides. */
+  async splitLook() { if (this.on()) await Promise.all(this.list.map(p => this.look(p))); }
+  async splitAsk(id: string, what: 'borrow' | 'beat' | 'return', body: Record<string, unknown>, ms?: number, signal?: AbortSignal): Promise<any> { return this.ask(this.need(id), 'POST', 'api/split/' + what, body, { ms, signal }); }
+  /** A line to the program that lends the card there. Every rule for speaking to another PC holds for it too. */
+  async splitLine(id: string, loan: string, signal: AbortSignal): Promise<TLSSocket> {
+    const peer = this.need(id); await this.mayReach(peer);
+    const key = this.keys()[peer.id]; if (!key) throw new PoolError(409, `${peer.name} is no longer in your pool`);
+    return sealedLine(peer.link + 'api/split/line', { kind: 'atlas-split', seal: sealFromKey(key), headers: { Authorization: `Bearer ${key}`, 'X-Atlas-Loan': loan }, signal: AbortSignal.any([signal, this.closing.signal]) });
+  }
+  /** Nothing goes to another PC while the pool is off, or further than the owner's safety setting allows. */
+  private async mayReach(peer: Peer) {
+    if (!this.on()) throw new PoolError(409, 'Sharing work with other PCs is turned off');
+    try { await this.d.safety.allowUrl(peer.link); }
+    catch { throw new PoolError(403, `${peer.name} is another computer, and your safety setting allows ${REACH_WORDS[this.d.safety.reach()]}. Nothing was sent. You can change this on the Safety screen`); }
+  }
+
   // ---------- keys: one private file in the data folder, like the keys of connectors
 
   private keyFile() { return path.join(this.d.paths.root, 'pool-keys.json'); }
@@ -261,9 +287,7 @@ export class Pool extends EventEmitter {
    * the same secret cannot answer, and nothing is ever sent to it in plain instead.
    */
   private async open(peer: Peer, method: 'GET' | 'POST', p: string, body?: unknown, o: { ms?: number; key?: string; code?: string; signal?: AbortSignal; headers?: Record<string, string> } = {}): Promise<{ res: Response; cut: AbortController; timer: NodeJS.Timeout }> {
-    if (!this.on()) throw new PoolError(409, 'Sharing work with other PCs is turned off');
-    try { await this.d.safety.allowUrl(peer.link); }
-    catch { throw new PoolError(403, `${peer.name} is another computer, and your safety setting allows ${REACH_WORDS[this.d.safety.reach()]}. Nothing was sent. You can change this on the Safety screen`); }
+    await this.mayReach(peer);
     const key = o.key ?? this.keys()[peer.id];
     if (key === undefined) throw new PoolError(409, `${peer.name} is no longer in your pool`);
     const cut = new AbortController();
@@ -332,7 +356,7 @@ export class Pool extends EventEmitter {
       }
       const left = Math.max(0, count(me?.dailyLimit) - count(me?.today));
       const words = me?.taking !== true ? `${p.name} is not taking requests from other PCs right now` : me?.rigState !== 'open' ? `${p.name} is paused by its owner right now` : left < 1 ? `${p.name} has reached today's limit for you` : 'Reachable';
-      this.seen.set(p.id, { reachable: true, usable: words === 'Reachable', words, waiting: count(q?.waiting), running: count(q?.running), left, rttMs, ...at });
+      this.seen.set(p.id, { reachable: true, usable: words === 'Reachable', words, waiting: count(q?.waiting), running: count(q?.running), left, rttMs, split: offerOf(me?.split), ...at });
       this.emit('answered', p.id);
     } catch (e) {
       this.seen.set(p.id, { reachable: false, usable: false, words: (e as Error).message, waiting: 0, running: 0, left: 0, rttMs: null, status: (e as PoolError).status, ...at });

@@ -186,6 +186,7 @@ export class Door extends EventEmitter {
   private async close(o: Opening) {
     this.openings.delete(o.address);
     for (const [res, s] of this.streams) if (s.at === o) { res.end(); this.streams.delete(res); }
+    for (const [l, at] of this.lines) if (at === o) { l.destroy(); this.lines.delete(l); }
     o.drop();
     (o.server as any).closeAllConnections?.();
     await new Promise<void>(r => o.server.close(() => r()));
@@ -216,6 +217,8 @@ export class Door extends EventEmitter {
   private async listen(address: string, port: number, level: Level): Promise<string> {
     const server = http.createServer((req, res) => { void this.handle(req, res, at); });
     server.headersTimeout = 15_000; server.requestTimeout = 60_000; server.maxHeadersCount = 60;
+    // The one request that becomes an open line: a PC that borrows this card (split.ts).
+    server.on('upgrade', (req, sock, head) => { sock.on('error', () => sock.destroy()); if (!this.splitLine(req, sock, head, at)) sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
     // Other PCs in a pool come over a sealed line, on the same port. Its secret is one only they and this PC hold.
     const drop = takeSealed(server, id => (at.level === 'ear' ? null : this.core.people.lineSecret(id)));
     const at: Opening = { address, port, level, server, drop };
@@ -266,6 +269,15 @@ export class Door extends EventEmitter {
     if (!j || j.userId !== p.id) throw new DoorError(404, 'That request was not found');   // someone else's request looks the same as none
     return j;
   }
+
+  /** Only over a sealed line, only a PC, and only for a loan that it was given. */
+  private splitLine(req: http.IncomingMessage, sock: import('node:stream').Duplex, head: Buffer, at: Opening): boolean {
+    if (at.level === 'ear' || req.method !== 'GET' || req.url !== '/api/split/line' || req.headers.upgrade !== 'atlas-split' || req.headers.host !== `${at.address}:${at.port}` || !isSealed(req)) return false;
+    const me = this.who(req); if (!me?.pc || !this.core.split.line(me.id, req.headers['x-atlas-loan'], sock, head)) return false;
+    this.lines.set(sock, at); sock.once('close', () => this.lines.delete(sock));
+    return true;
+  }
+  private lines = new Map<import('node:stream').Duplex, Opening>();   // lines to a lent card, and the address each came in through
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse, at: Opening) {
     const json = (status: number, data: unknown, more: Record<string, string> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
@@ -334,6 +346,7 @@ export class Door extends EventEmitter {
           taking: this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
           sealed: isSealed(req),          // this request came over a line that Atlas encrypts itself
           // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
+          ...(me.pc && isSealed(req) ? { split: this.core.split.offerFor(me.id) } : {}),       // what this card could lend, where the owner allows it
           auto: !me.pc && this.core.mesh.can(me.id),
           brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers',
             // hands: a PC in a pool may have this brain ask for that PC's own tools. ctx: how much it can keep in mind.
@@ -350,6 +363,13 @@ export class Door extends EventEmitter {
         res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         if (!this.core.mesh.listen(res, me.id, people.mark(this.keyOf(req)), req.headers['x-atlas-node'])) res.end();
         return;
+      }
+      // Shared Model Split: this PC lends its card for a part of a model of theirs.
+      const loan = /^\/api\/split\/(borrow|beat|return)$/.exec(p);
+      if (loan && method === 'POST') {
+        if (!me.pc || !isSealed(req)) throw new DoorError(403, 'This is for PCs in a pool');
+        const b = await this.body(req), { split } = this.core;
+        return json(200, loan[1] === 'borrow' ? await split.lend(me.id, b) : loan[1] === 'beat' ? split.beat(me.id, b.id) : await split.giveBack(me.id, b.id));
       }
       if (p === '/api/mesh/offer' && method === 'POST') return json(200, this.core.mesh.offer(me.id, await this.body(req)));
       if (p === '/api/chat' && method === 'POST') {

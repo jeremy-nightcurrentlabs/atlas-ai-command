@@ -1,4 +1,5 @@
 import { PARTS } from './parts/index.ts';
+import { LOAN } from './split.ts';
 import { keptScript } from './parts/screens.ts';
 import type { Job } from './jobs.ts';
 // The local web address the window and the browser talk to. This machine only (127.0.0.1),
@@ -133,7 +134,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       app: { name: APP_NAME, version: APP_VERSION, build, rig: core.rigName, listening: core.url },
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
       gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(),
-      queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? '?', kind: jobs.live.get(q.id)?.kind })),
+      queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? (q.brainId === LOAN ? core.split.brain.row.name : '?'), kind: jobs.live.get(q.id)?.kind })),
       jobs: [...jobs.live.values()].map(j => ({ ...seen(j), userName: person(j.userId) })),
       brains: brains.list().map(b => ({ ...brains.view(b, remembered(b.row.id)), ...(b.pool ? { hands: core.pool.handsOf(b) } : {}) })),
       settings: { idleUnloadMs: governor.opts.idleUnloadMs, marginMb: governor.opts.marginMb },

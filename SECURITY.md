@@ -396,6 +396,16 @@ Limits to know about:
 - "Automatic" keeps every rule in this list. It never chooses an internet brain by itself.
 - Turning the pool off, removing a PC, or leaving Open on your own switch stops what the shared queue had sent away, and the other PC is told. Tightening "Where may Atlas send your work?" ends it on your side, but the other PC is not told.
 
+### Shared Model Split
+
+- Using other PCs' cards is off until you turn it on. Lending your card is off for each PC until you say yes to that PC. Both choices ask for the PIN if you set one. Taking your card back never does.
+- The engine's own line between computers (llama.cpp's RPC) has no sign-in and no encryption, and its makers call it fragile and insecure. Atlas never puts it on the network. The lending program answers on 127.0.0.1 only, and the other PC reaches it through the sealed line and your door, with its own key, for one loan at a time.
+- **What this does not solve: the lending program itself trusts what it is sent.** Someone who controls a PC you lend to could send it damaged data on purpose, and might break into your PC with the rights of Atlas. So lend only to your own PCs or to someone you trust fully. The program is started without your keys and passwords in its environment, but it is not locked in further.
+- While a card is lent, or a split model runs, other programs on the same PC could reach the port on 127.0.0.1.
+- The PC that lends its card gets parts of the model and numbers that are worked out from your words, not the words themselves. A skilled owner could work some of them back.
+- Parts of the model are kept on the lending PC in `split-cache` in the data folder, at most 40 GB, and deleted when it lends to nobody any more.
+- Each side sends a sign of life every 5 seconds. After 20 seconds of silence both let go.
+
 ## Temperatures
 
 - On Windows, Atlas asks the address 127.0.0.1:8085 on this same PC for the processor's temperature, and for that of an

@@ -142,3 +142,7 @@ dialog.confirm:has(.people-group-form) { --box-w: 620px; }
 .link-box { min-height: 200px; }
 .link-box .row.end { margin-top: 18px; }
 .link-box .people-steps { margin-top: 14px; }
+
+/* Shared Model Split */
+.split-lent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.split-room { margin: 10px 0 14px; }

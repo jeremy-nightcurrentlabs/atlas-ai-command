@@ -244,11 +244,14 @@ export class People extends EventEmitter {
 
   // ---------- what a person may use
 
+  /** Set by the core: does this model run on the cards of several PCs? */
+  far: ((b: Brain) => boolean) | null = null;
   /** The brains a person may choose from. */
   mayUse(id: string, brain: Brain): boolean {
     if (this.isOwner(id)) return true;
     const p = this.get(id); const g = p && this.group(p.groupId);
     if (!p || !g || p.paused) return false;
+    if (p.pc && this.far?.(brain)) return false;    // it needs the cards of other PCs, and what a PC sends goes one hop only
     if (ownSignIn(brain)) return false;             // the owner's own plan at another service, meant for one person
     if (brain.place === 'pool') return false;       // a brain on another PC in the pool is the owner's to choose, never an invited person's
     if (brain.caps.video) return false;             // a video keeps the card busy for many minutes: for the owner alone

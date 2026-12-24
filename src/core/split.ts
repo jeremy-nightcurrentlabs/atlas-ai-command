@@ -1,0 +1,374 @@
+// Shared Model Split: a model that is too big for the card of one PC runs on the cards of several PCs together.
+//
+// The engine can already place parts of a model on another computer (llama.cpp's RPC backend), but its own line between
+// computers has no sign-in and no encryption. So it never touches the network here:
+//
+//   engine on this PC <-> a port on 127.0.0.1 <-> the sealed line to the other PC's door <-> 127.0.0.1 there <-> the program that lends its card
+//
+//   - Lending is off until the owner of a card says yes, for each PC by itself. Using other PCs' cards is off until the owner says so.
+//   - The card is lent through the Governor like any other work: it waits its turn, is measured, and Pause, Stop and heat end it.
+//   - The owner of a card comes first: when their own work waits for it, the loan ends at the next quiet moment.
+//   - Both sides give a sign of life every few seconds. Silence ends the loan on both.
+//   - One card is lent to one PC at a time, and never on to a third (see People.mayUse).
+//
+// It gives room, not speed: the PCs take turns on every word. A model that fits on one card stays on one card.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import type { Duplex } from 'node:stream';
+import { EventEmitter } from 'node:events';
+import type { Store } from './store.ts';
+import type { Governor, Grant } from './governor.ts';
+import type { People } from './people.ts';
+import type { Pool } from './pool.ts';
+import type { Brain, BrainRow, EngineEnv } from './brains/types.ts';
+import type { EngineSpec } from './engines/supervisor.ts';
+import { LLAMA_BUILD, type Backend } from './engines/manifest.ts';
+import { log } from './log.ts';
+
+class SplitError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+
+/** The place of a loan in the Governor's line. No brain can have this name: theirs are made of other letters. */
+export const LOAN = '=loan';
+/** Each PC that joins in needs room to work in, next to its part of the model. */
+const WORK_MB = 400;
+/** The least a PC must have to offer. Less is not worth a stop on the way. */
+const LEAST_MB = 1500;
+/** The desktop takes a little more or less from one moment to the next. */
+const SWAY_MB = 256;
+const MOST_LINES = 8;
+const CACHE_MB = 40_000, DISK_SPARE_MB = 20_000;
+export type SplitTiming = { beatMs: number; silentMs: number; quietMs: number; waitMs: number };
+const TIMING: SplitTiming = { beatMs: 5000, silentMs: 20_000, quietMs: 3000, waitMs: 20_000 };
+
+/** What another PC says it could lend, as its door tells it. */
+export type Offer = { freeMb: number; totalMb: number; build: string };
+/** How the engine is told to share a model out. take: MB for each other PC, in the order of `at`, and for this one last. */
+export type Wide = { step: number; at: string[]; take: number[]; device?: string };
+/** Cards of other PCs, held for one model of this PC. */
+export type Borrowed = { wide: Omit<Wide, 'step'>; names: string[]; ids: string[]; why: string; alive: boolean; end(): void };
+/** The program that lends the card, and how it is started. Tests put a stand-in here. */
+export type LendProgram = { cmd: string; args: string[]; env?: Record<string, string> };
+
+export type SplitDeps = {
+  store: Store; governor: Governor; people: People; pool: Pool; logDir: string; cacheDir: string;
+  switchOpen: () => boolean; mayShare: () => boolean;
+  /** The lending program for this PC's card. Null: this computer has no card that can be lent. */
+  program: () => Promise<LendProgram | null>;
+  /** How the engine calls this PC's own card. */
+  device: () => Promise<string | undefined>;
+  timing?: Partial<SplitTiming>;
+};
+
+type Loan = { id: string; who: string; name: string; mb: number; since: number; grant: Grant; at: { host: string; port: number }; lines: Set<Duplex>; beat: number; moved: number; ended: boolean };
+
+/** What the engine is told, for a model shared out over PCs. First Atlas's own division; if that cannot be loaded, the engine measures and divides. */
+export function wideArgs(w: Wide): string[] {
+  const names = w.at.map((_, i) => 'RPC' + i);
+  return ['--rpc', w.at.join(','), ...(w.device ? ['--device', [...names, w.device].join(',')] : []),
+    ...(w.step === 0 ? ['-ngl', '999', '--fit', 'off', '--tensor-split', w.take.join(',')] : ['--fit', 'on', '--fit-target', '1024'])];
+}
+
+/**
+ * Who holds how much. This PC takes as much as it can, because what is here needs no trip over the network, and as few
+ * other PCs as possible join in. Null when it does not fit. Every card keeps some room, because a model is cut between whole layers.
+ */
+export function shareOut(needMb: number, hereMb: number, offers: { id: string; freeMb: number }[]): { here: number; from: { id: string; takeMb: number; askMb: number }[] } | null {
+  const here = Math.max(0, Math.floor(hereMb * 0.92)); let left = Math.ceil(needMb * 1.03) - here;
+  const from: { id: string; takeMb: number; askMb: number }[] = [];
+  for (const o of [...offers].filter(x => x.freeMb >= LEAST_MB).sort((a, b) => b.freeMb - a.freeMb)) {
+    if (left <= 0) break;
+    const take = Math.min(left, Math.floor((o.freeMb - WORK_MB) * 0.92));
+    left -= take;
+    from.push({ id: o.id, takeMb: take, askMb: Math.min(o.freeMb, Math.ceil(take / 0.92) + WORK_MB) });
+  }
+  return left > 0 || !from.length ? null : { here, from };
+}
+
+const gb = (mb: number) => (mb / 1024).toFixed(1);
+/** Joins two lines: what comes in on one goes out on the other, and when one ends, so does the other. */
+function join(a: Duplex, b: Duplex, moved?: () => void) {
+  for (const [x, y] of [[a, b], [b, a]]) {
+    (x as net.Socket).setNoDelay?.(true); (x as net.Socket).setTimeout?.(0);
+    x.on('error', () => { x.destroy(); y.destroy(); }); x.on('close', () => y.destroy());
+    if (moved) x.on('data', moved);
+    x.pipe(y);
+  }
+}
+
+export class Split extends EventEmitter {
+  private d: SplitDeps; private t: SplitTiming;
+  private loan: Loan | null = null; private opening = false;
+  private out = new Set<Borrowed>();
+  private timer: NodeJS.Timeout | null = null;
+  private said: string[] = [];               // the last things that happened, for the screen
+  private started: LendProgram | null = null;
+  /** The loan, dressed as a brain: that is how the Governor makes room for it, measures it and ends it. */
+  readonly brain: Brain;
+
+  constructor(d: SplitDeps) {
+    super(); this.d = d; this.t = { ...TIMING, ...(d.timing ?? {}) };
+    const self = this;
+    this.brain = {
+      get row(): BrainRow { return { id: LOAN, name: self.wants ? `This card, lent to ${self.wants.name}` : 'This card, lent', kind: 'builtin-text', config: {} }; },
+      managed: true, place: 'this-pc', usesLocalGpu: true, caps: { text: false, image: false, canContinue: false },
+      needMb: () => self.wants?.mb ?? Infinity,
+      async engineSpec(_env: EngineEnv): Promise<EngineSpec> {
+        const p = self.started; if (!p) throw new Error('nothing to lend');
+        return { label: 'Lending this card', cmd: p.cmd, args: p.args, env: p.env, healthPath: '', healthPort: true, logFile: path.join(d.logDir, 'engine-loan.log'), readyTimeoutMs: 60_000 };
+      },
+    };
+  }
+  private wants: { name: string; mb: number } | null = null;
+
+  start() { this.timer = setInterval(() => this.tick(), Math.min(1000, this.t.beatMs)); this.timer.unref(); this.d.people.on('removed', this.gone); this.d.people.on('revoked', this.gone); this.d.pool.addListener('change', this.poolChanged); }
+  stop() {
+    if (this.timer) clearInterval(this.timer); this.timer = null;
+    this.d.people.off('removed', this.gone); this.d.people.off('revoked', this.gone); this.d.pool.off('change', this.poolChanged);
+    for (const b of [...this.out]) b.end();
+    void this.endLoan('Atlas is closing');
+  }
+  private gone = (id: string) => { if (this.loan?.who === id) void this.endLoan('that PC may no longer come in'); };
+  /** The pool was turned off, or a PC left it: what it lent is let go at once. */
+  private poolChanged = () => { const ids = new Set(this.d.pool.on() ? this.d.pool.ids() : []); for (const b of [...this.out]) if (b.ids.some(id => !ids.has(id))) { b.why = 'that PC is no longer in the pool'; b.end(); } };
+  private tell(what: string) { this.said = [what, ...this.said].slice(0, 5); this.d.governor.tell(what); log('split', what); this.emit('change'); }
+
+  // ---------- the owner's choices
+
+  /** May models of this PC use the cards of other PCs? */
+  uses(): boolean { return this.d.store.getSetting<boolean>('split.use', false) === true; }
+  private lendTo(): Record<string, true> { const v = this.d.store.getSetting<any>('split.lend', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+  lends(who: string): boolean { return this.d.people.get(who)?.pc === true && Object.hasOwn(this.lendTo(), who); }
+  set(b: any) {
+    if (typeof b?.use !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
+    if (b.use !== this.uses()) {
+      this.d.store.setSetting('split.use', b.use);
+      this.d.store.logChange('owner', `Shared Model Split was turned ${b.use ? 'on' : 'off'}: big models ${b.use ? 'may use' : 'no longer use'} the cards of other PCs`, null, null);
+      if (!b.use) for (const x of [...this.out]) { x.why = 'Shared Model Split was turned off'; x.end(); }
+      this.emit('change'); void this.d.pool.checkAll();
+    }
+    return this.view();
+  }
+  async setLend(b: any) {
+    if (typeof b?.on !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
+    const p = typeof b.id === 'string' ? this.d.people.get(b.id) : null;
+    if (!p?.pc) throw new SplitError(404, 'That PC is not a guest of this one');
+    const now = { ...this.lendTo() };
+    if (b.on) now[p.id] = true; else delete now[p.id];
+    for (const id of Object.keys(now)) if (!this.d.people.get(id)) delete now[id];
+    this.d.store.setSetting('split.lend', now);
+    this.d.store.logChange('owner', `Lending this graphics card was turned ${b.on ? 'on' : 'off'} for a PC: ${p.name}`, null, null);
+    if (!b.on && this.loan?.who === p.id) await this.endLoan('the owner stopped lending');
+    if (!Object.keys(now).length) this.tidyCache(0);
+    this.emit('change'); return this.view();
+  }
+  /** The owner wants the card back now. */
+  async takeBack() { if (this.loan) await this.endLoan('the owner took the card back'); return this.view(); }
+
+  view() {
+    const { pool, people, governor } = this.d, r = governor.lastReading, l = this.loan;
+    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb } : null, words: this.offerWords(p) }));
+    const here = this.canLend() && r ? { totalMb: r.totalMb, freeMb: this.roomHere() } : null;
+    return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.offer?.freeMb ?? 0), 0),
+      guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id) })),
+      lent: l && !l.ended ? { name: l.name, mb: l.mb, since: l.since } : null,
+      using: [...this.out].flatMap(b => b.names), said: this.said };
+  }
+  private offerWords(p: { name: string; reachable: boolean; offer: Offer | null }): string {
+    return !p.reachable ? `${p.name} is not answering` : !p.offer ? `${p.name} does not lend its graphics card to this PC. Its owner can turn that on there`
+      : p.offer.build !== LLAMA_BUILD ? `${p.name} has another version of Atlas. Both PCs need the same one for this`
+      : p.offer.freeMb < LEAST_MB ? `The graphics card of ${p.name} is in use just now` : `${p.name} has ${gb(p.offer.freeMb)} GB to lend`;
+  }
+
+  // ---------- lending this PC's card
+
+  private canLend(): boolean { const r = this.d.governor.lastReading; return !!r?.exact && !r.builtIn && r.kind !== 'system' && r.kind !== 'apple'; }
+  /** What the card would hold if Atlas's own models made way. */
+  private roomHere(): number {
+    const g = this.d.governor, r = g.lastReading; if (!r) return 0;
+    const own = g.snapshot().loaded.reduce((n, l) => n + l.vramMb, 0);
+    return Math.max(0, Math.min(r.totalMb, r.freeMb + own) - g.opts.marginMb);
+  }
+  /** For the door: what this guest could borrow. Undefined when the owner did not say yes: the guest learns nothing more. */
+  offerFor(who: string): Offer | undefined {
+    if (!this.lends(who) || !this.canLend()) return undefined;
+    const s = this.d.governor.snapshot(), mine = this.loan?.who === who;
+    const busy = !this.d.switchOpen() || this.d.store.getSetting('others.allowed', true) !== true || this.opening || (!!this.loan && !mine) || (!mine && (s.loaded.some(l => l.state !== 'idle') || s.queue.length > 0));
+    return { freeMb: busy ? 0 : Math.max(0, this.roomHere() - SWAY_MB), totalMb: this.d.governor.lastReading!.totalMb, build: LLAMA_BUILD };
+  }
+  lent(): boolean { return !!this.loan && !this.loan.ended; }
+
+  async lend(who: string, b: any): Promise<{ id: string }> {
+    const p = this.d.people.get(who);
+    if (!p || p.paused || !this.lends(who)) throw new SplitError(403, 'This PC does not lend its graphics card to you');
+    if (b?.build !== LLAMA_BUILD) throw new SplitError(409, 'another version');
+    if (!Number.isInteger(b.mb) || b.mb < LEAST_MB || b.mb > 10_000_000) throw new SplitError(400, 'How much memory?');
+    if (this.loan?.who === who) await this.endLoan('that PC began again');       // it lost its end of the loan
+    await this.ending;             // the last loan may still be giving its memory back
+    await this.d.governor.measure();
+    const offer = this.offerFor(who);
+    if (!offer?.freeMb || this.opening || this.loan || offer.freeMb + SWAY_MB < b.mb) throw new SplitError(409, 'busy');
+    this.opening = true;
+    const id = crypto.randomBytes(12).toString('hex');
+    let slow: NodeJS.Timeout | undefined;
+    try {
+      this.started = await this.d.program();
+      if (!this.started) throw new SplitError(409, 'busy');
+      this.wants = { name: p.name, mb: b.mb };
+      this.tidyCache(CACHE_MB);
+      slow = setTimeout(() => this.d.governor.cancel(id, 'busy'), this.t.waitMs);
+      const grant = await this.d.governor.acquire({ id, brainId: LOAN, userId: who, priority: p.priority });
+      const u = new URL(grant.engineUrl!);
+      const now = Date.now();
+      this.loan = { id, who, name: p.name, mb: b.mb, since: now, grant, at: { host: u.hostname, port: Number(u.port) }, lines: new Set(), beat: now, moved: now, ended: false };
+      // The choice may have changed while the card was being made free.
+      if (!this.lends(who) || !this.d.switchOpen()) { await this.endLoan('the owner stopped lending'); throw new SplitError(409, 'busy'); }
+      this.tell(`This graphics card is lent to ${p.name} for part of a big model (${gb(b.mb)} GB).`);
+      return { id };
+    } catch (e) { if (!this.loan) { await this.d.governor.unload(LOAN, 'it was not lent after all').catch(() => false); this.wants = null; } throw e instanceof SplitError ? e : new SplitError(409, 'busy'); }
+    finally { if (slow) clearTimeout(slow); this.opening = false; }
+  }
+  private mine(who: string, id: unknown): Loan | null { const l = this.loan; return l && l.who === who && l.id === id && !l.ended ? l : null; }
+  beat(who: string, id: unknown): { ok: boolean } { const l = this.mine(who, id); if (l) l.beat = Date.now(); return { ok: !!l }; }
+  async giveBack(who: string, id: unknown): Promise<{ ok: true }> { if (this.mine(who, id)) await this.endLoan('it is no longer needed'); return { ok: true }; }
+
+  /** The door hands over a line that a guest opened for its loan. False: it is not let in. */
+  line(who: string, id: unknown, sock: Duplex, head: Buffer): boolean {
+    const l = this.mine(who, id);
+    if (!l || !this.lends(who) || l.lines.size >= MOST_LINES) return false;
+    const to = net.connect(l.at.port, l.at.host);
+    l.lines.add(sock); sock.once('close', () => l.lines.delete(sock));
+    sock.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: atlas-split\r\n\r\n');
+    if (head.length) sock.unshift(head);
+    join(sock, to, () => { l.moved = Date.now(); });
+    return true;
+  }
+
+  private ending: Promise<void> = Promise.resolve();
+  private endLoan(why: string): Promise<void> { if (this.loan && !this.loan.ended) this.ending = this.endNow(this.loan, why); return this.ending; }
+  private async endNow(l: Loan, why: string) {
+    l.ended = true;
+    for (const s of l.lines) s.destroy();
+    l.grant.release();
+    // Not kept for later like a model: the memory goes back at once.
+    await this.d.governor.unload(LOAN, `the loan to ${l.name} ended`).catch(() => false);
+    if (this.loan === l) { this.loan = null; this.wants = null; }
+    this.tell(`This graphics card is no longer lent to ${l.name}: ${why}.`);
+  }
+
+  /** The lending program keeps the parts it was sent, so a model loads quickly the next time. Oldest first, they make way. */
+  private tidyCache(mostMb: number) {
+    try {
+      const MB = 1048576, files: { f: string; mb: number; at: number }[] = [];
+      const walk = (dir: string) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const f = path.join(dir, e.name); if (e.isDirectory()) walk(f); else if (e.isFile()) { const s = fs.statSync(f); files.push({ f, mb: s.size / MB, at: s.mtimeMs }); } } };
+      if (!fs.existsSync(this.d.cacheDir)) return;
+      walk(this.d.cacheDir);
+      const disk = fs.statfsSync(this.d.cacheDir); let free = Number(disk.bavail) * Number(disk.bsize) / MB, sum = files.reduce((n, x) => n + x.mb, 0);
+      for (const x of files.sort((a, b) => a.at - b.at)) { if (sum <= mostMb && free >= DISK_SPARE_MB) break; fs.rmSync(x.f, { force: true }); sum -= x.mb; free += x.mb; }
+    } catch (e) { log('split', 'the kept parts could not be tidied: ' + (e as Error).message); }
+  }
+
+  private tick() {
+    const l = this.loan; if (!l || l.ended) return;
+    const now = Date.now(), g = this.d.governor;
+    if (!g.isRunning(LOAN)) return void this.endLoan('the program that lends it stopped');           // Pause, Stop, heat, or it failed
+    if (now - l.beat > this.t.silentMs) return void this.endLoan('that PC went silent');
+    if (!this.lends(l.who) || this.d.people.get(l.who)?.paused) return void this.endLoan('the owner stopped lending');
+    // Whoever works at this PC comes first. An answer that is being written is not cut off: it waits for the first quiet moment.
+    const waits = g.snapshot().queue.some(t => t.brainId !== LOAN && !this.d.people.get(t.userId)?.pc && /graphics card/.test(t.reason));
+    if (waits && now - l.moved > this.t.quietMs) void this.endLoan('this PC needs it for its own work');
+  }
+
+  // ---------- borrowing the cards of other PCs
+
+  /** Does this model need more than this PC's card, and could other PCs help? null: this has nothing to do with it. */
+  bigger(b: Brain): { needMb: number } | null {
+    const r = this.d.governor.lastReading, need = b.wideMb?.() ?? null;
+    if (!need || !this.uses() || !this.d.pool.on() || !r?.exact || r.builtIn || r.kind === 'system') return null;
+    if (need + this.d.governor.opts.marginMb <= r.totalMb) return null;
+    // A model of experts shares well with ordinary memory, which is much nearer than another PC.
+    const s = this.d.mayShare() ? b.split?.() : null;
+    if (s && s.leastMb + this.d.governor.opts.marginMb <= r.totalMb && s.ramMb <= os.totalmem() / 1048576 * 0.75) return null;
+    return { needMb: need };
+  }
+  /** What the other PCs could add right now, in MB: for the advice on the Models screen. */
+  extraMb(): number { return !this.uses() || !this.d.pool.on() ? 0 : this.usable().reduce((n, o) => n + Math.max(0, Math.floor((o.freeMb - WORK_MB) * 0.92)), 0); }
+  private usable() { return this.d.pool.splits().filter(p => p.offer && p.reachable && p.offer.build === LLAMA_BUILD && p.offer.freeMb >= LEAST_MB).map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
+
+  /** Asked by the Governor before it makes room. why: it needs other PCs and they cannot help now. */
+  async plan(b: Brain): Promise<{ needMb: number } | { why: string } | null> {
+    const w = this.bigger(b); if (!w) return null;
+    await Promise.all([this.d.pool.splitLook(), this.d.governor.measure()]);
+    const here = this.roomHere();
+    if (shareOut(w.needMb, here, this.usable())) return w;
+    const words = this.d.pool.splits().map(p => this.offerWords(p));
+    return { why: `This model needs about ${gb(w.needMb)} GB of graphics memory, more than this PC and the PCs that lend it their cards have free now (${gb(here)} GB here). ${words.length ? words.join('. ') : 'No other PC is in your pool'}` };
+  }
+
+  /** Borrows what is missing. hereMb: what this PC's card has free for the model at this moment. */
+  async borrow(b: Brain, needMb: number, hereMb: number, signal: AbortSignal): Promise<Borrowed> {
+    const { pool } = this.d, offers = this.usable(), plan = shareOut(needMb, hereMb, offers);
+    if (!plan) throw new Error('the PCs together do not have enough graphics memory free just now');
+    const parts: { id: string; name: string; loan: string; server: net.Server; port: number; socks: Set<Duplex> }[] = [];
+    let timer: NodeJS.Timeout | null = null;
+    const self = this, cut = new AbortController();
+    const done: Borrowed = { wide: { at: [], take: [], device: undefined }, names: [], ids: [], why: '', alive: true, end() {
+      if (!done.alive) return;
+      done.alive = false; cut.abort(); if (timer) clearInterval(timer);
+      for (const p of parts) { for (const s of p.socks) s.destroy(); p.server.close(); void pool.splitAsk(p.id, 'return', { id: p.loan }).catch(() => { /* it notices the silence */ }); }
+      self.out.delete(done); self.emit('change');
+    } };
+    try {
+      for (const f of plan.from) {
+        if (signal.aborted) throw new Error('start cancelled');
+        const name = offers.find(o => o.id === f.id)!.name;
+        let r: any;
+        try { r = await pool.splitAsk(f.id, 'borrow', { mb: f.askMb, build: LLAMA_BUILD }, this.t.waitMs + 70_000, signal); }
+        catch (e) { if (signal.aborted) throw new Error('start cancelled'); throw (e as any).status === 409 || (e as any).status === 400 ? new Error(`${name} could not lend its graphics card just now`) : e; }
+        if (typeof r?.id !== 'string' || !/^[0-9a-f]{24}$/.test(r.id)) throw new Error(`${name} did not answer in the expected way`);
+        const socks = new Set<Duplex>();
+        const server = net.createServer(s => {
+          socks.add(s); s.once('close', () => socks.delete(s)); s.on('error', () => s.destroy());
+          if (socks.size > MOST_LINES * 2) return void s.destroy();
+          s.pause();
+          pool.splitLine(f.id, r.id, cut.signal).then(far => { if (s.destroyed || !done.alive) { far.destroy(); return; } socks.add(far); far.once('close', () => { socks.delete(far); if (!s.destroyed && done.alive) done.why ||= `${name} took its graphics card back, or left`; }); join(s, far); }, () => s.destroy());
+        });
+        const part = { id: f.id, name, loan: r.id as string, server, port: 0, socks };
+        parts.push(part);
+        await new Promise<void>((ok, no) => { server.once('error', no); server.listen(0, '127.0.0.1', () => ok()); });
+        part.port = (server.address() as net.AddressInfo).port;
+      }
+      if (signal.aborted) throw new Error('start cancelled');
+    } catch (e) { done.end(); throw e; }
+    done.wide = { at: parts.map(p => `127.0.0.1:${p.port}`), take: [...plan.from.map(f => f.takeMb), plan.here], device: await this.d.device() };
+    done.names = parts.map(p => p.name); done.ids = parts.map(p => p.id);
+    this.out.add(done);
+    // A sign of life to each, and from each. Without it a PC that lost its power would leave the engine waiting for a long time.
+    const heard = new Map(parts.map(p => [p.id, Date.now()]));
+    timer = setInterval(() => {
+      for (const p of parts) {
+        const lost = (why: string) => { if (!done.alive) return; done.why = why; this.tell(`${b.row.name} lost a part of itself: ${why}.`); done.end(); };
+        pool.splitAsk(p.id, 'beat', { id: p.loan }).then(x => { if (x?.ok === true) heard.set(p.id, Date.now()); else lost(`${p.name} took its graphics card back`); }, e => { if ([401, 403, 409].includes(e?.status)) lost(e.message); });
+        if (Date.now() - heard.get(p.id)! > this.t.silentMs) lost(`${p.name} is not answering`);
+      }
+    }, this.t.beatMs);
+    timer.unref();
+    this.emit('change');
+    return done;
+  }
+}
+
+/** The program beside the text engine that lends a card, for the kinds of engine that can. It is tied to the one card Atlas measures. */
+export function lendProgram(have: { backend: Backend; exe: string } | null, cacheDir: string, card?: Record<string, string>): LendProgram | null {
+  const device = have && deviceName(have.backend); if (!have || !device || have.backend === 'metal') return null;
+  const cmd = path.join(path.dirname(have.exe), process.platform === 'win32' ? 'ggml-rpc-server.exe' : 'ggml-rpc-server');
+  if (!fs.existsSync(cmd)) return null;
+  fs.mkdirSync(cacheDir, { recursive: true });
+  // Named by hand: a program that does not find the card then stops, and never lends the processor instead.
+  return { cmd, args: ['-H', '127.0.0.1', '-p', '{port}', '-d', device, '-c'], env: { LLAMA_CACHE: cacheDir + path.sep, ...oneCard(have.backend), ...(card ?? {}) } };
+}
+export const deviceName = (b: Backend): string | undefined => (b === 'cuda' ? 'CUDA0' : b === 'vulkan' ? 'Vulkan0' : undefined);
+/** Only the first NVIDIA card is measured, so only that one is used. */
+export const oneCard = (b: Backend): Record<string, string> => (b === 'cuda' && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : {});

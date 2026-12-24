@@ -11,6 +11,7 @@ import { ChatGptBrain } from './chatgpt.ts';
 import { GrokBrain } from './grok.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
 import { bareMb, expertsOf, fullMb, leastMb, ramMb, splitArgs, type Experts, type Room } from '../experts.ts';
+import { wideArgs, type Wide } from '../split.ts';
 
 const isLocalUrl = (u: string) => { try { return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
 
@@ -42,23 +43,32 @@ export class BuiltinTextBrain implements Brain {
     const ctx = c.ctx ?? 8192;
     return Math.ceil(fileMb(c.modelPath) * 1.08 + (c.eyesInRam === true ? 0 : fileMb(c.mmprojPath)) + ctxMb(ctx, c.kvMb) + 350);
   }
-  /** room: given when the model does not fit on the card, and is shared with ordinary memory. */
-  async engineSpec(env: EngineEnv, room?: Room): Promise<EngineSpec> {
+  /** All of it on graphics cards, wherever those are. The part that reads pictures stays with the processor then. Not where the owner chose by hand how much goes on the card. */
+  wideMb(): number | null {
+    const c = this.row.config;
+    if (Array.isArray(c.engineCmd)) return c.vramEstimateMb ?? null;
+    const own = !String(c.source ?? '').startsWith('hf:'); if (own && (typeof c.gpuLayers === 'number' || c.vramEstimateMb)) return null;
+    const size = fileMb(c.modelPath); if (!size) return null;
+    const e = this.experts(), ctx = c.ctx ?? 8192;
+    return e ? fullMb(e, 0, ctx, c.kvMb) : Math.ceil(size * 1.08 + ctxMb(ctx, c.kvMb) + 350);
+  }
+  /** room: given when the model does not fit on the card, and is shared with ordinary memory. wide: when it is shared out over several PCs. */
+  async engineSpec(env: EngineEnv, room?: Room, wide?: Wide): Promise<EngineSpec> {
     const c = this.row.config, e = this.experts();
     const log = path.join(env.logDir, `engine-${this.row.id}.log`);
-    const place = e && room ? splitArgs(e, room) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
+    const place = wide ? wideArgs(wide) : e && room ? splitArgs(e, room) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
     if (c.flashAttention === 'off') place.push('--flash-attn', 'off');       // this model stopped the engine on this card: see core.ts
     if (Array.isArray(c.engineCmd)) {   // a stand-in engine, used by tests
-      return { label: this.row.name, cmd: c.engineCmd[0], args: [...c.engineCmd.slice(1), ...(e ? place : [])], healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
+      return { label: this.row.name, cmd: c.engineCmd[0], args: [...c.engineCmd.slice(1), ...(e || wide ? place : [])], healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
     }
     const args = ['-m', c.modelPath, '--host', '127.0.0.1', '--port', '{port}', '-c', String(c.ctx ?? 8192),
       ...place, '-np', '1', '--no-webui', '--jinja'];
     if (env.keyFile) args.push('--api-key-file', env.keyFile);
-    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...(c.eyesInRam === true && !e ? ['--no-mmproj-offload'] : []));
+    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...((c.eyesInRam === true && !e) || wide ? ['--no-mmproj-offload'] : []));
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
-    return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: room ? 600_000 : 240_000,
+    return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: wide ? 1_800_000 : room ? 600_000 : 240_000,
       // Only the first card is measured, so only that one is filled. These two settings mean something to a CUDA engine only.
-      ...withEnv(room && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
+      ...withEnv((room || wide) && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
   }
   chat(req: ChatRequest, ctx: RunCtx) {
     return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking }, req, ctx);
