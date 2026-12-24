@@ -539,6 +539,16 @@ export class MatrixChannel implements Channel {
     };
   }
 
+  /** The rooms Atlas is in and may use, for a list to choose from. Names that are not known yet are looked up. */
+  known(): { room: string; name: string; shared: boolean }[] {
+    if (!this.ac || !this.ready) return [];
+    return [...this.joined].filter(id => this.allowed(id)).map(id => {
+      const r = this.room(id), people = [...r.members].filter(([who, m]) => m === 'join' && who !== this.d?.userId).map(([who]) => who);
+      if (!r.loaded) this.ensureRoom(id).catch(() => { /* the next look tries again */ });
+      return { room: id, name: r.name || people.slice(0, 3).join(', ') || 'A chat room', shared: people.length > 1 };
+    });
+  }
+
   /** A way to speak into a room without an incoming message (reminders, pictures). null when Atlas is not in that room. */
   replyFor(room: string): MatrixReply | null {
     if (!this.ac || !this.ready || typeof room !== 'string' || room.length < 4) return null;

@@ -9,6 +9,12 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Home, an assistant for the household:** a new item in the menu with a chat, your reminders, searches and games. Everything in it also works in a Matrix chat room, with the same words.
+- **Reminders in plain words:** "remind me tomorrow at 9am to call Sam", in the chat on the Home screen or on your phone. The Reminders tab moved from Tools to Home.
+- **Looking for things and used cars at your price:** once, or every few hours, and Atlas tells you when something new turns up or gets cheaper. This needs your own keys for Brave Search and MarketCheck, and a safety setting that allows the internet. Without them Atlas gives you links with the search filled in.
+- **Trivia and "Guess the price":** alone or together, with points for everyone.
+- Known: the searches were tested with stand-ins for both services and for the shops, not yet with real keys. The cars are those of dealers in the United States. Not yet tried in a real Matrix room.
+
 ## 0.1.0-beta.3 (2026-12-24)
 
 - **Link two PCs with one button:** press "Link another PC" on both PCs, on the Dashboard, the Mesh screen or the Pool tab. One of them shows who asks, on whatever screen you are, and Accept there sets up and saves everything. No links or codes to copy. Nothing on your network can reach Atlas before you press the button.

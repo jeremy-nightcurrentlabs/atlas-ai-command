@@ -15,6 +15,7 @@ import * as peoplePool from './people-pool.js';
 import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
 import * as reminders from './reminders.js';
+import * as home from './home.js';
 import * as approvals from './approvals.js';
 import * as setup from './setup.js';
 import * as activity from './activity.js';
@@ -30,7 +31,7 @@ export const live = {
   state: null,
   connected: false,
   safety: null,          // the last answer of GET /api/safety, for the verdict shown on every screen
-  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], preview: [], proof: [] },
+  handlers: { state: [], delta: [], reset: [], plan: [], heard: [], pace: [], finished: [], connection: [], safety: [], look: [], tool: [], reminder: [], terminal: [], codemap: [], mesh: [], chromium: [], preview: [], proof: [], home: [], 'home-news': [] },
   on(ev, fn) { this.handlers[ev].push(fn); },
   emit(ev, data) { for (const fn of this.handlers[ev]) { try { fn(data); } catch (e) { console.warn(e); } } },
   /** Ask the core for the Safety picture again (never asks for the PIN by itself). */
@@ -41,12 +42,18 @@ export const live = {
   setSafety(view) { if (view && view.checks) { this.safety = view; this.emit('safety', view); } },
 };
 
-// The menu has at most ten items (two rows of five on a phone). An item is one screen (mod), or a few screens side by side as
+// The menu has at most twelve items (two rows of six on a phone). An item is one screen (mod), or a few screens side by side as
 // tabs. A tab is addressed as #/<item>/<tab id>; the first tab has the empty id, so #/<item> opens it.
 // Each tab is a screen module of its own, drawn into <div id="screen-<key>"> inside the item's section.
 // To add a tab: add { id, key, label, title, mod } to the item's list here. Nothing else is needed.
 const SCREENS = {
   dashboard: { title: 'Dashboard', mod: dashboard },
+  home: { title: 'Home', tabs: [
+    { id: '', key: 'home', ico: 'try', label: 'Assistant', title: 'Home assistant', mod: home.assistant },
+    { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
+    { id: 'searches', key: 'home-searches', ico: 'search', label: 'Searches', title: 'Searches', mod: home.searches },
+    { id: 'games', key: 'home-games', ico: 'game', label: 'Games', title: 'Games', mod: home.games },
+  ] },
   try: { title: 'Try it', mod: tryIt },
   proof: { title: 'Proof', mod: proof },
   brains: { title: 'Brains', tabs: [
@@ -63,7 +70,6 @@ const SCREENS = {
   tools: { title: 'Tools', tabs: [
     { id: '', key: 'tools', label: 'Tools', title: 'Tools', mod: tools },
     { id: 'own', key: 'own-tools', ico: 'pencil', label: 'Your own tools', title: 'Your own tools', mod: ownTools },
-    { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
     { id: 'connectors', key: 'connectors', label: 'Connectors', title: 'Connectors', mod: connectors },
   ] },
   activity: { title: 'Activity', tabs: [
@@ -79,7 +85,7 @@ const SCREENS = {
   ] },
 };
 // Addresses from before the screens were grouped still work.
-const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'tools/reminders' };
+const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'home/reminders', 'tools/reminders': 'home/reminders' };
 
 let current = null;
 let showing = new Set();
@@ -87,7 +93,7 @@ let showing = new Set();
 function where() {
   let path = location.hash.replace(/^#\/?/, '') || 'dashboard';
   const first = path.split('/')[0];
-  if (MOVED[first]) path = MOVED[first];
+  path = MOVED[path] || MOVED[first] || path;
   const [name, sub = ''] = path.split('/');
   const key = SCREENS[name] ? name : 'dashboard';
   const sc = SCREENS[key];
@@ -309,7 +315,7 @@ function connect() {
     const key = JSON.stringify([live.state.safety, (live.state.brains || []).map(b => b.id)]);
     if (key !== safetyKey) { safetyKey = key; live.checkSafety(); }
   });
-  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'preview', 'proof']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
+  for (const ev of ['delta', 'reset', 'pace', 'finished', 'tool', 'plan', 'heard', 'reminder', 'terminal', 'codemap', 'mesh', 'chromium', 'preview', 'proof', 'home', 'home-news']) es.addEventListener(ev, e => { lastHeard = Date.now(); live.emit(ev, JSON.parse(e.data)); });
 }
 
 async function start() {

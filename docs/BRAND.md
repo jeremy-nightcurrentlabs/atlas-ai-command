@@ -319,11 +319,11 @@ Rules, made for people who do not see small print well:
 ## 5. Parts
 
 - **Top bar.** Two rows on a computer: the brand, the Safety sign, the padlock and the lamp above;
-  the menu below, with a word on every item. Ten items is the limit: Dashboard, Try it, Proof, Brains,
+  the menu below, with a word on every item. Eleven items is the limit: Dashboard, Home, Try it, Proof, Brains,
   Mesh, Workspace, People, Tools, Activity, Safety. On a phone the menu is a grid at the bottom,
-  and the open item is marked by a tint. The ten names are the same at every width.
-- **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Brains: Your brains, Models; Tools:
-  Tools, Your own tools, Reminders, Connectors; Activity: Activity, Usage; People: People, Chat, Pool;
+  and the open item is marked by a tint. The eleven names are the same at every width.
+- **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Home: Assistant, Reminders, Searches, Games; Brains: Your brains, Models; Tools:
+  Tools, Your own tools, Connectors; Activity: Activity, Usage; People: People, Chat, Pool;
   Safety: Overview, Your choices, Safeguards, Other people, Clean up),
   two to a row on a phone so none is hidden.
 - **Display settings.** One strip under the top bar on every screen: View (Simple or Detailed),

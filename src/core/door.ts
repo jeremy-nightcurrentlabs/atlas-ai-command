@@ -24,7 +24,7 @@ import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
 import type { Person } from './people.ts';
-import { STEP_SPACE, type Job } from './jobs.ts';
+import { GAME_SPACE, STEP_SPACE, type Job } from './jobs.ts';
 import { specsFrom, turnsFrom } from './hands.ts';
 import { APP_NAME } from './app.ts';
 import { modelLabel, runsOnInternet } from './brains/types.ts';
@@ -93,7 +93,7 @@ export class Door extends EventEmitter {
   private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onReset: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
   constructor(core: Core, nets?: () => NetAddress[]) {
     super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
-    const mine = (job: Job) => [...this.streams].filter(([, s]) => s.who === job.userId).map(([res]) => res);
+    const mine = (job: Job) => job.space === GAME_SPACE ? [] : [...this.streams].filter(([, s]) => s.who === job.userId).map(([res]) => res);
     const send = (res: http.ServerResponse, event: string, data: unknown) => { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* the stream closed */ } };
     this.onJob = (job: Job) => { for (const r of mine(job)) send(r, 'job', this.view(job)); };
     this.onReset = (job: Job) => { for (const r of mine(job)) send(r, 'reset', { id: job.id }); };
@@ -266,7 +266,7 @@ export class Door extends EventEmitter {
   }
   private mine(p: Person, id: string): Job {
     const j = this.core.jobs.get(id);
-    if (!j || j.userId !== p.id) throw new DoorError(404, 'That request was not found');   // someone else's request looks the same as none
+    if (!j || j.userId !== p.id || j.space === GAME_SPACE) throw new DoorError(404, 'That request was not found');   // someone else's request looks the same as none
     return j;
   }
 
@@ -355,7 +355,7 @@ export class Door extends EventEmitter {
       if (p === '/api/queue' && method === 'GET') {
         const q = this.core.governor.snapshot().queue;
         // How much is running is told only to a guest that is a PC in a pool, which needs it to judge how busy this PC is.
-        return json(200, { waiting: q.length, ...(me.pc ? { running: jobs.runningJobs().length } : {}), mine: [...jobs.live.values()].filter(j => j.userId === me.id).map(j => ({ ...this.view(j), place: q.findIndex((x: any) => x.id === j.id) + 1 })) });
+        return json(200, { waiting: q.length, ...(me.pc ? { running: jobs.runningJobs().length } : {}), mine: [...jobs.live.values()].filter(j => j.userId === me.id && j.space !== GAME_SPACE).map(j => ({ ...this.view(j), place: q.findIndex((x: any) => x.id === j.id) + 1 })) });
       }
       // The mesh: another PC keeps a line open for news, and asks before it sends work.
       if (p === '/api/mesh' && method === 'GET') {

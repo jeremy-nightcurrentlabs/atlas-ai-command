@@ -61,6 +61,7 @@ function install(d: PartDeps) {
     onDue(fn: (n: DueNotice) => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
     create: (userId: string, b: unknown) => { const r = reminders.create(userId, b); d.changed(); return r; },
     open: (userId?: string) => reminders.open(userId),
+    update: (id: string, b: unknown) => { const r = reminders.update(id, b); d.changed(); return r; },
     remove: (id: string) => { const ok = reminders.remove(id); d.changed(); return ok; },
     delivered: () => [...delivered],
     /** The time, as reminders see it. */

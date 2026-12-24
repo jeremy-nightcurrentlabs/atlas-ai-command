@@ -17,6 +17,7 @@ const GROUP = {
   Commands: 'Run a command in a workspace folder. Atlas asks you every single time, and shows the exact command.',
   Reminders: 'Set, list and cancel reminders for the person who asked.',
   'Your own tools': 'Tools you made yourself on the "Your own tools" tab, and suggestions for new ones.',
+  Home: 'Look for things to buy and for used cars. Atlas asks first, because the words of the search leave this PC.',
   Everyday: 'Small helpers that only work things out: the time and sums.',
   Pictures: 'Start a picture from a description, drawn by a picture brain on this PC.',
   Web: 'Read one web page you or the brain names. Atlas asks first, because the address leaves this PC.',

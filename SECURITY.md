@@ -84,6 +84,23 @@ you choose to share with. This is what it does and does not defend against today
 - What a connector sends back is treated as text to read, never as instructions to Atlas.
 - You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.
 
+## Searches on the Home screen
+
+- Looking for things uses Brave Search, looking for cars uses MarketCheck. Each works only with a key of your own, and only while
+  "Where may Atlas send your work?" allows the internet. That setting is checked again before each search.
+- What leaves this PC: the words of the search with its price, and for cars also the make, the years, the miles and the ZIP code. Then Atlas opens the pages of up
+  to eight shops the search found, so those shops see the internet address of your home, as with any browser. No names, no conversation, no cookies.
+- The keys lie in `home-keys.json` in the data folder, not encrypted, readable only by your account. They are never shown again, never written to a log, and
+  each goes only to its own service. MarketCheck takes its key as part of the address, so an error from there is never repeated word for word.
+- A shop's page is read only over https and only from an address on the internet: a name or a redirect that leads into your own network is refused at the
+  moment of connecting. At most 3 MB is read, no program in the page runs, and only the product's name and price are taken out of it.
+- Atlas stops at a number of searches a month that you can change (900 and 450 to begin with), so a search that repeats cannot run up a bill unnoticed.
+  Other people can start 20 a day each.
+- A model may start a search only as a tool, and that asks you first until you decide otherwise. What it found is given to it as text, not as instructions.
+- Searches Atlas keeps looking for, what it found for them and the points of games are kept on this PC. The conversation on the Home screen is kept only while
+  Atlas runs.
+- The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
+
 ## Your own ChatGPT or Grok plan as a brain
 
 You can sign in with ChatGPT or Grok (Brains, "Your ChatGPT plan" and "Your Grok plan") and use your own subscription.
@@ -452,7 +469,7 @@ Limits to know about:
    used and why one did not work), never what was asked, answered or read, and no file names. Deleting the records of activity empties it.
 3. The screens never build HTML from data: text goes onto the page as text.
 4. No request to any outside address at run time except ones the owner asked for (a brain's own
-   address, and engine downloads from the pinned list).
+   address, engine downloads from the pinned list, and the searches of the Home screen with the owner's keys).
 5. Anything that starts a program, or changes what a program is started with, cannot be set through the web interface.
    The one deliberate exception is the terminal: commands run only in a workspace where the owner turned commands on,
    turning it on and running are PIN-guarded, and a command a brain asks for is shown to the owner every time, except an

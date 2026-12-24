@@ -101,6 +101,24 @@ Write these as a message. They work the same everywhere.
 | `.stop` | Stops your own request from this room |
 | `.new` | Forgets the conversation in this room and starts fresh |
 
+Around the house. `.help remind`, `.help find`, `.help car`, `.help trivia` and `.help price` say more:
+
+| Command | What it does |
+|---|---|
+| `.remind me friday 3pm call the vet` | Sets a reminder for you. In a room with only you and Atlas you can write it without the dot |
+| `.reminders`, `.reminders done 2`, `.reminders move 2 friday 5pm` | Your reminders: the list, take one off, give one another time |
+| `.snooze 10 minutes` | Reminds you of the last one again |
+| `.find standing desk under 300` | Looks for something to buy |
+| `.car 2015-2020 honda civic under 15000 near 19103` | Looks for a used car |
+| `.watch standing desk under 300`, `.car watch ...`, `.watch last` | Keeps looking, and tells this room when something new turns up or gets cheaper |
+| `.watchlist`, `.watchlist remove 1` | What Atlas is looking for, for you. Also `pause 1`, `resume 1` and `now 1` |
+| `.trivia space 5 easy`, then `.a` `.b` `.c` `.d` | A round of trivia. `.next` shows the answer, `.stop` ends the game |
+| `.price kitchen gadget`, then `.guess 25` and `.done` | Guess what something from a shop costs. The closest without going over wins |
+| `.scores` | Everybody's points |
+
+Searching needs keys that the owner adds on the Home screen, under Searches. Until then Atlas answers with links
+that have the search filled in. A person other than the owner can start 20 searches a day.
+
 For the owner only:
 
 | Command | What it does |

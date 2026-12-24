@@ -712,9 +712,9 @@ body.offline .bar > span, body.offline .dial-seg { transition: none; }
     background: var(--bg-bar); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
   }
   .nav { width: 100%; gap: 0; }
-  .nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .nav li { min-width: 0; height: 54px; }
-  .nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 0; font-size: min(12.5px, calc(var(--vw) * .035)); font-weight: 650; letter-spacing: -.01em; min-width: 0; }
+  .nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; padding: 0; font-size: min(12px, calc(var(--vw) * .0295)); font-weight: 650; letter-spacing: -.01em; min-width: 0; }
   .nav a .ico { display: block; width: 22px; height: 22px; }
   .nav a::after { bottom: auto; top: -1px; left: 18%; right: 18%; }
   .nav .long { display: none; }

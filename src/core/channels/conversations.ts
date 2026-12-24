@@ -187,8 +187,8 @@ export class Conversations {
 
     const text = msg.text.trim();
     if (!text) return;
-    const cmd = /^\.([a-z]{2,10})(?:\s+([\s\S]*))?$/i.exec(text);
-    const known = cmd && COMMANDS.has(cmd[1].toLowerCase());
+    const cmd = COMMAND.exec(text);
+    const known = cmd && (COMMANDS.has(cmd[1].toLowerCase()) || !!this.core.parts.home?.knows(cmd[1].toLowerCase()));
     // In a shared room Atlas keeps quiet unless it is spoken to.
     if (!msg.direct && !msg.mentioned && !known) return;
 
@@ -197,8 +197,21 @@ export class Conversations {
     this.rooms.set(space, { channel: msg.channel, reply });
     if (this.rooms.size > 500) this.rooms.delete(this.rooms.keys().next().value!);
 
-    if (cmd && (known || msg.direct)) return this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), person, space, reply, msg.encrypted === true);
-    return this.ask(text, person, space, reply, msg.encrypted === true);
+    if (cmd && (known || msg.direct)) return this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), person, space, reply, msg.encrypted === true, msg.direct);
+    return this.askOrRemind(text, person, space, reply, msg.encrypted === true, msg.direct);
+  }
+
+  /** The owner writes on a screen of this PC. It works like a one-to-one room, and nothing leaves the PC on the way. */
+  async here(space: string, text: string, reply: RoomReply): Promise<void> {
+    const owner = this.core.people.get('owner')!, cmd = COMMAND.exec(text.trim());
+    this.rooms.delete(space); this.rooms.set(space, { channel: space.split(':', 1)[0], reply });
+    try { await (cmd ? this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), owner, space, reply, true, true) : this.askOrRemind(text.trim(), owner, space, reply, true, true)); }
+    catch (e) { log('channels', 'a message on the Home screen could not be handled: ' + String((e as Error).message ?? e).slice(0, 160)); await this.say(reply, 'Something went wrong on my side. Please try again.'); }
+  }
+  /** "Remind me tomorrow at 9 to ..." is set by code, at exactly that time. Everything else is for a brain. */
+  private async askOrRemind(text: string, person: Person, space: string, reply: RoomReply, encrypted: boolean, direct: boolean) {
+    const set = this.core.parts.home?.plainly(text, { person, space, solo: direct, say: (t: string) => this.say(reply, t) });
+    return set ? this.say(reply, set) : this.ask(text, person, space, reply, encrypted);
   }
 
   // ---------- a question for a brain
@@ -329,11 +342,11 @@ export class Conversations {
 
   // ---------- commands
 
-  private async command(name: string, rest: string, person: Person, space: string, reply: RoomReply, encrypted = false) {
-    const owner = person.role === 'owner';
+  private async command(name: string, rest: string, person: Person, space: string, reply: RoomReply, encrypted = false, direct = false) {
+    const owner = person.role === 'owner', home = this.core.parts.home;
     const ownerOnly = () => this.say(reply, 'Only the owner can do that.');
     switch (name) {
-      case 'help': return this.say(reply, HELP + (owner ? '\n' + HELP_OWNER : ''));
+      case 'help': return this.say(reply, (rest && home?.topic(rest)) || HELP + (home ? '\n\n' + home.help : '') + (owner ? '\n' + HELP_OWNER : ''));
       case 'status': return this.say(reply, this.status(person));
       case 'brains': return this.say(reply, this.brainList(person, space));
       case 'brain': return this.say(reply, this.chooseBrain(person, space, rest));
@@ -345,7 +358,7 @@ export class Conversations {
       case 'new': this.talks.delete(this.talkKey(space, person.id)); return this.say(reply, 'Done. I have forgotten our conversation in this room. We start fresh.');
       case 'stop': {
         const mine = [...this.core.jobs.live.values()].filter(j => j.userId === person.id && j.space === space && !j.result);
-        if (!mine.length) return this.say(reply, 'Nothing of yours is running or waiting from this room.');
+        if (!mine.length) return this.say(reply, home?.stopGame(space) ? 'The game is over. Start another with .trivia or .price.' : 'Nothing of yours is running or waiting from this room.');
         for (const j of mine) { const p = this.pending.get(j.id); if (p) p.quiet = true; }
         for (const j of mine) await this.core.jobs.stopJob(j.id);
         return this.say(reply, mine.length === 1 ? 'Stopped.' : `Stopped your ${mine.length} requests.`);
@@ -383,7 +396,11 @@ export class Conversations {
         if (!oldest || !this.core.tools.answer(oldest.id, name === 'yes')) return this.say(reply, 'Nothing is waiting for your answer in this room.');
         return this.note(reply, name === 'yes' ? 'Agreed. I will go on.' : 'Understood. I will not do that.');
       }
-      default: return this.say(reply, 'I do not know that command. Send .help for the list.');
+      default: {
+        if (!home?.knows(name)) return this.say(reply, 'I do not know that command. Send .help for the list.');
+        const said = await home.command(name, rest, { person, space, solo: direct, say: (t: string) => this.say(reply, t) });
+        return said ? this.say(reply, said) : undefined;
+      }
     }
   }
 
@@ -443,6 +460,7 @@ export class Conversations {
   }
 }
 
+const COMMAND = /^\.([a-z]{1,12})(?:\s+([\s\S]*))?$/i;
 const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no', 'good', 'bad']);
 
 /** The plain sentence inside an error from the core (not allowed, daily limit, owner not taking requests). */
