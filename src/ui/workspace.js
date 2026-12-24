@@ -215,7 +215,7 @@ async function openWorkspace(id, force) {
     const was = talks.get(id); talks.delete(id);
     Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || '';
   }
-  if (st.id !== id) pointClear();      // what was pointed at belongs to the workspace it was seen in
+  if (showing !== id) pointClear();      // what was pointed at belongs to the workspace it was seen in
   st.id = id; showing = id;
   window.atlasKeep.set(REMEMBER, id);
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
