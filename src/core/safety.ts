@@ -69,7 +69,7 @@ export type Check = { id: string; state: 'good' | 'attention' | 'info'; title: s
 
 /** What a setting is called on the screens. Settings that only record where Atlas is (not a choice of the owner's) are left out of the list of changes. */
 const SETTING_WORDS: Record<string, string> = {
-  'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
+  'safety.reach': 'Where work may be sent was changed', 'safety.modelDownloads': 'Model downloads were turned on or off', 'safety.updates': 'Looking for new versions of Atlas once a day was turned on or off', 'safety.keepPicturesDays': 'How long pictures are kept was changed',
   'safety.gitRemote': 'Sending and fetching project versions was turned on or off', 'safety.connectors': 'Connectors were turned on or off', 'others.allowed': 'Requests from other people were turned on or off',
   'models.runMode': 'How models run (graphics card only, or shared with the processor) was changed', 'governor.marginMb': 'The spare room kept on the graphics card was changed', 'governor.idleUnloadMs': 'How soon idle models are unloaded was changed',
   'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
@@ -236,6 +236,8 @@ export class Safety {
   gitRemote(): boolean { return this.d.store.getSetting('safety.gitRemote', true) === true; }
   /** May Atlas use connectors (links to other services and tools) the owner has added? */
   connectors(): boolean { return this.d.store.getSetting('safety.connectors', true) === true; }
+  /** Whether Atlas looks for a new version of itself once a day. Off until the owner says yes. */
+  updates(): boolean { return this.d.store.getSetting('safety.updates', false) === true; }
   keepDays(): number { const n = this.d.store.getSetting('safety.keepPicturesDays', 7); return KEEP_DAYS.includes(n) ? n : 7; }
   tidyPictures(): number {
     let n = 0;
@@ -263,7 +265,11 @@ export class Safety {
     return n;
   }
 
-  set(b: { reach?: unknown; keepPicturesDays?: unknown; modelDownloads?: unknown; gitRemote?: unknown; connectors?: unknown }) {
+  set(b: { reach?: unknown; keepPicturesDays?: unknown; modelDownloads?: unknown; gitRemote?: unknown; connectors?: unknown; updates?: unknown }) {
+    if (b.updates !== undefined) {
+      if (typeof b.updates !== 'boolean') throw new SafetyError(400, 'Choose yes or no');
+      this.d.store.setSetting('safety.updates', b.updates);
+    }
     if (b.connectors !== undefined) {
       if (typeof b.connectors !== 'boolean') throw new SafetyError(400, 'Choose yes or no');
       this.d.store.setSetting('safety.connectors', b.connectors);
@@ -422,6 +428,8 @@ export class Safety {
           : 'Every brain is on this PC. Nothing you ask leaves it.' },
       { id: 'downloads', state: 'info', title: this.modelDownloads() ? 'Atlas may download models when you ask' : 'Atlas never goes to the internet for models',
         detail: this.modelDownloads() ? 'Only when you press Refresh or Download on the Models screen (a download that was cut off carries on by itself), only from Hugging Face, and only from well-known publishers. Nothing about you or your work is sent. Every download is checked against its published fingerprint.' : 'Refresh and Download on the Models screen are turned off. Models can still be added from files already on this PC.' },
+      { id: 'updates', state: 'info', title: this.updates() ? 'Atlas looks for a new version of itself once a day' : 'Atlas looks for a new version of itself only when you press for it',
+        detail: 'It asks GitHub which versions there are. Nothing about you or your work is sent, but GitHub sees the internet address of this computer, as every website does. Nothing is downloaded or installed until you press for it.' },
       { id: 'engines', state: !eng || engNew ? 'info' : eng.ok ? 'good' : 'attention', title: !eng || engNew ? 'The model programs were checked when they were downloaded' : eng.ok ? 'The model programs are unchanged' : 'A model program has changed since it was installed',
         detail: !eng ? 'Each download is compared with a known fingerprint and refused if it differs. Press "Check now" to check the installed files again.'
           : engNew ? `A record of ${eng.checked} installed files was made just now. From now on "Check now" will notice any file that changes.`
@@ -432,7 +440,7 @@ export class Safety {
     return {
       overall: checks.some(c => c.state === 'attention') ? 'attention' : 'good',
       checks,
-      settings: { reach: allowed, keepPicturesDays: this.keepDays(), keepChoices: KEEP_DAYS, modelDownloads: this.modelDownloads(), gitRemote: this.gitRemote(), connectors: this.connectors(), pinSet: this.pinSet(), locked: this.locked(ticket), unlockedUntil: (ticket && this.tickets.get(ticket)) || 0 },
+      settings: { reach: allowed, keepPicturesDays: this.keepDays(), keepChoices: KEEP_DAYS, modelDownloads: this.modelDownloads(), gitRemote: this.gitRemote(), connectors: this.connectors(), updates: this.updates(), pinSet: this.pinSet(), locked: this.locked(ticket), unlockedUntil: (ticket && this.tickets.get(ticket)) || 0 },
       brains,
       engineCheck: eng,
       pictures: (() => { try { return fs.readdirSync(this.d.picturesDir).length; } catch { return 0; } })(),

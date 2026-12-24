@@ -12,7 +12,7 @@ Everything Atlas needs is inside: no git, no Node.js, no Python, no CUDA. NVIDIA
 
 All of them are for a 64-bit Intel or AMD processor. There is no Mac version yet.
 
-**Already have an older beta?** Close Atlas, delete the older Atlas file from your downloads, and install this one over it. Your models, chats and settings stay.
+**Already have an older beta?** Press "Look for a new version" at the bottom of the Atlas window. Betas 1, 2 and 3 do not have that yet: close Atlas, delete the older Atlas file from your downloads, and install this one over it. Your models, chats and settings stay.
 
 ## Windows
 

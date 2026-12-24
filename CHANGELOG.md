@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Atlas updates itself:** "Look for a new version" at the bottom of every screen shows what is new, downloads it, checks it and installs it, each after your press. Once a day by itself only if you say yes. This version still has to be installed by hand.
+
 ## 0.1.0-beta.3 (2026-12-24)
 
 - **Link two PCs with one button:** press "Link another PC" on both PCs, on the Dashboard, the Mesh screen or the Pool tab. One of them shows who asks, on whatever screen you are, and Accept there sets up and saves everything. No links or codes to copy. Nothing on your network can reach Atlas before you press the button.

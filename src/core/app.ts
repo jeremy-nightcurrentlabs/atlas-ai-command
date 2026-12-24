@@ -5,6 +5,14 @@ import { fileURLToPath } from 'node:url';
 export const APP_NAME = 'Atlas AI Command';
 export const APP_VERSION = '0.1.0-beta.3';
 
+export const NUMBER = /^\d+\.\d+\.\d+(-beta\.\d+)?$/;
+/** Is a newer than b? A beta comes before the version it leads to. */
+export function newer(a: string, b: string): boolean {
+  const n = (v: string) => { const [main, beta] = v.split('-beta.'); return [...main.split('.').map(Number), beta === undefined ? Infinity : Number(beta)]; };
+  const x = n(a), y = n(b), i = x.findIndex((v, k) => v !== y[k]);
+  return i >= 0 && x[i] > y[i];
+}
+
 /**
  * Which copy of the code this is, in seven letters, when it runs from a folder kept by git: it tells two copies of the
  * same version apart. Read from git's own small files, without starting git. Empty when it is not known.

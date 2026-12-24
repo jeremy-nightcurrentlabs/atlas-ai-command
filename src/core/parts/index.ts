@@ -24,5 +24,6 @@ import { part as checkProject } from './check-project.ts';
 import { part as firstLook } from './first-look.ts';
 import { part as plans } from './plans.ts';
 import { part as split } from './split.ts';
+import { part as updates } from './updates.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof, plans, split];
+export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof, plans, split, updates];

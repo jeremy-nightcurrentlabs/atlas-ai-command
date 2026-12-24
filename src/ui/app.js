@@ -23,6 +23,7 @@ import * as safety from './safety.js';
 import * as guards from './guards.js';
 import * as heat from './heat.js';
 import * as link from './link.js';
+import * as updates from './updates.js';
 
 /** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
 export const live = {
@@ -135,6 +136,8 @@ function buildTabs(key, sc) {
 const setupAgain = h('button', { type: 'button', class: 'foot-item foot-setup', 'data-key': 'setup-again' }, icon('wand', 16), h('span', { text: 'Run setup again' }));
 setupAgain.addEventListener('click', () => setup.runAgain(setupAgain));
 
+const lookForUpdate = updates.footButton();
+
 function renderFooter(st) {
   const el = document.getElementById('footer');
   if (!st) return;
@@ -142,6 +145,7 @@ function renderFooter(st) {
     h('span', { class: 'app-name', text: `${st.app.name}` }),
     h('span', { class: 'foot-item', text: `Version ${st.app.version}${st.app.build ? ` (${st.app.build})` : ''}` }),
     h('span', { class: 'foot-item detail-only' }, 'This computer: ', h('span', { class: 'foot-strong', text: st.app.rig })),
+    lookForUpdate,
     setupAgain,
     st.door?.open
       ? h('span', { class: 'foot-item foot-lock' }, icon('people', 15), 'Your screens stay on this PC. Invited people can reach Atlas.')
@@ -320,6 +324,7 @@ async function start() {
   guards.init(live, document.getElementById('approval-banner'));
   heat.init(live);
   link.init(live);
+  updates.init(live);
   live.on('reminder', onReminder);
   window.addEventListener('hashchange', route);
   try {

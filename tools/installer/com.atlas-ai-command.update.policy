@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- What the password window says when Atlas installs its own update. The password is asked for every time. -->
+<policyconfig>
+  <vendor>NightCurrent Labs LLC</vendor>
+  <vendor_url>https://atlasaicommand.com</vendor_url>
+  <action id="com.atlas-ai-command.update">
+    <description>Install a new version of Atlas AI Command</description>
+    <message>Atlas AI Command wants to install a new version of itself. It runs: $(command_line)</message>
+    <icon_name>atlas-ai-command</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/atlas-ai-command/install-update</annotate>
+  </action>
+</policyconfig>

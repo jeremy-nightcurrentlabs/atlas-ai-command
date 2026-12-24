@@ -6,9 +6,9 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { ROOT, tmpDir } from './helpers.ts';
 import { greeting } from '../src/core/greeting.ts';
-import { APP_VERSION } from '../src/core/app.ts';
+import { APP_VERSION, newer } from '../src/core/app.ts';
 import { besides } from '../src/core/engines/supervisor.ts';
-import { newer, part, problems } from '../tools/installer/new-version.ts';
+import { part, problems } from '../tools/installer/new-version.ts';
 import { SIGN_IN } from '../src/core/startup.ts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
