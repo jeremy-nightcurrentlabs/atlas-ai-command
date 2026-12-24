@@ -13,6 +13,7 @@ import { gitRefusal, gitBranchOk, plainGitUrl, sendAddress, setSendAddress, read
 import type { Store } from './store.ts';
 import type { Paths } from './paths.ts';
 import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
+import { globOf, linesOf, linesWith, Pattern, type Asked, type Found, type Glob } from './search.ts';
 
 /**
  * wide: a whole drive, system folder or the like, added while the owner had lifted that safeguard. It can only be used while it is lifted.
@@ -43,6 +44,19 @@ const IMAGES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpe
 const LANG: Record<string, string> = { '.md': 'markdown', '.markdown': 'markdown', '.html': 'html', '.htm': 'html', '.css': 'css', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript',
   '.ts': 'typescript', '.tsx': 'typescript', '.json': 'json', '.py': 'python', '.rs': 'rust', '.go': 'go', '.java': 'java', '.cs': 'csharp', '.c': 'c', '.h': 'c', '.cpp': 'cpp', '.hpp': 'cpp', '.php': 'php', '.rb': 'ruby',
   '.sh': 'shell', '.ps1': 'powershell', '.bat': 'batch', '.sql': 'sql', '.yml': 'yaml', '.yaml': 'yaml', '.toml': 'toml', '.xml': 'xml', '.txt': 'text', '.csv': 'csv', '.ini': 'ini', '.swift': 'swift', '.kt': 'kotlin', '.lua': 'lua', '.vue': 'html', '.svelte': 'html' };
+
+
+const MOST_HITS = 300, MOST_NAMES = 50;   // in one search
+/** near: the lines around it, itself included, as they are in the file. */
+export type Hit = { path: string; line: number; text: string; near?: { line: number; text: string }[] };
+/** files: only these, such as "src/*.js". context: lines before and after each match. perFile: at most so many matches of one file. */
+export type SearchOptions = { matchCase?: boolean; files?: string; context?: number; perFile?: number };
+type Seen = { files: number; stopped: boolean; until: number };
+/** A line for in an answer. Of a very long one the part around the match, which is at x. */
+const around = (line: string, x: number, trim = true) => {
+  const t = trim ? line.trim() : line.trimEnd(), at = trim ? x - (line.length - line.trimStart().length) : x;
+  return at < 200 ? t.slice(0, 240) + (!trim && t.length > 240 ? '...' : '') : `...${t.slice(at - 60, at + 180)}${!trim && t.length > at + 180 ? '...' : ''}`;
+};
 
 /** For tests only: when set to a list, the arguments of every git call Atlas makes are added to it. */
 export const gitTest: { calls: string[][] | null } = { calls: null };
@@ -297,36 +311,82 @@ export class Workspaces {
     return { file: full, type, size: st.size };
   }
 
-  /** Finds text in the workspace's files. Plain text, not patterns; big and generated folders are left out. */
-  search(id: string, query: unknown, o: { matchCase?: boolean } = {}) {
+  /** The files a search looks at, one after the other. Links, git's own folder and Atlas's own files are never among them, and big and generated folders only when `glob` names them. */
+  private *walk(w: Workspace, seen: Seen, glob?: Glob, dir = w.path, depth = 0): Generator<{ full: string; path: string; name: string }> {
+    if (seen.stopped || depth > 12) return;
+    let list: fs.Dirent[]; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      if (seen.files > 20_000 || Date.now() > seen.until) { seen.stopped = true; return; }
+      if (e.isSymbolicLink() || GIT_PART(e.name)) continue;
+      const full = path.join(dir, e.name), rel = this.rel(w, full);
+      if (e.isDirectory()) {
+        const low = e.name.toLowerCase();
+        if ((!SKIP.has(low) || glob?.named.has(low)) && !same(full, this.data) && !same(path.resolve(full), path.resolve(this.d.paths.root)) && (!glob || glob.enter(rel))) yield* this.walk(w, seen, glob, full, depth + 1);
+        if (seen.stopped) return;
+      } else if (e.isFile() && (!glob || glob.test(rel))) { seen.files++; yield { full, path: rel, name: e.name }; }
+    }
+  }
+  /** The text of a file for a search. undefined: private, a picture, too big, or not text. */
+  private textFor(f: { full: string; name: string }): string | undefined {
+    if (IMAGES[path.extname(f.name).toLowerCase()] || SENSITIVE.test(f.name)) return;
+    try {
+      if (fs.statSync(f.full).size > 1024 * 1024) return;
+      const buf = fs.readFileSync(f.full);
+      return buf.subarray(0, 4000).includes(0) ? undefined : buf.toString('utf8');
+    } catch { return; }
+  }
+  private begin(id: string, query: unknown, o: SearchOptions) {
     const w = this.get(id);
     if (typeof query !== 'string' || query.length < 2 || query.length > 200) throw new WsError(400, 'Type at least two letters to search for');
-    const needle = o.matchCase ? query : query.toLowerCase();
-    const hits: { path: string; line: number; text: string }[] = []; const names: string[] = [];
-    let files = 0; const started = Date.now(); let stopped = false;
-    const walk = (dir: string, depth: number) => {
-      if (stopped || depth > 12) return;
-      let list: fs.Dirent[]; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-      for (const e of list) {
-        if (hits.length >= 300 || files > 20_000 || Date.now() - started > 4000) { stopped = true; return; }
-        const full = path.join(dir, e.name);
-        if (e.isSymbolicLink()) continue;
-        if (e.isDirectory()) { if (!SKIP.has(e.name.toLowerCase()) && !same(full, this.data) && !same(path.resolve(full), path.resolve(this.d.paths.root))) walk(full, depth + 1); continue; }
-        if (!e.isFile()) continue;
-        files++;
-        if ((o.matchCase ? e.name : e.name.toLowerCase()).includes(needle) && names.length < 50) names.push(this.rel(w, full));
-        const ext = path.extname(e.name).toLowerCase();
-        if (IMAGES[ext] || SENSITIVE.test(e.name)) continue;
-        let buf: Buffer; try { if (fs.statSync(full).size > 1024 * 1024) continue; buf = fs.readFileSync(full); } catch { continue; }
-        if (buf.subarray(0, 4000).includes(0)) continue;
-        const text = buf.toString('utf8');
-        if (!(o.matchCase ? text : text.toLowerCase()).includes(needle)) continue;
-        const lines = text.split(/\r?\n/);
-        for (let i = 0; i < lines.length && hits.length < 300; i++) if ((o.matchCase ? lines[i] : lines[i].toLowerCase()).includes(needle)) hits.push({ path: this.rel(w, full), line: i + 1, text: lines[i].trim().slice(0, 240) });
-      }
+    const seen: Seen = { files: 0, stopped: false, until: Date.now() + 4000 }, most = Math.min(o.perFile ?? MOST_HITS, MOST_HITS);
+    const hits: Hit[] = [], names: string[] = [], more: { path: string; count: number }[] = [];
+    const take = (f: { path: string }, text: string, found: Found) => {
+      if (!found.total) return;
+      const lines = linesOf(text), some = found.at.slice(0, MOST_HITS - hits.length), n = o.context ?? 0;
+      for (const [i, x] of some) hits.push({ path: f.path, line: i + 1, text: around(lines[i], x), ...(n ? { near: lines.slice(Math.max(0, i - n), i + n + 1).map((t, k) => ({ line: Math.max(0, i - n) + k + 1, text: k === Math.min(i, n) ? around(t, x, false) : around(t, 0, false) })) } : {}) });
+      if (found.total > some.length) more.push({ path: f.path, count: found.total - some.length });
+      if (hits.length >= MOST_HITS) seen.stopped = true;
     };
-    walk(w.path, 0);
-    return { query, names, hits, filesLooked: files, complete: !stopped };
+    return { w, query, seen, most, hits, names, take, glob: o.files === undefined ? undefined : globOf(o.files), result: (slow = false) => ({ query, names, hits, more, filesLooked: seen.files, complete: !seen.stopped && !slow, slow }) };
+  }
+
+  /** Finds text in the workspace's files. Plain text, not patterns; big and generated folders are left out. */
+  search(id: string, query: unknown, o: SearchOptions = {}) {
+    const s = this.begin(id, query, o), needle = o.matchCase ? s.query : s.query.toLowerCase();
+    const where = (t: string) => (o.matchCase ? t : t.toLowerCase()).indexOf(needle);
+    for (const f of this.walk(s.w, s.seen, s.glob)) {
+      if (where(f.name) >= 0 && s.names.length < MOST_NAMES) s.names.push(f.path);
+      const text = this.textFor(f);
+      if (text !== undefined && where(text) >= 0) s.take(f, text, linesWith(text, where, s.most));
+    }
+    return s.result();
+  }
+  /** The same for a pattern (a regular expression), tried on one line at a time. It is ended when it takes too long: then `slow` is true and what it found so far is given. */
+  async searchPattern(id: string, query: unknown, o: SearchOptions & { signal?: AbortSignal } = {}) {
+    const s = this.begin(id, query, o), pattern = await Pattern.start(s.query, { matchCase: o.matchCase, most: s.most, signal: o.signal });
+    s.seen.until = Date.now() + 4000;                               // starting the thread does not count
+    let batch: (Asked & { path: string })[] = [], letters = 0, slow = false;
+    const look = async () => {
+      const files = batch; batch = []; letters = 0;
+      const r = await pattern.look(files.map(f => ({ name: f.name, text: f.text })));
+      r.found.forEach((x, i) => { const f = files[i]; if (x.name && s.names.length < MOST_NAMES) s.names.push(f.path); if (f.text !== undefined && s.hits.length < MOST_HITS) s.take(f, f.text, x); });
+      slow = r.slow;
+    };
+    try {
+      for (const f of this.walk(s.w, s.seen, s.glob)) {
+        const text = this.textFor(f); batch.push({ path: f.path, name: f.name, text }); letters += text?.length ?? 0;
+        if (letters > 1_000_000 || batch.length >= 500) { await look(); if (slow) break; }
+      }
+      if (batch.length && !slow) await look();
+    } finally { await pattern.stop(); }
+    return s.result(slow);
+  }
+  /** Files by where they are and what they are called, the last changed first. */
+  findFiles(id: string, files: string) {
+    const w = this.get(id), seen: Seen = { files: 0, stopped: false, until: Date.now() + 4000 };
+    const found: { path: string; size: number; changedAt: number; sensitive: boolean }[] = [];
+    for (const f of this.walk(w, seen, globOf(files))) try { const st = fs.statSync(f.full); found.push({ path: f.path, size: st.size, changedAt: st.mtimeMs, sensitive: SENSITIVE.test(f.name) }); } catch { /* it has just gone */ }
+    return { files: found.sort((a, b) => b.changedAt - a.changedAt || a.path.localeCompare(b.path)), complete: !seen.stopped };
   }
 
   // ---------- changing (only where the owner allowed it; earlier versions are kept)

@@ -12,7 +12,7 @@ import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage } from '../try
 import { aiLog } from '../log.ts';
 import { locate, placeholder } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
-import { Workspaces } from '../workspace.ts';
+import { Workspaces, type Hit } from '../workspace.ts';
 
 type Args = Record<string, any>;
 
@@ -22,7 +22,8 @@ const MAX_LINES = 4000;           // lines of a file in one answer
 // that: the note saying where to continue then still arrives.
 const MAX_FILE_CHARS = 56_000;
 const MAX_DIFF_CHARS = 58_000;
-const MAX_SEARCH_CHARS = 50_000;
+// A search is asked often, and small models have little memory: enough to choose from, not everything.
+const MAX_SEARCH_CHARS = 12_000, MAX_HITS = 80, MAX_HITS_FILE = 20, MAX_NAMES = 20, MAX_FOUND = 100, MAX_CONTEXT = 5;
 const MAX_PATH = 150;             // in tools that change something, so the owner is shown the whole path when asked
 const MAX_NOTE = 200;             // a version's note, for the same reason
 const PRIVATE = 'That file usually holds passwords or keys. Files like that are never handed to a brain.';
@@ -37,6 +38,15 @@ const shown = (p: unknown) => String(p ?? '').replace(/\\/g, '/').replace(/^\/+/
 const size = (n: number) => n < 1024 ? `${n} bytes` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 const lines = (s: string) => { if (!s) return 0; const n = s.split('\n').length; return s.endsWith('\n') ? n - 1 : n; };
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** Matches with the lines around them, file by file. The matching lines have a ">" in front, and lines that belong to two matches come once. */
+function withLines(hits: Hit[]): string {
+  const files = new Map<string, Map<number, { text: string; hit: boolean }>>();
+  for (const h of hits) {
+    const at = files.get(h.path) ?? new Map(); files.set(h.path, at);
+    for (const l of h.near ?? []) if (l.line === h.line || !at.has(l.line)) at.set(l.line, { text: l.text, hit: l.line === h.line });
+  }
+  return [...files].map(([p, at]) => { let last = 0; return `${p}\n` + [...at].sort((a, b) => a[0] - b[0]).map(([n, l]) => { const gap = last && n > last + 1 ? '  ...\n' : ''; last = n; return `${gap}${l.hit ? '>' : ' '} ${n}: ${l.text}`; }).join('\n'); }).join('\n\n');
+}
 
 function tools(core: Core): ToolDef[] {
   const ws = core.workspaces;
@@ -169,19 +179,41 @@ function tools(core: Core): ToolDef[] {
 
     look({
       name: 'search_files', title: 'Search the files',
-      description: 'Finds a piece of text in the files of a workspace and in their names, and returns each place with its file and line number. Use it to find where something is defined or mentioned. It looks for the exact text (capitals do not matter), not for patterns. Large generated folders and private files are left out.',
-      parameters: { type: 'object', required: ['query'], properties: { workspace: WORKSPACE, query: { type: 'string', description: 'The text to look for, 2 to 200 characters.' } } },
+      description: 'Finds text in the files of a workspace and in their names, and returns each place with its file and line number. Use it to find where something is defined or mentioned. Usually "query" is enough: it looks for exactly that text, and capitals do not matter. To find files by name, give only "files": they are listed with the last changed first. Private files are left out, and so are folders such as node_modules and dist unless "files" names them.',
+      parameters: { type: 'object', properties: { workspace: WORKSPACE, query: { type: 'string', description: 'The text to look for, 2 to 200 characters.' },
+        files: { type: 'string', description: 'Only these files, for example "*.css", "src" or "src/**/*.{js,ts}".' },
+        pattern: { type: 'boolean', description: 'true: "query" is a regular expression, for example "function \\w+Score". It is tried on one line at a time.' },
+        context: { type: 'integer', description: `How many lines to show before and after each match, up to ${MAX_CONTEXT}.` },
+        matchCase: { type: 'boolean', description: 'true: capitals must be the same.' } } },
       async run(args, ctx) {
-        const w = find(args.workspace, ctx);
-        const r = ws.search(w.id, args.query);
-        if (!r.hits.length && !r.names.length) return `Nothing in "${w.name}" matches "${r.query}".${r.complete ? '' : ' The search stopped early because there are very many files.'}`;
-        const out: string[] = [];
-        if (r.names.length) out.push(`Files with it in their name:\n${r.names.map(n => `- ${n}`).join('\n')}`);
-        if (r.hits.length) out.push(`${count(r.hits.length, 'line')} with it:\n${r.hits.map(h => `${h.path}:${h.line}: ${h.text}`).join('\n')}`);
-        let all = `Search for "${r.query}" in "${w.name}".\n${out.join('\n\n')}`;
-        const cut = all.length > MAX_SEARCH_CHARS;
-        if (cut) all = all.slice(0, all.lastIndexOf('\n', MAX_SEARCH_CHARS));
-        return all + (cut || !r.complete ? '\n[There are more matches than are shown here. Search for something more exact to see the rest.]' : '');
+        const w = find(args.workspace, ctx), files: string | undefined = args.files?.trim() || undefined;
+        if (!args.query) {
+          if (!files) throw new Error('Give "query", the text to look for, or "files", for example "*.js", to find files by name.');
+          const f = ws.findFiles(w.id, files), early = f.complete ? '' : '\n[The search stopped early because there are very many files. Name a folder in "files".]';
+          if (!f.files.length) return `No file in "${w.name}" matches "${files}".${early}`;
+          const rows = f.files.slice(0, MAX_FOUND).map(x => `- ${x.path} (${size(x.size)}${x.sensitive && !core.guards.lifted('private', ctx) ? ', private: cannot be read' : ''})`);
+          return `${count(f.files.length, 'file')} in "${w.name}" for "${files}", the last changed first:\n${rows.join('\n')}${f.files.length > MAX_FOUND ? `\n[Only the first ${MAX_FOUND} are shown.]` : ''}${early}`;
+        }
+        // One file that takes all the room hides the others, unless it is the one that was asked for.
+        const o = { matchCase: args.matchCase === true, files, context: Math.max(0, Math.min(MAX_CONTEXT, args.context ?? 0)), perFile: files && !/[*?,]/.test(files) ? undefined : MAX_HITS_FILE };
+        const r = args.pattern === true ? await ws.searchPattern(w.id, args.query, { ...o, signal: ctx.signal }) : ws.search(w.id, args.query, o);
+        const slow = r.slow ? ' The pattern took too long, so it was stopped before all files were searched. Use a simpler one (no repeats inside repeats, such as "(a+)+"), or name fewer files in "files".' : '';
+        if (!r.hits.length && !r.names.length) {
+          const why = files ? r.filesLooked ? ` Only the files for "${files}" were searched.` : ` There is no file for "${files}", so nothing was searched.` : '';
+          const hint = args.pattern === true ? /\\n/.test(r.query) ? ' A pattern is tried on one line at a time, so it cannot go over the end of a line.' : ''
+            : /^\S*\*\S*\.\w+$/.test(r.query) ? ' To find files by name, put this in "files" and leave out "query".'
+            : /[|\\^$]|[.\])][*+]/.test(r.query) ? ' This looked for exactly this text. If it is a regular expression, set "pattern" to true.' : '';
+          return `Nothing in "${w.name}" matches "${r.query}".${why}${slow || (r.complete ? '' : ' The search stopped early because there are very many files.')}${hint}`;
+        }
+        const out: string[] = [], shownHits = r.hits.slice(0, MAX_HITS);
+        if (r.names.length) out.push(`Files with it in their name:\n${r.names.slice(0, MAX_NAMES).map(n => `- ${n}`).join('\n')}${r.names.length > MAX_NAMES ? '\n- and others' : ''}`);
+        if (r.hits.length) out.push(`${count(r.hits.length, 'line')} with it:\n${o.context ? withLines(shownHits) : shownHits.map(h => `${h.path}:${h.line}: ${h.text}`).join('\n')}`);
+        let all = `Search for "${r.query}" in "${w.name}"${files ? `, only in "${files}"` : ''}.\n${out.join('\n\n')}`;
+        const cut = all.length > MAX_SEARCH_CHARS || r.hits.length > MAX_HITS;
+        if (all.length > MAX_SEARCH_CHARS) all = all.slice(0, all.lastIndexOf('\n', MAX_SEARCH_CHARS));
+        const some = r.more.slice(0, 5).map(m => `${m.count} more in ${m.path}`).join(', ');
+        return all + (some ? `\n[Not shown: ${some}${r.more.length > 5 ? ', and more in other files' : ''}.]` : '') + (slow ? `\n[${slow.trim()}]` : '')
+          + (cut || !r.complete && !slow ? '\n[There are more matches than are shown here. Search for something more exact, or name the files in "files", to see the rest.]' : '');
       },
     }),
 
