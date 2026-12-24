@@ -10,14 +10,14 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look'; text: string; times: number; ms: number; x?: number; y?: number };
-type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; said?: string };
+type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; livelier?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] } };
 export type Trial = { seen: View[]; faults: { text: string; times: number; step: number }[]; boxes: { kind: string; text: string; step: number }[]; outside: string[]; missing: string[]; stuck?: number; dead?: string; pictures?: { step: number; data: string }[] };
 /** A website instead of a file. here: a server on this PC, on these ports and nothing else. web: that site, and what it loads from the internet; never this PC or its network. */
 export type Site = { url: string; kind: 'here' | 'web'; ports?: number[] };
 export type Read = (file: string) => Buffer;          // throws, in plain words, when the page may not have it
 
 export const MOST_STEPS = 30;
-const LONGEST = 90_000, MOST_FILE = 30 * 1024 * 1024, MOST_ALL = 100 * 1024 * 1024;
+const LONGEST = 120_000, MOST_FILE = 30 * 1024 * 1024, MOST_ALL = 100 * 1024 * 1024;
 const ROOT = path.join(import.meta.dirname, '..', '..');
 export const KINDS: Record<string, string> = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8' };
@@ -93,6 +93,10 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
 const stepWords = (s: Step) => `${s.do} ${s.do === 'wait' ? `${s.ms} ms` : s.text}${s.do === 'hold' ? ` ${s.ms} ms` : ''}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 160).trimEnd();
 /** What a picture shows, in words. */
 export const of = (step: number, steps: Step[]) => { const done = steps.slice(0, step).findLastIndex(s => s.do !== 'look'); return done < 0 ? 'when it had opened' : `after step ${done + 1} (${stepWords(steps[done])})`; };
+/** What can be heard after a step. Said when there is or was sound: stopped music with notes still to come is easy to miss. */
+const heard = (v: View, before?: View) => { const s = v.sound, b = before?.sound; if (!s || (!s.heard && !s.now && !s.later && !b?.heard && !b?.now && !b?.later)) return '';
+  const n = (k: number) => `${k} note${k === 1 ? '' : 's'}`;
+  return `\nSOUND: ${s.heard ? 'something can be heard' : 'nothing can be heard'}${s.now || s.later ? `; ${n(s.now)} sounding, ${n(s.later)} still to come` : ', and no notes are left to come'}${s.held && !s.heard ? ' (the page has not been allowed to start its sound, or paused it)' : ''}.`; };
 const MOST_SAID = 16_000;
 /** What the model is told about a trial. */
 export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'], sees?: boolean): string {
@@ -114,10 +118,14 @@ export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'
   let was = open?.text;
   after.forEach((v, i) => {
     const s = steps[i], box = t.boxes.filter(b => b.step === i + 1).map(b => ` It showed a message box: "${b.text}".`).join('');
-    const same = v.text === was, moved = v.moved === null ? '' : v.moved === 0 ? ' and nor did the picture' : `, but ${v.moved}% of the picture did`;
-    out.push(`STEP ${i + 1}: ${words(s)}.${v.said !== undefined ? ` ${s.do === 'js' ? 'Answer' : 'Not done'}: ${v.said}` : ''}${box}${same ? s.do === 'js' ? '' : ` The text did not change${moved}.` : `\n${view(v)}`}`);
+    const same = v.text === was;
+    // Measured, so that the model need not notice it: what moves by itself (snow, a clock hand) does not count.
+    const looks = v.moved === null || s.do === 'look' ? '' : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.moved ? same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.` : same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.';
+    out.push(`STEP ${i + 1}: ${words(s)}.${v.said !== undefined ? ` ${s.do === 'js' ? 'Answer' : 'Not done'}: ${v.said}` : ''}${box}${same ? s.do === 'js' && !v.moved && !v.livelier ? '' : looks || (s.do === 'js' || s.do === 'look' ? '' : ' The text did not change.') : `\n${view(v)}${looks}`}${heard(v, i ? after[i - 1] : open)}`);
     was = v.text;
   });
+  const notes = t.seen.at(-1)?.sound?.notes ?? [];
+  if (notes.length) out.push(`NOTES the page started, in order, with their lengths (compare them with the tune it should be):\n${notes.join(', ')}`);
   if (sees !== undefined && kind !== 'web') out.push(sees && t.pictures?.length ? `You get ${t.pictures.length > 1 ? 'pictures' : 'a picture'} of the page with this: ${t.pictures.map(p => of(p.step, steps)).join('; ')}.` : 'You did not get a picture of this page, so you do not know how it looks. Say so when looks matter.');
   let text = out.join('\n\n');
   if (text.length > MOST_SAID) text = text.slice(0, MOST_SAID) + '\n[Cut here because it is long. Use fewer steps to see the rest.]';

@@ -15,7 +15,7 @@ const net = require('node:net');
 const SITE = process.env.ATLAS_TRY_SITE || '';
 const HOME = 'atlas-try://page/';
 const WIDE = 1100, HIGH = 800;
-const SETTLE = 350, ONE_STEP = 8000, MOST_SAID = 30;
+const SETTLE = 300, ONE_STEP = 8000, MOST_SAID = 30;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const send = m => { try { process.send(m); } catch { app.exit(1); } };
 
@@ -42,24 +42,48 @@ const file = path => new Promise(done => { const id = nextFile++; asked.set(id, 
 
 // Before the page's own scripts: message boxes would stop everything, so they are answered at once and noted.
 const FIRST = `(() => { const say = (k, t) => { try { atlasTrySays(JSON.stringify([k, String(t ?? '').slice(0, 300)])); } catch {} };
-  window.alert = t => say('alert', t); window.confirm = t => (say('confirm', t), true); window.prompt = (t, d) => (say('prompt', t), d ?? ''); window.print = () => {}; })()`;
+  window.alert = t => say('alert', t); window.confirm = t => (say('confirm', t), true); window.prompt = (t, d) => (say('prompt', t), d ?? ''); window.print = () => {};
+  // Sound: which notes were started, until when, and whether anything really comes out. A listener stands beside every way out.
+  const S = [], out = new Map(), own = Symbol(), firsts = new WeakMap(), AN = window.AudioNode?.prototype; if (!AN) return;
+  const ear = c => { let e = out.get(c); if (!e) { e = c.createAnalyser(); e.fftSize = 16384; e[own] = true; out.set(c, e); } return e; };
+  const live = c => !(window.OfflineAudioContext && c instanceof OfflineAudioContext);
+  const { connect, disconnect } = AN;
+  AN.connect = function (to, ...a) { const r = connect.call(this, to, ...a); try { if (live(this.context) && to === this.context.destination) connect.call(this, ear(this.context)); } catch {} return r; };
+  AN.disconnect = function (...a) { const r = disconnect.apply(this, a); try { if (a[0] === this.context.destination && out.has(this.context)) disconnect.call(this, ear(this.context)); } catch {} return r; };
+  const set = AudioParam.prototype.setValueAtTime; AudioParam.prototype.setValueAtTime = function (v, t) { if (!firsts.has(this)) firsts.set(this, v); return set.call(this, v, t); };
+  for (const K of ['AudioScheduledSourceNode', 'AudioBufferSourceNode']) { const P = window[K]?.prototype; if (!P) continue;
+    if (Object.hasOwn(P, 'start')) { const start = P.start; P.start = function (when = 0, ...a) { const r = start.call(this, when, ...a); try { if (live(this.context) && S.length < 5000) { const at = Math.max(when, this.context.currentTime), n = { node: this, c: this.context, at, end: this.buffer && !this.loop ? at + (a[1] ?? this.buffer.duration) / (this.playbackRate.value || 1) : Infinity, hz: this.frequency ? firsts.get(this.frequency) ?? this.frequency.value : 0 }; S.push(n); this.addEventListener('ended', () => { n.end = Math.min(n.end, n.c.currentTime); }); } } catch {} return r; }; }
+    if (Object.hasOwn(P, 'stop')) { const stop = P.stop; P.stop = function (when = 0) { const r = stop.call(this, when); try { const n = S.findLast(n => n.node === this); if (n) { const e = Math.max(when, this.context.currentTime); n.plan ??= e; if (n.end > this.context.currentTime) n.end = e; } } catch {} return r; }; } }
+  const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], name = hz => { const m = Math.round(12 * Math.log2(hz / 440)) + 69; return m > 0 && m < 128 ? names[m % 12] + (Math.floor(m / 12) - 1) : '?'; };
+  Object.defineProperty(window, '__atlasSound', { enumerable: false, value: () => {
+    const media = [...document.querySelectorAll('audio,video')].filter(e => !e.paused && !e.ended && !e.muted && e.volume > 0).length;
+    if (!S.length && !out.size && !media) return null;
+    let peak = 0; for (const [c, e] of out) { if (c.state !== 'running') continue; const b = new Float32Array(e.fftSize); e.getFloatTimeDomainData(b); for (const v of b) peak = Math.max(peak, Math.abs(v)); }
+    // Sources that start together are one note: a tone is often made of several.
+    const groups = l => { const g = []; for (const n of l.sort((a, b) => a.at - b.at)) { const p = g.at(-1); if (p && p.c === n.c && n.at - p.at < 0.02) { if (n.hz && (!p.hz || n.hz < p.hz)) p.hz = n.hz; p.end = Math.max(p.end, n.end); p.plan = Math.max(p.plan, n.plan ?? n.end); } else g.push({ c: n.c, at: n.at, end: n.end, plan: n.plan ?? n.end, hz: n.hz }); } return g; };
+    const real = S.filter(n => n.end > n.at + 0.001 && n.c.state !== 'closed'), t = n => n.c.currentTime;
+    return { heard: peak > 0.001 || media > 0, now: groups(real.filter(n => n.at <= t(n) && n.end > t(n))).length, later: groups(real.filter(n => n.at > t(n))).length, held: [...out.keys()].some(c => c.state === 'suspended'),
+      notes: groups(S.filter(n => n.hz)).slice(0, 120).map(n => name(n.hz) + (n.plan > n.at && n.plan - n.at < 60 ? ' ' + (Math.round((n.plan - n.at) * 100) / 100) + 's' : '')) }; } }); })()`;
 
 // The page as text, each word about where it stands on the screen, so that a board or a table can be read as one.
 const LOOK = `(() => {
-  const W = 100, unit = innerWidth / W, bits = [], root = document.body; if (!root) return { text: '', more: false, buttons: [], canvas: 0 };
+  const W = 100, unit = innerWidth / W, bits = [], marks = [], root = document.body; if (!root) return { text: '', marks, more: false, buttons: [], canvas: 0 };
   const seen = e => !e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const add = (r, s) => { s = s.replace(/\\s+/g, ' ').trim(); if (s && r && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth) bits.push({ x: r.left, y: r.top + Math.min(r.height, 30) / 2, s: s.slice(0, 400) }); };
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n, tries = 0;
   while ((n = walk.nextNode()) && bits.length < 800 && tries++ < 20000) { const p = n.parentElement; if (!n.data.trim() || !p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION|TEXTAREA)$/.test(p.tagName) || !seen(p)) continue;
-    const g = document.createRange(); g.selectNodeContents(n); add(g.getClientRects()[0], n.data); }
-  for (const e of [...document.querySelectorAll('input,textarea,select')].slice(0, 100)) if (seen(e) && e.type !== 'hidden') add(e.getBoundingClientRect(),
-    e.tagName === 'SELECT' ? '[' + (e.selectedOptions[0]?.text ?? '') + ']' : /^(checkbox|radio)$/.test(e.type) ? (e.checked ? '[x]' : '[ ]') : /^(button|submit|reset)$/.test(e.type) ? e.value : '[' + (e.value || e.placeholder || '') + ']');
+    const g = document.createRange(); g.selectNodeContents(n); const rs = g.getClientRects(); add(rs[0], n.data); for (const r of [...rs].slice(0, 40)) marks.push([r.left, r.top, r.width, r.height]); }
+  for (const e of [...document.querySelectorAll('input,textarea,select')].slice(0, 100)) if (seen(e) && e.type !== 'hidden') { const r = e.getBoundingClientRect(); if (!/^(checkbox|radio|range|color)$/.test(e.type)) marks.push([r.left, r.top, r.width, r.height]); add(r,
+    e.tagName === 'SELECT' ? '[' + (e.selectedOptions[0]?.text ?? '') + ']' : /^(checkbox|radio)$/.test(e.type) ? (e.checked ? '[x]' : '[ ]') : /^(button|submit|reset)$/.test(e.type) ? e.value : '[' + (e.value || e.placeholder || '') + ']'); }
+  // The outline of what has the focus is not a change either; nor is a button that grew with its new words.
+  const f = document.activeElement; if (f && f !== root) { const r = f.getBoundingClientRect(); for (const x of [r.left, r.right]) marks.push([x - 4, r.top - 4, 8, r.height + 8]); for (const y of [r.top, r.bottom]) marks.push([r.left - 4, y - 4, r.width + 8, 8]); }
+  const labels = [...document.querySelectorAll('button,[role=button]')].slice(0, 200).filter(seen).map(e => { const r = e.getBoundingClientRect(); return [r.left - 2, r.top - 2, r.width + 4, r.height + 4, e.innerText || '']; });
   bits.sort((a, b) => a.y - b.y || a.x - b.x);
   const rows = []; for (const b of bits) { const last = rows.at(-1); if (last && b.y - last.y < 10) last.l.push(b); else rows.push({ y: b.y, l: [b] }); }
   let text = rows.map(r => { let s = ''; for (const b of r.l.sort((a, b) => a.x - b.x)) { const at = Math.max(0, Math.round(b.x / unit)); s = s ? s + ' '.repeat(Math.max(1, at - s.length)) + b.s : ' '.repeat(at) + b.s; } return s; }).join('\\n');
   const lead = Math.min(...text.split('\\n').map(l => l.length - l.trimStart().length)); if (lead > 0 && isFinite(lead)) text = text.split('\\n').map(l => l.slice(lead)).join('\\n');
   const buttons = [...document.querySelectorAll('button,a[href],[role=button],input[type=button],input[type=submit]')].filter(seen).map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).filter(Boolean);
-  return { text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
+  return { labels, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
 })()`;
 
 // "type Ada in #name": the field that is meant, by selector, label, placeholder or name. It gets the focus, so the words go there.
@@ -160,17 +184,46 @@ async function trial({ start, steps, site, pictures }) {
   // A page caught in an endless loop never answers: every question to it has a time limit.
   const soon = (p, ms = ONE_STEP) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stuck')), ms); })]).finally(() => clearTimeout(t)); };
   const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
-  let shot = null;
+  let was = null, marks = [], labels = [], noise = 0, stir = 0;
   // Pictures for a model that can see: where it asked to look, or else how the page is at the end.
   const pics = [], wants = steps.filter(s => s.do === 'look').length;
   const keep = async () => { if (!pictures || pics.length >= 3) return; try { const i = await soon(wc.capturePage(), 3000); if (!i.isEmpty()) pics.push({ step: now, data: i.resize({ width: 900 }).toJPEG(80).toString('base64') }); } catch { /* then without */ } };
-  const picture = async () => { try { const i = await soon(wc.capturePage(), 2000); return i.resize({ width: 220, height: 160 }).toBitmap(); } catch { return null; } };
-  const look = async () => {
-    const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0 };
-    const p = await picture(); let moved = null;
-    if (p && shot && p.length === shot.length) { let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - shot[i]) + Math.abs(p[i + 1] - shot[i + 1]) + Math.abs(p[i + 2] - shot[i + 2]) > 30) n++; moved = Math.round(n / (p.length / 4) * 1000) / 10; }
-    if (p) shot = p;
-    return { ...v, moved };
+  // How the page looks, without what only passes by: of several moments the middle value of every point. Falling snow is gone
+  // from it, a lamp that has another color is not.
+  const PW = 440, PH = 320, MOMENTS = 5;
+  const calm = async () => {
+    const all = []; for (let i = 0; i < MOMENTS; i++) { if (i) await sleep(60); try { all.push((await soon(wc.capturePage(), 2000)).resize({ width: PW, height: PH }).toBitmap()); } catch { return null; } }
+    if (all.some(b => b.length !== PW * PH * 4)) return null;
+    const out = new Uint8Array(PW * PH * 4), v = new Array(MOMENTS);
+    for (let i = 0; i < out.length; i++) { if (i % 4 === 3) continue; for (let k = 0; k < MOMENTS; k++) v[k] = all[k][i]; v.sort((a, b) => a - b); out[i] = v[MOMENTS >> 1]; }
+    return { out, all };
+  };
+  /** How much of the page looks different, in percent, leaving out where text stands or stood. */
+  const differs = (a, b, marks) => {
+    const skip = new Uint8Array(PW * PH); let n = 0, of = 0;
+    for (const [x, y, w, h] of marks) for (let r = Math.max(0, Math.floor(y * PH) - 1); r <= Math.min(PH - 1, Math.ceil((y + h) * PH) + 1); r++) for (let c = Math.max(0, Math.floor(x * PW) - 1); c <= Math.min(PW - 1, Math.ceil((x + w) * PW) + 1); c++) skip[r * PW + c] = 1;
+    for (let p = 0; p < PW * PH; p++) { if (skip[p]) continue; of++; const i = p * 4; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36) n++; }
+    return of ? n / of * 100 : 0;
+  };
+  const look = async (quiet = false) => {
+    const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0, marks: [] };
+    const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part); delete v.marks; delete v.labels;
+    const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); delete v.wide; delete v.high;
+    const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)]; let now, moved = null, livelier = false, stirs = 0;
+    // "Nothing changed" is said only after three looks over about a second: a lamp that flashes may be dark at the first.
+    for (let tries = 0; tries < 3; tries++) {
+      if (tries) await sleep(180);
+      if (!(now = await calm())) break;
+      // What passes by or flashes is measured on its own: more of it than before counts as a change too.
+      stirs = Math.max(...now.all.map(p => differs(now.out, p, at)));
+      if (!was) break;
+      moved = differs(was, now.out, near); if (quiet) { noise = Math.max(noise, moved); break; }
+      moved = moved > Math.max(0.006, noise * 2.5) ? Math.max(0.01, Math.round(moved * 100) / 100) : 0;
+      livelier = stirs > Math.max(0.02, stir * 2.5); if (moved || livelier) break;
+    }
+    if (now) { was = now.out; stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags;
+    const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null;
+    return { ...v, moved: quiet ? null : moved, ...(livelier ? { livelier } : {}), ...(sound ? { sound } : {}) };
   };
 
   async function doStep(s) {
@@ -205,7 +258,9 @@ async function trial({ start, steps, site, pictures }) {
         const at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
         if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
-        await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
+        await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
+        if (!i) { await sleep(120); const c = await calm(); if (c) was = c.out; }     // a button that only lights up under the mouse has done nothing yet
+        await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
       }
       if (s.times > 1) await sleep(Math.max(40, Math.min(250, 6000 / s.times)));
     }
@@ -215,8 +270,8 @@ async function trial({ start, steps, site, pictures }) {
   try {
     const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
-    await sleep(700); seen.push(await look());
-    for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(), ...r }); if (dead) break; }
+    await sleep(700); await look(true); seen.push(await look(true));     // twice: what moves by itself is learned first
+    for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait'), ...r }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
   return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
