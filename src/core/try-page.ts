@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look'; text: string; times: number; ms: number; x?: number; y?: number };
-type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; livelier?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] } };
+type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] } };
 export type Trial = { seen: View[]; faults: { text: string; times: number; step: number }[]; boxes: { kind: string; text: string; step: number }[]; outside: string[]; missing: string[]; stuck?: number; dead?: string; pictures?: { step: number; data: string }[] };
 /** A website instead of a file. here: a server on this PC, on these ports and nothing else. web: that site, and what it loads from the internet; never this PC or its network. */
 export type Site = { url: string; kind: 'here' | 'web'; ports?: number[] };
@@ -122,7 +122,7 @@ export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'
     const s = steps[i], box = t.boxes.filter(b => b.step === i + 1).map(b => ` It showed a message box: "${b.text}".`).join('');
     const same = v.text === was;
     // Measured, so that the model need not notice it: what moves by itself (snow, a clock hand) does not count.
-    const looks = v.moved === null || s.do === 'look' ? '' : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.moved ? same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.` : same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.';
+    const looks = v.moved === null || s.do === 'look' ? '' : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.only && v.moved ? `${same ? ' ' : '\n'}ONLY A BUTTON OR SLIDER LOOKS DIFFERENT: ${same ? 'the text did not change, and ' : 'besides the text, '}nothing else on the page changed in the second after it.` : v.moved ? same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.` : same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.';
     out.push(`STEP ${i + 1}: ${words(s)}.${v.said !== undefined ? ` ${s.do === 'js' ? 'Answer' : 'Not done'}: ${v.said}` : ''}${box}${same ? s.do === 'js' && !v.moved && !v.livelier ? '' : looks || (s.do === 'js' || s.do === 'look' ? '' : ' The text did not change.') : `\n${view(v)}${looks}`}${heard(v, i ? after[i - 1] : open)}`);
     was = v.text;
   });

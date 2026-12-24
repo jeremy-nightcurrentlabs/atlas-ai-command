@@ -71,6 +71,18 @@ test('what a step really did is measured: whether anything besides the text chan
   assert.match(said, /nothing can be heard, and no notes are left to come/); assert.match(said, /NOTES the page started[^]*E4 0\.8s, G4 0\.8s/);
 });
 
+test('snow that falls by itself, and a button that looks pressed, are not taken for lights that changed', { skip }, async () => {
+  const html = `<!doctype html><style>button { padding: 14px 40px } button.on { background: gold }</style><body style="margin:0;background:#123;color:#fff"><canvas id=k width=1000 height=500></canvas>
+    <div id=row></div><button id=play onclick="this.classList.toggle('on')">Play</button><button onclick="[...row.children].slice(0, 5).forEach(d => d.style.background = 'red')">Five lamps</button><button id=sq onclick="this.style.background='red'" style="width:40px;height:40px"></button>
+    <script>for (let i = 0; i < 40; i++) { const d = document.createElement('i'); d.style.cssText = 'display:inline-block;width:12px;height:12px;border-radius:6px;margin:4px;background:#fc6'; row.append(d); }
+    const x = k.getContext('2d'), f = Array.from({ length: 90 }, () => [Math.random() * 1000, Math.random() * 500, 1 + Math.random() * 2, .3 + Math.random()]); (function go() { x.clearRect(0, 0, 1000, 500); x.fillStyle = '#fff'; for (const p of f) { p[1] = (p[1] + p[3]) % 500; x.beginPath(); x.arc(p[0], p[1], p[2], 0, 7); x.fill(); } requestAnimationFrame(go); })();</script>`;
+  const steps = parseSteps(['press 2', 'press 3', 'click Play', 'press 4', 'click Five lamps', 'press 5', 'click #sq']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) }), did = t.seen.map(v => [v.moved, !!v.only, !!v.livelier]);
+  for (const i of [1, 2, 4, 6]) assert.deepEqual(did[i], [0, false, false], `step ${i}: ${JSON.stringify(did)}`);
+  assert.ok(did[3][0]! > 0 && did[3][1], 'only the button: ' + JSON.stringify(did)); for (const i of [5, 7]) assert.ok(did[i][0]! > 0 && !did[i][1], `step ${i}: ${JSON.stringify(did)}`);
+  assert.match(report('a.html', steps, t), /STEP 3: click Play\. ONLY A BUTTON OR SLIDER LOOKS DIFFERENT/);
+});
+
 test('faults, missing files and an endless loop are all reported, and the trial still ends', { skip }, async () => {
   const html = `<!doctype html><b>Hello</b><script src="gone.js"></script><script>addEventListener('keydown', e => { if (e.key === 'a') broken(); if (e.key === 'b') for (;;); }); console.error('odd', 4);</script>`;
   const steps = parseSteps(['press a x2', 'press b', 'press c']);
