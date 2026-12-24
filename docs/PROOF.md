@@ -303,6 +303,12 @@ What this says, plainly:
 Three things were changed because of this run and are not in its numbers: a second answer that was cut off is asked again in smaller parts, the stricter round
 is shorter (it was cut off in most jobs), and a check fills in every field again before each press.
 
+Four of the jobs that had trouble were then tried again. This is no fair test, because the changes were made for them. The two wrong checks about a tip calculator
+and the one about a shopping list were gone, and both got a card. One job still got no exam. The guessing game got worse: 12 of its 16 checks were wrong, because one new rule in the prompt was badly
+worded. With better words, in one more run of four jobs, it was 2 of 12 there and 3 of 57 over all four; three of the four got a card, all on right
+work. The two in the guessing game could not be passed by any work. Atlas now throws that kind away by itself. So how a prompt is worded
+still decides a lot, and a wrong check that the model believes twice is not noticed.
+
 ### Whole jobs, from one sentence to the card
 
 Qwen4 35B did everything here, on one PC with one graphics card: it planned, wrote the exam and made the page. Each wish was one or two sentences.
