@@ -1,5 +1,6 @@
 // Tools: what a brain may do for you while it answers, and your say over each tool.
 import { h, swap, api, act, toast, confirmBox, who, when, dur, plural } from './util.js';
+import { chromiumBlock } from './chromium.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import { riskTag, spaceWords, personName } from './approvals.js';
@@ -36,7 +37,7 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Tools' }),
       h('p', { class: 'lead', text: 'Tools let a brain do things for you while it answers, such as read a file or set a reminder. You decide what it may do.' })),
-    els.master, els.groups, els.trusted, els.recent,
+    els.master, els.groups, els.trusted, h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)), els.recent,
     h('p', { class: 'tools-honest' }, icon('info', 18), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas keeps which tool was used, by whom and when. It never keeps what was asked or answered.' })));
   live.on('tool', () => later());
   let seen = '';
@@ -108,7 +109,7 @@ function toolRow(t, off) {
       h('div', { class: 'tool-tags' }, riskTag(t.risk),
         t.everyone ? h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: 'Also for people you invited' })) : null,
         t.alwaysAsk ? h('span', { class: 'tag ask-tag', text: 'Always asks first' }) : null),
-      t.name === 'run_command' ? h('div', { class: 'row-sub', 'data-key': 'run-command-note', text: 'You can stop being asked for single commands when Atlas asks.' }) : null),
+      t.name === 'run_command' ? h('div', { class: 'row-sub', 'data-key': 'run-command-note', text: 'You can stop being asked for single commands when Atlas asks, or for a whole folder with "Change" on the Workspace screen.' }) : null),
     h('div', { class: 'tool-choice' }, seg, usual));
 }
 

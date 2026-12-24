@@ -517,3 +517,5 @@ dialog.confirm.wide { --box-w: 680px; }
 .helpers li { display: flex; align-items: flex-start; gap: 8px; }
 .helpers .ico { flex: none; margin-top: 3px; color: var(--star); }
 .ws-ask-ticks { display: grid; gap: 8px; min-width: 0; flex: 1; }
+.ws-mode-more:not(:empty) { margin-top: 12px; padding: 12px 14px; border-left: 3px solid var(--brass-fill); background: var(--surface-2); display: grid; gap: 8px; }
+.ws-mode-more p { margin: 0; color: var(--text-2); font-size: 15px; max-width: 70ch; }

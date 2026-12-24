@@ -95,6 +95,12 @@ export const part: Part = {
 
     core.parts.terminal = {
       allowed: (workspaceId: string) => term.allowed(workspaceId),
+      allow: (workspaceId: string) => term.setAllowed(workspaceId, true),
+      rights: (workspaceId: string, ctx: ToolCtx) => term.rightsNow(workspaceId, how(ctx)),
+      find: (value: unknown, ctx: ToolCtx) => findWorkspace(core, value, ctx),
+      /** The rules a command for this request runs under, for parts that start one themselves (browser.ts). */
+      rules: (ctx: ToolCtx) => ({ forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) }),
+      term,
       /** One program, a list of arguments, no shell. Answers { exitCode, output, state }; exitCode is null when it was stopped or ran out of time. */
       gitConfinedCalls: () => term.gitConfinedCalls,
       gitRelayCalls: () => term.gitRelayCalls,
@@ -122,6 +128,8 @@ export const part: Part = {
       available: () => term.where().some(w => w.allowed),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       trustKey(args, ctx) { try { return typeof args.command === 'string' && args.command.trim() ? `${findWorkspace(core, args.workspace, ctx).id}\n${args.command}` : null; } catch { return null; } },
+      // "Work freely here": no question, but only while the command really gets reduced rights.
+      free(args, ctx) { const w = findWorkspace(core, args.workspace, ctx); return !!w.free && term.rightsNow(w.id, how(ctx)) === 'reduced' && String(args.command ?? '').length < ASK_LIMIT; },
       // A command for a model on another PC: reduced rights keep it from changing things, not from reading them.
       warn(_args, ctx) {
         if (!core.guards.strict(ctx)) return null;

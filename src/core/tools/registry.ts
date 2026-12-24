@@ -40,6 +40,7 @@ export class Tools extends EventEmitter {
   private waiting = new Map<string, Approval & { done: (ok: boolean) => void; trustKey: string | null }>();
   private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
   private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
+  private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
   constructor(d: Deps) { super(); this.d = d; }
 
   register(def: ToolDef) {
@@ -80,12 +81,14 @@ export class Tools extends EventEmitter {
   private strict(ctx: ToolCtx) { return this.d.guards ? this.d.guards.strict(ctx) : !!ctx.remote; }
   private inWorkspace(def: ToolDef) { return Object.hasOwn(def.parameters.properties, 'workspace') || ['Files', 'Code map', 'Commands', 'GitHub'].includes(def.group); }
   /** Must the owner be asked about this use? Trusted commands are looked at separately, because only the exact command counts. */
-  private mustAsk(def: ToolDef, ctx: ToolCtx): boolean {
+  private mustAsk(def: ToolDef, ctx: ToolCtx, args: Record<string, any> = {}): boolean {
     const p = this.policy(def), g = this.d.guards;
     // A model on another PC: every change and every command is asked about, whatever was allowed for the owner's own models.
     // Looking is asked about as well, once for each answer: what it reads in the workspace is sent to that PC.
     if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
     if (p !== 'ask') return false;
+    // The owner lets their own models work freely in this workspace, or already said yes to this. Anything unclear is asked about.
+    if (def.free && g?.mayBeFree(ctx)) { try { if (def.free(args, ctx)) return false; } catch { /* asked about */ } }
     return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
   }
   /** What a brain is told about a tool. A model on another PC works in the open workspace only, so it is not told it could name one. */
@@ -126,7 +129,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); }
+  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
   /** The owner's answer. `always` remembers "allow" for this tool from now on. */
   answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
@@ -207,7 +210,7 @@ export class Tools extends EventEmitter {
     // People other than the owner cannot approve anything: a tool that would need asking is not run for them.
     let own = false;
     try { own = !this.strict(ctx) && def.noAsk?.(args, ctx) === true; } catch { /* then it is asked about */ }
-    if (!own && this.mustAsk(def, ctx) && !(ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) {
+    if (!own && this.mustAsk(def, ctx, args) && !(ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) {
       if (!ctx.isOwner) return { ok: false, text: 'That needs the owner\'s approval, so it was not done.' };
       if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
       let key: string | null = null;
@@ -217,7 +220,14 @@ export class Tools extends EventEmitter {
       try { { const all = def.detail?.(args, ctx); detail = all === undefined ? undefined : visible(all, false); if (detail && detail.length > MOST_DETAIL) detail = `[This is too long to show in full: ${(detail.length - MOST_DETAIL).toLocaleString('en-US')} characters at the end are not shown.]\n\n${detail.slice(0, MOST_DETAIL)}`; } } catch { detail = undefined; }
       let warn: string | undefined;
       try { warn = visible(def.warn?.(args, ctx) ?? '').slice(0, 600) || undefined; } catch { warn = undefined; }
-      if (!known && !await this.ask(def, summary, ctx, key, detail, warn)) return { ok: false, text: ctx.signal.aborted ? 'Stopped.' : 'The owner did not approve that, so it was not done.' };
+      // The same question twice in one answer would only make the owner say no twice, or the model wait twice.
+      const answer = ctx.root ?? ctx.jobId, same = this.print(def.name, JSON.stringify(args));
+      if (!known && answer && this.noes.get(answer)?.has(same)) return { ok: false, text: 'The owner was already asked exactly this during this answer and did not say yes, so it was not done and they are not asked again. Go on without it, and say in your answer what was left out.' };
+      if (!known && !await this.ask(def, summary, ctx, key, detail, warn)) {
+        if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
+        if (answer) this.noes.set(answer, (this.noes.get(answer) ?? new Set()).add(same));
+        return { ok: false, text: 'The owner did not approve that, so it was not done.' };
+      }
     }
     const started = Date.now();
     try {

@@ -46,6 +46,8 @@ export type ToolDef = {
    * The owner may then say "do not ask again for exactly this". Anything that differs by one character is asked about as before.
    */
   trustKey?(args: Record<string, any>, ctx: ToolCtx): string | null;
+  /** true: the owner has already said yes to this kind of use, for example with "work freely here" for a workspace. Looked at only for the owner's own requests. */
+  free?(args: Record<string, any>, ctx: ToolCtx): boolean;
   everyone?: boolean;           // true: people other than the owner may use it too (default: owner only)
   /** Not offered when this returns false. */
   available?(ctx: ToolCtx): boolean;

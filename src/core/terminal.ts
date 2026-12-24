@@ -52,10 +52,10 @@ const PROGRAM_OUTPUT = 200_000;
 const SECRET = /(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE|_PAT$|_DSN$|_AUTH$|DATABASE_URL|CONNECTION_?STRING)/i;
 
 /** The owner's environment without anything that looks like a secret. Proxy settings stay: commands such as installers need them. */
-export function commandEnv(): Record<string, string> {
+export function commandEnv(more: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !SECRET.test(k) && !/^ATLAS_/i.test(k)) env[k] = v;
-  return env;
+  return { ...env, ...more };
 }
 
 const sys32 = (name: string) => path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', name);
@@ -168,6 +168,9 @@ export class Terminal extends EventEmitter {
     }
     return { rights: 'full' };
   }
+  /** The separate Chromium for a project's own browser tests, once the owner installed it (see chromium.ts): where it is, and the settings that tell test programs so. */
+  browser: () => { dir: string; env: Record<string, string> } | null = () => null;
+
   /** For the owner's approval: the rights a brain's command would get in this workspace right now. */
   rightsNow(workspaceId: string, rules: Rules = this.own()): 'reduced' | 'full' | 'refused' {
     try { return this.rightsFor(this.d.workspaces.get(workspaceId), true, rules).rights; } catch { return 'full'; }
@@ -439,7 +442,7 @@ export class Terminal extends EventEmitter {
     if (!careful) {
       let child: ChildProcess;
       try {
-        child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env: commandEnv(), shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
+        child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env: commandEnv(this.browser()?.env), shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
       } catch (e) { throw new TermError(500, `The command could not be started: ${(e as Error).message}`); }
       this.runs.set(run.id, run);
       this.attach(run, child, ms, 'The command could not be started');
@@ -464,7 +467,7 @@ export class Terminal extends EventEmitter {
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
       const cwd = ready.folder;
-      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(), workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(this.browser()?.env), show: this.browser()?.dir, workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
       child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
       this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
