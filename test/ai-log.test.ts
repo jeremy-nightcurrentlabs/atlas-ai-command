@@ -60,7 +60,7 @@ test('the AI log says when an answer was cut off and when a tool request could n
     const log = read(rig.dir);
     assert.match(log, /THE ANSWER WAS CUT OFF/);
     assert.match(log, /A TOOL REQUEST COULD NOT BE READ \{"tool":"write_file","chars":\d+\}/);
-    assert.match(log, /A TOOL DID NOT WORK .*write_file.*needs/);
+    assert.match(log, /A TOOL REQUEST WAS NOT CARRIED OUT .*write_file.*cut off/);
     assert.ok(!log.includes('MARKERWORD'));
   } finally { await rig.close(); s.close(); }
 });

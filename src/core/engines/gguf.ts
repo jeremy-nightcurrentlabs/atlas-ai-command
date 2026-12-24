@@ -18,6 +18,7 @@ export type GgufInfo = {
   fileBytes: number;
   partKinds: Record<string, number>;    // how many parts are stored in each number format
   partsStart: number; headerBytes: number;   // where the list of parts starts, and where it ends
+  kvMb?: number;                        // memory for every 1,024 tokens the model keeps in mind, in MB (at most: some kinds of model need less)
   experts?: Experts;                    // set for a model made of experts: how much of it they are
 };
 
@@ -128,6 +129,15 @@ export function readGguf(file: string, wholeBytes?: number): GgufInfo {
       const mb = (n: number) => Math.round(n / 1048576);
       if (sum.experts > 0) experts = { expertsMb: mb(sum.experts), tableMb: mb(sum.table), inputMb: mb(sum.input), restMb: mb(sum.rest), share: Math.min(1, used > 0 ? used / count : 0.1) };
     }
+    // For every token the engine keeps two rows of numbers in every layer, two bytes each.
+    let kvMb: number | undefined;
+    if (arch) {
+      const layers = num(`${arch}.block_count`), heads = num(`${arch}.attention.head_count`), width = num(`${arch}.embedding_length`), kv = meta.get(`${arch}.attention.head_count_kv`) ?? heads;
+      const each = heads && width ? width / heads : 0, row = (num(`${arch}.attention.key_length`) ?? each) + (num(`${arch}.attention.value_length`) ?? each);
+      const all = Array.isArray(kv) ? kv.reduce((n: number, x) => n + (typeof x === 'number' ? x : 0), 0) : typeof kv === 'number' && layers ? kv * layers : 0;
+      const mb = all * row * 2 * 1024 / 1048576;
+      if (Number.isFinite(mb) && mb > 0) kvMb = Math.round(mb * 10) / 10;
+    }
     const tokens = meta.get('tokenizer.ggml.tokens') as { count?: number } | unknown[] | undefined;
     return {
       version, architecture: arch, name: str('general.name'), sizeLabel: str('general.size_label'), licence: str('general.license'),
@@ -135,7 +145,7 @@ export function readGguf(file: string, wholeBytes?: number): GgufInfo {
       contextLength: arch ? num(`${arch}.context_length`) : undefined, layers: arch ? num(`${arch}.block_count`) : undefined, width: arch ? num(`${arch}.embedding_length`) : undefined,
       vocabulary: Array.isArray(tokens) ? tokens.length : tokens?.count,
       hasChatTemplate: typeof meta.get('tokenizer.chat_template') === 'string',
-      parts, parameters, fileBytes, partKinds, partsStart, headerBytes, experts,
+      parts, parameters, fileBytes, partKinds, partsStart, headerBytes, kvMb, experts,
     };
   } catch (e) {
     if (e instanceof NotAModel) throw new Error(`That is not a model file Atlas can read: ${e.message}.`);

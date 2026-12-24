@@ -49,6 +49,7 @@ export type ToolDef = {
   run(args: Record<string, any>, ctx: ToolCtx): Promise<string>;
 };
 
-export type ToolCall = { id: string; name: string; args: Record<string, any> };
+export type ToolCall = { id: string; name: string; args: Record<string, any>;
+  bad?: 'cut' | 'unreadable' };   // it did not arrive whole (the model ran out of room while writing it), or made no sense: it is never carried out
 /** What the owner has chosen for a tool: always ask, allow without asking, or never. */
 export type ToolPolicy = 'ask' | 'allow' | 'off';

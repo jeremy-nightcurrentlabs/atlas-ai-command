@@ -41,6 +41,7 @@ export type Job = {
   theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
   wrote?: number;                  // grows while the model is busy with something that is not shown, so nobody takes it for stuck
   toolShare?: number;              // how much of the model's memory tools may take in this job; halved when a request was too long
+  cuts?: number;                   // how many times in a row the model ran out of room while it asked for a tool
   opened?: string[];               // tools the brain fetched with more_tools during this job (see toolbox.ts)
   squeeze?: number;                // less than 1 when the estimate of what fits turned out too high in this job
   image?: { prompt: string; negative?: string; width: number; height: number; steps: number; cfg: number; seed: number };
@@ -119,6 +120,12 @@ const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does no
 const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools (see toolbox.ts)
 const LEFT_OUT = 'left out some tools to fit this model\'s memory: ';
 const LENGTH = 'reached the length limit';
+const MOST_CUTS = 3;               // after this many requests for a tool in a row that did not arrive whole, the model is not asked again
+const OUT_OF_ROOM = 'The model ran out of memory while writing, several times in a row. Its last change was not made. Start a new conversation, or ask for something smaller';
+/** What the model is told instead of having half a request carried out. */
+const badCall = (c: ToolCall) => c.bad === 'cut'
+  ? `Your request to use ${c.name.slice(0, 60)} was cut off, because you ran out of room while writing it. Nothing was done. Do not send the same again. Make it much shorter: change one small part at a time with edit_file, or write a short first version of the file and add to it afterwards.`
+  : `The details of your request to use ${c.name.slice(0, 60)} could not be read, because they were not valid JSON. Nothing was done. Send it again with valid details.`;
 
 export class Jobs extends EventEmitter {
   private d: Deps;
@@ -528,6 +535,13 @@ export class Jobs extends EventEmitter {
             if (!calls.length) break;
             if (job.theirTools) { job.handBack = calls; break; }      // the PC that asked uses its own tools and comes back with what they said
             if (brain.pool) job.touchedBy = brain.pool.peerName;
+            // The model ran out of room in the middle of its last request for a tool: what arrived is only the start of it.
+            if (full) calls[calls.length - 1].bad = 'cut';
+            if (calls.some(c => c.bad)) {
+              job.cuts = (job.cuts ?? 0) + 1;
+              if (job.cuts >= MOST_CUTS) throw Object.assign(new Error(full ? OUT_OF_ROOM : 'The model asked for a tool in a way that could not be read, several times in a row. Its last change was not made. Ask again, or use another model'), { final: true });
+              if (full) lighten(job.messages!);
+            } else job.cuts = 0;
             job.toolSteps++;
             job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: calls });
             if (job.partial) { job.partial = ''; this.emit('reset', job); }
@@ -693,6 +707,12 @@ export class Jobs extends EventEmitter {
       for (const call of asked) {
         if (answered.has(call.id)) continue;
         if (ctx.signal.aborted) return;
+        if (call.bad) {
+          aiLog(job.id, 'A TOOL REQUEST WAS NOT CARRIED OUT', { tool: this.d.tools?.get(call.name) ? call.name : 'unknown', why: call.bad === 'cut' ? 'cut off' : 'not readable', inARow: job.cuts });
+          msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: badCall(call) });
+          this.save(job);
+          continue;
+        }
         // The brain fetches tools it was not told about. Only tools it may use anyway can be fetched, and nothing is run.
         if (call.name === MORE && !this.d.tools?.get(MORE)) {
           const may = this.d.tools && job.useTools === true ? this.d.tools.offer(ctx) : [];

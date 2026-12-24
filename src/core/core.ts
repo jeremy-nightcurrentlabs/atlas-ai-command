@@ -26,8 +26,9 @@ import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
 import { Guards } from './guards.ts';
 import { Content } from './content.ts';
-import { refusalsRemoved, runsOnInternet } from './brains/types.ts';
+import { refusalsRemoved, runsOnInternet, type Brain } from './brains/types.ts';
 import { Handed } from './handed.ts';
+import { BASIC, planCtx } from './context.ts';
 import { Heat, type CpuReader } from './heat.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
@@ -198,6 +199,15 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   governor.start();
   heat.start();
   await governor.measure();
+  // Each text model gets as much memory as this card has room for (see context.ts). Looked at again at every start.
+  const fit = (b: Brain) => {
+    const p = planCtx(b, governor.lastReading, store.getSetting('models.runMode', 'gpu') === 'mixed'), c = b.row.config;
+    if (!p || (p.ctx === c.ctx && p.kvMb === c.kvMb)) return;
+    brains.update(b.row.id, { config: { ctx: p.ctx, kvMb: p.kvMb, ctxAuto: true } }, 'atlas');
+    if (p.ctx !== (c.ctx ?? BASIC)) { store.run('DELETE FROM measured WHERE brain_id = ?', b.row.id); log('core', `${b.row.name} can keep ${p.ctx.toLocaleString('en-US')} tokens in mind on this computer (before: ${(c.ctx ?? BASIC).toLocaleString('en-US')})`); }
+  };
+  for (const b of brains.list()) { try { fit(b); } catch (e) { log('core', `the memory of ${b.row.name} was left as it is: ${(e as Error).message}`); } }
+  brains.added = b => { try { fit(b); } catch { /* it works as it is */ } };
   const recovered = jobs.recover();
   if (recovered) log('core', `${recovered} unfinished job(s) put back in line`);
 
