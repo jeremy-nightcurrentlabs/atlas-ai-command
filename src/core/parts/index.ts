@@ -17,5 +17,6 @@ import { part as browser } from './browser.ts';
 import { part as plan } from './plan.ts';
 import { part as heat } from './heat.ts';
 import { part as preview } from './preview.ts';
+import { part as knowHow } from './know-how.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers, plan, preview];
+export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers, plan, preview, knowHow];
