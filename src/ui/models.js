@@ -16,6 +16,7 @@ const els = {};
 
 const FIT = {
   great: { label: 'Runs well', cls: 'great', ico: 'check' },
+  inside: { label: 'Runs, but not fast', cls: 'ok', ico: 'check' },            // graphics built into the processor
   ok: { label: 'Fits, only just', cls: 'ok', ico: 'check' },
   mixed: { label: 'Slower, uses memory too', cls: 'mixed', ico: 'clock' },
   shared: { label: 'Shares card and memory', cls: 'mixed', ico: 'check' },     // a model of experts: made for this
@@ -219,7 +220,7 @@ function refusedNote(m) {
 }
 
 const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
-const fitOf = v => (v.fit === 'mixed' && v.experts ? 'shared' : v.fit);
+const fitOf = v => (v.fit === 'mixed' && v.experts ? 'shared' : v.fit === 'great' && cat.hardware?.gpu?.builtIn ? 'inside' : v.fit);
 const fitBadge = fit => { const f = FIT[fit] || FIT.no; return h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })); };
 const sizeOf = v => bytes(v.downloadBytes || v.sizeBytes);
 
@@ -243,13 +244,14 @@ function renderComputer() {
   // The plain sentence comes from the list itself: the biggest file the core says fits on the card.
   const fits = cat.models.filter(m => m.kind === 'text').flatMap(m => m.variants).filter(v => v.fit === 'great' || v.fit === 'ok');
   const top = fits.reduce((n, v) => Math.max(n, v.sizeBytes || 0), 0);
-  const sentence = !g.found ? 'No graphics card was found, so models run on the processor. That works, but it is slow.'
+  const sentence = !g.found ? 'No graphics card was found, so models run on the processor. That works, but it is slow. Small models are the best choice.'
+    : g.builtIn ? (top ? `Models up to about ${Math.round(top / 1e9) || 1} GB run on the graphics built into your processor. They share ordinary memory, so they are slower than a graphics card.` : 'The graphics built into your processor share ordinary memory, and too little of it is free for the models in this list.')
     : top ? `Models up to about ${Math.round(top / 1e9)} GB run fully on your graphics card.`
       : 'Your graphics card is busy or small, so the models in this list will run slowly or not at all.';
   swap(els.computer,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Your computer' })),
     h('ul', { class: 'facts' },
-      fact('card', 'Graphics card', g.found ? `${gb(g.totalMb)} of memory` : 'None found', g.found ? g.name : ''),
+      fact('card', 'Graphics card', g.found ? `${gb(g.totalMb)} of ${g.builtIn ? 'shared ' : ''}memory` : 'None found', g.found ? g.name : ''),
       g.found ? fact('usage', 'Other programs are using', `${gb(g.otherProgramsMb)} of it now`, g.exact ? '' : 'An estimate') : null,
       fact('chip', 'Memory', gb(hw.ramMb), `${gb(hw.ramFreeMb)} free now`),
       fact('chip', 'Processor', plural(hw.cpu?.cores || 0, 'core'), hw.cpu?.name || '', 'detail-only'),
@@ -273,7 +275,7 @@ function renderRun() {
   };
   swap(els.run,
     h('h2', { class: 'question', id: 'q-run', text: 'How should models run?' }),
-    h('p', { class: 'question-sub', text: 'This changes which models are suggested below.' }),
+    h('p', { class: 'question-sub', text: cat.hardware?.gpu?.found === false ? 'No graphics card was found, so this makes no difference to the advice below.' : 'This changes which models are suggested below.' }),
     h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-run' }, RUN.map(opt)));
 }
 
@@ -300,7 +302,7 @@ function renderGood() {
     rows.length ? rows.map(r => h('section', { class: 'good-row', 'aria-label': r.label },
       h('h3', { class: 'good-task', text: r.label }),
       h('ul', { class: 'picks' }, r.models.map(miniCard))))
-      : h('p', { class: 'empty', text: 'Nothing in the list suits this computer as it is set now. Try "Graphics card and memory together" above.' }));
+      : h('p', { class: 'empty', text: cat.runMode === 'mixed' || cat.hardware?.gpu?.found === false ? 'Nothing in the list suits this computer as it is now.' : 'Nothing in the list suits this computer as it is set now. Try "Graphics card and memory together" above.' }));
 }
 
 const taskMatch = (m, t) => t === 'all' || (t === 'pictures' ? m.kind === 'picture' : t === 'videos' ? m.kind === 'video' : m.tasks.includes(t) || (t === 'coding' && m.tasks.includes('coding-general')));

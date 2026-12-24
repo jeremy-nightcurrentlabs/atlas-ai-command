@@ -23,7 +23,8 @@ import { fullMb, guessExperts, leastMb, ramMb, type Experts } from './experts.ts
 
 export type RunMode = 'gpu' | 'mixed';
 export type Hardware = {
-  gpu: { found: boolean; name: string; totalMb: number; otherProgramsMb: number; exact: boolean };
+  gpu: { found: boolean; name: string; totalMb: number; otherProgramsMb: number; exact: boolean;
+    builtIn?: boolean };     // graphics inside the processor: totalMb is ordinary memory it may borrow, which the system needs too
   ramMb: number; ramFreeMb: number; cpu: { name: string; cores: number }; diskFreeMb: number; system: string;
 };
 export type Variant = { file: string; quant: string; sizeBytes: number; sha256: string; repo?: string; experts?: Experts;
@@ -43,6 +44,7 @@ export type Fit = 'great' | 'ok' | 'mixed' | 'slow' | 'no';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MB = 1024 * 1024;
+const SMALL_BYTES = 3.5e9;               // about 4 billion numbers: still a few words a second on an ordinary processor
 const UA = { 'User-Agent': 'atlas-ai-command' };
 
 // Publishers whose files are listed. Order = preference when the same model is offered by several.
@@ -73,7 +75,10 @@ export async function profile(gpu: Gpu, atlasLoadedMb: number, modelsDir: string
   try { const s = fs.statfsSync(modelsDir); diskFreeMb = Math.floor(Number(s.bavail) * Number(s.bsize) / MB); } catch { /* unknown */ }
   const cpus = os.cpus();
   return {
-    gpu: { found: !!g && g.totalMb > 0, name: g?.name ?? 'none', totalMb: g?.totalMb ?? 0, otherProgramsMb: g ? Math.max(0, g.usedMb - atlasLoadedMb) : 0, exact: g?.exact ?? false },
+    // "system" is the measurement of ordinary memory on a computer without a card: that is no card.
+    gpu: g && g.kind !== 'system' && g.totalMb > 0
+      ? { found: true, name: g.name, totalMb: g.totalMb, otherProgramsMb: Math.max(0, g.usedMb - atlasLoadedMb), exact: g.exact, ...(g.builtIn ? { builtIn: true } : {}) }
+      : { found: false, name: 'none', totalMb: 0, otherProgramsMb: 0, exact: false },
     ramMb: Math.floor(os.totalmem() / MB), ramFreeMb: Math.floor(os.freemem() / MB),
     cpu: { name: cpus[0]?.model?.trim() ?? 'unknown', cores: cpus.length }, diskFreeMb,
     system: `${process.platform} ${process.arch}`,
@@ -90,11 +95,36 @@ export const pictureNeedMb = (sizeBytes: number, workingMb = 2300, extras: { siz
 
 /** What the files of a video model take in ordinary memory: they all wait there for their turn on the card. */
 const waitingMb = (v: Variant, extras: { sizeBytes: number }[] = []) => (v.sizeBytes + (v.first?.sizeBytes ?? 0) + extras.reduce((n, x) => n + x.sizeBytes, 0)) / MB;
+const inGb = (mb: number) => Math.max(1, Math.round(mb / 1024));
+/**
+ * What models may take together on graphics built into the processor. That is ordinary memory, and the system and other
+ * programs need their part of it. A part set aside for graphics when the computer starts is not in ramMb, so it is added.
+ */
+const sharedMb = (hw: Hardware) => Math.max(0, hw.gpu.totalMb - hw.ramMb) + hw.ramMb * 0.6;
+/** Graphics memory a model can count on. */
+export const budgetMb = (hw: Hardware) => (hw.gpu.builtIn ? Math.min(hw.gpu.totalMb - hw.gpu.otherProgramsMb, sharedMb(hw)) : hw.gpu.totalMb - hw.gpu.otherProgramsMb) - 350;
+const tooBig = (needsMb: number, hw: Hardware) => `Too big for this computer: it needs about ${inGb(needsMb)} GB of memory, and this computer has ${inGb(hw.ramMb)} GB for everything.`;
+
+/** Does this picture model suit this computer? Without a card, and on graphics that share ordinary memory, all of its files count. */
+export function pictureFitOf(v: Variant, e: Pick<Entry, 'extras' | 'workingMb'>, hw: Hardware, mode: RunMode): ReturnType<typeof fitOf> {
+  const need = pictureNeedMb(v.sizeBytes, e.workingMb, e.extras), all = Math.ceil(waitingMb(v, e.extras));
+  if (!hw.gpu.found) {
+    const ram = all + (e.workingMb ?? 2300);
+    return ram <= hw.ramMb * 0.7 ? { fit: 'slow', needMb: need, onCardPct: 0, words: 'No graphics card was found, so the processor would draw. It works, but one picture can take many minutes.' }
+      : { fit: 'no', needMb: need, onCardPct: 0, words: tooBig(ram, hw) };
+  }
+  const f = fitOf(v.sizeBytes, 0, hw, mode, need);
+  // The files wait in ordinary memory, and the one at work is there a second time.
+  if (f.fit !== 'no' && hw.gpu.builtIn && need + all > sharedMb(hw)) return { fit: 'no', needMb: need, onCardPct: f.onCardPct, words: tooBig(need + all, hw) };
+  return f;
+}
+
 /** Does this video model suit this computer? It has to fit the card and ordinary memory, and is no use without a card. */
 export function videoFitOf(v: Variant, e: Pick<Entry, 'extras' | 'workingMb'>, hw: Hardware): ReturnType<typeof fitOf> {
   const need = pictureNeedMb(v.sizeBytes, e.workingMb, e.extras), ram = waitingMb(v, e.extras), gb = (n: number) => Math.round(n / 1024);
   if (!hw.gpu.found) return { fit: 'no', needMb: need, onCardPct: 0, words: 'Making videos needs a graphics card, and none was found.' };
   const f = fitOf(v.sizeBytes, 0, hw, 'gpu', need);
+  if (f.fit !== 'no' && hw.gpu.builtIn && need + ram > sharedMb(hw)) return { fit: 'no', needMb: need, onCardPct: f.onCardPct, words: tooBig(need + ram, hw) };
   if (f.fit !== 'no' && ram > hw.ramMb * 0.6) return { fit: 'no', needMb: need, onCardPct: f.onCardPct, words: `Too big for this computer: its files need about ${gb(ram)} GB of ordinary memory, and this computer has ${gb(hw.ramMb)} GB for everything.` };
   return f;
 }
@@ -106,9 +136,21 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
   if (!hw.gpu.found) {
     return inMemory <= hw.ramMb * 0.7
       ? { fit: 'slow', needMb: need, onCardPct: 0, words: 'No graphics card was found, so this would run on the processor: it works, but slowly.' }
-      : { fit: 'no', needMb: need, onCardPct: 0, words: 'Too big for this computer.' };
+      : { fit: 'no', needMb: need, onCardPct: 0, words: tooBig(inMemory, hw) };
   }
-  const budget = hw.gpu.totalMb - hw.gpu.otherProgramsMb - 350;
+  const budget = budgetMb(hw);
+  if (hw.gpu.builtIn) {
+    // Card and ordinary memory are the same memory here, so nothing is won by sharing between the two.
+    if (need <= budget * 0.88) return { fit: 'great', needMb: need, onCardPct: 100, words: 'Runs on the graphics built into your processor. A graphics card with its own memory would be faster.' };
+    if (need <= budget) return { fit: 'ok', needMb: need, onCardPct: 100, words: 'Runs on the graphics built into your processor, but only just. It uses ordinary memory, so close other big programs first.' };
+    const pct = Math.max(0, Math.min(99, Math.floor(budget / need * 100)));
+    // They may borrow only a part of the memory. The rest of a model can stay with the processor, while all of it leaves the system enough.
+    if (fixedNeedMb === undefined && !experts && pct >= 20 && inMemory + 350 <= sharedMb(hw) - hw.gpu.otherProgramsMb) return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Too big for the graphics built into your processor alone. ${mode === 'mixed' ? `About ${pct}% would run there and the rest on the processor` : 'It would only run if you allow "graphics card and memory together"'}, and it is slower.` };
+    // A model of experts keeps a whole copy of them in ordinary memory, next to what the graphics hold.
+    const least = experts ? leastMb(experts, mmprojBytes / MB) : Infinity;
+    if (experts && least <= budget && least + ramMb(experts) <= sharedMb(hw) - hw.gpu.otherProgramsMb) return { fit: 'mixed', needMb: need, onCardPct: pct, words: `Too big for the graphics built into your processor alone. ${mode === 'mixed' ? 'Atlas shares it between them and the processor' : 'It would only run if you allow "graphics card and memory together"'}. Both use the same memory, so close other big programs first.${experts.guess ? ' This is an estimate from the name of the model.' : ''}` };
+    return { fit: 'no', needMb: need, onCardPct: pct, words: need > sharedMb(hw) - 350 ? tooBig(need, hw) : 'Too big for the graphics built into your processor as things are now. Closing other programs may help.' };
+  }
   if (need <= budget * 0.88) return { fit: 'great', needMb: need, onCardPct: 100, words: 'Runs fully on your graphics card, with room to spare.' };
   if (need <= budget) return { fit: 'ok', needMb: need, onCardPct: 100, words: 'Fits on your graphics card, but only just. Close other graphics-heavy programs first.' };
   const pct = Math.max(0, Math.min(99, Math.floor(budget / need * 100)));
@@ -125,7 +167,15 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
       ? `Too big for the graphics card alone. About ${pct}% would run on the card and the rest in ordinary memory: it works, but noticeably slower.`
       : `Too big for the graphics card alone. It would only run if you allow "graphics card and memory together", and then noticeably slower.` };
   }
-  return { fit: 'no', needMb: need, onCardPct: pct, words: 'Too big for this computer.' };
+  return { fit: 'no', needMb: need, onCardPct: pct, words: need <= hw.gpu.totalMb - 350 ? 'Other programs are using too much of the graphics card just now. Close them, and this model fits.' : `Too big for this computer: it needs about ${(need / 1024).toFixed(1)} GB of graphics memory, and your graphics card has ${inGb(hw.gpu.totalMb)} GB${need <= hw.gpu.totalMb ? ', of which a little must stay free' : ''}.` };
+}
+
+/** One sentence about this computer, for the first-time setup. */
+export function computerWords(hw: Hardware): string {
+  const g = hw.gpu, ram = `${inGb(hw.ramMb)} GB of memory`;
+  if (!g.found) return `No graphics card was found. Atlas can still run small models on the processor, slowly. This computer has ${ram}.`;
+  if (g.builtIn) return `This computer has ${ram}. Its graphics are built into the processor and share that memory, so small models suit it best.`;
+  return `This computer has ${/^[aeio]|^AMD\b|^NVIDIA\b/i.test(g.name) ? 'an' : 'a'} ${g.name} with ${inGb(g.totalMb)} GB of graphics memory and ${ram}.`;
 }
 
 // ---------- reading Hugging Face
@@ -347,7 +397,7 @@ export class Catalog extends EventEmitter {
     const models = cur.entries.map(e => {
       const extra = (e.extras ?? []).reduce((n, x) => n + x.sizeBytes, 0);
       const variants = e.variants.map(v => {
-        const f = e.kind === 'video' ? videoFitOf(v, e, hw) : fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, e.kind === 'picture' ? pictureNeedMb(v.sizeBytes, e.workingMb, e.extras) : undefined, e.kind === 'text' ? this.expertsFor(e, v) : null);
+        const f = e.kind === 'video' ? videoFitOf(v, e, hw) : e.kind === 'picture' ? pictureFitOf(v, e, hw, mode) : fitOf(v.sizeBytes, e.mmproj?.sizeBytes ?? 0, hw, mode, undefined, this.expertsFor(e, v));
         const brain = have.get(`hf:${e.id}/${v.file}`);
         return { file: v.file, quant: v.quant, sizeBytes: v.sizeBytes, downloadBytes: v.sizeBytes + (v.first?.sizeBytes ?? 0) + (e.mmproj?.sizeBytes ?? 0) + extra, ...f,
           usable: f.fit === 'great' || f.fit === 'ok' || f.fit === 'slow' || (f.fit === 'mixed' && mode === 'mixed'),
@@ -361,7 +411,9 @@ export class Catalog extends EventEmitter {
         page: `https://huggingface.co/${e.id}` };
     });
     // Recommended: for each kind of work, the largest models that run fully on the graphics card (larger usually means more capable).
-    const good = (m: typeof models[number]) => m.fit === 'great' || m.fit === 'ok';
+    // Without a card everything runs on the processor. There the small ones are the good ones: a big one fits, but takes minutes for an answer.
+    const smallOne = (m: typeof models[number]) => (m.variants.find(v => v.file === m.best)?.sizeBytes ?? Infinity) <= SMALL_BYTES;
+    const good = (m: typeof models[number]) => m.fit === 'great' || m.fit === 'ok' || (!hw.gpu.found && m.fit === 'slow' && m.kind === 'text' && smallOne(m));
     const recommended: Record<string, string[]> = {};
     for (const task of ['chat', 'coding', 'ui', 'vision', 'reasoning', 'fast', 'pictures', 'videos']) {
       const pool = models.filter(m => good(m) && !m.abliterated && (task === 'pictures' ? m.kind === 'picture' : task === 'videos' ? m.kind === 'video' : m.kind === 'text' && (m.tasks.includes(task) || (task === 'coding' && m.tasks.includes('coding-general')))));
@@ -675,7 +727,7 @@ export class Catalog extends EventEmitter {
     if (j.ac.signal.aborted) throw new Error('cancelled');
     const projBytes = proj ? fs.statSync(proj).size : 0;
     const need = needMb(variant.sizeBytes, projBytes);
-    const budget = hw.gpu.totalMb - hw.gpu.otherProgramsMb - 350;
+    const budget = budgetMb(hw);
     const config: Record<string, any> = { modelPath: model, source, ctx: 8192, sizeBytes: variant.sizeBytes };
     if (proj) config.mmprojPath = proj;
     // A model of experts is planned anew at every load, from what is free then: see the Governor.

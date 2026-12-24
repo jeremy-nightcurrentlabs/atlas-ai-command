@@ -10,6 +10,7 @@
 // KIND of work is under way. Never: words of a request, names of people, files, tools, or models the guest may not use.
 // Everything that arrives is treated as a claim by a stranger: checked for kind, length and range, and used only as data.
 import type http from 'node:http';
+import type { GpuReading } from '../gpu.ts';
 import { familyOf, type Tally } from './scores.ts';
 import { isTask, type Task } from './tasks.ts';
 
@@ -18,11 +19,13 @@ export type Timing = { beatMs: number; lateMs: number; lostMs: number; gatherMs:
 export const TIMING: Timing = { beatMs: 3000, lateMs: 7000, lostMs: 12_000, gatherMs: 200, retryMs: 1000, retryMaxMs: 30_000, olderMs: 60_000 };
 
 export type CardModel = { id: string; name: string; family: string; label: string; kind: 'text' | 'picture'; ctx: number; sizeMb: number; loaded: boolean; tps: number | null; loadMs: number | null; pictureMs: number | null };
+/** builtIn: graphics inside the processor. They borrow ordinary memory, and are not as quick as a card. */
+export type MeshCard = { name: string; totalMb: number; freeMb: number; builtIn?: boolean };
 export type CardWork = { kind: 'text' | 'picture'; task: Task; model: string; state: 'running' | 'queued'; forMs: number; leftMs: number; mine: boolean };
 export type Sections = {
   hello: { v: number; node: string };
   state: { switch: 'open' | 'paused' | 'draining' | 'held'; taking: boolean };
-  load: { waitMs: number; waiting: number; running: number; busy: number; gpu: { name: string; totalMb: number; freeMb: number } | null };
+  load: { waitMs: number; waiting: number; running: number; busy: number; gpu: MeshCard | null };
   models: CardModel[];
   work: CardWork[];
   hidden: boolean;                          // the owner chose not to show the queue
@@ -31,6 +34,15 @@ export type Sections = {
 };
 export type Card = Sections & { at: number };          // at: when it was last changed, on this PC's clock
 export const NODE_ID = /^[0-9a-f]{16}$/;
+
+/** The card as other PCs are told of it. They keep 60 letters of a name, so a long one ends at a word. */
+export function meshCard(g: GpuReading | null | undefined, freeInMb = 1): MeshCard | null {
+  if (!g || g.kind === 'system') return null;
+  let name = g.name.replace(/\s*\(built in\b.*$/i, '').trim();
+  const room = g.builtIn ? 60 - ' (built in)'.length : 60;
+  if (name.length > room) name = name.slice(0, room + 1).replace(/\s+\S*$/, '').slice(0, room).trim();
+  return { name: g.builtIn ? `${name} (built in)` : name, ...(g.builtIn ? { builtIn: true } : {}), totalMb: g.totalMb, freeMb: Math.round(g.freeMb / freeInMb) * freeInMb };
+}
 
 // ---------- reading what another PC says
 
@@ -44,7 +56,7 @@ const READ: { [K in keyof Sections]: (v: any) => Sections[K] | undefined } = {
   hello: v => (v && Number.isInteger(v.v) && v.v >= 1 && typeof v.node === 'string' && NODE_ID.test(v.node) ? { v: Math.min(v.v, 1000), node: v.node } : undefined),
   state: v => (v && ['open', 'paused', 'draining', 'held'].includes(v.switch) ? { switch: v.switch, taking: v.taking === true } : undefined),
   load: v => (v && typeof v === 'object' ? { waitMs: num(v.waitMs, 24 * HOUR), waiting: Math.round(num(v.waiting, 100_000)), running: Math.round(num(v.running, 1000)), busy: num(v.busy, 1),
-    gpu: v.gpu && typeof v.gpu === 'object' && word(v.gpu.name, 60) ? { name: word(v.gpu.name, 60), totalMb: Math.round(num(v.gpu.totalMb, 10_000_000)), freeMb: Math.round(num(v.gpu.freeMb, 10_000_000)) } : null } : undefined),
+    gpu: v.gpu && typeof v.gpu === 'object' && word(v.gpu.name, 60) ? { name: word(v.gpu.name, 60), ...(v.gpu.builtIn === true ? { builtIn: true } : {}), totalMb: Math.round(num(v.gpu.totalMb, 10_000_000)), freeMb: Math.round(num(v.gpu.freeMb, 10_000_000)) } : null } : undefined),
   models: v => list(v, 50).filter(m => typeof m.id === 'string' && /^[\w-]{1,40}$/.test(m.id) && word(m.name, 60)).map(m => {
     const label = word(m.label, 80).replace(/[\\/]/g, '').toLowerCase();
     return { id: m.id, name: word(m.name, 60), label, family: familyOf(label, word(m.name, 60)), kind: m.kind === 'picture' ? 'picture' as const : 'text' as const,

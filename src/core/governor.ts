@@ -50,6 +50,10 @@ export type GovernorDeps = {
   mayShare?: () => boolean;
   /** An engine stopped by itself. True when a safer setting was found for it, so the same way may be tried again. */
   crashed?: (brainId: string) => boolean;
+  /** What the engine's own log says about why it stopped: the card gave up, or the card had no room. */
+  whyStopped?: (brainId: string) => 'card' | 'memory' | null;
+  /** True when a running engine has lost its card. Cards other than NVIDIA's do not end the engine then: it stays, and every answer after fails. */
+  cardLost?: (brainId: string) => boolean;
   opts?: Partial<GovernorOpts>;
   now?: () => number;
 };
@@ -239,7 +243,15 @@ export class Governor extends EventEmitter {
       released = true;
       this.running.delete(t.brainId);
       const l = this.leases.get(t.brainId);
-      if (l && l === lease) { l.state = 'idle'; l.lastUsed = this.now(); }
+      if (l && l === lease) {
+        l.state = 'idle'; l.lastUsed = this.now();
+        // The engine still runs but its card is gone: it is stopped, so the next job gets a fresh one.
+        if (l.proc?.alive && this.d.cardLost?.(t.brainId)) {
+          const safer = this.d.crashed?.(t.brainId);
+          if (!safer && l.shared) this.steps.set(t.brainId, { step: Math.min(SPLITS - 1, (l.step ?? 0) + 1), at: Date.now() });
+          this.unload(t.brainId, 'the graphics card stopped answering it').then(() => this.pump(), () => {});
+        }
+      }
       this.emit('change');
       this.pump();
     };
@@ -262,6 +274,12 @@ export class Governor extends EventEmitter {
     };
     this.emit('change');
     t.resolve({ brain, release });
+  }
+
+  /** A few plain words on why an engine stopped, from its own log. Empty when the log does not tell. */
+  private why(brainId: string): string {
+    const w = this.d.whyStopped?.(brainId);
+    return w === 'memory' ? 'The graphics card ran out of memory. Close other programs that use it, or choose a smaller model' : w === 'card' ? 'The graphics card or its driver stopped answering' : '';
   }
 
   /** What a brain is expected to take: its estimate, or more if it was once seen to use more. Never less. */
@@ -289,6 +307,8 @@ export class Governor extends EventEmitter {
       // Where the numbers are only approximate (no card that tells them), they are not trusted to fit two
       // models together: one model of ours at a time.
       const fits = r.exact ? r.freeMb - spokenFor - this.opts.marginMb >= need : !others && spokenFor === 0;
+      // On the processor all of the model is in ordinary memory. One that is bigger than that would bring the whole computer to a halt.
+      if (r.kind === 'system' && Number.isFinite(need) && need > r.totalMb) return { ok: false, never: true, holdsLine: false, reading: r, reason: `This model needs about ${mb(need)} MB of memory. No graphics card was found, and this computer has ${mb(r.totalMb)} MB for everything` };
       // No exact numbers: the engine works out for itself how much fits.
       if (fits) return { ok: true, reading: r, shareMb: share && !r.exact ? 0 : undefined };
       if (!Number.isFinite(need) || !Number.isFinite(least)) return { ok: false, never: true, holdsLine: false, reading: r, reason: 'It cannot be told how much memory this model needs' };
@@ -353,7 +373,7 @@ export class Governor extends EventEmitter {
             if (!expected && !this.d.crashed?.(id) && lease.shared) this.steps.set(id, { step: Math.min(SPLITS - 1, (lease.step ?? 0) + 1), at: Date.now() });
             this.leases.delete(brain.row.id);
             this.running.delete(brain.row.id);
-            if (!expected) this.note(`${brain.row.name} stopped unexpectedly; its memory is counted as free again`);
+            if (!expected) { const why = this.why(id); this.note(`${brain.row.name} stopped unexpectedly; its memory is counted as free again${why ? '. ' + why : ''}`); }
             this.emit('engine-exit', brain.row.id, expected);
             this.pump();
           }
@@ -367,8 +387,9 @@ export class Governor extends EventEmitter {
       } catch (e) {
         if (this.leases.get(brain.row.id) === lease) this.leases.delete(brain.row.id);
         await proc?.stop();                      // it had started, but something went wrong after that: nothing may stay behind unseen
-        const msg = (e as Error).message;
+        let msg = (e as Error).message;
         if (msg !== 'start cancelled' && !lease.abort!.signal.aborted) {
+          if ((e as any).stoppedLoading) { const why = this.why(brain.row.id); if (why) msg += '. ' + why; }
           this.note(`${brain.row.name} could not be loaded: ${msg}`);
           // Fail the job that asked, so nothing waits for ever on a model that cannot start.
           if (this.queue.includes(t)) { this.take(t); t.reject(new Error(`Could not load ${brain.row.name}: ${msg}`)); }

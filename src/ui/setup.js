@@ -537,11 +537,11 @@ const PAGES = {
     return [
       head('Your computer', s.words, 'Atlas looked at this computer so it can suggest models that suit it.'),
       h('ul', { class: 'facts setup-facts' },
-        fact('card', 'Graphics card', g.found ? `${gb(g.totalMb)} of memory` : 'None found', g.found ? g.name : 'Models will run on the processor'),
+        fact('card', 'Graphics card', g.found ? `${gb(g.totalMb)} of ${g.builtIn ? 'shared ' : ''}memory` : 'None found', g.found ? g.name : 'Models will run on the processor'),
         fact('chip', 'Memory', gb(hw.ramMb), `${gb(hw.ramFreeMb)} free now`),
         fact('store', 'Free disk space', gb(hw.diskFreeMb), 'for new models')),
       h('h2', { class: 'question', id: 'setup-q-run', text: 'How should models run?' }),
-      h('p', { class: 'question-sub', text: 'If you are not sure, leave it as it is and press Next. You can change it later on the Models screen.' }),
+      h('p', { class: 'question-sub', text: (g.found === false ? 'This is for computers with a graphics card, so you can press Next. ' : '') + 'If you are not sure, leave it as it is and press Next. You can change it later on the Models screen.' }),
       h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'setup-q-run' }, RUN.map(opt)),
     ];
   },

@@ -9,7 +9,7 @@ import { freePort } from '../src/core/engines/supervisor.ts';
 import { sizeUp } from '../src/core/mesh/tasks.ts';
 import { familyOf, paramsOf, Scores, startMark } from '../src/core/mesh/scores.ts';
 import { choose, type Option } from '../src/core/mesh/router.ts';
-import { Frames, Listener, readCard, TIMING, type Card } from '../src/core/mesh/pulse.ts';
+import { Frames, Listener, meshCard, readCard, TIMING, type Card } from '../src/core/mesh/pulse.ts';
 
 const FAST = { beatMs: 200, lateMs: 700, lostMs: 1200, gatherMs: 30, retryMs: 100, retryMaxMs: 400, olderMs: 500 };
 const hi = [{ role: 'user' as const, content: 'hello there' }];
@@ -112,6 +112,22 @@ test('what another PC says is cut to size, and nonsense is left out', () => {
   assert.equal(readCard(c, { hello: { v: 1, node: 'b'.repeat(16) } })!.hello.node, 'a'.repeat(16), 'who a PC is does not change');
   const f = new Frames(100); assert.throws(() => f.push(Buffer.from('x'.repeat(200))), /too much/);
   const g = new Frames(); assert.deepEqual([...g.push(Buffer.from('event: beat\nda')), ...g.push(Buffer.from('ta: {"seq":1}\n\ndata: {bad\n'))], [{ event: 'beat', data: { seq: 1 } }]);
+});
+
+test('the name of any maker\'s card is told whole and shown short', async () => {
+  // The screen's own file, with a stand-in for the few things it asks a browser for when it is read.
+  const g0 = globalThis as any, had = g0.window; g0.window ??= { matchMedia: () => ({ matches: true, addEventListener() {} }) }; g0.matchMedia ??= g0.window.matchMedia;
+  const { shortCard } = await import('../src/ui/mesh-map.js').finally(() => { if (!had) delete g0.window; }) as { shortCard: (g: unknown) => string };
+  const short = (name: string, more = {}) => shortCard({ name, ...more });
+  for (const [name, want] of [['NVIDIA GeForce RTX 4090', 'RTX 4090'], ['NVIDIA RTX A6000', 'RTX A6000'], ['Tesla P40', 'Tesla P40'], ['AMD Radeon RX 7900 XTX', 'RX 7900 XTX'], ['AMD Radeon Pro W7800', 'Radeon Pro W7800'], ['Intel(R) Arc(TM) A770 Graphics', 'Arc A770'],
+    ['Intel(R) UHD Graphics 770', 'UHD 770'], ['Intel Arc B580', 'Arc B580'], ['Moore Threads MTT S80', 'Moore Threads MTT S80'], ['AMD graphics card', 'AMD graphics card'], ['Intel(R) Graphics', 'Intel Graphics']]) assert.equal(short(name), want);
+  const g = { kind: 'amd', name: 'AMD Radeon Graphics (built in, memory shared with the system)', builtIn: true, totalMb: 8000, freeMb: 5000, usedMb: 3000, exact: false, at: 1 } as const;
+  assert.deepEqual(meshCard(g, 512), { name: 'AMD Radeon Graphics (built in)', builtIn: true, totalMb: 8000, freeMb: 5120 });
+  assert.equal(shortCard(meshCard(g)), 'Radeon, built in');
+  const long = meshCard({ ...g, name: 'AMD Ryzen AI Max+ PRO 395 with Radeon 8060S Graphics of a very long name' })!.name;
+  assert.ok(long.length <= 60 && /\w \(built in\)$/.test(long), long);
+  assert.equal(meshCard({ ...g, kind: 'system' }), null);
+  assert.deepEqual(readCard(null, { hello: { v: 1, node: 'a'.repeat(16) }, state: { switch: 'open', taking: true }, load: { gpu: meshCard(g) }, models: [] })?.load.gpu, meshCard(g));
 });
 
 test('a line that goes silent, floods or lies is dropped, and opened again', async () => {

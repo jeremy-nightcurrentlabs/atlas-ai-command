@@ -77,6 +77,30 @@ test('a sleeping card: what it put aside still counts as used, and it is not ask
   assert.equal(w.asleep, undefined); assert.equal(w.usedMb, 9216); assert.equal(w.tempC, 40);
 });
 
+test('after waking, a model that still waits in ordinary memory keeps its place on the card until it is back or gone', () => {
+  const m = machine();
+  const c = m.card(0, { vram: 16 * GB, used: 10 * GB, gtt: 16 * GB, gttUsed: 1 * GB }), card = findAmd(m.files)!, usedGb = () => measureAmd(card, 8000).usedMb / 1024;
+  assert.equal(usedGb(), 10, 'awake, what programs keep in ordinary memory does not count');
+  c.set({ 'power/runtime_status': 'suspending', mem_info_vram_used: 0, mem_info_gtt_used: 11 * GB }); assert.equal(usedGb(), 10);
+  c.set({ 'power/runtime_status': 'suspended', mem_info_gtt_used: 6 * GB }); assert.equal(usedGb(), 10, 'not all of it is told while the card sleeps');
+  c.set({ 'power/runtime_status': 'active', mem_info_gtt_used: 11 * GB }); assert.equal(usedGb(), 10, 'awake, but nothing is back yet');
+  c.set({ mem_info_vram_used: 10 * GB, mem_info_gtt_used: 1 * GB }); assert.equal(usedGb(), 10);
+  c.set({ mem_info_vram_used: 2 * GB }); assert.equal(usedGb(), 2, 'back in place, the plain number counts again');
+  c.set({ 'power/runtime_status': 'suspended', mem_info_vram_used: 0, mem_info_gtt_used: 3 * GB }); measureAmd(card, 8000);
+  c.set({ 'power/runtime_status': 'active', mem_info_gtt_used: 0 }); assert.equal(usedGb(), 0, 'unloaded');
+});
+
+test('a real card whose driver is ready later than the graphics inside the processor is still taken', async () => {
+  const m = machine(), was = process.env.PATH; process.env.PATH = '';
+  try {
+    m.card(0, { device: '0x164e', revision: '0xc1', vram: GB / 2, used: 0, gtt: 16 * GB, gttUsed: 0, builtIn: true });
+    const gpu = new SystemGpu(m.files);
+    assert.equal((await gpu.measure(true)).builtIn, true);
+    m.card(1, { vram: 24 * GB, used: 0 });
+    assert.equal((await gpu.measure(true)).totalMb, 24576);
+  } finally { process.env.PATH = was; }
+});
+
 test('no card, an old driver, and a card that stops answering', async () => {
   const m = machine();
   assert.equal(findAmd(m.files), null); assert.equal(findAmd({ ...m.files, drm: '/nothing/here' }), null);
