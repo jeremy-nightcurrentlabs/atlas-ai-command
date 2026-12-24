@@ -128,6 +128,15 @@ test('a page that was written is tried again by Atlas, only for what the request
     // no key is named: nothing is opened. And never more than four times in one answer.
     let n = b.runs.length; t = await told('Make plain.html: our opening hours.', write('plain.html')); assert.doesNotMatch(t[0], /Atlas tried/); assert.equal(b.runs.length, n);
     b.state.answer = answers; t = await told(NEW, ...Array.from({ length: 5 }, () => write('show.html'))); assert.deepEqual(t.map(x => /Atlas tried/.test(x)), [true, true, true, true, false]);
+    // three changes asked for in one go: only the last of them is followed by a look, also when the first wrote the page anew
+    b.state.answer = answers; n = b.runs.length;
+    const call = (id: string, name: string, p = 'show.html') => ({ id, name, args: { path: p } }), job: any = { id: 'inone', workspaceId: b.ws, messages: [{ role: 'user', content: NEW }, { role: 'assistant', content: '', toolCalls: [call('a', 'write_file'), call('b', 'edit_file', './show.html'), call('c', 'edit_file', 'other.css')] }] };
+    b.core.jobs.live.set(job.id, job);
+    try {
+      const after = (whole: boolean) => b.core.parts.firstLook.after({ userId: 'owner', isOwner: true, jobId: job.id, space: 'workspace', signal: new AbortController().signal, workspaceId: b.ws }, 'show.html', whole);
+      assert.equal(await after(true), ''); assert.equal(b.runs.length, n); job.messages.push({ role: 'tool', toolCallId: 'a', name: 'write_file', content: 'x' });
+      assert.match(await after(false), /^Atlas tried show\.html as it is now/);
+    } finally { b.core.jobs.live.delete(job.id); }
   } finally { await b.rig.close(); }
 });
 
@@ -143,7 +152,7 @@ test('Stop ends the look at once, and at the time limit what is there is used', 
     assert.equal(j.result, 'stopped'); assert.ok(Date.now() - at < 1500, `it took ${Date.now() - at} ms`); assert.equal(j.tool, undefined);
     assert.equal(j.messages.some((m: any) => m.role === 'assistant'), false, 'the model was not asked');
     // the limit: the page opened, the keys never came back, and the buttons could not be started any more
-    b.core.parts.firstLook.limit = 700; b.runs.length = 0;
+    b.core.parts.firstLook.limit = b.core.parts.firstLook.keysLimit = 700; b.runs.length = 0;
     b.state.answer = (s, signal, longest) => (s.length ? hang(signal, longest) : sleep(600).then(() => answers(s)));
     const began = Date.now(), said = await b.ask(LIGHTS);
     assert.match(said, /^Atlas tried lights\.html[^]*It opened without faults\.[^]*No time was left to try: [^\n]*click "Play"[^\n]*keys 1 to 5/); assert.ok(Date.now() - began < 4000, `it took ${Date.now() - began} ms`);
