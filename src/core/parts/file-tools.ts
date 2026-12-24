@@ -96,7 +96,7 @@ function tools(core: Core): ToolDef[] {
   const anyChangeable = () => here().some(w => w.write);
   const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
   // Change tools are not offered at all while no workspace allows changes, so nothing is asked of the owner for nothing.
-  const change = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'change', available: anyChangeable, ...def });
+  const change = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'change', available: anyChangeable, free: (args, ctx) => !!find(args.workspace, ctx).free, ...def });
 
   return [
     look({

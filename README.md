@@ -39,7 +39,11 @@ It is built for a home, and made to be easy for people who are not technical.
 - **Tools, with you in charge.** A model can read files in folders you chose, set reminders,
   work out sums, read a web page, run a command or use a tool you made yourself. Each tool is
   Ask first, Allow or Off. Anything that runs a program asks every time, unless you
-  said "do not ask again" for that exact command or marked your own tool as trusted.
+  said "do not ask again" for that exact command, let Atlas work freely in that folder, or marked your own tool as trusted.
+- **As much freedom as you give.** For each folder you choose: look only, ask before every change, or work freely. A model that
+  works freely changes files, runs commands and tests, and tries its work without a question each time, with reduced rights.
+- **A real browser for its work.** A model opens the pages it makes, starts a project's own server and uses the site like a
+  person would, and can open websites when you say yes. For tests that need a browser of their own, a button installs Chromium.
 - **Your PC, your rules.** Every safeguard you meet while working can be lifted: for 15 minutes, an
   hour, eight hours, or until you put it back. Atlas tells you the risk first, and a line at the top
   of every screen shows what is off. Each person decides this for their own PC only.

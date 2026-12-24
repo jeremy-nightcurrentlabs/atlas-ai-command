@@ -2,11 +2,17 @@
 //
 // It is this same app, started a second time by the core (src/core/try-page.ts) with "--try-page". What keeps it closed:
 //   - no internet: every request that is not for a file of the page itself is refused, names are never looked up;
+//     The one exception is ATLAS_TRY_SITE (src/core/parts/browser.ts), which opens an address instead of a file:
+//       "here": a server the core just started for this trial, on its own ports of this PC, and nothing else;
+//       "web":  a website the owner said yes to, and what it loads. Never this PC, the home network or another site;
 //   - no files: it asks the core for each file by name, and the core applies the rules of the workspace;
 //   - the page runs in the browser's own sandbox, with no bridge to this program, and is gone when the trial ends.
 // It draws without the graphics card, so a loaded model keeps all of its memory.
 const { app, BrowserWindow, protocol, session } = require('electron');
 
+const net = require('node:net');
+
+const SITE = process.env.ATLAS_TRY_SITE || '';
 const HOME = 'atlas-try://page/';
 const WIDE = 1100, HIGH = 800;
 const SETTLE = 350, ONE_STEP = 8000, MOST_SAID = 30;
@@ -15,7 +21,8 @@ const send = m => { try { process.send(m); } catch { app.exit(1); } };
 
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('enable-unsafe-swiftshader');       // 3D pages still draw, on the processor
-app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+if (SITE !== 'web') app.commandLine.appendSwitch('host-resolver-rules', SITE ? 'MAP * ~NOTFOUND, EXCLUDE localhost' : 'MAP * ~NOTFOUND');
+if (SITE) { app.commandLine.appendSwitch('disable-quic'); app.commandLine.appendSwitch('disable-blink-features', 'WebTransport'); }
 app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
 if (process.env.ATLAS_TRY_DIR) app.setPath('userData', process.env.ATLAS_TRY_DIR);
 if (app.dock) app.dock.hide();
@@ -78,16 +85,43 @@ function key(name) {
 }
 
 // ---------- one trial
-async function trial({ start, steps }) {
+// Addresses of this PC, of the network it is on, and others that are not the open internet.
+const near = new net.BlockList();
+for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 3]]) near.addSubnet(a, n, 'ipv4');
+const isNear = ip => { const v = net.isIP(ip); if (v === 4) return near.check(ip); if (v !== 6) return true;
+  return !/^[23]/.test(ip) || /^2002:/i.test(ip) || /^2001:0?:/i.test(ip); };           // of IPv6, only ordinary public addresses, and none that wrap an older one
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/;
+
+/** For an address: what may be loaded, and where the page itself may go. */
+function rules(site, ses) {
+  const first = new URL(site.url), ports = new Set((site.ports ?? []).map(String));
+  if (SITE === 'here') { const ok = async u => /^(http|ws):$/.test(u.protocol) && LOCAL.test(u.hostname) && ports.has(u.port || '80'); return { load: ok, go: u => /^http:$/.test(u.protocol) && LOCAL.test(u.hostname) && ports.has(u.port || '80') }; }
+  const known = new Map(), bare = h => h.replace(/^www\./, '');
+  const open = h => { if (!known.has(h)) known.set(h, (async () => { const ip = h.replace(/^\[|\]$/g, ''); if (net.isIP(ip)) return !isNear(ip); try { const r = await ses.resolveHost(h); return r.endpoints.length > 0 && r.endpoints.every(e => !isNear(e.address)); } catch { return false; } })()); return known.get(h); };
+  return { load: async u => /^(https?|wss?):$/.test(u.protocol) && await open(u.hostname),
+    go: u => { const a = bare(first.hostname), b = bare(u.hostname); return /^https?:$/.test(u.protocol) && (a === b || a.endsWith('.' + b) || b.endsWith('.' + a)); } };
+}
+
+async function trial({ start, steps, site }) {
   const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
   const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
   let now = 0;                                                    // the step being done; 0 while the page opens
 
   const ses = session.fromPartition('try');                       // in memory only
-  await ses.setProxy({ proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '<-loopback>' });
+  const may = SITE ? rules(site, ses) : null;
+  // Everything that is not meant to be reached is sent to a proxy that is not there. A website uses the ordinary way out.
+  if (SITE === 'web') await ses.setProxy({ mode: 'system' });
+  else await ses.setProxy({ proxyRules: 'http://127.0.0.1:9', proxyBypassRules: ['<-loopback>', ...(may ? site.ports.flatMap(p => [`localhost:${p}`, `127.0.0.1:${p}`, `[::1]:${p}`]) : [])].join(';') });
   ses.setPermissionRequestHandler((_w, _p, cb) => cb(false)); ses.setPermissionCheckHandler(() => false);
   ses.on('will-download', e => e.preventDefault());
-  ses.webRequest.onBeforeRequest((d, cb) => { const ok = /^(atlas-try|data|blob|about):/.test(d.url); if (!ok && !/^devtools:/.test(d.url) && outside.size < 20) outside.add(d.url.slice(0, 200)); cb({ cancel: !ok }); });
+  if (may) {
+    ses.webRequest.onBeforeRequest((d, cb) => { void (async () => {
+      let ok = /^(data|blob|about|devtools):/.test(d.url);
+      if (!ok) { try { const u = new URL(d.url); ok = await may.load(u) && (d.resourceType !== 'mainFrame' || may.go(u)); } catch { ok = false; } if (!ok && outside.size < 20) outside.add(d.url.slice(0, 200)); }
+      cb({ cancel: !ok });
+    })(); });
+    ses.webRequest.onHeadersReceived((d, cb) => cb({ responseHeaders: { ...d.responseHeaders, 'Content-Security-Policy': [...Object.entries(d.responseHeaders ?? {}).filter(([k]) => /^content-security-policy$/i.test(k)).flatMap(([, v]) => v), "webrtc 'block'"] } }));
+  } else ses.webRequest.onBeforeRequest((d, cb) => { const ok = /^(atlas-try|data|blob|about):/.test(d.url); if (!ok && !/^devtools:/.test(d.url) && outside.size < 20) outside.add(d.url.slice(0, 200)); cb({ cancel: !ok }); });
   ses.protocol.handle('atlas-try', async req => {
     let path = ''; try { path = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, ''); } catch { /* not a path */ }
     const f = path ? await file(path) : { ok: false };
@@ -99,7 +133,8 @@ async function trial({ start, steps }) {
   const wc = win.webContents, cdp = (m, p) => wc.debugger.sendCommand(m, p);
   wc.setAudioMuted(true);
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  const stay = (e, url) => { if (!String(url ?? e.url).startsWith(HOME)) { e.preventDefault(); if (outside.size < 20) outside.add(String(url ?? e.url).slice(0, 200)); } };
+  const mayGo = u => { if (!may) return u.startsWith(HOME); try { return may.go(new URL(u)); } catch { return false; } };
+  const stay = (e, url) => { if (!mayGo(String(url ?? e.url))) { e.preventDefault(); if (outside.size < 20) outside.add(String(url ?? e.url).slice(0, 200)); } };
   wc.on('will-navigate', stay); wc.on('will-redirect', stay);
   wc.on('render-process-gone', (_e, d) => { dead = `The page crashed (${d.reason}).`; });
 
@@ -121,7 +156,7 @@ async function trial({ start, steps }) {
   let shot = null;
   const picture = async () => { try { const i = await soon(wc.capturePage(), 2000); return i.resize({ width: 220, height: 160 }).toBitmap(); } catch { return null; } };
   const look = async () => {
-    const v = (await ask(LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0 };
+    const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0 };
     const p = await picture(); let moved = null;
     if (p && shot && p.length === shot.length) { let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - shot[i]) + Math.abs(p[i + 1] - shot[i + 1]) + Math.abs(p[i + 2] - shot[i + 2]) > 30) n++; moved = Math.round(n / (p.length / 4) * 1000) / 10; }
     if (p) shot = p;
@@ -157,7 +192,7 @@ async function trial({ start, steps }) {
 
   const seen = []; let stuck = -1;
   try {
-    const at = HOME + start.split('/').map(encodeURIComponent).join('/');
+    const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
     await sleep(700); seen.push(await look());
     for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(), ...r }); if (dead) break; }

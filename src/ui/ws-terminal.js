@@ -1,6 +1,7 @@
 // The Commands panel under the editor on the Workspace screen: run a program in the workspace
 // folder by typing its command, and read what it prints. Output is shown as plain text only.
 import { h, swap, api, confirmBox, toast, act, when, dur } from './util.js';
+import { chromiumBlock } from './chromium.js';
 import { icon } from './icons.js';
 import { follow } from './follow.js';
 import { isLifted, liftButton, leftNode, putBack } from './guards.js';
@@ -300,6 +301,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
       list,
       carefulPart(w),
+      chromiumBlock(live, 'h3'),
       h('div', { class: 'ws-term-foot' }, h('span', { class: 'hint detail-only', text: st.over.note || '' }), off));
     if (!cur) outEl = null;
     paintOutput();

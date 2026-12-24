@@ -19,7 +19,8 @@ import { inServiceMode, folderRefusal, usersRoot } from './startup.ts';
  * waiting: only when Atlas runs as a background service. The owner added a folder the service cannot see yet;
  * it was only checked as text, and is never used until it can be seen and has passed every normal check.
  */
-export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number; waiting?: boolean; wide?: boolean };
+export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number; waiting?: boolean; wide?: boolean;
+  free?: boolean };                // the owner lets their own models change files and run commands here without asking each time (see guards.ts)
 export const WAITING_WORDS = 'Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window.';
 export const WIDE_WORDS = 'This is a whole drive or a protected folder, and the safeguard against those is on again. Lift it on the Safety screen to use this workspace.';
 /** Where something really is: links followed, and on Windows short names (ATLASD~1) written out, so that no other spelling passes for another place. */
@@ -96,7 +97,7 @@ export class Workspaces {
   private visible(p: string): boolean {
     try { realPath(p); fs.readdirSync(p); return true; } catch { return false; }
   }
-  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide }) => ({ id, name, path: p, write, addedAt, ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); }
+  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); }
   get(id: string): Workspace {
     const w = this.list().find(x => x.id === id);
     if (!w) throw new WsError(404, 'That workspace does not exist');
@@ -196,11 +197,17 @@ export class Workspaces {
     if (no) throw new WsError(400, no);
     return path.resolve(typed);
   }
-  update(id: string, b: { write?: unknown; name?: unknown }): Workspace {
+  update(id: string, b: { write?: unknown; name?: unknown; free?: unknown }): Workspace {
     this.list();                                                  // a waiting folder that can now be seen is checked first
     const list = this.d.store.getSetting<Workspace[]>('workspaces', []); const w = list.find(x => x.id === id);   // saved as stored, never as listed
     if (!w) throw new WsError(404, 'That workspace does not exist');
-    if (b.write !== undefined) { if (typeof b.write !== 'boolean') throw new WsError(400, 'Yes or no is needed'); w.write = b.write; }
+    if (b.write !== undefined) { if (typeof b.write !== 'boolean') throw new WsError(400, 'Yes or no is needed'); w.write = b.write; if (!w.write) delete w.free; }
+    if (b.free !== undefined) {
+      if (typeof b.free !== 'boolean') throw new WsError(400, 'Yes or no is needed');
+      if (b.free && !w.write) throw new WsError(400, 'Allow changes in this workspace first');
+      if (b.free && w.wide) throw new WsError(400, 'Atlas always asks in a whole drive or a system folder. Choose an ordinary folder for this.');
+      if (b.free) w.free = true; else delete w.free;
+    }
     if (b.name !== undefined) { if (typeof b.name !== 'string' || !b.name.trim()) throw new WsError(400, 'A name is needed'); w.name = b.name.trim().slice(0, 60); }
     this.save(list);
     return this.list().find(x => x.id === id) ?? w;

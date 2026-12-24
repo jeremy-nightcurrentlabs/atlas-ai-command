@@ -46,7 +46,8 @@ const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
 const label = (ico, text, size = 17) => [icon(ico, size), h('span', { text })];
 let moreOpen = false, mapOpen = false;
-const MODE_WORD = { true: 'Look and change', false: 'Look only' };
+const MODE_WORD = { look: 'Look only', write: 'Look and change', free: 'Works freely' };
+const modeOf = w => w.write ? w.free ? 'free' : 'write' : 'look';
 const size = n => (n < 1024 ? plural(n, 'byte') : bytes(n));
 const widen = el => { queueMicrotask(() => el.closest('dialog')?.classList.add('wide')); return el; };
 
@@ -312,7 +313,7 @@ function renderPicker() {
     h('label', { class: 'sr-only', for: 'ws-select', text: 'Workspace' }),
     select,
     w ? h('div', { class: 'ws-mode' },
-      h('span', { class: `ws-badge ${w.write ? 'write' : 'look'}` }, icon(w.write ? 'pencil' : 'eye', 15), h('span', { text: MODE_WORD[w.write] })),
+      h('span', { class: `ws-badge ${w.write ? 'write' : 'look'}` }, icon(w.write ? 'pencil' : 'eye', 15), h('span', { text: MODE_WORD[modeOf(w)] })),
       h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-mode', onclick: e => changeMode(e.currentTarget), text: 'Change' })) : null,
     h('div', { class: 'ws-pick-go' },
       h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-add', onclick: e => addFolder(e.currentTarget) }, label('plus', 'Add a folder', 15)),
@@ -324,31 +325,40 @@ function renderPicker() {
 }
 
 const MODES = [
-  { write: false, name: 'Atlas may look only', sub: 'You can read every file. Nothing in the folder can be changed from here.', tag: 'Safest' },
-  { write: true, name: 'Atlas may look and make changes', sub: 'You can edit and save files here. A copy of the earlier version is kept each time.' },
+  { mode: 'look', name: 'Atlas may look only', sub: 'You can read every file. Nothing in the folder can be changed from here.', tag: 'Safest' },
+  { mode: 'write', name: 'Atlas may make changes, and asks first', sub: 'You can edit and save files here. A model asks you before it changes a file or runs a command. A copy of the earlier version is kept each time.' },
+  { mode: 'free', name: 'Atlas may work freely in this folder', sub: 'A model changes files, runs commands and tests, and tries its work in a browser here without asking each time. Best for building an app.' },
+];
+/** What "work freely" means, said before it is chosen. */
+const FREE = [
+  'Commands run with reduced rights: they cannot change most files outside this folder. Where this PC cannot do that, Atlas still asks.',
+  'A command can still read many of your files and use the internet, and models make mistakes. Choose this for a project folder, not for one with private papers.',
+  'Atlas still asks before it opens a website, sends something through a service, or installs Chromium. Models on other PCs always ask.',
 ];
 function modeOptions(get, set) {
   const box = h('div', { class: 'options ws-mode-options', role: 'radiogroup', 'aria-label': 'What Atlas may do in this folder' });
-  const draw = () => swap(box, MODES.map(m => h('button', { type: 'button', class: `option${get() === m.write ? ' on' : ''}`, role: 'radio', 'aria-checked': get() === m.write ? 'true' : 'false', 'data-key': 'mode-' + m.write,
-    onclick: () => { set(m.write); draw(); } },
-    h('span', { class: 'option-name' }, m.name, m.tag ? h('span', { class: 'tag', text: m.tag }) : null), h('span', { class: 'option-sub', text: m.sub }))));
+  const more = h('div', { class: 'ws-mode-more', role: 'status' });
+  const draw = () => { swap(more, get() === 'free' ? FREE.map(t => h('p', { text: t })) : []); swap(box, MODES.map(m => h('button', { type: 'button', class: `option${get() === m.mode ? ' on' : ''}`, role: 'radio', 'aria-checked': get() === m.mode ? 'true' : 'false', 'data-key': 'mode-' + m.mode,
+    onclick: () => { set(m.mode); draw(); } },
+    h('span', { class: 'option-name' }, m.name, m.tag ? h('span', { class: 'tag', text: m.tag }) : null), h('span', { class: 'option-sub', text: m.sub })))); };
   draw();
-  return box;
+  return h('div', {}, box, more);
 }
 
 async function changeMode(btn) {
   const w = ws(); if (!w) return;
-  let write = w.write;
+  let mode = modeOf(w);
   const ok = await modal(done => [
     h('h2', { id: 'dialog-title', text: `What may Atlas do in "${w.name}"?` }),
-    modeOptions(() => write, v => { write = v; }),
+    modeOptions(() => mode, v => { mode = v; }),
     h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }),
       h('button', { type: 'button', class: 'btn primary', onclick: () => done(true), text: 'Save this choice' })),
   ], { calm: true });
-  if (!ok || write === w.write) return;
+  if (!ok || mode === modeOf(w)) return;
+  const write = mode !== 'look';
   await act(btn, async () => {
-    await api(`${base()}`, { method: 'PATCH', body: { write } });
-    toast(write ? 'Saved. Files in this workspace can now be changed.' : 'Saved. This workspace is now look only.');
+    await api(`${base()}`, { method: 'PATCH', body: { write, free: mode === 'free' } });
+    toast(mode === 'free' ? 'Saved. Atlas may now work freely in this folder.' : write ? 'Saved. Files here can be changed, and models ask first.' : 'Saved. This workspace is now look only.');
     await loadList();
     for (const t of st.tabs) if (t.editor) t.editor.setReadOnly(!write);
     renderSide(); renderViewer(); renderAskLog(); term.refresh();
@@ -364,11 +374,11 @@ async function forget(btn) {
 /** The on-screen folder chooser. Resolves { path, write } or null. */
 export function chooseFolder({ title, intro, okLabel, askMode }) {
   return modal(done => {
-    let write = false, now = null, busy = false;
+    let mode = 'look', now = null, busy = false;
     const crumbs = h('nav', { class: 'fc-crumbs', 'aria-label': 'Where you are' });
     const list = h('ul', { class: 'fc-list' });
     const why = h('p', { class: 'fc-why', role: 'status' });
-    const go = h('button', { type: 'button', class: 'btn primary', 'data-key': 'fc-go', disabled: true, onclick: () => done({ path: now.path, write }) }, label('check', okLabel));
+    const go = h('button', { type: 'button', class: 'btn primary', 'data-key': 'fc-go', disabled: true, onclick: () => done({ path: now.path, write: mode !== 'look', free: mode === 'free' }) }, label('check', okLabel));
     // A new, empty folder inside the one that is open. The core says in words when it cannot be made.
     const newBtn = h('button', { type: 'button', class: 'btn small', 'data-key': 'fc-new', disabled: true }, label('plus', 'New folder', 15));
     const newHelp = h('span', { class: 'fc-new-help', id: 'fc-new-help' });
@@ -435,7 +445,7 @@ export function chooseFolder({ title, intro, okLabel, askMode }) {
     return widen(h('div', { class: 'fc' },
       h('h2', { id: 'dialog-title', text: title }), intro ? h('p', { text: intro }) : null,
       h('div', { class: 'fc-top' }, crumbs, newBtn), newHelp, newBox, list, why,
-      askMode ? modeOptions(() => write, v => { write = v; }) : null,
+      askMode ? modeOptions(() => mode, v => { mode = v; }) : null,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go)));
   }, { calm: true });
 }
@@ -445,7 +455,8 @@ async function addFolder(btn) {
   if (!pick) return;
   await act(btn, async () => {
     const w = await api('/api/workspaces', { method: 'POST', body: { path: pick.path, write: pick.write } });
-    toast(`Added "${w.name}" as ${pick.write ? 'look and change' : 'look only'}.`);
+    if (pick.free) await api(`/api/workspaces/${w.id}`, { method: 'PATCH', body: { free: true } });
+    toast(`Added "${w.name}" as ${pick.free ? 'a folder where Atlas may work freely' : pick.write ? 'look and change' : 'look only'}.`);
     st.id = w.id; loaded = false; await loadList();
   });
 }
@@ -1205,6 +1216,7 @@ function renderAskForm() {
     h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; window.atlasKeep.set('atlas.tools.ws', askTools ? '1' : ''); renderAskForm(); } }),
     h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are switched off on the Tools screen.'
       : !canWrite() ? 'This workspace is look only, so Atlas cannot make or change files here. Press Change above to allow it.'
+        : ws()?.free ? 'It can then change files, run commands and test its work in this folder without asking you each time.'
         : 'It can then look through this workspace itself, and make or change files in it. It asks you first.' })));
   const checkLine = askTools && !toolsOff && canWrite() ? h('label', { class: 'check-line use-tools', for: 'ws-ask-check' },
     h('input', { type: 'checkbox', id: 'ws-ask-check', 'data-key': 'ws-ask-check', checked: askCheck, onchange: e => { askCheck = e.target.checked; window.atlasKeep.set('atlas.check.ws', askCheck ? '1' : '0'); } }),

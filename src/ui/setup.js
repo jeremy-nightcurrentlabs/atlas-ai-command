@@ -642,7 +642,8 @@ const PAGES = {
       if (!pick) return;
       await act(add, async () => {
         const w = await api('/api/workspaces', { method: 'POST', body: { path: pick.path, write: pick.write } });
-        toast(`Added "${w.name}" as ${pick.write ? 'look and change' : 'look only'}.`);
+        if (pick.free) await api(`/api/workspaces/${w.id}`, { method: 'PATCH', body: { free: true } });
+        toast(`Added "${w.name}" as ${pick.free ? 'a folder where Atlas may work freely' : pick.write ? 'look and change' : 'look only'}.`);
         extra.workspaces = (await api('/api/workspaces')).workspaces || [];
         await reload();
       });

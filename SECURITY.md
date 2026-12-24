@@ -109,6 +109,14 @@ share your PC only with people you trust.
 - A brain can only use tools Atlas offers it for that request. A name it makes up, or a tool that was not offered, is refused.
 - Tools that only look things up run without asking. Tools that change something, run a program, or reach outside wait for your yes. You can say "always" for one tool, switch any tool off, or turn tools off altogether.
 - Running a command can never be set to "always" as a whole. You can say "do not ask again for exactly this command in this workspace". Atlas then stops asking only for that command, letter for letter, in that one workspace, and only for your own requests. A command that differs by one character asks again. The Tools screen lists what you allowed this way and lets you take it back.
+- For one folder you can choose "Atlas may work freely in this folder" (Workspace screen, "Change"). Your own models then change files,
+  run commands and tests, and try sites there without asking each time. What stays:
+  - Only for what you ask on this PC's screens. Requests planned for later, chat rooms and models on other PCs ask as before.
+  - Only while commands there get reduced rights (see "Careful commands"). With full rights, or where this PC cannot reduce them, each command asks.
+  - Opening a website, using a service, sending to GitHub and installing Chromium still ask. Whole drives and system folders cannot have this choice.
+  - The risk you take: a command can read many of your files and use the internet, and text a model read can mislead it. So it could send
+    something out without you seeing it. Use it for project folders. Atlas keeps a copy of what its own file tools change, not of what a command changes.
+- A question that got no yes is not asked a second time in the same answer.
 - A tool you made that runs a program asks every time, unless you mark that tool as trusted. Only you can do that, a tool a brain suggested can never arrive trusted, and changing what the tool runs takes the trust away. Be careful with a trusted tool that has blanks a brain fills in: text a brain read somewhere (a web page, a file) could steer what it puts in them.
 - A question nobody answers is treated as no after five minutes.
 - What a tool returns is text for the brain to read. It is never treated as an instruction to Atlas, and it cannot approve anything.
@@ -116,6 +124,14 @@ share your PC only with people you trust.
   never shown and ends after each trial: no internet and nothing else on your network or PC, no files except those of that workspace
   (never the ones that usually hold passwords), no settings or keys of Atlas. It is offered to models on this PC only. You can switch
   it off on the Tools screen. Web pages made by a model are still programs: outside this room, a page you open has the rights your browser gives it.
+- A brain can start a project's own server and use the site ("Start a site and try it out"). The server is a command like any other. The
+  closed browser reaches only the ports named for that server, and only when nothing else was using them before.
+- A brain can open a website in the closed browser ("Open a website"). You are asked, with the address and every step. A yes counts for that
+  site until the end of the answer; a script of the model asks every time. The browser is signed in nowhere and keeps nothing. It refuses
+  addresses of this PC and your home network. The page may load parts from other sites. What a site says is only text to the brain, but it can be meant to mislead it.
+- You can install a separate Chromium for tests that start a browser of their own. It is downloaded from Google's store only after your
+  yes, one exact version, and refused when its SHA-256 fingerprint is not the one in Atlas. It lies beside Atlas's data, not in it, and runs
+  under the rules for commands. Such tests start it without its own sandbox, so use it for your project's pages and not for strange websites.
 - People you invited are offered only the few tools marked safe for everyone, and a tool that needs approval is never run for them.
 - The record of tool use keeps the tool's name, who, when and whether it worked. It does not keep what was sent or returned.
 - A brain can use tools for at most twelve rounds in one answer, or forty when it works in a workspace, unless you lift that limit.
@@ -133,8 +149,8 @@ share your PC only with people you trust.
 A brain could be tricked by text it read (a web page, a file) into asking for a command that looks harmless but is
 not. So commands a brain asks for run with reduced rights: as far as your computer allows without administrator
 rights, such a command cannot change most of your files. It can change files only in its own workspace folder and
-scratch folder. You still see and approve every command first;
-this is a second fence, not a replacement for your yes.
+scratch folder. You still see and approve every command first,
+unless you let Atlas work freely in that folder; then this fence is the one that counts.
 
 Who runs careful:
 

@@ -29,6 +29,7 @@ export type CarefulMode = 'brains' | 'all' | 'off';
 export type CanInfo = { can: boolean; how: How; why?: string };
 export type Plan = {
   program: string; args: string[]; cwd: string; env: Record<string, string>;
+  show?: string;                 // Linux: one more folder outside the workspace that the command may read
   workspace: string; scratch: string; dataDir: string;
   /** Windows: the line is handed over exactly as given (the way cmd.exe needs it). */
   verbatim?: boolean;
@@ -144,7 +145,7 @@ export function withoutHidden(env: Record<string, string>, platform: NodeJS.Plat
 export function realHome(home = os.homedir()): string { try { return fs.realpathSync(home); } catch { return ''; } }
 
 /** Linux: the bubblewrap arguments. Later mounts are laid over earlier ones, so the order matters. `home` is its real path, or '' when there is none. */
-export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; noNetwork?: boolean }): string[] {
+export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; noNetwork?: boolean; show?: string }): string[] {
   const exists = p.exists ?? ((x: string) => fs.existsSync(x));
   const uid = p.uid ?? (typeof process.getuid === 'function' ? process.getuid() : 0);
   const a = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
@@ -155,6 +156,7 @@ export function bwrapArgs(p: { program: string; args: string[]; cwd: string; wor
     for (const t of HOME_TOOLS) { const full = path.posix.join(p.home, t); if (exists(full)) a.push('--ro-bind', full, full); }   // with its tool places, read only
   }
   a.push('--tmpfs', p.dataDir);                                            // Atlas's own data: not even seen
+  if (p.show && exists(p.show)) a.push('--ro-bind', p.show, p.show);
   a.push('--bind', p.scratch, p.scratch, '--bind', p.workspace, p.workspace);
   a.push('--setenv', 'HOME', p.home && exists(p.home) ? p.home : '/tmp');
   if (p.noNetwork) a.push('--unshare-net');                                // a network of its own with nothing on it but itself

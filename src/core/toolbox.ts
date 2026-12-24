@@ -31,7 +31,7 @@ const total = (l: ToolDef[]) => l.reduce((n, t) => n + cost(t), 0);
 
 /** The tools that fit, the most useful for this request first. Tools asked for by name always come first, then `first` in its order. */
 export function fitTools(all: ToolDef[], job: Want, ctx: number, first: string[] = []): ToolDef[] {
-  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Everyday', 'Helpers', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
+  const order = job.workspaceId ? ['Files', 'Code map', 'Commands', 'Browser', 'Everyday', 'Helpers', 'Pictures', 'Your own tools', 'Reminders', 'Web', 'Connectors'] : ['Everyday', 'Pictures', 'Reminders', 'Your own tools', 'Web', 'Files', 'Commands', 'Connectors'];
   const named = new Set(Array.isArray(job.useTools) ? job.useTools.map(s => s.toLowerCase()) : []);
   const early = new Map(first.map((n, i) => [n, i - first.length]));
   const rank = (t: ToolDef) => (named.has(t.name) ? -1e6 : early.get(t.name) ?? (order.indexOf(t.group) < 0 ? order.length - 1.5 : order.indexOf(t.group)));
@@ -50,6 +50,7 @@ const SIGNS: [string, RegExp][] = [
   ['Files', /\b(?:files?|folders?|workspaces?|documents?|director(?:y|ies))\b|\b[\w-]+\.(?:txt|md|js|ts|py|html|css|json|csv|pdf|docx?)\b/i],
   ['Code map', /\b(?:code ?base|source code|functions?|class(?:es)?|refactor|call(?:s|ed|ers)|where is .{1,40} (?:defined|used))\b/i],
   ['Commands', /\b(?:commands?|terminal|run|install|build|compile|npm|git|powershell|bash|tests?)\b/i],
+  ['Browser', /\b(?:browsers?|chromium|chrome|local ?host|dev server|servers?|web ?apps?|end.to.end|e2e|playwright|puppeteer|react|vue|svelte|vite|next\.?js)\b/i],
   ['GitHub', /\b(?:git ?hub|pull requests?|issues?|repo(?:sitor(?:y|ies))?|push|commits?|merge)\b/i],
   ['Helpers', /\b(?:helpers?|sub-?agents?|agents|second opinion|double.?check)\b/i],
   ['Your own tools', /\b(?:my (?:own )?tools?|new tool|suggest a tool)\b/i],

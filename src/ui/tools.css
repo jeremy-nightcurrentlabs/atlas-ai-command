@@ -149,3 +149,11 @@ dialog.confirm .rem-form { padding-top: 4px; }
 .own-trust-state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
 .own-trust-state .pill { white-space: normal; }
 .own-trust .check-sub .ico { vertical-align: -2px; }
+.chromium { display: grid; gap: 10px; justify-items: start; }
+.chromium > * { margin: 0; }
+.chromium .hint { max-width: 80ch; }
+.chromium-line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.chromium-line p { margin: 0; display: flex; align-items: center; gap: 6px; }
+.chromium-busy { display: grid; gap: 8px; width: min(100%, 420px); justify-items: start; }
+.chromium-busy p { margin: 0; }
+.chromium-busy .bar { width: 100%; }

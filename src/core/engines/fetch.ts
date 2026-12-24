@@ -34,7 +34,7 @@ function exec(cmd: string, args: string[], cwd?: string): Promise<void> {
   });
 }
 
-async function unpack(archive: string, dest: string) {
+export async function unpack(archive: string, dest: string) {
   fs.mkdirSync(dest, { recursive: true });
   if (/\.zip$/i.test(archive) && process.platform === 'linux') {
     // Linux's usual tar cannot read zip files. Try the tools a Linux machine may have, in turn.
@@ -48,7 +48,7 @@ async function unpack(archive: string, dest: string) {
   await exec(tar, ['-xf', archive, '-C', dest]);
 }
 
-function findFile(dir: string, name: string, depth = 4): string | null {
+export function findFile(dir: string, name: string, depth = 4): string | null {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isFile() && e.name === name) return p;

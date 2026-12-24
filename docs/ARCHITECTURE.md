@@ -81,6 +81,9 @@ in the data folder; other websites and other computers are refused.
   safeguards and sends the next round. Rounds are kept together by a thread the door hands out, so a piece of work counts once.
   Both sides rebuild what the other sent from the few fields it may hold. Long work is shortened a step at a time when it no longer
   fits the model's memory.
+- **Browser** (`parts/browser.ts`, `chromium.ts`): `try_site` and `open_website` open an address in the closed room of `try-page.ts` (`site`: "here" for a server
+  started for that trial, "web" for a website); `get_chromium` and `/api/chromium` install a separate Chromium that commands find through `CHROME_PATH`.
+- **Working freely** (`Workspace.free`, `ToolDef.free`, `guards.mayBeFree`): a yes the owner gave for a whole folder. The registry looks at it only for the owner's own requests on this PC.
 - **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take
