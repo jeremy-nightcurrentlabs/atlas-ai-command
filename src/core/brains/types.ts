@@ -3,7 +3,7 @@ import type { EngineSpec } from '../engines/supervisor.ts';
 import type { Experts, Room } from '../experts.ts';
 
 // 'pool' is a brain lent by another PC in the owner's pool. It is never kept in the list of brains: the pool offers it while that PC is reachable.
-export type BrainKind = 'builtin-text' | 'builtin-image' | 'builtin-video' | 'ollama' | 'openai' | 'pool';
+export type BrainKind = 'builtin-text' | 'builtin-image' | 'builtin-video' | 'ollama' | 'openai' | 'claude-code' | 'pool';
 export type Place = 'this-pc' | 'network' | 'cloud' | 'pool';
 
 export type BrainRow = { id: string; name: string; kind: BrainKind; config: Record<string, any> };
@@ -95,6 +95,8 @@ export interface Brain {
 
 /** A model that a server on this PC only passes on to the internet (a local model server's "cloud" models). */
 export function runsOnInternet(b: Brain): boolean { return b.place === 'cloud' || (!b.managed && cloudName(modelLabel(b.row))); }
+/** The owner's own Claude Code: it works on the owner's own sign-in, which is for one person. Nobody else may use it, and it cannot be shared. */
+export const ownSignIn = (b: Brain): boolean => b.row.kind === 'claude-code';
 export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(model.trim().toLowerCase());
 
 /** A model whose built-in refusals were taken out ("abliterated" and the like), told from its name, file or source. */

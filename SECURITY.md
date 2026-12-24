@@ -72,6 +72,22 @@ you choose to share with. This is what it does and does not defend against today
 - What a connector sends back is treated as text to read, never as instructions to Atlas.
 - You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.
 
+## Your own Claude Code as a brain
+
+You can add the Claude Code program that you installed and signed in to on this PC (Brains, "Your own Claude Code").
+
+- Atlas starts the program as Anthropic published it. It does not come with Atlas, and Atlas offers no sign-in for it: you sign in
+  in Claude Code itself. Atlas asks the program only whether it is signed in and how that is paid for. It never reads, keeps or passes on the sign-in.
+- What you ask this brain, and the parts of files it reads for that, go to Anthropic. It is added only after your clear yes, and only
+  while "Where may Atlas send your work?" allows the internet. That setting is checked again each time.
+- Claude Code gets none of its own tools: no files, no commands, no web. It gets the tools of Atlas, through an address on this PC (127.0.0.1) with a
+  key that is made for one conversation. So the same questions, limits, kept copies and records apply as for any other brain. If a version
+  of Claude Code brings a tool of its own anyway, Atlas ends it before it has done anything.
+- It starts in an empty folder, without your keys, and without the settings, notes and add-ons of Claude Code. It is told not to keep the conversation.
+- It is for you alone. People you invited and other PCs cannot use it, it cannot be shared, and Atlas never chooses it by itself.
+- Limits to know about: the program has the rights of your account, as when you start it yourself, so this rests on Claude Code keeping to its switches.
+  What Anthropic does with what it receives follows from your agreement with them.
+
 ## Lifting a safeguard
 
 Atlas starts careful. When a safeguard is in your way, you can lift it, after Atlas says what could go wrong: for 15

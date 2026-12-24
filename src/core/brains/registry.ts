@@ -6,9 +6,10 @@ import type { Store } from '../store.ts';
 import type { Brain, BrainKind, BrainRow } from './types.ts';
 import { placeLabel } from './types.ts';
 import { makeBrain } from './adapters.ts';
+import { checkClaude, endClaude } from './claude-code.ts';
 import { ollamaModelsDir } from '../paths.ts';
 
-const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai'];
+const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai', 'claude-code'];
 
 export class BrainRegistry {
   private store: Store;
@@ -61,6 +62,7 @@ export class BrainRegistry {
     this.store.run('DELETE FROM brains WHERE id = ?', id);
     this.store.logChange(who, `brain removed: ${old.row.name}`, JSON.stringify(old.row.config), null);
     this.map.delete(id);
+    if (old.row.kind === 'claude-code') endClaude(id);
     return true;
   }
 
@@ -78,6 +80,7 @@ export class BrainRegistry {
     }
     if (kind === 'ollama') { url(c.url); if (!c.model) throw new Error('Choose one of the Ollama models'); }
     if (kind === 'openai') { url(c.url); }
+    if (kind === 'claude-code') checkClaude(c);
   }
 
   view(b: Brain, remembered?: number) {

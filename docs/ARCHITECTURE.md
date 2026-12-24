@@ -23,6 +23,10 @@ in the data folder; other websites and other computers are refused.
 - **Engines** (`engines/`): the programs that run model files. They ship inside the app's `engines/`
   folder, each file checked against a fingerprint recorded in the source. One engine process per
   loaded model; stopping the process frees the graphics card.
+- **The owner's own Claude Code** (`brains/claude-code.ts`, `parts/claude-code.ts`, `src/ui/claude-code.js`): starts the program the owner installed and signed in to,
+  with its own tools switched off, and offers it the tools of the request over MCP on 127.0.0.1. A round ends when it asks for tools; the program waits
+  while `jobs.ts` uses them and goes on in the next round, so rounds, questions, the list and the checks work as with any brain. A conversation it does not know yet is
+  handed over as one text. `ownSignIn` in `brains/types.ts` marks a brain that is for the owner alone.
 - **Governor** (`governor.ts`): the single authority over the graphics card. It measures memory,
   decides what may load, unloads the least recently used model when room is needed, and never
   promises memory twice.

@@ -9,7 +9,7 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Store } from './store.ts';
-import type { Brain } from './brains/types.ts';
+import { ownSignIn, type Brain } from './brains/types.ts';
 import { sealOf, tidyCode } from './sealed.ts';
 
 // pc: this "person" is another PC in a pool, not somebody at a keyboard. What a PC sends here is never passed on to a third PC.
@@ -249,6 +249,7 @@ export class People extends EventEmitter {
     if (this.isOwner(id)) return true;
     const p = this.get(id); const g = p && this.group(p.groupId);
     if (!p || !g || p.paused) return false;
+    if (ownSignIn(brain)) return false;             // the owner's own sign-in at another service, meant for one person
     if (brain.place === 'pool') return false;       // a brain on another PC in the pool is the owner's to choose, never an invited person's
     if (brain.caps.video) return false;             // a video keeps the card busy for many minutes: for the owner alone
     if (brain.caps.image && !g.pictures) return false;
