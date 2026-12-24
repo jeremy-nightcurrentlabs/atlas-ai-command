@@ -1,0 +1,66 @@
+<!--{"title":"Privacy settings","nav":"Privacy settings","description":"Choose where your work may go, set a PIN, see what Atlas keeps, and delete it.","group":"care","order":3}-->
+<p>All of these settings are on the <b class="ui">Safety</b> screen. The <b class="ui">Overview</b> tab shows how they stand, and each line there leads to the place where you change it. {{state:works}}</p>
+
+<h2 id="where">Where your work may go</h2>
+<p>Your work is what you ask, and the answers and pictures you get back.</p>
+<ol class="steps">
+<li><p>Open <b class="ui">Safety</b>, then <b class="ui">Your choices</b>.</p></li>
+<li><p>Under <b class="ui">Where may Atlas send your work?</b> choose one of three.</p>
+<ul><li><b class="ui">This PC only</b> is how Atlas starts. Models on other computers are blocked.</li>
+<li><b class="ui">My home network too</b> also allows PCs you linked and model servers in your home. Tailscale, a private network over the internet, counts as home.</li>
+<li><b class="ui">Internet services too</b> also allows online AI services, your ChatGPT or Grok plan, reading web pages, and searches on the Home screen.</li></ul></li>
+<li><p>When you allow more, Atlas says what that means and asks once more. Allowing less takes effect right away.</p></li>
+</ol>
+{{shot:care-choices|The Your choices tab, with three choices for where work may go, the PIN and starting with the computer|Your choices. You can change each one back at any time.}}
+<div class="note"><strong>Linking a PC changes this setting</strong><p>When two PCs are linked with the button and this setting is on <b class="ui">This PC only</b>, Atlas moves it to <b class="ui">My home network too</b>. Without that the PCs could not work together.</p></div>
+
+<h2 id="own-switch">What has a switch of its own</h2>
+<p>A few things reach the internet and do not follow the setting above, even on <b class="ui">This PC only</b>.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What</th><th scope="col">Where you control it</th><th scope="col">At the start</th></tr></thead><tbody>
+<tr><th scope="row">Downloading models</th><td data-l="Where you control it"><b class="ui">May Atlas download models when you ask?</b> under Your choices</td><td data-l="At the start">Allowed, when you press for it</td></tr>
+<tr><th scope="row">Sending projects to GitHub</th><td data-l="Where you control it"><b class="ui">May Atlas send your projects to GitHub?</b> under Your choices</td><td data-l="At the start">Allowed, when you press or say yes</td></tr>
+<tr><th scope="row">Connectors</th><td data-l="Where you control it"><b class="ui">May Atlas use connectors?</b> under Your choices</td><td data-l="At the start">Allowed, and none is added</td></tr>
+<tr><th scope="row">Looking for a new version once a day {{since:0.1.0-beta.3}}</th><td data-l="Where you control it"><b class="ui">May Atlas look for a new version of itself once a day?</b> under Your choices</td><td data-l="At the start">Off</td></tr>
+<tr><th scope="row">A model opening a website</th><td data-l="Where you control it"><b class="ui">Open a website</b> on the Tools screen</td><td data-l="At the start">Asks you once for each site in an answer</td></tr>
+<tr><th scope="row">A command that uses the internet</th><td data-l="Where you control it">Your yes to the command, or commands off for that folder</td><td data-l="At the start">Commands are off in every folder</td></tr>
+<tr><th scope="row">Chat rooms</th><td data-l="Where you control it"><b class="ui">People</b>, <b class="ui">Chat</b> tab</td><td data-l="At the start">Off</td></tr>
+</tbody></table></div>
+<p>To keep everything on your PC, leave the first setting on <b class="ui">This PC only</b>, choose no for the four questions under Your choices once your models are there, and set <b class="ui">Open a website</b> to <b class="ui">Off</b>. Who receives what is on the <a href="/safety.html#leaves">safety page</a>.</p>
+
+<h2 id="pin">A PIN before changes</h2>
+<p>A PIN is useful when other people use your PC. It stops accidents and casual changes. It does not stop someone who knows their way around your files.</p>
+<ol class="steps">
+<li><p>Under <b class="ui">Your choices</b>, press <b class="ui">Turn on a PIN</b>.</p></li>
+<li><p>Type 4 or more numbers or letters, and type them again. Atlas refuses easy ones such as 1234.</p></li>
+<li><p>From now on Atlas asks for it before settings are changed. After that the screen stays unlocked for ten minutes. Press <b class="ui">Lock now</b> at the top to end that sooner.</p></li>
+</ol>
+<p>The owner switch always works without the PIN, so anybody at the PC can stop Atlas. After five wrong tries you wait a minute, and longer each time after that, up to 15 minutes.</p>
+<details><summary>I forgot my PIN</summary><p>Close Atlas with <b class="ui">Quit Atlas AI Command</b> in the menu of the icon near the clock. Put an empty file called <code>reset-pin.txt</code> in the Atlas data folder and start Atlas again. The PIN is then gone and you can choose a new one. The <a href="#folder">data folder</a> is named below.</p></details>
+
+<h2 id="kept">What Atlas keeps</h2>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What</th><th scope="col">How long</th><th scope="col">How to delete it</th></tr></thead><tbody>
+<tr><th scope="row">What you asked and the answer</th><td data-l="How long">In the saved records only until it has been answered. The chat on Try it is lost when the screen closes. The conversation on Home stays until Atlas closes or you press <b class="ui">New conversation</b></td><td data-l="How to delete it">By itself</td></tr>
+<tr><th scope="row">Counts: who, when, which model, how long</th><td data-l="How long">Until you delete them</td><td data-l="How to delete it"><b class="ui">Clean up</b></td></tr>
+<tr><th scope="row">Pictures and videos</th><td data-l="How long">7 days, or the 1 or 30 you choose. A copy you saved stays</td><td data-l="How to delete it"><b class="ui">Clean up</b></td></tr>
+<tr><th scope="row">Proofs: the wish, the plan, the exam and the best results</th><td data-l="How long">Until you delete them</td><td data-l="How to delete it"><b class="ui">Delete</b> on the Proof screen</td></tr>
+<tr><th scope="row">Reminders that are waiting</th><td data-l="How long">Until they are done</td><td data-l="How to delete it"><b class="ui">Delete</b> on the Reminders tab, under Home (under Tools before beta 4)</td></tr>
+<tr><th scope="row">Searches Atlas keeps looking for {{since:0.1.0-beta.4}}</th><td data-l="How long">Until you remove them</td><td data-l="How to delete it"><b class="ui">Remove</b> on the Searches tab</td></tr>
+<tr><th scope="row">Copies of files a model changed</th><td data-l="How long">Kept in Atlas's data folder</td><td data-l="How to delete it">See <a href="/guides/workspace.html">the Workspace</a></td></tr>
+<tr><th scope="row">Keys and sign-ins for other services</th><td data-l="How long">Until you sign out or remove the service</td><td data-l="How to delete it">Where you added it</td></tr>
+</tbody></table></div>
+<p>All of this is on your PC, readable by your own account and by administrators. It is not encrypted there.</p>
+
+<h2 id="clean-up">Cleaning up</h2>
+<p>Open <b class="ui">Safety</b>, then <b class="ui">Clean up</b>. Each button asks once more, and a deletion cannot be undone.</p>
+<ul>
+<li><b class="ui">How long should pictures and videos be kept?</b> Choose 1, 7 or 30 days. Older ones are deleted by themselves.</li>
+<li><b class="ui">Delete all saved pictures and videos</b> removes them now. Copies you downloaded stay where they are.</li>
+<li><b class="ui">Delete activity records</b> empties Activity and Usage. The short list of tools that were used, on the Tools screen, stays. It holds names and times.</li>
+<li><b class="ui">Make a new sign-in key</b> signs out every browser where you opened Atlas. The Atlas window carries on by itself. Press it if you think someone else has opened your screens.</li>
+</ul>
+<p>In the Detailed view, <b class="ui">Recent changes</b> at the bottom lists which safety choices were changed and when.</p>
+
+<h2 id="folder">The data folder</h2>
+<p>Atlas keeps its records and your models in one folder:</p>
+<div class="table"><table class="stack"><tbody><tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\Atlas AI Command</code></td></tr><tr><th scope="row">Linux</th><td><code>~/.local/share/atlas-ai-command</code></td></tr></tbody></table></div>
+<p>It stays when you remove Atlas. Delete the folder yourself if you want everything gone, your downloaded models included. Close Atlas first.</p>

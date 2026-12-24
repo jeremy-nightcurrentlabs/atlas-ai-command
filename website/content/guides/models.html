@@ -1,0 +1,71 @@
+<!--{"title":"Choosing and adding models","nav":"Choose models","description":"See which AI models fit your computer, download them, use files you already have, and run models that are bigger than your graphics card.","group":"start","order":3}-->
+<p>{{state:partly}} Text models and one picture model, Z-Image Turbo, ran on real NVIDIA cards. The other picture models and all video models have not been tried on a real card by this project.</p>
+<p>A model is a large file that has learned to answer, draw or make videos. Once Atlas can use it, Atlas calls it a brain. You can have as many as your disk holds. Atlas loads the one it needs.</p>
+
+<h2 id="download">Download a model</h2>
+<ol class="steps">
+<li><p>Press <b class="ui">Brains</b> in the menu, then the tab <b class="ui">Models</b>.</p></li>
+<li><p>Look at <b class="ui">Good choices for this computer</b>. The models are grouped by what you want to do: <b class="ui">Everyday chat</b>, <b class="ui">Writing code</b>, <b class="ui">Small and quick</b>, <b class="ui">Making pictures</b> and more.</p></li>
+<li><p>Press <b class="ui">Download</b> under the one you want. You can keep using Atlas while it arrives.</p></li>
+<li><p>Atlas checks the finished file against the fingerprint its publisher lists. Then it says "Ready. It is in your brains." and you can press <b class="ui">Try it</b>.</p></li>
+</ol>
+<p>If you stop a download, or the connection breaks, the part you have is kept. Press <b class="ui">Carry on</b> under <b class="ui">Downloads</b>.</p>
+{{shot:models|The Models screen: facts about the computer, the choice how models should run, and suggested models with a note on how well each one fits}}
+<p>Models come from Hugging Face, a public website for AI models. Each has a license of its own, and some do not allow use for business. The card says so where Atlas knows it. The switch to <b class="ui">Detailed</b> view, at the top, shows the license and a link to the model's page.</p>
+
+<h2 id="fit">What the fit notes mean</h2>
+<p>How well a model runs depends mostly on whether it fits in the memory of your graphics card. Each model has one of these notes:</p>
+<div class="table"><table class="stack"><thead><tr><th>Note</th><th>What to expect</th></tr></thead><tbody>
+<tr><th scope="row">Runs well</th><td>All of it fits on the graphics card, with room to spare.</td></tr>
+<tr><th scope="row">Fits, only just</th><td>It fits, but there is little room left. Close games and other programs that use the card first.</td></tr>
+<tr><th scope="row">Runs, but not fast</th><td>It runs on graphics that are built into your processor. Those borrow ordinary memory.</td></tr>
+<tr><th scope="row">Shares card and memory</th><td>Bigger than the card, but made in a way that shares well. See <a href="#bigger">below</a>.</td></tr>
+<tr><th scope="row">Slower, uses memory too</th><td>Part of it has to run from ordinary memory. It works, and is noticeably slower.</td></tr>
+<tr><th scope="row">Runs with your other PCs</th><td>Too big for this PC alone, but several linked PCs can run it together. See <a href="/guides/shared-model-split.html">Shared Model Split</a>. {{since:0.1.0-beta.3}}</td></tr>
+<tr><th scope="row">Slow, no graphics card</th><td>It runs on the processor. Choose a small model.</td></tr>
+<tr><th scope="row">Too big for this computer</th><td>It cannot run here. These are hidden while <b class="ui">Show only what runs on this computer</b> is ticked.</td></tr>
+</tbody></table></div>
+<p>The notes are sums and not promises. Atlas counts what your other programs use at that moment, so a note can change when you close a game.</p>
+
+<h2 id="which">Which one to choose</h2>
+<ul>
+<li><strong>Start with a suggested model marked "Runs well".</strong> One that fits with room to spare is more pleasant than a bigger one that crawls.</li>
+<li><strong>The "B" in a name is its size</strong> in billions of numbers. A 9B model usually knows more than a 4B model, and needs more memory.</li>
+<li><strong>A model marked "Reads pictures"</strong> can look at a picture you give it. That is different from making one.</li>
+<li><strong>Keep two if you have the disk space:</strong> a small quick one, and the best one that fits. On <b class="ui">Automatic</b>, Atlas picks between them.</li>
+</ul>
+<p>Under <b class="ui">All models</b> you can search by name or press a task. <b class="ui">Look for new models</b>, at the bottom, asks Hugging Face for its newest text models. New picture and video models come with updates of Atlas.</p>
+<p>The box <b class="ui">Show abliterated models</b> adds text models whose built-in refusals were taken out. They are hidden until you tick it, and never recommended. Atlas has not tested them.</p>
+
+<h2 id="pictures">Models for pictures and videos</h2>
+<p>Atlas lists nine picture models. <strong>Z-Image Turbo</strong> is the one this project has used on a real card. Its note says about 25 seconds for a picture on a card with 8 GB. The others are set up as their makers advise, and their cards say that they are untried.</p>
+<p>A picture model is three files that work together. Atlas downloads them as one.</p>
+<p>There are four video models, of about 7 to 28 GB in all. {{state:standin}} Videos are short and have no sound, need a graphics card and a good deal of ordinary memory, and take many minutes each. They are made on this PC, for the owner only.</p>
+
+<h2 id="own">Use a model you already have</h2>
+<p>Press <b class="ui">Brains</b> and look under <b class="ui">Add a brain</b>. Nothing is copied or changed by adding one.</p>
+<ul>
+<li><b class="ui">Models already on this PC</b> finds models that another program, Ollama, downloaded earlier. Atlas runs them itself, so that program can stay closed. Pick one, give it a name and press <b class="ui">Add this brain</b>.</li>
+<li><b class="ui">A model file on this PC</b> is for a file you downloaded yourself. A text model is one file that ends in <code>.gguf</code>. Type its full path, for example <code>C:\Models\my-model.gguf</code>. A picture model needs three paths: the model, its text encoder, and its finisher, called a VAE.</li>
+<li><b class="ui">A model server on this PC or your network</b> and <b class="ui">Another model server</b> are for a server you already run. Type its address, press <b class="ui">Find models</b> and pick one.</li>
+</ul>
+<p>With <b class="ui">This PC only</b> chosen on the Safety screen, Atlas accepts a server on this computer only. The guide on <a href="/guides/privacy-settings.html">where your work may go</a> explains how to allow more.</p>
+<p>To use your own ChatGPT or Grok subscription as a brain, see <a href="/guides/your-plans.html">using your own plans</a>.</p>
+
+<h2 id="bigger">Models bigger than your card</h2>
+<p>Under <b class="ui">How should models run?</b>, on the Models tab, there are two choices:</p>
+<ul>
+<li><b class="ui">Graphics card only</b> is the start setting. A model must fit on the card, and answers quickly.</li>
+<li><b class="ui">Graphics card and memory together</b> lets a bigger model use ordinary memory as well.</li>
+</ul>
+<p>With the second choice, look for the note <b class="ui">Shares card and memory</b>. Such a model is made of many small parts, called experts, and uses only a few for each word. Atlas keeps the busiest on the card and the rest in ordinary memory, so it keeps much of its speed. On a PC with a 16 GB RTX 4080 and 32 GB of memory, a 37 GB model of this kind wrote 88 tokens a second. A token is a piece of a word.</p>
+<p>Other models slow down a lot when they are shared. A smaller model that fits is usually nicer to use.</p>
+<p>These models need plenty of free ordinary memory. Close big programs first. <a href="/papers.html">How it works</a> has the details.</p>
+
+<h2 id="remove">Remove a model and free the space</h2>
+<ol class="steps">
+<li><p>On the <b class="ui">Brains</b> screen, press <b class="ui">Remove</b> beside it. Atlas forgets the brain. The file stays on the disk.</p></li>
+<li><p>Choose <b class="ui">Quit Atlas AI Command</b> from the icon near the clock, and start Atlas again. It then looks for model files that no brain uses.</p></li>
+<li><p>Go to the <b class="ui">Models</b> tab. Under <b class="ui">Downloads</b>, a model that Atlas downloaded now has two buttons: <b class="ui">Add to brains</b> brings it back, and <b class="ui">Delete</b> removes the file.</p></li>
+</ol>
+<p>Files you added yourself are never deleted by Atlas.</p>

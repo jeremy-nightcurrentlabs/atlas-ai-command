@@ -1,0 +1,53 @@
+<!--{"title":"Linking your PCs","nav":"Link your PCs","description":"Link two PCs that run Atlas, so that each can use the models on the other one.","group":"share","order":2}-->
+<p>{{state:standin}}</p>
+<p>After a link, the models of the other PC appear in your lists, for example "Writer 9B on Living room PC". The PCs talk straight to each other, with no server in the middle, and Atlas encrypts everything they say. Linking has been tested between copies of Atlas on one computer, and not yet between two real PCs.</p>
+<div class="note warn"><strong>Link only PCs whose owner you trust</strong><p>The owner of the PC that answers could see what you ask. Neither PC can open the other one's files.</p></div>
+
+<h2 id="button">Link with one button {{since:0.1.0-beta.3}}</h2>
+<p>Both PCs need beta 3 or newer. Put both on the same home network, or run <a href="/guides/people.html#door">Tailscale</a> on both.</p>
+<ol class="steps">
+<li><p>On the first PC, press <b class="ui">Link another PC</b>. You find it on the <b class="ui">Dashboard</b>, and also under <b class="ui">People</b>, <b class="ui">Pool</b>. This PC can now be found for ten minutes.</p></li>
+<li><p>On the second PC, press <b class="ui">Link another PC</b> too. It looks for the first one and asks it. If it finds more than one, press <b class="ui">Link this one</b> beside the right PC.</p></li>
+<li><p>The first PC shows who asks, with a number of six digits. Compare it with the number on the second PC.</p></li>
+<li><p>If they are the same, press <b class="ui">Accept</b>. If they differ, press <b class="ui">Decline</b>: something else on your network may be asking.</p></li>
+<li><p>Both PCs show <b class="ui">Linked</b>.</p></li>
+</ol>
+{{shot:share-link|The box on the first PC: Link this PC with Living room PC, a number of six digits, and the buttons Decline and Accept|The number must be the same on both screens before you press Accept.}}
+<p>Your yes also turns on the pool, which is the list of PCs you share with. If your safety setting was <b class="ui">This PC only</b>, Atlas now allows your home network too. The door for people you invite does not change.</p>
+<p>Did nobody press Accept on the other PC, or did it show another number? Press <b class="ui">Undo</b> on the PC that asked. That takes the link away on both.</p>
+
+<h2 id="choices">Choose what the link may do</h2>
+<p>At first, a request goes to the other PC only when you pick a model there. The box <b class="ui">Linked</b> offers two more things, and both stay off until you choose them:</p>
+<ul>
+<li><b class="ui">Turn on</b> lets your requests go to a free PC by themselves. <a href="/guides/mesh.html">How Atlas chooses a PC</a></li>
+<li><b class="ui">Allow</b> lets models on the other PC work on your files. <a href="/guides/mesh.html#coding">What that means</a></li>
+</ul>
+<p>You can change both later under <b class="ui">People</b>, <b class="ui">Pool</b>. Each PC in the list there has <b class="ui">Check now</b>, <b class="ui">Rename</b> and <b class="ui">Remove</b>. A pool holds up to 20 other PCs.</p>
+{{shot:pool|The Pool tab: the button Link another PC, and a linked PC with the brains it lends and what may go there}}
+<p>To stop a linked PC from sending work to yours, use <b class="ui">Pause</b> or <b class="ui">Remove</b> beside its name under <b class="ui">People</b>. Its limits come from the group it is in, <b class="ui">My own PCs</b> when you linked it with the button. For a friend's PC, choose <b class="ui">Change group</b> if you want tighter limits.</p>
+
+<h2 id="fails">If the PCs do not link</h2>
+<p>Atlas says what it thinks is wrong. Here is what to do about each.</p>
+<details><summary>"Now press it on the other PC"</summary><p>The other PC is not ready yet. Press <b class="ui">Link another PC</b> there within ten minutes. When the time is up, press <b class="ui">Look again</b>.</p></details>
+<details><summary>This PC is on another network than the other one</summary><p>Connect both to the same home network. The guest Wi-Fi of a router usually keeps devices apart, so use the normal one. If the PCs are in different homes, use Tailscale on both.</p></details>
+<details><summary>This PC is not on a home network, a VPN or Tailscale</summary><p>Connect it to the network that the other PC uses, then try again.</p></details>
+<details><summary>Tailscale is not running, or does not know the other PC</summary><p>Start Tailscale on both PCs and sign in with the same account. For a PC of somebody else, share it with each other as in <a href="/guides/people.html#door">Open the door</a>. If Atlas says that the PC is not online, wake it and check that Tailscale runs there.</p></details>
+<details><summary>A firewall keeps other PCs out</summary><p>On Windows, press <b class="ui">Let Atlas through</b> on the PC that shows this message. Windows asks for your permission. The rule is for Atlas alone, on its one port, and for private networks only. On Linux, Atlas shows a command: type it in a terminal on that PC. Then press <b class="ui">Try again</b> or <b class="ui">Look again</b>.</p></details>
+<details><summary>Atlas on the other PC is too old</summary><p><a href="/guides/updates.html">Update Atlas</a> there and try again. You can also <a href="#code">link with a code</a>.</p></details>
+<details><summary>A PC is there, but Atlas does not answer on it</summary><p>Open Atlas on that PC. Update it if it is older than this one, and press <b class="ui">Link another PC</b> there.</p></details>
+<details><summary>Nothing came back from the other PC</summary><p>Check that it is on and awake, and that its address is still the one it shows. If it is, look for a message about a firewall on that PC.</p></details>
+<details><summary>Another program uses the port that linking needs</summary><p>Close that program. Or switch to <b class="ui">Detailed</b> at the top of the screen, open <b class="ui">People</b>, and save another number under <b class="ui">Port</b>.</p></details>
+<details><summary>The link works one way only</summary><p>The other PC cannot reach this one, most often because of the firewall here. Let Atlas through on this PC, then link again from the other one.</p></details>
+<details><summary>They still do not find each other</summary><p>Open <b class="ui">They do not find each other?</b> in the box. It shows the address of this PC. Type that address in the same place on the other PC and press <b class="ui">Ask this PC</b>.</p></details>
+<details><summary>"That PC is not taking another question right now"</summary><p>It was asked too often in a short time. Wait a minute. After three times No, it takes no question from the same PC for half an hour.</p></details>
+
+<h2 id="code">Link with a code instead</h2>
+<p>Use this for an older Atlas, or a PC that cannot be found. In this example your PC joins Sam's PC.</p>
+<ol class="steps">
+<li><p>On both PCs, open <b class="ui">People</b> and <a href="/guides/people.html#door">open the door</a>. Each PC shows its own link.</p></li>
+<li><p>On both PCs, open <b class="ui">Safety</b>, <b class="ui">Your choices</b>. Under <b class="ui">Where may Atlas send your work?</b>, choose <b class="ui">My home network too</b>. Tailscale counts as your home network.</p></li>
+<li><p>Sam makes an invitation, ticks <b class="ui">This invitation is for another PC (a pool)</b> and <b class="ui">Link both ways</b>, and sends you the link and the code.</p></li>
+<li><p>On your PC, open <b class="ui">People</b>, <b class="ui">Pool</b>. Choose <b class="ui">Yes, with the PCs I add</b>.</p></li>
+<li><p>Open <b class="ui">Link with a code instead</b>. Type a name for the PC, Sam's link and the code. Tick <b class="ui">Link both ways</b> and press <b class="ui">Add this PC</b>.</p></li>
+</ol>
+<p>Without both ticks, the link lets you use Sam's PC and nothing more. Sam can then join yours in the same way.</p>
