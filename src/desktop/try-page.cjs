@@ -295,8 +295,9 @@ async function trial({ start, steps, site, pictures }) {
     const calmer = !quiet && was.length > 0 && looks.length > 2 && !moved && !livelier && stir > Math.max(0.02, stirs * 2.5);
     if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
     if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
+    const self = quiet ? Math.round(noise * 100) / 100 : 0;
     const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null;
-    return { ...v, moved: quiet ? null : moved, ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...(sound ? { sound } : {}) };
+    return { ...v, moved: quiet ? null : moved, ...(self ? { self } : {}), ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...(sound ? { sound } : {}) };
   };
 
   // Only an extra: when it gives no answer, the trial goes on without it.
