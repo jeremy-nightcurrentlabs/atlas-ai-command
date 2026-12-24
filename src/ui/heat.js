@@ -59,7 +59,7 @@ function renderLine(st) {
 export function renderPanel(el, v) {
   if (!v) return;
   const row = w => {
-    const s = v[w], known = s.c !== null, [tone, word] = WORDS[s.level] || ['grey', s.resting ? 'Asleep' : 'No reading'];
+    const s = v[w], known = s.c !== null, [tone, word] = WORDS[s.level] || ['grey', s.resting ? 'Asleep' : w === 'gpu' && v.noCard ? 'None found' : 'No reading'];
     return h('li', { class: 'heat-row', 'data-level': s.level },
       h('div', { class: 'heat-top' },
         h('span', { class: 'strong', text: NAMES[w] }),
@@ -70,8 +70,8 @@ export function renderPanel(el, v) {
         h('i', { class: 'heat-mark warn', style: { left: at(s.warn) } }),
         s.auto ? h('i', { class: 'heat-mark stop', style: { left: at(s.stop) } }) : null) : null,
       h('p', { class: 'row-sub', text: known ? `Warns at ${s.warn} °C. ${s.auto ? `Pauses the models at ${s.stop} °C.` : 'The automatic stop is off.'}` : missing(w, s, v) }),
-      !known && w === 'cpu' && v.system === 'win32'
-        ? h('button', { type: 'button', class: 'btn small', 'data-key': 'heat-how', onclick: how }, icon('info', 15), h('span', { text: 'How to show it' })) : null);
+      !known && !s.resting && (w === 'cpu' ? v.system === 'win32' : v.monitor)
+        ? h('button', { type: 'button', class: 'btn small', 'data-key': 'heat-how' + (w === 'cpu' ? '' : '-card'), onclick: how }, icon('info', 15), h('span', { text: 'How to show it' })) : null);
   };
   swap(el,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Temperatures' }),
@@ -82,14 +82,16 @@ export function renderPanel(el, v) {
 function missing(w, s, v) {
   if (s.resting) return 'The graphics card is asleep, because it has nothing to do.';
   if (s.lost) return `It cannot be read just now.${s.auto ? ' The automatic stop cannot work until it can.' : ''}`;
+  if (w === 'gpu' && v.noCard) return 'No graphics card was found, so models run on the processor.';
+  if (w === 'gpu' && v.monitor) return 'This graphics card does not tell Atlas its temperature. A small free program can.';
   if (w === 'gpu') return 'This graphics card does not tell Atlas its temperature.';
   return v.system === 'win32' ? 'Windows does not tell Atlas how warm the processor is. A small free program can.' : 'This computer does not tell Atlas how warm the processor is.';
 }
 
 function how() {
   return modal(done => [
-    h('h2', { id: 'dialog-title', text: 'Show the processor\'s temperature' }),
-    h('p', { text: 'Windows keeps this to programs that run as administrator. Atlas does not, so it reads the number from Libre Hardware Monitor, a free, open-source program. It adds a driver to Windows, so install it only if you are happy with that.' }),
+    h('h2', { id: 'dialog-title', text: 'Show more temperatures' }),
+    h('p', { text: 'Windows tells how warm the processor is only to programs that run as administrator. Atlas does not, so it reads the number from Libre Hardware Monitor, a free, open-source program. That program also knows the temperature of many AMD and Intel graphics cards. It adds a driver to Windows, so install it only if you are happy with that.' }),
     h('ol', { class: 'heat-how' },
       h('li', {}, 'Download it from ', h('a', { href: MONITOR, target: '_blank', rel: 'noreferrer', text: 'its page on GitHub' }), ', unpack it and start it. Say yes when Windows asks.'),
       h('li', { text: 'If it offers to install the PawnIO driver, agree. Without it there is no processor temperature.' }),

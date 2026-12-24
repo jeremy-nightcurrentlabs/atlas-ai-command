@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cpuFromMonitor, fromLinux, DEFAULTS } from '../src/core/heat.ts';
+import { cardFromMonitor, cpuFromMonitor, defaultsFor, fromLinux, DEFAULTS, Heat } from '../src/core/heat.ts';
 import { makeRig, tmpDir, finished, until, words, sleep, type Rig } from './helpers.ts';
 
 const call = async (r: Rig, method: string, p: string, body?: unknown) => {
@@ -25,6 +25,56 @@ test('the processor is read from Libre Hardware Monitor: the right sensor, in de
   assert.equal(cpuFromMonitor(tree(sensor('CPU Package', '/intelcpu/0/power/0', 88, '', 'Power'), sensor('GPU Core', '/gpu-nvidia/0/temperature/0', 70))), null);
   assert.equal(cpuFromMonitor(tree(sensor('CPU Package', '/intelcpu/0/temperature/9', 0))), null, 'without its driver that program says 0');
   for (const junk of [null, 5, 'x', {}, { Children: 'x' }, { Children: [null, 3] }]) assert.equal(cpuFromMonitor(junk), null);
+});
+
+test('AMD processors: the made-up number for the fans is never taken for the temperature', () => {
+  const sensor = (Text: string, n: number, RawValue: number) => ({ Text, SensorId: `/amdcpu/0/temperature/${n}`, Type: 'Temperature', RawValue, Children: [] });
+  const tree = (...c: unknown[]) => ({ Text: 'Sensor', Children: [{ Text: 'PC', Children: [{ Text: 'AMD', Children: [{ Text: 'Temperatures', Children: c }] }] }] });
+  assert.equal(cpuFromMonitor(tree(sensor('Core (Tctl)', 0, 87), sensor('Core (Tdie)', 1, 60))), 60, 'an older Threadripper adds 27');
+  assert.equal(cpuFromMonitor(tree(sensor('Core (Tctl/Tdie)', 0, 71), sensor('CCD1 (Tdie)', 1, 74), sensor('CCDs Max (Tdie)', 2, 74), sensor('CCDs Average (Tdie)', 3, 70))), 71);
+  assert.equal(cpuFromMonitor(tree(sensor('CCD1 (Tdie)', 1, 66), sensor('Core #1', 4, 90))), 66);
+  assert.equal(cpuFromMonitor(tree(sensor('CPU Cores', 0, 55))), 55, 'before Ryzen');
+  assert.equal(cpuFromMonitor(tree(sensor('Core (Tctl)', 0, 80))), 80, 'better than nothing');
+  const dir = tmpDir('hwmon-amd');
+  const add = (d: string, name: string, temps: [string, number][]) => { fs.mkdirSync(path.join(dir, d)); fs.writeFileSync(path.join(dir, d, 'name'), name + '\n'); temps.forEach(([l, t], i) => { fs.writeFileSync(path.join(dir, d, `temp${i + 1}_input`), String(t)); if (l) fs.writeFileSync(path.join(dir, d, `temp${i + 1}_label`), l + '\n'); }); };
+  add('hwmon0', 'k10temp', [['', 41000]]); assert.equal(fromLinux(dir), 41);
+  add('hwmon1', 'k10temp', [['Tctl', 62000], ['Tccd1', 64500]]); assert.equal(fromLinux(dir), 62);
+  add('hwmon2', 'zenpower', [['cpu1 Tdie', 63000], ['cpu1 Tctl', 90000]]); assert.equal(fromLinux(dir), 63);
+  add('hwmon3', 'k10temp', [['Tctl', 92000], ['Tdie', 65000], ['Tccd1', 64000]]); assert.equal(fromLinux(dir), 65, 'the warmest of several processors');
+});
+
+test('the first levels suit the processor: a Ryzen that works at 95 by design is not called too warm', () => {
+  for (const p of ['AMD Ryzen 9 7950X 16-Core Processor', 'AMD Ryzen Threadripper PRO 7995WX 96-Cores', 'AMD EPYC 9354']) { const l = defaultsFor(p).cpu; assert.ok(l.warn > 95 && l.warn < l.stop, p); }
+  for (const p of ['13th Gen Intel(R) Core(TM) i9-13900K', 'AMD FX(tm)-8350 Eight-Core Processor', '']) assert.deepEqual(defaultsFor(p), { gpu: { warn: 78, stop: 83, auto: true }, cpu: { warn: 88, stop: 97, auto: true } }, p);
+});
+
+const monitorCard = (id: string, name: string, c: number) => ({ Text: name, HardwareId: id, Children: [{ Text: 'Temperatures', Children: [{ Text: 'GPU Core', SensorId: id + '/temperature/0', Type: 'Temperature', RawValue: c, Children: [] }, { Text: 'GPU Hot Spot', SensorId: id + '/temperature/7', Type: 'Temperature', RawValue: c + 15, Children: [] }] }] });
+test('an AMD or Intel card on Windows: its own temperature, never that of another one', () => {
+  const tree = (...c: unknown[]) => ({ Text: 'Sensor', Children: [{ Text: 'PC', Children: c }] });
+  const amd = { kind: 'amd', name: 'AMD Radeon RX 7800 XT' } as const, big = monitorCard('/gpu-amd/1', 'AMD Radeon RX 7800 XT', 61), small = monitorCard('/gpu-amd/0', 'AMD Radeon(TM) Graphics', 88);
+  assert.equal(cardFromMonitor(tree(small, big), amd), 61);
+  assert.equal(cardFromMonitor(tree(small, big), { kind: 'amd', name: 'AMD Radeon Graphics (built in, memory shared with the system)' } as any), 88);
+  assert.equal(cardFromMonitor(tree(small, big), { kind: 'amd', name: 'AMD graphics card' }), null, 'two, and neither has this name');
+  assert.equal(cardFromMonitor(tree(big), { kind: 'amd', name: 'AMD graphics card' }), 61);
+  assert.equal(cardFromMonitor(tree(monitorCard('/gpu-intel/8086-56a0', 'Intel(R) Arc(TM) A770 Graphics', 55), big), { kind: 'intel', name: 'Intel Arc A770 Graphics' } as any), 55);
+  assert.equal(cardFromMonitor(tree(big), { kind: 'nvidia', name: 'x' }), null);
+  assert.equal(cardFromMonitor(null, amd), null);
+});
+
+test('a card that tells nothing itself is asked for elsewhere; a sleeping one, and a computer without a card, are not', async () => {
+  let c: number | null = 85, asked = 0; const said: string[] = [];
+  const reading: any = { kind: 'amd', name: 'card', totalMb: 8000, freeMb: 8000, usedMb: 0, exact: true, at: Date.now() };
+  const governor: any = { lastReading: reading, tell: (s: string) => said.push(s) };
+  const kept = new Map<string, any>(), store: any = { getSetting: (k: string, d: any) => kept.get(k) ?? d, setSetting: (k: string, v: any) => kept.set(k, v) };
+  const heat = new Heat({ store, governor, ownerSwitch: { state: 'open', on() {}, off() {}, busyHere: () => false } as any, cpu: async () => null, card: async () => { asked++; return c; }, everyMs: 0 });
+  await heat.look(); assert.deepEqual([heat.view().gpu.c, heat.view().gpu.level, asked], [85, 'hot', 1]);
+  c = null; await heat.look(); assert.equal(heat.view().gpu.c, 85, 'one missed answer says nothing');
+  Object.assign(reading, { asleep: true }); await heat.look(); assert.deepEqual([heat.view().gpu.c, heat.view().gpu.resting, heat.view().gpu.lost, asked], [null, true, false, 2]);
+  assert.deepEqual(said.filter(s => /cannot be read/.test(s)), []);
+  Object.assign(reading, { asleep: false, builtIn: true, tempC: 86 }); await heat.look();
+  assert.deepEqual([heat.view().gpu.level, heat.limits().gpu], ['ok', DEFAULTS.cpu], 'graphics in the processor are as warm as the processor');
+  governor.lastReading = { ...reading, builtIn: undefined, tempC: undefined, kind: 'system' }; await heat.look();
+  assert.deepEqual([heat.view().noCard, asked], [true, 2]);
 });
 
 test('on Linux the hottest sensor of the processor itself counts, and no other', () => {
@@ -66,7 +116,7 @@ test('too hot: running work is paused with its place saved, the card is freed, a
 });
 
 test('the processor stops it too, and opened while still too hot it stops again', async () => {
-  let cpu: number | null = 99;
+  let cpu: number | null = DEFAULTS.cpu.stop + 1;
   const r = await makeRig({ heatEveryMs: still, delay: 30, cpu: async () => cpu });
   try {
     ask(r);

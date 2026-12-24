@@ -15,6 +15,9 @@ Atlas AI Command is MIT licensed (see `LICENSE`). It uses the following work by 
 `src/core/engines/engines.lock.json` from the Safety screen. The Windows NVIDIA build also downloads the NVIDIA CUDA runtime
 libraries that llama.cpp publishes beside it; those are covered by NVIDIA's own licence terms.
 
+The installers carry these engines ready to use, with those NVIDIA libraries, and on Windows also Microsoft's Visual C++
+runtime libraries, under Microsoft's licence terms. The licences of Electron and Chromium lie beside the program.
+
 ## Installed for development (`npm install`)
 
 | What | Used for | Licence |

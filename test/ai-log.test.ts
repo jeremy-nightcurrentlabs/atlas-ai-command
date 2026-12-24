@@ -88,7 +88,7 @@ test('the AI log says which copy started, whether Atlas is open, why a request w
     await rig.core.jobs.stopJob(job.id);
     await until(() => read(rig.dir).includes('before it started'), 3000, 'the end');
     const log = read(rig.dir);
-    assert.match(log, /ATLAS STARTED \{"version":"[\d.]+","build":"[^"]+","switch":"open"/);
+    assert.match(log, /ATLAS STARTED \{"version":"[\w.-]+","build":"[^"]+","switch":"open"/);
     assert.match(log, /ATLAS IS NOW PAUSED \{"by":"the owner"/);
     assert.match(log, /waits \{"why":"waiting until the owner presses Open","atlasIs":"not open"\}/);
     assert.match(log, /STOP WAS ASKED FOR \{"whileIt":"waited","afterMs":\d+\}/);
@@ -113,6 +113,8 @@ test('while another program holds the graphics card, the reason says so and is l
 test('the copy of the code is told from git\'s own files', () => {
   const dir = tmpDir('build'), id = 'ab12cd3' + '0'.repeat(33);
   assert.equal(buildId(dir), '', 'not kept by git');
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ sourceCommit: 'cd34ef5' + '0'.repeat(33) }));
+  assert.equal(buildId(dir), 'cd34ef5', 'an installed copy: the installer wrote it down');
   fs.mkdirSync(path.join(dir, '.git'));
   fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
   fs.writeFileSync(path.join(dir, '.git', 'packed-refs'), `# pack-refs\n${id} refs/heads/main\n`);

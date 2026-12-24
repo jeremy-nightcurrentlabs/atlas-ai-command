@@ -115,7 +115,10 @@ It makes a group `atlas-ai-owners` and adds you to it (sign out and in again aft
 
 - keeps its data in `/var/lib/atlas-ai-command`, readable by nobody else except the two files your group is given;
 - cannot gain more rights than it starts with, sees the system program folders as read-only, and has its own private temporary folder;
-- may use the graphics card (through the `video` and `render` groups, when they exist).
+- may use the graphics card (through the `video` and `render` groups, when they exist). Nothing in the service file hides the card or its driver from Atlas;
+- keeps what the graphics driver has worked out for the card in `/var/lib/atlas-ai-command/cache`, so models start sooner the next time. A service set up by an older Atlas has no such place: remove it and install it again to add one.
+
+The use of a real graphics card by this service has not been tried yet. If it finds no card, look at whether the `render` group exists (`getent group render`) and the Vulkan driver is installed, then remove the service and install it again: the groups are looked up when it is installed.
 
 The program must be in a folder that only you or the system administrator can change, such as `/opt/atlas-ai-command`, and that the service account can read. The same checks as on Windows apply: the whole program is checked, and an existing `/var/lib/atlas-ai-command` is only used if it is owned by the system administrator or the service, nobody else has rights to it, and it holds only what an earlier Atlas service leaves. When the service is removed, the data folder is kept and handed to the system administrator, so setting the service up again later can use it.
 

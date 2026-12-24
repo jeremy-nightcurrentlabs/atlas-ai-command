@@ -1,6 +1,6 @@
 {
   "name": "atlas-ai-command",
-  "version": "0.1.0",
+  "version": "0.1.0-beta.1",
   "private": true,
   "description": "Atlas AI Command: run AI models on your own computer, share the graphics card fairly, and keep the owner in control.",
   "type": "module",

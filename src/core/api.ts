@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
 import { APP_NAME, APP_VERSION, buildId } from './app.ts';
+import { computerWords } from './catalog.ts';
 import { ollamaStoreModels } from './brains/registry.ts';
 import { ollamaModelsDir } from './paths.ts';
 import { readGguf } from './engines/gguf.ts';
@@ -408,7 +409,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'GET /api/setup': async () => {
       const c = await catalog.list();
       const seen = store.getSetting<string[]>('setup.seen', []);
-      const first = [...(c.recommended.chat ?? []), ...(c.recommended.fast ?? [])].map(id => c.models.find(m => m.id === id)!).find(m => m && m.fit === 'great') ?? c.models.find(m => m.kind === 'text' && m.usable && !m.abliterated);
+      const good = [...(c.recommended.chat ?? []), ...(c.recommended.fast ?? [])].map(id => c.models.find(m => m.id === id)!).filter(Boolean);
+      const first = good.find(m => m.fit === 'great') ?? (c.hardware.gpu.found ? undefined : good[0]) ?? c.models.find(m => m.kind === 'text' && m.usable && !m.abliterated);
       const v = first?.variants.find(x => x.file === first.best);
       const hw = c.hardware;
       const have = brains.list();
@@ -417,7 +419,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
         steps: [
           { id: 'welcome', title: 'Welcome', done: seen.includes('welcome'), optional: false },
           { id: 'computer', title: 'Your computer', done: seen.includes('computer'), optional: false, hardware: hw,
-            words: hw.gpu.found ? `This computer has a ${hw.gpu.name} with ${(hw.gpu.totalMb / 1024).toFixed(0)} GB of graphics memory and ${(hw.ramMb / 1024).toFixed(0)} GB of memory.` : `No graphics card was found. Atlas can still run small models on the processor, slowly. This computer has ${(hw.ramMb / 1024).toFixed(0)} GB of memory.` },
+            words: computerWords(hw) },
           { id: 'brain', title: 'Your first brain', done: have.length > 0, optional: false, brains: have.length, canFetch: c.canFetch, runMode: c.runMode, have: have.filter(b => b.caps.text && !b.pool).map(b => b.row.name),
             suggestion: first && v ? { id: first.id, file: v.file, name: first.name, downloadBytes: v.downloadBytes, words: v.words, installed: v.installed } : null },
           { id: 'safety', title: 'Safety', done: seen.includes('safety'), optional: false, reach: safety.reach(), pinSet: safety.pinSet() },

@@ -123,11 +123,18 @@ export function systemdUnit(p: ServicePlan): string {
     env('ATLAS_SERVICE_ACCOUNT', p.account),
     env('ATLAS_OWNER_GROUP', p.group ?? SERVICE.group),
     env('NODE_NO_WARNINGS', '1'),
+    // The account has no home folder. Without another place the graphics driver keeps nothing it has worked out for the
+    // card (Mesa's shader cache), and does that work again at every start of an engine.
+    env('XDG_CACHE_HOME', path.posix.join(p.dataDir, 'cache')),
     // The data folder: made and owned by the service account; the owners group may pass through
     // it to the two files it is given, and nothing else (new files are private to the service).
     'StateDirectory=atlas-ai-command',
     'StateDirectoryMode=0710',
     'UMask=0077',
+    // The engines need the card: /dev/dri (through the groups above), /sys/class/drm, and the driver's files in /usr and /etc.
+    // These settings leave all of it in place: "full" makes /usr and /etc read-only and does not touch /dev and /sys. Never
+    // add PrivateDevices, DevicePolicy, DeviceAllow or MemoryDenyWriteExecute here: the first ones hide the card,
+    // and the last one stops drivers that make their programs while they run (systemd.exec and systemd.resource-control).
     'NoNewPrivileges=yes',
     'ProtectSystem=full',
     'PrivateTmp=yes',
@@ -582,7 +589,7 @@ export async function grantFolder(id: FolderId, write: boolean, o: { sys?: Sys; 
 /** What a previous Atlas service install leaves at the top of its data folder. Anything else means someone else put it there. */
 export const DATA_FILES = new Set(['token', 'runtime.json', 'service.json', 'atlas.db', 'atlas.db-shm', 'atlas.db-wal', 'atlas.db-journal', 'core.lock', 'engine-key',
   'engines-running.json', '.private', 'catalog.json', 'downloads.json', 'connector-keys.json', 'connector-signins.json', 'pool-keys.json', 'matrix.json', 'reset-pin', 'reset-pin.txt']);
-export const DATA_FOLDERS = new Set(['engines', 'models', 'spaces', 'logs', 'connectors', 'workspace-kept', 'codemap', 'confine']);
+export const DATA_FOLDERS = new Set(['engines', 'models', 'spaces', 'logs', 'connectors', 'workspace-kept', 'codemap', 'confine', 'cache', 'helpers']);
 const DATA_TEMP = /^(?:[\w.-]+\.\d+\.tmp|acl-\d+\.tmp|service\.json\.tmp)$/;
 
 /** The top of an existing data folder: only what Atlas leaves, each a plain file or folder, never a link. */
@@ -818,7 +825,7 @@ export async function runOnHeldFolder(id: FolderId, program: string, args: strin
 /** Everything the service loads: the folders and files under the program folder it runs from. */
 export function programRoots(program = PROGRAM_DIR): { path: string; whole: boolean }[] {
   const roots = [{ path: program, whole: false }, { path: path.join(program, 'package.json'), whole: false }];
-  for (const d of ['src', path.join('tools', 'service'), path.join('tools', 'confine'), 'node_modules', 'engines']) {
+  for (const d of ['src', path.join('tools', 'service'), path.join('tools', 'confine'), path.join('tools', 'card'), 'node_modules', 'engines']) {
     const p = path.join(program, d);
     if (fs.existsSync(p)) roots.push({ path: p, whole: true });
   }

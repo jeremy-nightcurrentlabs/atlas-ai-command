@@ -42,6 +42,44 @@ export function freePort(): Promise<number> {
   });
 }
 
+/** What an engine program is started with: the owner's settings it needs to run, but nothing that looks like a secret. */
+export function engineEnv(cmd: string, more: Record<string, string> = {}, from: NodeJS.ProcessEnv = process.env, platform: string = process.platform): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(from)) if (v !== undefined && !/(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)/i.test(k) && !/^(https?|all|no)_proxy$/i.test(k)) env[k] = v;
+  Object.assign(env, more);
+  // Let the engine find the libraries that sit beside it.
+  const dir = path.dirname(cmd);
+  if (path.isAbsolute(cmd)) {
+    if (platform === 'win32') env.PATH = dir + ';' + (env.PATH ?? env.Path ?? '');
+    else if (platform === 'linux') env.LD_LIBRARY_PATH = [dir, ...besides(dir)].join(':') + ':' + (env.LD_LIBRARY_PATH ?? '');
+    else env.DYLD_LIBRARY_PATH = dir + ':' + (env.DYLD_LIBRARY_PATH ?? '');
+  }
+  return env;
+}
+
+/** The end of an engine's log. Each start begins a fresh log, so what is read is about the engine that runs now, or ran last. */
+export function logTail(file: string, bytes = 20_000): string {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size, n = Math.min(size, bytes), buf = Buffer.alloc(n);
+    return buf.toString('utf8', 0, fs.readSync(fd, buf, 0, n, size - n));
+  } catch { return ''; } finally { if (fd !== null) try { fs.closeSync(fd); } catch { /* nothing to close */ } }
+}
+
+/**
+ * What an engine's log says about why it stopped, or stopped answering. The words are the engines' own
+ * (llama.cpp b13528: ggml-cuda.cu, ggml-vulkan.cpp and ggml-vulkan-buffers.cpp; stable-diffusion.cpp uses the same code).
+ * 'card': the card or its driver gave up in the middle of the work. 'memory': the card had no room for what was asked.
+ */
+export function stopWords(tail: string): 'card' | 'memory' | null {
+  if (/illegal memory access/i.test(tail)) return 'card';                                   // NVIDIA cards (CUDA)
+  // Other cards (Vulkan). A card that runs out of room often gives up right after, so memory is looked for first.
+  if (/ggml_vulkan: (Device m|M)emory allocation of size \d+ failed|ErrorOutOf(Device|Host)Memory|Requested buffer size exceeds device|No suitable memory type found|CUDA error: out of memory/.test(tail)) return 'memory';
+  if (/ggml_vulkan: device lost|ErrorDeviceLost|DeviceLostError/.test(tail)) return 'card';
+  return null;
+}
+
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 class Proc implements EngineProc {
@@ -94,6 +132,11 @@ function processName(pid: number): string | null {
   } catch { return null; }
 }
 
+/** Linux: NVIDIA's own files come in a second archive that unpacks into a folder beside the engine's ("cudart-..."). Without them the engine would quietly use the processor. */
+export function besides(dir: string): string[] {
+  try { const up = path.dirname(dir); return fs.readdirSync(up, { withFileTypes: true }).filter(e => e.isDirectory() && e.name.startsWith('cudart-')).map(e => path.join(up, e.name)); } catch { return []; }
+}
+
 export class ProcessSupervisor implements Supervisor {
   private procs = new Set<Proc>();
   private pidFile: string | null;
@@ -131,17 +174,8 @@ export class ProcessSupervisor implements Supervisor {
     if (signal?.aborted) throw new Error('start cancelled');
     const args = spec.args.map(a => a.replaceAll('{port}', String(port)));
     const out = spec.logFile ? fs.openSync(spec.logFile, 'w') : 'ignore';   // each start begins a fresh log, so logs do not grow for ever
-    // The engine gets the owner's settings it needs to run, but nothing that looks like a secret.
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|COOKIE)/i.test(k) && !/^(https?|all|no)_proxy$/i.test(k)) env[k] = v;
-    Object.assign(env, spec.env ?? {});
-    // Let the engine find the libraries that sit beside it.
+    const env = engineEnv(spec.cmd, spec.env);
     const dir = path.dirname(spec.cmd);
-    if (path.isAbsolute(spec.cmd)) {
-      if (process.platform === 'win32') env.PATH = dir + ';' + (env.PATH ?? env.Path ?? '');
-      else if (process.platform === 'linux') env.LD_LIBRARY_PATH = dir + ':' + (env.LD_LIBRARY_PATH ?? '');
-      else env.DYLD_LIBRARY_PATH = dir + ':' + (env.DYLD_LIBRARY_PATH ?? '');
-    }
     const child = spawn(spec.cmd, args, { cwd: spec.cwd ?? (path.isAbsolute(spec.cmd) ? dir : undefined), env, windowsHide: true, stdio: ['ignore', out, out] });
     if (typeof out === 'number') fs.closeSync(out);
     const proc = new Proc(spec.label, `http://127.0.0.1:${port}`, child);

@@ -123,6 +123,8 @@ test('the Linux service file: its own account, locked down, graphics card groups
     'StateDirectory=atlas-ai-command', 'StateDirectoryMode=0710', 'UMask=0077', 'StartLimitBurst=5', 'StartLimitIntervalSec=3600', 'KillMode=mixed', 'WantedBy=multi-user.target',
     'ExecStart=/opt/node/bin/node "/opt/Atlas AI Command/src/core/main.ts"', 'WorkingDirectory=/opt/Atlas AI Command',
     'Environment=ATLAS_DATA_DIR=/var/lib/atlas-ai-command', 'Environment=ATLAS_SERVICE=1', 'Environment=ATLAS_OWNER_GROUP=atlas-ai-owners']) assert.ok(lines.includes(want), want);
+  assert.ok(lines.includes('Environment=XDG_CACHE_HOME=/var/lib/atlas-ai-command/cache'), 'the driver keeps what it worked out for the card');
+  assert.ok(!lines.some(l => /^(PrivateDevices|DevicePolicy|DeviceAllow|MemoryDenyWriteExecute|InaccessiblePaths|TemporaryFileSystem)=/.test(l)), 'nothing hides the card or stops its driver');
   assert.ok(!/ProtectHome/.test(unit), 'ProtectHome would hide the owner\'s workspace folders');
   assert.ok(!systemdUnit({ node: 'n', script: 's', program: 'p', dataDir: 'd', account: 'atlas-ai' }).includes('SupplementaryGroups'), 'no graphics groups line when there are none');
 });

@@ -1,0 +1,18 @@
+#!/bin/sh
+# Atlas on a Linux computer without a screen: the core alone, used from a browser on another computer through SSH.
+# It listens on this computer only. ATLAS_PORT chooses another port (default 4777).
+here=$(dirname "$(readlink -f "$0")")
+app="/opt/Atlas AI Command"
+[ -f "$here/resources/app/src/core/main.ts" ] && app=$here
+if [ "$(id -u)" = 0 ]; then echo "Please start atlas-server as your ordinary user, without sudo." >&2; exit 1; fi
+# AMD and Intel cards: Linux lets an account use the card only when it is in the group that owns it.
+for card in /dev/dri/renderD*; do
+  if [ -e "$card" ] && [ ! -w "$card" ]; then
+    echo "Your account may not use the graphics card yet, so models would run on the processor. Type this once, then sign out and in again:"
+    echo "    sudo usermod -aG $(stat -c %G "$card") $(id -un)"
+    break
+  fi
+done
+export ATLAS_PORT="${ATLAS_PORT:-4777}" ATLAS_GREETING=1 ELECTRON_RUN_AS_NODE=1 NODE_NO_WARNINGS=1
+export ATLAS_APP_COMMAND="[\"$app/atlas-ai-command\"]"
+exec "$app/atlas-ai-command" "$app/resources/app/src/core/main.ts" "$@"

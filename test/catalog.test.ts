@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { makeRig, finished, until, textCfg } from './helpers.ts';
-import { fitOf, needMb, type Hardware } from '../src/core/catalog.ts';
+import { computerWords, fitOf, needMb, pictureFitOf, videoFitOf, type Hardware } from '../src/core/catalog.ts';
 
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
 const u64 = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
@@ -81,6 +81,38 @@ test('advice fits the computer: runs well, only just, slower with memory, or too
   assert.equal(fitOf(2.5 * GB, 0, hw(0), 'gpu').fit, 'slow', 'no card: the processor, slowly');
   assert.equal(fitOf(30 * GB, 0, hw(0), 'gpu').fit, 'no');
   assert.equal(fitOf(5.0 * GB, 0, hw(24576), 'gpu').fit, 'great', 'a bigger card changes the advice');
+});
+
+test('a computer without a card, and graphics built into the processor: nothing is said to fit on memory the system needs', async () => {
+  const GB = 1e9, base = { ramMb: 16000, ramFreeMb: 9000, cpu: { name: 'cpu', cores: 8 }, diskFreeMb: 1e6, system: 'test' };
+  const none: Hardware = { ...base, gpu: { found: false, name: 'none', totalMb: 0, otherProgramsMb: 0, exact: false } };
+  assert.match(fitOf(30 * GB, 0, none, 'mixed').words, /needs about \d+ GB of memory, and this computer has 16 GB/);
+  const pic = { file: 'p', quant: 'Q8_0', sizeBytes: 4 * GB, sha256: '' }, extras = [{ ...pic, role: 'llm' as const }];
+  assert.equal(pictureFitOf(pic, {}, none, 'gpu').fit, 'slow'); assert.match(pictureFitOf(pic, {}, none, 'gpu').words, /many minutes/);
+  assert.equal(pictureFitOf({ ...pic, sizeBytes: 6 * GB }, { extras }, none, 'gpu').fit, 'no', 'all of its files are in ordinary memory');
+  assert.match(videoFitOf(pic, { extras }, none).words, /needs a graphics card, and none was found/);
+  // Graphics that may borrow nearly all of the memory: the rule for the system comes first.
+  const inside = (totalMb: number, ramMb = 16000): Hardware => ({ ...base, ramMb, gpu: { found: true, name: 'AMD Radeon 780M Graphics', totalMb, otherProgramsMb: 0, exact: false, builtIn: true } });
+  assert.equal(fitOf(2.5 * GB, 0, inside(15000), 'gpu').fit, 'great'); assert.match(fitOf(2.5 * GB, 0, inside(15000), 'gpu').words, /built into your processor/);
+  assert.equal(fitOf(10 * GB, 0, inside(15000), 'gpu').fit, 'no'); assert.equal(fitOf(10 * GB, 0, inside(15000), 'mixed').fit, 'no', 'sharing wins nothing: it is the same memory');
+  assert.equal(fitOf(6 * GB, 0, inside(4000), 'mixed').fit, 'mixed', 'they may borrow only a little, and the processor can do the rest');
+  assert.equal(fitOf(60 * GB, 0, inside(96000 + 16000, 32000), 'gpu').fit, 'great', 'a part set aside for graphics is not taken from the system');
+  assert.equal(pictureFitOf({ ...pic, sizeBytes: 5 * GB }, { extras }, inside(15000), 'gpu').fit, 'no', 'the files wait in the same memory');
+  assert.equal(videoFitOf({ ...pic, sizeBytes: 5 * GB }, { extras }, inside(15000)).fit, 'no');
+  const all = [none, inside(8000)].map(h => computerWords(h)); assert.match(all[0], /No graphics card was found/); assert.match(all[1], /built into the processor/);
+  assert.match(computerWords({ ...base, gpu: { found: true, name: 'NVIDIA GeForce RTX 4060', totalMb: 8188, otherProgramsMb: 0, exact: true } }), /has an NVIDIA GeForce RTX 4060 with 8 GB/);
+  assert.match(fitOf(40 * GB, 0, { ...base, gpu: { found: true, name: 'Intel Arc', totalMb: 8188, otherProgramsMb: 0, exact: true } }, 'gpu').words, /needs about 40\.\d GB of graphics memory, and your graphics card has 8 GB/);
+  // The measurement of a computer without a card is no card, and it still gets good choices: small ones.
+  const rig = await makeRig({ hf: 'http://127.0.0.1:9', totalMb: 16000 });
+  try {
+    const measure = rig.gpu.measure.bind(rig.gpu); rig.gpu.measure = async (...a) => ({ ...await measure(...a), kind: 'system' as const, exact: false });
+    const c = (await api(rig)('/api/catalog')).body, s = (await api(rig)('/api/setup')).body.steps;
+    assert.equal(c.hardware.gpu.found, false);
+    assert.ok(c.recommended.chat.length); assert.deepEqual(c.recommended.videos, []);
+    for (const id of c.recommended.chat) { const m = c.models.find((x: any) => x.id === id); assert.ok(m.fit === 'slow' && m.variants.find((v: any) => v.file === m.best).sizeBytes < 3.6e9, m.name); }
+    assert.match(s.find((x: any) => x.id === 'computer').words, /^No graphics card was found/);
+    assert.equal(s.find((x: any) => x.id === 'brain').suggestion.id, c.recommended.chat[0]);
+  } finally { await rig.close(); }
 });
 
 test('the list that ships with Atlas gives advice without going anywhere', async () => {
