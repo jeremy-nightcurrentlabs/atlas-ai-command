@@ -122,7 +122,7 @@ export function notesLines(notes) {
         : /^the last check found problems/i.test(n) ? 'The last check found problems, and nobody has checked the work since. Try it yourself before you rely on it.'
         : /^the check of the work did not finish/i.test(n) ? 'Atlas wanted to have this work checked, but the check did not finish.'
         : rounds ? `Atlas stopped using tools after ${rounds[1]} rounds, so the answer may not be finished.`
-          : /could not take it, so it ran here$|^started again on this PC$|^stopped on .* at the pause/i.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) + '.' : '';
+          : /could not take it, so it ran here$|^started again on this PC$|^stopped on .* at the pause|^these files changed while the work was being tried/i.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) + '.' : '';
     if (words) out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: words }))));
   }
   return out;

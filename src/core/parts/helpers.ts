@@ -7,6 +7,8 @@
 //   - A helper never gets more rights than the job it works for, and cannot start helpers of its own.
 //   - A checker did not write what it looks at, and cannot change files. Its word is an opinion, not a proof.
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import type { HelperRole, HelperView, Job } from '../jobs.ts';
@@ -28,10 +30,25 @@ const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|kt|cs|c|cc|cpp|h|hpp|go|rs|rb|p
 const ORDERS: Record<HelperRole, string> = {
   looker: 'Your part is to find something out. Read what you need and nothing more. You cannot change files. Report what you found, with the names of files and the numbers of lines.',
   builder: 'Your part is to build. Make the files or changes you were asked for, complete and working, with the file tools. Read a file before you change it. Do not do more than you were asked. Afterwards read your work once more and correct mistakes. Report which files you made or changed, and the names others need to use them (functions, ids, settings).',
-  checker: 'Your part is to check work that somebody else did. Assume that it has mistakes and look for them. Read every file you were given from start to end. Follow what happens step by step with real values: the first use, the usual case, and the edges (nothing there, full, twice in a row, the last one). Look for names that are used but never made, values that never change, and parts of the request that are missing. If you have try_page, open each page with it and use it like a person would; if you have try_site and the work needs a server, start it with that and use it; if you have run_command and there are tests, run them. You cannot change files. '
+  checker: 'Your part is to check work that somebody else did. Assume that it has mistakes and look for them. Read every file you were given from start to end. Follow what happens step by step with real values: the first use, the usual case, and the edges (nothing there, full, twice in a row, the last one). Look for names that are used but never made, values that never change, and parts of the request that are missing. If you have try_page, open each page with it and use it like a person would; if you have try_site and the work needs a server, start it with that and use it; if you have run_command and there are tests, run them. You cannot change files. When your trying made the work save something, such as a test entry, take it out again with a command, or name it in your report if you cannot. Say that you tried something only if you really did. '
     + 'Report only faults that keep the work from doing what was asked, each with the file, the line, what goes wrong and how to repair it. Do not report matters of taste. The last line of your report must be exactly "RESULT: GOOD" when you found no such fault, or "RESULT: PROBLEMS" when you did.',
 };
 const TITLE: Record<HelperRole, string> = { looker: 'Looker', builder: 'Builder', checker: 'Checker' };
+
+/** Size and time of every file in a workspace, large generated folders left out. For noticing what trying a program left behind. */
+function stamps(root: string): Map<string, string> {
+  const out = new Map<string, string>(), todo = [''];
+  while (todo.length && out.size < 5000) {
+    const dir = todo.pop()!; let list: fs.Dirent[];
+    try { list = fs.readdirSync(path.join(root, dir), { withFileTypes: true }); } catch { continue; }
+    for (const e of list) {
+      const rel = dir ? `${dir}/${e.name}` : e.name;
+      if (e.isDirectory()) { if (!/^(node_modules|\.git|__pycache__|\.venv|venv|\.next|\.vite|dist|build|target|coverage|\.cache)$/.test(e.name)) todo.push(rel); }
+      else if (e.isFile()) { try { const s = fs.statSync(path.join(root, rel)); out.set(rel, `${s.size} ${s.mtimeMs}`); } catch { /* gone again */ } }
+    }
+  }
+  return out;
+}
 
 type Done = Pick<Job, 'result' | 'detail' | 'partial' | 'changed' | 'touchedBy' | 'ranOn' | 'messages'>;
 type Want = { role: HelperRole; task: string; files: string[] };
@@ -71,9 +88,9 @@ function install(d: PartDeps) {
   /** Checkers of web pages: they must open the page, not only read it. */
   const pages = new Set<string>();
   const canTry = (ctx: ToolCtx) => tools.offer(ctx, ['try_page']).length > 0;
-  const didTry = (j: { messages?: Job['messages'] }) => !!j.messages?.some(m => m.role === 'tool' && m.name === 'try_page' && !/^(?:That did not work|There is no tool)/.test(m.content));
+  const didTry = (j: { messages?: Job['messages'] }) => !!j.messages?.some(m => m.role === 'tool' && (m.name === 'try_page' || m.name === 'try_site') && /^Tried /.test(m.content));
   const nudge = (job: Job, ctx: ToolCtx) => (!pages.has(job.id) || didTry(job) || !canTry(ctx) ? null
-    : 'You judged this by reading only. Open the page with try_page now and use it like a person would: every key and button, also the ones that take something back or start again. Compare what the page shows after each step with what it should show. Then write your report again, from what you saw, with the RESULT line at the end.');
+    : 'You judged this by reading only. Open the page now, with try_page or, when it needs its server, with try_site if you have it, and use it like a person would: every key and button, also the ones that take something back or start again. Compare what the page shows after each step with what it should show. Then write your report again, from what you saw, with the RESULT line at the end.');
   const parentOf = (ctx: ToolCtx) => (ctx.jobId ? jobs.live.get(ctx.jobId) : undefined);
 
   const instructions = (h: Want, ctx: ToolCtx) => {
@@ -117,6 +134,7 @@ function install(d: PartDeps) {
     const w = core.workspaces.list().find(x => x.id === ctx.workspaceId);
     const quiet = own && !core.guards.lifted('askRun', ctx) && !(w?.free && core.guards.mayBeFree(ctx) && core.parts.terminal?.rights(w.id, ctx) === 'reduced');
     // Builders working side by side get no commands either: a command could change the files of the others.
+    const checking = wants.every(h => h.role === 'checker') && !!w, before = checking ? stamps(w.path) : null;
     const done = await ctx.aside!(() => Promise.all(wants.map(h => start(h, parent, ctx, TOOLS[h.role].filter(n => !((quiet || (h.role === 'builder' && wants.length > 1)) && (n === 'run_command' || n === 'try_site')))))));
     if (ctx.signal.aborted) throw new Error('Stopped.');
     const out: string[] = [];
@@ -132,6 +150,15 @@ function install(d: PartDeps) {
       const said = j.partial.trim();
       out.push(`${head} reports:\n${said.length > REPORT ? said.slice(0, REPORT) + '\n[The rest of this report was left out.]' : said || '(it wrote no report)'}${changed}`);
     });
+    // Trying a program can leave something behind, such as entries in its data file. The person is told; Atlas does not guess what may go.
+    if (before) {
+      const after = stamps(w!.path), left = [...new Set([...before.keys(), ...after.keys()])].filter(f => before.get(f) !== after.get(f));
+      if (left.length) {
+        const names = left.slice(0, 5).join(', ') + (left.length > 5 ? ` and ${left.length - 5} more` : '');
+        (parent.notes ??= []).push(`these files changed while the work was being tried, so look for test entries in them: ${names}`);
+        out.push(`(These files changed while the checker was at work: ${names}. Take out what it left there, if anything.)`);
+      }
+    }
     const checks = done.filter((_, i) => wants[i].role === 'checker');
     if (checks.length) {
       const said = checks.map(j => (j.result === 'ok' ? verdictOf(j.partial) : undefined));
