@@ -59,7 +59,7 @@ A check is one plain sentence for the owner and a list of steps from a short, fi
 | type in a field (replaces what is there) | the first number in a part is equal to (within 0.005), more or less than a value |
 | choose from a list | how many things (child elements) are in a part: equal, more or less |
 | press a key, several times, or hold it | a part looks different than when this check last looked at it, or began (or does not) |
-| double click, or click with the right button | |
+| double click, or click with the right button | a part moved since then: left, right, up, down or anywhere (or did not) |
 | drag a part onto another, or a slider to a share of its width | |
 | close the page and open it again | |
 | wait, at most 5 seconds | |
@@ -144,8 +144,9 @@ it that way:
 - **Marking in two rounds.** In the first round the test room is given only the open checks. Whatever goes wrong there (errors of the
   page, failed checks, what was seen instead) may be given back to the model to mend its work. Only work that passes this round is
   marked with the whole exam, and that ends the try, whatever comes out.
-- **No trace in the prompts.** That secret checks failed is not told either. For the same answers of the model, every prompt is the
-  same, to the letter, with 4 secret checks or with 12, passed or failed. A test in the code holds us to that.
+- **No trace in the prompts.** That secret checks failed is not told either. For the same open checks and the same answers of
+  the model, every prompt is the same, to the letter, with 4 secret checks or with 12, passed or failed. A test in the code holds us to
+  that. One thing remains: about a third of an exam is open, so a model that knew this could guess its size from the number of open checks.
 
 Without this, a model could write work that satisfies the checks instead of the wish. The secrecy is towards the model. After the
 tries have ended the owner sees the whole exam, and a card holds all of it, so an exam is used for one piece of work only.
@@ -213,7 +214,7 @@ passed can be taken out.
 ### 9. How closely the exam looks
 
 An exam that lets everything through looks just like a good one on the card. So once work has passed, Atlas breaks copies of it on purpose, by
-rule and without a model: a + becomes a -, a limit moves by one step, a number is one off, a condition is turned round, a step is left out, a
+rule and without a model: a + becomes a -, a limit moves by one step, a number is one off, a condition is turned round, "and" becomes "or", a step is left out, a
 button does nothing. Each copy has one such fault. Up to 20 copies take the same exam in the test room, each only until something fails, for two
 minutes at most in all. The card then says for example "Atlas broke copies of the finished work in 20 small ways. The exam noticed 15."
 
@@ -294,12 +295,13 @@ What this says, plainly:
   answered. The exams held back more right work (4 jobs) than wrong work, and they took most of the time.
 - **The checks helped with repairs.** Two of the three wrong first answers were put right after the model was told what failed.
 - **The wrong card** was a snake game that says "Game over" before the first game has begun. The plan did not say what it shows then, and no check looked.
-- **The four without a card:** for three jobs the examiner never wrote enough usable checks. In the fourth two wrong checks turned away five right tries.
+- **The four without a card:** for three jobs the examiner never wrote enough usable checks. Proof itself stops there and starts no work. For these three the experiment
+  asked for the work once anyway, without any checks, to compare, and those answers were right. In the fourth two wrong checks turned away five right tries.
 - 1 of 16 is a small sample. The true share of wrong cards can be anything from 1 to 28 in 100 (95% range).
 - Nobody has measured yet whether an exam pays off on larger jobs, where a first answer is wrong more often. That is where we expect it to, but this is a guess.
 
 Three things were changed because of this run and are not in its numbers: a second answer that was cut off is asked again in smaller parts, the stricter round
-is shorter (it was cut off in 15 of 18 jobs), and a check fills in every field again before each press.
+is shorter (it was cut off in most jobs), and a check fills in every field again before each press.
 
 ### Whole jobs, from one sentence to the card
 
@@ -325,7 +327,11 @@ This is not a fair test of the changes, because they were made for just these fa
 We then broke that last game by hand in three ways and gave it the same exam. It noticed that a lost ball cost no life. It did not notice
 that the arrow keys did nothing, nor that the game never ended. So checks can now also see which way a part moved, and wait longer.
 
-So a card did not always mean that everything was right. What went wrong in these seven runs was always something the exam did not look at.
+With that, and with the shorter stricter round, bricks was made one last time: 27 minutes, 13 checks, a card on the third try. It was won by hand
+with the arrow keys and we found no fault. The same three broken copies were made of it, and its exam noticed all three. The first of the two tries turned away was
+turned away unfairly, because a check counted the bricks half a second after the start, and one was already gone. (It was a poor game anyway: over in two seconds.)
+
+So a card did not always mean that everything was right. What went wrong in the first seven runs was always something the exam did not look at.
 
 How closely an exam looks (step 9), tried with the correct solutions of all thirty jobs and their hand-written truth checks as the exam
 (`tools/proof/strength.ts`), once, on a shared computer with four cores:
@@ -335,7 +341,7 @@ How closely an exam looks (step 9), tried with the correct solutions of all thir
 | Faults noticed | 184 of 193 | 276 of 340 |
 | Time for one job, middle and longest | 10 and 16 seconds | 44 and 120 seconds |
 
-We looked by hand at 15 of the 73 that were not noticed (every fourth on the list). Five change nothing anybody could see, one makes a stopwatch wrong by a
+We looked by hand at 15 of the 73 that were not noticed. Five change nothing anybody could see, one makes a stopwatch wrong by a
 thousandth, and nine are real faults that the hand-written checks miss, for example a game that is over after the first apple. The three games that
 move by themselves did worst: 7 of 16, 11 of 20 and 11 of 20.
 
