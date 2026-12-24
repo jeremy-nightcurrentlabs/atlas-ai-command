@@ -1,0 +1,159 @@
+// The closed room: opens one web page out of sight, presses its keys and buttons, and says what happened.
+//
+// It is this same app, started a second time by the core (src/core/try-page.ts) with "--try-page". What keeps it closed:
+//   - no internet: every request that is not for a file of the page itself is refused, names are never looked up;
+//   - no files: it asks the core for each file by name, and the core applies the rules of the workspace;
+//   - the page runs in the browser's own sandbox, with no bridge to this program, and is gone when the trial ends.
+// It draws without the graphics card, so a loaded model keeps all of its memory.
+const { app, BrowserWindow, protocol, session } = require('electron');
+
+const HOME = 'atlas-try://page/';
+const WIDE = 1100, HIGH = 800;
+const SETTLE = 350, ONE_STEP = 8000, MOST_SAID = 30;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const send = m => { try { process.send(m); } catch { app.exit(1); } };
+
+app.disableHardwareAcceleration();
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');       // 3D pages still draw, on the processor
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+app.commandLine.appendSwitch('force-webrtc-ip-handling-policy', 'disable_non_proxied_udp');
+if (process.env.ATLAS_TRY_DIR) app.setPath('userData', process.env.ATLAS_TRY_DIR);
+if (app.dock) app.dock.hide();
+protocol.registerSchemesAsPrivileged([{ scheme: 'atlas-try', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
+process.on('disconnect', () => app.exit(0));                     // the core is gone: so is this
+app.on('window-all-closed', () => {});
+
+// ---------- files, by asking the core
+const asked = new Map(); let nextFile = 1, job = null;
+process.on('message', m => {
+  if (m && m.type === 'file') { const done = asked.get(m.id); asked.delete(m.id); if (done) done(m); }
+  if (m && m.type === 'open' && !job) { job = m; app.whenReady().then(() => trial(m)).then(r => send({ type: 'done', ...r }), e => send({ type: 'failed', why: String((e && e.message) || e).slice(0, 300) })); }
+});
+const file = path => new Promise(done => { const id = nextFile++; asked.set(id, done); send({ type: 'file', id, path }); });
+
+// ---------- what runs inside the page
+
+// Before the page's own scripts: message boxes would stop everything, so they are answered at once and noted.
+const FIRST = `(() => { const say = (k, t) => { try { atlasTrySays(JSON.stringify([k, String(t ?? '').slice(0, 300)])); } catch {} };
+  window.alert = t => say('alert', t); window.confirm = t => (say('confirm', t), true); window.prompt = (t, d) => (say('prompt', t), d ?? ''); window.print = () => {}; })()`;
+
+// The page as text, each word about where it stands on the screen, so that a board or a table can be read as one.
+const LOOK = `(() => {
+  const W = 100, unit = innerWidth / W, bits = [], root = document.body; if (!root) return { text: '', more: false, buttons: [], canvas: 0 };
+  const seen = e => !e.checkVisibility || e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const add = (r, s) => { s = s.replace(/\\s+/g, ' ').trim(); if (s && r && r.width > 0 && r.height > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth) bits.push({ x: r.left, y: r.top + Math.min(r.height, 30) / 2, s: s.slice(0, 400) }); };
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n, tries = 0;
+  while ((n = walk.nextNode()) && bits.length < 800 && tries++ < 20000) { const p = n.parentElement; if (!n.data.trim() || !p || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION|TEXTAREA)$/.test(p.tagName) || !seen(p)) continue;
+    const g = document.createRange(); g.selectNodeContents(n); add(g.getClientRects()[0], n.data); }
+  for (const e of [...document.querySelectorAll('input,textarea,select')].slice(0, 100)) if (seen(e) && e.type !== 'hidden') add(e.getBoundingClientRect(),
+    e.tagName === 'SELECT' ? '[' + (e.selectedOptions[0]?.text ?? '') + ']' : /^(checkbox|radio)$/.test(e.type) ? (e.checked ? '[x]' : '[ ]') : /^(button|submit|reset)$/.test(e.type) ? e.value : '[' + (e.value || e.placeholder || '') + ']');
+  bits.sort((a, b) => a.y - b.y || a.x - b.x);
+  const rows = []; for (const b of bits) { const last = rows.at(-1); if (last && b.y - last.y < 10) last.l.push(b); else rows.push({ y: b.y, l: [b] }); }
+  let text = rows.map(r => { let s = ''; for (const b of r.l.sort((a, b) => a.x - b.x)) { const at = Math.max(0, Math.round(b.x / unit)); s = s ? s + ' '.repeat(Math.max(1, at - s.length)) + b.s : ' '.repeat(at) + b.s; } return s; }).join('\\n');
+  const lead = Math.min(...text.split('\\n').map(l => l.length - l.trimStart().length)); if (lead > 0 && isFinite(lead)) text = text.split('\\n').map(l => l.slice(lead)).join('\\n');
+  const buttons = [...document.querySelectorAll('button,a[href],[role=button],input[type=button],input[type=submit]')].filter(seen).map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).filter(Boolean);
+  return { text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
+})()`;
+
+const FIND = what => `(() => { const want = ${JSON.stringify(what)}, low = want.toLowerCase();
+  const seen = e => !e.checkVisibility || e.checkVisibility({ visibilityProperty: true });
+  const word = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || e.placeholder || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+  const small = l => l.sort((a, b) => a.getBoundingClientRect().width * a.getBoundingClientRect().height - b.getBoundingClientRect().width * b.getBoundingClientRect().height)[0];
+  const press = [...document.querySelectorAll('button,a,[role=button],input,select,textarea,label,summary,[onclick]')].filter(seen), all = [...document.querySelectorAll('body *')].filter(seen);
+  let e = small(press.filter(e => word(e) === low)) ?? small(all.filter(e => word(e) === low));
+  if (!e) try { e = document.querySelector(want); } catch {}
+  e ??= small(press.filter(e => word(e).includes(low))) ?? small(all.filter(e => word(e).includes(low)));
+  if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+
+// ---------- keys
+const NAMED = { arrowleft: ['ArrowLeft', 37], arrowup: ['ArrowUp', 38], arrowright: ['ArrowRight', 39], arrowdown: ['ArrowDown', 40], enter: ['Enter', 13, '\r'], escape: ['Escape', 27], space: [' ', 32, ' ', 'Space'], tab: ['Tab', 9], backspace: ['Backspace', 8], delete: ['Delete', 46],
+  home: ['Home', 36], end: ['End', 35], pageup: ['PageUp', 33], pagedown: ['PageDown', 34], shift: ['Shift', 16, '', 'ShiftLeft'], control: ['Control', 17, '', 'ControlLeft'], alt: ['Alt', 18, '', 'AltLeft'] };
+for (const [short, long] of [['left', 'arrowleft'], ['up', 'arrowup'], ['right', 'arrowright'], ['down', 'arrowdown'], ['esc', 'escape'], ['return', 'enter'], ['spacebar', 'space'], ['ctrl', 'control']]) NAMED[short] = NAMED[long];
+function key(name) {
+  const n = NAMED[name.toLowerCase()];
+  if (n) return { key: n[0], code: n[3] ?? n[0], windowsVirtualKeyCode: n[1], ...(n[2] ? { text: n[2] } : {}) };
+  if ([...name].length !== 1) return null;
+  const up = name.toUpperCase(), code = /[A-Z]/.test(up) ? 'Key' + up : /\d/.test(up) ? 'Digit' + up : '';
+  return { key: name, code, windowsVirtualKeyCode: code ? up.charCodeAt(0) : 0, text: name };
+}
+
+// ---------- one trial
+async function trial({ start, steps }) {
+  const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
+  const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
+  let now = 0;                                                    // the step being done; 0 while the page opens
+
+  const ses = session.fromPartition('try');                       // in memory only
+  await ses.setProxy({ proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '<-loopback>' });
+  ses.setPermissionRequestHandler((_w, _p, cb) => cb(false)); ses.setPermissionCheckHandler(() => false);
+  ses.on('will-download', e => e.preventDefault());
+  ses.webRequest.onBeforeRequest((d, cb) => { const ok = /^(atlas-try|data|blob|about):/.test(d.url); if (!ok && !/^devtools:/.test(d.url) && outside.size < 20) outside.add(d.url.slice(0, 200)); cb({ cancel: !ok }); });
+  ses.protocol.handle('atlas-try', async req => {
+    let path = ''; try { path = decodeURIComponent(new URL(req.url).pathname).replace(/^\/+/, ''); } catch { /* not a path */ }
+    const f = path ? await file(path) : { ok: false };
+    if (!f.ok) { if (path !== 'favicon.ico' && missing.size < 20) missing.add(`${path.slice(0, 150)}${f.why ? ` (${f.why})` : ''}`); return new Response('', { status: 404 }); }
+    return new Response(Buffer.from(f.body, 'base64'), { headers: { 'Content-Type': f.kind, 'Content-Security-Policy': "webrtc 'block'", 'Cache-Control': 'no-store' } });
+  });
+
+  const win = new BrowserWindow({ show: false, width: WIDE, height: HIGH, webPreferences: { offscreen: true, session: ses, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, disableDialogs: true, spellcheck: false } });
+  const wc = win.webContents, cdp = (m, p) => wc.debugger.sendCommand(m, p);
+  wc.setAudioMuted(true);
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  const stay = (e, url) => { if (!String(url ?? e.url).startsWith(HOME)) { e.preventDefault(); if (outside.size < 20) outside.add(String(url ?? e.url).slice(0, 200)); } };
+  wc.on('will-navigate', stay); wc.on('will-redirect', stay);
+  wc.on('render-process-gone', (_e, d) => { dead = `The page crashed (${d.reason}).`; });
+
+  await wc.loadURL('about:blank');                                // there must be a page before it can be listened to
+  wc.debugger.attach('1.3');
+  wc.debugger.on('message', (_e, m, p) => {
+    if (m === 'Runtime.exceptionThrown') { const d = p.exceptionDetails, says = String(d.exception?.description ?? d.exception?.value ?? d.text).split('\n')[0]; fault(`${says} (${d.url ? d.url.slice(0, 200) + ' ' : ''}line ${d.lineNumber + 1})`); }
+    else if (m === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'assert')) fault('console.' + p.type + ': ' + p.args.map(a => a.value ?? a.description ?? '').join(' '));
+    else if (m === 'Runtime.bindingCalled' && p.name === 'atlasTrySays' && boxes.length < MOST_SAID) { try { const [kind, text] = JSON.parse(p.payload); boxes.push({ kind: String(kind).slice(0, 10), text: String(text).slice(0, 300), step: now }); } catch { /* not ours */ } }
+  });
+  await Promise.all([cdp('Page.enable'), cdp('Runtime.enable')]);
+  await cdp('Runtime.addBinding', { name: 'atlasTrySays' });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+
+  // A page caught in an endless loop never answers: every question to it has a time limit.
+  const soon = (p, ms = ONE_STEP) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stuck')), ms); })]).finally(() => clearTimeout(t)); };
+  const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
+  let shot = null;
+  const picture = async () => { try { const i = await soon(wc.capturePage(), 2000); return i.resize({ width: 220, height: 160 }).toBitmap(); } catch { return null; } };
+  const look = async () => {
+    const v = (await ask(LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0 };
+    const p = await picture(); let moved = null;
+    if (p && shot && p.length === shot.length) { let n = 0; for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - shot[i]) + Math.abs(p[i + 1] - shot[i + 1]) + Math.abs(p[i + 2] - shot[i + 2]) > 30) n++; moved = Math.round(n / (p.length / 4) * 1000) / 10; }
+    if (p) shot = p;
+    return { ...v, moved };
+  };
+
+  async function doStep(s) {
+    if (s.do === 'wait') return void await sleep(s.ms);
+    if (s.do === 'js') { const r = await ask(s.text, { timeout: 3000, replMode: true }); if (r.exceptionDetails) return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) }; const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
+    if (s.do === 'type') { for (const c of s.text) { const k = key(c); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k })); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined })); } return; }
+    for (let i = 0; i < s.times; i++) {
+      if (s.do === 'press' || s.do === 'hold') {
+        const k = key(s.text); if (!k) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space or a single letter.` };
+        await soon(cdp('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k }));
+        if (s.do === 'hold') { const end = Date.now() + s.ms; while (Date.now() < end) { await sleep(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
+        await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined }));
+      } else {
+        const at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
+        if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
+        const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
+        await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
+      }
+      if (s.times > 1) await sleep(Math.max(40, Math.min(250, 6000 / s.times)));
+    }
+  }
+
+  const seen = []; let stuck = -1;
+  try {
+    const at = HOME + start.split('/').map(encodeURIComponent).join('/');
+    await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
+    await sleep(700); seen.push(await look());
+    for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(), ...r }); if (dead) break; }
+  } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
+  return { seen, faults, boxes, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
+}

@@ -8,6 +8,8 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
+import { MOST_STEPS, parseSteps, report, roomCommand, tryPage } from '../try-page.ts';
+import { aiLog } from '../log.ts';
 import { Workspaces } from '../workspace.ts';
 
 type Args = Record<string, any>;
@@ -70,6 +72,16 @@ function tools(core: Core): ToolDef[] {
   const notPrivate = (id: string, p: unknown, ctx: ToolCtx) => { if (isPrivate(id, p, ctx)) throw new Error(PRIVATE); };
 
   const anyWorkspace = () => here().length > 0;
+  // Trying out pages: one at a time, and only where the window of Atlas is installed.
+  const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
+  /** After a page or its script is written, the brain is told to try it: small models stop at "written" otherwise. */
+  const nowTry = (w: { id: string }, p: string, ctx: ToolCtx) => {
+    if (!room || ctx.remote || !/\.(html?|m?js|css)$/i.test(p) || !core.tools.offer(ctx, ['try_page']).length) return '';
+    // A script counts only where there is a page it could belong to: beside it, or in the top folder.
+    const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
+    if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
+    return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
+  };
   const anyChangeable = () => here().some(w => w.write);
   const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
   // Change tools are not offered at all while no workspace allows changes, so nothing is asked of the owner for nothing.
@@ -151,6 +163,33 @@ function tools(core: Core): ToolDef[] {
       },
     }),
 
+    look({
+      name: 'try_page', title: 'Try out a web page',
+      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello", "wait 500" (milliseconds), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game).',
+      parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The page, for example "game.html".' },
+        steps: { type: 'array', items: { type: 'string' }, description: `What to do on the page, in order, up to ${MOST_STEPS}. For example ["click New game", "press ArrowLeft", "js score"]. Leave out to only open it.` } } },
+      available: ctx => !!room && anyWorkspace() && !ctx.remote,
+      async run(args, ctx) {
+        const w = find(args.workspace, ctx);
+        const p = text(args.path, 'The path of the page', MAX_PATH), steps = parseSteps(args.steps);
+        if (!/\.html?$/i.test(p)) throw new Error('Only a web page (a file ending in .html) can be tried. For a script or a style sheet, try the page that uses it.');
+        const read = (f: string) => {
+          notPrivate(w.id, f, ctx);
+          const full = ws.resolve(ws.get(w.id), f);
+          if (!fs.existsSync(full) || !fs.statSync(full).isFile()) throw new Error('there is no such file');
+          if (fs.statSync(full).size > 30 * 1024 * 1024) throw new Error('too large for a trial');
+          return fs.readFileSync(full);
+        };
+        const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
+        read(start);
+        const mine = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: room }));
+        trying = mine.catch(() => {});
+        const t = await mine;
+        aiLog(ctx.jobId ?? '--------', 'tried a page', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, missingFiles: t.missing.length, internet: t.outside.length });
+        return report(start, steps, t);
+      },
+    }),
+
     change({
       name: 'write_file', title: 'Write a file',
       description: 'Creates a file in a workspace, or replaces everything in a file that is already there, with the text you give. Use it for new files and for complete rewrites. To change part of a file, use edit_file instead. Folders that are missing are made. A copy of a replaced file is kept, so the owner can put it back.',
@@ -166,7 +205,7 @@ function tools(core: Core): ToolDef[] {
         const p = text(args.path, 'The path of the file', MAX_PATH);
         if (typeof args.content !== 'string') throw new Error('The text of the file is needed.');
         const r = ws.write(w.id, p, args.content);
-        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}`;
+        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${nowTry(w, r.path, ctx)}`;
       },
     }),
 
@@ -200,7 +239,7 @@ function tools(core: Core): ToolDef[] {
         if (found > 1) throw new Error(`The text to find is in ${f.path} ${found} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
         const at = f.text.indexOf(find1);
         const r = ws.write(w.id, p, f.text.slice(0, at) + put + f.text.slice(at + find1.length), { expectChangedAt: f.changedAt });
-        return `Changed ${r.path} in "${w.name}" at line ${f.text.slice(0, at).split('\n').length}. A copy of the earlier version is kept.`;
+        return `Changed ${r.path} in "${w.name}" at line ${f.text.slice(0, at).split('\n').length}. A copy of the earlier version is kept.${nowTry(w, r.path, ctx)}`;
       },
     }),
 

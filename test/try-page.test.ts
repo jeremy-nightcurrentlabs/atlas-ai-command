@@ -1,0 +1,105 @@
+// Trying out a page in the closed room. The trials themselves need the app's own browser and, on Linux, a screen:
+// where one is missing they are skipped, and the rest is still checked.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { makeRig, tmpDir } from './helpers.ts';
+import { parseSteps, report, roomCommand, tryPage } from '../src/core/try-page.ts';
+
+const room = roomCommand();
+const canTry = !!room && (process.platform !== 'linux' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY);
+// Only an administrator of a Linux test machine needs this: the browser refuses its sandbox there.
+const command = room && process.getuid?.() === 0 ? [room[0], '--no-sandbox', ...room.slice(1)] : room;
+const skip = canTry ? false : 'no window can be opened here';
+const signal = () => new AbortController().signal;
+const page = (html: string, more: Record<string, string> = {}) => (f: string) => { const v = ({ 'a.html': html, ...more } as Record<string, string>)[f]; if (v === undefined) throw new Error('there is no such file'); return Buffer.from(v); };
+
+test('steps are read as people and small models write them, and nonsense is refused in plain words', () => {
+  const one = (s: string) => parseSteps([s])[0];
+  assert.deepEqual([one('press ArrowLeft x5').text, one('press ArrowLeft x5').times], ['ArrowLeft', 5]);
+  assert.equal(one('Click "New game"').text, 'New game');
+  assert.deepEqual([one('click 120, 200').x, one('click 120, 200').y], [120, 200]);
+  assert.equal(one('wait 99999').ms, 5000);
+  assert.deepEqual([one('hold Space 800').text, one('hold Space 800').ms], ['Space', 800]);
+  assert.equal(one('js state.x x2').text, 'state.x x2');
+  assert.equal(one('press a x9999'.replace('9999', '999')).times, 60);
+  assert.deepEqual(parseSteps(undefined), []);
+  for (const bad of [['fly away'], ['press'], 'press a', [3], Array(31).fill('wait 1')]) assert.throws(() => parseSteps(bad), /step|fit in one trial/);
+});
+
+test('a page is used like a person would: keys, buttons, typing, message boxes and script values', { skip }, async () => {
+  const html = `<!doctype html><p id=n>0</p><input id=i><button onclick="n.textContent='pressed'; alert('Well done')">New game</button>
+    <button onclick="if (confirm('Sure?')) n.textContent = 'sure'">Reset</button><script src="b.js"></script>`;
+  const steps = parseSteps(['press ArrowLeft x3', 'click New game', 'click #i', 'type hi there', 'js score + i.value', 'click Reset', 'click Nowhere', 'js nothing.here', 'press Banana']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html, { 'b.js': `let score = 0; addEventListener('keydown', e => { if (e.key === 'ArrowLeft') n.textContent = ++score; });` }) });
+  assert.match(t.seen[1].text, /^3/); assert.match(t.seen[2].text, /pressed/); assert.match(t.seen[4].text, /\[hi there\]/);
+  assert.equal(t.seen[5].said, '"3hi there"'); assert.match(t.seen[6].text, /sure/); assert.match(t.seen[7].said!, /nothing was clicked/);
+  assert.match(t.seen[8].said!, /ReferenceError/); assert.match(t.seen[9].said!, /no key called/);
+  assert.deepEqual(t.boxes.map(b => [b.kind, b.step]), [['alert', 2], ['confirm', 6]]);
+  assert.deepEqual(t.faults, []); assert.deepEqual(t.seen[0].buttons, ['New game', 'Reset']);
+  const said = report('a.html', steps, t);
+  assert.match(said, /Faults reported by the page: none/); assert.match(said, /message box: "Well done"/); assert.match(said, /No faults does not mean it works/);
+});
+
+test('faults, missing files and an endless loop are all reported, and the trial still ends', { skip }, async () => {
+  const html = `<!doctype html><b>Hello</b><script src="gone.js"></script><script>addEventListener('keydown', e => { if (e.key === 'a') broken(); if (e.key === 'b') for (;;); }); console.error('odd', 4);</script>`;
+  const steps = parseSteps(['press a x2', 'press b', 'press c']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
+  assert.deepEqual(t.missing, ['gone.js (there is no such file)']);
+  assert.ok(t.faults.some(f => /broken is not defined/.test(f.text) && f.times === 2 && f.step === 1), JSON.stringify(t.faults));
+  assert.ok(t.faults.some(f => /odd 4/.test(f.text) && f.step === 0));
+  assert.equal(t.stuck, 2);
+  assert.match(report('a.html', steps, t), /STOPPED ANSWERING at step 2 \(press b\)/);
+});
+
+test('a page in the closed room reaches nothing outside it: not this PC, not the internet, not by leaving or by a socket', { skip }, async () => {
+  let hits = 0; const s = http.createServer((_q, r) => { hits++; r.setHeader('Access-Control-Allow-Origin', '*'); r.end('secret'); });
+  s.on('upgrade', (_q, sock) => { hits++; sock.destroy(); }); s.on('connection', () => { hits++; });
+  await new Promise<void>(r => s.listen(0, '127.0.0.1', r)); const at = `127.0.0.1:${(s.address() as any).port}`;
+  try {
+    const html = `<!doctype html><p id=o>waiting</p><img src="http://${at}/i.png"><iframe src="http://${at}/f"></iframe><a href="http://${at}/leave">Leave</a><script>
+      fetch('http://${at}/x').then(r => r.text()).then(t => o.textContent = t, () => o.textContent = 'refused');
+      try { new WebSocket('ws://${at}/s'); } catch {} navigator.sendBeacon('http://${at}/b', 'x'); window.open('http://${at}/w');
+      fetch('file:///etc/passwd').then(() => o.textContent = 'FILE', () => {});</script>`;
+    const steps = parseSteps(['wait 500', 'click Leave', 'js typeof require + typeof process + typeof RTCPeerConnection']);
+    const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
+    assert.match(t.seen[1].text, /refused/); assert.match(t.seen[2].text, /refused/, 'it is still the same page');
+    assert.match(t.seen[3].said!, /^"undefinedundefined/);
+    assert.equal(hits, 0); assert.ok(t.outside.some(u => u.includes('/x')));
+  } finally { s.close(); s.closeAllConnections(); }
+});
+
+test('the room ends at once when the job is stopped, and when a trial takes too long', { skip }, async () => {
+  const stop = new AbortController(); setTimeout(() => stop.abort(), 1200); const began = Date.now();
+  await assert.rejects(tryPage({ start: 'a.html', steps: parseSteps(['wait 5000']), signal: stop.signal, command, read: page('x') }), /Stopped/);
+  await assert.rejects(tryPage({ start: 'a.html', steps: parseSteps(['wait 5000']), signal: signal(), command, longest: 1200, read: page('x') }), /took too long/);
+  assert.ok(Date.now() - began < 4500);
+});
+
+test('the tool: only pages, only the owner\'s own models, and never a private file, by whatever name', async () => {
+  const rig = await makeRig(); const dir = tmpDir('try');
+  fs.writeFileSync(path.join(dir, 'a.html'), '<!doctype html><p id=o>?</p><script>fetch(".env").then(r => r.text()).then(t => o.textContent = "got:" + t)</script>');
+  fs.writeFileSync(path.join(dir, '.env'), 'PASSWORD=tulip-secret'); fs.writeFileSync(path.join(dir, 'b.js'), 'x');
+  try {
+    const w = rig.core.workspaces.add(dir, true, 'site'); rig.core.tools.setPolicy('write_file', 'allow');
+    const ctx = (more = {}) => ({ userId: 'owner', isOwner: true, space: 'test', signal: signal(), workspaceId: w.id, ...more });
+    const use = (name: string, args: any, c = ctx()) => rig.core.tools.call({ id: '1', name, args }, c);
+    const offered = (c: any) => rig.core.tools.offer(c).some(t => t.name === 'try_page');
+    assert.equal(offered(ctx()), !!room);
+    assert.equal(offered(ctx({ remote: 'other-pc' })), false); assert.equal(offered(ctx({ isOwner: false, userId: 'guest' })), false);
+    const wrote = await use('write_file', { path: 'c.html', content: '<p>x' });
+    assert.equal(/try_page/.test(wrote.text), !!room);
+    assert.doesNotMatch((await use('write_file', { path: 'c.md', content: 'x' })).text, /try_page/);
+    assert.equal(/try_page/.test((await use('write_file', { path: 'src/d.js', content: 'x' })).text), !!room, 'a script with a page in the top folder');
+    const other = rig.core.workspaces.add(tmpDir('no-page'), true, 'tool');
+    assert.doesNotMatch((await use('write_file', { path: 'e.js', content: 'x' }, ctx({ workspaceId: other.id }))).text, /try_page/);
+    if (!room) return;
+    assert.match((await use('try_page', { path: 'b.js' })).text, /Only a web page/);
+    for (const p of ['../a.html', 'none.html']) assert.equal((await use('try_page', { path: p })).ok, false);
+    if (!canTry || process.getuid?.() === 0) return;           // the tool itself never starts the browser without its sandbox
+    const r = await use('try_page', { path: 'a.html', steps: ['wait 300'] });
+    assert.ok(r.ok, r.text); assert.doesNotMatch(r.text, /tulip/); assert.match(r.text, /\.env \(That file usually holds passwords/);
+  } finally { await rig.close(); }
+});
