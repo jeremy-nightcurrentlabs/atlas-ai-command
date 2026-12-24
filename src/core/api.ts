@@ -20,6 +20,7 @@ import { ollamaList } from './brains/adapters.ts';
 import { openAiListModels } from './brains/openaiStyle.ts';
 import { log } from './log.ts';
 import { DOOR_HELP } from './door.ts';
+import { takePictures } from './shown.ts';
 
 export type Api = { port: number; url: string; close(): Promise<void> };
 
@@ -77,10 +78,12 @@ function same(a: string, b: string) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-async function readJson(req: http.IncomingMessage): Promise<any> {
+/** How big a request may be that can carry pictures (see shown.ts). */
+const WITH_PICTURES = 14_000_000;
+async function readJson(req: http.IncomingMessage, most = 2_000_000): Promise<any> {
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const c of req) { size += c.length; if (size > 2_000_000) throw new HttpError(413, 'Too large'); chunks.push(c as Buffer); }
+  for await (const c of req) { size += c.length; if (size > most) throw new HttpError(413, most > 2_000_000 ? 'That is too much at once. Take a picture off and send again.' : 'Too large'); chunks.push(c as Buffer); }
   if (!chunks.length) return {};
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'Not valid JSON'); }
 }
@@ -226,10 +229,10 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'GET /api/discover/ollama': (_req, _res, url) => reach(async () => { const u = url.searchParams.get('url') ?? 'http://127.0.0.1:11434'; await safety.allowUrl(u); return ollamaList(u); }),
     'GET /api/discover/openai': (_req, _res, url) => reach(async () => { const u = url.searchParams.get('url') ?? ''; await safety.allowUrl(u); return openAiListModels(u); }),
     'POST /api/chat': async req => {
-      const b = await readJson(req);
+      const b = await readJson(req, WITH_PICTURES);
       if (!Array.isArray(b.messages) || !b.messages.length) throw new HttpError(400, 'Nothing to answer');
       { const br = brains.get(String(b.brainId)); if (br) await safety.allowPerson(b.userId, br); }
-      const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? '') }));
+      const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? ''), ...(m.role === 'user' && m.images !== undefined ? { images: takePictures(m.images) } : {}) }));
       // A brain that may use tools is told where it is and what is expected of it, unless the caller wrote its own instructions.
       if (b.tools && !messages.some((m: any) => m.role === 'system')) {
         const w = typeof b.workspaceId === 'string' ? workspaces.list().find(x => x.id === b.workspaceId) : undefined;
@@ -290,7 +293,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       return { here, kept: !!kept, path: kept ?? null };
     },
     'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return seen(j, true); },
-    'POST /api/jobs/([\\w-]+)/remark': async (req, _res, _u, m) => jobs.remark(m[1], (await readJson(req)).text),
+    'POST /api/jobs/([\\w-]+)/remark': async (req, _res, _u, m) => { const b = await readJson(req, WITH_PICTURES); return jobs.remark(m[1], b.text, b.images); },
     'POST /api/jobs/([\\w-]+)/stop': async (_req, _res, _u, m) => ({ stopped: await jobs.stopJob(m[1]) }),
     // A player asks for a video in pieces, so that it can jump to any moment.
     'GET /api/videos/([\\w-]+)\\.webm': (req, res, u, m) => {
