@@ -31,13 +31,12 @@ export function roomCommand(): string[] | null {
 export function parseSteps(list: unknown): Step[] {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list) || list.some(s => typeof s !== 'string')) throw new Error('"steps" is a list of short texts, for example ["press ArrowLeft", "click New game"].');
-  if (list.length > MOST_STEPS) throw new Error(`That is ${list.length} steps. Up to ${MOST_STEPS} fit in one trial. "press ArrowLeft x5" counts as one.`);
-  return list.map(raw => {
+  return list.slice(0, MOST_STEPS).map(raw => {
     const m = /^\s*(press|hold|click|type|wait|js)\b[\s:]*([\s\S]*)$/i.exec(raw), what = m?.[1].toLowerCase() as Step['do'];
     if (!m || !m[2].trim()) throw new Error('A step starts with press, hold, click, type, wait or js and says what, for example "press ArrowLeft x5", "click New game", "wait 500" or "js score".');
     const s: Step = { do: what, text: what === 'type' ? m[2].slice(0, 500) : m[2].trim(), times: 1, ms: 0 };
     if (what === 'js') { s.text = s.text.slice(0, 4000); return s; }
-    if (what === 'wait') { s.ms = Math.max(0, Math.min(5000, parseInt(s.text, 10) || 500)); return s; }
+    if (what === 'wait') { s.ms = Math.max(0, Math.min(10_000, parseInt(s.text, 10) || 500)); return s; }
     if (what === 'hold') { const h = /^(\S+)\s+(\d+)/.exec(s.text); s.ms = Math.max(50, Math.min(4000, Number(h?.[2] ?? 500))); s.text = h?.[1] ?? s.text; }
     if (what === 'press' || what === 'click') { const t = /^([\s\S]+?)\s+[x×]\s?(\d{1,3})$/i.exec(s.text); if (t) { s.text = t[1]; s.times = Math.max(1, Math.min(60, Number(t[2]))); } }
     s.text = s.text.replace(/^(["'])([\s\S]+)\1$/, '$2').slice(0, 200);

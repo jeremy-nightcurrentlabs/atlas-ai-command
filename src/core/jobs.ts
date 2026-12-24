@@ -79,6 +79,7 @@ export type Job = {
   verdict?: 'good' | 'problems';   // what the last checker said
   byTrying?: boolean;              // the last checker used the page, and did not only read it
   nudged?: boolean;                // a checker that was sent back once to really try what it judged
+  wordless?: boolean;              // it ended without a word once and was asked again: no more tools in this answer
   firstAnswer?: string;            // the answer that waits for the check
   // accounting
   meter?: Pace;                    // how fast it is being written (see pace.ts)
@@ -90,7 +91,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean; check?: boolean;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
@@ -140,6 +141,12 @@ const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes
 const LEFT_OUT = 'left out some tools to fit this model\'s memory: ';
 const CHECKED = 'a checker read the work and found nothing wrong', TRIED = 'a checker tried the work and found nothing wrong', UNCHECKED = 'the check of the work did not finish', STILL = 'the last check found problems, and nobody has checked since';
 const LENGTH = 'reached the length limit';
+/** What the model is told when its turns with tools are nearly or wholly used up, or when it ended without a word. */
+const FEW_LEFT = 5;
+const fewLeft = (n: number) => `You can use tools ${n === 1 ? 'one more time' : `${n} more times`} in this answer. Take out any test code or test files you added, then finish with a short answer in words.`;
+const CLOSE = 'You cannot use tools any more in this answer, so do not write a request for one. Tell the person in a few plain sentences what was wrong or asked, what you changed, what you tried and saw, and anything that is unfinished, such as test code or test files that are still there.';
+/** A request for a tool that arrived as plain words: some models write it like this once no tools are offered. */
+const RAW_CALL = /^\s*(?:<tool_call>|<function=|<\|tool_call)/;
 const MOST_CUTS = 3;               // after this many requests for a tool in a row that did not arrive whole, the model is not asked again
 const OUT_OF_ROOM = 'The model ran out of memory while writing, several times in a row. Its last change was not made. Start a new conversation, or ask for something smaller';
 /** What the model is told instead of having half a request carried out. */
@@ -516,7 +523,7 @@ export class Jobs extends EventEmitter {
               if (job.verdict !== 'problems') { job.messages!.splice(-2); job.partial = said; note(job.verdict === 'good' ? (job.byTrying ? TRIED : CHECKED) : UNCHECKED); break; }
               this.emit('reset', job);
             }
-            const all = job.useTools && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
+            const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
             // Describing tools takes room in a model's memory. The ones this request seems to need are described; the brain can fetch the others.
             const { tools: offered, left } = choose(all, job, memory);
@@ -527,10 +534,13 @@ export class Jobs extends EventEmitter {
             const specs = job.theirTools ?? offered.map(t => slim(this.d.tools!.describe(t, toolCtx)));
             let calls: ToolCall[] = [], full = false;
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
-            const sent = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
+            const last = !!job.useTools && !job.theirTools && !brain.pool && job.toolSteps >= most, few = specs.length && !job.theirTools && !job.partial && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT;
+            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
+            // Said for this round only, and not kept in the conversation.
+            const sent = !job.partial && (few || last || job.wordless) ? [...fit, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : fit;
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
             const began = Date.now(), about = weightAll(sent) + (specs.length ? tokens(JSON.stringify(specs)) : 0);
-            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: about, ...(known ? { leftForAnswer: Math.max(0, known - about) } : {}), tools: specs.length, ...(sent !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
+            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: about, ...(known ? { leftForAnswer: Math.max(0, known - about) } : {}), tools: specs.length, ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
@@ -564,7 +574,7 @@ export class Jobs extends EventEmitter {
                 if ((e as any).tooLong) job.handWhy = 'tooLong'; else if (specs.length && NO_TOOLS.test((e as Error).message)) job.handWhy = 'noTools';
                 throw job.handWhy ? Object.assign(e as Error, { final: true }) : e;
               }
-              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && sent !== job.messages && (job.squeeze ?? 1) > 0.4) { job.squeeze = (job.squeeze ?? 1) * 0.75; continue; }
+              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && fit !== job.messages && (job.squeeze ?? 1) > 0.4) { job.squeeze = (job.squeeze ?? 1) * 0.75; continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && job.toolSteps && lighten(job.messages!)) { note('shortened earlier steps to fit this model\'s memory'); this.save(job); continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && halved++ < 3 && await compact(Math.floor(weight(job.messages!) / 2))) continue;
               if (offered.length && !ac.signal.aborted && !job.partial && (e as any).tooLong) {
@@ -589,6 +599,14 @@ export class Jobs extends EventEmitter {
                 continue;
               }
               if (!job.maxTokens) throw Object.assign(new Error('The model ran out of room before it wrote an answer. Start a new conversation, or use a brain with more memory'), { final: true });
+            }
+            // It ended without a word for the person: asked once more, and then Atlas says so itself.
+            if (!calls.length && job.toolSteps && job.useTools && !job.theirTools && !brain.pool && (!job.partial.trim() || RAW_CALL.test(job.partial))) {
+              aiLog(job.id, 'NO ANSWER IN WORDS', { letters: job.partial.length, askedAgain: !job.wordless });
+              job.partial = ''; this.emit('reset', job);
+              if (!job.wordless) { job.wordless = true; this.save(job); continue; }
+              job.partial = 'The model used its tools but ended without saying what it did. Please look at the files it changed before you rely on them.';
+              this.emit('delta', job, job.partial);
             }
             if (!calls.length) {
               // A checker that only read a page it could have opened is sent back once.
@@ -913,7 +931,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, byTrying, nudged, mayChange, changed, verdict, firstAnswer, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, ...rest } = job;
+    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, byTrying, nudged, mayChange, changed, verdict, firstAnswer, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

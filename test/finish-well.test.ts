@@ -1,0 +1,47 @@
+// A model that works with tools ends with an answer in words, and cleans up what it made itself without a question.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
+
+async function bench(closing = 'words') {
+  const rig = await makeRig({ delay: 5 });
+  const brain = rig.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '2', '--closing', closing]), ctx: 32_768 } }).row.id;
+  const dir = tmpDir('finish'), ws = rig.core.workspaces.add(dir, true).id; let asked = 0;
+  rig.core.tools.unregister('try_page');
+  rig.core.tools.setPolicy('write_file', 'allow');
+  rig.core.tools.on('ask', (id: string) => { asked++; setImmediate(() => rig.core.tools.answer(id, false)); });
+  const ask = (content: string) => finished(rig.core, rig.core.jobs.submitText({ brainId: brain, messages: [{ role: 'user', content }], tools: true, workspaceId: ws, space: 'workspace' }).id);
+  return { rig, dir, ask, asked: () => asked, log: () => fs.readFileSync(path.join(rig.dir, 'logs', 'ai.log'), 'utf8') };
+}
+const many = '45 times use list_files {}';
+
+test('when its turns with tools are used up, the model is asked for an answer in words, and a raw tool request is not shown as one', async () => {
+  const b = await bench('raw,words');
+  try {
+    const j = await b.ask(many);
+    assert.equal(j.result, 'ok', j.detail); assert.equal(j.partial, 'All done, in words.');
+    assert.match(b.log(), /NO ANSWER IN WORDS \{"letters":\d+,"askedAgain":true\}/);
+    assert.ok(!j.messages.some((m: any) => /^You can(not)? use tools/.test(m.content)), 'what Atlas said about the turns is not kept');
+  } finally { await b.rig.close(); }
+});
+
+test('when no words come at all, Atlas says so itself', async () => {
+  const b = await bench('raw,empty');
+  try { assert.match((await b.ask(many)).partial, /^The model used its tools but ended without saying what it did/); } finally { await b.rig.close(); }
+});
+
+test('a file the same answer made is deleted without a question; any other file is asked about', async () => {
+  const b = await bench();
+  try {
+    fs.writeFileSync(path.join(b.dir, 'mine.txt'), 'keep');
+    const w = (p: string) => `use write_file ${JSON.stringify({ path: p, content: 'x' })}`, d = (p: string) => `use delete_file ${JSON.stringify({ path: p })}`;
+    await b.ask(`${w('spare.html')} then ${d('spare.html')} then report`);
+    assert.equal(b.asked(), 0); assert.ok(!fs.existsSync(path.join(b.dir, 'spare.html')));
+    await b.ask(`${w('mine.txt')} then ${d('mine.txt')} then report`);              // it was there before: replaced, not made
+    assert.equal(b.asked(), 1); assert.ok(fs.existsSync(path.join(b.dir, 'mine.txt')));
+    await b.ask(`${w('later.txt')} then report`); await b.ask(`${d('later.txt')} then report`);
+    assert.equal(b.asked(), 2, 'another answer made it'); assert.ok(fs.existsSync(path.join(b.dir, 'later.txt')));
+  } finally { await b.rig.close(); }
+});

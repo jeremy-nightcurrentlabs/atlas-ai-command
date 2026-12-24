@@ -21,22 +21,24 @@ test('steps are read as people and small models write them, and nonsense is refu
   assert.deepEqual([one('press ArrowLeft x5').text, one('press ArrowLeft x5').times], ['ArrowLeft', 5]);
   assert.equal(one('Click "New game"').text, 'New game');
   assert.deepEqual([one('click 120, 200').x, one('click 120, 200').y], [120, 200]);
-  assert.equal(one('wait 99999').ms, 5000);
+  assert.equal(one('wait 99999').ms, 10_000);
   assert.deepEqual([one('hold Space 800').text, one('hold Space 800').ms], ['Space', 800]);
   assert.equal(one('js state.x x2').text, 'state.x x2');
   assert.equal(one('press a x9999'.replace('9999', '999')).times, 60);
   assert.deepEqual(parseSteps(undefined), []);
-  for (const bad of [['fly away'], ['press'], 'press a', [3], Array(31).fill('wait 1')]) assert.throws(() => parseSteps(bad), /step|fit in one trial/);
+  for (const bad of [['fly away'], ['press'], 'press a', [3], [' ']]) assert.throws(() => parseSteps(bad), /step/);
+  assert.equal(parseSteps(Array(37).fill('wait 1')).length, 30, 'the first ones are done; the report says so');
 });
 
 test('a page is used like a person would: keys, buttons, typing, message boxes and script values', { skip }, async () => {
   const html = `<!doctype html><p id=n>0</p><input id=i><button onclick="n.textContent='pressed'; alert('Well done')">New game</button>
     <button onclick="if (confirm('Sure?')) n.textContent = 'sure'">Reset</button><script src="b.js"></script>`;
-  const steps = parseSteps(['press ArrowLeft x3', 'click New game', 'click #i', 'type hi there', 'js score + i.value', 'click Reset', 'click Nowhere', 'js nothing.here', 'press Banana']);
+  const steps = parseSteps(['press ArrowLeft x3', 'click New game', 'click #i', 'type hi there', 'js score + i.value', 'click Reset', 'click Nowhere', 'js nothing.here', 'press Banana', 'js new Promise(r => setTimeout(() => r([1, { a: 2 }]), 300))', 'js ({ b: [3] })']);
   const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html, { 'b.js': `let score = 0; addEventListener('keydown', e => { if (e.key === 'ArrowLeft') n.textContent = ++score; });` }) });
   assert.match(t.seen[1].text, /^3/); assert.match(t.seen[2].text, /pressed/); assert.match(t.seen[4].text, /\[hi there\]/);
   assert.equal(t.seen[5].said, '"3hi there"'); assert.match(t.seen[6].text, /sure/); assert.match(t.seen[7].said!, /nothing was clicked/);
   assert.match(t.seen[8].said!, /ReferenceError/); assert.match(t.seen[9].said!, /no key called/);
+  assert.equal(t.seen[10].said, '[1,{"a":2}]'); assert.equal(t.seen[11].said, '{"b":[3]}');
   assert.deepEqual(t.boxes.map(b => [b.kind, b.step]), [['alert', 2], ['confirm', 6]]);
   assert.deepEqual(t.faults, []); assert.deepEqual(t.seen[0].buttons, ['New game', 'Reset']);
   const said = report('a.html', steps, t);

@@ -74,6 +74,17 @@ function tools(core: Core): ToolDef[] {
   const anyWorkspace = () => here().length > 0;
   // Trying out pages: one at a time, and only where the window of Atlas is installed.
   const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
+  // For each answer still going on: the files it made itself, and how often it tried its pages.
+  const mine = new Map<string, { made: Set<string>; trials: number; same: number }>();
+  const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
+  core.tools.on('job ended', (id: string) => mine.delete(id));
+  const nameOf = (id: string, p: unknown) => ws.resolve(ws.get(id), p);
+  const wrote = (w: { id: string }, p: string, ctx: ToolCtx, created = false) => { const m = about(ctx); m.same = 0; if (created) m.made.add(nameOf(w.id, p)); };
+  const enough = (ctx: ToolCtx) => {
+    const m = about(ctx); m.trials++; m.same++;
+    if (m.trials >= 12) return `\n\nThis was trial ${m.trials} in this answer. Repair only what the person asked for and is still wrong. If nothing is, take out anything you added for testing and finish now with a short answer in words.`;
+    return m.same >= 3 ? `\n\nThis was trial ${m.same} of the same version. If what the person asked for works, stop testing and finish now with a short answer in words: what was wrong, what you changed, what you tried.` : '';
+  };
   /** After a page or its script is written, the brain is told to try it: small models stop at "written" otherwise. */
   const nowTry = (w: { id: string }, p: string, ctx: ToolCtx) => {
     if (!room || ctx.remote || !/\.(html?|m?js|css)$/i.test(p) || !core.tools.offer(ctx, ['try_page']).length) return '';
@@ -165,7 +176,7 @@ function tools(core: Core): ToolDef[] {
 
     look({
       name: 'try_page', title: 'Try out a web page',
-      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello", "wait 500" (milliseconds), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game).',
+      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello", "wait 500" (milliseconds), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself).',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The page, for example "game.html".' },
         steps: { type: 'array', items: { type: 'string' }, description: `What to do on the page, in order, up to ${MOST_STEPS}. For example ["click New game", "press ArrowLeft", "js score"]. Leave out to only open it.` } } },
       available: ctx => !!room && anyWorkspace() && !ctx.remote,
@@ -182,11 +193,12 @@ function tools(core: Core): ToolDef[] {
         };
         const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
         read(start);
-        const mine = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: room }));
-        trying = mine.catch(() => {});
-        const t = await mine;
+        const turn = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: room }));
+        trying = turn.catch(() => {});
+        const t = await turn;
         aiLog(ctx.jobId ?? '--------', 'tried a page', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, missingFiles: t.missing.length, internet: t.outside.length });
-        return report(start, steps, t);
+        const over = Array.isArray(args.steps) ? args.steps.length - steps.length : 0;
+        return (over > 0 ? `Only the first ${steps.length} steps were done. ${over} did not fit in one trial: do them in the next one.\n\n` : '') + report(start, steps, t) + enough(ctx);
       },
     }),
 
@@ -204,7 +216,7 @@ function tools(core: Core): ToolDef[] {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the file', MAX_PATH);
         if (typeof args.content !== 'string') throw new Error('The text of the file is needed.');
-        const r = ws.write(w.id, p, args.content);
+        const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created);
         return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${nowTry(w, r.path, ctx)}`;
       },
     }),
@@ -238,7 +250,7 @@ function tools(core: Core): ToolDef[] {
         if (found === 0) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
         if (found > 1) throw new Error(`The text to find is in ${f.path} ${found} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
         const at = f.text.indexOf(find1);
-        const r = ws.write(w.id, p, f.text.slice(0, at) + put + f.text.slice(at + find1.length), { expectChangedAt: f.changedAt });
+        const r = ws.write(w.id, p, f.text.slice(0, at) + put + f.text.slice(at + find1.length), { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx);
         return `Changed ${r.path} in "${w.name}" at line ${f.text.slice(0, at).split('\n').length}. A copy of the earlier version is kept.${nowTry(w, r.path, ctx)}`;
       },
     }),
@@ -272,6 +284,7 @@ function tools(core: Core): ToolDef[] {
 
     change({
       name: 'delete_file', title: 'Delete a file',
+      noAsk(args, ctx) { const w = find(args.workspace, ctx); return !!ctx.jobId && about(ctx).made.has(nameOf(w.id, args.path)) && !isFolder(w, args.path); },
       description: 'Deletes a file, or a folder with everything in it, from a workspace. Use it only when the person asked for something to be removed. A copy is kept by Atlas, so the owner can put it back.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file or folder to delete.' } } },
       summary(args, ctx) {
@@ -281,7 +294,7 @@ function tools(core: Core): ToolDef[] {
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path', MAX_PATH);
-        ws.delete(w.id, p);
+        const full = nameOf(w.id, p); ws.delete(w.id, p); about(ctx).made.delete(full);
         return `Deleted ${shown(p)} from "${w.name}". A copy is kept, so the owner can put it back.`;
       },
     }),
