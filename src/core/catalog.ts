@@ -153,6 +153,7 @@ export function fitOf(sizeBytes: number, mmprojBytes: number, hw: Hardware, mode
   }
   if (need <= budget * 0.88) return { fit: 'great', needMb: need, onCardPct: 100, words: 'Runs fully on your graphics card, with room to spare.' };
   if (need <= budget) return { fit: 'ok', needMb: need, onCardPct: 100, words: 'Fits on your graphics card, but only just. Close other graphics-heavy programs first.' };
+  if (!experts && fixedNeedMb === undefined && mmprojBytes && needMb(sizeBytes) <= budget) return { fit: 'ok', needMb: needMb(sizeBytes), onCardPct: 100, words: 'Fits on your graphics card, but only just: the part that reads pictures stays in ordinary memory, so pictures take longer. Close other graphics-heavy programs first.' };
   const pct = Math.max(0, Math.min(99, Math.floor(budget / need * 100)));
   if (experts) {
     const ram = ramMb(experts), gb = (n: number) => Math.round(n / 1024), table = experts.tableMb ? ` Another ${gb(experts.tableMb)} GB of it is a table that stays on the disk.` : '';
@@ -727,11 +728,12 @@ export class Catalog extends EventEmitter {
     if (j.ac.signal.aborted) throw new Error('cancelled');
     const projBytes = proj ? fs.statSync(proj).size : 0;
     const need = needMb(variant.sizeBytes, projBytes);
-    const budget = budgetMb(hw);
+    const budget = budgetMb(hw), blind = needMb(variant.sizeBytes);
     const config: Record<string, any> = { modelPath: model, source, ctx: 8192, sizeBytes: variant.sizeBytes };
     if (proj) config.mmprojPath = proj;
     // A model of experts is planned anew at every load, from what is free then: see the Governor.
-    if (hw.gpu.found && need > budget && !info.experts) {
+    if (proj && hw.gpu.found && !hw.gpu.builtIn && need > budget && blind <= budget && !info.experts) config.eyesInRam = true;     // see context.ts
+    else if (hw.gpu.found && need > budget && !info.experts) {
       // Too big for the card alone: as many of the model's layers as fit go on the card, the rest stay in ordinary memory.
       const layers = (info.layers ?? 32) + 1;
       const fixed = projBytes / MB + 8192 / 1024 * 45 + 350;
