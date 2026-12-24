@@ -10,6 +10,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 ## Next
 
 - **The coding agent finishes sooner:** when Atlas cannot check a line of its list, it now tells the model so and how to go on, instead of refusing the same line again and again.
+- **Long work keeps the file in mind:** when a model's memory gets full, Atlas now first leaves out what it read twice, and the file it is working on last. Before, a model forgot the file and read it again and again.
 - **Atlas understands more of the checks a model writes:** remarks beside a check no longer make it unreadable, falling snow and "needs no internet" can be checked, and a check that would be right on every page no longer counts.
 - Before a repair, Atlas takes enough time to try the number keys you name, and after several changes in a row it tries the page once instead of after each.
 - Repaired: Atlas no longer calls a key dead when two light patterns that both run all the time look alike.
