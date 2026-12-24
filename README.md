@@ -256,8 +256,8 @@ a good deal of ordinary memory, and many minutes for each video.
 Be clear about this before relying on it.
 
 - **Automatic tests** (no graphics card needed): on Windows 11, all 492 passed just before the installers were added.
-  On Linux (an ordinary user in a container, version 0.1.0-beta.1), 461 of 505 passed, the mesh included. 43 were left out, mostly because they need a window or
-  belong to another system. One failed: Atlas does not always notice when a folder is replaced by a new one of the same name while it asks whether the background service may use it.
+  On Linux (an ordinary user in a container), 462 of 505 passed and none failed, the mesh included. 43 were left out, mostly because they
+  need a window or belong to another system.
   Run them with `npm test`. From the source code on Windows, encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
 - **The installers:** GitHub installs each one on a clean Windows and a clean Ubuntu computer, opens the window, gets an answer from a
