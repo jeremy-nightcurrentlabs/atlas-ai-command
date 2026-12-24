@@ -96,6 +96,7 @@ in the data folder; other websites and other computers are refused.
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over
   what the person adds while an answer is written.
+- **Pictures in a request** (`shown.ts`, `src/ui/ask-pictures.js`): a screenshot or photo the owner puts in the Ask Atlas box. The screen draws it anew, smaller; the core takes only real PNG, JPEG, WebP and GIF, holds it in memory only (the saved request carries a key, `ChatMessage.pics`), shows it only to a model on this PC that can see, and keeps such a job on this PC.
 - **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take

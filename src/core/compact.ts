@@ -85,6 +85,7 @@ function pieces(l: ChatMessage[], most: number): string[] {
     const c = m.content.length > 12_000 ? m.content.slice(0, 9000) + '\n[...]\n' + m.content.slice(-3000) : m.content;
     const size = Math.max(200, Math.floor(c.length / Math.max(1, Math.ceil(tokens(c) / (most * 0.9)))));
     for (let i = 0; i < c.length; i += size) add(who + c.slice(i, i + size));
+    if (m.pics) add('[The person showed a picture with this. It is not kept: note in the summary what was said about it.]');
   }
   if (now) out.push(now);
   // Very long conversations: the beginning and the newest pieces, so that nobody waits for ever.
