@@ -65,6 +65,58 @@ const FIRST = `(() => { const say = (k, t) => { try { atlasTrySays(JSON.stringif
     return { heard: peak > 0.001 || media > 0, now: groups(real.filter(n => n.at <= t(n) && n.end > t(n))).length, later: groups(real.filter(n => n.at > t(n))).length, held: [...out.keys()].some(c => c.state === 'suspended'),
       notes: groups(S.filter(n => n.hz)).slice(0, 120).map(n => name(n.hz) + (n.plan > n.at && n.plan - n.at < 60 ? ' ' + (Math.round((n.plan - n.at) * 100) / 100) + 's' : '')) }; } }); })()`;
 
+// Can what is there to be clicked really be hit? A bulb that sits behind another looks fine in a picture, and nobody notices.
+// It is asked twice, about a second apart, and only what lies under the same thing both times, in the same place, counts: a
+// snowflake passing by does not. A false alarm sends a model off to repair what works, so whatever is in doubt is left out.
+const HITS = `(() => {
+  const heard = new WeakMap(), KINDS = ['click', 'pointerdown', 'mousedown'], { addEventListener } = EventTarget.prototype; let first = null;
+  EventTarget.prototype.addEventListener = function (k, f, ...a) { try { if (f && KINDS.includes(k) && this instanceof Element) { if (!heard.has(this)) heard.set(this, new Set()); heard.get(this).add(f); } } catch {} return addEventListener.call(this, k, f, ...a); };
+  const does = e => [...(heard.get(e) ?? []), ...KINDS.map(k => e['on' + k]).filter(Boolean), ...(e.getAttribute('onclick') ? [e.getAttribute('onclick')] : [])];
+  const kind = e => e.localName + (e.classList[0] ? '.' + e.classList[0] : '');
+  const name = e => { const k = kind(e), all = e.id ? [] : [...document.querySelectorAll(e.localName + (e.classList[0] ? '.' + CSS.escape(e.classList[0]) : ''))], w = (e.innerText || e.getAttribute('aria-label') || (e.type !== 'password' && e.value) || e.textContent || e.title || '').toString().split(/[^!-\uFFFF]+/).join(' ').trim();
+    return (e.id ? e.localName + '#' + e.id : k).slice(0, 60) + (w && !/^(select|style|script)$/.test(e.localName) ? ' "' + w.slice(0, 30) + '"' : '') + (all.length > 1 ? ' number ' + (all.indexOf(e) + 1) : ''); };
+  const clear = c => c === 'none' || c === 'transparent' || /^rgba.*, 0[)]$/.test(c) || /[/] 0[)]$/.test(c);
+  // Nothing of it can be seen: such a cover that listens itself is there to make a small thing easier to hit. What a canvas shows is not known.
+  const blank = e => !e.checkVisibility({ opacityProperty: true }) || e.localName === 'canvas' || (!e.textContent.trim() && [e, ...[...e.querySelectorAll('*')].slice(0, 30)].every(x => { if (/^(img|video|canvas|input|select|textarea|use|image|iframe)$/.test(x.localName)) return false; const s = getComputedStyle(x);
+    return x instanceof SVGElement ? x.localName === 'g' || x.localName === 'svg' || ((clear(s.fill) || s.fillOpacity === '0') && (clear(s.stroke) || s.strokeOpacity === '0')) : clear(s.backgroundColor) && s.backgroundImage === 'none' && s.boxShadow === 'none' && !parseFloat(s.borderTopWidth); }));
+  const measure = () => {
+    const until = performance.now() + 30, all = document.querySelectorAll('body *'), page = innerWidth * innerHeight, acts = new Map(), under = new Map(); let of = 0;
+    if (all.length > 6000) return null;
+    const box = e => e.getBoundingClientRect(), area = e => { const r = box(e); return r.width * r.height; }, mid = e => { const r = box(e); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    // What can be clicked, and how that is known: by its nature, by a listener of its own, or only by the hand the mouse turns into.
+    for (const e of all) { if (performance.now() > until) return null;
+      if (e.matches('button,a[href],[role=button],input,select,textarea,label,summary')) { if (!e.disabled && e.type !== 'hidden') acts.set(e, 'nature'); }
+      else if (does(e).length) acts.set(e, 'listens'); else if (getComputedStyle(e).cursor === 'pointer' && getComputedStyle(e.parentElement).cursor !== 'pointer') acts.set(e, 'hand'); }
+    const above = (e, ok) => { for (let p = e.parentElement; p; p = p.parentElement) if (acts.has(p) && ok(p)) return p; return null; };
+    for (const [e, how] of acts) { if (performance.now() > until) return null;
+      const r = box(e), [x, y] = mid(e), size = r.width * r.height;
+      if (r.width < 2 || r.height < 2 || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      if (how !== 'nature' && size > page / 4) continue;                                        // a whole board that listens for its squares
+      if (how === 'hand' && above(e, p => area(p) < size * 8)) continue;                        // a part of a thing that is asked itself
+      if (e.localName === 'label' && acts.has(e.control) && e.control.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const h = document.elementFromPoint(x, y), tag = h?.closest('label'); if (!h) continue;
+      if (e.contains(h) || h.contains(e) || (tag && (tag.control === e || tag === e.closest('label'))) || (e.localName === 'label' && e.control?.contains(h))) { of++; continue; }
+      // Is it there at all, further down? If not, its middle is a hole, is cut off or lets clicks through, and nothing lies over it.
+      const pile = document.elementsFromPoint(x, y); if (!pile.some(p => e.contains(p))) continue;
+      of++; let own = null, layer = null;
+      for (let p = h; p && !p.contains(e); p = p.parentElement) { if (!own && acts.has(p)) own = p; if (pile.includes(p) && area(p) > page / 5) layer = p; }
+      const by = own ?? h, other = kind(by) !== kind(e), [bx, by2] = mid(by), near = Math.hypot(bx - x, by2 - y) < 3;
+      if (own && (other || near) && blank(own)) continue;
+      if (other && (does(by).some(f => does(e).includes(f)) || Object.entries(by.dataset).some(([k, v]) => v && e.dataset[k] === v) || (how === 'hand' && above(e, p => p.contains(h) && area(p) <= page / 4)))) continue;     // both lead to the same place
+      const c = layer ?? by, [cx, cy] = mid(c); under.set(e, { c, dx: cx - x, dy: cy - y, layer: !!layer, big: other && area(c) > size * 4 }); }
+    return { of, under };
+  };
+  Object.defineProperty(window, '__atlasHits', { enumerable: false, value: () => { try {
+    const was = first, now = measure(); first = now; if (!was || !now) return null;
+    let l = [...now.under].filter(([e, a]) => { const b = was.under.get(e); return b && b.c === a.c && Math.hypot(a.dx - b.dx, a.dy - b.dy) < 2; });
+    l = l.filter(([e, a]) => !l.some(([f, b]) => f !== e && f.contains(e) && b.c === a.c));
+    // One large thing over many others is a start screen, a dialog or an open menu, and may be meant: it is named once, not what is under it.
+    const per = new Map(); for (const [, a] of l) if (a.layer || a.big) per.set(a.c, (per.get(a.c) ?? 0) + 1);
+    const over = [...per].filter(([c, n]) => n > 3 || c.getBoundingClientRect().width * c.getBoundingClientRect().height > innerWidth * innerHeight / 2).sort((a, b) => b[1] - a[1])[0];
+    l = l.filter(([, a]) => !a.layer && !(per.get(a.c) > 3)); if (!l.length && !over) return null;
+    return { of: now.of, count: l.length, some: l.slice(0, 3).map(([e, a]) => [name(e), name(a.c)]), ...(over ? { over: { what: name(over[0]), things: over[1] } } : {}) };
+  } catch { return null; } } }); })()`;
+
 // The page as text, each word about where it stands on the screen, so that a board or a table can be read as one.
 const LOOK = `(() => {
   const W = 100, unit = innerWidth / W, bits = [], marks = [], root = document.body; if (!root) return { text: '', marks, more: false, buttons: [], canvas: 0 };
@@ -181,6 +233,7 @@ async function trial({ start, steps, site, pictures }) {
   await Promise.all([cdp('Page.enable'), cdp('Runtime.enable')]);
   await cdp('Runtime.addBinding', { name: 'atlasTrySays' });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
+  if (SITE !== 'web') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HITS });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   // A page caught in an endless loop never answers: every question to it has a time limit.
@@ -241,6 +294,9 @@ async function trial({ start, steps, site, pictures }) {
     return { ...v, moved: quiet ? null : moved, ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(sound ? { sound } : {}) };
   };
 
+  // Only an extra: when it gives no answer, the trial goes on without it.
+  const hits = async () => { if (SITE === 'web') return null; try { return (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasHits?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; } catch { return null; } };
+
   async function doStep(s) {
     if (s.do === 'look') return void await keep();
     if (s.do === 'wait') return void await sleep(s.ms);
@@ -285,7 +341,8 @@ async function trial({ start, steps, site, pictures }) {
   try {
     const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
-    await sleep(700); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
+    await sleep(700); await hits(); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
+    const covered = await hits(); if (covered) seen[0].covered = covered;
     for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait'), ...r }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }

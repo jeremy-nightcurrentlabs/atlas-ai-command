@@ -83,6 +83,33 @@ test('snow that falls by itself, and a button that looks pressed, are not taken 
   assert.match(report('a.html', steps, t), /STEP 3: click Play\. ONLY A BUTTON OR SLIDER LOOKS DIFFERENT/);
 });
 
+test('what can be clicked but not hit is named: bulbs behind others, and not what only looks like it', { skip }, async () => {
+  const open = async (body: string) => { const t = await tryPage({ start: 'a.html', steps: [], signal: signal(), command, read: page('<!doctype html><body style="margin:0">' + body) }); assert.deepEqual(t.faults, []); return { c: t.seen[0].covered, said: report('a.html', [], t), web: report('a.html', [], t, 'web') }; };
+  const svg = (inside: string, more = '') => `<svg width=600 height=400 ${more}>${inside}</svg>`, bulb = (x: number, y = 50, more = '') => `<circle class="bulb" cx=${x} cy=${y} r=10 fill=red ${more}></circle>`;
+  const row = [50, 100, 150, 200, 250].map(x => bulb(x)).join(''), listen = `<script>document.querySelectorAll('.bulb').forEach(b => b.addEventListener('click', () => b.setAttribute('fill', 'blue')))</script>`;
+  const none = /clickable thing/;
+  const [inSvg, inHtml, start, fine, stacked] = await Promise.all([
+    // One exactly behind another, one so close that its middle is the neighbor's, and one that only touches.
+    open(svg('<rect width=600 height=400 fill=green></rect>' + row + bulb(100) + bulb(156) + bulb(265)) + listen),
+    open('<style>i { position: absolute; width: 20px; height: 20px; background: red; cursor: pointer; border-radius: 10px }</style><i class=lamp style="left:50px;top:50px"></i><i class=lamp style="left:54px;top:50px"></i><i class=lamp style="left:150px;top:50px"></i><button style="position:absolute;left:300px;top:50px">Play it</button><div id=note style="position:absolute;left:290px;top:40px;width:120px;height:50px;background:#fff">Hello</div>'),
+    open('<button>One</button><button>Two</button>' + svg(row) + listen + '<div id=start style="position:fixed;inset:0;background:#000c;color:#fff"><h1>Welcome</h1><button>Start</button></div>'),
+    // All of these are as they should be.
+    open('<style>.t { position: absolute; left: 0; top: 0 } .s { position: absolute; left: 0; top: 0; width: 60px; height: 24px; background: #ccc }</style><button>Go</button><button disabled>Off</button><div style="position:fixed;inset:0;pointer-events:none;background:#0001"></div>'
+      + '<div style="position:relative"><input id=f><label class=t for=f style="width:160px;height:20px">Name</label></div><label style="position:relative;display:block;width:60px;height:24px"><input type=checkbox style="width:60px;height:24px;margin:0"><span class=s></span></label>'
+      // A ring with a star in its hole; a group with a gap in its middle; a clear circle that makes a bulb easier to hit; a shine and its bulb in one group that listens.
+      + svg('<circle class=star cx=50 cy=50 r=8 fill=gold onclick="1"></circle><circle class=ring cx=50 cy=50 r=30 fill=none stroke=red stroke-width=4 onclick="2"></circle><g onclick="3"><rect x=100 y=20 width=10 height=60></rect><rect x=180 y=20 width=10 height=60></rect></g><rect x=130 y=30 width=30 height=30 fill=blue></rect>'
+        + '<circle class=lit cx=250 cy=50 r=6 fill=red onclick="4"></circle><circle cx=250 cy=50 r=16 fill=transparent onclick="4"></circle><g id=g><circle class=b cx=300 cy=50 r=12 fill=red style="cursor:pointer"></circle><circle class=shine cx=300 cy=50 r=4 fill=white></circle></g>' + bulb(400))
+      // A flake that is sometimes over the bulb and never stays.
+      + '<script>g.addEventListener("click", () => {}); const d = document.createElement("div"); d.style.cssText = "position:fixed;top:0;width:300px;height:150px;background:#eee"; let n = 0; document.body.append(d); setInterval(() => { d.style.left = (n += 7) % 200 + "px"; }, 16)</script>' + listen),
+    open(svg(Array(6).fill(bulb(80)).join('') + '<g class=k onclick="1"><circle cx=300 cy=50 r=9></circle></g><g class=k onclick="2"><circle cx=300 cy=50 r=9></circle></g>', 'onclick="0"') + '<style>.bulb { cursor: pointer }</style>')]);
+  assert.match(inSvg.said, /\n2 of 8 clickable things cannot be clicked in their middle, because something lies over them: circle\.bulb number 2 is under circle\.bulb number 6, circle\.bulb number 3 is under circle\.bulb number 7\. That is fine/);
+  assert.doesNotMatch(inSvg.web, none, 'nothing of it for a website');
+  assert.match(inHtml.said, /\n2 of 4 clickable things [^\n]*: i\.lamp number 1 is under i\.lamp number 2, button "Play it" is under div#note "Hello"\. That is fine/);
+  assert.equal(start.c?.count, 0); assert.match(start.said, /\ndiv#start "Welcome Start" lies over 7 clickable things and gets the clicks meant for them\. That is right for a start screen/);
+  assert.equal(fine.c, undefined, JSON.stringify(fine.c)); assert.doesNotMatch(fine.said, none);
+  assert.deepEqual([stacked.c?.count, stacked.c?.of, stacked.c?.over], [6, 8, undefined]); assert.match(stacked.said, /circle\.bulb number 1 is under circle\.bulb number 6, [^\n]*, and 3 more\./);
+});
+
 test('faults, missing files and an endless loop are all reported, and the trial still ends', { skip }, async () => {
   const html = `<!doctype html><b>Hello</b><script src="gone.js"></script><script>addEventListener('keydown', e => { if (e.key === 'a') broken(); if (e.key === 'b') for (;;); }); console.error('odd', 4);</script>`;
   const steps = parseSteps(['press a x2', 'press b', 'press c']);
