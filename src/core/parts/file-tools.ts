@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
-import { MOST_STEPS, parseSteps, report, roomCommand, tryPage } from '../try-page.ts';
+import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage } from '../try-page.ts';
 import { aiLog } from '../log.ts';
 import { Workspaces } from '../workspace.ts';
 
@@ -176,7 +176,7 @@ function tools(core: Core): ToolDef[] {
 
     look({
       name: 'try_page', title: 'Try out a web page',
-      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello", "wait 500" (milliseconds), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself).',
+      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello", "wait 500" (milliseconds), "look" (a picture of the page at that moment, for models that can see; without it you get one of the end), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself).',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The page, for example "game.html".' },
         steps: { type: 'array', items: { type: 'string' }, description: `What to do on the page, in order, up to ${MOST_STEPS}. For example ["click New game", "press ArrowLeft", "js score"]. Leave out to only open it.` } } },
       available: ctx => !!room && anyWorkspace() && !ctx.remote,
@@ -193,12 +193,13 @@ function tools(core: Core): ToolDef[] {
         };
         const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
         read(start);
-        const turn = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: room }));
+        const turn = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: room, pictures: !!ctx.show }));
         trying = turn.catch(() => {});
         const t = await turn;
         aiLog(ctx.jobId ?? '--------', 'tried a page', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, missingFiles: t.missing.length, internet: t.outside.length });
+        if (t.pictures?.length) ctx.show?.(t.pictures.map(p => ({ of: of(p.step, steps), data: p.data })));
         const over = Array.isArray(args.steps) ? args.steps.length - steps.length : 0;
-        return (over > 0 ? `Only the first ${steps.length} steps were done. ${over} did not fit in one trial: do them in the next one.\n\n` : '') + report(start, steps, t) + enough(ctx);
+        return (over > 0 ? `Only the first ${steps.length} steps were done. ${over} did not fit in one trial: do them in the next one.\n\n` : '') + report(start, steps, t, undefined, !!ctx.show) + enough(ctx);
       },
     }),
 

@@ -6,6 +6,7 @@ import { type ChatMessage, type ChatRequest, type RunCtx, streamLines, httpError
 
 const wire = (m: ChatMessage): Record<string, unknown> => m.role === 'tool' ? { role: 'tool', tool_call_id: m.toolCallId, content: m.content }
   : m.toolCalls?.length ? { role: 'assistant', content: m.content ?? '', tool_calls: m.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) } })) }
+  : m.images?.length ? { role: m.role, content: [{ type: 'text', text: m.content }, ...m.images.map(url => ({ type: 'image_url', image_url: { url } }))] }
   : { role: m.role, content: m.content };
 
 export type OpenAiOpts = {

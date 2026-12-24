@@ -124,6 +124,7 @@ share your PC only with people you trust.
   never shown and ends after each trial: no internet and nothing else on your network or PC, no files except those of that workspace
   (never the ones that usually hold passwords), no settings or keys of Atlas. It is offered to models on this PC only. You can switch
   it off on the Tools screen. Web pages made by a model are still programs: outside this room, a page you open has the rights your browser gives it.
+  A model on this PC that can see also gets up to three pictures of the page. They are held in memory for its next step only: never saved, logged or sent anywhere.
 - A brain can start a project's own server and use the site ("Start a site and try it out"). The server is a command like any other. The
   closed browser reaches only the ports named for that server, and only when nothing else was using them before.
 - A brain can open a website in the closed browser ("Open a website"). You are asked, with the address and every step. A yes counts for that

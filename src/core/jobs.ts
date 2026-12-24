@@ -145,8 +145,11 @@ const LENGTH = 'reached the length limit';
 const FEW_LEFT = 5;
 const fewLeft = (n: number) => `You can use tools ${n === 1 ? 'one more time' : `${n} more times`} in this answer. Take out any test code or test files you added, then finish with a short answer in words.`;
 const CLOSE = 'You cannot use tools any more in this answer, so do not write a request for one. Tell the person in a few plain sentences what was wrong or asked, what you changed, what you tried and saw, and anything that is unfinished, such as test code or test files that are still there.';
+const LOOK_AT = (of: string[]) => `${of.length > 1 ? 'These are pictures' : 'This is a picture'} of the page: ${of.map((o, i) => (of.length > 1 ? `${i + 1}. ` : '') + o).join('; ')}. Look closely, as the person would who asked for it. Is everything there that was asked for, and in its place? Look for parts that float, overlap, are cut off, upside down, too small or hard to read, and for places where nothing happens. If you may change the file, repair what is wrong and look again; otherwise name it in your report. You see a picture only once.`;
 /** A request for a tool that arrived as plain words: some models write it like this once no tools are offered. */
 const RAW_CALL = /^\s*(?:<tool_call>|<function=|<\|tool_call)/;
+/** Pictures a model gets in one round, and about how many tokens one takes. */
+const MOST_SIGHTS = 3, SIGHT_TOKENS = 900;
 const MOST_CUTS = 3;               // after this many requests for a tool in a row that did not arrive whole, the model is not asked again
 const OUT_OF_ROOM = 'The model ran out of memory while writing, several times in a row. Its last change was not made. Start a new conversation, or ask for something smaller';
 /** What the model is told instead of having half a request carried out. */
@@ -365,8 +368,11 @@ export class Jobs extends EventEmitter {
     const ctx = this.ctx(job, new AbortController().signal);
     return this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).length > 0;
   }
+  /** Pictures a tool made for the model to look at in its next round. Only in memory, and gone after that round. */
+  private sights = new Map<string, { of: string; data: string }[]>();
   private ctx(job: Job, signal: AbortSignal, brain?: Brain): ToolCtx {
-    return { userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, root: job.helperOf, mayChange: job.mayChange, remote: brain?.pool?.peerName ?? job.touchedBy };
+    const sees = !!brain && !brain.pool && !job.touchedBy && brain.row.kind === 'builtin-text' && !!brain.row.config.mmprojPath;
+    return { ...(sees ? { show: p => { this.sights.set(job.id, [...(this.sights.get(job.id) ?? []), ...p].slice(-MOST_SIGHTS)); } } : {}), userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, root: job.helperOf, mayChange: job.mayChange, remote: brain?.pool?.peerName ?? job.touchedBy };
   }
   private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.role && job.role !== 'builder' ? ROUNDS_LOOK : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
@@ -537,12 +543,14 @@ export class Jobs extends EventEmitter {
             let calls: ToolCall[] = [], full = false;
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
             const last = !!job.useTools && !job.theirTools && !brain.pool && job.toolSteps >= most, few = specs.length && !job.theirTools && !job.partial && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT;
-            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
+            const sight = job.partial ? undefined : this.sights.get(job.id);
+            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (sight?.length ?? 0) * SIGHT_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
             // Said for this round only, and not kept in the conversation.
-            const sent = !job.partial && (few || last || job.wordless) ? [...fit, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : fit;
+            const seeing = sight ? [...fit, { role: 'user' as const, own: true, content: LOOK_AT(sight.map(p => p.of)), images: sight.map(p => 'data:image/jpeg;base64,' + p.data) }] : fit;
+            const sent = !job.partial && (few || last || job.wordless) ? [...seeing, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : seeing;
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
-            const began = Date.now(), about = weightAll(sent) + (specs.length ? tokens(JSON.stringify(specs)) : 0);
-            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: about, ...(known ? { leftForAnswer: Math.max(0, known - about) } : {}), tools: specs.length, ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
+            const began = Date.now(), about = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
+            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: about, ...(known ? { leftForAnswer: Math.max(0, known - about) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
@@ -569,6 +577,8 @@ export class Jobs extends EventEmitter {
               });
             } catch (e) {
               if (!ac.signal.aborted) aiLog(job.id, 'THE MODEL DID NOT ANSWER', { why: (e as Error).message.slice(0, 160), afterMs: Date.now() - began, ...((e as any).tooLong ? { tooLong: true, asked: (e as any).asked, fits: (e as any).fits } : {}) });
+              // The engine may not have room for a picture, or not understand it: go on without.
+              if (sight && !ac.signal.aborted && !job.partial) { this.sights.delete(job.id); continue; }
               // A brain that does not understand tools refuses the request outright: carry on without them.
               // Too long for the model's memory: try again with fewer tools, and only in the end with none.
               // Work for another PC: that PC decides what to leave out.
@@ -589,6 +599,7 @@ export class Jobs extends EventEmitter {
               throw e;
             } finally { clearInterval(news); pace.end(); }
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+            this.sights.delete(job.id);
             aiLog(job.id, end.finish === 'length' || full ? 'THE ANSWER WAS CUT OFF: no room left' : 'the model answered', { tokensIn: job.segIn, tokensOut: job.segOut, ms: Date.now() - began, ended: end.finish ?? 'not said', letters: job.partial.length,
               ...(calls.length ? { wantsTools: calls.map(c => `${c.name.slice(0, 64)} (${JSON.stringify(c.args).length} letters)`) } : {}) });
             for (const u of end.unreadable ?? []) aiLog(job.id, 'A TOOL REQUEST COULD NOT BE READ', u);
@@ -869,7 +880,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {

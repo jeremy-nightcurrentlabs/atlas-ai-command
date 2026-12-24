@@ -21,6 +21,8 @@ export type ToolCtx = {
   mayChange?: string[];         // a helper: the only files it may change, so that two of them never write the same one
   /** Gives this answer's turn on the model away while fn runs, so that a helper can use the same model, and takes it back afterwards. */
   aside?<T>(fn: () => Promise<T>): Promise<T>;
+  /** There when the model can see: pictures (JPEG, base64) it gets to look at once, together with this tool's answer. They are not kept. */
+  show?(pictures: { of: string; data: string }[]): void;
   remote?: string;              // the PC in the pool whose model asked for this, or helped decide it: stricter rules hold (see guards.ts)
 };
 

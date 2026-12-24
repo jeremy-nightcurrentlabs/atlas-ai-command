@@ -14,7 +14,7 @@ import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { Chromium } from '../chromium.ts';
 import { aiLog } from '../log.ts';
-import { MOST_STEPS, parseSteps, report, roomCommand, tryPage, type Site } from '../try-page.ts';
+import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Site } from '../try-page.ts';
 
 const WAIT = 60;                   // seconds a server gets to answer for the first time, if nothing else is said
 const HERE = /^(localhost|127\.0\.0\.1)$/;
@@ -67,9 +67,11 @@ export const part: Part = {
     let line: Promise<unknown> = Promise.resolve();              // one at a time
     const inLine = <T>(fn: () => Promise<T>): Promise<T> => { const p = line.then(fn); line = p.catch(() => {}); return p; };
     const visit = async (site: Site, steps: ReturnType<typeof parseSteps>, ctx: ToolCtx) => {
-      const t = await tryPage({ start: '', site, steps, signal: ctx.signal, command: command() });
+      const see = !!ctx.show && site.kind === 'here';
+      const t = await tryPage({ start: '', site, steps, signal: ctx.signal, command: command(), pictures: see });
+      if (see && t.pictures?.length) ctx.show!(t.pictures.map(p => ({ of: of(p.step, steps), data: p.data })));
       aiLog(ctx.jobId ?? '--------', site.kind === 'here' ? 'tried a site' : 'opened a website', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, refused: t.outside.length });
-      return report(site.url, steps, t, site.kind === 'web' ? 'web' : 'here');
+      return report(site.url, steps, t, site.kind === 'web' ? 'web' : 'here', !!ctx.show);
     };
 
     core.tools.register({
