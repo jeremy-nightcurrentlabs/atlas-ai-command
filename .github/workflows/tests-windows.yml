@@ -41,8 +41,10 @@ jobs:
           New-LocalUser person -Password $word | Out-Null; Add-LocalGroupMember Users person -ErrorAction SilentlyContinue
           icacls . /grant 'person:(OI)(CI)RX' /T /C /Q | Out-Null
           New-Item -ItemType Directory C:\atlas-out | Out-Null; icacls C:\atlas-out /grant 'person:(OI)(CI)F' | Out-Null
+          # Like the temporary folder of an account: open to that account, the system and administrators.
+          New-Item -ItemType Directory C:\atlas-person | Out-Null; icacls C:\atlas-person /inheritance:r /grant 'person:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
           $node = (Get-Command node).Source
-          @('@echo off', 'set PSModulePath=', 'set USERPROFILE=C:\Users\person', 'set LOCALAPPDATA=C:\Users\person\AppData\Local', 'set APPDATA=C:\Users\person\AppData\Roaming', 'set TEMP=C:\Users\person\AppData\Local\Temp', 'set TMP=C:\Users\person\AppData\Local\Temp',
+          @('@echo off', 'set PSModulePath=', 'set USERPROFILE=C:\Users\person', 'set LOCALAPPDATA=C:\Users\person\AppData\Local', 'set APPDATA=C:\Users\person\AppData\Roaming', 'set TEMP=C:\atlas-person', 'set TMP=C:\atlas-person',
             "cd /d `"$PWD`"", "`"$node`" --test test\startup.test.ts > C:\atlas-out\out.txt 2>&1", 'exit /b %errorlevel%') | Set-Content C:\atlas-out\run.cmd
           $p = Start-Process cmd.exe -ArgumentList '/c C:\atlas-out\run.cmd' -Credential ([pscredential]::new('person', $word)) -LoadUserProfile -WorkingDirectory C:\atlas-out -PassThru
           if (!$p.WaitForExit(600000)) { $p.Kill($true) }
