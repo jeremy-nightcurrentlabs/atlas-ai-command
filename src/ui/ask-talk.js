@@ -14,7 +14,9 @@ export function earlier(turns, path) {
     const answer = (out.length ? clip(t.text) : t.text) || '...';
     room -= said.length + answer.length;
     if (out.length && room < 0) break;
-    out.unshift({ role: 'user', content: said }, { role: 'assistant', content: answer });
+    // Pictures that were sent with the question, or added and read: they go along again. The core shows a model the newest it has room for.
+    const shots = [...(t.shots || []), ...(t.added || []).filter(a => a.read).flatMap(a => a.shots || [])];
+    out.unshift({ role: 'user', content: said, ...(shots.length ? { images: shots } : {}) }, { role: 'assistant', content: answer });
   }
   return out;
 }
