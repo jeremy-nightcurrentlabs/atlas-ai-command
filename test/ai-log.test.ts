@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { makeRig, finished, until, tmpDir } from './helpers.ts';
+import { weightAll } from '../src/core/toolbox.ts';
 import { plainReason } from '../src/core/log.ts';
 
 const read = (dir: string) => { try { return fs.readFileSync(path.join(dir, 'logs', 'ai.log'), 'utf8'); } catch { return ''; } };
@@ -70,4 +71,9 @@ test('why a tool did not work is kept without file names or anything the model w
   assert.equal(say, 'That did not work: The text to find is not in <path>. Nothing was changed.');
   assert.equal(plainReason('The tool write_file needs "path".', {}, ['path']), 'The tool write_file needs "path".');
   assert.ok(!/Dana|secret/.test(plainReason('There is no workspace called "secret". EACCES: C:\\Users\\Dana\\x', {}, [])));
+});
+
+test('the size of a conversation counts the files the model wrote with its tools', () => {
+  const said = { role: 'assistant' as const, content: '' };
+  assert.ok(weightAll([{ ...said, toolCalls: [{ id: 'a', name: 'write_file', args: { path: 'a.html', content: 'word '.repeat(2000) } }] }]) > weightAll([said]) + 2500);
 });

@@ -12,7 +12,7 @@ import { aiLog, log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
 import type { ToolCall, ToolCtx } from './tools/types.ts';
 import { Compactor, weight, type Teller } from './compact.ts';
-import { MORE, answerRoom, choose, makeRoom, open, slim, tokens } from './toolbox.ts';
+import { MORE, answerRoom, choose, makeRoom, open, slim, tokens, weightAll } from './toolbox.ts';
 import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
@@ -235,7 +235,7 @@ export class Jobs extends EventEmitter {
     this.d.store.run('INSERT INTO jobs (id, kind, user_id, space, brain_id, priority, state, created_at, updated_at, checkpoint) VALUES (?,?,?,?,?,?,?,?,?,?)',
       job.id, job.kind, job.userId, job.space, job.brainId, job.priority, job.state, job.createdAt, Date.now(), this.checkpoint(job));
     this.live.set(job.id, job);
-    aiLog(job.id, 'request', { kind: job.kind, model: job.brainName, space: job.space, from: job.userId === 'owner' ? 'owner' : 'someone else', ...(job.messages ? { messages: job.messages.length, aboutTokens: weight(job.messages), tools: !!job.useTools, workspace: !!job.workspaceId, maxTokens: job.maxTokens } : {}) });
+    aiLog(job.id, 'request', { kind: job.kind, model: job.brainName, space: job.space, from: job.userId === 'owner' ? 'owner' : 'someone else', ...(job.messages ? { messages: job.messages.length, aboutTokens: weightAll(job.messages), tools: !!job.useTools, workspace: !!job.workspaceId, maxTokens: job.maxTokens } : {}) });
     this.emit('job', job);
     this.run(job).catch(e => log('jobs', 'run error: ' + (e as Error).message));
     return job;
@@ -471,7 +471,7 @@ export class Jobs extends EventEmitter {
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
             const sent = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (specs.length ? tokens(JSON.stringify(specs)) : 0)) : job.messages!;
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
-            const began = Date.now(), about = weight(sent) + (specs.length ? tokens(JSON.stringify(specs)) : 0);
+            const began = Date.now(), about = weightAll(sent) + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: about, ...(known ? { leftForAnswer: Math.max(0, known - about) } : {}), tools: specs.length, ...(sent !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
             pace.begin();
