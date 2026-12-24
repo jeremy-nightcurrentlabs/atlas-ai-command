@@ -17,16 +17,16 @@ export function locate(text: string, find: string, put: string): Place | Miss {
   // The line numbers read_file shows were copied along.
   const rows = find.split('\n'), full = rows.filter(r => r.trim());
   if (full.length && full.every(r => NUMBER.test(r))) {
+    // Whole lines only: "x = 1" must not be found inside "max = 10".
     const bare = (s: string) => s.split('\n').map(r => r.replace(NUMBER, '')).join('\n');
-    const putRows = put.split('\n').filter(r => r.trim());
-    const again = locate(text, bare(find), putRows.length && putRows.every(r => NUMBER.test(r)) ? bare(put) : put);
-    return 'from' in again ? { ...again, how: again.how === 'exact' ? 'numbers' : again.how } : again;
+    const again = bySpaces(text, bare(find), bare(put), Number(/\d+/.exec(full[0])![0]) - 1);
+    return 'from' in again ? { ...again, how: 'numbers' } : again;
   }
   return bySpaces(text, find, put);
 }
 
-/** The same lines, with other spaces at their start or end. The new text gets the spaces the file uses. */
-function bySpaces(text: string, find: string, put: string): Place | Miss {
+/** The same lines, with other spaces at their start or end. The new text gets the spaces the file uses. said: the line it was copied from. */
+function bySpaces(text: string, find: string, put: string, said = -1): Place | Miss {
   const lines = text.split('\n'), want = find.split('\n');
   while (want.length && !want[0].trim()) want.shift();
   while (want.length && !want[want.length - 1].trim()) want.pop();
@@ -34,15 +34,18 @@ function bySpaces(text: string, find: string, put: string): Place | Miss {
   const trimmed = lines.map(l => l.trim()), goal = want.map(l => l.trim()), hits: number[] = [];
   for (let i = 0; i + goal.length <= lines.length; i++) if (goal.every((g, k) => g === trimmed[i + k])) hits.push(i);
   // A short scrap such as "}" could be anywhere: only text that says something is matched this loosely.
-  if (hits.length === 1 && goal.join('').length >= 8) {
-    const at = hits[0], first = goal.findIndex(g => g), has = indent(lines[at + first]), had = indent(want[first]);
+  const at = hits.includes(said) ? said : hits.length === 1 && (said >= 0 || goal.join('').length >= 8) ? hits[0] : -1;
+  if (at >= 0) {
+    const first = goal.findIndex(g => g), has = indent(lines[at + first]), had = indent(want[first]);
     // The whole piece must have moved by the same amount. Otherwise the spaces mean something, as they do in Python.
     const moved = goal.every((g, k) => !g || (lines[at + k].startsWith(has) && want[k].startsWith(had) && indent(lines[at + k]).slice(has.length) === indent(want[k]).slice(had.length)));
-    if (moved) {
+    const rows = put.replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '').split('\n');
+    // More spaces are put in front of every line. Fewer: only when every line has them to give.
+    const more = has.endsWith(had) ? has.slice(0, has.length - had.length) : null, less = had.endsWith(has) ? had.slice(0, had.length - has.length) : null;
+    const shift = more !== null ? (r: string) => more + r : less !== null && rows.every(r => !r.trim() || r.startsWith(less)) ? (r: string) => r.slice(less.length) : null;
+    if (moved && shift) {
       const from = lines.slice(0, at).reduce((n, l) => n + l.length + 1, 0), old = lines.slice(at, at + goal.length).join('\n');
-      const rows = put.replace(/^(?:[ \t]*\n)+/, '').replace(/(?:\n[ \t]*)+$/, '').split('\n');
-      const shift = rows.every(r => !r.trim() || r.startsWith(had));
-      return { from, to: from + old.length, put: rows.map(r => (r.trim() && shift ? has + r.slice(had.length) : r)).join('\n'), how: 'spaces' };
+      return { from, to: from + old.length, put: rows.map(r => (r.trim() ? shift(r) : r)).join('\n'), how: 'spaces' };
     }
   }
   if (hits.length > 1) return { times: hits.length };
@@ -68,7 +71,9 @@ function nearest(lines: string[], trimmed: string[], goal: string[]): Miss['near
  * Written as it is, everything else in the file would be gone. Gives back the line.
  */
 export function placeholder(text: string, before: string): string | null {
-  const SAYS = /^\s*(?:\/\/|\/\*+|#|<!--|--|;)?\s*(?:\.{3}|…)?\s*\(?(?:the )?(?:rest of (?:the |your |my )?(?:\w+ )?(?:code|file|functions?|script|styles?|page|html|css|content|methods?|class)|(?:existing|previous|remaining|other|original) (?:\w+ )?(?:code|functions?|styles?|content|methods?|script)|(?:code|everything else|all (?:other|the rest)[\w ]*))\b[^;{}=]{0,60}?(?:(?:remains?|stays?|is|are|goes|continues?|as)\b[^;{}=]{0,20}(?:same|unchanged|before|here|above|is)\b|unchanged|\.{3}|…)[^;{}=]{0,20}$/i;
-  for (const row of text.split('\n')) if (/^\s*(?:\/\/|\/\*|#|<!--|\.{3}|…)/.test(row) && SAYS.test(row) && !before.includes(row.trim())) return row.trim().slice(0, 120);
+  const WHAT = '(?:the )?(?:rest of (?:the |your |my )?(?:\\w+ )?|(?:existing|previous|remaining|other|original) (?:\\w+ )?)(?:code|file|functions?|script|styles?|page|html|css|content|methods?|class)\\b';
+  // It must say that something was left out: with three dots, or "unchanged", or "the same".
+  const SAYS = new RegExp(`^\\W*${WHAT}[^;{}=]{0,60}?(?:\\b(?:remains?|stays?|is|are)\\b[^;{}=]{0,12}\\bsame\\b|\\bunchanged\\b|\\.{3}|…)[^;{}=]{0,20}$`, 'i'), DOTS = new RegExp(`^\\W*?(?:\\.{3}|…)\\s*\\(?${WHAT}[^;{}=]{0,20}$`, 'i');
+  for (const row of text.split('\n')) if (/^\s*(?:\/\/|\/\*|#|<!--|\.{3}|…)/.test(row) && (SAYS.test(row) || DOTS.test(row)) && !before.includes(row.trim())) return row.trim().slice(0, 120);
   return null;
 }

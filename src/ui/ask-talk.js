@@ -8,7 +8,8 @@ const clip = s => (s.length <= START + END + 200 ? s : `${s.slice(0, START)}\n[T
 export function earlier(turns, path) {
   const out = []; let room = ROOM;
   for (const t of turns.filter(x => x.done && !x.error).slice(-PAIRS).reverse()) {
-    const said = t.filePath && t.filePath === path ? `${t.question}\n\n(The file ${t.filePath} was sent with this, as it was then.)` : t.sent;
+    const added = (t.added || []).filter(a => a.read).map(a => `\n\nAdded while you worked on it: ${a.text}`).join('');
+    const said = (t.filePath && t.filePath === path ? `${t.question}\n\n(The file ${t.filePath} was sent with this, as it was then.)` : t.sent) + added;
     // The last answer goes whole, because the new question is most likely about it. The core sums up what is too long for a model.
     const answer = (out.length ? clip(t.text) : t.text) || '...';
     room -= said.length + answer.length;

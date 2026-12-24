@@ -112,7 +112,8 @@ function tools(core: Core): ToolDef[] {
     const fault = await faultIn(p, now);
     if (!fault) return nowTry(w, p, ctx);
     aiLog(ctx.jobId ?? '--------', 'wrote code that cannot be read', { kind: path.extname(p).slice(0, 8) });
-    return ` BUT the file is broken as it is now, at ${fault}. Repair that first: read the lines around it, then use edit_file.`;
+    // The reason can name something in the file. A model on another PC may not have been allowed to read it.
+    return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;
   };
   const anyChangeable = () => here().some(w => w.write);
   const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
@@ -263,7 +264,7 @@ function tools(core: Core): ToolDef[] {
         // "The rest stays the same" instead of the rest: writing that would lose everything else in the file.
         const had = !isPrivate(w.id, p, ctx) && exists(w, p) && !isFolder(w, p) ? ws.read(w.id, p) as any : null;
         const gap = had?.kind === 'text' && args.content.length < had.text.length ? placeholder(args.content, had.text) : null;
-        if (gap) throw new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code: "${gap}". Use edit_file to change only a part, or write the whole file.`);
+        if (gap) throw Object.assign(new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code. Use edit_file to change only a part, or write the whole file.`), { forModel: `The line: ${gap}` });
         const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r);
         return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx)}`;
       },
@@ -291,26 +292,29 @@ function tools(core: Core): ToolDef[] {
         if (f.sensitive && !core.guards.lifted('private', ctx)) throw new Error(PRIVATE);
         if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so it cannot be changed this way.');
         if (args.find === args.replace) throw new Error('"find" and "replace" are the same, so nothing would change.');
-        // A file with Windows line endings is matched as it is shown: the brain writes plain line ends.
-        const crlf = f.lineEnding === 'crlf' && !args.find.includes('\r'), eol = (s: string) => (crlf ? s.replace(/\r?\n/g, '\r\n') : s);
-        const before: string = crlf ? f.text.replace(/\r\n/g, '\n') : f.text;
+        // The brain is shown and writes plain line ends. Only the piece it changes is touched: its lines get the ends the file mostly has.
+        const raw: string = f.text, before = raw.replace(/\r\n/g, '\n'), eol = (t: string) => (f.lineEnding === 'crlf' ? t.replace(/\r?\n/g, '\r\n') : t);
+        const find1 = args.find.replace(/\r\n/g, '\n'), put1 = args.replace.replace(/\r\n/g, '\n');
+        /** Where a place in the text with plain line ends is in the file. */
+        const inFile = (n: number) => { let i = 0; for (let k = 0; k < n; k++) i += raw[i] === '\r' && raw[i + 1] === '\n' ? 2 : 1; return i; };
+        const put = (from: number, to: number, t: string, text: string) => text.slice(0, inFile(from)) + eol(t) + text.slice(inFile(to));
         let now: string, line: number, how = '';
         if (args.all === true) {
-          const n = before.split(args.find).length - 1;
-          if (!n) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
-          line = before.slice(0, before.indexOf(args.find)).split('\n').length; now = before.split(args.find).join(args.replace); how = `, in ${count(n, 'place')}, the first`;
+          const at: number[] = []; for (let i = before.indexOf(find1); i >= 0; i = before.indexOf(find1, i + find1.length)) at.push(i);
+          if (!at.length) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
+          line = before.slice(0, at[0]).split('\n').length; now = at.reduceRight((t, i) => put(i, i + find1.length, put1, t), raw); how = `, in ${count(at.length, 'place')}, the first`;
         } else {
-          const at = locate(before, args.find, args.replace);
+          const at = locate(before, find1, put1);
           if (!('from' in at)) {
             if (at.times) throw new Error(`The text to find is in ${f.path} ${at.times} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
             // A model on another PC may not have been allowed to read here, so it is not shown any lines.
             throw Object.assign(new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`), at.near && !ctx.remote ? { forModel: `The lines that come closest, as they are in the file now:\n${at.near.text}` } : {});
           }
-          line = before.slice(0, at.from).split('\n').length; now = before.slice(0, at.from) + at.put + before.slice(at.to);
+          line = before.slice(0, at.from).split('\n').length; now = put(at.from, at.to, at.put, raw);
           if (at.how === 'spaces') how = ' (the spaces at the start of the lines were taken from the file)';
         }
-        if (now === before) throw new Error('That is how the file is already, so nothing would change.');
-        const r = ws.write(w.id, p, eol(now), { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx); core.answers.wrote(answerOf(ctx), w.id, r);
+        if (now === raw) throw new Error('That is how the file is already, so nothing would change.');
+        const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx); core.answers.wrote(answerOf(ctx), w.id, r);
         return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}`;
       },
     }),
@@ -322,7 +326,7 @@ function tools(core: Core): ToolDef[] {
       summary(args, ctx) { const at = where(args, ctx); return `Make the folder ${shown(args.path)} in ${at.name}.${at.note}`; },
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
-        const r = ws.makeFolder(w.id, text(args.path, 'The path of the folder', MAX_PATH)); core.answers.madeFolder(answerOf(ctx), w.id, r.path);
+        const r = ws.makeFolder(w.id, text(args.path, 'The path of the folder', MAX_PATH)); core.answers.madeFolder(answerOf(ctx), w.id, r.path, r.folders);
         return `Made the folder ${r.path} in "${w.name}".`;
       },
     }),
@@ -338,7 +342,7 @@ function tools(core: Core): ToolDef[] {
         // Under another name a private file would no longer be recognised as private.
         if (isPrivate(w.id, from, ctx)) throw new Error('That file usually holds passwords or keys. Files like that are not renamed by a brain.');
         const was = path.relative(w.path, nameOf(w.id, from)).replace(/\\/g, '/'), dir = isFolder(w, from);
-        const r = ws.rename(w.id, from, to); core.answers.moved(answerOf(ctx), w.id, was, r.path, dir);
+        const r = ws.rename(w.id, from, to); core.answers.moved(answerOf(ctx), w.id, was, r.path, dir, r.folders);
         return `Renamed ${shown(from)} to ${r.path} in "${w.name}".`;
       },
     }),

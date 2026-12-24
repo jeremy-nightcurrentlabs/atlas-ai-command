@@ -118,7 +118,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   };
 
   /** A job as the screens see it, with the files its brain made for the owner. Files made for somebody else are theirs. */
-  const seen = (j: Job, withText = false) => ({ ...jobs.view(j, withText), files: core.handed.list(j.id, 'owner') });
+  const seen = (j: Job, withText = false) => ({ ...jobs.view(j, withText), files: core.handed.list(j.id, 'owner'), ...(withText && j.workspaceId ? { changes: core.answers.changes(j.id, j.workspaceId) } : {}) });
   const remembered = (id: string) => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb;
   const state = () => {
     const g = governor.snapshot();
