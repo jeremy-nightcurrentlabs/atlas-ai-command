@@ -11,6 +11,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 - **Sign in with ChatGPT:** use your own ChatGPT plan as a brain, without an API key. You sign in on OpenAI's page, and Atlas adds it only after your clear yes, because that work leaves this PC.
 - **Sign in with Grok:** use your own SuperGrok or X Premium subscription as a brain, through Grok Build, xAI's own program, which you install first. The same clear yes is needed.
+- Known: signing in with ChatGPT and Grok was tested with stand-ins for OpenAI and xAI, and not yet with a real account.
 
 ## 0.1.0-beta.2 (2026-12-24)
 
