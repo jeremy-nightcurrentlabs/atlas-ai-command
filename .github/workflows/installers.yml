@@ -1,0 +1,149 @@
+# Builds the installers, tries them on clean computers, and only then publishes them as a beta release.
+# It publishes when tools/installer/RELEASE changes on main (it holds the version). Started by hand, it only builds and tries.
+name: Installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [tools/installer/RELEASE]
+permissions:
+  contents: read
+concurrency: installers
+env:
+  BUILDER: electron-builder@26.18.0
+  # A tiny story model (1 MB), only to see that an installed Atlas really answers.
+  MODEL: https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+        env: { ATLAS_SKIP_ENGINES: '1' }
+      - run: node tools/setup-engines.ts
+        env: { ATLAS_ALL_ENGINES: '1' }
+      - name: Microsoft's C++ libraries, from the folder Microsoft gives for passing them on
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          New-Item -ItemType Directory vc | Out-Null
+          foreach ($part in 'CRT', 'OpenMP') {
+            $dir = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.$part" -Directory | Sort-Object FullName | Select-Object -Last 1
+            Copy-Item "$($dir.FullName)\*.dll" vc
+          }
+          foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_codecvt_ids.dll', 'vcomp140.dll') { if (!(Test-Path "vc\$f")) { throw "$f is missing" } }
+      - run: npx --yes $env:BUILDER --win nsis --x64 --config tools/installer/config.cjs --publish never
+        shell: pwsh
+        env: { ATLAS_VC: '${{ github.workspace }}\vc' }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: 'dist/*.exe', if-no-files-found: error, compression-level: 0, retention-days: 3 }
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+        env: { ATLAS_SKIP_ENGINES: '1' }
+      - run: node tools/setup-engines.ts
+        env: { ATLAS_ALL_ENGINES: '1' }
+      - run: npx --yes $BUILDER --linux --x64 --config tools/installer/config.cjs --publish never
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: "dist/*.deb\ndist/*.AppImage", if-no-files-found: error, compression-level: 0, retention-days: 3 }
+
+  try-windows:
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: windows, path: setup }
+      - name: Install, as a double-click does
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem setup\*.exe).FullName
+          "{0:N0} MB" -f ((Get-Item $setup).Length / 1MB)
+          $p = Start-Process $setup -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\atlas-ai-command\Atlas AI Command.exe"
+          if (!(Test-Path $exe)) { Get-ChildItem "$env:LOCALAPPDATA\Programs"; throw 'Atlas is not where it should be' }
+          "EXE=$exe" >> $env:GITHUB_ENV
+          curl.exe -sfL -o small.gguf $env:MODEL
+          if (!(Test-Path small.gguf)) { throw 'no model' }
+      - name: Take away what a new PC may not have (Microsoft's C++ libraries)
+        shell: pwsh
+        run: |
+          foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_codecvt_ids.dll', 'vcomp140.dll') {
+            $p = "$env:SystemRoot\System32\$f"
+            if (Test-Path $p) { takeown /f $p /a | Out-Null; icacls $p /grant '*S-1-5-32-544:F' | Out-Null; Rename-Item $p "$f.away" }
+            if (Test-Path $p) { throw "$f is still there" }
+          }
+      - run: node tools/installer/check.mjs $env:EXE tried small.gguf
+        shell: pwsh
+      - name: Install over it, then remove it
+        shell: pwsh
+        run: |
+          $p = Start-Process (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path $env:EXE)) { throw 'Installing a second time failed' }
+          $dir = Split-Path $env:EXE
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Atlas AI Command" | Out-Null
+          Set-Content "$env:LOCALAPPDATA\Atlas AI Command\keep.txt" 'the owner''s own data'
+          Start-Process (Get-ChildItem "$dir\Uninstall*.exe").FullName -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path $env:EXE); $i++) { Start-Sleep 1 }
+          if (Test-Path $env:EXE) { throw 'Atlas was not removed' }
+          if (!(Test-Path "$env:LOCALAPPDATA\Atlas AI Command\keep.txt")) { throw 'the data was removed too' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: tried-windows, path: "tried/*.png\ntried/*.json", retention-days: 7 }
+
+  try-linux:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: linux, path: setup }
+      - run: ls -la setup; sudo apt-get update -qq; sudo apt-get install -y ./setup/*.deb xvfb; curl -sfL -o small.gguf "$MODEL"
+      - name: With a screen
+        run: xvfb-run -a node tools/installer/check.mjs "/opt/Atlas AI Command/atlas-ai-command" tried small.gguf
+      - name: Without a screen
+        run: env -u DISPLAY node tools/installer/check.mjs "/opt/Atlas AI Command/atlas-ai-command" tried-server small.gguf --no-window
+      - name: atlas-server
+        run: |
+          ATLAS_DATA_DIR=$PWD/server-data timeout 15 atlas-server > said.txt || true
+          cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
+      - name: The AppImage
+        run: |
+          chmod +x setup/*.AppImage
+          ATLAS_DATA_DIR=$PWD/image-data ATLAS_DESKTOP_SELFTEST=$PWD/tried/appimage.png timeout 120 xvfb-run -a ./setup/*.AppImage
+          cat tried/appimage.json; grep -q '"ok": true' tried/appimage.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: tried-linux, path: "tried/*.png\ntried/*.json", retention-days: 7 }
+
+  publish:
+    needs: [try-windows, try-linux]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: got }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(cat tools/installer/RELEASE)
+          [ "$v" = "$(node -p 'require("./package.json").version')" ] || { echo "RELEASE and package.json name different versions"; exit 1; }
+          mkdir out; cp got/windows/*.exe got/linux/*.deb got/linux/*.AppImage out/
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "v$v" out/* --target "$GITHUB_SHA" --prerelease --title "Atlas AI Command $v" --notes-file tools/installer/NOTES.md

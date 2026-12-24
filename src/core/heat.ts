@@ -1,13 +1,16 @@
 // How warm the graphics card and the processor are, the levels the owner set, and the automatic stop.
 // The card's temperature comes with every measurement of its memory (gpu.ts). Windows tells ordinary programs nothing
-// useful about the processor's, so there it is read from Libre Hardware Monitor, if the owner runs it on this PC.
+// useful about the processor's, so there it is read from Libre Hardware Monitor, if the owner runs it on this PC. The same
+// program tells how warm an AMD or Intel card is, where the card itself told Atlas nothing.
 // A temperature that cannot be read is said to be missing. It is never guessed, and never counts as cool.
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Governor } from './governor.ts';
+import type { GpuReading } from './gpu.ts';
 import type { OwnerSwitch } from './switch.ts';
 import { log } from './log.ts';
 
@@ -16,9 +19,18 @@ export type Limits = { warn: number; stop: number; auto: boolean };
 export type Level = 'none' | 'ok' | 'warm' | 'hot';      // none: no reading
 export type Tripped = { which: Which; c: number; limit: number; at: number };
 export type CpuReader = () => Promise<number | null>;
+export type CardReader = (card: GpuReading) => Promise<number | null>;
 
-// The card: a desktop card holds itself at about 84. The processor: some are made to run at 95 all day, and all slow themselves down at about 100.
-export const DEFAULTS: Record<Which, Limits> = { gpu: { warn: 78, stop: 83, auto: true }, cpu: { warn: 88, stop: 97, auto: true } };
+/**
+ * The levels until the owner sets others. The card: a desktop card holds itself at about 84. The processor: all slow
+ * themselves down at about 100. AMD makes its Ryzens to work at up to 95 all day, so on those a warning at 88 would be there
+ * whenever Atlas works, and would say nothing. Their warning starts above what they do by design.
+ */
+export function defaultsFor(processor: string): Record<Which, Limits> {
+  const ryzen = /\b(Ryzen|Threadripper|EPYC)\b/i.test(processor);
+  return { gpu: { warn: 78, stop: 83, auto: true }, cpu: ryzen ? { warn: 97, stop: 100, auto: true } : { warn: 88, stop: 97, auto: true } };
+}
+export const DEFAULTS = defaultsFor(os.cpus()[0]?.model ?? '');
 export const LOWEST = 40, HIGHEST = 110;
 export const NAMES: Record<Which, string> = { gpu: 'graphics card', cpu: 'processor' };
 
@@ -31,30 +43,62 @@ const sane = (c: unknown): c is number => typeof c === 'number' && Number.isFini
 
 // ---------- the processor
 
+/** The words follow the unit chosen in that program, so the plain number is preferred. */
+function degrees(n: any): number {
+  if (typeof n.RawValue === 'number') return n.RawValue;
+  const said = /(-?\d+(?:[.,]\d+)?)\s*°\s*([CF])/.exec(String(n.Value)), v = said ? Number(said[1].replace(',', '.')) : NaN;
+  return said?.[2] === 'F' ? (v - 32) / 1.8 : v;
+}
+
 /** The processor's temperature in what Libre Hardware Monitor serves as data.json, or null. */
 export function cpuFromMonitor(tree: unknown): number | null {
   const all: { name: string; c: number }[] = [];
   const walk = (n: any, depth: number) => {
     if (!n || typeof n !== 'object' || depth > 12) return;
     if (n.Type === 'Temperature' && /^\/(intel|amd)?cpu\//i.test(String(n.SensorId))) {
-      // The words follow the unit chosen in that program, so the plain number is preferred.
-      const said = /(-?\d+(?:[.,]\d+)?)\s*°\s*([CF])/.exec(String(n.Value));
-      const c = typeof n.RawValue === 'number' ? n.RawValue : said ? (v => said[2] === 'F' ? (v - 32) / 1.8 : v)(Number(said[1].replace(',', '.'))) : NaN;
+      const c = degrees(n);
       if (sane(c) && !/distance/i.test(String(n.Text))) all.push({ name: String(n.Text), c });
     }
     if (Array.isArray(n.Children)) for (const x of n.Children) walk(x, depth + 1);
   };
   walk(tree, 0);
-  for (const best of [/^cpu package$/i, /tctl|tdie/i]) { const hit = all.filter(x => best.test(x.name)); if (hit.length) return Math.max(...hit.map(x => x.c)); }
-  return all.length ? Math.max(...all.map(x => x.c)) : null;
+  // Some AMD processors tell two numbers: Tdie is the real temperature, and Tctl is 10 to 27 degrees more, made up to steer
+  // the fans. Where both are the same, the name says so ("Tctl/Tdie"). The names: Amd17Cpu.cs and IntelCpu.cs in that program.
+  for (const best of [/^cpu package$/i, /^(core|cpu) \((tctl\/)?tdie\)$/i, /tdie/i, /^(?!.*tctl)/i, /./]) { const hit = all.filter(x => best.test(x.name)); if (hit.length) return Math.max(...hit.map(x => x.c)); }
+  return null;
 }
 
-function fromMonitor(port = 8085): Promise<number | null> {
+const plainName = (s: unknown) => String(s ?? '').replace(/\(built in.*$/i, '').replace(/\((R|TM)\)/gi, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+/**
+ * The temperature of this AMD or Intel card in the same data.json, or null. With two of one maker in the PC (a card, and the
+ * graphics in the processor, which are often hotter) only the one with the right name counts.
+ */
+export function cardFromMonitor(tree: unknown, card: Pick<GpuReading, 'kind' | 'name'>): number | null {
+  if (!/^(amd|intel)$/.test(card.kind)) return null;
+  const mine = new RegExp(`^(/gpu-${card.kind}(?:-integrated)?/[^/]+)/temperature/`, 'i'), all = new Map<string, { names: string[]; c: number }>();
+  const walk = (n: any, above: string[]) => {
+    if (!n || typeof n !== 'object' || above.length > 12) return;
+    const m = n.Type === 'Temperature' ? mine.exec(String(n.SensorId)) : null;
+    if (m && /^gpu core$/i.test(String(n.Text))) { const c = degrees(n); if (sane(c)) all.set(m[1].toLowerCase(), { names: above, c }); }
+    if (Array.isArray(n.Children)) for (const x of n.Children) walk(x, [...above, plainName(n.Text)]);
+  };
+  walk(tree, []);
+  const named = [...all.values()].filter(x => x.names.includes(plainName(card.name)));
+  return (named.length === 1 ? named[0] : all.size === 1 ? [...all.values()][0] : null)?.c ?? null;
+}
+
+/** What Libre Hardware Monitor serves, or null. The two temperatures are asked for together, so one answer serves both. */
+let served: { at: number; tree: Promise<unknown> } | null = null;
+function fromMonitor(): Promise<unknown> {
+  if (!served || Date.now() - served.at > 1000) served = { at: Date.now(), tree: askMonitor() };
+  return served.tree;
+}
+function askMonitor(port = 8085): Promise<unknown> {
   return new Promise(resolve => {
     const req = http.get({ host: '127.0.0.1', port, path: '/data.json', timeout: 1500, agent: false }, res => {
       const parts: Buffer[] = []; let size = 0;
       res.on('data', (d: Buffer) => { size += d.length; if (size > 4_000_000) req.destroy(); else parts.push(d); });
-      res.on('end', () => { try { resolve(res.statusCode === 200 ? cpuFromMonitor(JSON.parse(Buffer.concat(parts).toString('utf8'))) : null); } catch { resolve(null); } });
+      res.on('end', () => { try { resolve(res.statusCode === 200 ? JSON.parse(Buffer.concat(parts).toString('utf8')) : null); } catch { resolve(null); } });
       res.on('close', () => resolve(null));
     });
     req.on('timeout', () => req.destroy());
@@ -62,26 +106,37 @@ function fromMonitor(port = 8085): Promise<number | null> {
   });
 }
 
-/** Linux tells every program: the hottest sensor of the processor's own driver. */
+/**
+ * Linux tells every program: the hottest sensor of the processor's own driver. The two drivers for AMD tell several things.
+ * Tdie is the measured temperature. Tctl is always there, and on some models 10 to 27 degrees more: made up to steer the fans.
+ * So Tdie where there is one, else Tctl, which is then the real one (https://docs.kernel.org/hwmon/k10temp.html).
+ */
 export function fromLinux(root = '/sys/class/hwmon'): number | null {
   let top: number | null = null;
   try {
     for (const d of fs.readdirSync(root)) {
       try {
         const dir = path.join(root, d);
-        if (!/^(coretemp|k10temp|zenpower|cpu_thermal)$/.test(fs.readFileSync(path.join(dir, 'name'), 'utf8').trim())) continue;
-        for (const f of fs.readdirSync(dir)) if (/^temp\d+_input$/.test(f)) { const c = Number(fs.readFileSync(path.join(dir, f), 'utf8')) / 1000; if (sane(c)) top = Math.max(top ?? 0, c); }
+        const driver = fs.readFileSync(path.join(dir, 'name'), 'utf8').trim();
+        if (!/^(coretemp|k10temp|zenpower|cpu_thermal)$/.test(driver)) continue;
+        let temps = fs.readdirSync(dir).filter(f => /^temp\d+_input$/.test(f));
+        if (/^(k10temp|zenpower)$/.test(driver)) {
+          const label = (f: string) => { try { return fs.readFileSync(path.join(dir, f.replace('_input', '_label')), 'utf8').trim(); } catch { return ''; } };
+          for (const best of [/\bTdie$/i, /\bTctl$/i, /^$/]) { const hit = temps.filter(f => best.test(label(f))); if (hit.length) { temps = hit; break; } }
+        }
+        for (const f of temps) { const c = Number(fs.readFileSync(path.join(dir, f), 'utf8')) / 1000; if (sane(c)) top = Math.max(top ?? 0, c); }
       } catch { /* that sensor says nothing just now */ }
     }
   } catch { /* no sensors here */ }
   return top;
 }
 
-export const readCpu: CpuReader = async () => (process.platform === 'win32' ? fromMonitor() : process.platform === 'linux' ? fromLinux() : null);
+export const readCpu: CpuReader = async () => (process.platform === 'win32' ? cpuFromMonitor(await fromMonitor()) : process.platform === 'linux' ? fromLinux() : null);
+export const readCard: CardReader = async card => (process.platform === 'win32' ? cardFromMonitor(await fromMonitor(), card) : null);
 
 // ---------- the levels and the stop
 
-type Deps = { store: Store; governor: Governor; ownerSwitch: OwnerSwitch; cpu?: CpuReader; everyMs?: number };
+type Deps = { store: Store; governor: Governor; ownerSwitch: OwnerSwitch; cpu?: CpuReader; card?: CardReader; everyMs?: number };
 type Sensor = { c: number | null; at: number; level: Level; over: number; seen: boolean; resting?: boolean };
 
 export class Heat extends EventEmitter {
@@ -91,6 +146,8 @@ export class Heat extends EventEmitter {
   private looking = false;
   private stopping = false;
   private nextCpu = 0;
+  private nextCard = 0;
+  private cardSeen = 0;              // when the monitor last told the card's temperature
   tripped: Tripped | null;
 
   constructor(deps: Deps) {
@@ -110,7 +167,9 @@ export class Heat extends EventEmitter {
 
   limits(): Record<Which, Limits> {
     const kept = this.d.store.getSetting<Partial<Record<Which, Partial<Limits>>>>('heat.limits', {});
-    return { gpu: { ...DEFAULTS.gpu, ...kept.gpu }, cpu: { ...DEFAULTS.cpu, ...kept.cpu } };
+    // Graphics built into the processor are as warm as the processor they are in: what is fine for it is fine for them.
+    const card = this.d.governor.lastReading?.builtIn ? DEFAULTS.cpu : DEFAULTS.gpu;
+    return { gpu: { ...card, ...kept.gpu }, cpu: { ...DEFAULTS.cpu, ...kept.cpu } };
   }
 
   /** The owner's choice. Everything is checked before anything is kept. */
@@ -150,8 +209,15 @@ export class Heat extends EventEmitter {
     this.looking = true;
     try {
       const now = Date.now(), r = this.d.governor.lastReading;
-      const got: { w: Which; c: number | null; at: number }[] = [
-        { w: 'gpu', c: r && sane(r.tempC) && now - r.at < TOO_OLD_MS ? r.tempC : null, at: r?.at ?? 0 }];
+      const card: { w: Which; c: number | null; at: number } = { w: 'gpu', c: r && sane(r.tempC) && now - (r.tempAt ?? r.at) < TOO_OLD_MS ? r.tempC : null, at: r?.tempAt ?? r?.at ?? 0 };
+      const got = [card];
+      if (r && r.tempC === undefined && !r.asleep && /^(amd|intel)$/.test(r.kind) && now - r.at < TOO_OLD_MS && now >= this.nextCard) {
+        const c = await (this.d.card ?? readCard)(r).catch(() => null);
+        if (sane(c)) { card.c = c; card.at = this.cardSeen = Date.now(); }
+        // One missed answer is no reason to say the reading is gone.
+        else if (this.cardSeen && Date.now() - this.cardSeen < TOO_OLD_MS) { card.c = this.sensors.gpu.c; card.at = this.sensors.gpu.at; }
+        else this.nextCard = Date.now() + (this.d.everyMs ?? LOOK_AGAIN_MS);
+      }
       if (now >= this.nextCpu) {
         const c = await (this.d.cpu ?? readCpu)().catch(() => null);
         const cpu = this.sensors.cpu, ok = sane(c);
@@ -201,9 +267,9 @@ export class Heat extends EventEmitter {
   }
 
   view() {
-    const l = this.limits();
+    const l = this.limits(), r = this.d.governor.lastReading;
     const one = (w: Which) => { const s = this.sensors[w]; return { c: s.c === null ? null : Math.round(s.c), level: s.level, lost: s.seen && s.c === null && !s.resting, resting: !!s.resting, ...l[w] }; };
-    return { gpu: one('gpu'), cpu: one('cpu'), tripped: this.tripped, busy: this.d.ownerSwitch.busyHere(), system: process.platform, lowest: LOWEST, highest: HIGHEST };
+    return { gpu: one('gpu'), cpu: one('cpu'), tripped: this.tripped, noCard: r?.kind === 'system', monitor: process.platform === 'win32' && !!r && /^(amd|intel)$/.test(r.kind), busy: this.d.ownerSwitch.busyHere(), system: process.platform, lowest: LOWEST, highest: HIGHEST };
   }
 }
 

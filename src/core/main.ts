@@ -1,15 +1,18 @@
 // Starts the core. Run by the desktop app, or directly on a machine with no screen:
 //   node src/core/main.ts
+import os from 'node:os';
 import { startCore, APP_NAME } from './core.ts';
+import { greeting } from './greeting.ts';
 import { defaultDataDir } from './paths.ts';
 
 const dataDir = defaultDataDir();
 // A fault in one request must be logged, not end the whole program.
 process.on('unhandledRejection', e => console.error('unexpected fault:', e instanceof Error ? e.message : e));
 try {
-  const core = await startCore({ dataDir, port: process.env.ATLAS_PORT ? Number(process.env.ATLAS_PORT) : undefined });
+  const core = await startCore({ dataDir, port: process.env.ATLAS_PORT ? Number(process.env.ATLAS_PORT) : undefined, quiet: process.env.ATLAS_GREETING === '1' });
   // One line the desktop app reads to find the address. The token is not printed.
-  console.log(`ATLAS_READY ${JSON.stringify({ url: core.url, tokenFile: core.paths.token })}`);
+  if (process.env.ATLAS_GREETING !== '1') console.log(`ATLAS_READY ${JSON.stringify({ url: core.url, tokenFile: core.paths.token })}`);
+  if (process.env.ATLAS_GREETING === '1') console.log(greeting(core.url, core.token, core.paths.token, os.userInfo().username, os.hostname(), !!process.stdout.isTTY));
   let closing = false;
   const stop = async () => {
     if (closing) return;

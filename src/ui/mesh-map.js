@@ -24,8 +24,13 @@ export const waitingOf = n => counted(n, 'queued', n.waiting);
 export const runningOf = n => counted(n, 'running', n.running);
 const pct = n => Math.max(0, Math.min(100, Math.round(Number(n.busyPct) || 0)));
 
-/** "NVIDIA GeForce RTX 4090" -> "RTX 4090". The full name is in the details. */
-export const shortCard = gpu => (gpu?.name ? String(gpu.name).replace(/\b(NVIDIA|AMD|Intel(\(R\))?|GeForce|Radeon(?= RX)|Graphics)\b\s*/gi, '').replace(/\(TM\)|\(R\)/gi, '').trim() || String(gpu.name) : '');
+/** "NVIDIA GeForce RTX 4090" -> "RTX 4090", "Intel(R) Arc(TM) A770 Graphics" -> "Arc A770". The full name is in the details. */
+export const shortCard = gpu => {
+  if (!gpu?.name) return '';
+  const all = String(gpu.name).replace(/\((TM|R|C)\)|[\u2122\u00ae]/gi, ' ').replace(/\s*\(built in\b.*$/i, '').replace(/\s+/g, ' ').trim();
+  const short = all.replace(/\b(NVIDIA|AMD|Intel|GeForce|Radeon(?= RX)|Graphics( card)?|Corporation)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  return (short || all) + (gpu.builtIn ? ', built in' : '');
+};
 
 /** A short piece of the line itself, used beside its words. */
 export const lineSample = kind => s('svg', { viewBox: '0 0 30 8', width: 30, height: 8, class: 'mesh-sample', 'aria-hidden': 'true', focusable: 'false' },

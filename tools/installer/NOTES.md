@@ -1,0 +1,45 @@
+**This is a beta.** It is the first version you can install with one file. Expect rough edges, and please report what breaks.
+
+Everything Atlas needs is inside: no git, no Node.js, no Python, no CUDA. NVIDIA, AMD and Intel cards each have their engine in it. You only need your card's normal driver. AI models are not included; you choose and download them inside Atlas.
+
+## Which file
+
+| Your computer | File |
+|---|---|
+| Windows 10 or 11 | `Atlas-Setup-….exe` |
+| Ubuntu, Debian or Mint, with or without a screen | `Atlas-….deb` |
+| Another Linux, with a screen | `Atlas-….AppImage` |
+
+All of them are for a 64-bit Intel or AMD processor. There is no Mac version yet.
+
+## Windows
+
+Download the Setup file and double-click it. Atlas installs for your account only and opens by itself.
+
+Windows will probably say **"Windows protected your PC"**, because this beta is not signed yet. If you downloaded it from this page, press **More info**, then **Run anyway**.
+
+## Linux with a screen
+
+```
+sudo apt install ./Atlas-*.deb
+```
+
+Then open **Atlas AI Command** from your applications. For the AppImage: allow it to run in its file properties, then double-click it.
+
+## Linux server, without a screen
+
+```
+sudo apt install ./Atlas-*.deb
+atlas-server
+```
+
+It prints two lines: one to type on your own computer, which connects over SSH, and the address to open in your browser there. Atlas listens on the server itself only and is never open to the network.
+
+With an AMD or Intel card, your account must be allowed to use it. If it is not, `atlas-server` tells you the one line to type.
+
+## Good to know
+
+- Tested automatically on clean Windows and Ubuntu computers without a graphics card. Of real graphics cards, only NVIDIA on Windows has been tried so far, not yet from this Setup file. AMD, Intel and every card on Linux are waiting for the first testers.
+- Your models, chats and settings are kept when you update or remove Atlas.
+- A copy you started from the source code keeps its own data. The installed Atlas starts fresh beside it.
+- `SHA256SUMS.txt` holds the fingerprint of each file, if you want to check your download.

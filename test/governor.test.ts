@@ -78,6 +78,13 @@ test('a model larger than the card is refused with a plain reason and does not h
   assert.deepEqual(s.sup.started, ['small']);
 });
 
+test('without a card, a model bigger than all the memory of the computer is refused with the reason, and a small one runs', async () => {
+  const s = setup(8000), measure = s.gpu.measure.bind(s.gpu); s.gpu.measure = async (...a) => ({ ...await measure(...a), kind: 'system' as const, exact: false });
+  s.add('big', 20000); s.add('small', 1000);
+  await assert.rejects(s.ask('big'), /needs about 20,000 MB of memory\. No graphics card was found, and this computer has 8,000 MB/);
+  (await s.ask('small')).release();
+});
+
 test('memory taken by other programs is respected: the job waits, then runs when it is free', async () => {
   const s = setup(8000); s.add('a', 5000);
   s.gpu.externalMb = 6000;                    // a game, or another model server

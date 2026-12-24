@@ -13,6 +13,14 @@ import { bareMb, expertsOf, fullMb, leastMb, ramMb, splitArgs, type Experts, typ
 const fileMb = (p?: string) => { try { return p ? Math.ceil(fs.statSync(p).size / 1048576) : 0; } catch { return 0; } };
 const isLocalUrl = (u: string) => { try { return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
 
+/**
+ * The one place where an engine is tied to the card Atlas measures. See cardEnv in
+ * engines/devices.ts: it says nothing for a CUDA engine or a computer with one card. A Vulkan engine takes all the cards it finds unless told.
+ */
+const cardEnv = async (env: EngineEnv, engine: 'llama' | 'sd'): Promise<Record<string, string> | undefined> => { try { return await env.cardEnv?.(engine) ?? undefined; } catch { return undefined; } };
+/** The engine's own settings, as a part of its description. Left out altogether when there are none. */
+const withEnv = (...sets: (Record<string, string> | undefined)[]): { env?: Record<string, string> } => { const all = Object.assign({}, ...sets.filter(Boolean)); return Object.keys(all).length ? { env: all } : {}; };
+
 /** Built-in text model: llama-server started by the Governor. */
 export class BuiltinTextBrain implements Brain {
   row: BrainRow; managed = true; place: Place = 'this-pc'; usesLocalGpu = true;
@@ -48,8 +56,8 @@ export class BuiltinTextBrain implements Brain {
     if (c.mmprojPath) args.push('--mmproj', c.mmprojPath);
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
     return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: room ? 600_000 : 240_000,
-      // Only the first card is measured, so only that one is filled.
-      ...(room && !process.env.CUDA_VISIBLE_DEVICES ? { env: { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } } : {}) };
+      // Only the first card is measured, so only that one is filled. These two settings mean something to a CUDA engine only.
+      ...withEnv(room && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
   }
   chat(req: ChatRequest, ctx: RunCtx) {
     return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking }, req, ctx);
@@ -83,7 +91,7 @@ export class BuiltinImageBrain implements Brain {
     args.push('--cfg-scale', String(c.cfg ?? 1), '--steps', String(c.steps ?? 8));
     if (c.offloadToCpu !== false) args.push('--offload-to-cpu');
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
-    return { label: this.row.name, cmd: await env.resolveExe('sd'), args, healthPath: '/sdcpp/v1/capabilities', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 300_000 };
+    return { label: this.row.name, cmd: await env.resolveExe('sd'), args, healthPath: '/sdcpp/v1/capabilities', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 300_000, ...withEnv(undefined, await cardEnv(env, 'sd')) };
   }
   async image(req: ImageRequest, ctx: RunCtx): Promise<Buffer> {
     const c = this.row.config;
@@ -123,7 +131,7 @@ export class BuiltinVideoBrain implements Brain {
     args.push('--diffusion-model', c.diffusionModel);
     if (c.highNoiseModel) args.push('--high-noise-diffusion-model', c.highNoiseModel);
     args.push('--t5xxl', c.t5xxl, '--vae', c.vae, '--offload-to-cpu');
-    return { label: this.row.name, cmd: await env.resolveExe('sd'), args, healthPath: '/sdcpp/v1/capabilities', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 600_000 };
+    return { label: this.row.name, cmd: await env.resolveExe('sd'), args, healthPath: '/sdcpp/v1/capabilities', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: 600_000, ...withEnv(undefined, await cardEnv(env, 'sd')) };
   }
   async video(req: VideoRequest, ctx: RunCtx): Promise<Buffer> {
     const c = this.row.config;

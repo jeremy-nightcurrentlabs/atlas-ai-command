@@ -56,7 +56,7 @@ export const BUILDS: EngineBuild[] = [
 export function platformKey(): string { return `${process.platform}-${process.arch}`; }
 
 /** Which backends to try, best first, for the kind of graphics hardware found. */
-export function backendOrder(gpuKind: 'nvidia' | 'amd' | 'apple' | 'system', engine: EngineName): Backend[] {
+export function backendOrder(gpuKind: 'nvidia' | 'amd' | 'intel' | 'other' | 'apple' | 'system', engine: EngineName): Backend[] {
   if (process.platform === 'darwin') return ['metal'];
   if (gpuKind === 'nvidia') return engine === 'sd' && process.platform === 'linux' ? ['vulkan', 'cpu'] : ['cuda', 'vulkan', 'cpu'];
   return ['vulkan', 'cpu'];

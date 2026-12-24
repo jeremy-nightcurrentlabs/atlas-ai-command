@@ -32,13 +32,14 @@ export function init(el, l) {
   gpuEls.legend = h('ul', { class: 'legend mem-legend' });
   gpuEls.approx = h('div', {});
   gpuEls.loaded = h('div', { class: 'loaded' });
+  gpuEls.room = h('p', { class: 'room-line simple-only' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Dashboard' }), h('p', { class: 'lead', text: 'See what Atlas is doing, and pause or stop it at any time.' })),
     h('div', { id: 'dash-switch', class: 'panel switch' }),
     h('div', { class: 'dash-grid' },
       h('div', { id: 'dash-gpu', class: 'panel gpu' }, gpuEls.head, gpuEls.note,
         h('div', { class: 'gpu-body' }, gpuEls.gauge.el, h('div', { class: 'gpu-figures detail-only' }, gpuEls.legend, gpuEls.approx)),
-        h('p', { class: 'room-line simple-only', text: 'Brains need room on the graphics card to work. Atlas makes room by itself.' }),
+        gpuEls.room,
         gpuEls.loaded),
       h('div', { class: 'stack dash-work' },
         h('div', { id: 'dash-working', class: 'panel' }),
@@ -84,7 +85,7 @@ function reportText(r, st) {
     parts.push(`${w} waiting.`);
   }
   if (!parts.length) parts.push(r.action === 'stop' ? 'Nothing was running.' : 'Nothing was running, nothing to pause.');
-  if (r.gpuBefore && r.gpuAfter) parts.push(`Graphics memory free: ${mb(r.gpuBefore.freeMb)} before, ${mb(r.gpuAfter.freeMb)} now.`);
+  if (r.gpuBefore && r.gpuAfter) parts.push(`${r.gpuAfter.kind === 'system' ? 'Memory' : 'Graphics memory'} free: ${mb(r.gpuBefore.freeMb)} before, ${mb(r.gpuAfter.freeMb)} now.`);
   return parts.join(' ');
 }
 
@@ -247,18 +248,21 @@ function renderGpu(st) {
   const other = Math.max(0, (g.usedMb || 0) - atlas);
   const free = Math.max(0, g.freeMb || 0);
   const total = g.totalMb || atlas + other + free || 1;
-  const system = g.kind === 'system';
+  const system = g.kind === 'system', shares = system || !!g.builtIn;      // no memory of its own
+  gpuEls.room.textContent = `Brains need room ${shares ? 'in this computer\'s memory' : 'on the graphics card'} to work. Atlas makes room by itself.`;
 
   swap(gpuEls.head,
     h('h2', {}, h('span', { class: 'simple-only', text: 'Room for brains' }), h('span', { class: 'detail-only', text: 'Graphics card' })),
     h('span', { class: 'panel-meta detail-only', text: system ? 'None found' : `${g.name || 'Unknown card'} · ${mb(total)}` }));
   swap(gpuEls.note, system ? h('p', { class: 'note warn' }, icon('warn', 16), h('span', { text: 'No graphics card was found. Models run on the processor, slowly.' })) : null);
-  drawGauge(loaded, other, free, total, `Graphics memory: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
+  drawGauge(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
   swap(gpuEls.legend,
     h('li', {}, h('i', { class: 'sw atlas' }), h('span', { text: 'Atlas models' }), h('b', { text: mb(atlas) })),
     h('li', {}, h('i', { class: 'sw other' }), h('span', { text: 'Other programs' }), h('b', { text: mb(other) })),
     h('li', {}, h('i', { class: 'sw free' }), h('span', { text: 'Free' }), h('b', { text: mb(free) })));
-  swap(gpuEls.approx, g.exact === false ? h('p', { class: 'hint', text: 'These numbers are approximate. This card does not report its memory exactly.' }) : null);
+  swap(gpuEls.approx, g.exact === false ? h('p', { class: 'hint', text: system ? 'These numbers are for the whole memory of this computer. How much of it a model takes is not measured exactly.'
+    : g.builtIn ? 'These numbers are approximate. The graphics are built into the processor and borrow ordinary memory, so what other programs leave free counts too.'
+      : 'These numbers are approximate. This card does not report its memory exactly.' }) : null);
   swap(gpuEls.loaded,
     h('h3', { class: 'sub-head' }, h('span', { text: 'Loaded models' }), loaded.length ? h('span', { class: 'count', text: String(loaded.length) }) : null),
     loaded.length ? h('p', { class: 'hint', text: 'Unload: frees the room a model takes. Atlas loads it again when it is needed.' }) : null,
@@ -275,7 +279,7 @@ function renderGpu(st) {
             h('i', { class: 'sw atlas', 'aria-hidden': 'true' }),
             h('div', { class: 'grow' },
               h('div', { class: 'strong' }, nameNode(l.name)),
-              h('div', { class: 'row-sub' }, h('span', { class: 'detail-only' }, h('span', { class: 'fig', text: mb(l.vramMb) }), ' of graphics memory'),
+              h('div', { class: 'row-sub' }, h('span', { class: 'detail-only' }, h('span', { class: 'fig', text: mb(l.vramMb) }), system ? ' of memory' : ' of graphics memory'),
                 h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }))),
             btn);
         })));
