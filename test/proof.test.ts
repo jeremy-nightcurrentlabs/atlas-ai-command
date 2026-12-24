@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, tmpDir, textCfg, finished, sleep } from './helpers.ts';
-import { checkOf, judge, ready } from '../src/core/proof.ts';
+import { checkOf, judge, ownCheck, ready } from '../src/core/proof.ts';
 import { roomCommand, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
@@ -37,15 +37,29 @@ test('a trial is judged by what was measured, not by what the page says about it
   assert.match(judge(looks, trial(view('P'), view('P'))).facts, /nothing changed at all/);
   v = judge(looks, trial(view('Pattern 1'), view('Pattern 2', 7.5))); assert.equal(v.ok, true); assert.match(v.facts, /7\.5% of the page besides the text looked different/);
   assert.equal(judge(looks, trial(view('P'), view('P', 0, { livelier: true }))).ok, true);
+  // reading a value is nothing the person does, and a Stop that only tidies up is not what is judged
+  assert.equal(judge(ready('the slider makes the lights faster', { page: 'a.html', steps: ['press 2', 'js speed'], expect: ['looks changed'] }), trial(view('P'), view('P', 4), view('P', 0, { said: '2' }))).ok, true);
+  const tidy = ready('the lights flash in time to the song', { page: 'a.html', steps: ['click Play', 'wait 900', 'click Stop'], expect: ['looks changed', 'sound'] });
+  v = judge(tidy, trial(view('P'), view('P', 4, sound(true, 1, 9)), view('P', 4, sound(true, 1, 8)), view('Q', 0, sound(false)))); assert.equal(v.ok, true, v.facts); assert.equal(judge(tidy, trial(view('P'), view('Q', 0, sound(true, 1, 9)), view('Q', 0, sound(true, 1, 8)), view('P', 5, sound(false)))).ok, false, 'only the Stop changed something');
   assert.match(judge(looks, { ...trial(view('P')), stuck: 1 }).facts, /stopped answering at "press 2"/);
   const stop = ready('Stop stops the music', { page: 'a.html', steps: ['press Space', 'click Stop'], expect: ['sound ended'] });
   v = judge(stop, trial(view('a'), view('a', 0, sound(true, 1, 12)), view('Stopped', 0, sound(true, 1, 11)))); assert.equal(v.ok, false); assert.match(v.facts, /something can still be heard, with 1 notes sounding and 11 still to come/);
   assert.equal(judge(stop, trial(view('a'), view('a', 0, sound(true, 1, 12)), view('Stopped', 0, sound(false)))).ok, true);
   assert.match(judge(stop, trial(view('a'), view('a'), view('Stopped'))).facts, /no sound was heard before the last step/);
-  assert.match(judge(stop, trial(view('a'), view('a', 0, sound(true, 1)), view('a', 0, { ...sound(true, 1), said: 'nothing on the page is called "Stop", so nothing was clicked' }))).facts, /"click Stop" was not done/);
+  assert.match(judge(stop, trial(view('a'), view('a', 0, sound(true, 1)), view('a', 0, { ...sound(true, 1), said: 'nothing on the page is called "Stop", so nothing was clicked' }))).facts, /could not be carried out: "click Stop" could not be done/);
   const val = ready('the score counts', { page: 'a.html', steps: ['press 2'], expect: ['value changed: score', 'text: Score', 'js: score > 0'] });
   v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 1'), view('Score 1', 0, { said: '1' }), view('Score 1', 0, { said: 'true' }))); assert.equal(v.ok, true); assert.match(v.facts, /score went from 0 to 1/);
   v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0', 0, { said: 'false' }))); assert.match(v.facts, /score was 0 before "press 2" and the same at the end; score > 0 gave false/);
+});
+
+test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {
+  const own = ownCheck('Number keys 1 to 3 switch between light patterns', 'a.html')!; assert.deepEqual(own.steps, ['press 2', 'press 3', 'press 1']);
+  assert.equal(ownCheck('keys 1 to 5 play notes', 'a.html'), null); assert.equal(ownCheck('Space starts the lights', 'a.html'), null); assert.equal(ownCheck('keys 1 to 5 switch patterns'), null);
+  const r = ready('keys 1 to 3 switch patterns', own);
+  assert.equal(judge(r, trial(view('a'), view('b', 3), view('c', 0, { livelier: true }), view('d', 2))).ok, true);
+  const v = judge(r, trial(view('a'), view('b', 3), view('c'), view('d', 2))); assert.equal(v.ok, false); assert.equal(v.hint, undefined); assert.match(v.facts, /^"press 3" changed at most a text/);
+  const js = ready('the speed is kept', { page: 'a.html', steps: ['press 2'], expect: ['js: speed >'] });
+  assert.equal(judge(js, trial(view('a'), view('a'), view('a', 0, { said: 'that failed: SyntaxError' }))).hint, true);
 });
 
 async function bench(real = false) {
@@ -118,9 +132,9 @@ test('on real pages: keys that only change a label and a Stop that does not stop
       { what: 'Stop stops the music', done: true, page, steps: ['press Space', 'wait 400', 'click Stop', 'wait 600'], expect: 'sound ended' }, { what: 'Space starts the music', done: true, page, steps: ['press Space'], expect: 'sound, looks changed' });
     let j = await b.ask(lines('bad.html'));
     assert.deepEqual(j.plan!.map((l: any) => [l.done, l.by]), [[false, undefined], [false, undefined], [true, 'atlas']], b.said(j)[0]);
-    assert.match(j.plan![0].failed!, /after "press 3", ONLY THE TEXT CHANGED/); assert.match(j.plan![1].failed!, /still to come|can still be heard/);
+    assert.match(j.plan![0].failed!, /"press 2", "press 3", .*"press 1" changed at most a text/); assert.match(j.plan![1].failed!, /still to come|can still be heard/);
     j = await b.ask(lines('good.html'));
     assert.deepEqual(j.plan!.map((l: any) => [l.done, l.by]), [[true, 'atlas'], [true, 'atlas'], [true, 'atlas']], b.said(j)[0]);
-    assert.match(j.plan![0].seen!, /% of the page besides the text looked different/); assert.match(j.plan![1].seen!, /nothing can be heard and no notes are left/);
+    assert.match(j.plan![0].seen!, /each of 5 steps changed what one sees/); assert.match(j.plan![1].seen!, /nothing can be heard and no notes are left/);
   } finally { await b.rig.close(); }
 });

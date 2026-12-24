@@ -7,7 +7,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
-import { FORMS, checkOf, judge, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
+import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
 
 const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
 // One check may take this long, and all checks of one go together that long: a page caught in a loop must not hold up the answer.
@@ -35,6 +35,8 @@ function install(d: PartDeps) {
   const untried = new Set<string>(), back = new Map<string, number>();
   // How often code changed in each answer, so that a check is known to be older than the code; and the lines a model was asked once to give a check for.
   const rev = new Map<string, number>(), asked = new Map<string, Set<string>>();
+  /** How often a check of a line could not be carried out. After the second time the line goes by the model's word, so that nobody is kept busy with a check that never works. */
+  const vain = new Map<string, Map<string, number>>();
   const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0;
   /** Runs one check on a freshly opened page. hint: the check itself was not good enough. cannot: no page can be opened here after all. */
   async function prove(job: Job, ctx: ToolCtx, what: string, check: Check, until: number, again: boolean): Promise<Verdict & { hint?: boolean; cannot?: boolean; late?: boolean }> {
@@ -42,7 +44,7 @@ function install(d: PartDeps) {
     if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
     try {
       const w = core.parts.pages.find(undefined, ctx);
-      const v = judge(r, (await core.parts.pages.trial(w, check.page, r.steps, ctx, false, Math.min(ONE_CHECK, until - Date.now()))).trial);
+      const v = judge(r, (await core.parts.pages.trial(w, check.page, r.steps, ctx, false, Math.min(ONE_CHECK, until - Date.now()), true)).trial);
       aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: r.steps.length, again });
       return v;
     } catch (e) {
@@ -59,10 +61,11 @@ function install(d: PartDeps) {
   });
   // Only what runs or is shown has to be tried. Notes and lists are finished when they are written.
   jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const id = job.helperOf ?? job.id; untried.add(id); rev.set(id, (rev.get(id) ?? 0) + 1); } });
-  tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); rev.delete(id); asked.delete(id); });
+  tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
-  const HOW = 'Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. A label or a status text that changes proves nothing: look at the thing itself, for example the color of a light before and after. What starts must also stop, sound included. When a try reports "ONLY THE TEXT CHANGED" or "NOTHING CHANGED" for the step that should show it, the line is not finished. Compare the notes it lists with the tune that was asked for. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.';
+  const LET = 'You need not try each line yourself first: send the whole list in one go, each line with its check, and Atlas tries them all at once. ';
+  const HOW = (can: boolean) => `Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. A label or a status text that changes proves nothing: look at the thing itself, for example the color of a light before and after. What starts must also stop, sound included. ${LET}When a try reports "ONLY THE TEXT CHANGED" or "NOTHING CHANGED" for the step that should show it, the line is not finished. Compare the notes it lists with the tune that was asked for. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.`.replace(LET, can ? LET : '');
   tools.register({
     name: 'keep_plan', title: 'Keep the list of what was asked', group: 'Everyday', risk: 'look',
     description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. Use it at the start of a job with more than two wishes: one line for each single thing asked for, in the person\'s words, each of which can be checked by itself. Use it again when lines are finished: send the whole list, and for each finished line set "done" and say in "seen" what you saw that proves it, such as "pressed 2: the lights ran from left to right". Reading the code is not seeing.' + (core.parts.pages?.room ? ' For a line about a web page, give "page", "steps" and "expect" with it instead of "seen": Atlas then opens the page anew, does the steps and ticks the line itself, or tells you what it measured. Example: {"what": "key 2 switches the lights", "done": true, "page": "index.html", "steps": ["press 2"], "expect": "looks changed"}.' : ''),
@@ -81,19 +84,26 @@ function install(d: PartDeps) {
       const says: string[] = [], stale = untried.has(job.id) && canTry(ctx), can = canProve(ctx), now = rev.get(job.id) ?? 0, until = Date.now() + ALL_CHECKS;
       // An answer that changed a web page is asked once, for each line, to let Atlas check it.
       const ask = can && !!job.touchedAny?.some(f => /\.html?$/i.test(f)), was1 = asked.get(job.id) ?? new Set<string>(), word: string[] = []; asked.set(job.id, was1);
+      const tries = vain.get(job.id) ?? new Map<string, number>(), page = job.touchedAny?.findLast(f => /\.html?$/i.test(f)); vain.set(job.id, tries);
+      const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const next: PlanLine[] = [];
-      for (const l of rows) {
+      // All checks of this list start together, so that the model waits only as long as the slowest few take.
+      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= 2 ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
+      const holds = (was: PlanLine | undefined, check: Check) => !!was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check);
+      const results = await Promise.all(rows.map(l => { const was = old.find(o => same(o.what, l.what)), check = checkFor(l, was); return l.done && check && !holds(was, check) ? prove(job, ctx, l.what, check, until, false) : undefined; }));
+      for (const [i, l] of rows.entries()) {
         const was = old.find(o => same(o.what, l.what)), open = { what: l.what, done: false, ...(was?.check ? { check: was.check } : {}), ...(was?.failed ? { failed: was.failed } : {}) };
         // A line that once had a check keeps it: only Atlas's result confirms such a line, also when the model leaves the check out later.
-        const check = can ? l.check ?? was?.check : undefined;
+        const key = l.what.toLowerCase(), check = checkFor(l, was);
         if (!l.done) { next.push(open); continue; }
         if (check) {
-          if (was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check)) { next.push(was); continue; }
-          const v = await prove(job, ctx, l.what, check, until, false);
+          if (holds(was, check)) { next.push(was!); continue; }
+          const v = results[i]!;
           if (v.ok) { next.push({ what: l.what, done: true, seen: v.facts, by: 'atlas', check, rev: now }); continue; }
           if (!v.cannot) {
+            if (v.hint) tries.set(key, (tries.get(key) ?? 0) + 1);
             if (v.hint || v.late) { says.push(`"${l.what}" was not checked: ${v.facts}`); next.push(open); }
-            else { says.push(`"${l.what}" does NOT work yet. Atlas opened ${check.page} anew, did the steps and measured: ${v.facts}. Repair it, then tick it again.`); next.push({ what: l.what, done: false, check, failed: v.facts }); }
+            else { says.push(`"${l.what}" does NOT work yet. Atlas opened ${check.page} anew, did the steps and measured: ${v.facts}. ${times(key) >= 3 ? 'That was the third time: leave it open, go on with the others, and say so in your answer.' : 'Repair it, then tick it again.'}`); next.push({ what: l.what, done: false, check, failed: v.facts }); }
             continue;
           }
         }
@@ -116,7 +126,7 @@ function install(d: PartDeps) {
       if (doubt.length) says.push(`In your last try these steps changed nothing on the page but text, or nothing at all: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send the list again with that line open, and repair it.`);
       job.plan = next; tell(job);
       const open = next.filter(l => !l.done).length;
-      return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}${old.length ? '' : '\n\n' + HOW}`;
+      return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}${!open && next.some(l => l.by === 'atlas') ? '\n\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}${old.length ? '' : '\n\n' + HOW(can)}`;
     },
   });
 
@@ -126,10 +136,11 @@ function install(d: PartDeps) {
     const now = rev.get(job.id) ?? 0, due = (job.plan ?? []).filter(l => l.done && l.by === 'atlas' && l.check && l.rev !== now), broke: string[] = [];
     if (!due.length || !canProve(ctx)) return broke;
     const until = Date.now() + ALL_CHECKS;
-    for (const l of due) {
-      let v; try { v = await prove(job, ctx, l.what, l.check!, until, true); } catch { break; }      // stopped
+    let all; try { all = await Promise.all(due.map(l => prove(job, ctx, l.what, l.check!, until, true))); } catch { return broke; }      // stopped
+    for (const [i, l] of due.entries()) {
+      const v = all[i];
       if (v.ok) { l.rev = now; l.seen = v.facts; }
-      else if (v.cannot || v.late) { if (!/^before the last change: /.test(l.seen ?? '')) l.seen = `before the last change: ${l.seen ?? ''}`.slice(0, 600); }
+      else if (v.cannot || v.late || v.hint) { if (!/^before the last change: /.test(l.seen ?? '')) l.seen = `before the last change: ${l.seen ?? ''}`.slice(0, 600); }
       else { l.done = false; l.failed = v.facts; delete l.seen; delete l.by; delete l.rev; broke.push(`"${l.what}": ${v.facts}`); }
     }
     tell(job);
@@ -155,7 +166,12 @@ function install(d: PartDeps) {
     if (asked.length < 250 || /\n```/.test(asked) || !job.touchedAny?.some(f => CODE.test(f))) return null;
     return again(`Before you finish, read the request once more and make a list with keep_plan: one line for each single thing that was asked for, also the small ones. Then ${canTry(ctx) ? 'try' : 'check'} each line the way the person would, starting from a freshly opened page or a fresh start. Look at whether the person really gets what was meant, not only at whether something reacts. Repair what is missing, tick what you saw, and then write your answer.`);
   };
-  core.parts.plan = { nudge, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
+  /** Said with a long request: with the list made first, nothing small is forgotten, and the checks can all run as soon as the page is there. */
+  const begin = (job: Job, ctx: ToolCtx): string => {
+    const asked = (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '';
+    return job.plan || asked.length < 250 || /\n```/.test(asked) || !tools.offer(ctx, ['keep_plan']).length || !core.workspaces.get(job.workspaceId!).write ? '' : 'This request may have several wishes. If so, begin with keep_plan: one line for each.';
+  };
+  core.parts.plan = { nudge, begin, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
 }
 
 export const part: Part = { name: 'plan', install };
