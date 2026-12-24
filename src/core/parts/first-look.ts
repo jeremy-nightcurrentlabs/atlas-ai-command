@@ -14,7 +14,7 @@ import type { Trial } from '../try-page.ts';
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
 // After a change only what the request names is tried, a few times in one answer: the model waits for it.
-const AFTER_LIMIT = 10_000, MOST_AFTER = 4, MOST_NAMED = 2;
+const AFTER_LIMIT = 15_000, MOST_AFTER = 4, MOST_NAMED = 2;
 const MOST = 1200, MOST_BUTTONS = 6;
 /** The page said what it should do, in the person's words; and that something is wrong with it. The lists are small on purpose: a look that was not wanted costs the person 20 seconds. */
 const DO = /\b(?:repair|fix|mend|debug|find out (?:what|why)|check (?:that|whether|if)|make (?:it|them|this|that) work)\b/i;

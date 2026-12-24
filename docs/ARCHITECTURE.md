@@ -105,7 +105,7 @@ in the data folder; other websites and other computers are refused.
   most 1,200 letters, in the words of the checks of the list; it is not kept, and the log gets counts only. Buttons that may empty or leave the page are not
   pressed, Stop ends it at once, and when anything goes wrong the model simply starts without it.
   When the model wrote the page anew, the keys and buttons that the request names are tried again in the same way, and after a small change only while
-  something was still dead: at most four times in one answer, for 10 seconds each, said with the answer of the file tool.
+  something was still dead: at most four times in one answer, for 15 seconds each, said with the answer of the file tool.
   `answers.ts` undoes what the file tools changed in one answer; what a command changed is not known to it.
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over
