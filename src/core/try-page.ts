@@ -10,7 +10,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look'; text: string; times: number; ms: number; x?: number; y?: number };
-type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] } };
+type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
+type Covered = { of: number; count: number; some: [string, string][]; over?: { what: string; things: number } };
 export type Trial = { seen: View[]; faults: { text: string; times: number; step: number }[]; boxes: { kind: string; text: string; step: number }[]; outside: string[]; missing: string[]; stuck?: number; dead?: string; pictures?: { step: number; data: string }[] };
 /** A website instead of a file. here: a server on this PC, on these ports and nothing else. web: that site, and what it loads from the internet; never this PC or its network. */
 export type Site = { url: string; kind: 'here' | 'web'; ports?: number[] };
@@ -99,6 +100,9 @@ export const of = (step: number, steps: Step[]) => { const done = steps.slice(0,
 const heard = (v: View, before?: View) => { const s = v.sound, b = before?.sound; if (!s || (!s.heard && !s.now && !s.later && !b?.heard && !b?.now && !b?.later)) return '';
   const n = (k: number) => `${k} note${k === 1 ? '' : 's'}`;
   return `\nSOUND: ${s.heard ? 'something can be heard' : 'nothing can be heard'}${s.now || s.later ? `; ${n(s.now)} sounding, ${n(s.later)} still to come` : ', and no notes are left to come'}${s.held && !s.heard ? ' (the page has not been allowed to start its sound, or paused it)' : ''}.`; };
+/** What cannot be hit, measured when the page had opened. */
+const hidden = (c: Covered) => [c.count ? `${c.count} of ${c.of} clickable things cannot be clicked in ${c.count === 1 ? 'its' : 'their'} middle, because something lies over ${c.count === 1 ? 'it' : 'them'}: ${c.some.map(([a, b]) => `${a} is under ${b}`).join(', ')}${c.count > c.some.length ? `, and ${c.count - c.some.length} more` : ''}. That is fine only if they are meant to overlap, like cards in a hand.` : '',
+  c.over ? `${c.over.what} lies over ${c.over.things} clickable thing${c.over.things === 1 ? '' : 's'} and gets the clicks meant for ${c.over.things === 1 ? 'it' : 'them'}. That is right for a start screen or a dialog, and a fault otherwise.` : ''].filter(Boolean).join('\n');
 const MOST_SAID = 16_000;
 /** What the model is told about a trial. */
 export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'], sees?: boolean): string {
@@ -114,6 +118,7 @@ export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'
   if (open) {
     out.push(`WHEN IT OPENED (words are about where they stand on the screen):\n${view(open)}`);
     if (open.buttons.length) out.push(`Buttons and links: ${open.buttons.join(' | ')}`);
+    if (open.covered && kind !== 'web') out.push(hidden(open.covered));
     if (open.canvas) out.push('This page draws on a canvas. What is drawn there cannot be read as text: use "js" steps to read the values behind it.');
     if (open.modules && !kind) out.push('Note: it loads a script file as a module. That works here, but not when the person opens the file by double-clicking it. Use plain script tags, or put the script in the page.');
   }
