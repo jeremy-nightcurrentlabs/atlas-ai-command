@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
-import { APP_NAME, APP_VERSION } from './app.ts';
+import { APP_NAME, APP_VERSION, buildId } from './app.ts';
 import { ollamaStoreModels } from './brains/registry.ts';
 import { ollamaModelsDir } from './paths.ts';
 import { readGguf } from './engines/gguf.ts';
@@ -120,7 +120,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     const people = new Map(store.all<{ id: string; name: string }>('SELECT id, name FROM users').map(u => [u.id, u.name]));
     const person = (id: string) => people.get(id) ?? id;
     return {
-      app: { name: APP_NAME, version: APP_VERSION, rig: core.rigName, listening: core.url },
+      app: { name: APP_NAME, version: APP_VERSION, build, rig: core.rigName, listening: core.url },
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
       gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(),
       queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? '?', kind: jobs.live.get(q.id)?.kind })),
@@ -135,6 +135,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     };
   };
 
+  const build = buildId();        // the code that is running: read once, because an update changes the folder and not this program
   // Push a fresh picture of the state at most a few times a second.
   let pending = false;
   const pushState = () => {

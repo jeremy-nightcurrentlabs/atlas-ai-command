@@ -135,7 +135,7 @@ function renderFooter(st) {
   if (!st) return;
   swap(el,
     h('span', { class: 'app-name', text: `${st.app.name}` }),
-    h('span', { class: 'foot-item', text: `Version ${st.app.version}` }),
+    h('span', { class: 'foot-item', text: `Version ${st.app.version}${st.app.build ? ` (${st.app.build})` : ''}` }),
     h('span', { class: 'foot-item detail-only' }, 'This computer: ', h('span', { class: 'foot-strong', text: st.app.rig })),
     setupAgain,
     st.door?.open

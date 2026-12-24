@@ -1,6 +1,6 @@
 // Workspace: look at and work on files in folders the owner has chosen.
 // Files on the left, the viewer and editor in the middle, "Ask Atlas" on the right.
-import { h, swap, api, modal, confirmBox, toast, act, plural, bytes, when, ago, plainBrain } from './util.js';
+import { h, swap, api, modal, confirmBox, toast, act, plainReason, plural, bytes, when, ago, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { toolLine, usedLine, toolNow } from './approvals.js';
 import { makeEditor, languageWord } from './ws-editor.js';
@@ -15,6 +15,7 @@ import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
 import { handsBox } from './people-pool.js';
+import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
 const els = {};
@@ -69,6 +70,8 @@ export function init(rootEl, liveBus) {
     const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
     if (!t || t.done) return;
     const j = (s2?.jobs || []).find(x => x.id === t.jobId);
+    const words = startWords(s2, j);
+    if (t.startWords !== words) { t.startWords = words; const w = t.bodyEl?.querySelector('.working'); if (w) w.textContent = words; }
     const now = toolNow(s2, j);
     const key = now ? `${now.state}:${now.title || now.name}` : '';
     if ((t.toolKey || '') !== key) { t.toolKey = key; t.tool = now; renderAskLog(); }
@@ -1191,7 +1194,7 @@ function renderAskForm() {
   const send = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'ws-ask-send', disabled: !st.ask.brainId || !!st.ask.jobId }, h('span', { text: 'Send' }), icon('send', 16));
   // While an answer is being written, Stop stands where Send was: always in sight, however far the answers are scrolled.
   const running = st.ask.jobId && st.ask.jobId !== 'starting' ? st.ask.jobId : '';
-  const stop = running ? h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'ask-stop', onclick: e => act(e.currentTarget, () => api(`/api/jobs/${q(running)}/stop`, { method: 'POST' })) }, label('stop', 'Stop', 15)) : null;
+  const stop = running ? h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'ask-stop', onclick: e => tooSoon(st.ask.stopSince) ? toast(EARLY_WORDS) : act(e.currentTarget, () => api(`/api/jobs/${q(running)}/stop`, { method: 'POST' })) }, label('stop', 'Stop', 15)) : null;
   const quick = ctx.tab ? h('div', { class: 'ws-quick' }, ['Explain this file', 'Find mistakes', canWrite() ? 'Tidy it up' : null].filter(Boolean).map(t => h('button', { type: 'button', class: 'btn small', onclick: () => { input.value = t; input.focus(); } }, t))) : null;
   const toolsOff = live.state?.toolsOn === false;
   const useLine = h('label', { class: `check-line use-tools${toolsOff ? ' is-off' : ''}`, for: 'ws-ask-tools' },
@@ -1220,6 +1223,15 @@ async function toolsAllowed() {
   return handsBox(b.pool.peerId, b.pool.peerName);
 }
 
+/** What stands under a question until the first words arrive: why nothing is written yet. */
+function startWords(s, j) {
+  if (!j) return 'Sending...';
+  if (s.switch?.state !== 'open' && j.state !== 'running') return 'Atlas is paused, so this waits. Press Open on the Dashboard to carry on.';
+  if ((s.loaded || []).some(l => l.brainId === j.brainId && l.state === 'loading')) return 'Starting the model. This can take a minute the first time...';
+  if (j.state === 'queued') return plainReason((s.queue || []).find(x => x.id === j.id)?.reason) + '...';
+  return 'Thinking...';
+}
+
 async function ask(text) {
   const words = text.trim();
   if (!words || !st.ask.brainId || st.ask.jobId || handsOpen) return;
@@ -1234,7 +1246,7 @@ async function ask(text) {
   const ctx = askContext();
   const lang = ctx.tab?.info.language || '';
   const content = ctx.tab
-    ? `${words}\n\nThis is the file ${ctx.tab.path}:\n\n\`\`\`${lang === 'text' ? '' : lang}\n${ctx.text}\n\`\`\`\n\nIf you change the file, give the complete new file in one code block, and say in a sentence what you changed.`
+    ? `${words}\n\nThis is the file ${ctx.tab.path}:\n\n\`\`\`${lang === 'text' ? '' : lang}\n${ctx.text}\n\`\`\`\n\n${useTools && canWrite() && !ctx.tab.dirty ? 'If you change the file, change it in the workspace with your file tools. Do not paste the whole file into your answer. Then say in a sentence what you changed.' : 'If you change the file, give the complete new file in one code block, and say in a sentence what you changed.'}`
     : words;
   const messages = st.ask.turns.filter(t => t.done && !t.error).flatMap(t => [{ role: 'user', content: t.sent }, { role: 'assistant', content: t.text }]).slice(-6);
   const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', auto: st.ask.brainId === AUTO.id, brain: st.ask.brainId === AUTO.id ? 'Atlas' : texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
@@ -1247,7 +1259,7 @@ async function ask(text) {
   els.pace.start();
   try {
     const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace' } : {}) } });
-    turn.jobId = job.id; st.ask.jobId = job.id;
+    turn.jobId = job.id; st.ask.jobId = job.id; st.ask.stopSince = Date.now();
     els.pace.follow(job.id);
     renderAskForm();
   } catch (e) { turn.done = true; turn.error = e.message; st.ask.jobId = null; els.pace.clear(); renderAskLog(); renderAskForm(); }
@@ -1264,7 +1276,7 @@ function onAnswer(j) {
   turn.route = j.route || null;
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
-  else if (j.result === 'stopped') turn.note = 'Stopped before the end.';
+  else if (j.result === 'stopped') turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
   if (st.ask.jobId === j.id) st.ask.jobId = null;
   renderAskLog(); renderAskForm();
 }
@@ -1367,7 +1379,7 @@ function renderAskLog() {
     if (t.bodyKey !== bodyKey) {
       t.bodyKey = bodyKey;
       if (t.error) swap(t.bodyEl, h('p', { class: 'note bad', text: t.error }));
-      else if (!t.done) { t.node = document.createTextNode(t.text); swap(t.bodyEl, h('div', { class: 'text ws-writing' }, t.node), h('p', { class: 'working', text: 'Thinking...' })); }
+      else if (!t.done) { t.node = document.createTextNode(t.text); swap(t.bodyEl, h('div', { class: 'text ws-writing' }, t.node), h('p', { class: 'working', role: 'status', text: t.startWords || 'Sending...' })); }
       else { t.node = null; swap(t.bodyEl, renderMarkdown(t.text, { code: (block, pre) => codeBar(block, pre, { save: SAVE_BLOCK }) }).el); }
     }
     if (!t.done && !t.error) { const w = t.bodyEl.querySelector('.working'); if (w && (t.text || t.tool)) w.remove(); }
