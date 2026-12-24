@@ -16,6 +16,7 @@ import { Workspaces, type Workspace } from '../workspace.ts';
 import { KINDS as PAGE_KINDS } from '../try-page.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
+import { report } from './preview-report.ts';
 
 const KINDS: Record<string, string> = { ...PAGE_KINDS, avif: 'image/avif', bmp: 'image/bmp', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', ogv: 'video/ogg', otf: 'font/otf',
   xml: 'text/xml; charset=utf-8', map: 'application/json', webmanifest: 'application/manifest+json', gltf: 'model/gltf+json', glb: 'model/gltf-binary',
@@ -74,9 +75,16 @@ function standIn() {
   put(Element.prototype, 'attachShadow', function (this: Element, o: ShadowRootInit) { const made = shadow.call(this, o); noFrames(made); return made; });
   document.currentScript?.remove();
 }
-const FIRST = `<script>(${standIn.toString().replace(/<\/script/gi, '<\\/script')})()</script>`;
+const inPage = (f: (n?: number) => void, n = 0) => `(${f.toString().replace(/<\/script/gi, '<\\/script')})(${n})`;
+// The helper that reports faults and the thing pointed at goes first (preview-report.ts), so it also hears of a fault in the stand-in.
+const lines = (s: string) => s.split('\n').length - 1;
+const FIRST = `<script>${inPage(report, lines(inPage(report)) + lines(inPage(standIn)))};${inPage(standIn)}</script>`;
 /** Hints to connect to a site early (fonts from the internet have them) would do so, whatever the rules say: they are blanked out. */
 const HINT = /<link\b[^>]{0,1000}>/gi, noHints = (text: string) => text.replace(HINT, t => /\b(preconnect|dns-prefetch)\b/i.test(t) ? t.replace(/[^\r\n]/g, ' ') : t);
+/** A script the page loads from its own address counts as "from elsewhere" (the page has no origin), and the browser then hides what went
+ *  wrong in it. Marked like this it is asked for openly, which the address allows, so its faults can be named with file and line.
+ *  A module is always asked for like that. Nothing else of the page is changed, and every line stays where it was. */
+const SCRIPT = /<script\b(?=[^>]{0,1000}\bsrc\s*=)(?![^>]{0,1000}\b(?:crossorigin\b|type\s*=\s*["']?module))/gi, openScripts = (text: string) => text.replace(SCRIPT, '<script crossorigin');
 /** The stand-in goes behind the doctype, so the page is drawn as it would be by itself, and on the same line, so line numbers stay right. */
 function withStandIn(text: string): string {
   const at = /^\uFEFF?\s*(?:<!--(?:(?!-->)[\s\S]){0,4000}-->\s*){0,5}<!doctype[^>]{0,300}>/i.exec(text)?.[0].length ?? 0;
@@ -152,7 +160,7 @@ function install({ core, routes, readJson, fail, send, session }: PartDeps) {
     try {
       const st = fs.statSync(full);
       if (!st.isFile() || st.size > (isPage(full) ? MOST_PAGE : MOST_FILE)) return no(404, missing);
-      if (isPage(full)) { const body = Buffer.from(withStandIn(noHints(fs.readFileSync(full, 'utf8')))); res.writeHead(200, { ...heads, 'Content-Type': kindOf(full)!, 'Content-Length': body.length }); res.end(body); return; }
+      if (isPage(full)) { const body = Buffer.from(withStandIn(openScripts(noHints(fs.readFileSync(full, 'utf8'))))); res.writeHead(200, { ...heads, 'Content-Type': kindOf(full)!, 'Content-Length': body.length }); res.end(body); return; }
       res.writeHead(200, { ...heads, 'Content-Type': kindOf(full)! });
       fs.createReadStream(full).on('error', () => res.destroy()).pipe(res);
     } catch { if (!res.headersSent) no(404, missing); else res.destroy(); }

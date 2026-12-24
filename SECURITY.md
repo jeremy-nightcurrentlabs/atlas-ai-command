@@ -38,6 +38,17 @@ you choose to share with. This is what it does and does not defend against today
   through a random address that only reads and ends with the preview; never hidden files, git's own files or files that usually hold passwords.
   In the Atlas window nothing gets out of it. If you open the screens in an ordinary browser instead, a page written on purpose to do so
   could still send something out, over a direct link as video calls use it (WebRTC) or in the name of a site it tries to open.
+- A previewed page can tell the Workspace screen two things, and nothing else: the faults it ran into (a script that stopped, a file
+  that did not load), and the one thing you clicked after you pressed "Point at it". This is the only place where a screen of Atlas
+  listens to messages. It takes them only from the window of the preview frame that is on screen, only in one exact shape, with
+  every text cut short and shown as text, and only a limited number from one page. A message cannot send a request, press a
+  button or change a setting: it adds a line at the preview, and a chip at the Ask Atlas box only right after you pressed
+  "Point at it". You see the chip, you can take it off, and you press Send. What a page reported goes to a brain marked as
+  reported by the page, not as your words, and without the preview's address. A page may lie in it: the worst it can do is
+  describe a thing or a fault that is not there, in a file a brain can read anyway. In the other direction the screen tells the
+  page only "start pointing" and "stop pointing". The frame is as closed as before, and the rules sent with a page are the same;
+  the one change in a page is that its ordinary scripts are asked for from its own address in the open way (`crossorigin`),
+  so that a fault in them can be named with its file and line.
 - Version history uses the git program on your computer, with git's own sign-in for sending and getting versions.
 - For repositories, issues and pull requests Atlas needs a sign-in of its own, and only when you choose one: the sign-in git
   already saved on this PC (Atlas asks git for it and holds it in memory only), or an access key you make on GitHub (kept in

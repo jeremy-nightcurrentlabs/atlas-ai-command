@@ -2,6 +2,7 @@
 // a file it uses has changed. What keeps the frame closed is in src/core/parts/preview.ts.
 import { h, swap, api } from './util.js';
 import { icon } from './icons.js';
+import { startPointing, pointTools } from './ws-point.js';
 
 export const isPage = path => /\.html?$/i.test(path);
 const KEEP_EVERY = 120_000, LONGEST_LOAD = 4000;
@@ -10,6 +11,7 @@ const running = new Map();                  // what is on screen now, by the id 
 /** Called once: listens for "refresh" from the core, and keeps the keyboard with the person. */
 export function startPreviews(live) {
   live.on('preview', d => running.get(d.id)?.refresh(d.at));
+  startPointing();
   // Atlas was away for a moment, perhaps started again: ask whether the previews still stand.
   live.on('connection', on => { if (on) for (const p of [...running.values()]) p.keep(); });
   // A page may not take the keyboard while the person types elsewhere. Only a click on it or the Tab key gives it that.
@@ -27,8 +29,10 @@ export function startPreviews(live) {
 export function makePreview({ base, path, name }) {
   const top = h('div'), stage = h('div', { class: 'ws-live-stage' });
   const again = h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-live-reload', title: 'Start the page again', onclick: async () => { if (await keep()) show(first, true); } }, icon('refresh', 15), h('span', { text: 'Reload' }));
-  const note = h('p', { class: 'ws-preview-note' }, icon('eye', 16), h('span', { class: 'grow', text: 'Live: refreshes by itself. No internet, and what the page saves is lost at each refresh.' }), again);
-  const el = h('div', { class: 'ws-live' }, top, note, stage);
+  const say = h('span', { class: 'grow', role: 'status', text: 'Live: refreshes by itself. No internet, and what the page saves is lost at each refresh.' });
+  const point = pointTools({ name, path, say });      // pointing at a thing on the page, and the faults the page ran into (ws-point.js)
+  const note = h('p', { class: 'ws-preview-note' }, icon('eye', 16), say, point.button, again);
+  const el = h('div', { class: 'ws-live' }, top, note, point.bar, stage);
   let mine = null, root = '', first = '', on = false, turn = 0, timer = 0;
 
   /** The new page loads behind the old one and takes its place when it is there, so nothing flickers. */
@@ -42,12 +46,14 @@ export function makePreview({ base, path, name }) {
       const had = focus || (old && document.activeElement === old);
       f.classList.remove('coming');
       for (const x of [...stage.children]) if (x !== f) x.remove();
+      point.use(f);
       if (had) { f.dataset.may = '1'; f.focus({ preventScroll: true }); setTimeout(() => delete f.dataset.may, 300); }
     };
     f.addEventListener('load', ready, { once: true });
     setTimeout(ready, LONGEST_LOAD);              // a page that never finishes loading is shown as far as it got
     f.src = root + at;
     stage.append(f);
+    point.watch(f, root);
   }
   async function start() {
     const t = ++turn;
@@ -76,7 +82,7 @@ export function makePreview({ base, path, name }) {
     const now = r.contentRect.width > 0;
     if (now === on) return;
     on = now;
-    if (on) start(); else { turn++; forget(); swap(stage); }
+    if (on) start(); else { turn++; forget(); swap(stage); point.use(null); }
   }).observe(el);
 
   return { el, above: (banner, unsaved) => swap(top, banner, unsaved ? h('p', { class: 'ws-preview-note' }, icon('pencil', 16), h('span', { text: 'This is the saved file. Save to see your latest changes here.' })) : null) };
