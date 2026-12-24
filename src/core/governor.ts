@@ -307,7 +307,7 @@ export class Governor extends EventEmitter {
         }
         if (!ours && share && r.exact && r.freeMb - spokenFor - this.opts.marginMb >= least) return { ok: true, reading: r, shareMb: spokenFor };
         const reason = !r.exact ? 'waiting: another model is using this machine' : ours ? 'waiting: the graphics card is busy with another model'
-            : `waiting: does not fit right now (needs ${share ? 'at least' : 'about'} ${least} MB, ${r.freeMb} MB free)`;
+            : `waiting: does not fit right now, because another program is using the graphics card (this model needs ${share ? 'at least' : 'about'} ${(least / 1024).toFixed(1)} GB, ${(r.freeMb / 1024).toFixed(1)} GB is free). It starts by itself when there is room`;
         return { ok: false, reason, reading: r, holdsLine: ours };
       }
       await this.unload(idle[0].brainId, 'to make room');
