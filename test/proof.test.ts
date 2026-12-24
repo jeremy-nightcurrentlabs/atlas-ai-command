@@ -37,6 +37,9 @@ test('a trial is judged by what was measured, not by what the page says about it
   assert.match(judge(looks, trial(view('P'), view('P'))).facts, /nothing changed at all/);
   v = judge(looks, trial(view('Pattern 1'), view('Pattern 2', 7.5))); assert.equal(v.ok, true); assert.match(v.facts, /7\.5% of the page besides the text looked different/);
   assert.equal(judge(looks, trial(view('P'), view('P', 0, { livelier: true }))).ok, true);
+  // a button that looks pressed proves nothing about lights, but is what a line about a button says
+  v = judge(looks, trial(view('P'), view('P', 0.1, { only: true }))); assert.equal(v.ok, false); assert.match(v.facts, /ONLY A BUTTON OR SLIDER/);
+  assert.equal(judge(ready('the chosen button gets another color', { page: 'a.html', steps: ['click A'], expect: ['looks changed'] }), trial(view('P'), view('P', 0.1, { only: true }))).ok, true);
   // reading a value is nothing the person does, and a Stop that only tidies up is not what is judged
   assert.equal(judge(ready('the slider makes the lights faster', { page: 'a.html', steps: ['press 2', 'js speed'], expect: ['looks changed'] }), trial(view('P'), view('P', 4), view('P', 0, { said: '2' }))).ok, true);
   const tidy = ready('the lights flash in time to the song', { page: 'a.html', steps: ['click Play', 'wait 900', 'click Stop'], expect: ['looks changed', 'sound'] });
@@ -54,6 +57,7 @@ test('a trial is judged by what was measured, not by what the page says about it
 
 test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {
   const own = ownCheck('Number keys 1 to 3 switch between light patterns', 'a.html')!; assert.deepEqual(own.steps, ['press 2', 'press 3', 'press 1']);
+  assert.deepEqual(ownCheck('Play button plays Jingle Bells with browser sound and lights flash in time with notes', 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['looks changed', 'sound'] }); assert.equal(ownCheck('Stop stops the music and the lights that play along', 'a.html'), null);
   assert.equal(ownCheck('keys 1 to 5 play notes', 'a.html'), null); assert.equal(ownCheck('Space starts the lights', 'a.html'), null); assert.equal(ownCheck('keys 1 to 5 switch patterns'), null);
   const r = ready('keys 1 to 3 switch patterns', own);
   assert.equal(judge(r, trial(view('a'), view('b', 3), view('c', 0, { livelier: true }), view('d', 2))).ok, true);
