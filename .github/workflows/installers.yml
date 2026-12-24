@@ -8,7 +8,7 @@ on:
     paths: [tools/installer/RELEASE]
 permissions:
   contents: read
-concurrency: installers
+concurrency: installers-${{ github.ref }}
 env:
   BUILDER: electron-builder@26.18.0
   # A tiny story model (1 MB), only to see that an installed Atlas really answers.
