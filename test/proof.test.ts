@@ -113,6 +113,13 @@ test('only Atlas confirms a line that has a check, a line without one is marked 
     const n = b.runs.length;
     j = await b.ask(b.write('show.html', '<p>5</p>'), b.plan({ ...lights, expect: 'text: Pattern 2' }, { what: 'the score counts', done: true, page: 'gone.html', steps: ['press 2'], expect: 'value changed: score' }));
     assert.match(b.said(j)[0], /"key 2 switches the lights" was not checked: this line is about what one sees[^]*Add "looks changed"/); assert.match(b.said(j)[0], /gone\.html could not be tried: there is no such file/); assert.equal(b.runs.length, n);
+    // a check that is no good twice is not asked for a third time, and the model hears that, and how the line can still be ticked
+    const weak = { ...lights, expect: 'text: Pattern 2' };
+    j = await b.ask(b.write('show.html', '<p>5</p>'), b.use('try_page', {}), b.plan(weak), b.plan(weak), b.plan(weak), b.plan(weak), b.plan({ ...weak, seen: 'the lights changed' })); s = b.said(j);
+    assert.doesNotMatch(s[0], /any more/); assert.match(s[1], /That was the second time, so Atlas does not check this line any more[^]*say in "seen" what you saw/);
+    assert.match(s[3], /Atlas does not run a check for this line any more, so the tick alone is not enough\.[^]*leave it open and name it in your answer/); assert.equal(b.runs.length, n);
+    // a check sent before the page is there does not count against the line
+    j = await b.ask(b.plan({ ...weak, page: 'late.html' }), b.plan({ ...weak, page: 'late.html' }), b.write('late.html', '<p>5</p>'), b.plan({ ...weak, page: 'late.html' })); assert.doesNotMatch(b.said(j).join(), /any more/);
     // a PC that cannot open pages: the line is ticked on the model's word, as before
     b.core.parts.pages.room = null;
     j = await b.ask(b.write('show.html', '<p>6</p>'), b.use('try_page', {}), b.plan({ ...lights, seen: 'the lights changed' }));

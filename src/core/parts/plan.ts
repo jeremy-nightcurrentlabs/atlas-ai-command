@@ -3,6 +3,7 @@
 // untried; an answer that ends with open lines is sent back; and the person sees which lines nobody confirmed.
 // A line about a web page is not ticked on the model's word at all: Atlas runs the check given with it (proof.ts), and runs the
 // checks of ticked lines again when code changed after them.
+import fs from 'node:fs';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
@@ -53,6 +54,7 @@ function install(d: PartDeps) {
       return { ok: false, cannot: /closed room/.test(why), facts: `${check.page} could not be tried: ${why}` };
     }
   }
+  const isThere = (page: string, ctx: ToolCtx) => { try { return fs.existsSync(core.workspaces.resolve(core.parts.pages.find(undefined, ctx), page)); } catch { return false; } };
   const canTry = (ctx: ToolCtx) => tools.offer(ctx, [...TRIES]).length > 0;
   const tell = (job: Job) => d.send('plan', { jobId: job.id, plan: job.plan });
   tools.on('used', (u: { tool: string; ok: boolean; jobId?: string; root?: string }) => {
@@ -101,14 +103,21 @@ function install(d: PartDeps) {
           const v = results[i]!;
           if (v.ok) { next.push({ what: l.what, done: true, seen: v.facts, by: 'atlas', check, rev: now }); continue; }
           if (!v.cannot) {
-            if (v.hint) tries.set(key, (tries.get(key) ?? 0) + 1);
-            if (v.hint || v.late) { says.push(`"${l.what}" was not checked: ${v.facts}`); next.push(open); }
+            // A check sent before the page was there says nothing about the check.
+            if (v.hint && isThere(check.page, ctx)) tries.set(key, (tries.get(key) ?? 0) + 1);
+            const gave = (tries.get(key) ?? 0) >= 2;
+            if (v.hint && gave) { says.push(`"${l.what}" was not checked: ${v.facts}. That was the second time, so Atlas does not check this line any more. If you tried it and it works, send it once more with "done": true and say in "seen" what you saw.`); next.push(open); }
+            else if (v.hint || v.late) { says.push(`"${l.what}" was not checked: ${v.facts}`); next.push(open); }
             else { says.push(`"${l.what}" does NOT work yet. Atlas opened ${check.page} anew, did the steps and measured: ${v.facts}. ${times(key) >= 3 ? 'That was the third time: leave it open, go on with the others, and say so in your answer.' : 'Repair it, then tick it again.'}`); next.push({ what: l.what, done: false, check, failed: v.facts }); }
             continue;
           }
         }
         if (was?.done && (!l.seen || same(l.seen, was.seen ?? ''))) next.push(was);
-        else if (!l.seen) { says.push(`"${l.what}" was not ticked: say in "seen" what you did and what you saw.`); next.push(open); }
+        else if (!l.seen) {
+          // The same sentence four lists running kept a finished page from ending. So the second time it says why no check runs, and how to go on.
+          const n = (tries.get('seen ' + key) ?? 0) + 1; tries.set('seen ' + key, n);
+          says.push(`"${l.what}" was not ticked: ${n < 2 ? '' : `Atlas ${(tries.get(key) ?? 0) >= 2 ? 'does not run a check for this line any more' : 'has no check for this line'}, so the tick alone is not enough. `}say in "seen" what you did and what you saw.${n < 2 ? '' : ' If you did not see it work, leave it open and name it in your answer. Do not send it like this again.'}`); next.push(open);
+        }
         else if (ask && !was1.has(l.what.toLowerCase())) { was1.add(l.what.toLowerCase()); word.push(`"${l.what}"`); next.push(open); }
         else if (stale) { says.push(`"${l.what}" was not ticked: you changed files since you last tried the work. Try it again first.`); next.push(open); }
         else next.push({ what: l.what, done: true, seen: l.seen });

@@ -13,8 +13,10 @@ import type { Trial } from '../try-page.ts';
 
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
+// Five number keys need about 15 seconds with a PC that has nothing else to do, and much longer while a model is being loaded. They are what the person asked about, so they get the time.
+const KEYS_LIMIT = 40_000;
 // After a change only what the request names is tried, a few times in one answer: the model waits for it.
-const AFTER_LIMIT = 15_000, MOST_AFTER = 4, MOST_NAMED = 2;
+const AFTER_LIMIT = 15_000, AFTER_KEYS = 30_000, MOST_AFTER = 4, MOST_NAMED = 2;
 const MOST = 1200, MOST_BUTTONS = 6;
 /** The page said what it should do, in the person's words; and that something is wrong with it. The lists are small on purpose: a look that was not wanted costs the person 20 seconds. */
 const DO = /\b(?:repair|fix|mend|debug|find out (?:what|why)|check (?:that|whether|if)|make (?:it|them|this|that) work)\b/i;
@@ -122,7 +124,7 @@ function install(d: PartDeps) {
     const at = most < 300 ? null : (() => { try { return pageFor(job, ctx); } catch { return null; } })(); if (!at) return '';
     try {
       doing('Atlas is trying the page first');
-      const text = await tryNamed(job, ctx, at.page, at.words, me.limit, most, false);
+      const text = await tryNamed(job, ctx, at.page, at.words, keysOf(at.words).range ? Math.max(me.limit, me.keysLimit) : me.limit, most, false);
       if (text) found.set(job.id, text);
       return text;
     } finally { doing(); }
@@ -136,8 +138,17 @@ function install(d: PartDeps) {
     const l = about(job.id); if (l.n >= MOST_AFTER || (!whole && !l.bad)) return '';
     const last = job.messages?.findLast(m => m.role === 'user' && !m.own)?.content, { words } = asked(typeof last === 'string' ? last : ''), k = keysOf(words);
     if (!k.range && !k.space && !k.arrows.length) return '';
+    if (more(job, page)) { if (whole) l.bad = true; return ''; }      // a page written anew is still tried, after the last change
     l.n++;
-    return tryNamed(job, ctx, page, words, Math.min(AFTER_LIMIT, me.limit), 900, true);
+    return tryNamed(job, ctx, page, words, Math.min(k.range ? AFTER_KEYS : AFTER_LIMIT, k.range ? Math.max(me.limit, me.keysLimit) : me.limit), 900, true);
+  }
+
+  /** Several changes asked for in one go: the page is tried once, after the last of them. */
+  function more(job: Job, page: string): boolean {
+    const msgs = job.messages ?? [], at = msgs.findLastIndex(m => m.role === 'assistant' && m.toolCalls?.length); if (at < 0) return false;
+    const done = new Set(msgs.slice(at + 1).map(m => m.toolCallId)), flatPath = (p: unknown) => String(p ?? '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+    // The first one without an answer is the one that has just been made.
+    return msgs[at].toolCalls!.filter(c => !done.has(c.id)).slice(1).some(c => !c.bad && (c.name === 'edit_file' || c.name === 'write_file') && flatPath(c.args?.path) === flatPath(page));
   }
 
   async function tryNamed(job: Job, ctx: ToolCtx, page: string, words: string, limit: number, most: number, after: boolean): Promise<string> {
@@ -189,7 +200,7 @@ function install(d: PartDeps) {
     }
   }
   /** limit: shorter in the tests. */
-  const me = core.parts.firstLook = { look, after, limit: LIMIT };
+  const me = core.parts.firstLook = { look, after, limit: LIMIT, keysLimit: KEYS_LIMIT };
 }
 
 export const part: Part = { name: 'firstLook', install };

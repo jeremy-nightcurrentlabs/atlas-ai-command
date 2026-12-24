@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **The coding agent finishes sooner:** when Atlas cannot check a line of its list, it now tells the model so and how to go on, instead of refusing the same line again and again.
+- Before a repair, Atlas takes enough time to try the number keys you name, and after several changes in a row it tries the page once instead of after each.
 - Repaired: Atlas no longer calls a key dead when two light patterns that both run all the time look alike.
 - **Home, an assistant for the household:** a new item in the menu with a chat, your reminders, searches and games. Everything in it also works in a Matrix chat room, with the same words.
 - **Reminders in plain words:** "remind me tomorrow at 9am to call Sam", in the chat on the Home screen or on your phone. The Reminders tab moved from Tools to Home.
