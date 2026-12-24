@@ -16,6 +16,7 @@ import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
 import { handsBox } from './people-pool.js';
+import { makePreview, startPreviews, isPage } from './ws-preview.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
@@ -61,6 +62,7 @@ export function init(rootEl, liveBus) {
       els.pick = h('div', { class: 'ws-pick', hidden: true })),
     els.body);
   let brainsSeen = '';
+  startPreviews(live);
   live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); } });
   live.on('delta', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
   live.on('reset', d => { const t = st.ask.turns.find(x => x.jobId === d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
@@ -744,8 +746,15 @@ function setText(tab, info) {
   if (info.kind !== 'text') return;
   tab.saved = info.text.replace(/\r\n/g, '\n');
   tab.changedAt = info.changedAt;
-  tab.mode = info.language === 'markdown' || info.language === 'html' ? 'preview' : 'edit';
-  tab.editor = null; tab.finding = false;
+  tab.mode ||= info.language === 'markdown' || isPage(info.path) ? 'preview' : 'edit';
+  tab.editor = null; tab.draft = undefined; tab.finding = false;
+}
+
+/** Opens a web page and runs it, also when its code is what was shown last. */
+async function openPreview(path) {
+  await openFile(path);
+  const tab = curTab();
+  if (tab?.path === path && tab.mode !== 'preview') { keepDraft(tab); tab.mode = 'preview'; renderViewer(); }
 }
 
 async function reloadTab(tab) {
@@ -822,7 +831,7 @@ function drawViewer() {
   }
 
   // text and code
-  const twoWay = info.language === 'markdown' || info.language === 'html';
+  const twoWay = info.language === 'markdown' || isPage(info.path);
   const modes = twoWay ? h('div', { class: 'seg-buttons', role: 'group', 'aria-label': 'How to show this file' },
     [['preview', 'eye', 'Preview'], ['edit', info.language === 'html' ? 'file' : 'pencil', info.language === 'html' ? 'Code' : (write ? 'Edit' : 'Text')]].map(([m, ico, word]) =>
       h('button', { type: 'button', class: `seg-btn${tab.mode === m ? ' on' : ''}`, 'aria-pressed': tab.mode === m ? 'true' : 'false', 'data-key': 'ws-mode-' + m, onclick: () => { keepDraft(tab); tab.mode = m; renderViewer(); } }, label(ico, word, 15)))) : null;
@@ -841,9 +850,10 @@ function drawViewer() {
       const picture = src => (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src) ? null : `${base()}/raw?path=${q(join(dirOf(info.path), src.replace(/^\.\//, '')))}`);
       swap(els.view, banner, h('div', { class: 'ws-preview', tabindex: 0 }, renderMarkdown(text, { image: picture }).el));
     } else {
-      const frame = h('iframe', { class: 'ws-html', sandbox: '', title: `Preview of ${info.name}`, referrerpolicy: 'no-referrer' });
-      swap(els.view, banner, h('p', { class: 'ws-preview-note' }, icon('eye', 16), h('span', { text: 'Preview only: scripts are switched off.' })), frame);
-      previewHtml(text, info.path).then(doc => { if (frame.isConnected) frame.srcdoc = doc; });
+      // It stays where it is when the rest is drawn again: a frame that is moved starts over.
+      tab.live ||= makePreview({ base: base(), path: info.path, name: info.name });
+      tab.live.above(banner, tab.dirty);
+      if (tab.live.el.parentNode !== els.view) swap(els.view, tab.live.el);
     }
     return;
   }
@@ -880,35 +890,6 @@ function findBar(tab) {
     h('button', { type: 'button', class: 'btn small ghost', onclick: () => { tab.finding = false; renderViewer(); tab.editor.focus(); } }, 'Done'));
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); tab.finding = false; renderViewer(); tab.editor.focus(); } });
   return form;
-}
-
-/**
- * The page for the preview box. The file is read by the browser's own parser without running
- * anything; scripts are taken out, and style sheets and pictures that sit beside the file in the
- * workspace are carried in, because the fenced-off preview cannot fetch them itself.
- */
-async function previewHtml(text, path) {
-  let doc;
-  try { doc = new DOMParser().parseFromString(text, 'text/html'); } catch { return ''; }
-  for (const el of doc.querySelectorAll('script, base, meta[http-equiv], object, embed, iframe, frame')) el.remove();
-  const local = src => !!src && !/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(src);
-  const inWs = src => join(dirOf(path), src.replace(/^\.\//, '').split(/[?#]/)[0]);
-  const jobs = [];
-  for (const link of doc.querySelectorAll('link[rel~="stylesheet"]')) {
-    const href = link.getAttribute('href');
-    if (!local(href)) { link.remove(); continue; }
-    jobs.push(api(`${base()}/file?path=${q(inWs(href))}`).then(f => { const s2 = doc.createElement('style'); s2.textContent = f.text || ''; link.replaceWith(s2); }).catch(() => link.remove()));
-  }
-  for (const link of doc.querySelectorAll('link:not([rel~="stylesheet"])')) link.remove();
-  for (const img of doc.querySelectorAll('img[src]')) {
-    const src = img.getAttribute('src');
-    if (/^data:image\//i.test(src)) continue;
-    if (!local(src)) { img.removeAttribute('src'); continue; }
-    jobs.push(fetch(`${base()}/raw?path=${q(inWs(src))}`, { credentials: 'same-origin' }).then(r => (r.ok ? r.blob() : null)).then(b => (b && b.size < 2_000_000 ? new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(null); fr.readAsDataURL(b); }) : null))
-      .then(data => { if (data) img.setAttribute('src', data); else img.removeAttribute('src'); }).catch(() => img.removeAttribute('src')));
-  }
-  await Promise.all(jobs);
-  return '<!doctype html>' + doc.documentElement.outerHTML;
 }
 
 async function saveTab(tab, btn) {
@@ -1475,7 +1456,8 @@ function renderAskLog() {
         planLines(t.plan, t.done, open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open)) }, label('check', 'Finish these', 15)) : null), t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
         t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
-          f.change === 'deleted' || t.undone ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open')))) : null,
+          f.change === 'deleted' || t.undone ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open'),
+          isPage(f.path) && f.change !== 'deleted' && !t.undone ? h('button', { type: 'button', class: 'linkish', 'data-key': 'made-preview', onclick: () => openPreview(f.path) }, 'Preview') : null))) : null,
         t.done && t.files?.length && !t.undone && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', 'Undo these changes', 15))) : null,
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
