@@ -112,6 +112,10 @@ share your PC only with people you trust.
 - A tool you made that runs a program asks every time, unless you mark that tool as trusted. Only you can do that, a tool a brain suggested can never arrive trusted, and changing what the tool runs takes the trust away. Be careful with a trusted tool that has blanks a brain fills in: text a brain read somewhere (a web page, a file) could steer what it puts in them.
 - A question nobody answers is treated as no after five minutes.
 - What a tool returns is text for the brain to read. It is never treated as an instruction to Atlas, and it cannot approve anything.
+- A brain can try out a web page it made ("Try out a web page"). The page runs in a second, closed copy of the app's browser that is
+  never shown and ends after each trial: no internet and nothing else on your network or PC, no files except those of that workspace
+  (never the ones that usually hold passwords), no settings or keys of Atlas. It is offered to models on this PC only. You can switch
+  it off on the Tools screen. Web pages made by a model are still programs: outside this room, a page you open has the rights your browser gives it.
 - People you invited are offered only the few tools marked safe for everyone, and a tool that needs approval is never run for them.
 - The record of tool use keeps the tool's name, who, when and whether it worked. It does not keep what was sent or returned.
 - A brain can use tools for at most twelve rounds in one answer, or forty when it works in a workspace, unless you lift that limit.

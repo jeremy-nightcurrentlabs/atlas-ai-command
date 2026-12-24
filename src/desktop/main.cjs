@@ -1,6 +1,8 @@
 // The desktop app: a window showing the screens the core serves, and a tray icon with the
 // owner switch. It starts the core if it is not already running. Closing the window does not
 // stop the core; Quit in the tray menu does.
+// Started a second time by the core to try out a page a model made: only the closed room, and nothing of what follows.
+if (process.argv.includes('--try-page')) { require('./try-page.cjs'); return; }
 const crypto = require('node:crypto');
 const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification } = require('electron');
 const { spawn } = require('node:child_process');
