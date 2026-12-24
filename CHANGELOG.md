@@ -15,6 +15,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Project tests:** a model can run a project's own tests and sees what failed and where.
 - **Know-how sheets:** short tested notes a model reads before it writes games, music, drawings and scripts. A project can add its own.
 - **Lines about a web page are checked by Atlas itself** on a freshly opened page before they are ticked.
+- **Atlas tries a page before it repairs it:** the keys, the space bar and the buttons you name are tried first, so the model starts with what is really broken. After each new version Atlas tries them again.
+- **Hidden buttons are noticed:** a try says which clickable things lie behind others and cannot be clicked.
+- Repaired: falling snow, or a button that only looks pressed, no longer passes for lights that changed.
 - Repaired: running a project's tests works on Windows where scripts are not allowed.
 - Repaired: saving a file keeps the capitals in its name.
 - Safety, Linux and macOS: a folder that was swapped for a new one is noticed before the background service gets access to it.

@@ -13,6 +13,8 @@ import type { Trial } from '../try-page.ts';
 
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
+// After a change only what the request names is tried, a few times in one answer: the model waits for it.
+const AFTER_LIMIT = 10_000, MOST_AFTER = 4, MOST_NAMED = 2;
 const MOST = 1200, MOST_BUTTONS = 6;
 /** The page said what it should do, in the person's words; and that something is wrong with it. The lists are small on purpose: a look that was not wanted costs the person 20 seconds. */
 const DO = /\b(?:repair|fix|mend|debug|find out (?:what|why)|check (?:that|whether|if)|make (?:it|them|this|that) work)\b/i;
@@ -54,24 +56,24 @@ export function keysOf(words: string): { range?: { what: string; from: number; t
   return { ...(m && Number(m[2]) > Number(m[1]) ? { range: { what: what!, from: Number(m[1]), to: Number(m[2]) } } : {}), space: SPACE.test(words), arrows: [...arrows] };
 }
 /** Which buttons are pressed: those the request names first. left: what is not pressed, and why. */
-export function buttonsOf(buttons: string[], words: string): { press: string[]; risky: string[]; ends: string[]; more: number } {
+export function buttonsOf(buttons: string[], words: string): { press: string[]; named: string[]; risky: string[]; ends: string[]; more: number } {
   const all = [...new Set(buttons.map(b => flat(b, 40)).filter(b => b && !/^#|^\d+\s*,\s*\d+$|"/.test(b)))];
   const named = (b: string) => new RegExp(`(?<![\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(words);
   const risky = all.filter(b => RISKY.test(b)), ends = all.filter(b => !RISKY.test(b) && ENDS.test(b)), rest = all.filter(b => !RISKY.test(b) && !ENDS.test(b));
   const press = [...rest.filter(named), ...rest.filter(b => !named(b))];
-  return { press: press.slice(0, MOST_BUTTONS), risky, ends, more: Math.max(0, press.length - MOST_BUTTONS) };
+  return { press: press.slice(0, MOST_BUTTONS), named: rest.filter(named).slice(0, MOST_NAMED), risky, ends, more: Math.max(0, press.length - MOST_BUTTONS) };
 }
 
 /** One thing that was tried on a freshly opened page. facts: the words of judge. */
 export type Tried = { did: string; ok: boolean; facts: string; heard?: boolean; /** the keys, tried again after the space bar */ then?: string };
-export type Seen = { page: string; open: Trial; tried: Tried[]; risky: string[]; ends: string[]; late: string[] };
+export type Seen = { page: string; /** a look after a change, not before the first round */ after?: boolean; open: Trial; tried: Tried[]; risky: string[]; ends: string[]; late: string[] };
 const quoted = (l: string[]) => l.map(b => `"${b}"`).join(', ');
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** What the model reads. most: how many letters it may take. */
 export function section(s: Seen, most = MOST): string {
   const t = s.open, lines: string[] = [], count = t.faults.reduce((n, f) => n + f.times, 0);
-  if (t.stuck !== undefined) return `Atlas opened ${s.page} before you began, in the closed room where pages are tried: ${flat(t.dead, 200) || 'the page stopped answering while it was opening'}. Nothing else could be tried.`.slice(0, most);
+  if (t.stuck !== undefined) return `Atlas opened ${s.page} ${s.after ? 'as it is now' : 'before you began'}, in the closed room where pages are tried: ${flat(t.dead, 200) || 'the page stopped answering while it was opening'}. Nothing else could be tried.`.slice(0, most);
   if (count) lines.push(`While it opened, the page reported ${count} fault${count === 1 ? '' : 's'}: ${t.faults.slice(0, 2).map(f => flat(f.text, 160)).join('; ')}.`);
   if (t.missing.length) lines.push(`Files the page wanted and did not get: ${t.missing.slice(0, 3).map(m => flat(m, 80)).join(', ')}.`);
   if (t.outside.length) lines.push(`The page wanted these from the internet, which is never loaded there: ${t.outside.slice(0, 2).map(m => flat(m, 80)).join(', ')}.`);
@@ -79,13 +81,13 @@ export function section(s: Seen, most = MOST): string {
   for (const x of bad) lines.push(`${cap(x.facts)}${x.heard ? '; sound could be heard' : ''}.`);
   const names = good.map(x => x.did + (x.heard ? ' (sound could be heard)' : '')).join('; ');
   const left = [s.risky.length ? `Not pressed, because it may empty or leave the page: ${quoted(s.risky)}.` : '', s.ends.length ? `Not pressed, because nothing runs yet on a freshly opened page: ${quoted(s.ends)}.` : '', s.late.length ? `No time was left to try: ${s.late.join('; ')}.` : ''].filter(Boolean);
-  const where = `Atlas tried ${s.page} before you began, each time on a freshly opened page with nothing pressed before, in the closed room where try_page tries pages`;
+  const where = `Atlas tried ${s.page} ${s.after ? 'as it is now' : 'before you began'}, each time on a freshly opened page with nothing pressed before, in the closed room where try_page tries pages`;
   // Nothing stands out: one line that says what was tried, so that the model does not try the same again first.
   if (!opened && !bad.length) return `${where}. It opened without faults${names ? `, and each of these changed what one sees: ${names}. That something changed does not prove that it is right` : ''}. ${left.join(' ')}${left.length ? ' ' : ''}Nothing else was tried.`.slice(0, most);
   if (!opened) lines.unshift('It opened without faults.');
   if (names) lines.push(`Each of these changed what one sees: ${names}.`);
   lines.push(...left);
-  const head = `${where}. This was measured, not guessed:`, tail = 'Begin with what did nothing or reported a fault. That something changed does not prove that it is right. Nothing else was tried.';
+  const head = `${where}. This was measured, not guessed:`, tail = s.after ? 'Repair what did nothing or reported a fault before anything else. Nothing else was tried.' : 'Begin with what did nothing or reported a fault. That something changed does not prove that it is right. Nothing else was tried.';
   const text = () => [head, ...lines.map(l => `- ${l}`), tail].join('\n');
   while (text().length > most && lines.length > 1) lines.pop();
   return text().slice(0, most);
@@ -95,7 +97,10 @@ function install(d: PartDeps) {
   const { core } = d, { tools, jobs } = core;
   // What was found for an answer that is still going on, so that a pause does not cost a second look. In memory only.
   const found = new Map<string, string>();
-  tools.on('job ended', (id: string) => found.delete(id));
+  /** Looks after a change: how many there were, and whether the last look found something that does nothing. */
+  const later = new Map<string, { n: number; bad: boolean }>();
+  tools.on('job ended', (id: string) => { found.delete(id); later.delete(id); });
+  const about = (id: string) => { let l = later.get(id); if (!l) later.set(id, l = { n: 0, bad: false }); return l; };
 
   /** The page to look at for this request, or null: most requests are not about repairing a page. */
   function pageFor(job: Job, ctx: ToolCtx): { page: string; words: string } | null {
@@ -114,12 +119,32 @@ function install(d: PartDeps) {
   async function look(job: Job, ctx: ToolCtx, share: number, doing: (title?: string) => void): Promise<string> {
     const kept = found.get(job.id); if (kept !== undefined) return kept;
     const most = Math.min(MOST, Math.floor(share * 0.4));
-    let text = '', trials = 0, said = false; const began = Date.now(), limit = me.limit, until = began + limit, left = () => until - Date.now();
+    const at = most < 300 ? null : (() => { try { return pageFor(job, ctx); } catch { return null; } })(); if (!at) return '';
     try {
-      const at = most < 300 ? null : pageFor(job, ctx); if (!at) return '';
-      const { page, words } = at, pages = core.parts.pages, w = pages.find(undefined, ctx);
-      said = true; doing('Atlas is trying the page first');
-      const seen: Seen = { page, open: null as unknown as Trial, tried: [], risky: [], ends: [], late: [] };
+      doing('Atlas is trying the page first');
+      const text = await tryNamed(job, ctx, at.page, at.words, me.limit, most, false);
+      if (text) found.set(job.id, text);
+      return text;
+    } finally { doing(); }
+  }
+
+  /** The page was written anew, or changed after a look that found something dead. What the request names is tried again, and
+   *  the model reads the result with the answer of its tool: asked to do this itself, a small model did not. '' : nothing to say. */
+  async function after(ctx: ToolCtx, page: string, whole: boolean): Promise<string> {
+    const job = ctx.jobId && !ctx.root ? jobs.live.get(ctx.jobId) as Job | undefined : undefined;
+    if (!job?.workspaceId || !core.parts.pages?.room || ctx.remote || !/\.html?$/i.test(page) || tools.wouldAsk('try_page', ctx)) return '';
+    const l = about(job.id); if (l.n >= MOST_AFTER || (!whole && !l.bad)) return '';
+    const last = job.messages?.findLast(m => m.role === 'user' && !m.own)?.content, { words } = asked(typeof last === 'string' ? last : ''), k = keysOf(words);
+    if (!k.range && !k.space && !k.arrows.length) return '';
+    l.n++;
+    return tryNamed(job, ctx, page, words, Math.min(AFTER_LIMIT, me.limit), 900, true);
+  }
+
+  async function tryNamed(job: Job, ctx: ToolCtx, page: string, words: string, limit: number, most: number, after: boolean): Promise<string> {
+    let text = '', trials = 0; const began = Date.now(), until = began + limit, left = () => until - Date.now();
+    try {
+      const pages = core.parts.pages, w = pages.find(undefined, ctx);
+      const seen: Seen = { page, after, open: null as unknown as Trial, tried: [], risky: [], ends: [], late: [] };
       /** One trial on a freshly opened page. null: there was no time for it, or it could not be done. */
       const go = async (did: string, steps: string[], each = false) => {
         let r; try { r = ready(STRICT, { page, steps, expect: [each ? 'each step looks changed' : 'looks changed'] }); } catch { return null; }      // more steps than a check may have
@@ -146,7 +171,7 @@ function install(d: PartDeps) {
         seen.tried.push({ did: 'press Space', ok: v.ok, facts: hint(v.facts), heard: !!g.t.seen[1].sound?.heard, ...(after ? { then: after.ok ? `With Space pressed first, each of the ${name} changed what one sees` : `With Space pressed first: ${hint(after.facts).replace(/, on a freshly opened page.*$/, '')}` } : {}) });
       })());
       if (keys.arrows.length) work.push(one(keys.arrows.length > 1 ? 'the arrow keys' : `press ${keys.arrows[0]}`, keys.arrows.map(a => `press ${a}`), keys.arrows.length > 1));
-      work.push(opening.then(t => { seen.open = t; if (t.stuck !== undefined) return; const b = buttonsOf(t.seen[0]?.buttons ?? [], words); seen.risky = b.risky; seen.ends = b.ends; return Promise.all(b.press.map(n => one(`click "${n}"`, [`click "${n}"`]))); }));
+      work.push(opening.then(t => { seen.open = t; if (t.stuck !== undefined) return; const b = buttonsOf(t.seen[0]?.buttons ?? [], words); if (!after) { seen.risky = b.risky; seen.ends = b.ends; } return Promise.all((after ? b.named : b.press).map(n => one(`click "${n}"`, [`click "${n}"`]))); }));
       // Whatever is there at the limit is used. Stop ends it at once: the room is closed by the signal itself.
       let timer: NodeJS.Timeout | undefined; const stop = new Promise<void>(r => { timer = setTimeout(r, limit + 500); ctx.signal.addEventListener('abort', () => r(), { once: true }); });
       try { await Promise.race([Promise.all(work), stop]); } finally { clearTimeout(timer); }
@@ -156,17 +181,15 @@ function install(d: PartDeps) {
       if (sp?.then && alone && !alone.ok) alone.facts += `. ${sp.then}`;
       const first = (x: Tried) => (x.did === name ? 0 : x.did === 'press Space' ? 1 : /arrow/i.test(x.did) ? 2 : 3);
       seen.tried.sort((a, b) => first(a) - first(b));
-      text = section(seen, most);
-      found.set(job.id, text);
-      return text;
+      about(job.id).bad = seen.open.stuck !== undefined || seen.open.faults.length > 0 || seen.tried.some(x => !x.ok);
+      return text = section(seen, most);
     } catch { return ''; } finally {
-      if (said) doing();
       // Counts only: nothing of the request or the page.
-      if (trials) aiLog(job.id, 'tried the page first', { trials, told: text.length, ms: Date.now() - began, stopped: ctx.signal.aborted });
+      if (trials) aiLog(job.id, after ? 'tried the page after a change' : 'tried the page first', { trials, told: text.length, ms: Date.now() - began, stopped: ctx.signal.aborted });
     }
   }
   /** limit: shorter in the tests. */
-  const me = core.parts.firstLook = { look, limit: LIMIT };
+  const me = core.parts.firstLook = { look, after, limit: LIMIT };
 }
 
 export const part: Part = { name: 'firstLook', install };
