@@ -482,6 +482,46 @@ const answers = (text: string) => {
   }
   return said;
 };
+/** A check that no sample answer passed: what it wants to see at one step, and what was there instead. */
+export type Dispute = { check: Check; at: number; saw: string };
+/** Who is right, by the plan alone? Which of the two is the check is not said. flip: for each dispute, the check is B and not A. */
+export function settlePrompt(plan: Plan, l: Dispute[], flip: boolean[]): Turn[] {
+  const cases = l.map((d, i) => {
+    const step = d.check.steps[d.at], want = 'do' in step ? `it is possible to ${stepWords(step)}` : 'call' in step ? `it gives ${JSON.stringify(step.gives)}` : stepWords(step)
+      , before = d.check.steps.slice(0, d.at), turns = 'see' in step && (step.see === 'changed' || step.see === 'moved') ? step.on : '';
+    // "changed" and "moved" are measured from the last look at that part, so that look is told too.
+    const did = before.flatMap(s => ('do' in s ? [stepWords(s)] : turns && 'see' in s && s.on === turns ? [`look at ${turns}`] : [])), last = before.at(-1), opened = before.findLastIndex(s => 'do' in s && s.do === 'reopen'), looked = before.findLastIndex(s => 'see' in s && s.on === turns);
+    const since = !turns ? '' : opened >= 0 && last && 'do' in last && last.do === 'reopen' ? ', compared with right before the page was closed' : looked > opened ? ', compared with the last look at it' : opened >= 0 ? ', compared with when the page was opened again' : ', compared with when the page opened';
+    const saw = d.saw.replace(/^the part "([^"]+)"/, '$1').replace(/^[A-Za-z]\w*\([^]*\) gave (?=[^)]*$)/, 'it gives '), [a, b] = (flip[i] ? [saw, want] : [want, saw]).map(x => x.replace(/[.]$/, '') + since);
+    return `Case ${i + 1}. ${'call' in step ? `Called: ${step.call}(${step.with.map(x => JSON.stringify(x)).join(', ')})` : `Done with the page freshly opened: ${did.join(', then ') || 'nothing'}`}\n   A: ${a}\n   B: ${b}`;
+  }).join('\n');
+  return ask('You settle disputes about what a plan says. Only the words of the plan count, not what is usual or nice.',
+`The plan:
+${planWords(plan)}
+The names:
+${plan.names.map(n => `- ${n.name} (${n.is}): ${n.means}`).join('\n')}
+
+Two people made exactly what the plan says, and used it in the same way. At one moment A and B differ:
+
+${cases}
+
+For each case: follow what was done step by step through the sentences of the plan. What was typed counts only after the button that takes it in was pressed. Then decide:
+- A or B, if the sentences or the meanings of the names say so, or it follows from them for certain.
+- open, if the plan does not say it. Then a careful maker could do either. What is left in a field after a press, what a result shows when nothing was worked out, or exact words that are not in the plan are often open.
+Answer each case on one line: its number, the words of the plan that decide it, your short working, then "=>" and A, B or open.
+For example:
+1: "adds one line to the list", two books were lent, so 2 lines => B
+2: the plan does not say what is in the field after Lend => open`);
+}
+/** Who is right in each dispute, as far as the answer says so readably. */
+export function settled(text: string, l: Dispute[], flip: boolean[]): Map<string, 'check' | 'work' | 'open'> {
+  const out = new Map<string, 'check' | 'work' | 'open'>();
+  for (const raw of noThinking(text).slice(0, 400_000).replace(/=>\s*\n\s*/g, '=> ').split('\n')) {
+    const m = /^[\s>*#`-]*(?:case\s*)?(\d{1,2})\b/i.exec(raw), at = raw.lastIndexOf('=>'), i = m ? Number(m[1]) - 1 : -1, d = l[i]; if (!d || at < 0) continue;
+    const said = /^[\s*"`([]*(A|B|open)\b/i.exec(raw.slice(at + 2))?.[1].toUpperCase(); if (said) out.set(d.check.id, said === 'OPEN' ? 'open' : (said === 'A') !== flip[i] ? 'check' : 'work');
+  }
+  return out;
+}
 /** The checks for which the second answer says the same. */
 export function agreed(text: string, l: Check[]): Set<string> {
   const said = answers(text), { looks } = questions(l);

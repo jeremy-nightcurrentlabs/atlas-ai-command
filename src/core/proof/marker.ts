@@ -22,7 +22,7 @@ export function findElectron(): string | null {
 /** The packed app starts only itself, whatever file it is given: src/desktop/main.cjs then opens the room. */
 const isPacked = (exe: string) => !!process.versions.electron && ['app', 'app.asar'].some(d => fs.existsSync(path.join(path.dirname(exe), 'resources', d)) || fs.existsSync(path.join(path.dirname(exe), '..', 'Resources', d)));
 
-type FromRoom = { t: string; id?: number; n?: number; why?: string; room?: string; cores?: number; marked?: { ok: boolean; why?: string }; basics?: Marked[]; errors?: string[]; asked?: string[]; picture?: string; froze?: boolean };
+type FromRoom = { t: string; id?: number; n?: number; why?: string; room?: string; cores?: number; marked?: { ok: boolean; why?: string; at?: number; saw?: string }; basics?: Marked[]; errors?: string[]; asked?: string[]; picture?: string; froze?: boolean };
 class RoomTrouble extends Error { }
 
 class Room {
@@ -110,7 +110,7 @@ export function makeMarker(o: { electron?: string } = {}): Marker {
     })().finally(() => { starting = null; });
   }
 
-  type Got = { basics?: Marked[]; picture?: string; errors: Set<string>; asked: Set<string>; checks: Map<number, { ok: boolean; why?: string }>; froze: string; enough?: boolean };
+  type Got = { basics?: Marked[]; picture?: string; errors: Set<string>; asked: Set<string>; checks: Map<number, { ok: boolean; why?: string; at?: number; saw?: string }>; froze: string; enough?: boolean };
   // One go at what is left (-1 is the basics). Returns the ones that were open when the room was lost, or [] when all went well.
   function go(r: Room, q: MarkRequest, left: Set<number>, got: Got, atOnce: number, signal?: AbortSignal): Promise<number[]> {
     return new Promise((yes, no) => {
@@ -161,7 +161,7 @@ export function makeMarker(o: { electron?: string } = {}): Marker {
     const spoil = (id: BasicId, why: string) => { const b = basics.find(x => x.id === id)!; if (b.ok) { b.ok = false; b.why = why; } };
     if (got.froze) spoil('answers', got.froze);
     if (got.asked.size) spoil('alone', 'While it was used, it asked for ' + [...got.asked].slice(0, 4).join(', ') + '. Everything must be inside the one file.');
-    return { basics, checks: q.checks.map((c, i) => { const m = got.checks.get(i); return { id: c.id, ok: m?.ok === true, ...(m?.why ? { why: String(m.why).slice(0, 1000) } : {}) }; }),
+    return { basics, checks: q.checks.map((c, i) => { const m = got.checks.get(i); return { id: c.id, ok: m?.ok === true, ...(m?.why ? { why: String(m.why).slice(0, 1000) } : {}), ...(m?.saw ? { at: Number(m.at), saw: String(m.saw).slice(0, 400) } : {}) }; }),
       errors: [...got.errors], ...(got.picture && q.picture ? { picture: got.picture } : {}), ms: Date.now() - from, room: r.name };
   }
 

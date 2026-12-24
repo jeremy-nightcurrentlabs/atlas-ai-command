@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { makeRig, sleep, tmpDir, until } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
-import { canonical, cleanExam, cleanPlan, examPrompt, mendPrompt, planPrompt, print, readExam, readPlan, readWork, agreed, secondPrompt, skeleton, workPrompt } from '../src/core/proof/exam.ts';
+import { canonical, cleanExam, cleanPlan, examPrompt, mendPrompt, planPrompt, print, readExam, readPlan, readWork, agreed, secondPrompt, settlePrompt, settled, skeleton, workPrompt } from '../src/core/proof/exam.ts';
 import { EXAM, attempt, makeExam, makePlan, openCount, openOf, runProof, secretOf } from '../src/core/proof/run.ts';
 import { makeCard, ownSigner, readProofFile, recheck, verifyCard } from '../src/core/proof/card.ts';
 import type { Ask, Check, Exam, Marker, MarkRequest, Plan, Report, Work } from '../src/core/proof/types.ts';
@@ -36,16 +36,18 @@ class PretendRoom implements Marker {
     if (signal?.aborted) throw signal.reason;
     const c = r.work.content, knows = /knows:([^;]*);/.exec(c)?.[1].split(',') ?? [], ok = (x: Check) => knows.includes('all') || knows.some(k => k && x.says.endsWith(k)) || (!/knows:/.test(c) && this.weak.some(w => x.says.endsWith(w)));
     return { basics: [{ id: 'opens', ok: !c.includes('faulty'), ...(c.includes('faulty') ? { why: 'It stopped with an error.' } : {}) }, { id: 'named', ok: true }],
-      checks: r.checks.map(x => (ok(x) ? { id: x.id, ok: true } : { id: x.id, ok: false, why: `state did not show ${x.says.split(' ').at(-1)}` })),
+      checks: r.checks.map(x => (ok(x) ? { id: x.id, ok: true } : { id: x.id, ok: false, why: `state did not show ${x.says.split(' ').at(-1)}`, at: 2, saw: `state did not show ${x.says.split(' ').at(-1)}` })),
       errors: r.checks.filter(x => !ok(x)).map(x => `ReferenceError near ${x.says}`), ...(r.picture ? { picture: PNG } : {}), ms: 1, room: 'Pretend room' };
   }
   async close() { this.closed = true; }
 }
 type Msgs = Parameters<Ask>[0];
 const SECOND = /^You work out exactly what/, LOOKS = /^You (?:look for mistakes in a plan|compare what a test says|say what a page shows)/;      // read once more: nothing found
+/** A sample to try the exam on: like a try, but it is shown no checks. */
+const isSample = (m: { content: string }[]) => /\nMake this\.|^Make this\./.test(m[1]?.content ?? '') && !/For example, this must work/.test(m[1].content);
 /** The second answer of an examiner that is sure of everything. */
 const sure = (text: string) => [...text.matchAll(/^(\d+[a-z]): Does /gm)].map(m => `${m[1]}: so it says => yes`).join('\n');
-const scripted = (answers: (string | ((m: Msgs) => string))[]) => { const seen: string[] = []; const ask: Ask = async m => { if (LOOKS.test(m[0].content)) return { text: 'FINE', cut: false }; if (SECOND.test(m[0].content)) return { text: sure(m[1].content), cut: false }; seen.push(m.map(x => x.content).join('\n')); const a = answers[Math.min(seen.length - 1, answers.length - 1)]; return { text: typeof a === 'function' ? a(m) : a, cut: false }; }; return { ask, seen }; };
+const scripted = (answers: (string | ((m: Msgs) => string))[]) => { const seen: string[] = []; const ask: Ask = async m => { if (LOOKS.test(m[0].content) || isSample(m)) return { text: 'FINE', cut: false }; if (SECOND.test(m[0].content)) return { text: sure(m[1].content), cut: false }; seen.push(m.map(x => x.content).join('\n')); const a = answers[Math.min(seen.length - 1, answers.length - 1)]; return { text: typeof a === 'function' ? a(m) : a, cut: false }; }; return { ask, seen }; };
 
 // ---------- reading
 
@@ -245,6 +247,23 @@ test('the examiner answers its own checks a second time without seeing what it e
 
 // ---------- the exam
 
+test('a check that no sample passes stays only when the plan bears it out, and who is the check is not said', async () => {
+  const known = checks(9).map(c => c.says.split(' ').at(-1)!), html = (l: string[]) => '```html\n<!doctype html><html><body><p id="state">ready</p><p>knows:' + l.join(',') + ';</p><script>1</script></body></html>\n```';
+  const run = async (samples: string[], settle: (m: Msgs) => string) => {
+    const base = scripted([examText(checks(9)), 'WRONG a\n' + examText(checks(9))]), settled: string[] = []; let n = 0;
+    const ask: Ask = async (m, o) => (/^You settle/.test(m[0].content) ? (settled.push(m[1].content), { text: settle(m), cut: false }) : isSample(m) ? { text: samples[n++] ?? 'none', cut: false } : base.ask(m, o));
+    return { ...await makeExam({ ask, plan: PLAN, marker: new PretendRoom(), random: () => 0.9 }), settled, n };
+  };
+  const good = await run([html(known)], () => ''); assert.equal(good.n, 1, 'one sample that passes everything is enough'); assert.equal(good.settled.length, 0); assert.equal(good.exam.checks.length, 9);
+  const two = await run([html(known.slice(1)), html(known)], () => ''); assert.equal(two.settled.length, 0, 'what one of two samples passes can be done'); assert.equal(two.exam.checks.length, 9);
+  const open = await run([html(known.slice(2)), html(known.slice(2))], () => '1: the plan does not say => open\n2: it says so => A'); assert.deepEqual(open.against.map(c => c.says), [checks(9)[0].says]); assert.equal(open.exam.checks.length, 8);
+  assert.match(open.settled[0], /Case 1\. Done with the page freshly opened: [^\n]+\n   A: state shows "heron"\n   B: state did not show heron/); assert.doesNotMatch(open.settled[0], /\bchecks?\b|\bexam\b|expected/i);
+  let round = 0; const again = await run([html(known.slice(3)), html(known.slice(3))], m => (round++ ? [...m[1].content.matchAll(/^Case (\d+)[^\n]*\n   (A|B): state shows/gm)].map(x => `${x[1]}: so => ${x[2]}`).join('\n') : 'thinking and thinking'));
+  assert.deepEqual(again.settled.map(s => s.match(/^Case \d+/gm)!.length), [3, 2, 1], 'without a readable answer it is asked again in smaller parts'); assert.equal(again.exam.checks.length, 9);
+  const none = await run(['no idea', '```html\n<!doctype html><html><body>faulty</body></html>\n```'], () => ''); assert.equal(none.exam.checks.length, 9, 'without a sample that opens, nothing is thrown away for it');
+  const l = checks(3).map(check => ({ check, at: 2, saw: 'x' })); assert.deepEqual([...settled('Case 1: a => **B**\n2. b =>\n(A)\n3: c\n3 => open', l, [true, true, false]).values()], ['check', 'work', 'open']); assert.match(settlePrompt(PLAN, l, [true, false, false])[1].content, /A: x\n   B: state shows/);
+});
+
 test('checks that a page doing nothing passes are thrown away, and the examiner is asked for others', async () => {
   const room = new PretendRoom(); room.weak = ['heron', 'maple', 'quartz'];
   const { ask, seen } = scripted([examText(checks(7)), examText([...checks(2), ...checks(4, 7)])]);
@@ -361,7 +380,7 @@ async function setup(script: Script, dir?: string, port = 0) {
   const seen: { model: string; role: string; text: string }[] = []; let tries = 0, delay = 0;
   const server = http.createServer(async (req, res) => {
     let b = ''; for await (const c of req) b += c;
-    const j = JSON.parse(b || '{}'), text = (j.messages ?? []).map((m: any) => m.content).join('\n'), role = /^You turn a wish/.test(text) ? 'plan' : /^You write tests/.test(text) ? 'exam' : SECOND.test(text) ? 'second' : LOOKS.test(text) ? 'look' : 'work';
+    const j = JSON.parse(b || '{}'), text = (j.messages ?? []).map((m: any) => m.content).join('\n'), role = /^You turn a wish/.test(text) ? 'plan' : /^You write tests/.test(text) ? 'exam' : SECOND.test(text) ? 'second' : LOOKS.test(text) || isSample(j.messages ?? []) ? 'look' : 'work';
     seen.push({ model: j.model, role, text });
     const say = role === 'plan' ? script.plan?.() ?? JSON.stringify(PLAN) : role === 'exam' ? script.exam?.() ?? examText(checks(9)) : role === 'second' ? sure(text) : role === 'look' ? 'FINE' : script.work(++tries);
     if (delay) await sleep(delay);
