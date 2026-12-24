@@ -9,10 +9,6 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
-- Repaired: the report of a helper is no longer lost when the other helpers need much longer.
-- Repaired: when Atlas tries out a page, dates, times and colors are filled in correctly.
-- **Atlas updates itself:** "Look for a new version" at the bottom of every screen shows what is new, downloads it, checks it and installs it, each after your press. Once a day by itself only if you say yes. This version still has to be installed by hand.
-
 ## 0.1.0-beta.3 (2026-12-24)
 
 - **Link two PCs with one button:** press "Link another PC" on both PCs, on the Dashboard, the Mesh screen or the Pool tab. One of them shows who asks, on whatever screen you are, and Accept there sets up and saves everything. No links or codes to copy. Nothing on your network can reach Atlas before you press the button.
@@ -20,9 +16,12 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - PCs you linked with a code stay linked.
 - **A link that fails says why:** the other PC is not ready, is on another network, is not on your Tailscale, or its firewall keeps yours out, and what to do about it. On Windows, Atlas can let itself through the firewall after you say yes to Windows.
 - Known: linking was tested between copies of Atlas on one computer, and not yet between two real PCs.
+- **Atlas updates itself:** "Look for a new version" at the bottom of every screen shows what is new, downloads it, checks it and installs it, each after your press. Once a day by itself only if you say yes. Beta 1 and 2 do not have it yet, so this version is installed by hand once more.
 - **Sign in with ChatGPT:** use your own ChatGPT plan as a brain, without an API key. You sign in on OpenAI's page, and Atlas adds it only after your clear yes, because that work leaves this PC.
 - **Sign in with Grok:** use your own SuperGrok or X Premium subscription as a brain, through Grok Build, xAI's own program, which you install first. The same clear yes is needed.
 - **Shared Model Split:** a model that is too big for one PC runs on the graphics cards of several PCs in your pool together. Both owners must say yes, and the owner of a lent card can take it back at any moment.
+- Repaired: the report of a helper is no longer lost when the other helpers need much longer.
+- Repaired: when Atlas tries out a page, dates, times and colors are filled in correctly.
 - Known: Shared Model Split was tested with the real engine on processors on one computer, and not yet with two real graphics cards or over a real network.
 - Known: signing in with ChatGPT and Grok was tested with stand-ins for OpenAI and xAI, and not yet with a real account.
 
