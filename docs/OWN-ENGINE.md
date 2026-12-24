@@ -4,10 +4,11 @@
 
 Atlas AI Command is one application. The programs that do the model arithmetic ("engines")
 are shipped inside it, in the `engines` folder, and Atlas starts, stops and guards them. The
-screens only ever say "text engine" and "picture engine".
+screens only ever say "text engine" and "picture engine". Each comes in a build for NVIDIA cards, one for AMD, Intel and
+other cards (Vulkan), and one for the processor alone; Atlas picks the one for the card it finds.
 
 Today those two engines are open-source work by others, used under the MIT licence:
-llama.cpp for text and stable-diffusion.cpp for pictures. Everything around them is Atlas's
+llama.cpp for text and stable-diffusion.cpp for pictures and videos. Everything around them is Atlas's
 own: deciding what is on the graphics card, pausing and continuing, the owner switch, keys,
 usage, safety, the screens.
 

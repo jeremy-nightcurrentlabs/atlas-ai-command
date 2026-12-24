@@ -498,14 +498,18 @@ export function passThroughNeeded(folder: string): string[] {
   return out;
 }
 
-/** Something that names one folder exactly: its real path, and the numbers the system uses for it. */
-export type FolderId = { real: string; dev: string; ino: string };
+/**
+ * Something that names one folder exactly: its real path, and the numbers the system uses for it.
+ * born: when it was made, on Linux and macOS only. There a new folder often gets the file number of one just deleted, so the
+ * number alone would let a folder made in its place pass for the old one. Where a disk does not keep this time it is 0, and says nothing.
+ */
+export type FolderId = { real: string; dev: string; ino: string; born?: string };
 
-/** The same folder as before? (Device and file number on Linux and macOS; volume serial number and file index on Windows.) */
+/** The same folder as before? (Device, file number and the time it was made on Linux and macOS; volume serial number and file index on Windows.) */
 export function sameFolder(a: FolderId, real: string): boolean {
   try {
     const st = fs.statSync(real, { bigint: true });
-    return st.isDirectory() && String(st.dev) === a.dev && String(st.ino) === a.ino && st.ino !== 0n;
+    return st.isDirectory() && String(st.dev) === a.dev && String(st.ino) === a.ino && st.ino !== 0n && (a.born === undefined || String(st.birthtimeNs) === a.born);
   } catch { return false; }
 }
 
@@ -541,7 +545,7 @@ export function prepareGrant(text: string, o: { sys?: Sys; dataDir?: string } = 
   let st: fs.BigIntStats;
   try { st = fs.statSync(real, { bigint: true }); } catch { return { ok: false, message: `The folder ${real} cannot be checked.` }; }
   if (!st.isDirectory() || st.ino === 0n) return { ok: false, message: `${real} is not a folder Atlas can tell apart from others, so it is not shared.` };
-  return { ok: true, id: { real, dev: String(st.dev), ino: String(st.ino) }, through: sys === 'linux' ? passThroughNeeded(real) : [] };
+  return { ok: true, id: { real, dev: String(st.dev), ino: String(st.ino), ...(win ? {} : { born: String(st.birthtimeNs) }) }, through: sys === 'linux' ? passThroughNeeded(real) : [] };
 }
 
 /** Linux: the plain sentence the owner must read before the service is let through the folders above a workspace. */
