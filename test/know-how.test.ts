@@ -118,7 +118,7 @@ test('playing a tune: on the audio clock, at the tempo asked, lights in time, an
   // twice as fast, to the end, and round again
   p.oscs.length = 0; notes.length = 0; p.run('playTune("C4 D4", 240)');
   assert.equal(Math.round((p.oscs[1].from - p.oscs[0].from) * 1000), 250); p.pass(700); assert.deepEqual(notes, ['0C4', '1D4']); assert.equal(ends, 2); assert.equal(p.made(), 1, 'one audio context for the page');
-  p.oscs.length = 0; p.run('playTune("C4 D4", 240, true)'); p.pass(700); assert.equal(p.oscs.length, 4, 'it goes round'); p.run('playTune("C4", 240)'); assert.ok(p.oscs.slice(0, 4).every(o => o.cut), 'starting anew stops the old one'); p.run('stopTune()');
+  p.oscs.length = 0; p.run('playTune("C4 D4", 240, true)'); p.pass(700); assert.equal(p.oscs.length, 4, 'it goes round'); assert.equal(ends, 2, 'and has not ended'); p.run('playTune("C4", 240)'); assert.ok(p.oscs.slice(0, 4).every(o => o.cut), 'starting anew stops the old one'); p.run('stopTune()');
   // the page of the sheet: buttons, and a light for each note
   p.run("var TUNE = 'E4 E4 E4:2 | E4 E4 E4:2 | E4 G4 C4:1.5 D4:0.5 | E4:4'"); p.run(using); const lit = () => p.lights.map(l => Number(l.classList.contains('on'))).join('');
   assert.equal(lit(), '000'); p.oscs.length = 0; p.byId.get('play').fire('click'); assert.equal(p.oscs.length, 11);

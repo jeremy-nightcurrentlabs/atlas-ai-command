@@ -86,8 +86,10 @@ function tools(core: Core): ToolDef[] {
   const anyWorkspace = () => here().length > 0;
   // Trying out pages: one at a time, and only where the window of Atlas is installed.
   const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
+  // The checks of a list are many and short: some of them run side by side.
+  const SIDE = 3; let beside = 0; const waiting: (() => void)[] = [];
   /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
-  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number): Promise<{ start: string; trial: Trial }> {
+  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, side = false): Promise<{ start: string; trial: Trial }> {
     const read = (f: string) => {
       notPrivate(w.id, f, ctx);
       const full = ws.resolve(ws.get(w.id), f);
@@ -97,7 +99,12 @@ function tools(core: Core): ToolDef[] {
     };
     const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
     read(start);
-    const turn = trying.then(() => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest }));
+    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest });
+    if (side) {
+      while (beside >= SIDE) await new Promise<void>(r => waiting.push(r));
+      beside++; try { return { start, trial: await go() }; } finally { beside--; waiting.shift()?.(); }
+    }
+    const turn = trying.then(go);
     trying = turn.catch(() => {});
     return { start, trial: await turn };
   } };
@@ -118,6 +125,7 @@ function tools(core: Core): ToolDef[] {
     // A script counts only where there is a page it could belong to: beside it, or in the top folder.
     const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
     if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
+    if (!ctx.root && core.jobs.live.get(ctx.jobId ?? '')?.plan?.length) return ' This has not been tried yet. Send your whole list with keep_plan now, each line with its check: Atlas tries them all at once and tells you what does not work.';
     return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */

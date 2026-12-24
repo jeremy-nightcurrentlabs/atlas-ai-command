@@ -23,16 +23,20 @@ let audio = null, sounding = [], timers = [], playing = false;
 let onNote = (note, index) => {};   // called at the moment each note starts: flash a light here
 let onEnd = () => {};               // called when the tune is over or was stopped
 
-function stopTune() {
+/** Silences everything that sounds or is planned. */
+function hush() {
   for (const osc of sounding) { try { osc.stop(); } catch {} osc.disconnect(); }
   for (const t of timers) clearTimeout(t);
   sounding = []; timers = [];
+}
+function stopTune() {
+  hush();
   if (playing) { playing = false; onEnd(); }
 }
 
 /** bpm: beats a minute. Call it only from a click or a key press. Calling it again starts anew, for example with another tempo. */
 function playTune(text, bpm = 120, loop = false) {
-  stopTune();
+  hush();                             // not stopTune: a tune that starts anew has not ended
   audio = audio || new (window.AudioContext || window.webkitAudioContext)();   // one for the whole page
   audio.resume();
   playing = true;
