@@ -41,6 +41,7 @@ export type Job = {
   theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
   wrote?: number;                  // grows while the model is busy with something that is not shown, so nobody takes it for stuck
   toolShare?: number;              // how much of the model's memory tools may take in this job; halved when a request was too long
+  waitLogged?: string;             // the reason for waiting that the log has already
   cuts?: number;                   // how many times in a row the model ran out of room while it asked for a tool
   opened?: string[];               // tools the brain fetched with more_tools during this job (see toolbox.ts)
   squeeze?: number;                // less than 1 when the estimate of what fits turned out too high in this job
@@ -76,7 +77,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean };
 
@@ -133,7 +134,15 @@ export class Jobs extends EventEmitter {
   closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
   private compactor = new Compactor();
   private finished: Job[] = [];        // recent, in memory only, for the dashboard
-  constructor(deps: Deps) { super(); this.d = deps; fs.mkdirSync(deps.picturesDir, { recursive: true }); }
+  constructor(deps: Deps) { super(); this.d = deps; fs.mkdirSync(deps.picturesDir, { recursive: true });
+    // Why a request is not running yet, each time the reason changes.
+    deps.governor.on('change', () => {
+      for (const q of deps.governor.snapshot().queue) {
+        const j = this.live.get(q.id);
+        if (j && j.waitLogged !== q.reason) { j.waitLogged = q.reason; aiLog(j.id, 'waits', { why: q.reason, atlasIs: deps.governor.snapshot().open ? 'open' : 'not open' }); }
+      }
+    });
+  }
 
   // ---------- submitting
 
@@ -403,7 +412,7 @@ export class Jobs extends EventEmitter {
         // A brain on another PC that the owner picked, and that is not on offer any more: say whose it was.
         if (job.brainId.startsWith('pool-') && !(e as any).cancelled && /no longer exists/.test(msg))
           return this.finish(job, 'failed', `"${job.brainName}" is not on offer any more: the pool was turned off, or that PC was removed or stopped lending it`);
-        return this.finish(job, (e as any).cancelled ? 'stopped' : 'failed', (e as any).cancelled ? 'stopped by the owner while waiting' : (e as Error).message);
+        return this.finish(job, (e as any).cancelled ? 'stopped' : 'failed', (e as any).cancelled ? 'stopped with the Stop button before it started' : (e as Error).message);
       }
       job.ticketLive = false;
       job.waitMs += Date.now() - job.waitingSince;
@@ -815,6 +824,7 @@ export class Jobs extends EventEmitter {
     const j = this.live.get(id);
     if (!j) return false;
     j.stopAsked = true;
+    aiLog(j.id, 'STOP WAS ASKED FOR', { whileIt: j.state === 'queued' ? 'waited' : j.state, afterMs: Date.now() - j.createdAt });
     if (j.state === 'running' && j.ac) { await this.interrupt(STOP, x => x.id === id); return true; }
     if (j.state === 'paused') {
       const wake = j.resume;
@@ -830,7 +840,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, meter, ...rest } = job;
+    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

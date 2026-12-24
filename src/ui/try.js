@@ -8,6 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons, fileCards, filesNote } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { splitter } from './splitter.js';
+import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { videoPanel, videoState } from './video.js';
 
 document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     // the looks of the file cards
@@ -189,7 +190,7 @@ async function sendChat() {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
     const messages = told.map(t => ({ role: t.role, content: t === withFiles ? t.content + note : t.content }));
     const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}) } });
-    turn.jobId = job.id; chat.jobId = job.id;
+    turn.jobId = job.id; chat.jobId = job.id; chat.stopSince = Date.now();
     els.pace.follow(job.id);
     if (!streams.has(job.id)) streams.set(job.id, '');
     renderLog();
@@ -207,6 +208,7 @@ function leaveOut(turn) { const q = chat.turns[chat.turns.indexOf(turn) - 1]; if
 
 async function stopChat() {
   if (!chat.jobId) return;
+  if (tooSoon(chat.stopSince)) { toast(EARLY_WORDS); return; }
   await act(els.stop, () => api(`/api/jobs/${encodeURIComponent(chat.jobId)}/stop`, { method: 'POST' }));
 }
 

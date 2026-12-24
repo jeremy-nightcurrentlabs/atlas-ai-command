@@ -6,6 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { makeRig, finished, until, tmpDir } from './helpers.ts';
+import { buildId } from '../src/core/app.ts';
 import { weightAll } from '../src/core/toolbox.ts';
 import { plainReason } from '../src/core/log.ts';
 
@@ -76,4 +77,30 @@ test('why a tool did not work is kept without file names or anything the model w
 test('the size of a conversation counts the files the model wrote with its tools', () => {
   const said = { role: 'assistant' as const, content: '' };
   assert.ok(weightAll([{ ...said, toolCalls: [{ id: 'a', name: 'write_file', args: { path: 'a.html', content: 'word '.repeat(2000) } }] }]) > weightAll([said]) + 2500);
+});
+
+test('the AI log says which copy started, whether Atlas is open, why a request waits and that Stop was pressed', async () => {
+  const rig = await makeRig();
+  try {
+    await rig.core.ownerSwitch.pause();
+    const job = rig.core.jobs.submitText({ brainId: rig.text, messages: ask('MARKERWORD') });
+    await until(() => read(rig.dir).includes(' waits '), 3000, 'the reason');
+    await rig.core.jobs.stopJob(job.id);
+    await until(() => read(rig.dir).includes('before it started'), 3000, 'the end');
+    const log = read(rig.dir);
+    assert.match(log, /ATLAS STARTED \{"version":"[\d.]+","build":"[^"]+","switch":"open"/);
+    assert.match(log, /ATLAS IS NOW PAUSED \{"by":"the owner"/);
+    assert.match(log, /waits \{"why":"waiting until the owner presses Open","atlasIs":"not open"\}/);
+    assert.match(log, /STOP WAS ASKED FOR \{"whileIt":"waited","afterMs":\d+\}/);
+    assert.ok(!log.includes('MARKERWORD'));
+  } finally { await rig.close(); }
+});
+
+test('the copy of the code is told from git\'s own files', () => {
+  const dir = tmpDir('build'), id = 'ab12cd3' + '0'.repeat(33);
+  assert.equal(buildId(dir), '', 'not kept by git');
+  fs.mkdirSync(path.join(dir, '.git'));
+  fs.writeFileSync(path.join(dir, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  fs.writeFileSync(path.join(dir, '.git', 'packed-refs'), `# pack-refs\n${id} refs/heads/main\n`);
+  assert.equal(buildId(dir), 'ab12cd3');
 });

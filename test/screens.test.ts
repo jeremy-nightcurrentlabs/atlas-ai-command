@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, ROOT, type Rig } from './helpers.ts';
+import { tooSoon } from '../src/ui/stop-guard.js';
 import { GUARDS } from '../src/core/guards.ts';
 
 const auth = (r: Rig) => ({ Authorization: 'Bearer ' + r.core.token, 'Content-Type': 'application/json' });
@@ -52,4 +53,12 @@ test('every safeguard has its place on the Safety screen, and every way there le
     for (const [, id] of read(f).matchAll(/'#\/safety\/(\w+)'/g)) assert.ok(tabs.includes(id), `${f}: ${id}`);
   }
   for (const [, id] of read('safety.js').matchAll(/\brow\('(\w+)', '[^']+', (?!ask)/g)) assert.ok(tabs.includes(id) || id.startsWith('tidy'), id);
+});
+
+test('the second click of a double-click on Send does not stop the request, and a later one does', () => {
+  assert.equal(tooSoon(1000, 1550), true);
+  assert.equal(tooSoon(1000, 2300), false);
+  const read = (f: string) => fs.readFileSync(path.join(ROOT, 'src', 'ui', f), 'utf8');
+  assert.match(read('workspace.js'), /'ask-stop', onclick: e => tooSoon\(st\.ask\.stopSince\)/);
+  assert.match(read('try.js'), /async function stopChat\(\) \{[^}]*tooSoon\(chat\.stopSince\)/);
 });

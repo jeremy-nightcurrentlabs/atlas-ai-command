@@ -7,7 +7,7 @@ import type { Governor } from './governor.ts';
 import type { Jobs, Job } from './jobs.ts';
 import type { Brain } from './brains/types.ts';
 import type { GpuReading } from './gpu.ts';
-import { log } from './log.ts';
+import { aiLog, log } from './log.ts';
 
 export type SwitchState = 'open' | 'paused' | 'draining' | 'held';
 
@@ -38,10 +38,11 @@ export class OwnerSwitch extends EventEmitter {
     deps.jobs.on('settled', () => { if (this.state === 'draining') this.serial(() => this.checkDrained()).catch(() => {}); });
   }
 
-  private set(state: SwitchState, action: string) {
+  private set(state: SwitchState, action: string, why?: string) {
     this.state = state;
     this.d.store.setSetting('switch.state', state);
     log('switch', `${action} -> ${state}`);
+    aiLog('--------', `ATLAS IS NOW ${state.toUpperCase()}`, { by: why ? 'Atlas itself' : 'the owner', action, why });
     this.emit('change', state);
   }
 
@@ -65,7 +66,7 @@ export class OwnerSwitch extends EventEmitter {
     const g = this.d.governor, jobs = this.d.jobs;
     const gpuBefore = g.lastReading;
     g.setOpen(false);                          // nothing new starts from this moment
-    this.set(state, action);
+    this.set(state, action, why);
     // Jobs the pool sent to another PC come home: they are stopped there and wait here like any other job.
     await jobs.comeHome();
     const before = await this.measure();

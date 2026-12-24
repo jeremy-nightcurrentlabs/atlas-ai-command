@@ -16,7 +16,7 @@ import { BrainRegistry } from './brains/registry.ts';
 import { Governor, type GovernorOpts } from './governor.ts';
 import { Jobs } from './jobs.ts';
 import { OwnerSwitch } from './switch.ts';
-import { log, openLog, closeLog } from './log.ts';
+import { aiLog, log, openLog, closeLog } from './log.ts';
 import { startApi, type Api } from './api.ts';
 import { Safety } from './safety.ts';
 import { Catalog } from './catalog.ts';
@@ -38,7 +38,7 @@ import type { Part } from './parts.ts';
 import { inServiceMode, shareWithOwners } from './startup.ts';
 
 export { APP_NAME, APP_VERSION } from './app.ts';
-import { APP_NAME, APP_VERSION } from './app.ts';
+import { APP_NAME, APP_VERSION, buildId } from './app.ts';
 
 export type CoreOpts = {
   dataDir: string;
@@ -267,6 +267,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     store.close();
     closeLog();
   };
+  aiLog('--------', 'ATLAS STARTED', { version: APP_VERSION, build: buildId() || 'not known', switch: ownerSwitch.state, tools: tools.enabled(), runMode: store.getSetting('models.runMode', 'gpu'),
+    card: governor.lastReading ? { totalMb: governor.lastReading.totalMb, freeMb: governor.lastReading.freeMb } : 'none', models: brains.list().filter(b => b.caps.text).map(b => ({ name: b.row.name, memory: b.row.config.ctx ?? b.row.config.numCtx ?? 'not known' })) });
   log('core', `${APP_NAME} ${APP_VERSION} ready`, { url: core.url, data: paths.root });
   return core;
 }
