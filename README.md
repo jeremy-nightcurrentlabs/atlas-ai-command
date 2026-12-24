@@ -227,7 +227,8 @@ and how to report a problem privately.
 More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The engines, the contract any engine
 must keep, and the plan for engines of our own are in [docs/OWN-ENGINE.md](docs/OWN-ENGINE.md). The look and its rules are in
 [docs/BRAND.md](docs/BRAND.md). Sharing and pools are in [docs/SHARING.md](docs/SHARING.md), chat
-rooms in [docs/MATRIX.md](docs/MATRIX.md).
+rooms in [docs/MATRIX.md](docs/MATRIX.md). How big expert models are shared between the graphics card and
+ordinary memory is in [docs/MODEL-SPLITTING.md](docs/MODEL-SPLITTING.md).
 
 ## Commands
 
