@@ -96,6 +96,7 @@ in the data folder; other websites and other computers are refused.
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over
   what the person adds while an answer is written.
+- **A project's own checks** (`checks.ts`, `parts/check-project.ts`): `check_project` finds how a project is tested, type-checked, linted and built (package.json, node --test, vitest, jest, mocha, pytest, unittest, cargo, go, dotnet, make, or a command named in AGENTS.md), runs it through the door of `run_command` (`door` in `parts/terminal.ts`: same question, rights, limits and Stop), and tells the model in a few lines what failed where. It installs nothing, keeps nothing on disk, and a run counts as a try for the list in `parts/plan.ts`.
 - **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take

@@ -1,0 +1,35 @@
+FAIL test/calc.test.js
+  ● calc › adds negative
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: -3
+    Received: -2
+
+      3 |   it('adds', () => { expect(add(2, 2)).toBe(4); });
+      4 |   it('adds negative', () => {
+    > 5 |     expect(add(-1, -1)).toBe(-3);
+        |                         ^
+      6 |   });
+      7 |   it('divides by zero', () => {
+      8 |     expect(div(1, 0)).toBe(Infinity);
+
+      at Object.toBe (test/calc.test.js:5:25)
+
+  ● calc › divides by zero
+
+    RangeError: cannot divide by zero
+
+      1 | exports.add = (a, b) => a + b;
+    > 2 | exports.div = (a, b) => { if (b === 0) throw new RangeError('cannot divide by zero'); return a / b; };
+        |                                              ^
+      3 |
+
+      at exports.div (calc.js:2:46)
+      at Object.div (test/calc.test.js:8:12)
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 1 skipped, 1 passed, 4 total
+Snapshots:   0 total
+Time:        0.266 s
+Ran all test suites.
