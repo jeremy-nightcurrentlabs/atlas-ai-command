@@ -30,7 +30,9 @@ import { wordsForGuest } from './parts/handed.ts';
 import { isSealed, takeSealed } from './sealed.ts';
 
 export type DoorMode = 'off' | 'tailscale' | 'address';
-export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'vpn' | 'home'; words: string };
+export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'vpn' | 'home'; words: string;
+  /** A network that exists only inside this PC (for virtual machines and the like): no other PC can reach it. */
+  inside?: boolean };
 class DoorError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'member');
@@ -51,6 +53,8 @@ const isPrivate = (ip: string) => inRange(ip, '10.0.0.0', 8) || inRange(ip, '172
 // (macOS names it utunN). An adapter merely called Tailscale with some other address does not count.
 const isTailscale = (ip: string, name: string) => inRange(ip, '100.64.0.0', 10) && /tailscale|^utun\d+$|^ts\d*$/i.test(name);
 
+const isInside = (name: string) => /vethernet|\bwsl\b|hyper-?v|docker|^br-|^virbr|^veth|^lxc|^lxd|^podman|^cni|virtualbox|vboxnet|vmware|^vmnet|loopback/i.test(name);
+
 /** This PC's private network addresses that the door could answer on. Public addresses are never offered. */
 export function privateAddresses(nets: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): NetAddress[] {
   const out: NetAddress[] = [];
@@ -58,10 +62,11 @@ export function privateAddresses(nets: NodeJS.Dict<os.NetworkInterfaceInfo[]> = 
     if (a.family !== 'IPv4' || a.internal) continue;
     if (isTailscale(a.address, name)) out.push({ address: a.address, name, kind: 'tailscale', words: 'Tailscale: private and encrypted between your devices and the people you share with' });
     else if (isPrivate(a.address) && /wireguard|^wg\d|zerotier|^zt|^tun\d|^tap\d|^utun|vpn|hamachi|nebula|netbird/i.test(name)) out.push({ address: a.address, name, kind: 'vpn', words: 'A VPN connection on this PC' });
+    else if (isPrivate(a.address) && isInside(name)) out.push({ address: a.address, name, kind: 'home', inside: true, words: 'A network inside this PC only, for virtual machines: other PCs cannot reach it' });
     else if (isPrivate(a.address)) out.push({ address: a.address, name, kind: 'home', words: 'Your home network (other PCs in your pool are encrypted by Atlas; people in a browser are not, so use it only on a network you trust)' });
   }
   const rank = { tailscale: 0, vpn: 1, home: 2 };
-  return out.sort((x, y) => rank[x.kind] - rank[y.kind]);
+  return out.sort((x, y) => Number(!!x.inside) - Number(!!y.inside) || rank[x.kind] - rank[y.kind]);
 }
 
 type Hit = { n: number; at: number };
@@ -239,6 +244,10 @@ export class Door extends EventEmitter {
 
       // ----- joining with an invitation
       if (p === '/api/hello' && method === 'GET') { const known = !!this.who(req); return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known }); }   // the PC's name is for people who were let in
+      // Another PC that wants to be linked: it may see whether it can ask, ask, and wait for the owner's answer (see link.ts).
+      if (p === '/api/link' && method === 'GET') return json(200, this.core.linking.hello());
+      const ask = /^\/api\/link\/(ask|show|wait|cancel)$/.exec(p);
+      if (ask && method === 'POST') return json(200, this.core.linking.answer(ask[1], await this.body(req, 4000), req.socket.remoteAddress ?? ''));
       if (p === '/api/join' && method === 'POST') {
         const b = await this.body(req);
         // Another PC joining for a pool says so. Only an invitation the owner made for a PC lets it in as one.
@@ -247,8 +256,10 @@ export class Door extends EventEmitter {
         log('door', 'someone joined', { group: person.groupId });
         // Both owners asked for both ways: this PC joins the other one in return, once it has its own key in hand.
         const mutual = both && person.pc && this.core.pool.canAddBack(b.back, from);
-        if (mutual) void this.core.pool.addBack(person.name, b.back, from);
-        return json(200, { name: person.name, key, ...(b.back ? { both: mutual } : {}) }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
+        // This PC may be let in there already, from an earlier link: then there is nothing to join.
+        const already = mutual && await this.core.pool.standing(b.back.link) === 'good';
+        if (mutual && !already) void this.core.pool.addBack(person.name, b.back, from);
+        return json(200, { name: person.name, key, ...(b.back ? { both: mutual, ...(already ? { already } : {}) } : {}) }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
       }
 
       // ----- everything else needs the person's own key
@@ -355,7 +366,7 @@ export class Door extends EventEmitter {
       throw new DoorError(404, 'No such address');
     } catch (e) {
       const status = (e as any).status >= 400 && (e as any).status < 600 ? (e as any).status : 400;
-      json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong', ...((e as any).refused ? { refused: (e as any).refused } : {}) });
+      json(status, { error: status === 400 || (e as any).status ? String((e as Error).message).slice(0, 300) : 'Something went wrong', ...((e as any).refused ? { refused: (e as any).refused } : {}), ...((e as any).why === 'path' ? { why: 'path' } : {}) });
     }
   }
 }

@@ -80,6 +80,8 @@ in the data folder; other websites and other computers are refused.
   (one line held open to each PC: a card, then only what changed, and a beat every 3 seconds; 12 seconds of silence means the line is lost).
   `tasks.ts` works out the kind of a request, `scores.ts` keeps votes, stars and measured speeds, `router.ts` is the choice itself
   (a pure function), and `mesh.ts` joins them to the queue. No PC is in charge: each chooses for its own people.
+- **Linking** (`link.ts`): one PC finds another on the network, asks, and is linked after a yes there. It ends in an ordinary
+  invitation for a PC. `firewall.ts` and `tailscale.ts` find out why a PC cannot be reached.
 - **Pool** (`pool.ts`): several PCs sharing work with no server in the middle. This PC joins another PC's door as a
   guest and keeps the key. Brains the other PC lends are offered here as brains that take no room on this
   card; a job that would wait here can go to the same model on a free PC. Each PC stays the only authority over

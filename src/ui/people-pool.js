@@ -3,6 +3,7 @@
 import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
+import * as linking from './link.js';
 import { timeBox, leftNode, isLifted } from './guards.js';
 
 let root, live;
@@ -21,11 +22,16 @@ export function init(el, l) {
   els.list = h('div', { class: 'panel', id: 'pool-list' });
   els.add = h('div', { class: 'panel', id: 'pool-add' });
   els.how = h('div', { class: 'panel', id: 'pool-how' });
-  els.on = h('div', { class: 'pool-on' }, els.choices, els.list, h('div', { class: 'pool-grid' }, els.add, els.how));
+  els.link = h('div', { class: 'panel', id: 'pool-link' });
+  linking.panel(els.link, l, () => load());
+  // The way with a link and a code stays, for a PC that cannot be found or whose Atlas is older.
+  const code = h('details', { class: 'panel people-steps pool-by-code', 'data-key': 'pool-by-code' }, h('summary', {}, h('span', { text: 'Link with a code instead' }), h('span', { class: 'check-more', text: 'For a PC somewhere else, or with an older Atlas' })),
+    h('div', { class: 'pool-grid' }, els.add, els.how));
+  els.on = h('div', { class: 'pool-on' }, els.list, els.choices, code);
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Pool' }),
       h('p', { class: 'lead', text: 'Share work between this PC and other PCs that run Atlas.' })),
-    els.card, els.on);
+    els.link, els.on, els.card);
   let seen = '';
   live.on('state', st => { const k = JSON.stringify(st.pool || null); if (k !== seen) { seen = k; later(); } });
   live.on('look', () => { if (view) render(); });
@@ -33,7 +39,7 @@ export function init(el, l) {
   setInterval(() => { if (!root.hidden && view?.on && view.peers.length && !document.querySelector('dialog[open]')) load(); }, 15000);
 }
 
-export function show() { load(); }
+export function show() { load(); linking.load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 300); }
 
 async function load() {
@@ -62,7 +68,7 @@ function renderCard() {
     if (!to && view.peers.length && !(await confirmBox('Stop sharing work with other PCs?', ['Atlas stops talking to every PC in your pool at once. A request that is running on another PC is let go.', 'The PCs stay on your list, so you can turn the pool on again later.'], 'Yes, turn it off'))) return;
     await act(btn, async () => {
       view = await api('/api/pool', { method: 'POST', body: { on: to }, pinFor: to ? 'turn the pool on' : 'turn the pool off' });
-      toast(to ? 'Saved: the pool is on. Add a PC below.' : 'Saved: the pool is off. Atlas contacts no other PC.');
+      toast(to ? 'Saved: the pool is on. Link a PC above.' : 'Saved: the pool is off. Atlas contacts no other PC.');
       render();
     });
   };
@@ -229,7 +235,7 @@ function renderList() {
     peers.length
       ? h('ul', { class: 'people-rows' }, peers.map(peerRow))
       : h('div', { class: 'empty pool-empty' }, h('p', { class: 'strong', text: 'No PC yet.' }),
-        h('p', { text: 'Ask the owner of the other PC for its link and a code made for a PC, then type them under "Add a PC" below.' })));
+        h('p', { text: 'Use "Link two PCs" above. It takes one press on each PC, and a yes.' })));
 }
 
 function renderAdd() {
