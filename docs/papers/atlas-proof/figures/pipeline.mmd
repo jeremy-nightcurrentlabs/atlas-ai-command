@@ -1,0 +1,17 @@
+%%{init: {"themeVariables":{"fontSize":"17px"},"flowchart":{"wrappingWidth":260,"nodeSpacing":22},"themeCSS": ".edgeLabel rect,.labelBkg,.edgeLabel .background{opacity:1 !important;fill:#ffffff !important;background-color:#ffffff !important}"}}%%
+flowchart TB
+  subgraph A["Before any work exists"]
+    direction LR
+    P["1. Plan written,<br/>followed to its<br/>end, agreed with<br/>the owner"] --> X["2. Checks<br/>written from<br/>the plan alone"]
+    X --> F["3. Checks<br/>examined, weak<br/>ones dropped"]
+    F --> S["4. Exam sealed<br/>with a SHA-256<br/>fingerprint"]
+  end
+  subgraph B["Trying, as often as the owner allows"]
+    direction LR
+    T["5. The worker<br/>makes a try"] --> M{"6. All<br/>checks<br/>passed?"}
+    M -->|no| T
+    M -->|yes| C["7. Handed over<br/>with a signed<br/>card"]
+    C --> D["8. Strength of<br/>the exam added<br/>to the card"]
+    M -->|limit, or 3 times<br/>the same failure| N["Not passed,<br/>best tries kept,<br/>owner asked"]
+  end
+  A --> B

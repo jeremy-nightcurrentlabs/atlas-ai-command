@@ -1,0 +1,11 @@
+%%{init: {"themeCSS": ".edgeLabel rect,.labelBkg,.edgeLabel .background{opacity:1 !important;fill:#ffffff !important;background-color:#ffffff !important}", "flowchart": {"rankSpacing": 30, "nodeSpacing": 30, "wrappingWidth": 330}}}%%
+flowchart TB
+  A["Fresh answer"] --> B["First round:<br/>basics and open checks"]
+  B -->|"failed, mends left"| M["Mend (at most 2)"]
+  M --> B
+  B -->|passed| W["Second round:<br/>the whole exam"]
+  B -->|"failed, no mends left"| F["Try over"]
+  W -->|passed| P["Handed over"]
+  W -->|failed| F
+  F -->|next try| A
+  F -->|"third in a row to fail<br/>the same 1 or 2 checks"| Q["Stop and<br/>ask the owner"]

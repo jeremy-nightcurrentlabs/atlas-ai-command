@@ -1,0 +1,23 @@
+%%{init: {"sequence":{"actorMargin":14,"width":124,"height":46,"messageMargin":30,"mirrorActors":false,"messageFontSize":17,"actorFontSize":16,"noteFontSize":16},"themeCSS":".messageText{paint-order:stroke;stroke:#ffffff !important;stroke-width:9px;stroke-linejoin:round}"}}%%
+sequenceDiagram
+  participant O as Owner
+  participant X as Examiner
+  participant A as Atlas
+  participant W as Worker
+  participant R as Test room
+  O->>A: wish and agreed plan
+  A->>X: plan only
+  X->>A: checks
+  A->>A: filter, seal
+  A->>W: wish, plan,<br/>open checks
+  W->>A: work
+  A->>R: work and open checks
+  R->>A: results and errors
+  A->>W: what failed<br/>(open only)
+  W->>A: mended work
+  A->>R: work and the whole exam
+  R->>A: results of all checks
+  Note over W,R: No result of a<br/>secret check ever<br/>goes to the worker
+  A->>O: work and signed card, if all passed
+  A->>R: copies with small faults, whole exam
+  A->>O: strength added to the card

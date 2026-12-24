@@ -1,0 +1,657 @@
+\documentclass{atlas-paper}
+\addbibresource{references.bib}
+\title{Atlas Proof: Sealed, Mostly Secret Exams for Work Made by Local Language Models}
+\papersubtitle{A method for accepting generated programs only when they pass checks fixed in advance, with three small experiments and seven whole jobs}
+\author{NightCurrent Labs LLC}
+\date{24 December 2026}
+\paperversion{1.0}
+\paperrunning{Atlas Proof}
+\paperkeywords{language models, program generation, generated tests, acceptance testing, specification gaming, hash commitment, sandboxing, local inference}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\pic}[5][\linewidth]{\begin{figure}[htbp]\centering\includegraphics[width=#1,height=0.6\textheight,keepaspectratio]{figures/#2.pdf}\caption[#3]{#3. #4.}\label{fig:#5}\end{figure}}
+\renewcommand{\topfraction}{0.85}\renewcommand{\bottomfraction}{0.7}\renewcommand{\textfraction}{0.1}\renewcommand{\floatpagefraction}{0.8}
+\ExecuteBibliographyOptions{urldate=long,date=long}
+\sisetup{group-separator={,},group-minimum-digits=4}
+\DisableLigatures[-]{encoding=T1,family=tt*}
+\begin{document}
+\makecover
+
+\begin{foreword}
+People who run language models on their own computers meet the same disappointment again and again. The model says that the work is done, and the work does not work. The person finds out by trying it.
+
+Atlas Proof is our attempt to move that moment of finding out to a place where it costs the person nothing. What ``done'' means is agreed first. An exam is written from that agreement, tried out, and sealed before any work exists. Then the computer tries, for as long as it is allowed to, and only work that passes the whole exam is handed over as passed.
+
+We publish the method for two reasons. The first is that others should be able to build it, criticise it and improve it. The description is therefore detailed, and it lists the variations we thought of, including many that we have not built. The second is that a method about not trusting claims should not ask to be trusted. This paper therefore reports what went badly next to what went well: an experiment in which every exam was useless, a wrong program that was handed over with a card, and faults that we found only by playing the finished games by hand. In our newest test of twenty small jobs the model was right most of the time without an exam. We say so where it matters.
+
+The word ``proof'' in the name is meant in the everyday sense of evidence that can be looked at again. It is not a mathematical proof that a program is correct.
+
+\medskip\noindent NightCurrent Labs
+\end{foreword}
+
+\begin{paperabstract}
+Language models that run on home computers often report success for programs that do not work, and asking the same model to judge its own work is a weak remedy. We describe Atlas Proof, a procedure that hands work over as passed only if it passes an exam that was fixed before the work began. The owner agrees to a short plan with named parts. An examiner model writes checks from the plan alone, as data in a small step language and never as program code. The checks are filtered: a check is dropped if work that does nothing passes it, if a second derivation from the plan disagrees, or if its steps do not do what its sentence says. The exam is committed to with a SHA-256 fingerprint. A worker model sees about a third of the checks and is never told anything about the others. Program code marks the work in a sandboxed browser without network access. Work that passes gets an Ed25519-signed card that lists what was checked and what was not, and how many small faults, made on purpose in copies of the work, the exam noticed. Anyone who receives the file can run the same exam again.
+
+We report three runs on small jobs with hand-written truth checks that no model saw. With two very small models and a first version, \num{74} of \num{104} checks rejected a known correct solution and nothing was handed over. With one larger model, ten of ten jobs were handed over and right, but the exams missed \num{6} of \num{20} seeded faults. On twenty further jobs the first answer was already right in \num{17}. Sixteen jobs got a card, and one of the \num{16} was wrong. Four jobs with right work got none, so the exams held back more right work than wrong. These runs therefore show no advantage of an exam on small jobs, and none shows that many tries help. In seven whole jobs from a sentence to a card, use by hand found faults that no check had looked for. Each run used an earlier version than the published one. Whether the procedure pays off on larger jobs has not been measured.
+\end{paperabstract}
+
+\makeatletter\renewcommand*\l@section[2]{\addpenalty{-300}\vspace{0.7em}{\parindent0pt\bfseries\setlength\@tempdima{2em}\leftskip0pt\rightskip\@pnumwidth\parfillskip-\@pnumwidth\leavevmode\hskip0pt #1\nobreak\hfil\nobreak\hb@xt@\@pnumwidth{\hss #2}\par}}\makeatother
+\begingroup\setlength{\parskip}{0pt}\makecontents\endgroup
+
+\section{Introduction}
+Programs that generate programs have an acceptance problem. A language model can produce a web page or a set of functions in seconds, together with a confident statement that it works. Whether it does work is a separate question. On HumanEval, one of the first benchmarks to score generated code by running it, the Codex model solved 28.8\% of the problems with one sample and 70.2\% when \num{100} samples were drawn for each problem \cite{chen2021codex}. On real repository issues in SWE-bench, the best model in the original study resolved 1.96\% \cite{jimenez2024swebench}. Models have improved since, but the shape of the problem has not changed: some answers are right, many are not, and the text around them does not say which.
+
+The problem is sharper on a home computer. The models are smaller, the person is often not a programmer, and nobody reviews the result. Computer time, on the other hand, costs very little there. A machine that is idle at night can try twenty times. What is missing is a judge with three properties:
+\begin{enumerate}
+\item it can tell a good try from a bad one;
+\item the model that does the work cannot talk its way past it or learn to satisfy it instead of the owner;
+\item it leaves evidence that somebody else can check without trusting the computer it came from.
+\end{enumerate}
+
+Atlas Proof is a procedure that aims at these properties for work that can be tried out: a web page in one file, or a file of JavaScript functions. It is part of Atlas AI Command, a program for running models on one's own computers. \Cref{fig:pipeline} gives the overview.
+
+\pic[0.95\linewidth]{pipeline}{The procedure in eight steps}{Models are used in steps 1, 2, 3 and 5. The marking in step 6 and the measure in step 8 are done by program code}{pipeline}
+
+This paper contributes:
+\begin{itemize}
+\item a complete description of the procedure, in enough detail to build it again (\cref{sec:method,sec:impl});
+\item filters for generated checks that need no correct solution (\cref{sec:filters});
+\item a marking order that keeps the secret checks out of every prompt, including indirectly through error messages (\cref{sec:secrecy});
+\item a rough measure, made without a model, of how much an exam notices, which is printed on the card (\cref{sec:strength});
+\item three small experiments with hand-written truth checks and seeded faults, and seven whole jobs judged by hand, with everything that went wrong in them (\cref{sec:results});
+\item an open list of variations, published so that they are free for everyone to use (\cref{app:variations}).
+\end{itemize}
+Most of the ingredients are known. We do not claim that any single part is new, and we have not made a full search of the literature. What the procedure does is put these parts together for one person at home.
+
+\section{Related work}\label{sec:related}
+\paragraph{Models judging themselves.} Self-Refine lets one model criticise and revise its own output, and reports that people and automatic metrics preferred the revised outputs across seven tasks \cite{madaan2023selfrefine}. Huang et al.\ find that, for reasoning, models struggle to correct themselves without external feedback and sometimes get worse \cite{huang2024selfcorrect}. Models used as judges agree with people about as often as people agree with each other on open-ended questions, but show position, verbosity and self-enhancement biases \cite{zheng2023judge}, and there is evidence that models recognise and favour their own text \cite{panickssery2024favor}. Atlas Proof therefore gives models no vote on whether a piece of work passes. A model writes checks, and program code carries them out.
+
+\paragraph{Many samples and a way to choose.} Self-consistency samples several lines of reasoning and takes the most consistent answer \cite{wang2023selfconsistency}. Cobbe et al.\ sample many solutions to a mathematics problem and take the one that a trained verifier model ranks highest \cite{cobbe2021verifiers}. Brown et al.\ find that the share of problems solved by at least one of many samples keeps growing over several orders of magnitude, and that choosing the right sample is the bottleneck where no automatic verifier exists \cite{brown2024monkeys}. Atlas Proof is an attempt to make a judge for each new wish. The judge is a program that runs checks, and it can say that no candidate is good enough.
+
+\paragraph{Tests before code, and tests by models.} Giving a model the tests together with the task raises its success on small programming problems \cite{mathews2024tdd}. Here only about a third of the checks is given, on purpose. CodeT has the same model write both programs and tests, and ranks programs by how they agree with the tests and with each other \cite{chen2022codet}. AgentCoder splits the work between a programmer, a test designer and a test executor, and returns test failures to the programmer \cite{huang2023agentcoder}. Here failures of secret checks are never returned. Lahiri et al.\ let the user confirm generated tests in order to settle what was meant \cite{lahiri2022interactive}. Here the owner agrees to plain sentences instead. EvalPlus extends HumanEval with many more test cases and finds wrong programs that the original tests had accepted \cite{liu2023evalplus}.
+
+\paragraph{Which generated tests are wrong.} Deciding whether observed behaviour is correct is the test oracle problem, for which Barr et al.\ give a survey \cite{barr2015oracle}. VALTEST uses the semantic entropy of a model's output to tell valid generated tests from invalid ones \cite{taherkhani2024valtest}. ConVerTest generates tests several times, takes a majority, and requires code and tests to agree \cite{taherkhani2026convertest}. The second answer filter in \cref{sec:filters} is a relative of these: the same steps are asked as a question, without the first answer where that can be done. It inherits a known weakness. Knight and Leveson had 27 versions of a program written independently, and found that versions failed together far more often than independence would predict \cite{knight1986independence}. Two derivations by one model must be expected to share mistakes.
+
+\paragraph{Tests that must fail bad work.} Mutation testing measures a set of tests by the seeded faults it detects \cite{jia2011mutation,papadakis2017mutation}. The inert work of \cref{sec:filters} is one very simple case of it, and the measure in \cref{sec:strength} is a small form of it that runs after every passed proof. Property-based testing, as in QuickCheck \cite{claessen2000quickcheck}, checks general properties on random values. We do not use it: our checks are single examples.
+
+\paragraph{Gaming the measure, and held-out tests.} Specification gaming is behaviour that satisfies the literal objective without the intended outcome \cite{krakovna2020gaming}, and avoiding reward hacking is one of the problems set out by Amodei et al.\ \cite{amodei2016concrete}. It has been measured for programming. ImpossibleBench makes unit tests contradict the specification, so that any pass is a shortcut, and studies how test access and feedback loops affect the rate \cite{zhong2025impossible}. EvilGenie measures reward hacking with held-out tests, model judges and detection of edited test files \cite{gabor2025evilgenie}. Its authors report that held-out tests added little to a model judge in their setting, which is a reason not to treat secrecy as a complete defence. SpecBench takes the gap between the pass rates on visible and on held-out tests as its measure of reward hacking \cite{zhao2026specbench}. Programming contests have long done something similar: a submission is first judged on a part of the tests, and on the full set after the round \cite{codeforcespretests}. All of these rate models or people. Here the held-out checks decide about one piece of work for one owner.
+
+\paragraph{Fixing the test in advance.} Fixing the exam with a fingerprint is a hash-based commitment. Commitment schemes are an established cryptographic tool \cite{naor1991commitment}, and Halevi and Micali give a practical one that rests only on collision-free hashing \cite{halevi1996commitment}. Ours is the plain everyday form, a hash with a random number inside, and not their scheme. A web page by Falsify describes sealing the criteria of an evaluation by hash together with an independent time stamp \cite{falsify2026sealed}. We have no such time stamp. The closest work we found is BenchCT by Shan et al.\ \cite{shan2026benchct}: analyses are registered before the run, models are benchmarked inside confidential virtual machines, and the certificates go to a public append-only log. That is stronger than our card about who ran what. It rates a model on a benchmark that stays hidden. Here a small exam is written for one wish and shown at the end, so that anyone can run it again on an ordinary computer.
+
+\paragraph{Evidence that travels with the work.} In proof-carrying code, a program arrives with a formal proof that it obeys a safety policy, and the receiver checks the proof without trusting the sender \cite{necula1996pcc,necula1997pcc}. We borrow the arrangement and not the strength: what travels with the work here is an exam that can be run again, which is far weaker than a formal proof. Truthgate signs a record of a coding agent's tool calls outside the agent's sandbox, and runs hidden tests on the result \cite{ghosh2026truthgate}. The in-toto framework signs the steps of a software supply chain \cite{torresarias2019intoto}, and its attestation format has a form for test results \cite{intototestresult}. SLSA defines levels of assurance about how an artifact was built \cite{slsa12}. Our card is a form of its own. It adds the exam itself and a list of what was not checked, and it has none of their rules for keys and build machines.
+
+\needspace{8\baselineskip}
+\section{Problem and threat model}\label{sec:threat}
+\subsection{Setting}
+There are four roles. The \textbf{owner} wants something made and can judge a plain sentence, but need not read code. The \textbf{examiner} is a model that writes checks. The \textbf{worker} is a model that writes the work. \textbf{Atlas} is ordinary program code: it stores the plan, filters and seals the exam, runs the test room and signs the card. Examiner and worker may be the same model. A fifth party, the \textbf{receiver}, may later get the work and its card from the owner.
+
+\subsection{What we defend against}
+\begin{table}[htbp]\centering\small
+\caption[Threats, and what the procedure does about each]{Threats, and what the procedure does about each.}\label{tab:threats}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}L{0.31\linewidth}L{0.36\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule
+Threat & Measure & What remains \\\midrule
+The worker says it is done when it is not & Its statements are ignored. Only marking counts & Faults that no check looks for \\\addlinespace
+The worker fits its work to the checks & About two thirds of the checks are secret, and nothing about them is reported back & The open checks can still be fitted \\\addlinespace
+A check is wrong and rejects good work & Second answer filter; stopping to ask when tries keep failing the same check; the owner can remove a check, and the card says so & A mistake the examiner makes twice \\\addlinespace
+A check proves nothing & Rules without a model, the inert work, and the page as it is at the start & Checks that are real but weak \\\addlinespace
+A check claims more than it does & The model compares its sentence with its steps & The same model judges this \\\addlinespace
+The exam as a whole looks at too little & A stricter round; uncovered sentences and the measure of \cref{sec:strength} are on the card & The examiner's own word on coverage, and a rough measure. This was the most frequent failure in our whole jobs \\\addlinespace
+The plan contradicts itself & The model follows it to every ending before the owner reads it & Contradictions that neither notices \\\addlinespace
+The exam is changed after the fact & Fingerprint recorded before the first try & The clock and the record are those of one computer. Whoever controls it can make both anew \\\addlinespace
+The work attacks the computer or fakes its results & Sandboxed browser without network or file access; a page is read from an isolated context & Unknown faults in the browser. Work that recognises the test room and behaves differently there, or shows words a person would not see \\\addlinespace
+A receiver gets a forged or hostile file & Strict reading, signature, fingerprints, and marking again & Anyone can sign an easy exam with a key of their own \\
+\bottomrule\end{tabularx}\end{table}
+
+\Cref{tab:threats} lists the threats. The \emph{work} is treated as hostile, because a program written by a model may do anything. An \emph{exam} from elsewhere is also treated as hostile, which is why it cannot contain code. The worker model is not assumed to be malicious. It is enough that a process of repeated trying, with feedback, drifts towards whatever is measured.
+
+\subsection{What we do not defend against}
+The owner's own computer is trusted by its owner. A receiver has no way to know that it was honest, and must rely on marking again. The procedure does not look for hidden bad intentions in the work, does not judge looks, and does not find requirements that nobody wrote down. When the owner opens the finished file, it runs in an ordinary browser with everything that browser allows.
+
+
+\needspace{8\baselineskip}
+\section{Method}\label{sec:method}
+\subsection{The agreed plan}
+A model turns the wish into a plan, which is data: a title, a kind (\emph{page} or \emph{functions}), up to \num{12} sentences that say when the work is done, and up to \num{24} names. Each name has a type (button, field, choice, output, area or function) and a meaning, for example:
+\begin{lstlisting}
+count (output): how many books are lent, only the number, starts at 0
+\end{lstlisting}
+Before the owner sees the plan, the model is asked to follow it to the letter, from the start to every way it can end and to every word a part can show, and to correct what does not fit together. A corrected plan is followed once more. If the answer cannot be used, the plan stands as it was. We added this after a plan for a brick-breaking game said both that \emph{Start} sets everything back and that \emph{Start} goes on after a lost ball (\cref{sec:whole}).
+
+The owner reads the plan, may change, add or remove sentences, and agrees. The names can be looked at but not changed on our screen. This is normally the one point at which a person has to decide something. The exceptions are described in \cref{sec:tries,sec:card}.
+
+The names are what allows two models to work apart. On a page they are the \texttt{id} attributes of elements. In a file of functions they are the names of global functions. Examiner and worker never talk to each other. Both get the plan. The worker also gets the owner's original words and the open checks, which the examiner wrote. The examiner gets neither the owner's words nor any work.
+
+A page plan must name at least one output or area, since otherwise nothing could be observed. For things that move by themselves, the planning model is told to write down what surely happens when nobody steers, and within how many seconds. Everything a model writes is read leniently and then rebuilt from known fields inside fixed limits. What does not fit in a plan is dropped or shortened. In a check, a number outside the limits drops the check, because a smaller number would make it another check.
+
+\subsection{Checks are data}\label{sec:checks}
+A check is one plain sentence and at most \num{16} steps from the closed list in \cref{tab:steps}. It must contain at least one step that looks. An exam holds at most \num{24} checks. Together the steps of one check may take at most \SI{60}{\second}, estimated from their waits, clicks and key presses.
+
+\begin{table}[htbp]\centering\small
+\caption[The complete step language]{The complete step language. Comparisons are \emph{equal}, \emph{more} or \emph{less}.}\label{tab:steps}
+\begin{tabularx}{\linewidth}{@{}lL{0.37\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule
+Step & Meaning & Detail \\\midrule
+click & press a part, or a thing in an area, up to 60 times & real mouse events; a thing is named by its place, the words on it, or both \\
+double, right click & press twice, or with the right button & \\
+drag & drag a part onto another, or a slider to a share of its width & \\
+type & replace what is in a field & at most 400 characters \\
+choose & pick from a list & by the words shown or the value \\
+press & press a key, up to 60 times, or hold it & held at most \SI{3}{\second} \\
+reopen & close the page and open it again & what it stored is kept, what it had in memory is gone \\
+wait & let time pass & at most \SI{5}{\second} \\\midrule
+see text & a part, or the page, shows these words (or does not) & upper and lower case count as the same \\
+see empty & a part shows nothing (or something) & \\
+see number & the first number shown compares to a value & equal means within \num{0.005} \\
+see count & number of children of a part & \\
+see changed & a part looks different (or does not) & words, value or pixels \\
+see moved & a part is at another place (or is not) & at least 2 pixels, in a given direction if one is named \\
+\dots\ within & wait until a text, empty, number or count look is true & at most \SI{30}{\second} \\\midrule
+call & call a function with values; the answer must be this & JSON values; numbers within a relative \num{e-9} \\
+\bottomrule\end{tabularx}\end{table}
+
+Because a check cannot hold code, an exam that was written by a model or sent by a stranger can do nothing except these steps, inside the test room. Each check starts with the work freshly opened and nothing stored, so checks do not depend on each other.
+
+``Changed'' and ``moved'' are measured from the last time this check looked at the part, or from its beginning. Right after \emph{reopen} they are measured from the moment before the page was closed. As soon as something is done after that, waiting included, they are measured from the moment the page was opened again. Local storage, IndexedDB and cookies survive a \emph{reopen}, so a sentence such as ``it remembers my list'' can be checked.
+
+The examiner does not write JSON. It writes one line for each step, as in this example:
+\par\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+CHECK Lending two books counts to 2
+FOR 1, 3
+WORK count starts at 0. Dune makes 1, Emma makes 2. The list has 2 lines.
+type book: Dune
+click lend
+type book: Emma
+click lend
+see count = 2
+count list = 2
+\end{lstlisting}
+\end{minipage}\par
+In our first pilot, most page exams that a small model wrote in a JSON format could not be read. We have not measured the lines on small models. A line that cannot be read costs its check and not the whole answer. An answer that was cut off keeps the checks before the cut, and the last one only if what is there of it can be read. A step that could mean two things drops its check.
+
+The reader is strict once the steps have begun: a line it does not know drops the check, because without that line the check would mean something else. Talk is allowed before the first step, and from an empty line until the next step. There, an unknown step is recognised only by a list of usual words. Some lines can still be read in another way than they were meant. For example, \texttt{see state = playing or over} looks for exactly these words. The filters come after the reader and may catch such a check.
+
+The \texttt{FOR} line names the sentences of the plan that the check is about. This is the examiner's own word and is not tested.
+
+The \texttt{WORK} line comes before the steps on purpose. The examiner must derive what the plan says will happen, with every sum, before it writes an expected value.
+
+\subsection{The exam is examined}\label{sec:filters}
+An exam with one wrong check turns all good work away. An exam that checks nothing lets all bad work through. Both are failures of the exam, so checks have to earn their place. \Cref{fig:filters} shows the order.
+
+\pic[0.8\linewidth]{filters}{How a check gets into the exam}{Box 1 needs no model, box 2 only the test room. Dropped checks go back to the examiner with the reason}{filters}
+
+\paragraph{Rules without a model.} A page check that does nothing before it looks is dropped, because the state of a freshly opened page is not what the check is for. The one exception is a check that waits and then looks for a change or a movement. A check that uses a name outside the plan, never looks at anything, or counts things drawn on a canvas, is dropped too.
+
+\paragraph{The inert work filter.} From the plan, and without a model, Atlas makes the \emph{inert work} $w_0$: a page that has every agreed part and no behaviour, in which every output shows \texttt{0}, or functions that return nothing. A check $c$ that $w_0$ passes gives no evidence and is thrown away. Let $m(w,c)\in\{0,1\}$ be the result of marking work $w$ with check $c$. A check survives only if $m(w_0,c)=0$.
+
+\paragraph{The second answer filter.} The remaining checks are turned into questions. The steps stay, and the sentence that describes the check is taken out. Where a look expects an exact number or the value of a function, that value is taken out too. The other looks become yes-or-no questions, which still name the words or the limit looked for. For them the second answer is a weaker and leading test. A look that may wait asks whether the thing surely comes true in that time if nobody does anything. In a new conversation the examiner model gets the plan and these questions, and works out what must be seen, or answers that the plan does not settle it. A check survives only if every one of its looks gets the same answer as before. This filter removes slips in arithmetic and expectations the plan does not support. It cannot remove a misunderstanding that the model has both times. If the answer is cut off, the checks it did not reach are asked once more in two halves.
+
+\paragraph{Does it do what it says?} The owner reads the sentence of a check and not its steps. So the examiner model is shown both and asked whether the steps bring about what the sentence speaks of, and look at it. ``\emph{Start} works after the game is over'' is thrown away if no step makes the game end. Only a plain ``no'' removes a check.
+
+\paragraph{The page as it is at the start.} A game with dead arrow keys passes ``pressing Right keeps the lives at 3''. Such checks are not worthless, but an exam made of them is. The model is therefore asked what each part of the page shows when it has just been opened, and Atlas makes a second page $w_1$ that shows this and does nothing. A check that $w_1$ passes only sees that something stayed as it was. An exam may hold at most three of these, and must hold at least three of the other kind. We added this after a brick-breaking game whose exam would have passed a game with dead arrow keys.
+
+If $e(c)$ and $e'(c)$ are the first and the second derivation, $d(c)$ says that the steps were not found to differ from the sentence, and $S$ is the set of start-like checks kept so far, the condition is
+\begin{equation}
+  \text{keep}(c)\iff m(w_0,c)=0 \;\wedge\; e'(c)\equiv e(c)\;\wedge\; d(c)\;\wedge\;\bigl(m(w_1,c)=0\;\vee\;|S|<3\bigr),
+\end{equation}
+where $\equiv$ allows the tolerances of \cref{tab:steps}. For functions there is no $w_1$, and the last term is always true.
+
+\paragraph{Rounds.} The examiner is first asked for \num{12} checks, and is told to write out its working before every expected value. As long as fewer than six checks beyond the start-like ones have survived, it is asked again, up to four requests in all, and told what was thrown away and why. Once six have survived, one last request asks for something else. The examiner picks the four plan sentences that are easiest to get wrong without noticing, names how somebody could get them wrong (a limit that is passed, something done a second time, an old value that stays), and writes four checks that such work fails. It is also told which sentences no check names yet. These checks pass through the same filters. We call this the \emph{stricter round}. If fewer than six checks have survived in the end, or fewer than three that are not start-like, there is no exam and no work is started.
+
+If the examiner named sentences for every check, those that no check is about are listed on the card as not checked. If it left them out of any check, the card says nothing about this.
+
+None of this makes an exam right. One wrong check in the secret part turns good work away. We tried one further filter on paper and do not use it: dropping checks that no try passes. \Cref{sec:whatif} shows why.
+
+\subsection{The seal}\label{sec:seal}
+The exam is an object with five fields: a version, the fingerprint of the plan, a random value of \num{24} bytes, the list of checks, and the identifiers of the open checks. Its fingerprint is
+\begin{equation}
+  \begin{aligned}
+  h_P&=\operatorname{SHA256}(\operatorname{canon}(P)),\qquad E=(v,\;h_P,\;r,\;\text{checks},\;\text{open}),\\
+  h_E&=\operatorname{SHA256}(\operatorname{canon}(E)),
+  \end{aligned}
+\end{equation}
+where $P$ is the plan, SHA-256 is as in \cite{fips1804}, and $\operatorname{canon}$ writes JSON without spaces and with the keys of every object in sorted order. The idea is the same as that of the JSON Canonicalization Scheme \cite{rfc8785}. We do not claim conformance with it.
+
+The fingerprint and the time are recorded on the owner's computer before the first try, and Atlas refuses to go on with an exam that does not fit the record. Somebody who can change Atlas's files or program could make a new exam and a new record. Only a fingerprint that was given to somebody else before the work would show more, and that is not built (\cref{app:variations}). The random value $r$ hides the content: without it, somebody could guess likely checks and compare fingerprints. With it, the fingerprint can be shown at once and gives nothing useful away. Any later change to a check, to the plan, or to which checks were open changes the fingerprint.
+
+\subsection{Secrecy}\label{sec:secrecy}
+Of $n$ checks, $\min(n,\max(2,\operatorname{round}(n/3)))$ are chosen at random and are \emph{open}. The worker sees them as examples, with their steps and expected values, so a wrong open check misleads it. The others are secret. Two rules keep them so.
+
+\paragraph{Marking in two rounds.} In the first round the test room is given only the open checks. Whatever goes wrong there, including errors the page reports, may go back to the worker so that it can mend its work. Only work that passes this round is marked with the whole exam, and that ends the try whatever the result. An error that appears while a secret check runs therefore cannot slip into a later prompt, because the test room did not have the secret checks when that prompt was made. The second round runs every check again, the open ones too, so the card reports one marking of one piece of work.
+
+\paragraph{No trace in the prompts.} The worker is not told that there are secret checks, how many there are, or that any failed. The next try starts with the same kind of prompt as the first. For the same open checks and the same answers of the model, every prompt is the same to the letter, whether there are 4 secret checks or 12, passed or failed. A test in the source code requires this. The number of open checks does depend on the size of the exam, so a worker that knew the rule could estimate how many are secret.
+
+The secrecy is towards the model only. The owner sees the whole exam once the tries have ended, and the card holds all of it, so an exam is used for one piece of work.
+
+\pic[0.85\linewidth]{secrecy}{Who sees what}{The worker gets the owner's words, the plan, the open checks, and what went wrong with open checks. It gets nothing about secret ones}{secrecy}
+
+\Cref{fig:secrecy} shows the exchange. Without these rules, repeated trying with feedback would tend to produce work that satisfies the checks and not the wish.
+
+\subsection{Tries}\label{sec:tries}
+A try is a fresh answer and up to two mends. \Cref{fig:try} shows its states, and \cref{alg:run} gives the whole loop. Each try starts from nothing, with no memory of earlier tries, and at another sampling temperature (the sequence is \num{0.3}, \num{0.7}, \num{0.5}, \num{0.9}, \num{0.2}, \num{1.0}, \num{0.6}, \num{0.8}, then again). A bad idea in one try is not carried into the next. The request for a mend holds the plan, the file and what failed, but not the owner's words or the open checks that passed. If a mend returns the same file unchanged, mending stops. An answer without a usable file, or a file too long to send back, is asked for afresh, and this counts as a mend.
+
+\paragraph{Stopping to ask.} When three tries in a row pass the basics, fail the same one or two checks and pass at least as many others, Atlas stops and asks the owner to look. Either the work has a stubborn fault or the exam is wrong. Atlas cannot tell which, and it does not decide. The worker is told nothing. If the owner says to keep trying, Atlas does not stop for the same checks again.
+
+\pic[0.68\linewidth]{try}{The course of one try}{It ends when the whole exam has been run, or when no mends are left}{try}
+
+\begin{algorithm}[tbp]
+\caption{Trying until the exam is passed}\label{alg:run}
+\begin{algorithmic}[1]
+\Require the owner's words $a$, plan $P$, sealed exam $E$ with open checks $O\subseteq E$, basics $B$, limits on tries and time
+\For{$k=1,2,\dots$ while tries and time are left}
+  \State $w\gets$ \Call{Work}{$a,P,O$, temperature $\tau_k$}
+  \For{$i=1,2$ while $w$ fails $B$ or $O$}
+    \State $w'\gets$ \Call{Mend}{$P,w$, what failed in $B$ and $O$}
+    \State keep the better of $w$ and $w'$ as $w$
+  \EndFor
+  \If{$w$ passes $B$ and $O$}
+    \State mark $w$ with $B$ and all of $E$ \Comment{the only use of the secret checks while trying}
+    \If{everything passed} \State \Return $w$ with a signed card \EndIf
+  \EndIf
+  \If{tries $k-2$, $k-1$, $k$ failed the same one or two checks, and the owner was not asked about these}
+    \State leave the loop and ask the owner \Comment{the worker is told nothing}
+  \EndIf
+\EndFor
+\State mark the best kept tries, at most three, with $B$ and all of $E$; \Return one that passes, with a card
+\State otherwise \Return nothing as passed; the best tries stay available to the owner, marked as such
+\end{algorithmic}
+\end{algorithm}
+
+Five \emph{basics} are checked for every page, whatever the exam says: it opens without errors, something can be seen, it does not freeze, it needs nothing from the internet, and every agreed part is there. For functions the second one does not apply, which leaves four. A failure of a model server or of the test room does not count as a try, and three in a row end the run. A try that is under way when the time ends is finished. The five best tries are kept. The owner sets between \num{1} and \num{200} tries and at most \num{24} hours. The tries run through the ordinary job queue at low priority.
+
+\subsection{The test room}\label{sec:room}
+The test room is a separate Electron process. Chromium separates a browser kernel from a rendering engine that runs in a restricted sandbox \cite{barth2008chromium}, and Electron lets an application force that sandbox on for every renderer \cite{electronsandbox}. The room does so, and before its first job it opens a trial page and checks that the sandbox is really on. If it is not, the room refuses to work.
+
+\begin{itemize}
+\item \textbf{Isolation.} Every check gets a new session that exists only in memory. The room's own rights are those of an ordinary program. Requests other than to the one file are cancelled, name resolution and the proxy lead nowhere, and downloads, permissions, pop-up windows and device access are denied. A content security policy blocks every outside source, while scripts inside the file are allowed. The attempt to load something from outside is noted and fails a basic.
+\item \textbf{Real input.} Clicks, dragging, typing and keys are sent as browser input events, at a point where a person could hit the part. Choices in a list, and date, colour and slider fields, are set directly, with the events a page expects. A part that is hidden or covered cannot be pressed.
+\item \textbf{Reading that is harder to fake.} What a page shows is read from an isolated script context that sees the same document but not the page's changes to the browser's functions. Those functions are taken before the page runs.
+\item \textbf{Expected values stay outside.} For a page, they are compared in the room and are never sent into the page. For functions, only the arguments enter.
+\item \textbf{Limits.} A page has \SI{6}{\second} to open and is taken as frozen after \SI{4}{\second} without an answer. A page that uses more than \SI{700}{\mega\byte}, or keeps more than \num{1.6} processor cores busy for \num{12} seconds in a row, is closed. All of these count as failures of the work. The page runs at a lower priority than other programs.
+\end{itemize}
+
+A look is repeated for up to one second before it fails, the way a person looks twice, or for as long as its \emph{within} says. The exceptions are ``has not changed'' and ``has not moved'', which are judged once, after a quarter of a second. Failures are described in plain sentences, because an open check's failure is what the worker gets for mending.
+
+As built now, the room does \emph{not} stop the following. Work can find out that it is in the test room, for example from the address it is opened at, and behave differently there. Words of a message box count as shown, although no box comes up. Text in the colour of its background, or too small to read, counts as shown. Functions are called in the work's own context, and their answers are turned into JSON there, so work that changes \texttt{JSON.stringify} can change the answer that is compared, though it does not learn the expected value. A page that keeps the processor busy only now and then stays under the limit. The room protects the computer, and it makes cheating harder. It does not make cheating impossible.
+
+\subsection{The card}\label{sec:card}
+Work that passes is released with a card. \Cref{tab:card} lists its content. The card is signed with Ed25519 \cite{rfc8032}, using a key that each installation makes for itself. The signature covers the canonical form of everything else on the card.
+
+\begin{table}[htbp]\centering\small
+\caption[What the card holds]{What the card holds.}\label{tab:card}
+\begin{tabularx}{\linewidth}{@{}L{0.24\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule
+Part & Content \\\midrule
+Request & the wish in the owner's words, and the agreed plan \\
+Exam & all checks, the random value, and which checks were open; the exam's fingerprint \\
+Work & the fingerprint of the work \\
+History & when the exam was sealed, when the first try began, how many tries there were, which one passed \\
+Who did it & the models that worked and examined, their families, on which PC, and whether they were the same model \\
+Results & each basic and each check, and the test room's version \\
+Removed checks & every check the owner took out as wrong, and when \\
+Not checked & plain sentences on what the card does not cover, including plan sentences that no check names \\
+Strength & how many copies with a fault were made, and how many the exam noticed (\cref{sec:strength}); absent if not measured \\
+Key and signature & the public key of the installation and the signature \\
+\bottomrule\end{tabularx}\end{table}
+
+The \emph{not checked} list is made by rule from the rest of the card. It always says that nobody judged the looks, that only the listed checks were made, and that nobody looked for bad intentions in the code. It also says that a model wrote the exam and can be wrong or, if the same model or one of the same family did both jobs, that one mistake can be in both. A card that says something else here is refused when it is read. A sender can therefore not change the warnings without also changing the facts they are made from. Those facts (which models, which PC, which checks were removed) are the sender's own statements. A dishonest sender can falsify them and sign the result.
+
+If tries have ended without a pass, the owner may take out a check that is wrong. At least one has to stay, and our screen offers only checks that none of the kept tries passed. The sealed exam stays as it is. The kept tries are marked again without asking a model, and the card names what was taken out. A try that now passes all the rest gets the card.
+
+\subsection{How closely the exam looks}\label{sec:strength}
+An exam that lets everything through looks just like a good one on the card. So once work has passed, Atlas makes copies of it with one small fault each, by rule and without a model. There are seven kinds of fault: a sum works the other way ($+$ becomes $-$), a limit is one step off, a condition is turned round, ``and'' becomes ``or'' or the other way, a number is one off, a step is left out, and something that should react does nothing. The kinds take turns, since otherwise most faults would be changed numbers. The choice is derived from the fingerprint of the work, so the same work always gets the same copies.
+
+The work itself is marked once more first. If it does not pass a second time, nothing is measured. Then up to \num{20} copies take the same exam, each only until something fails, for at most two minutes in all. Copies that cannot be parsed are not made, and a copy that was not finished in time does not count. With fewer than five copies nothing is said. Otherwise the card says, for example: ``Atlas broke copies of the finished work in 20 small ways. The exam noticed 15.''
+
+Nobody waits for this. The work is handed over first, and the card is signed again when the number is known. The number never reaches a model and never counts against the work. It is a rough sign and not a share of the truth. Some of these faults change nothing anybody could see, so a good exam need not notice them all. Noticing them all does not mean that the exam would notice every mistake a model makes.
+
+\subsection{Checking somebody else's proof}\label{sec:verify}
+A proof file holds the card and the work. The receiver's Atlas proceeds as in \cref{fig:verify}.
+
+\pic[\linewidth]{verify}{What a receiver's installation does with a proof file}{A failed signature or fingerprint is reported next to the results of the new marking. Checks that the owner took out are not run}{verify}
+
+Reading is strict: every field is rebuilt from the known ones, and a plan or an exam that would be changed by rebuilding is refused. The signature shows that the card was not changed since one particular installation made it. No name is tied to the key, so the receiver has to know whose it is, and anyone can change a piece of work and sign a new card with a key of their own. The signature does not show that the installation was honest. The times, the number of tries, the models, the strength measure and that the exam was secret are its own word. The part that needs no trust in the sender is running the exam again. Even that shows only that the work passes \emph{this} exam, so a receiver should read the checks, which are plain sentences for that reason.
+
+\section{Implementation}\label{sec:impl}
+The implementation is written in TypeScript for Node.js, with the test room as an Electron program. \Cref{tab:code} maps the method to files. Models are reached through one function that takes messages and returns text, so the procedure does not depend on a particular model or server.
+
+\begin{table}[htbp]\centering\small
+\caption[Where each part of the method is in the source code]{Where each part of the method is in the source code.}\label{tab:code}
+\begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}X@{}}\toprule
+File & Content \\\midrule
+\path{src/core/proof/types.ts} & the shapes and most limits of plans, checks, exams, cards \\
+\path{src/core/proof/exam.ts} & reading model output, the inert work and the page at the start, the second answer, all prompts, canonical form and fingerprints \\
+\path{src/core/proof/run.ts} & following the plan, writing and filtering the exam, tries, two-round marking, stopping to ask \\
+\path{src/core/proof/marker.ts} & starting, watching and replacing the test room \\
+\path{src/marker/room.cjs} & the test room \\
+\path{src/core/proof/strength.ts} & making copies with a fault, and counting what the exam notices \\
+\path{src/core/proof/card.ts} & signing, strict reading, verification, marking again \\
+\path{src/core/proof/proof.ts} & storing and running proofs for the owner \\
+\path{src/core/parts/proof.ts}, \path{src/ui/proof.js} & the addresses the screen uses, and the screen \\
+\path{tools/proof/} & the jobs, truth checks, seeded faults and scripts of the experiments, the whole jobs and the strength measurement \\
+\bottomrule\end{tabularx}\end{table}
+
+Three details matter for anyone who builds this again. First, hidden ``thinking'' text that some models write is removed before an answer is read. Second, a room that hangs or dies is replaced, and the checks that were open at the time are repeated one by one, so that a page that kills the room is blamed and its neighbours are not. Third, answers have room: up to \num{12000} tokens for an exam and \num{16000} for the stricter round and for work, hidden thinking included. The model's own memory can make this less.
+
+\section{Experimental setup}\label{sec:setup}
+\subsection{Questions}
+We ask four questions. Do the generated exams reject correct work? Do they let wrong work through? Does Proof hand over right work, and only right work? Is that better than taking the first answer?
+
+\subsection{Jobs and ground truth}
+We wrote \num{30} small jobs in the kind of words an owner uses: \num{12} sets of functions (for example a loan calculation or the most frequent words of a text) and \num{18} pages (for example a stopwatch, a calculator or tic-tac-toe). Each job has a plan settled by hand, so the quality of generated plans is \emph{not} tested. Each also has \emph{truth checks} written by hand, \num{216} in all, one correct solution, and two \emph{broken versions}, in each of which one place of the correct solution is changed so that it quietly misbehaves. The truth checks define ``right'' in this paper. No model ever sees them, nor the solutions. A script confirms that every correct solution passes all truth checks and that every broken version fails at least one.
+
+\subsection{Measures}
+\begin{itemize}
+\item A check is \textbf{bad} if the known correct solution fails it.
+\item A broken version is \textbf{missed} if no check that is itself sound, and no basic, fails on it. A bad check gets no credit for rejecting a broken version, since it rejects everything.
+\item A result is a \textbf{false pass} if Proof hands it over and it fails a truth check.
+\end{itemize}
+
+For a count $k$ of $n$ we give the Wilson score interval \cite{wilson1927} at the 95\% level,
+\begin{equation}
+  \frac{1}{1+z^2/n}\left(\hat p+\frac{z^2}{2n}\pm z\sqrt{\frac{\hat p(1-\hat p)}{n}+\frac{z^2}{4n^2}}\right),\qquad \hat p=\frac kn,\; z=1.96,
+\end{equation}
+which is among the intervals recommended for small $n$ \cite{brown2001interval}. The interval treats cases as independent. All intervals in this paper were computed again from the counts. For bad checks we give no interval, because the checks of one exam tend to go wrong together. For missed faults, two versions come from each job, so the interval is probably too narrow.
+
+\subsection{The three runs}
+\begin{table}[htbp]\centering\small
+\caption[Settings of the three runs]{Settings of the three runs. The first differs from the others in almost everything. The third differs from the second in the method and in the jobs. No difference in results can be put down to one cause.}\label{tab:setup}
+\begin{tabularx}{\linewidth}{@{}L{0.24\linewidth}L{0.21\linewidth}L{0.22\linewidth}>{\raggedright\arraybackslash}X@{}}\toprule
+ & Experiment 1 & Experiment 2 & Experiment 3 \\\midrule
+Jobs & 10 & 10 & the other 20 \\
+Worker & Qwen2.5 3B & Qwen4 35B-A3B, Q4\_K\_M & as experiment 2 \\
+Examiner & Gemma 3 4B & same as the worker & same as the worker \\
+Exam format & JSON, held to the exact shape by the engine & one line for each step & one line for each step \\
+Inert work filter & yes & yes & yes \\
+Second answer filter & no & yes & yes, but not asked again when cut off \\
+Sentence against steps & no & no & yes \\
+Page at the start & no & no & yes \\
+Stricter round & no & no & yes, asking for 8 checks \\
+Tries for a job, mends & up to 3, up to 1 & up to 3, up to 2 & up to 5, up to 2 \\
+Longest answer & \num{2500} tokens & \num{12000} tokens & \num{12000} tokens \\
+Memory for each request & \num{8192} tokens & \num{32768} tokens & \num{32768} tokens \\
+Hidden thinking & off & on & on \\
+Jobs at once, seed & 4, seed 1 & 1, seed 1 & 1, seed 1 \\
+\bottomrule\end{tabularx}\end{table}
+
+\Cref{tab:setup} gives the settings. The order of the jobs is given by the seed. Experiments 1 and~2 use ten jobs each, four sets of functions and six pages. They share nine: experiment~1 has \emph{catch} where experiment~2 has \emph{counter}, which had also been in the pilots. The rules of experiment~1 were written down before its main run. Three jobs that had been looked at in pilots were left out, no job was dropped or swapped afterwards, and all ten were run to the end. In that run the engine forced the examiner's answer into the exact JSON shape, which Atlas itself did not do, so Atlas's own result at that time would have been worse.
+
+After experiment~2 the method was changed many times, so the same ten jobs were no longer a fair test. Experiment~3 uses the other \num{20} of the \num{30}, eight sets of functions and twelve pages. Except for \emph{catch}, they had not been used in a main run. Two of them, \emph{split-bill} and \emph{miles}, had been in the pilots of experiment~1. All \num{20} ran on one version of the method from start to finish. The script makes one try at a time, so the rule of stopping to ask (\cref{sec:tries}) did not act in it.
+
+\paragraph{None of the runs used the published version.} Three things were changed because of experiment~3 and are not in its numbers. A second answer that was cut off is asked again in smaller parts. The stricter round is shorter, since it had been cut off in most jobs. And the examiner is told to fill in every field again before each press.
+
+Experiments 2 and~3 ran on one computer with one graphics card, an NVIDIA GeForce RTX 4080 (16 GB), an Intel Core i7-13700KF and 32 GB of main memory. Experiment~2 ran on Windows 11 with llama.cpp build b13528. The model is larger than the free memory of the card, so its experts were kept in main memory, with a cache of those in use on the card. The hardware of experiment~1 is not in its records.
+
+\subsection{Whole jobs}
+The experiments start from plans settled by hand. To see the whole procedure, the same large model was also given wishes of one or two sentences, such as ``make me a snake game'', and wrote the plan, the exam and the page. Nobody corrected the plans. Afterwards we played or used each page by hand, with a real mouse and keys. There are no truth checks here, so the findings are only what we noticed.
+
+\subsection{Measuring the strength measure}
+The measure of \cref{sec:strength} was tried on the correct solutions of all \num{30} jobs, with their hand-written truth checks in place of the exam. This was done once, on a shared computer with four cores. It says how the measure behaves with careful checks. It says nothing about generated exams.
+
+\section{Results}\label{sec:results}
+\subsection{Overview}
+\begin{table}[htbp]\centering\small
+\caption[Results of the three runs]{Results of the three runs. Ranges are 95\% Wilson intervals. Dropped checks in experiment 3 are counted only for the 17 jobs that got an exam.}\label{tab:results}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xlll@{}}\toprule
+ & Experiment 1 & Experiment 2 & Experiment 3 \\\midrule
+Jobs & 10 & 10 & 20 \\
+First answer right & 1 (2--40\%) & 10 (72--100\%) & 17 (64--95\%) \\
+Right after the mends of the first try & 1 (2--40\%) & 10 (72--100\%) & 19 (76--99\%) \\
+Got an exam & 10 (72--100\%) & 10 (72--100\%) & 17 (64--95\%) \\
+Got a card & 0 (0--28\%) & 10 (72--100\%) & 16 (58--92\%) \\
+\textbf{Got a card although wrong} & none to count & 0 of 10 (0--28\%) & \textbf{1 of 16 (1--28\%)} \\
+Right work that ended without a card & 1 (2--40\%) & 0 (0--28\%) & 4 (8--42\%) \\\addlinespace
+Checks in the exams & 104 & 108 & 204 \\
+Bad checks (reject a correct solution) & 74 (71\%) & 0 & 4 (2\%) \\
+Exams with at least one bad check & 10 of 10 (72--100\%) & 0 of 10 (0--28\%) & 3 of 17 (6--41\%) \\
+Broken versions missed & 17 of 20 (64--95\%) & 6 of 20 (15--52\%) & 7 of 34 (10--37\%) \\\addlinespace
+Dropped: work that does nothing & 8 & 11 & 9, with the page at the start \\
+Dropped: second answer & not in use & 5, of which 3 bad & 48, of which 5 bad \\
+Dropped: sentence against steps & not in use & not in use & 5 \\
+\bottomrule\end{tabularx}\end{table}
+
+\Cref{tab:results,fig:results} give the overview, and \cref{tab:jobs,tab:jobs3} the single jobs. The worker sees the open checks from its first answer on, where there is an exam. ``First answer'' is therefore not the same as asking a model without Proof.
+
+\pic[0.92\linewidth]{results}{Four shares in the three runs}{Bad checks reject a correct solution, and missed faults are broken versions that no sound check catches. For these two, lower is better. The counts are 74 of 104, 0 of 108 and 4 of 204; 17 of 20, 6 of 20 and 7 of 34; 1 of 10, 10 of 10 and 17 of 20; 0 of 10, 10 of 10 and 16 of 20. The short stubs stand for zero. One of the 16 results handed over in experiment 3 was wrong}{results}
+
+\subsection{Experiment 1: the exams were unusable}
+Every one of the ten exams contained at least one bad check, so no correct work could have passed any of them. Nothing was handed over. The absence of false passes here is worthless: an exam that rejects everything never passes anything wrong.
+
+The bad checks fall into recognisable groups. Some had wrong arithmetic or wrong order in the expected value. Some expected things the plan did not say. Some were written against a misread situation, such as expecting a new line in a stopwatch's list when \emph{Lap} is pressed while the watch is stopped. The worker was weak too: of \num{30} tries, one gave right work, the first try at \emph{temp-live}, and a bad check turned it away.
+
+Two changes followed. The examiner now writes lines and derives its values first, and every expected value is worked out a second time.
+
+\subsection{Experiment 2: sound exams with gaps}
+No check in the ten exams rejected the correct solution. The second answer filter had dropped five checks, three of which were bad. The worker's first answer was right in all ten jobs, each first try passed its exam, and all ten results handed over were right by the truth checks.
+
+The weak point is coverage. Six of the twenty broken versions would have passed: a counter that goes below zero, a loan with simple interest, a moving square that leaves a trail, a tic-tac-toe game whose \emph{New game} button does nothing after a win, and two faults in the stopwatch (it starts from zero after a stop, and it records laps while stopped). Three of them are faults at a limit, on a second use, or at a moment when nothing should happen. The others are a wrong formula, a drawing fault and a button that does nothing in one state. The stricter round of \cref{sec:filters} was written after seeing these six, so the same jobs would not be a fair test of it.
+
+\begin{table}[htbp]\centering\small
+\caption[Experiments 1 and 2, job by job]{Experiments 1 and 2, job by job. ``Bad'' counts checks that reject the correct solution, ``missed'' counts broken versions out of two. A dash means that the job was not in that run.}\label{tab:jobs}
+\begin{tabular}{@{}llrrrrrr@{}}\toprule
+ & & \multicolumn{3}{c}{Experiment 1} & \multicolumn{3}{c}{Experiment 2}\\\cmidrule(lr){3-5}\cmidrule(l){6-8}
+Job & Kind & Checks & Bad & Missed & Checks & Bad & Missed\\\midrule
+basket & functions & 12 & 12 & 2 & 12 & 0 & 0\\
+loan & functions & 11 & 9 & 1 & 12 & 0 & 1\\
+temperature & functions & 12 & 8 & 2 & 10 & 0 & 0\\
+top-words & functions & 12 & 8 & 2 & 11 & 0 & 0\\
+calculator & page & 10 & 3 & 1 & 12 & 0 & 0\\
+catch & page & 9 & 8 & 2 & -- & -- & --\\
+counter & page & -- & -- & -- & 9 & 0 & 1\\
+move-square & page & 11 & 8 & 2 & 12 & 0 & 1\\
+stopwatch & page & 10 & 8 & 2 & 8 & 0 & 2\\
+temp-live & page & 9 & 2 & 1 & 12 & 0 & 0\\
+tictactoe & page & 8 & 8 & 2 & 10 & 0 & 1\\\midrule
+Sum & & 104 & 74 & 17 & 108 & 0 & 6\\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Experiment 3: twenty further jobs}\label{sec:exp3}
+\begin{table}[htbp]\centering\small
+\caption[Experiment 3, job by job]{Experiment 3, job by job. ``Bad'' and ``missed'' are as in \cref{tab:jobs}. ``First'' is the very first answer, and ``mended'' is the end of the first try. A dash means that there was no usable exam. The one try of those jobs is a plain answer without checks, made only for comparison.}\label{tab:jobs3}
+\begin{tabular}{@{}llrrrllrl@{}}\toprule
+Job & Kind & Checks & Bad & Missed & First & Mended & Tries & Card\\\midrule
+bowling & functions & -- & -- & -- & right & right & 1 & no\\
+clock-text & functions & 12 & 0 & 0 & wrong & right & 1 & yes\\
+days-between & functions & 15 & 0 & 0 & right & right & 1 & yes\\
+password & functions & 12 & 0 & 0 & right & right & 1 & yes\\
+roman & functions & 18 & 0 & 0 & right & right & 1 & yes\\
+slide-row & functions & 11 & 0 & 0 & wrong & right & 1 & yes\\
+split-bill & functions & 12 & 0 & 0 & right & right & 1 & yes\\
+tic-winner & functions & 12 & 0 & 0 & right & right & 1 & yes\\
+catch & page & -- & -- & -- & right & right & 1 & no\\
+click-race & page & -- & -- & -- & right & right & 1 & no\\
+countdown & page & 10 & 0 & 2 & right & right & 1 & yes\\
+guess & page & 8 & 1 & 2 & right & right & 4 & yes\\
+hangman & page & 11 & 0 & 2 & right & right & 1 & yes\\
+jump & page & 6 & 0 & 0 & right & right & 1 & yes\\
+miles & page & 12 & 0 & 0 & right & right & 1 & yes\\
+quiz & page & 19 & 0 & 0 & right & right & 1 & yes\\
+shopping & page & 10 & 1 & 0 & right & right & 1 & yes\\
+snake & page & 9 & 0 & 0 & wrong & wrong & 1 & yes, wrongly\\
+tip-page & page & 12 & 2 & 1 & right & right & 5 & no\\
+todo & page & 15 & 0 & 0 & right & right & 1 & yes\\\midrule
+Sum & & 204 & 4 & 7 & 17 right & 19 right & 27 & 16\\
+\bottomrule\end{tabular}\end{table}
+
+\paragraph{The first answer was usually right.} In \num{17} of \num{20} jobs the very first answer passed all truth checks. An exam cannot add much there. It can cost something, and it did.
+
+\paragraph{The exams held back more right work than wrong work.} Four jobs had right work and got no card. For \emph{catch}, \emph{bowling} and \emph{click-race} the examiner did not write enough usable checks. Proof itself would have started no work for these three. The script asked the worker once, without checks, so that a first answer could be compared, and that answer is counted as right work without a card and as one try. For \emph{tip-page} two bad checks turned away five right tries. In \emph{guess} one bad check turned away three right tries before a fourth, also right, passed. No try that was wrong at its end was turned away by an exam: there was only one such try in this run, and it passed.
+
+\paragraph{The checks helped with repairs.} Three first answers were wrong. Two of them, \emph{clock-text} and \emph{slide-row}, were put right after the worker was told which open checks had failed.
+
+\paragraph{One card was wrong.} The third was the snake game. It says ``Game over'' before the first game has begun. The plan did not say what it shows then, and no check looked. One wrong card in \num{16} is compatible with a true share anywhere from 1 to 28 in 100.
+
+\paragraph{Coverage.} Seven of \num{34} broken versions were caught by no sound check. For three of these seven, a bad check did fail. That earns the exam no credit, because the same check also rejects correct work.
+
+\subsection{A filter that looked good and was not}\label{sec:whatif}
+A tempting repair for bad checks is to drop those that no try passes, on the theory that a check nobody passes must be wrong. We wrote this question down before experiment~1 and worked it out from the same tries. It would have dropped \num{73} checks, \num{60} of them truly bad. It would then have handed over six of the ten results, and \emph{five of those six would have been wrong} (44--97\%). When the worker is weak, bad tries fail the good checks too, and the filter removes the very checks that hold the line. We do not use it.
+
+\subsection{Whole jobs, from one sentence to the card}\label{sec:whole}
+\begin{table}[htbp]\centering\small
+\caption[Whole jobs, first round]{Whole jobs, first round. All four got a card in the first try. The last column is what we found by hand.}\label{tab:whole1}
+\begin{tabularx}{\linewidth}{@{}lrr>{\raggedright\arraybackslash}X@{}}\toprule
+Wish & Minutes & Checks & Found by hand \\\midrule
+Snake & 9 & 13 & Plays well. No check looked at eating. \\\addlinespace
+Bricks & 9 & 11 & \textbf{Wrong.} One missed ball started the whole game again. The plan contradicted itself there, and no check looked. \\\addlinespace
+Memory cards & 7 & 12 & Works. No check found a pair or won a game. \\\addlinespace
+Budget planner & 5 & 10 & Works with the mouse. \textbf{Wrong:} Enter always counts as \emph{Add}, even on a \emph{Delete} button. No check pressed \emph{Delete}. \\
+\bottomrule\end{tabularx}\end{table}
+
+Two of the four pages in \cref{tab:whole1} had a fault, and both had a card. In both cases the exam had not looked at the place. After this the plan was followed to its end before the owner saw it, and the test room learned to wait for things and to press ``Delete in the second line''. Then two of the wishes were tried again, one of them twice (\cref{tab:whole2}). \emph{These re-tries are not a fair test of the changes}, because the changes were made for just these faults.
+
+\begin{table}[htbp]\centering\small
+\caption[Whole jobs, tried again]{Whole jobs, tried again after changes that were made for the faults of \cref{tab:whole1}. This is not a fair test. All three got a card in the first try, the last one after two repairs.}\label{tab:whole2}
+\begin{tabularx}{\linewidth}{@{}lrr>{\raggedright\arraybackslash}X@{}}\toprule
+Wish & Minutes & Checks & Found by hand \\\midrule
+Bricks & 16 & 8 & Right this time, but the exam was nearly empty: no check broke a brick or lost a life. \\\addlinespace
+Budget planner & 9 & 15 & Four checks press \emph{Delete}, and it takes out the right line. Enter is still \textbf{wrong}, and zero and negative amounts are accepted. \\\addlinespace
+Bricks, once more & 28 & 8 & The best one, played by hand to a win. The exam broke bricks, lost a life, and made the model repair a real fault. Still \textbf{wrong:} after \emph{Start}, Space or Enter begins the game again. \\
+\bottomrule\end{tabularx}\end{table}
+
+We then broke the last game by hand in three ways and gave it the same exam. The exam noticed that a lost ball cost no life. It did not notice that the arrow keys did nothing, nor that the game never ended. The step \emph{see moved} and longer waiting were added because of this.
+
+So a card did not always mean that everything was right. What went wrong in these seven jobs was always something the exam did not look at.
+
+\subsection{How much careful checks notice}\label{sec:strengthresults}
+\begin{table}[htbp]\centering\small
+\caption[The strength measure on correct solutions]{The strength measure on the correct solutions of all 30 jobs, with hand-written truth checks as the exam. Several copies come from each program, so the intervals are probably too narrow.}\label{tab:strength}
+\begin{tabular}{@{}lll@{}}\toprule
+ & 12 jobs with functions & 18 jobs with pages \\\midrule
+Faults noticed & 184 of 193 (91--98\%) & 276 of 340 (77--85\%) \\
+Seconds for one job, middle & 10 & 44 \\
+Seconds for one job, longest & 16 & 120 \\
+\bottomrule\end{tabular}\end{table}
+
+Even careful checks by hand did not notice \num{73} of \num{533} faults (\cref{tab:strength}). We looked by hand at \num{15} of these. Five change nothing anybody could see, one makes a stopwatch wrong by a thousandth, and nine are real faults that the hand-written checks miss, for example a game that is over after the first apple. The three games that move by themselves did worst, with 7 of 16, 11 of 20 and 11 of 20 noticed. The truth checks behind the other results in this paper therefore have gaps as well.
+
+\subsection{Cost}
+\begin{table}[htbp]\centering\small
+\caption[Model time and generated tokens]{Model time and generated tokens. Times are summed over requests and include reading the prompts. In experiment 1 four jobs ran at once, so less time passed on the clock. Tokens of experiment 3 were not available to us.}\label{tab:cost}
+\begin{tabular}{@{}lrrr@{}}\toprule
+ & Minutes & Tokens & Tokens per second\\\midrule
+Experiment 1, exams & 104.8 & \num{14068} & 2.2 for each job\\
+Experiment 1, tries & 203.8 & \num{36610} & 3.0 for each job\\
+Experiment 2, exams & 21.5 & \num{114066} & 88.2\\
+Experiment 2, tries & 6.3 & \num{31704} & 83.9\\
+Experiment 3, exams & 134.8 & -- & --\\
+Experiment 3, tries & 15.8 & -- & --\\
+\bottomrule\end{tabular}\end{table}
+
+Most of the cost of Proof on small jobs is the exam (\cref{tab:cost}). In experiment~2 exam and work together took about \SI{2.8}{\minute} of model time for each job. In experiment~3, with more filters and the stricter round, it was about \SI{7.5}{\minute}, of which \SI{6.7}{\minute} went into the exam.
+
+\needspace{8\baselineskip}
+\section{Discussion}
+\subsection{What the results support}
+Experiments 2 and~3 show that, for small jobs with settled plans, a \num{35}-billion-parameter mixture-of-experts model, shared between one consumer graphics card and main memory, can write exams that a correct solution mostly passes. Experiment~1 shows that this cannot be taken for granted: with two very small models and the first version of the method, most checks were bad. An exam has to be measured in both directions, because one that never passes wrong work may simply never pass anything.
+
+The results do \emph{not} show that Proof is better than taking the first answer. In experiment~2 all first answers were right. In experiment~3 the first answer was right in \num{17} of \num{20} jobs, and Proof handed over \num{15} right results and one wrong one. It lost four right results and gained two through repairs. Its card does carry something that a first answer lacks, a list of what was looked at, but one card in sixteen stood on wrong work. We expect an exam to pay off on larger jobs, where a first answer is wrong more often. That is a guess. Nobody has measured it.
+
+The results also do not show which change helped. Between experiments 1 and~2 the models, the exam format, the working before each expected value, the second answer, the number of mends, the memory, the length of answers and hidden thinking all changed at once. The second answer filter by itself explains little of the difference: before it ran, 3 of \num{113} checks were bad, and it removed those three together with two sound ones. In the 17 jobs of experiment~3 that got an exam it removed 48 checks, of which five were bad. What it removed in the three jobs without an exam was not recorded, so we cannot say whether it caused them.
+
+No run shows that many tries help. In experiment~1 trying more often did not produce more right work. In experiment~2 there was nothing left to improve after the first answer. In experiment~3 only one job was handed over after more than one try, and there every try had been right: the repeated tries got past a bad check and did not improve the work.
+
+\subsection{What the exams did not see}
+The wrong results we know of have one thing in common. The snake game of experiment~3 and the faults in the whole jobs were all in places the exam did not look at, or the plan did not settle. No filter in \cref{sec:filters} can add a missing check, except the stricter round, and that depends on what the same model thinks of. The uncovered sentences and the strength measure on the card are meant to make this visible to the owner. They do not repair it. An owner who cares about the result should still try it, as we did.
+
+\subsection{Tries, and the risk of passing by luck}
+More tries raise the chance of a pass. Do they also raise the chance of a wrong pass? A simple model helps. Suppose tries are independent, each being right and passing with probability $p$, or wrong and passing with probability $f$. With at most $n$ tries,
+\begin{equation}\label{eq:tries}
+ \Pr[\text{something is handed over}]=1-(1-p-f)^n,\qquad
+ \Pr[\text{wrong}\mid\text{handed over}]=\frac{f}{p+f}.
+\end{equation}
+Under these assumptions the share of wrong results among those handed over does not depend on $n$. It depends on the ratio of $f$ to $p$, so it is worst where the worker is weak, whatever the number of tries. A worker with $p=0$ and any $f>0$ will, given enough tries, hand over something wrong. The number of tries on the card matters for that reason: success at try \num{40} is weaker evidence than success at try \num{1}, because it suggests a small $p$. Tries by one model on one job are not independent, so \cref{eq:tries} is a guide to thinking and not a prediction. We have not measured $p$ or $f$ for hard jobs.
+
+More tries can also hide a bad exam. When right work is turned away again and again, a later try may pass because it happens to satisfy the bad check. Atlas therefore stops and asks after three tries that fail the same one or two checks.
+
+\subsection{Why secrecy, if held-out tests are not enough}
+Secret checks do not make an exam complete. They serve a narrower purpose: whatever the worker learns from feedback, it learns from the open checks alone, so the secret ones remain a fair sample of behaviour that was not trained on during mending. They are not untouched by selection, however. All tries face the same secret checks, and the first that passes is taken. How much this gains over showing everything has not been measured here, and the mixed finding on held-out tests in \cite{gabor2025evilgenie} is a reason for caution.
+
+\subsection{One model in both roles}
+Experiments 2 and~3 and all whole jobs used the same model as worker and examiner. This is the likely case at home, where there is often room for only one model. It is also the case with the clearest weakness: a misreading of the plan can be in the exam and in the work, and the exam then confirms the mistake. We have not compared it with two different models. The card states the weakness each time it applies.
+
+\section{Threats to validity}
+\begin{description}[style=nextline,leftmargin=1.2em]
+\item[Size.] Ten or twenty jobs per run is few. The intervals in \cref{tab:results} are wide. ``0 of 10'' is compatible with a rate above one in four, and so is ``1 of 16''.
+\item[Confounding.] The runs differ in models, method and jobs. No effect can be assigned to a cause, and the runs should not be added up.
+\item[Not the published version.] Each run used an earlier version than the published one. The changes made because of experiment~3 are not in its numbers, and nobody has measured whether they help.
+\item[Tuning on the same jobs.] The method was changed after experiment~1 and then run on mostly the same jobs. The re-tries of whole jobs came after changes made for just those faults. All jobs and prompts come from the same authors.
+\item[Easy jobs.] Most first answers were right. The runs say little about jobs at the edge of what a model can do, which is where Proof would be most useful.
+\item[Settled plans.] In the experiments plans were written by hand. In use, a model drafts them. In the whole jobs one drafted plan contradicted itself, and the result was wrong.
+\item[Ground truth.] ``Right'' means passing our hand-written checks. They have gaps as well (\cref{sec:strengthresults}). The broken versions were written by us and are not a sample of the faults that models make.
+\item[Judged by hand.] The whole jobs were judged by us, by playing and using the pages, without truth checks. There were seven, on four wishes.
+\item[One seed.] Each run used one seed, so variation between runs is unknown.
+\item[Incomplete records.] The raw records of experiment~1 were available for this paper. For experiments 2 and~3 we worked from the counts for each job and not from the exams and answers themselves. For the whole jobs and the strength measurement we worked from the written results in the project's documentation.
+\end{description}
+
+\section{Limits of the method}
+\begin{itemize}
+\item It does not prove that work is right. It shows that the work passed these checks. A card has stood on wrong work.
+\item Anything nobody thought of is not checked. Looks are not judged.
+\item With one model for exam and work, one misunderstanding can be in both.
+\item An exam can hold a wrong check. Then good work is turned away until the owner takes that check out.
+\item It does not stop work that is made to cheat the test room (\cref{sec:room}).
+\item It suits things that can be tried out. It does not suit a letter or a picture.
+\item Words and numbers drawn in a canvas cannot be read, so games must show their score and state in ordinary elements.
+\item The seal rests on one computer's clock and storage. A receiver cannot verify \emph{when} an exam was sealed.
+\item A signature shows which key signed a card. It does not show whose key it is, or that its owner is honest.
+\end{itemize}
+
+\section{Conclusion}
+Atlas Proof fixes what will be checked before any work exists, keeps most of it from the model that does the work, lets program code decide, and hands over evidence that others can run again.
+
+What we measured is mixed. With very small models every exam contained bad checks, and nothing was handed over. With a larger model, ten of ten small jobs were handed over and right, though the exams missed six of twenty seeded faults. On twenty further jobs the first answer was already right in seventeen. One card of sixteen was on wrong work, and four jobs with right work got no card, so the exams held back more right work than wrong. On small jobs we have therefore shown no advantage over taking the first answer. No run shows that many tries help. In whole jobs from one sentence, a brick-breaking game with a card started over after every missed ball, and a budget planner took Enter on a \emph{Delete} button for \emph{Add}. We found both by hand, because no check had looked.
+
+Every run used an earlier version than the published one, and the changes made because of the twenty jobs are not in the numbers. Whether the published version does better, whether trying many times pays off, and whether an exam is worth its time on larger jobs are open questions. The method, its code and its test jobs are published so that others can answer them too.
+
+\section*{Data and code availability}\addcontentsline{toc}{section}{Data and code availability}
+The method is described in \path{docs/PROOF.md} and implemented in \path{src/core/proof/} and \path{src/marker/} of the Atlas AI Command repository, under the MIT licence. This paper describes commit \texttt{6c7948ec} \cite{atlasproof}. The jobs, truth checks and broken versions are in \path{tools/proof/}, together with the scripts that run the experiments and compute their counts and intervals, the whole jobs and the strength measurement.
+
+The raw results of the runs (the exams, the models' answers and the pages they made) are not in the repository. For experiments 2 and~3 this paper gives the counts for each job in \cref{tab:jobs,tab:jobs3}. The versions used in the runs are earlier states of the code that are not in the public history. The script writes a short fingerprint of its prompts, test room and jobs, which is \texttt{63e1bed34cd7} for experiment~1, \texttt{35c96f2f056c} for experiment~2 and \texttt{cf6d4dd8dcdf} for experiment~3. The published version gives \texttt{dd70f4749768}. Running the published scripts again will therefore not repeat our numbers exactly.
+
+\section*{Acknowledgements}\addcontentsline{toc}{section}{Acknowledgements}
+This paper was drafted with the help of Claude, an AI model made by Anthropic, from the project's source code, documentation and experiment records. Claude was also used in writing the software. NightCurrent Labs LLC is responsible for the content.
+
+\appendix
+\section{Variations}\label{app:variations}
+We consider these part of the same idea, and describe them here so that they are free for everyone to use. What is built is said first in each part. \textbf{Everything else in this section is not built.}
+
+\paragraph{What is asked for.} \emph{Built:} one web page in one file, or one file of JavaScript functions, from a wish in words. \emph{Not built:} a wish given as a picture, a sketch, speech, an example or an existing program that must be matched. Questions back to the owner before the list is made. Several lists to choose from. A list that several people agree on. A change to work that exists, with an old exam that must still pass and a new one for the change.
+
+\paragraph{Who writes the exam.} \emph{Built:} the owner chooses any text model Atlas has: the same one, one of another family or maker, on another PC, or on the internet. \emph{Not built:} several examiners whose checks are put together, or kept only when others agree. A person who writes or approves some checks. An exam taken from a library, or from an earlier proof of similar work. An exam made from a formal description or from a program that already does it right.
+
+\paragraph{How an exam is examined.} \emph{Built:} the filters of \cref{sec:filters}, and counting how many copies broken by rule the exam notices (\cref{sec:strength}). \emph{Not built:} the second answer by another model, or by several with a vote. Broken versions made by a model, and asking for more checks until enough of them are caught. A known correct small example. Checks compared across several independently written tries. Running each check several times and dropping those that do not always come out the same. How much of the code the checks reach. A score for each examiner that is kept over time. A warning before the seal when a check depends on speed or luck.
+
+\paragraph{What a check can be.} \emph{Built:} the steps of \cref{tab:steps}. \emph{Not built:} pictures compared, sounds, how long something takes, how much memory it uses, whether it can be used with a keyboard or a screen reader, properties that must hold for many random values, relations between two calls when the right answer is not known, comparing two works with each other, a mathematical proof, checks of files, databases, web services, command line programs, whole projects, spreadsheets, documents, 3D models, circuits or the moves of a robot, in a fitting closed room or simulator. A model that looks at pictures as one check among others, named on the card as a judgement. Checks that count for more or less, or a pass mark below everything, when the card says so.
+
+\paragraph{Where it is tried.} \emph{Built:} one closed room, Chromium in Electron. \emph{Not built:} a container, a virtual machine, WebAssembly, another browser, a phone, several rooms whose results must agree, real devices. A room that looks like an ordinary browser to the work. Trap checks that show whether work behaves differently when it is tested. Marking in protected hardware.
+
+\paragraph{How secrecy is kept.} \emph{Built:} about a third open, picked at random, the same for every try. \emph{Not built:} any other share, none or all. Checks opened one after another as tries fail, with new secret ones in their place. Only the kind of fault or only a count given back. Another exam for each try. Checks with values drawn at random at the time of marking. The exam held by another PC or another person, who marks the work without giving the exam away. The exam encrypted until the end, for example with a key split between several people or opened by time.
+
+\paragraph{How it is sealed.} \emph{Built:} SHA-256 with a random number, recorded on this PC, and an Ed25519 signature. \emph{Not built:} any other hash or signature. The fingerprint given to other PCs, a public log, a time-stamping service, a blockchain or an e-mail before the work starts, so that the time does not rest on one PC. Every try recorded in a chain, so that none can be left out. A tree of fingerprints, so that single checks can be shown and the others only named. Keys in the computer's security chip, statements from the hardware about what program ran, and keys tied to a name. The card written in a common form such as an in-toto statement.
+
+\paragraph{How tries are made.} \emph{Built:} one after another with one chosen model, on this PC or another. \emph{Not built:} many at once on several PCs. Several different models taking turns or competing. Going on from the best try so far. Putting together parts of several tries. Cheap models first and larger ones when those fail. Work by a person, or by any program, marked by the same exam: nothing in the method needs the worker to be a model. A wish split into parts, each with an exam of its own, and one for the whole.
+
+\paragraph{What is done with the results.} \emph{Built:} the proof file, checked again by hand on another Atlas. The steps can be started by a program that holds the owner's key, through Atlas's local address. \emph{Not built:} the card as a condition: for a merge, a payment, a release, or for an agent that may use another agent's work only with a card. Proofs that build on other proofs. A PC that checks proofs for others, and several of them signing one card. A card that is taken back or runs out, and exams run again when a browser or a library changes. A card that leaves out names or the wish. Tries and their marks kept as material to train or choose models with, with the owner's consent. A public place where proofs can be found and checked again.
+
+\section{Fixed limits}\label{app:limits}
+\begin{table}[H]\centering\small
+\caption[Limits in the implementation]{Limits in the implementation. They are choices, not results.}\label{tab:limits}
+\begin{tabular}{@{}lr@{\qquad}lr@{}}\toprule
+Limit & Value & Limit & Value\\\midrule
+Sentences in a plan & 12 & Checks asked for at first & 12\\
+Names in a plan & 24 & Checks asked for in the stricter round & 4\\
+Fewest checks in an exam & 6 & Requests before the stricter round & 4\\
+Most checks in an exam & 24 & Start-like checks, at most & 3\\
+Steps in a check & 16 & Other checks, at least & 3\\
+Time for a check's steps & \SI{60}{\second} & Mends in a try & 2\\
+One wait & \SI{5}{\second} & Tries the owner can allow & 1--200\\
+Waiting of one look & \SI{30}{\second} & Hours the owner can allow & 0.1--24\\
+Holding a key & \SI{3}{\second} & Same failure before asking & 3 tries\\
+Repeating a click or key & 60 & Tries kept & 5\\
+Size of the work & \SI{2}{\mega\byte} & Size of the random value & 24 bytes\\\midrule
+Time for a page to open & \SI{6}{\second} & Copies with a fault, at most & 20\\
+Silence taken as frozen & \SI{4}{\second} & Copies with a fault, at least & 5\\
+Memory of a page & \SI{700}{\mega\byte} & Time for all copies & \SI{2}{\minute}\\
+Processor cores of a page & 1.6 for \SI{12}{\second} & & \\
+\bottomrule\end{tabular}\end{table}
+
+\begingroup\small\makereferences\endgroup
+\end{document}
