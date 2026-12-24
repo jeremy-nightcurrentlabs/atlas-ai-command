@@ -27,6 +27,24 @@ jobs:
       - run: npm ci
         env: { ATLAS_SKIP_ENGINES: '1' }
       - run: node tools/setup-engines.ts cpu
-      - run: node --test --test-concurrency=1 %FILES%
+      - name: All tests but those of the service
         shell: cmd
         env: { FILES: "${{ inputs.files || 'test/*.test.ts' }}" }
+        run: |
+          for /f "delims=" %%f in ('node -p "fs.globSync(process.env.FILES.split(' ')).filter(f=>!f.includes('startup.test')).join(' ')"') do node --test --test-concurrency=1 %%f
+      # This computer's own account is the built-in administrator, which Windows writes differently in lists of rights.
+      - name: The tests of the service, from an ordinary account
+        if: always()
+        shell: pwsh
+        run: |
+          $word = ConvertTo-SecureString ([guid]::NewGuid().ToString() + 'aA1!') -AsPlainText -Force
+          New-LocalUser person -Password $word | Out-Null; Add-LocalGroupMember Users person -ErrorAction SilentlyContinue
+          icacls . /grant 'person:(OI)(CI)RX' /T /C /Q | Out-Null
+          New-Item -ItemType Directory C:\atlas-out | Out-Null; icacls C:\atlas-out /grant 'person:(OI)(CI)F' | Out-Null
+          $node = (Get-Command node).Source
+          @('@echo off', 'set PSModulePath=', 'set USERPROFILE=C:\Users\person', 'set LOCALAPPDATA=C:\Users\person\AppData\Local', 'set APPDATA=C:\Users\person\AppData\Roaming', 'set TEMP=C:\Users\person\AppData\Local\Temp', 'set TMP=C:\Users\person\AppData\Local\Temp',
+            "cd /d `"$PWD`"", "`"$node`" --test test\startup.test.ts > C:\atlas-out\out.txt 2>&1", 'exit /b %errorlevel%') | Set-Content C:\atlas-out\run.cmd
+          $p = Start-Process cmd.exe -ArgumentList '/c C:\atlas-out\run.cmd' -Credential ([pscredential]::new('person', $word)) -LoadUserProfile -WorkingDirectory C:\atlas-out -PassThru
+          if (!$p.WaitForExit(600000)) { $p.Kill($true) }
+          Get-Content C:\atlas-out\out.txt
+          if ($p.ExitCode -ne 0) { throw "The tests of the service ended with $($p.ExitCode)" }

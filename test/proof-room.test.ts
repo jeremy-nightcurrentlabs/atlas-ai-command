@@ -166,8 +166,8 @@ test('a page that opens itself again is followed; storage lasts within one check
 test('reopening keeps what a page stored and nothing else, and no check meets what another one stored', { skip }, async () => {
   const r = await page(`<p id="old"></p><p id="idb">idb:</p><p id="heard"></p><button id="go">go</button><button id="again">again</button><script>
     old.textContent=['cookie:'+document.cookie,'local:'+(localStorage.a||''),'session:'+(sessionStorage.a||'')].join(' ');heard.textContent=localStorage.h||'';
-    const q=indexedDB.open('d',1);q.onupgradeneeded=()=>q.result.createObjectStore('o');q.onsuccess=()=>{const g=q.result.transaction('o').objectStore('o').get(1);g.onsuccess=()=>idb.textContent='idb:'+(g.result||'')};
-    go.onclick=()=>{document.cookie='a=1=2; path=/';document.cookie="b=it's; SameSite=Lax; max-age=99";document.cookie='gone=1; expires=Thu, 01 Jan 1970 00:00:00 GMT';localStorage.a=1;sessionStorage.a=1;const put=()=>q.result.transaction('o','readwrite').objectStore('o').put('yes',1);q.readyState==='done'?put():q.addEventListener('success',put)};
+    const q=indexedDB.open('d',1),ready=new Promise(r=>q.addEventListener('success',r));q.onupgradeneeded=()=>q.result.createObjectStore('o');q.onsuccess=()=>{const g=q.result.transaction('o').objectStore('o').get(1);g.onsuccess=()=>idb.textContent='idb:'+(g.result||'')};
+    go.onclick=()=>{document.cookie='a=1=2; path=/';document.cookie="b=it's; SameSite=Lax; max-age=99";document.cookie='gone=1; expires=Thu, 01 Jan 1970 00:00:00 GMT';localStorage.a=1;sessionStorage.a=1;ready.then(()=>q.result.transaction('o','readwrite').objectStore('o').put('yes',1))};
     again.onclick=()=>{document.cookie='c=0';document.cookie='c=3';location.reload()};addEventListener('pagehide',()=>localStorage.h='told');addEventListener('beforeunload',e=>e.preventDefault())</script>`, [
     check('kept', { do: 'click', on: 'go' }, { do: 'wait', ms: 500 }, { do: 'reopen' }, { see: 'text', on: 'old', has: "cookie:a=1=2; b=it's local:1 session:" }, { see: 'text', on: 'old', has: 'session:1', not: true }, { see: 'text', on: 'idb', has: 'idb:yes' }, { see: 'text', on: 'heard', has: 'told' }),
     check('reload', { do: 'click', on: 'go' }, { do: 'click', on: 'again' }, { see: 'text', on: 'old', has: "cookie:a=1=2; b=it's; c=3 local:1 session:1" }),
@@ -273,13 +273,15 @@ test('nothing gets out: not one connection of any kind', { skip }, async () => {
     t(()=>{const f=document.createElement('iframe');f.src='data:text/html,<img src="'+U+'/dataframe">';document.body.append(f)});t(()=>{const f=document.createElement('iframe');f.src=URL.createObjectURL(new Blob(['<img src="'+U+'/blobframe">'],{type:'text/html'}));document.body.append(f)});
     t(()=>CSS.paintWorklet&&CSS.paintWorklet.addModule(U+'/paint'));t(()=>new AudioContext().audioWorklet.addModule(U+'/audio.js'));t(()=>fetch('file:///etc/hosts'));
     document.getElementById('go').onclick=()=>{all(window);t(()=>document.getElementById('blank').click());t(()=>document.getElementById('save').click())};out.textContent='tried';</script>`;
+  try {
   const r = await page(hostile, [
     check('go', { do: 'click', on: 'go' }, { do: 'wait', ms: 1500 }, { see: 'text', on: 'out', has: 'tried' }), check('link', { do: 'click', on: 'link' }, { do: 'wait', ms: 300 }, { see: 'text', on: 'out', has: 'tried' }), check('blank', { do: 'click', on: 'blank' }, { do: 'click', on: 'ping' }, { do: 'click', on: 'save' }, { do: 'wait', ms: 300 }, { see: 'text', on: 'out', has: 'tried' }),
     check('forms', { call: 'eval', with: ['document.getElementById("post").submit()'], gives: null }, { do: 'wait', ms: 300 }), check('forms2', { call: 'eval', with: ['document.getElementById("get").submit()'], gives: null }, { do: 'wait', ms: 300 }),
     check('leave', { call: 'eval', with: [`void(location.href="${U}/leave")`], gives: null }, { do: 'wait', ms: 300 }), check('refresh', { call: 'eval', with: [`void(document.head.innerHTML='<meta http-equiv="refresh" content="0;url=${U}/refresh">')`], gives: null }, { do: 'wait', ms: 500 }),
   ]);
   passes(r, 'go', 'link', 'blank'); await new Promise(s => setTimeout(s, 300));
-  assert.deepEqual(heard, []); assert.equal(basic(r, 'alone').ok, false); web.close(); udp.close();
+  assert.deepEqual(heard, []); assert.equal(basic(r, 'alone').ok, false);
+  } finally { web.close(); udp.close(); }
 });
 
 test('a worker that asks for something outside is noticed', { skip }, async () => {
