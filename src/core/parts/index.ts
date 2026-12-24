@@ -20,5 +20,6 @@ import { part as proof } from './proof.ts';
 import { part as preview } from './preview.ts';
 import { part as knowHow } from './know-how.ts';
 import { part as checkProject } from './check-project.ts';
+import { part as firstLook } from './first-look.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, proof];
+export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof];
