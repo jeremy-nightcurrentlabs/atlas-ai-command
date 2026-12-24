@@ -67,8 +67,13 @@ export class PretendSupervisor implements Supervisor {
   async stopAll() { for (const p of [...this.live.values()]) await p.stop(); }
 }
 
+const made: string[] = [];
+/** A folder for one test file. It is taken away when that file has ended; a link inside it is removed, never what it points to. */
 export function tmpDir(name: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `atlas-test-${name}-`));
+  if (!made.length) process.on('exit', () => { for (const d of made) for (const f of [d, `${d} browser`]) { try { fs.rmSync(f, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* still in use: left behind */ } } });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `atlas-test-${name}-`));
+  made.push(dir);
+  return dir;
 }
 
 export type Rig = { core: Core; gpu: FakeGpu; sup: MeteredSupervisor; dir: string; text: string; text2: string; pic: string; close(): Promise<void> };
