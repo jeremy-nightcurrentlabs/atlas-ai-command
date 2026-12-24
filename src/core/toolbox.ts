@@ -156,6 +156,8 @@ export function tokens(text: string): number {
   return Math.ceil((text.length - far) / 3.2 + far);
 }
 const weigh = (m: ChatMessage) => tokens(m.content ?? '') + (m.toolCalls?.length ? tokens(JSON.stringify(m.toolCalls)) : 0) + 8;
+/** Roughly how many tokens a conversation takes, what the model wrote into its requests for tools included. */
+export const weightAll = (l: ChatMessage[]) => l.reduce((n, m) => n + weigh(m), 0);
 /** Kept free for the answer, hidden thinking included. */
 export const answerRoom = (ctx: number, maxTokens?: number) => Math.min(maxTokens ?? Infinity, Math.max(256, Math.min(12_288, Math.floor(ctx * 0.3))));
 
