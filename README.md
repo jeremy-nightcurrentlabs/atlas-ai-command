@@ -11,8 +11,7 @@ It is built for a home, and made to be easy for people who are not technical.
 
 > **Beta.** All of Atlas is in beta. This page is kept in step with the code as we build, so things
 > change often and some of it may break. The core and the screens work and are tested on Windows with
-> an NVIDIA card. There is no installer yet, and several parts have only been tested with stand-ins, not
-> for real. Read [What works today](#what-works-today) and
+> an NVIDIA card. Several parts have only been tested with stand-ins, not for real. Read [What works today](#what-works-today) and
 > [What has been tested](#what-has-been-tested) before relying on it.
 
 ![The Mesh window: every PC, its models and its queue](docs/screenshots/mesh.png)
@@ -95,11 +94,22 @@ It is built for a home, and made to be easy for people who are not technical.
 |---|---|
 | Computer | Windows 10 or 11 (tested). Linux and Apple-silicon Macs are written for but **not yet tested** with real models. |
 | Processor | Intel or AMD, 64-bit. Both use the same programs. How the temperature of an AMD processor is read has only been tried with stand-ins. On Ryzen processors the first warning is set higher, because they are made to run at up to 95 °C. |
-| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD, Intel and other cards that support Vulkan use a different engine build. Atlas measures them on Windows and Linux and uses the card it measures when there are several, but this has only been tried with stand-ins, not on real AMD or Intel hardware. On Linux the engine needs the system's Vulkan driver (on Ubuntu: `sudo apt install libvulkan1 mesa-vulkan-drivers`), and your account needs to be in the `render` group; Atlas says so when something is missing. With no card, small text models still run on the processor, slowly; pictures take many minutes there, and videos are not offered. |
-| Software | [Node.js](https://nodejs.org) version 24 or newer, and [git](https://git-scm.com). |
-| Disk space | About 2 GB for the engines, plus the models you choose (a small text model is about 3 GB). |
+| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD, Intel and other cards that support Vulkan use a different engine build. Atlas measures them on Windows and Linux and uses the card it measures when there are several, but this has only been tried with stand-ins, not on real AMD or Intel hardware. On Linux the engine needs the system's Vulkan driver (the `.deb` brings it; from the source code on Ubuntu: `sudo apt install libvulkan1 mesa-vulkan-drivers`), and your account needs to be in the `render` group; Atlas says so when something is missing. With no card, small text models still run on the processor, slowly; pictures take many minutes there, and videos are not offered. |
+| Software | Nothing with the installer. From the source code: [Node.js](https://nodejs.org) version 24 or newer, and [git](https://git-scm.com). |
+| Disk space | About 3 GB for Atlas and its engines, plus the models you choose (a small text model is about 3 GB). |
 
-## Install and start
+## Install
+
+Download one file from the [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases) and open it. Everything
+is inside: no git, no Node.js, no CUDA. The page says which file is for which computer, and how to
+use Atlas on a Linux server without a screen (`atlas-server`).
+
+- **Windows:** the Setup file. It is not signed yet, so Windows asks first: **More info**, then **Run anyway**.
+- **Linux:** the `.deb` for Ubuntu, Debian and Mint, or the `.AppImage` for others.
+
+How the installers are made and tried: `tools/installer` and `.github/workflows/installers.yml`.
+
+## Or start it from the source code
 
 Open a terminal (on Windows: press Start, type `powershell`, press Enter) and type these lines
 one at a time:

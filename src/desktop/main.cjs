@@ -159,9 +159,11 @@ async function findOrStartCore() {
   }
   return new Promise((resolve, reject) => {
     // The core is run by the copy of Node.js that is inside this application.
+    // An installed copy on Windows brings Microsoft's C++ libraries, beside the program: the engines and chat encryption find them by this.
+    const PATH = [process.env.PATH, ...(app.isPackaged && process.platform === 'win32' ? [path.dirname(process.execPath)] : [])].filter(Boolean).join(path.delimiter);
     const child = spawn(process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND) },
+      env: { ...process.env, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND) },
     });
     coreChild = child;
     let out = '', err = '';

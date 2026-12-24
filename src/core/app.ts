@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const APP_NAME = 'Atlas AI Command';
-export const APP_VERSION = '0.1.0';
+export const APP_VERSION = '0.1.0-beta.1';
 
 /**
  * Which copy of the code this is, in seven letters, when it runs from a folder kept by git: it tells two copies of the
@@ -17,5 +17,7 @@ export function buildId(root = path.join(path.dirname(fileURLToPath(import.meta.
   const head = read(git, 'HEAD'), ref = /^ref: (refs\/[\w./-]+)$/.exec(head)?.[1];
   const common = path.resolve(git, read(git, 'commondir') || '.');
   const id = !ref ? head : read(git, ref) || read(common, ref) || read(common, 'packed-refs').split('\n').find(l => l.endsWith(' ' + ref))?.split(' ')[0] || '';
-  return /^[0-9a-f]{40,64}$/.test(id) ? id.slice(0, 7) : '';
+  if (/^[0-9a-f]{40,64}$/.test(id)) return id.slice(0, 7);
+  // An installed copy has no git folder: the installer wrote it down (tools/installer/config.cjs).
+  try { const b = JSON.parse(read(root, 'package.json')).sourceCommit; return /^[0-9a-f]{40,64}$/.test(b) ? b.slice(0, 7) : ''; } catch { return ''; }
 }

@@ -51,7 +51,7 @@ export function engineEnv(cmd: string, more: Record<string, string> = {}, from: 
   const dir = path.dirname(cmd);
   if (path.isAbsolute(cmd)) {
     if (platform === 'win32') env.PATH = dir + ';' + (env.PATH ?? env.Path ?? '');
-    else if (platform === 'linux') env.LD_LIBRARY_PATH = dir + ':' + (env.LD_LIBRARY_PATH ?? '');
+    else if (platform === 'linux') env.LD_LIBRARY_PATH = [dir, ...besides(dir)].join(':') + ':' + (env.LD_LIBRARY_PATH ?? '');
     else env.DYLD_LIBRARY_PATH = dir + ':' + (env.DYLD_LIBRARY_PATH ?? '');
   }
   return env;
@@ -130,6 +130,11 @@ function processName(pid: number): string | null {
     if (process.platform === 'linux') return fs.readlinkSync(`/proc/${pid}/exe`).replace(/ \(deleted\)$/, '');
     return execFileSync('ps', ['-p', String(pid), '-o', 'comm=']).toString().trim() || null;
   } catch { return null; }
+}
+
+/** Linux: NVIDIA's own files come in a second archive that unpacks into a folder beside the engine's ("cudart-..."). Without them the engine would quietly use the processor. */
+export function besides(dir: string): string[] {
+  try { const up = path.dirname(dir); return fs.readdirSync(up, { withFileTypes: true }).filter(e => e.isDirectory() && e.name.startsWith('cudart-')).map(e => path.join(up, e.name)); } catch { return []; }
 }
 
 export class ProcessSupervisor implements Supervisor {

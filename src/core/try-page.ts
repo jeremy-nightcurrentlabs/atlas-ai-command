@@ -58,7 +58,9 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
   const env: Record<string, string> = { ATLAS_TRY_DIR: dir, ...(o.site ? { ATLAS_TRY_SITE: o.site.kind } : {}) };
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|LANG)$/i.test(k)) env[k] = v;
   return new Promise<Trial>((resolve, reject) => {
-    const child = spawn(cmd[0], cmd.slice(1), { cwd: ROOT, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env });
+    // A Linux computer without a screen: the browser draws in memory only, and is told how big a screen would be.
+    const args = process.platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY ? [...cmd.slice(1), '--ozone-platform=headless', '--ozone-override-screen-size=1280,1024'] : cmd.slice(1);
+    const child = spawn(cmd[0], args, { cwd: ROOT, windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env });
     let over = false, sent = 0;
     const end = (e: Error | null, t?: Trial) => {
       if (over) return; over = true;

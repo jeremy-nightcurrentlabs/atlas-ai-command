@@ -1,0 +1,59 @@
+// Tries an installed Atlas the way a new owner would meet it: opens the window, checks every engine, tries a page in the
+// closed room and, with a small model, gets an answer. It uses a data folder of its own, never the owner's.
+//   node tools/installer/check.mjs <program> <new empty folder for results> [model.gguf] [--no-window]
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const args = process.argv.slice(2).filter(a => !a.startsWith('--')), window = !process.argv.includes('--no-window');
+const [exe, out, model] = args.map(a => path.resolve(a));
+const app = path.join(path.dirname(exe), 'resources', 'app'), result = {};
+// As on a new PC: nothing of this project, and no other Node.js, can be reached by name.
+const WIN = process.platform === 'win32', sys = process.env.SystemRoot ?? 'C:\\Windows';
+const clean = { ...process.env, PATH: WIN ? `${sys}\\System32;${sys};${sys}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin' };
+if (WIN) delete clean.Path;
+const fail = why => { console.error('FAILED: ' + why); console.log(JSON.stringify(result, null, 2)); process.exit(1); };
+const need = (ok, why) => { if (!ok) fail(why); };
+fs.mkdirSync(out, { recursive: true });
+
+if (window) {
+  const shot = path.join(out, 'window.png');
+  const p = spawn(exe, [], { env: { ...clean, ATLAS_DATA_DIR: path.join(out, 'data-window'), ATLAS_DESKTOP_SELFTEST: shot }, stdio: 'inherit' });
+  const code = await new Promise(res => { const t = setTimeout(() => { p.kill(); res('too slow'); }, 90_000); p.on('exit', c => { clearTimeout(t); res(c); }); p.on('error', e => res(e.message)); });
+  try { result.window = JSON.parse(fs.readFileSync(path.join(out, 'window.json'), 'utf8')); } catch { fail(`the window did not open (${code})`); }
+  need(result.window.ok && result.window.coreStartedByApp && result.window.startupHow === 'app', 'the window did not show the dashboard');
+}
+
+const node = { ...clean, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify([exe]) };
+if (WIN) node.PATH += ';' + path.dirname(exe);
+const inside = code => execFileSync(exe, ['--input-type=module', '-e', code], { env: node, cwd: app, timeout: 60_000, encoding: 'utf8' }).trim();
+const lib = f => JSON.stringify(pathToFileURL(path.join(app, 'src', 'core', f)).href);
+result.encryption = inside(`import { createRequire } from 'node:module'; const m = createRequire(${lib('main.ts')})('@matrix-org/matrix-sdk-crypto-nodejs'); console.log(typeof m.OlmMachine);`);
+need(result.encryption === 'function', 'chat encryption does not load');
+result.page = JSON.parse(inside(`import { tryPage, parseSteps } from ${lib('try-page.ts')};
+  const t = await tryPage({ start: 'a.html', steps: parseSteps(['click Go', 'js document.title']), read: () => Buffer.from('<title>x</title><button onclick="document.title=String(6*7)">Go</button>'), signal: AbortSignal.timeout(50000) });
+  console.log(JSON.stringify({ last: t.seen.at(-1)?.said, faults: t.faults, dead: t.dead ?? null })); process.exit(0);`));
+need(/42/.test(result.page.last ?? ''), 'a page could not be tried');
+
+const data = path.join(out, 'data-core');
+const core = spawn(exe, [path.join(app, 'src', 'core', 'main.ts')], { env: { ...node, ATLAS_DATA_DIR: data }, stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+const url = await new Promise((res, rej) => { let t = ''; core.stdout.on('data', d => { t += d; const m = /ATLAS_READY (\{.*\})/.exec(t); if (m) res(JSON.parse(m[1]).url); }); core.on('exit', () => rej(new Error('the core stopped'))); setTimeout(() => rej(new Error('the core did not start')), 30_000).unref(); });
+const token = fs.readFileSync(path.join(data, 'token'), 'utf8').trim();
+const call = async (p, body) => { const r = await fetch(url + p, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw new Error(`${p}: ${JSON.stringify(j)}`); return j; };
+try {
+  result.engines = await call('/api/engines');
+  for (const e of [result.engines.text, result.engines.picture]) for (const b of e.backends) need(b.installed, `the ${b.backend} engine is missing`);
+  result.files = await call('/api/safety/check-engines', {});
+  need(result.files.ok, 'an engine file is missing or changed');
+  if (model) {
+    const brain = await call('/api/brains', { name: 'Small', kind: 'builtin-text', config: { modelPath: model, ctx: 512 } });
+    let job = await call('/api/chat', { brainId: brain.id, messages: [{ role: 'user', content: 'Once upon a time' }], maxTokens: 20 });
+    for (const end = Date.now() + 100_000; !job.result && Date.now() < end;) { await new Promise(r => setTimeout(r, 500)); job = await call('/api/jobs/' + job.id); }
+    result.answer = { result: job.result, detail: job.detail, tokens: job.tokensOut };
+    need(job.result === 'ok' && job.tokensOut > 0, 'the model did not answer');
+  }
+} catch (e) { fail(e.message); } finally { core.send('stop'); await new Promise(r => { core.on('exit', r); setTimeout(() => { core.kill(); r(); }, 15_000).unref(); }); }
+fs.writeFileSync(path.join(out, 'result.json'), JSON.stringify(result, null, 2));
+console.log(JSON.stringify(result, null, 2));
+console.log('PASSED');
