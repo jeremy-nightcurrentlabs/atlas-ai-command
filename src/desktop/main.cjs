@@ -267,8 +267,12 @@ function showWindow() {
   // The screens never need the camera, microphone, location or anything else: every such request is refused.
   win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   win.webContents.session.setPermissionCheckHandler(() => false);
+  // The window needs this PC only. Everything else is sent to a proxy that is not there, so that a page a model made (it runs in the
+  // live preview, see src/core/parts/preview.ts) cannot get anything out either, not by a name that is looked up or a direct link.
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+  const closed = win.webContents.session.setProxy({ proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '127.0.0.1;localhost' });
   // Signed in with a code that works once; the key itself is never put in the window's address.
-  call('/api/safety/browser-code', {}).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => dialog.showErrorBox(APP_NAME, String(e.message || e)));
+  closed.then(() => call('/api/safety/browser-code', {})).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => dialog.showErrorBox(APP_NAME, String(e.message || e)));
   // The window only ever shows the core's own screens. Anything else opens in the normal browser.
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   // One page may open in a window of its own: the map of the mesh. It is as closed in as this window.

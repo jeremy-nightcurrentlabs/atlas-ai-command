@@ -32,7 +32,12 @@ you choose to share with. This is what it does and does not defend against today
   allow changes. Whole drives, system folders, your whole user folder, key folders and Atlas's own data are
   refused. Links that lead out of a workspace are not followed.
 - Before Atlas changes or deletes a file, it keeps a copy in its own data folder, so it can be put back.
-- Web pages and pictures in a workspace are shown fenced in: their scripts do not run.
+- Pictures in a workspace are shown fenced in: a script in them does not run. A web page does run, in the live preview on the
+  Workspace screen, closed off from everything else: it has no part in your session and cannot reach the screens, Atlas itself or
+  other programs on this PC, and loads nothing from the internet. It gets only the kinds of files web pages use, from its own workspace,
+  through a random address that only reads and ends with the preview; never hidden files, git's own files or files that usually hold passwords.
+  In the Atlas window nothing gets out of it. If you open the screens in an ordinary browser instead, a page written on purpose to do so
+  could still send something out, over a direct link as video calls use it (WebRTC) or in the name of a site it tries to open.
 - Version history uses the git program on your computer, with git's own sign-in for sending and getting versions.
 - For repositories, issues and pull requests Atlas needs a sign-in of its own, and only when you choose one: the sign-in git
   already saved on this PC (Atlas asks git for it and holds it in memory only), or an access key you make on GitHub (kept in

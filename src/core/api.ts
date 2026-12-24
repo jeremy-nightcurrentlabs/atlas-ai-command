@@ -104,6 +104,12 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     return `atlas=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
   };
   const sessionGood = (id: string) => { const until = sessions.get(id); return !!until && until > Date.now(); };
+  /** The session or key a request comes with, as a question that can be asked again later: does it still work? */
+  const session = (req: http.IncomingMessage) => {
+    const cookie = /(?:^|;\s*)atlas=([^;]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
+    const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '';
+    return () => sessionGood(cookie) || same(bearer, core.token);
+  };
   let closed = false;
 
   const send = (event: string, data: unknown) => {
@@ -530,7 +536,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   // ---------- the parts (each in its own file under parts/)
   for (const part of PARTS) {
     try {
-      await part.install({ core, routes, readJson, pin, fail: (status, message) => new HttpError(status, message), changed: pushState, send });
+      await part.install({ core, routes, readJson, pin, fail: (status, message) => new HttpError(status, message), changed: pushState, send, session });
       core.installed.push(part);
     } catch (e) { log('core', `part ${part.name} could not start: ${(e as Error).message}`); }
   }
@@ -543,6 +549,8 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       // Only this machine, under its own name: refuses a web page elsewhere that points a name at 127.0.0.1.
       const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
       if (!['127.0.0.1', 'localhost'].includes(host)) throw new HttpError(403, 'This address is for this machine only');
+      // A page running in the preview is a stranger without a session. Its random address is all it has, and all it gets (see parts/preview.ts).
+      if (url.pathname.startsWith('/preview/') && core.parts.preview) { core.parts.preview.serve(req, res, url); return; }
       const origin = req.headers.origin;
       // Writes must come from these screens themselves: the same address and the same port. A page
       // served from another port on this machine is another site.
@@ -578,9 +586,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
         res.end();
         return;
       }
-      const cookie = /(?:^|;\s*)atlas=([^;]+)/.exec(req.headers.cookie ?? '')?.[1] ?? '';
-      const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '';
-      if (!sessionGood(cookie) && !same(bearer, core.token)) {
+      if (!session(req)()) {
         if (url.pathname.startsWith('/api/')) throw new HttpError(401, 'Sign in first');
         res.writeHead(401, { ...BASE_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': SIGN_IN_CSP }); res.end(SIGN_IN); return;
       }
