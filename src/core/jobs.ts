@@ -530,7 +530,7 @@ export class Jobs extends EventEmitter {
           const toolCtx = this.ctx(job, ac.signal, brain), most = this.rounds(job, toolCtx);
           // How much this model can keep in mind, in tokens. 0: not known.
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
-          let beat = 0, plain = false;     // plain: asked again without hidden thinking
+          let beat = 0, plain = false, spare = 1;     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
           // A conversation that would fill the model's memory: its older part is summed up first. Tools need room of their own.
           const compact = async (limit: number) => {
@@ -606,7 +606,7 @@ export class Jobs extends EventEmitter {
             const sight = job.partial ? undefined : this.sights.get(job.id);
             // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
             const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
-            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
+            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}`).join('\n')}\nGo on with the work.` }] : [];
@@ -676,12 +676,13 @@ export class Jobs extends EventEmitter {
             // All of its room went to hidden thinking and not one word was written: ask once more, without the thinking.
             if (!calls.length && full && !job.partial && !brain.pool) {
               if (!plain) {
-                plain = true; job.squeeze = (job.squeeze ?? 1) * 0.75; job.thinking = false;
+                plain = true; spare = 0.75; job.thinking = false;
                 job.notes = job.notes?.filter(n => n !== LENGTH); note('asked again without hidden thinking, because the first try used all its room before the answer');
                 continue;
               }
               if (!job.maxTokens) throw Object.assign(new Error('The model ran out of room before it wrote an answer. Start a new conversation, or use a brain with more memory'), { final: true });
             }
+            spare = 1;
             // It ended without a word for the person: asked once more, and then Atlas says so itself.
             if (!calls.length && job.toolSteps && job.useTools && !job.theirTools && !brain.pool && (!job.partial.trim() || RAW_CALL.test(job.partial))) {
               aiLog(job.id, 'NO ANSWER IN WORDS', { letters: job.partial.length, askedAgain: !job.wordless });

@@ -166,9 +166,31 @@ export const answerRoom = (ctx: number, maxTokens?: number) => Math.min(maxToken
 const CUT = '\n[The rest was left out here to save room.]';
 const KEEP = 300;                   // what is left of an older answer of a tool, at the least
 const clip = (s: string, n: number) => (s.length <= n + CUT.length ? s : s.slice(0, n) + CUT);
+const AGAIN = '[Left out here to save room: the same stands in another answer that you still have.]', OLD = '[Left out here to save room: you wrote this file anew after reading it.]';
+/** Answers of tools that say nothing the conversation does not have elsewhere: a sheet or a part of a file that was read again, and a file that was written anew since. Which note takes their place, by their number. */
+function twice(msgs: ChatMessage[], newest: number): Map<number, string> {
+  const calls = new Map(msgs.flatMap(m => m.toolCalls ?? []).map(c => [c.id, c])), gone = new Map<number, string>(), clean = (p: unknown) => String(p ?? '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  const about = msgs.map((m, i) => {
+    const c = m.role === 'tool' ? calls.get(m.toolCallId!) : undefined; if (!c) return null;
+    if (c.name === 'how_to') return { i, file: '', key: 'how_to ' + m.content, from: 0, to: 0, how: 'read' };
+    if (c.name === 'write_file' || c.name === 'edit_file') return /^(?:Created|Replaced|Changed) /.test(m.content) ? { i, file: clean(c.args?.path), key: '', from: 0, to: 0, how: c.name } : null;
+    const lines = c.name === 'read_file' ? /^[^\n]*, lines? (\d+)(?: to (\d+))? of \d+:/.exec(m.content) : null;
+    return lines ? { i, file: clean(c.args?.path), key: 'file ' + clean(c.args?.path), from: Number(lines[1]), to: Number(lines[2] ?? lines[1]), how: 'read' } : null;
+  }).filter(a => !!a);
+  const reads = about.filter(a => a.how === 'read'), changed = (file: string, a: number, b: number) => !!file && about.some(w => w.how !== 'read' && w.file === file && w.i > a && w.i < b);
+  for (const a of reads) {
+    if (a.i >= newest) continue;
+    if (a.file && about.some(w => w.how === 'write_file' && w.file === a.file && w.i > a.i)) { gone.set(a.i, OLD); continue; }
+    // An earlier one that has it all stays where it is, as long as the file did not change; else the later one is the one to keep.
+    if (reads.some(b => b !== a && b.key === a.key && b.from <= a.from && b.to >= a.to && !gone.has(b.i) && (b.i > a.i || !changed(a.file, b.i, a.i)))) gone.set(a.i, AGAIN);
+  }
+  return gone;
+}
+/** What goes first when room is short. The file that is being worked on was read first, so it went first, and a model read it again and again, twelve rounds long. */
+const worth = (name?: string) => (name === 'read_file' ? 2 : name === 'how_to' ? 1 : 0);
 /**
  * The conversation as the model gets it: when it would leave too little room for an answer, the answers of tools are
- * shortened, older ones first. The list handed in is never changed. What people wrote is never shortened.
+ * shortened: first what stands there twice, then trials and the like, then know-how, then files, each time older ones first. The list handed in is never changed. What people wrote is never shortened.
  */
 export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   const sum = (l: ChatMessage[]) => l.reduce((n, m) => n + weigh(m), 0);
@@ -177,7 +199,9 @@ export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   const newest = out.findLastIndex(m => m.role === 'assistant' && !!m.toolCalls?.length);
   const shorten = (i: number, n: number) => { if (out[i].role === 'tool') out[i] = { ...out[i], content: clip(msgs[i].content, n) }; };
   let over = sum(out) - limit;
-  for (let i = 0; i < newest && over > 0; i++) { const was = weigh(out[i]); shorten(i, KEEP); over -= was - weigh(out[i]); }
+  for (const [i, note] of twice(msgs, newest)) { if (over <= 0) break; if (msgs[i].content.length <= note.length) continue; const was = weigh(out[i]); out[i] = { ...out[i], content: note }; over -= was - weigh(out[i]); }
+  const older = out.slice(0, Math.max(0, newest)).map((m, i) => i).filter(i => out[i].role === 'tool').sort((a, b) => worth(out[a].name) - worth(out[b].name) || a - b);
+  for (const i of older) { if (over <= 0) break; if (out[i].content.length <= KEEP) continue; const was = weigh(out[i]); shorten(i, KEEP); over -= was - weigh(out[i]); }
   if (over <= 0) return out;
   // The newest answers share what is left: the largest length that still fits, the same for each.
   let lo = KEEP, hi = Math.max(KEEP, ...out.slice(newest).map(m => m.content.length));

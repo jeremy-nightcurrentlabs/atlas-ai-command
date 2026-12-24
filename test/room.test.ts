@@ -47,6 +47,14 @@ test('long answers of tools are shortened for the model, older ones first, and w
   assert.ok(size < 5000 && size > 4000, String(size)); assert.equal(out[0].content.length, 3000);
   assert.ok(out[2].content.length < 400); assert.match(out[4].content, /left out here to save room/);
   assert.equal(makeRoom(msgs, 100_000), msgs); assert.ok(tokens('日本語') >= 3);
+  // room is short: what stands there twice goes first, and the file that is being worked on goes last
+  const use = (id: string, name: string, args: object, content: string) => [{ role: 'assistant' as const, content: '', toolCalls: [{ id, name, args }] }, { role: 'tool' as const, toolCallId: id, name, content }];
+  const page = (a: number, b: number) => `a.html in "w", lines ${a} to ${b} of 90:\n` + 'f'.repeat((b - a) * 100), sheet = 'Sheet\n' + 's'.repeat(4000), work = [{ role: 'user' as const, content: 'q' }, ...use('1', 'read_file', { path: 'a.html' }, page(1, 90)), ...use('2', 'how_to', { name: 'x' }, sheet), ...use('3', 'read_file', { path: './a.html', fromLine: 5, toLine: 60 }, page(5, 60)), ...use('4', 'try_page', {}, 't'.repeat(5000)), ...use('5', 'how_to', { name: 'x' }, sheet), ...use('6', 'list_files', {}, 'l')];
+  const left = (limit: number, m = work) => makeRoom(m, limit).filter(x => x.role === 'tool').map(x => x.content.length > 1000 ? 'all' : /same stands/.test(x.content) ? 'twice' : /wrote this file anew/.test(x.content) ? 'old' : 'cut');
+  assert.deepEqual(left(6000), ['all', 'twice', 'twice', 'all', 'all', 'cut']); assert.deepEqual(left(4600), ['all', 'twice', 'twice', 'cut', 'all', 'cut']); assert.deepEqual(left(3400), ['all', 'twice', 'twice', 'cut', 'cut', 'cut']);
+  // the file changed in between: the newer reading is kept. Written anew: neither is.
+  const edited = (name: string) => [...work.slice(0, 5), ...use('e', name, { path: 'a.html' }, 'Changed a.html'), ...work.slice(5)];
+  assert.deepEqual(left(8000, edited('edit_file')), ['all', 'twice', 'cut', 'all', 'all', 'all', 'cut']); assert.deepEqual(left(4000, edited('write_file')).slice(0, 4), ['old', 'twice', 'cut', 'all']);
   assert.equal(answerRoom(8192), 2457); assert.equal(answerRoom(8192, 100), 100);
 });
 
