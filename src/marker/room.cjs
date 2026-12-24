@@ -41,6 +41,7 @@ flag('disable-background-networking'); flag('disable-component-update'); flag('d
 flag('disable-quic'); flag('lang', 'en-US'); flag('force-device-scale-factor', '1'); flag('mute-audio');
 flag('disable-renderer-backgrounding'); flag('disable-background-timer-throttling'); flag('disable-backgrounding-occluded-windows');
 flag('js-flags', '--max-old-space-size=600');
+require('v8').setFlagsFromString('--expose_gc'); const sweep = require('vm').runInNewContext('gc');     // used further down, against pictures that pile up
 if (process.platform === 'darwin') { try { app.setActivationPolicy('prohibited'); app.dock?.hide(); } catch { /* older macOS */ } }
 protocol.registerSchemesAsPrivileged([{ scheme: 'atlas-room', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 app.on('window-all-closed', () => { /* stay for the next job */ });
@@ -370,10 +371,11 @@ class Page {
 }
 
 // Closes a page that eats memory; leaves altogether when the shared parts of the room do.
+// Every picture a page draws comes through the room, 60 a second. They are small to JavaScript and large in truth, so it would let them pile up to gigabytes. Hence the sweeping.
 setInterval(() => tell({ t: 'alive' }), 1000).unref();
 setInterval(() => {
   if (!pages.size) return;
-  const all = app.getAppMetrics(), now = Date.now(); let shared = 0;
+  sweep(); const all = app.getAppMetrics(), now = Date.now(); let shared = 0;
   // Threads of its own (workers) can keep every core busy while the page itself still answers.
   for (const p of pages) { const used = all.find(m => m.pid === p.pid)?.cpu.cumulativeCPUUsage; if (used === undefined) continue; const w = p.heat; if (!w || w.pid !== p.pid) p.heat = { pid: p.pid, at: now, used, hot: 0 }; else if (now - w.at >= 1000) { w.hot = (used - w.used) / ((now - w.at) / 1000) > CORES ? w.hot + 1 : 0; w.at = now; w.used = used; if (w.hot >= HOT) { p.lose(new Gone(TOO_BUSY)); p.close(); } } }
   for (const m of all) { const mb = m.memory.workingSetSize / 1024; if (m.type !== 'Tab') { shared += mb; continue; } if (mb > PAGE_MB) for (const p of pages) if (p.pid === m.pid) { p.lose(new Gone(TOO_BIG)); p.close(); } }
