@@ -1,6 +1,7 @@
 // Brains: the one list, adding a brain four simple ways, the engines, and the idle unload setting.
 import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { icon } from './icons.js';
+import { planForm } from './plans.js';
 
 let root, live;
 let els = {};
@@ -43,7 +44,7 @@ export function show(st) {
 let shareKey = '';
 function renderShare(st) {
   const online = new Set((live.safety?.brains || []).filter(b => b.where === 'internet').map(b => b.id));
-  const list = (st?.brains || []).filter(b => !b.managed && online.has(b.id));
+  const list = (st?.brains || []).filter(b => !b.managed && b.kind !== 'chatgpt' && b.kind !== 'grok' && online.has(b.id));
   const key = JSON.stringify(list.map(b => [b.id, b.name, b.config?.shareWithOthers === true]));
   if (key === shareKey && els.share.hidden === !list.length) return;
   shareKey = key;
@@ -161,6 +162,8 @@ const MODES = [
   { key: 'store', ico: 'store', label: 'Models already on this PC', sub: 'Models another program downloaded earlier. Atlas runs them itself, so that program does not need to be running.' },
   { key: 'ollama', ico: 'server', label: 'A model server on this PC or your network', sub: 'A program that keeps its own models and lists them at its address. Atlas sends work to it.' },
   { key: 'openai', ico: 'plug', label: 'Another model server', sub: 'Any program that offers the common /v1 address, on this PC or your network.' },
+  { key: 'chatgpt', ico: 'lock', label: 'Your ChatGPT plan', sub: 'Sign in with ChatGPT and use your own plan. What you ask it is sent to OpenAI.' },
+  { key: 'grok', ico: 'lock', label: 'Your Grok plan', sub: 'Sign in with Grok and use your own subscription. What you ask it is sent to xAI.' },
   { key: 'file', ico: 'file', label: 'A model file on this PC', sub: 'A model you downloaded yourself, or the files of a picture model.' },
 ];
 
@@ -293,6 +296,8 @@ function buildForm(mode) {
       items?.length ? idLine : null,
       items?.length ? h('div', { class: 'row end' }, addBtn) : null);
   }
+
+  if (mode === 'chatgpt' || mode === 'grok') return planForm(mode, { live, run, redraw: () => { if (addMode === mode) renderAdd(); } });
 
   // A model file on this PC: text or picture.
   const kindSel = h('select', { id: 'file-kind' }, h('option', { value: 'text', text: 'A text model (one model file)' }), h('option', { value: 'image', text: 'A picture model (three files)' }));

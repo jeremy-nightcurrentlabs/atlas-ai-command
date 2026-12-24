@@ -3,7 +3,7 @@ import type { EngineSpec } from '../engines/supervisor.ts';
 import type { Experts, Room } from '../experts.ts';
 
 // 'pool' is a brain lent by another PC in the owner's pool. It is never kept in the list of brains: the pool offers it while that PC is reachable.
-export type BrainKind = 'builtin-text' | 'builtin-image' | 'builtin-video' | 'ollama' | 'openai' | 'pool';
+export type BrainKind = 'builtin-text' | 'builtin-image' | 'builtin-video' | 'ollama' | 'openai' | 'chatgpt' | 'grok' | 'pool';
 export type Place = 'this-pc' | 'network' | 'cloud' | 'pool';
 
 export type BrainRow = { id: string; name: string; kind: BrainKind; config: Record<string, any> };
@@ -95,6 +95,8 @@ export interface Brain {
 
 /** A model that a server on this PC only passes on to the internet (a local model server's "cloud" models). */
 export function runsOnInternet(b: Brain): boolean { return b.place === 'cloud' || (!b.managed && cloudName(modelLabel(b.row))); }
+/** A brain that works on the owner's own account at a service (a ChatGPT or Grok plan). Such a plan is for one person: nobody else may use it, it cannot be shared, and Atlas never chooses it by itself. */
+export const ownSignIn = (b: Brain): boolean => b.row.kind === 'chatgpt' || b.row.kind === 'grok';
 export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(model.trim().toLowerCase());
 
 /** A model whose built-in refusals were taken out ("abliterated" and the like), told from its name, file or source. */

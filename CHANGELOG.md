@@ -9,6 +9,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Sign in with ChatGPT:** use your own ChatGPT plan as a brain, without an API key. You sign in on OpenAI's page, and Atlas adds it only after your clear yes, because that work leaves this PC.
+- **Sign in with Grok:** use your own SuperGrok or X Premium subscription as a brain, through Grok Build, xAI's own program, which you install first. The same clear yes is needed.
+
 ## 0.1.0-beta.2 (2026-12-24)
 
 - **Atlas Proof:** say what you want made and agree once on what "done" means. Atlas writes a sealed exam from that, and hands over only work that passed it, with a card that says what was checked and what was not.

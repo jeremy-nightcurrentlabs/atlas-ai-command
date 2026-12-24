@@ -36,10 +36,10 @@ export const returnAddress = (port = SIGN_IN_PORT) => `http://127.0.0.1:${port}/
 const WAIT_MS = 10 * 60_000;
 const NEAR: Record<string, number> = { pc: 0, home: 1, internet: 2 };
 
-const b64 = (b: Buffer) => b.toString('base64url');
-const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+export const b64 = (b: Buffer) => b.toString('base64url');
+export const same = (a: string, b: string) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const loopback = (u: URL) => ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
-const word = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && /^[\x21-\x7e]+$/.test(v);
+export const word = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && /^[\x21-\x7e]+$/.test(v);
 const words = (v: unknown): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(' ') : []).filter((x): x is string => word(x, 200)).slice(0, 200);
 const trim = (u: string) => u.replace(/\/+$/, '');
 
@@ -50,7 +50,7 @@ export function challengeValue(header: string | null, name: string): string | un
 }
 
 /** A small answer as JSON. Never follows a redirect, so a secret cannot be carried on to another address. */
-async function ask(url: string, init: RequestInit = {}): Promise<{ status: number; body: any; headers: Headers }> {
+export async function ask(url: string, init: RequestInit = {}): Promise<{ status: number; body: any; headers: Headers }> {
   const r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { Accept: 'application/json', 'User-Agent': 'atlas-ai-command', ...(init.headers as object ?? {}) } });
   let size = 0; const parts: Uint8Array[] = [];
   if (r.body) for await (const c of r.body as any) { size += c.length; if (size > 500_000) throw new SignInError(502, 'The service sent too much at once.'); parts.push(c); }
@@ -58,7 +58,7 @@ async function ask(url: string, init: RequestInit = {}): Promise<{ status: numbe
   return { status: r.status, body: body && typeof body === 'object' && !Array.isArray(body) ? body : null, headers: r.headers };
 }
 
-const page = (title: string, text: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Atlas AI Command</title>
+export const page = (title: string, text: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Atlas AI Command</title>
 <style>body{font:18px/1.5 system-ui;background:#14161a;color:#e8e8ea;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:460px;padding:24px}</style><main><h1>${title}</h1><p>${text}</p></main></html>`;
 
 export class SignIns {

@@ -6,9 +6,10 @@ import type { Store } from '../store.ts';
 import type { Brain, BrainKind, BrainRow } from './types.ts';
 import { placeLabel } from './types.ts';
 import { makeBrain } from './adapters.ts';
+import { endGrok } from './grok.ts';
 import { ollamaModelsDir } from '../paths.ts';
 
-const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai'];
+const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai', 'chatgpt', 'grok'];
 
 export class BrainRegistry {
   private store: Store;
@@ -61,6 +62,7 @@ export class BrainRegistry {
     this.store.run('DELETE FROM brains WHERE id = ?', id);
     this.store.logChange(who, `brain removed: ${old.row.name}`, JSON.stringify(old.row.config), null);
     this.map.delete(id);
+    if (old.row.kind === 'grok') endGrok(id);
     return true;
   }
 
@@ -78,6 +80,10 @@ export class BrainRegistry {
     }
     if (kind === 'ollama') { url(c.url); if (!c.model) throw new Error('Choose one of the Ollama models'); }
     if (kind === 'openai') { url(c.url); }
+    if (kind === 'chatgpt' || kind === 'grok') {
+      if (typeof c.agreedAt !== 'number') throw new Error('Using your own plan needs your clear yes first, on the Brains screen');
+      if (typeof c.model !== 'string' || !/^[\w][\w.:-]{0,99}$/.test(c.model)) throw new Error('Choose one of the models in the list');
+    }
   }
 
   view(b: Brain, remembered?: number) {
