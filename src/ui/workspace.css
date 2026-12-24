@@ -538,3 +538,18 @@ dialog.confirm.wide { --box-w: 680px; }
 .plan-finish { margin-top: 10px; }
 .plan-seen { display: block; font-size: 14px; color: var(--text-2); }
 .ws-turn-added { display: grid; gap: 8px; }
+
+/* Pictures in a request (ask-pictures.js): small previews at the box and under a question. */
+.ask-pics { display: flex; flex-wrap: wrap; gap: 8px; }
+.ask-pics.sent { margin-top: 6px; }
+.ask-pic-box { position: relative; }
+.ask-pic { display: block; width: 68px; height: 68px; object-fit: cover; border-radius: var(--r-ctl); border: 1px solid var(--line); background: var(--surface-2, transparent); }
+.ask-pics.sent .ask-pic { width: 54px; height: 54px; }
+.ask-pic-off { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface, var(--bg)); color: var(--text); cursor: pointer; }
+.ask-pic-off:hover, .ask-pic-off:focus-visible { border-color: var(--text-2); }
+.ask-pic-add { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-pic-word { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin: 0; font-size: 14px; color: var(--text-2); }
+.ask-pic-word .ico { flex: none; }
+.ask-pic-word .grow { flex: 1 1 200px; }
+.ask-pic-word.warn { color: var(--pause); font-weight: 600; }
+.ws-ask-form.pic-over { outline: 2px dashed var(--brass-fill); outline-offset: 4px; border-radius: var(--r-ctl); }

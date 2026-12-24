@@ -16,6 +16,7 @@ import { MORE, answerRoom, choose, makeRoom, open, slim, tokens, weightAll } fro
 import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
+import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
@@ -80,6 +81,7 @@ export type Job = {
   touchedAny?: string[];           // every file it or a helper changed, looked at or not
   plan?: PlanLine[];               // what was asked for, line by line
   after?: string[];                // the earlier answers of the same conversation, the newest last (see answers.ts); not kept on disk
+  noEyes?: boolean;                // the model could not take the person's pictures: it goes on with the words alone
   remarks?: string[]; added?: number; // what the person added while it works and the model has not read yet, and how many it has read
   check?: boolean; checks?: number; // have changed code looked at before the answer counts as finished, and how often that was done
   verdict?: 'good' | 'problems';   // what the last checker said
@@ -109,6 +111,8 @@ type VideoAsk = { userId?: string; space?: string; brainId: string; prompt: stri
 type Deps = {
   store: Store; governor: Governor;
   brain: (id: string) => Brain | undefined;
+  /** Every brain there is, for finding one that can see when a request has pictures and Atlas chooses. */
+  brains?: () => Brain[];
   picturesDir: string;
   rig?: string;
   allow?: (brain: Brain, userId: string) => Promise<void>;   // safety: may this brain be used right now
@@ -201,15 +205,21 @@ export class Jobs extends EventEmitter {
     const maxTokens = Number.isInteger(a.maxTokens) && a.maxTokens! > 0 ? Math.min(a.maxTokens!, 32768) : undefined;
     const mesh = this.d.mesh?.(), who = typeof a.userId === 'string' ? a.userId : 'owner';
     const sized = mesh?.size(a.messages, maxTokens), convo = mesh?.key(who, a.messages);
-    const placed = a.brainId === AUTO && mesh ? mesh.place({ kind: 'text', userId: who, sized: sized!, convo,
+    // Pictures the person put in the request: only the owner's own, and a helper never gets them.
+    const pics = who === 'owner' && !a.helper && !a.theirTools && a.messages.some(m => m.role === 'user' && !!m.images?.length);
+    if (!pics) for (const m of a.messages) delete m.images;
+    // Atlas chooses: with pictures it takes a model on this PC that can see, a loaded one first. Without one, the usual choice.
+    const eye = pics && a.brainId === AUTO ? this.eye() : undefined;
+    const placed = !eye && a.brainId === AUTO && mesh ? mesh.place({ kind: 'text', userId: who, sized: sized!, convo,
       hands: !!a.workspaceId || !!a.tools, stay: a.messages.some(m => m.role === 'tool' || !!m.toolCalls?.length) }) : null;
-    const brain = placed?.brain ?? this.need(a.brainId, 'text');
+    const brain = eye ?? placed?.brain ?? this.need(a.brainId, 'text');
     const job = this.blank('text', { ...a, brainId: brain.row.id }, brain);
     if (placed) { job.auto = true; job.route = placed.route; job.ask = placed.ask; }
     // A helper reads files and works in several rounds: its first words say little about how long it takes or how much it must keep in mind.
     job.sized = sized && a.helper ? { ...sized, task: 'coding', hard: Math.max(0.5, sized.hard), tokensIn: Math.max(12_000, sized.tokensIn), tokensOut: Math.max(3000, sized.tokensOut) } : sized;
     job.task = job.sized?.task; job.convo = convo;
     job.messages = a.messages;
+    if (pics) this.shown.takeIn(job.id, job.messages);       // the pictures stay in memory; the turns keep a key
     job.maxTokens = maxTokens;
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
     if (a.later) job.later = true;
@@ -225,7 +235,14 @@ export class Jobs extends EventEmitter {
     if (a.theirTools) job.theirTools = a.theirTools;
     job.useTools = a.theirTools ? false : a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
     job.workspaceId = typeof a.workspaceId === 'string' && /^[0-9a-f]{12}$/.test(a.workspaceId) ? a.workspaceId : undefined;
-    return this.begin(job);
+    try { return this.begin(job); } catch (e) { this.shown.end(job.id); throw e; }
+  }
+  /** Pictures people put in their requests. In memory only (see shown.ts). */
+  shown = new Shown();
+  /** A brain on this PC that can see and that this request may use: one that is loaded first. */
+  private eye(): Brain | undefined {
+    const loaded = new Set(this.d.governor.snapshot().loaded.map((l: any) => l.brainId));
+    return (this.d.brains?.() ?? []).filter(b => canSee(b) && b.caps.text).sort((a, b) => Number(loaded.has(b.row.id)) - Number(loaded.has(a.row.id)))[0];
   }
 
   submitImage(a: ImageAsk): Job { return this.taken('image', a, () => this.takeImage(a)); }
@@ -390,6 +407,7 @@ export class Jobs extends EventEmitter {
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
   private consider(job: Job, inLine = false): boolean {
     if (job.kind === 'video') return false;
+    if (this.shown.has(job.id)) return false;      // a picture the person sent never leaves this PC
     if (job.unclear) return false;         // first this PC's own rules, then perhaps another PC
     const mesh = this.d.mesh?.();
     if (job.auto && mesh) {
@@ -531,7 +549,7 @@ export class Jobs extends EventEmitter {
           /** What the person added meanwhile. True when there was something. */
           const hear = () => {
             if (!job.remarks?.length || job.partial) return false;
-            for (const content of job.remarks) job.messages!.push({ role: 'user', content });
+            for (const content of job.remarks) { const pics = this.shown.waited(job.id, content); job.messages!.push({ role: 'user', content, ...(pics ? { pics } : {}) }); }
             job.added = (job.added ?? 0) + job.remarks.length; job.remarks = undefined; job.wordless = false; job.verdict = undefined;
             this.save(job); this.emit('job', job); this.emit('heard', job);
             return true;
@@ -579,16 +597,21 @@ export class Jobs extends EventEmitter {
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
             const last = !!job.useTools && !job.theirTools && !brain.pool && job.toolSteps >= most, few = specs.length && !job.theirTools && !job.partial && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT;
             const sight = job.partial ? undefined : this.sights.get(job.id);
-            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (sight?.length ?? 0) * SIGHT_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
+            // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
+            const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
+            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1)) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}`).join('\n')}\nGo on with the work.` }] : [];
             const base = [...withAbout(fit), ...list];
             const seeing = sight ? [...base, { role: 'user' as const, own: true, content: LOOK_AT(sight.map(p => p.of)), images: sight.map(p => 'data:image/jpeg;base64,' + p.data) }] : base;
-            const sent = !job.partial && (few || last || job.wordless) ? [...seeing, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : seeing;
+            const told = this.shown.into(seeing, eyes, mostMine);
+            if (told.blind) note(job.noEyes ? 'the model could not take your picture, so it went by your words' : 'this model cannot see pictures, so it went by your words');
+            if (told.gone) note('a picture you sent was no longer there, so the model went by your words');
+            const sent = !job.partial && (few || last || job.wordless) ? [...told.messages, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : told.messages;
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
-            const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
-            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
+            const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
+            aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
@@ -617,6 +640,7 @@ export class Jobs extends EventEmitter {
               if (!ac.signal.aborted) aiLog(job.id, 'THE MODEL DID NOT ANSWER', { why: (e as Error).message.slice(0, 160), afterMs: Date.now() - began, ...((e as any).tooLong ? { tooLong: true, asked: (e as any).asked, fits: (e as any).fits } : {}) });
               // The engine may not have room for a picture, or not understand it: go on without.
               if (sight && !ac.signal.aborted && !job.partial) { this.sights.delete(job.id); continue; }
+              if (told.shown && !ac.signal.aborted && !job.partial && !(e as any).tooLong) { job.noEyes = true; continue; }
               // A brain that does not understand tools refuses the request outright: carry on without them.
               // Too long for the model's memory: try again with fewer tools, and only in the end with none.
               // Work for another PC: that PC decides what to leave out.
@@ -932,7 +956,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.shown.end(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {
@@ -976,7 +1000,7 @@ export class Jobs extends EventEmitter {
   resumePaused() { for (const j of this.pausedJobs()) j.resume?.(); }
 
   /** The person adds something to an answer that is still being worked on. The model reads it at its next step; nothing is stopped. */
-  remark(id: string, words: unknown) {
+  remark(id: string, words: unknown, pictures?: unknown) {
     const j = this.live.get(id), no = (status: number, m: string) => Object.assign(new Error(m), { status });
     if (typeof words !== 'string' || !words.trim() || words.length > 20_000) throw no(400, 'Type what you want to add, up to 20,000 letters');
     if (!j || j.result || j.stopAsked) throw no(409, 'That answer is finished, so this was not added. Send it as a new question.');
@@ -986,8 +1010,13 @@ export class Jobs extends EventEmitter {
     const look = this.d.content?.look({ ...j, messages: [{ role: 'user', content: words }] });
     if (look?.refuse) throw new RefusedError(look.refuse, refusalWords(look.refuse));
     if (look?.unclear && !this.d.content!.passed(look)) throw no(409, 'Atlas has to look at this one first. Send it as a new question when this answer is finished.');
+    // Pictures that come with it: checked like any others, and only when the model at work can see them.
+    const pics = takePictures(pictures);
+    if (pics.length && !canSee(this.d.brain(j.brainId))) throw no(409, 'The model that is working on this cannot see pictures. Take the picture off, or send it with a new question to a model that can see.');
+    if (pics.length && j.remarks?.includes(words.trim())) throw no(409, 'You added the same words a moment ago. Change them a little and send again.');
     (j.remarks ??= []).push(words.trim());
-    aiLog(j.id, 'the person added something', { letters: words.trim().length });
+    if (pics.length) this.shown.wait(j.id, words.trim(), pics);
+    aiLog(j.id, 'the person added something', { letters: words.trim().length, ...(pics.length ? { pictures: pics.length } : {}) });
     this.save(j); this.emit('job', j);
     return { waiting: j.remarks.length };
   }

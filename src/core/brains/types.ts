@@ -13,6 +13,7 @@ import type { ToolCall } from '../tools/types.ts';
 /** One turn. An assistant turn may ask for tools (toolCalls); a 'tool' turn carries one tool's answer back. */
 export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; name?: string;
   images?: string[];            // pictures that go with a user turn, as data: addresses. Only for the round they are made for: never kept
+  pics?: string;                // a key to pictures the person attached to this turn. The pictures are in memory only (shown.ts), never in the saved turn
   own?: boolean };              // Atlas wrote it itself, about the tools of this PC: it says nothing to a brain elsewhere that has none of them
 export type ToolSpec = { name: string; description: string; parameters: unknown };
 
