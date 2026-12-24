@@ -6,7 +6,7 @@ How Atlas AI Command splits a model between the graphics card and ordinary memor
 
 Atlas can run some models that are much bigger than the graphics card without giving up most of the speed. It works for mixture-of-experts models, which use only a small part of themselves for each word. Atlas keeps the parts every word needs on the card, along with the experts in heaviest use, and leaves the rest in ordinary memory (RAM).
 
-On a PC with a 16 GB RTX 4080 and 32 GB of RAM, Qwen4 35B-A3B has been seen writing at almost 90 tokens a second. That is one on-screen reading, not a benchmark, and the older split was never timed on that PC.
+On a PC with a 16 GB RTX 4080 and 32 GB of RAM, Qwen4 35B-A3B wrote 114,066 tokens at 88.2 tokens a second with the settings Atlas works out. The older split was never timed on that PC, so this shows a working speed and not how much faster it became.
 
 The engine underneath is [llama.cpp](https://github.com/ggml-org/llama.cpp), which already had the settings for this. Atlas's part is the planning: reading the model, measuring the PC, choosing the settings and recovering when a load fails.
 
@@ -42,14 +42,14 @@ Sizes here and below count 1 GB as 1,024 MB, so the 37.3 GB file adds up to 34.7
 | Order | Split | Trade-off |
 | --- | --- | --- |
 | First | Always-used parts and an expert cache on the card | Fastest when the same experts keep being used |
-| Second | As many whole layers as fit, with 1 GB more left free | More cautious |
+| Second | The engine's automatic fit without a cache, with 1 GB more left free | More cautious |
 | Third | All experts in RAM | Slowest, needs the least graphics memory |
 
 Atlas makes this plan again at every load, because free memory changes. If the card is already crowded, it starts with the third split. If it can't measure the card exactly, it starts with the second.
 
 ## What the speeds show
 
-No before-and-after test has been run on the RTX 4080 PC. The almost 90 tokens a second can't yet be credited to the new split, and the prompt, chat length and settings behind it weren't recorded.
+On the RTX 4080 PC, two sets of programming tasks ran at 88.2 tokens a second (114,066 tokens) and 83.9 tokens a second (31,704 tokens). That counts hidden thinking, and the time includes reading the prompts, which were short. A test script started the engine with the settings Atlas works out for this model, and the engine gave 8.4 GB of the card to the expert cache. No before-and-after test has been run there, so these speeds can't be credited to the new split.
 
 Other people's tests of the same model show that the expert cache can matter a lot:
 
@@ -68,7 +68,7 @@ The RTX 4090 tester calls the cached result a best case, because the test repeat
 - **Speed depends on the work.** The cache helps most when the same experts keep being used. It [helps with writing answers more than with reading long prompts](https://www.developersdigest.tech/blog/llama-cpp-moe-offload-n-cpu-moe-vs-moe-cache-2026).
 - **It has to be allowed.** "Graphics card and memory together" must be chosen on the Models screen.
 
-The next step is a timed comparison on one PC: the same model, prompts and chat length, with the old layer split and each of the three new splits.
+The next step is a timed comparison on one PC: the same model, prompts and chat length, with the old layer split and each of the three new splits. The details, sums and references are in the [technical paper](papers/model-splitting/model-splitting.pdf).
 
 ## Sources
 
