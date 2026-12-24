@@ -1,0 +1,56 @@
+<!--{"title":"Connectors and GitHub","nav":"Connectors and GitHub","description":"Link Atlas to other services one by one, and put a project on GitHub from the Workspace.","group":"make","order":5}-->
+<p>A connector lets a model use another service, such as Notion or the documentation of a programming library. None is connected until you add it. Connectors work, but signing in with an account and the GitHub screens have been tested with stand-ins only. {{state:partly}}</p>
+{{shot:connectors|The Connectors tab in Atlas with cards for Hugging Face, Microsoft Learn and other services, each marked Not added|Each card says what the service does and where your words go.}}
+
+<h2 id="add">Add a connector</h2>
+<ol class="steps">
+<li><p>Open <b class="ui">Tools</b>, then <b class="ui">Connectors</b>. Press <b class="ui">Add</b> on a card.</p></li>
+<li><p>Read <b class="ui">What leaves this computer</b>. If you agree, press <b class="ui">Add it</b>.</p></li>
+<li><p>If the service wants a key, paste it. If it wants your account, press <b class="ui">Open the sign-in page</b>. Your own browser opens and you type your password there, so Atlas never sees it.</p></li>
+<li><p>Press <b class="ui">Check it works</b>. Then <b class="ui">What it can do</b> lists what a model can use.</p></li>
+</ol>
+<p>Now ask for something with <b class="ui">Let Atlas use tools</b> ticked. <b class="ui">Ask me each time before it is used</b> starts ticked, so you see what would be sent. The <a href="/guides/tools.html#asks">question</a> is the same as for other tools.</p>
+
+<h2 id="list">What is on the list</h2>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What you need</th><th scope="col">Connectors</th></tr></thead><tbody>
+<tr><th scope="row">Nothing more</th><td>Hugging Face, Context7, DeepWiki, Microsoft Learn, and the documentation of Cloudflare and AWS</td></tr>
+<tr><th scope="row">A key from the service</th><td>GitHub, Stripe</td></tr>
+<tr><th scope="row">Your account there</th><td>Notion, Linear, Jira and Confluence, Asana, Sentry</td></tr>
+<tr><th scope="row">Node.js on your PC</th><td>Files in a workspace, Notebook memory, Step-by-step thinking, Web browser</td></tr>
+<tr><th scope="row">The free program uv on your PC</th><td>Read a web page, Date and time</td></tr>
+</tbody></table></div>
+<p>The last two rows run on your own PC. They are programs made by others, downloaded once when you add them. For Asana you register Atlas there first, and the sign-in box says how.</p>
+<div class="note"><strong>Add only what you use</strong><p>Every connector that is on takes some of a model's memory. With a small model, switch off the ones you do not need with <b class="ui">Off</b>.</p></div>
+
+<h3>One that is not on the list</h3>
+<p>Change <b class="ui">View</b> to <b class="ui">Detailed</b> and use <b class="ui">Add your own</b> at the bottom. It needs an https address that speaks the Model Context Protocol, a common way to connect tools to models. First choose <b class="ui">Internet services too</b> under <b class="ui">Safety</b>, <b class="ui">Your choices</b>. Atlas has not looked at such a service, so add only one whose owner you trust.</p>
+
+<h3>Turning them off</h3>
+<p><b class="ui">Remove</b> deletes a connector together with its key or sign-in. To stop all of them at once, open <b class="ui">Safety</b>, <b class="ui">Your choices</b>, and answer no to <b class="ui">May Atlas use connectors?</b></p>
+
+<h2 id="github">Put a project on GitHub {{state:standin}}</h2>
+<p>GitHub is a website where people keep projects and their versions. This part of Atlas is in the <b class="ui">Workspace</b> and is separate from the GitHub connector above. You need git, a free program that keeps versions, and an account on GitHub. It has not been tried with a real account yet, so start with a project you have a copy of.</p>
+<ol class="steps">
+<li><p>In your <a href="/guides/workspace.html">workspace</a>, open the <b class="ui">Changes</b> tab. If there is no history yet, press <b class="ui">Start keeping history</b>.</p></li>
+<li><p>Write a few words under <b class="ui">What did you change?</b> and press <b class="ui">Save a version</b>. Only saved versions are ever sent.</p></li>
+<li><p>Press <b class="ui">Sign in to GitHub</b>. Choose <b class="ui">Use the sign-in this PC already has</b>, or <b class="ui">Paste an access key</b>. To make a new project, the key needs the Administration permission and must be for all repositories. Sending and getting versions does not use this key but the GitHub sign-in of git on this PC, so that must work too.</p></li>
+<li><p>Press <b class="ui">Put this project on GitHub</b>, check the name, and press <b class="ui">Make the project</b>. It is private unless you tick <b class="ui">Let everybody see it (public)</b>.</p></li>
+</ol>
+<p>From then on, <b class="ui">Send to GitHub</b> sends your saved versions and <b class="ui">Get latest</b> brings newer ones here.</p>
+<div class="note warn"><strong>Files with passwords</strong><p>The box for making the project names files that usually hold passwords. Deleting such a file is not enough, because earlier saved versions still hold it. Leave <b class="ui">Send the saved versions right away</b> unticked until they are out of the history.</p></div>
+<div class="note warn"><strong>Public means everybody, and earlier versions too</strong><p>What was once sent to a public project can be copied by anyone. Deleting it later does not bring it back.</p></div>
+
+<h3>A project that is already there</h3>
+<p>Press <b class="ui">Get a project from GitHub</b> at the top of the Workspace, paste its address and choose a folder. Atlas copies it to your PC as a new workspace. For a project you started here, <b class="ui">Use one I already have</b> connects it.</p>
+
+<h3>Issues and pull requests</h3>
+<p>An issue is a note about something to do or repair. A pull request asks to take a set of changes into the project. The buttons <b class="ui">Issues</b> and <b class="ui">Pull requests</b> let you read, write and comment on them, and you can <b class="ui">Merge</b> a pull request, which takes its changes in.</p>
+<p>A model can do this too, for the project of that workspace and no other. It asks you before it writes or sends anything, with the full text, and it asks every time before it merges.</p>
+<h3>Branches</h3>
+<p>A branch is a separate line of versions, for trying something without touching the main one. In the <b class="ui">Detailed</b> view, <b class="ui">New branch</b> makes one.</p>
+
+<h2 id="wrong">When something goes wrong</h2>
+<details><summary>A card says it needs Node.js or uv</summary><p>That connector is a program that runs with one of these. Install it from <a href="https://nodejs.org">nodejs.org</a> or <a href="https://docs.astral.sh/uv">docs.astral.sh/uv</a>, then open the Connectors tab again.</p></details>
+<details><summary>The model does not use the connector</summary><p>Check that it is <b class="ui">On</b>, that <b class="ui">Let Atlas use tools</b> is ticked, and name the service in your question. A line under the answer says so when tools were left out to fit the model.</p></details>
+<details><summary>"Git is needed for this"</summary><p>Install git from <a href="https://git-scm.com">git-scm.com</a> and start Atlas again. If saving a version is refused, git may not know your name yet. In a terminal, set it once:</p><pre><code>git config --global user.name "Your name"
+git config --global user.email "you@example.com"</code></pre></details>

@@ -1,0 +1,56 @@
+<!--{"title":"Proof: work that has to pass an exam","nav":"Proof","description":"Agree once on what done means. Atlas then keeps trying until a try passes an exam that was sealed before the work began.","group":"make","order":3}-->
+<p>A model can say "done" about work that does not work. With Proof you agree first on what done means. A model writes an exam from that list, and Atlas locks it before the work starts. Then a model tries, as often as you allow, and you get the first try that passes everything. It was measured with real models on small jobs. {{state:partly}} {{since:0.1.0-beta.2}}</p>
+<div class="note"><strong>A pass is not a guarantee</strong><p>It shows that the work passed these checks. A model wrote the exam and can be wrong, and what nobody thought of was not checked. In a test with 20 small jobs, 16 got a card, and 1 of those 16 was wrong.</p></div>
+
+<h2 id="fits">What it is good for</h2>
+<p>Proof works for things that can be tried out: a small game, a calculator, a tool in one web page, or a set of JavaScript functions. It does not work for a letter, a picture, or anything that needs the internet.</p>
+<p>It opens every try in a closed test room, a hidden browser without internet or access to your files. The test room comes with the desktop app. If your PC cannot run it, the Proof screen says so and nothing starts. It has been tried on Linux, and its tests pass on Windows 11, but Proof has not yet been tried in the installed app on Windows.</p>
+
+<h2 id="ask">1. Ask</h2>
+<ol class="steps">
+<li><p>Open <b class="ui">Proof</b>. Under <b class="ui">What should Atlas make?</b>, describe it in a few sentences, or press one of the examples.</p></li>
+<li><p>Press <b class="ui">Work out the plan</b>. Nothing is made yet.</p></li>
+</ol>
+<p>Say how it should behave, including at the edges: when does the game end, what happens with an empty field, what does Delete remove.</p>
+
+<h2 id="agree">2. Agree on what done means</h2>
+<p>This is the step that matters most, because the exam is written from this list alone.</p>
+{{shot:make-proof-plan|The Agree step of Proof: five sentences that say when a game about falling apples is done, who does the work, who writes the exam, and how long Atlas may try|Every sentence can be changed, added or removed.}}
+<ol class="steps">
+<li><p>Read each sentence under <b class="ui">Done means</b>. Change what is wrong, press <b class="ui">Add something</b> for what is missing, and <b class="ui">Remove</b> what you do not want.</p></li>
+<li><p>Choose <b class="ui">Who does the work</b> and <b class="ui">Who writes the secret exam</b>. Take two different models if you can. One model alone can make the same mistake in both.</p></li>
+<li><p>Choose how long Atlas may try: <b class="ui">Until morning</b>, <b class="ui">1 hour</b>, or a number of tries.</p></li>
+<li><p>Press <b class="ui">Agree and start</b>.</p></li>
+</ol>
+
+<h2 id="working">3. Let it work</h2>
+<p>First the exam is written and sealed. Sealed means that Atlas records a fingerprint, a short code worked out from the exam, so a change would show. The model that does the work sees about a third of the checks. The rest stay secret from it, and from you until the end.</p>
+<p>{{since:0.1.0-beta.4}} Before it is sealed, Atlas makes sample answers and lets them take the exam. A check that they all fail is looked at once more. This takes a few minutes longer. A wrong check can still slip through.</p>
+<p>Each try gets a mark with three bars: the basics, the open checks and the secret checks. You can close the window. Atlas goes on while the PC is on, and your own questions go first. <b class="ui">Stop</b> ends it.</p>
+<p>In our trials with small games and tools, one job took from 5 to 28 minutes on one PC with one graphics card. Yours can take longer.</p>
+
+<h2 id="card">4. Read the card</h2>
+{{shot:make-proof-card|A proof card for a game about falling apples: passed 14 of 14 checks, a picture from the test room, the list of what was checked and what was not checked|The card says what was checked, and also what was not.}}
+<ul>
+<li>Read <b class="ui">What was not checked</b> first. It always includes how the work looks.</li>
+<li>Atlas then breaks copies of the finished work in small ways and counts how many the exam notices. A low number means the exam did not look closely.</li>
+<li><b class="ui">Download the file</b> gives you the work. A page opens in your browser. <b class="ui">Save to a workspace</b> puts it in a folder where you can go on with it.</li>
+</ul>
+<p>Try it yourself before you rely on it. In our early trials some games that passed still had a fault, each time in something the exam had not looked at.</p>
+
+<h2 id="stuck">When nothing passes</h2>
+<p>You see how far the best try came, and now you can read the whole exam. A pass can fail to come because the work is wrong or because a check is wrong. Only you can say which.</p>
+<ol class="steps">
+<li><p>Read the checks that were not passed. Each has a line about what happened.</p></li>
+<li><p>Press <b class="ui">Download the best try</b> and do what the check says.</p></li>
+<li><p>If the check asks for something you do not want, press <b class="ui">This check is wrong</b>. Atlas marks the kept tries again. If one passes now, its card says that you took the check out.</p></li>
+<li><p>If the work is wrong, choose a time and press <b class="ui">Keep trying</b>. The exam stays the same.</p></li>
+</ol>
+<div class="note warn"><strong>A downloaded try is a program from a model</strong><p>Once you open it in your own browser it is outside the test room. Nobody has looked through its code, so type nothing private in it.</p></div>
+
+<h2 id="share">Send a proof to somebody</h2>
+<p><b class="ui">Download the proof file</b> saves one file with the work, the exam and the card. Someone else with Atlas opens <b class="ui">Proof</b>, presses <b class="ui">Choose the proof file</b>, and every check runs again on their own PC. Atlas also says whether the file was changed after it was signed. The signature shows which Atlas made the card. It does not show who that person is.</p>
+
+<h2 id="kept">What is kept</h2>
+<p>What you ask here and what is made stay in a folder on your PC until you press <b class="ui">Delete</b>. How the method works step by step, with all measurements, is in <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/PROOF.md">the Proof paper on GitHub</a>.</p>
+<details><summary>It never got as far as an exam</summary><p>The model could not write enough usable checks. Try a larger model for the exam, or ask for something smaller with clearer rules. In the test with 20 jobs this happened 3 times.</p></details>

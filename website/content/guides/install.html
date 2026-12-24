@@ -1,0 +1,73 @@
+<!--{"title":"Installing Atlas","nav":"Install Atlas","description":"Install Atlas on Windows or Linux, start it for the first time, run it from the source code, or remove it again.","group":"start","order":1}-->
+<p>{{state:partly}} Each installer is tried automatically on a clean Windows and a clean Ubuntu computer without a graphics card. See <a href="/tested.html">what has been tested</a> on real cards.</p>
+<p>You download one file. The engines, which are the programs that run AI models, are already inside it. The models themselves are not: you choose those in Atlas afterwards.</p>
+
+<h2 id="before">Before you start</h2>
+<ul>
+<li><strong>A 64-bit Intel or AMD computer</strong> with Windows 10 or 11, or Linux. There is no Mac version to download yet.</li>
+<li><strong>About 3 GB of free disk space</strong> for Atlas, plus the models. A small text model is about 3 GB, and a picture model about 5 GB or more.</li>
+<li><strong>The normal, current driver for your graphics card.</strong> You need no other AI program and no developer tools.</li>
+</ul>
+<p>Atlas also works without a graphics card. Answers from small text models are then slow, and a picture takes many minutes.</p>
+
+<h2 id="windows">Windows 10 and 11</h2>
+<ol class="steps">
+<li><p>Get the Windows file from the <a href="/download.html">download page</a>. Its name starts with <code>Atlas-Setup</code>.</p></li>
+<li><p>Double-click it. Windows will probably say "Windows protected your PC", because this beta is not signed yet. If you got the file from the download page, press <b class="ui">More info</b>, then <b class="ui">Run anyway</b>.</p></li>
+<li><p>Wait. Atlas installs for your own account and opens by itself. It asks nothing on the way.</p></li>
+</ol>
+<p>A window opens with a short setup. An Atlas icon also appears near the clock. Windows may hide it behind the small arrow there.</p>
+
+<h2 id="debian">Ubuntu, Debian and Mint</h2>
+<ol class="steps">
+<li><p>Get the <code>.deb</code> file from the <a href="/download.html">download page</a>.</p></li>
+<li><p>Open a terminal in the folder with the download, and type this. The <code>./</code> matters: without it the system looks for Atlas in its own shop.</p>
+<pre><code>sudo apt install ./Atlas-*.deb</code></pre></li>
+<li><p>Open <b class="ui">Atlas AI Command</b> from your applications.</p></li>
+</ol>
+<p>The last line may be a notice about "Download is performed unsandboxed" and "Permission denied". It is harmless: Atlas is installed.</p>
+<p>If you have an older Atlas file in the same folder, delete it first, so that the line finds only the new one.</p>
+<p>For a computer without a screen, use the same file and read <a href="/guides/server.html">Atlas on a server</a>.</p>
+
+<h2 id="appimage">Another Linux with a screen</h2>
+<ol class="steps">
+<li><p>Get the AppImage from the <a href="/download.html">download page</a>. Put it in a folder of your own, where it can stay. From beta 3 on, Atlas replaces this same file when it updates itself.</p></li>
+<li><p>Allow it to run. In most file managers this is a box in the file's properties, under permissions.</p></li>
+<li><p>Double-click it.</p></li>
+</ol>
+<p>With an AMD or Intel card, install your system's Vulkan driver too. Atlas reaches those cards through it. The <code>.deb</code> does this for you, and the AppImage cannot.</p>
+
+<h2 id="window">The window and the tray icon</h2>
+<p>Closing the window does not stop Atlas. It stays near the clock and can keep working. Click the icon to get the window back.</p>
+<p>To stop Atlas and free the graphics card, right-click the icon and choose <b class="ui">Quit Atlas AI Command</b>. An answer that was being written keeps its place and goes on the next time you start Atlas.</p>
+<p>The same menu has <b class="ui">Open in browser</b>, if you like the screens better there.</p>
+<p>Next: <a href="/guides/first-steps.html">your first steps</a>.</p>
+
+<h2 id="data">Where Atlas keeps your things</h2>
+<p>Your models, chats and settings are in one folder, apart from the program. An update does not touch it.</p>
+<div class="table"><table class="stack"><thead><tr><th>How you run Atlas</th><th>The data folder</th></tr></thead><tbody>
+<tr><th scope="row">Installed, Windows</th><td><code>%LOCALAPPDATA%\Atlas AI Command</code><br>Paste this in the address bar of File Explorer.</td></tr>
+<tr><th scope="row">Installed, Linux</th><td><code>~/.local/share/atlas-ai-command</code></td></tr>
+<tr><th scope="row">From the source code, with <code>npm start</code></th><td>A folder named <code>.data</code> inside the project folder</td></tr>
+</tbody></table></div>
+
+<h2 id="source">Run it from the source code</h2>
+<p>This is for people who want to read or change the code. You need <a href="https://nodejs.org">Node.js</a> 24 or newer, and <a href="https://git-scm.com">git</a>. In a terminal, type these lines one at a time:</p>
+<pre><code>git clone https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git
+cd atlas-ai-command
+npm install
+npm start</code></pre>
+<p><code>npm install</code> also downloads the engines for your computer: about 1 GB for an NVIDIA card, and under 100 MB for any other. On Ubuntu with an AMD or Intel card, also type this:</p>
+<pre><code>sudo apt install libvulkan1 mesa-vulkan-drivers</code></pre>
+<p>Keep the project inside your own user folder, and not at the top of the <code>C:</code> drive. Other accounts on the computer can usually change folders there, and the Safety screen warns you about it.</p>
+<p>A copy started with <code>npm start</code> has its own data, so an installed Atlas starts fresh beside it.</p>
+
+<h2 id="remove">Remove Atlas</h2>
+<p>First choose <b class="ui">Quit Atlas AI Command</b> from the tray icon.</p>
+<ul>
+<li><strong>Windows:</strong> open Settings, then Apps, find Atlas AI Command and uninstall it. Starting by itself is switched off too.</li>
+<li><strong>Ubuntu, Debian, Mint:</strong> <code>sudo apt remove atlas-ai-command</code></li>
+<li><strong>AppImage:</strong> delete the file.</li>
+</ul>
+<p>On Linux, first go to <b class="ui">Safety</b>, <b class="ui">Your choices</b> and choose <b class="ui">No, I start it myself</b>, if Atlas started when you signed in.</p>
+<div class="note warn"><strong>Your data stays until you delete it</strong><p>Removing the program keeps your models, chats and settings, so you can install Atlas again later. To get the disk space back, delete the data folder from the table above. This cannot be undone. For a copy from the source code, the data is inside the project folder: deleting that folder deletes your models too.</p></div>

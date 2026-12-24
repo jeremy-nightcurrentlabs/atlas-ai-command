@@ -1,0 +1,63 @@
+# What changed in each version
+
+Every beta has its own number, its own tag in git and its own downloads on the
+[releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases). Older betas stay there. Atlas shows its
+version, and the exact copy of the code it was built from, at the bottom of its window.
+
+Finished changes are written under "Next" when they reach `main`, in one plain line each. How a version is made:
+`tools/installer/new-version.ts`.
+
+## Next
+
+## 0.1.0-beta.4 (2026-12-24)
+
+- **Atlas Proof finds more of its own wrong checks:** before an exam is sealed, Atlas makes sample answers and lets them take it. A check that they all fail is looked at once more, and it stays only if the agreed list really says so. Writing an exam takes a few minutes longer. A wrong check can still slip through, and you can take it out as before.
+- Repaired: in Atlas Proof a page that opens slowly on a slow computer is waited for as long as it still answers, and is no longer called frozen after six seconds.
+- **The coding agent finishes sooner:** when Atlas cannot check a line of its list, it now tells the model so and how to go on, instead of refusing the same line again and again.
+- **Long work keeps the file in mind:** when a model's memory gets full, Atlas now first leaves out what it read twice, and the file it is working on last. Before, a model forgot the file and read it again and again.
+- **Atlas understands more of the checks a model writes:** remarks beside a check no longer make it unreadable, falling snow and "needs no internet" can be checked, and a check that would be right on every page no longer counts.
+- Before a repair, Atlas takes enough time to try the number keys you name, and after several changes in a row it tries the page once instead of after each.
+- Repaired: Atlas no longer calls a key dead when two light patterns that both run all the time look alike.
+- **Home, an assistant for the household:** a new item in the menu with a chat, your reminders, searches and games. Everything in it also works in a Matrix chat room, with the same words.
+- **Reminders in plain words:** "remind me tomorrow at 9am to call Sam", in the chat on the Home screen or on your phone. The Reminders tab moved from Tools to Home.
+- **Looking for things and used cars at your price:** once, or every few hours, and Atlas tells you when something new turns up or gets cheaper. This needs your own keys for Brave Search and MarketCheck, and a safety setting that allows the internet. Without them Atlas gives you links with the search filled in.
+- **Trivia and "Guess the price":** alone or together, with points for everyone.
+- Known: the searches were tested with stand-ins for both services and for the shops, not yet with real keys. The cars are those of dealers in the United States. Not yet tried in a real Matrix room.
+
+## 0.1.0-beta.3 (2026-12-24)
+
+- **Link two PCs with one button:** press "Link another PC" on both PCs, on the Dashboard, the Mesh screen or the Pool tab. One of them shows who asks, on whatever screen you are, and Accept there sets up and saves everything. No links or codes to copy. Nothing on your network can reach Atlas before you press the button.
+- **After a link, one box says what is still missing:** no model on the other PC yet, or work that is not sent there yet, with the buttons beside it. Undo takes the link away on both PCs.
+- PCs you linked with a code stay linked.
+- **A link that fails says why:** the other PC is not ready, is on another network, is not on your Tailscale, or its firewall keeps yours out, and what to do about it. On Windows, Atlas can let itself through the firewall after you say yes to Windows.
+- Known: linking was tested between copies of Atlas on one computer, and not yet between two real PCs.
+- **Atlas updates itself:** "Look for a new version" at the bottom of every screen shows what is new, downloads it, checks it and installs it, each after your press. Once a day by itself only if you say yes. Beta 1 and 2 do not have it yet, so this version is installed by hand once more.
+- **Sign in with ChatGPT:** use your own ChatGPT plan as a brain, without an API key. You sign in on OpenAI's page, and Atlas adds it only after your clear yes, because that work leaves this PC.
+- **Sign in with Grok:** use your own SuperGrok or X Premium subscription as a brain, through Grok Build, xAI's own program, which you install first. The same clear yes is needed.
+- **Shared Model Split:** a model that is too big for one PC runs on the graphics cards of several PCs in your pool together. Both owners must say yes, and the owner of a lent card can take it back at any moment.
+- Repaired: the report of a helper is no longer lost when the other helpers need much longer.
+- Repaired: when Atlas tries out a page, dates, times and colors are filled in correctly.
+- Known: Shared Model Split was tested with the real engine on processors on one computer, and not yet with two real graphics cards or over a real network.
+- Known: signing in with ChatGPT and Grok was tested with stand-ins for OpenAI and xAI, and not yet with a real account.
+
+## 0.1.0-beta.2 (2026-12-24)
+
+- **Atlas Proof:** say what you want made and agree once on what "done" means. Atlas writes a sealed exam from that, and hands over only work that passed it, with a card that says what was checked and what was not.
+- **Point at it:** click a thing in the live preview to talk about it, and let Atlas fix the faults a page ran into.
+- **Pictures in a request:** paste, drop or choose a picture in Ask Atlas, for a model that can see.
+- **Project tests:** a model can run a project's own tests and sees what failed and where.
+- **Know-how sheets:** short tested notes a model reads before it writes games, music, drawings and scripts. A project can add its own.
+- **Lines about a web page are checked by Atlas itself** on a freshly opened page before they are ticked.
+- **Atlas tries a page before it repairs it:** the keys, the space bar and the buttons you name are tried first, so the model starts with what is really broken. After each new version Atlas tries them again.
+- **Hidden buttons are noticed:** a try says which clickable things lie behind others and cannot be clicked.
+- Repaired: falling snow, or a button that only looks pressed, no longer passes for lights that changed.
+- Repaired: on a graphics card with 8 GB, a model of about 9B gets enough memory to work on files, so it can help from a second PC.
+- Repaired: running a project's tests works on Windows where scripts are not allowed.
+- Repaired: saving a file keeps the capitals in its name.
+- Safety, Linux and macOS: a folder that was swapped for a new one is noticed before the background service gets access to it.
+- Known: Atlas Proof can still write a check that is itself wrong, and then turn down work that is fine. A repair is being made for the next beta.
+
+## 0.1.0-beta.1 (2026-12-24)
+
+- The first version that installs from one file: a Setup file for Windows, a `.deb` and an AppImage for Linux, with the engines for NVIDIA, AMD, Intel and no card inside.
+- `atlas-server` for a Linux computer without a screen, used from a browser on another computer over SSH.

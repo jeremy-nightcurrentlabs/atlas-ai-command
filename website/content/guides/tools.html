@@ -1,0 +1,66 @@
+<!--{"title":"Tools and approvals","nav":"Tools and approvals","description":"Decide what a model may do besides writing, answer when it asks, and make tools of your own.","group":"make","order":4}-->
+<p>Without tools a model can only write an answer. With tools it can read a file, set a reminder, make a picture or run a command. You decide which ones, and whether it has to ask. {{state:works}}</p>
+
+<h2 id="on">Two switches</h2>
+<ol class="steps">
+<li><p>Open <b class="ui">Tools</b>. Under <b class="ui">May brains use tools?</b> choose <b class="ui">Yes, the ones I allow</b>. <b class="ui">No, none</b> turns everything off and keeps your choices for later.</p></li>
+<li><p>Tick <b class="ui">Let Atlas use tools</b> where you ask your question, on <b class="ui">Try it</b> or in the <b class="ui">Workspace</b>. Atlas remembers the tick for each of the two screens.</p></li>
+</ol>
+{{shot:tools|The Tools screen in Atlas: the choice whether brains may use tools, and groups of tools below|Each group says what its tools do.}}
+
+<h2 id="choose">Ask first, Allow or Off</h2>
+<p>In the <b class="ui">Simple</b> view you switch whole groups on or off. For single tools, change <b class="ui">View</b> to <b class="ui">Detailed</b>. Each tool then has these choices:</p>
+<ul>
+<li><b class="ui">Ask first</b>: a question comes up each time.</li>
+<li><b class="ui">Allow</b>: it is used without a question.</li>
+<li><b class="ui">Off</b>: no model can use it.</li>
+</ul>
+<p>This is how things stand when you start:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Kind of tool</th><th scope="col">To begin with</th><th scope="col">Examples</th></tr></thead><tbody>
+<tr><th scope="row">Looks at something on this PC</th><td>Allowed</td><td>Read a file in a workspace, search the files, tell the time, work out a sum</td></tr>
+<tr><th scope="row">Sets a reminder, starts a picture</th><td>Allowed</td><td>Set a reminder, Make a picture</td></tr>
+<tr><th scope="row">Changes your files</th><td>Asks first</td><td>Write a file, Delete a file, Save a version</td></tr>
+<tr><th scope="row">Reaches the internet</th><td>Asks first</td><td>Read a web page, Open a website, Write a comment on GitHub</td></tr>
+<tr><th scope="row">Runs a program</th><td>Always asks. You cannot set it to Allow here</td><td>Run a command, Start a site and try it out</td></tr>
+</tbody></table></div>
+<p>One exception: when you are signed in to GitHub, a model may read the issues and pull requests of the project a workspace is connected to without asking.</p>
+<p>Some tools also need the internet to be allowed at all. That choice is under <a href="/guides/privacy-settings.html">where your work may go</a>. It does not cover GitHub or the connectors on the list: they have their own switches under <b class="ui">Your choices</b>, and send what you ask of them even on <b class="ui">This PC only</b>.</p>
+
+<h2 id="asks">When Atlas asks you</h2>
+<p>The question comes up on whatever screen you have open. It shows exactly what would be done: the whole text of a new file, the whole command, the full address.</p>
+{{shot:make-approval|The question Atlas wants to do this: write the file visit.html in the workspace Garden shop, with the whole text of the file and the buttons No and Yes|Nothing is written until you press Yes.}}
+<p>Read it, then press <b class="ui">Yes</b> or <b class="ui">No</b>. If you say no, the model is told and goes on without it. For fewer questions, <b class="ui">Decide later</b>, and lifting the asking for a while, see <a href="/guides/safeguards.html#question">Safeguards</a>.</p>
+<p>What you allowed for good stays visible. <b class="ui">Allowed without asking</b>, on the Tools screen, lists each command, and <b class="ui">Ask me again</b> takes it back.</p>
+<div class="note warn"><strong>What a model reads can mislead it</strong><p>A web page or a file can hold words meant to steer a model. That is why the question shows what would really happen. Judge by that, and not by the reason the model gives.</p></div>
+
+<h2 id="own">Make a tool of your own</h2>
+<p>Open <b class="ui">Tools</b>, then the <b class="ui">Your own tools</b> tab. There are three kinds:</p>
+<ul>
+<li><b class="ui">Saved instructions</b>: words you write once, such as how you like a letter set out. Nothing leaves your PC. Start with this one.</li>
+<li><b class="ui">A request to a web service</b>: Atlas asks one fixed address for something, such as the weather.</li>
+<li><b class="ui">A program in a workspace</b>: Atlas runs one program in a folder you chose.</li>
+</ul>
+<h3>Your first one, step by step</h3>
+<ol class="steps">
+<li><p>Choose <b class="ui">Saved instructions</b>.</p></li>
+<li><p>Under <b class="ui">Title</b>, type <em>How I like letters</em>.</p></li>
+<li><p>Under <b class="ui">What should a brain use it for?</b>, type <em>Use this when I ask for a letter</em>. The model goes by this line, so be plain.</p></li>
+<li><p>Under <b class="ui">The instructions</b>, type <em>Start with "Dear". Keep it to one page. End with my first name.</em></p></li>
+<li><p>Press <b class="ui">Make this tool</b>. It appears under <b class="ui">Your tools</b>. Press <b class="ui">Try it</b>, then <b class="ui">Try it now</b>, to see what a brain would get.</p></li>
+<li><p>On <b class="ui">Try it</b>, tick <b class="ui">Let Atlas use tools</b> and ask for a letter.</p></li>
+</ol>
+<h3>Details that change</h3>
+<p>With <b class="ui">Add a detail</b> you make a blank the model fills in, such as <code>town</code>. Write it as <code>{town}</code> in the address or the words:</p>
+<pre><code>https://example.com/weather?town={town}</code></pre>
+<p>The name of the service itself must be fixed. A key for the service is saved once and never shown again.</p>
+<h3>Tools a model suggests</h3>
+<p>A model can suggest a tool. It does nothing until you read what it would do on the same tab and press <b class="ui">Approve</b>.</p>
+<p>A tool that runs a program asks every time. You can mark it as trusted and then set it to Allow. Think twice when it has blanks: a model fills them in.</p>
+
+<h2 id="browser">A browser for tests</h2>
+<p>Atlas can already open and use the pages a model makes. Only some projects have tests that need a browser of their own. For those, <b class="ui">A browser for tests</b> at the bottom of the Tools screen installs a separate Chromium. Your own browser is not touched, and <b class="ui">Remove it</b> takes it away.</p>
+
+<h2 id="seen">What was used</h2>
+<p><b class="ui">Recently used</b> lists each tool, for whom, when, and whether it worked. It does not keep what was asked or answered. People you invited only get a few harmless tools, marked <b class="ui">Also for people you invited</b>.</p>
+<details><summary>"This brain cannot use tools"</summary><p>Some models never learned to. Pick another one under <b class="ui">Answered by</b>.</p></details>
+<details><summary>It says it did something, but nothing happened</summary><p>Look for <b class="ui">Tools used:</b> under the answer. If a tool is not listed there, it was not used, whatever the model writes. <b class="ui">Why?</b> beside a tool that failed gives the reason.</p></details>

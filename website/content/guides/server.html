@@ -1,0 +1,86 @@
+<!--{"title":"Atlas on a server, or always on","nav":"Server and always on","description":"Start Atlas when you sign in, run it on a Linux server without a screen, or set it up as a background service.","group":"care","order":5}-->
+<p>{{state:partly}} <code>atlas-server</code> is tried automatically on a clean Ubuntu computer without a graphics card. No real graphics card has been used with Atlas on Linux yet.</p>
+<div class="table"><table class="stack"><thead><tr><th>What you want</th><th>Use</th></tr></thead><tbody>
+<tr><th scope="row">Atlas is ready after I sign in to my PC</th><td><a href="#sign-in">Start when I sign in</a>. This is right for most people.</td></tr>
+<tr><th scope="row">Atlas on a Linux computer without a screen</th><td><a href="#atlas-server"><code>atlas-server</code></a></td></tr>
+<tr><th scope="row">Atlas runs before anyone signs in, apart from my own files</th><td><a href="#service">The background service</a>, for people who know their way around a terminal</td></tr>
+</tbody></table></div>
+
+<h2 id="sign-in">Start when I sign in</h2>
+<ol class="steps">
+<li><p>Press <b class="ui">Safety</b>, then <b class="ui">Your choices</b>.</p></li>
+<li><p>Under <b class="ui">Start Atlas with this computer?</b>, choose <b class="ui">Yes, when I sign in</b>.</p></li>
+</ol>
+<p>The window stays closed after you sign in. Atlas waits as an icon near the clock. This is only for your own account, and needs no administrator.</p>
+<p>To undo it, choose <b class="ui">No, I start it myself</b>. On Windows you can also switch it off in Task Manager, under Startup apps.</p>
+
+<h2 id="atlas-server">Atlas on a Linux server</h2>
+<p>You need a server with Ubuntu, Debian or another system that takes <code>.deb</code> files, and an account that can reach it with SSH and use <code>sudo</code>. SSH is the usual way to type commands on another computer.</p>
+<ol class="steps">
+<li><p>On the <a href="/download.html">download page</a>, copy the address of the <code>.deb</code> file. On the server, type this with that address between the quotes:</p>
+<pre><code>curl -fLO "paste the address here"
+sudo apt install ./Atlas-*.deb</code></pre></li>
+<li><p>Start Atlas, as your ordinary user and without <code>sudo</code>:</p>
+<pre><code>atlas-server</code></pre>
+<p>It prints what to do next. Leave it running.</p></li>
+<li><p>On <strong>your own computer</strong>, open a terminal and type the first line it printed. It looks like this, with your account and server:</p>
+<pre><code>ssh -L 4777:127.0.0.1:4777 yourname@your-server</code></pre>
+<p>This carries Atlas to your computer through SSH. Leave it open while you use Atlas.</p></li>
+<li><p>In the browser on your own computer, open the address it printed. The setup starts.</p></li>
+</ol>
+<div class="note warn"><strong>Keep that address to yourself</strong><p>It holds your sign-in key, which gives full control of Atlas. Do not open port 4777 in a firewall or router. Atlas listens on the server itself only, and SSH does the rest.</p></div>
+<p>Press Ctrl+C on the server to stop Atlas. If port 4777 is taken, choose another. Use the same number on both sides of the SSH line, or Atlas refuses what you press:</p>
+<pre><code>ATLAS_PORT=5777 atlas-server</code></pre>
+<p>To let other people in, do not share this address. <a href="/guides/people.html">Invite them</a> instead.</p>
+
+<h2 id="card">Let your account use an AMD or Intel card</h2>
+<p>Linux lets an account use the card only when it is in the right group. If yours is not, <code>atlas-server</code> says so and prints the line to type. It is usually this one:</p>
+<pre><code>sudo usermod -aG render $USER</code></pre>
+<p>Sign out and in again afterwards. To see if the system knows your card:</p>
+<pre><code>sudo apt install vulkan-tools
+vulkaninfo --summary | grep deviceName</code></pre>
+<p>One line should name your card. A line with <code>llvmpipe</code> is the processor. If that is the only one, see <a href="/guides/fix-problems.html#card">the card is not used</a>.</p>
+<p>There is also a <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/guides/atlas-ubuntu-server-amd.pdf">longer guide (PDF)</a> for running Atlas from its source code on Ubuntu Server 26.04 with an AMD card. It was tried without a card.</p>
+
+<h2 id="boot">Keep atlas-server running</h2>
+<p>{{state:partly}} The commands follow the longer guide above. Nobody has reported trying them on a real server yet.</p>
+<p>Started by hand, <code>atlas-server</code> ends when you close its terminal. To start it with the computer, first stop it with Ctrl+C. Then paste this whole block on the server:</p>
+<pre><code>mkdir -p ~/.config/systemd/user
+cat &gt; ~/.config/systemd/user/atlas.service &lt;&lt;'END'
+[Unit]
+Description=Atlas AI Command
+[Service]
+ExecStart=/usr/bin/atlas-server
+Restart=on-failure
+[Install]
+WantedBy=default.target
+END
+sudo loginctl enable-linger $USER
+systemctl --user daemon-reload
+systemctl --user enable --now atlas</code></pre>
+<p>You still open Atlas with the SSH line from before. This prints your address with the key in it, on the server:</p>
+<pre><code>echo "http://127.0.0.1:4777/?token=$(cat ~/.local/share/atlas-ai-command/token)"</code></pre>
+<p>Check on it with <code>systemctl --user status atlas</code>, and stop it with <code>systemctl --user stop atlas</code>.</p>
+
+<h2 id="update">Update a server {{since:0.1.0-beta.3}}</h2>
+<p>From beta 1 or 2, install the new <code>.deb</code> by hand.</p>
+<ol class="steps">
+<li><p>In Atlas, press <b class="ui">Look for a new version</b> at the bottom of a screen, then <b class="ui">Download</b>.</p></li>
+<li><p>Atlas shows a line that starts with <code>sudo apt install</code>. Stop Atlas on the server, and type that line there.</p></li>
+<li><p>Start Atlas again.</p></li>
+</ol>
+
+<h2 id="service">The background service</h2>
+<p>{{state:partly}} Really installed, checked and removed on Linux. On Windows it is written, but nobody has run it for real.</p>
+<p>The service starts with the computer and runs under an account of its own. That account cannot open your private files. On Linux, keep folders you share with it outside your home folder, for example in <code>/srv/atlas-work</code>. When you add a folder as a workspace, the Atlas window asks you first whether the service may use it.</p>
+<p>It needs <a href="/guides/install.html#source">a copy from the source code</a>, in a folder that only you or an administrator can change. On Linux the service must also be able to read it, so use a place such as <code>/opt/atlas-ai-command</code> and not a private home folder. The setup checks this and refuses if somebody else could change it. In that folder:</p>
+<p><strong>Linux</strong>, in a terminal:</p>
+<pre><code>sudo env "PATH=$PATH" npm run service -- install</code></pre>
+<p><strong>Windows</strong>, in a PowerShell window that you opened with <b class="ui">Run as administrator</b>:</p>
+<pre><code>npm run service -- install</code></pre>
+<p>On Linux, sign out and in again afterwards. The Atlas window then finds the service and uses it. To check on it, or to remove it with administrator rights:</p>
+<pre><code>npm run service -- status
+npm run service -- remove</code></pre>
+<p>To remove it on Linux:</p>
+<pre><code>sudo env "PATH=$PATH" npm run service -- remove</code></pre>
+<p>Removing it keeps the data and says where it is. <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/STARTUP.md">Starting Atlas by itself</a> on GitHub lists everything the setup does and what it protects against.</p>

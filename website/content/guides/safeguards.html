@@ -1,0 +1,80 @@
+<!--{"title":"Safeguards","nav":"Safeguards","description":"Answer a model that asks, turn a safeguard off for a while, and choose what other people may ask of your PC.","group":"care","order":2}-->
+<p>A safeguard is a rule that holds a model back, such as asking you before it runs a command. All nine are on when you start. When one is in your way you can turn it off, and Atlas first tells you what could go wrong. {{state:works}}</p>
+
+<h2 id="question">When a model asks you</h2>
+<p>A box with <b class="ui">Atlas wants to do this</b> opens over whatever screen you are on. It says what kind of thing it is, and shows exactly what would be done.</p>
+<ol class="steps">
+<li><p>Read the line in the middle. For a command it starts with <b class="ui">Run with reduced rights</b> or <b class="ui">Run with FULL rights</b>, followed by the whole command.</p></li>
+<li><p>Press <b class="ui">Yes</b> or <b class="ui">No</b>. The buttons wake up after a moment, so that a key you pressed for something else cannot answer. If you have set a PIN, a yes asks for it.</p></li>
+<li><p>Not sure? Press <b class="ui">Decide later</b>. A line at the top of the screen keeps the question, with <b class="ui">Answer now</b> beside it.</p></li>
+</ol>
+<p>No answer within five minutes counts as no. The model is told, and goes on without it.</p>
+
+<h2 id="less">Fewer questions, without turning anything off</h2>
+<p>Often a smaller step is enough. The box may offer one of these as a tick box:</p>
+<ul>
+<li><b class="ui">Yes to writing files for the rest of this answer</b> covers new files, changes in files and new folders. Deleting still asks.</li>
+<li><b class="ui">Do not ask again for this tool</b> sets that one tool to Allow. You can set it back on the <a href="/guides/tools.html">Tools screen</a>.</li>
+<li><b class="ui">Do not ask again for exactly this command in this workspace</b> counts letter for letter. A command that differs by one character asks again.</li>
+</ul>
+<p>For a project folder you can also choose <b class="ui">Atlas may work freely in this folder</b>. Then a model changes files and runs commands there with reduced rights and no questions. The <a href="/guides/workspace.html">workspace guide</a> covers that choice.</p>
+
+<h2 id="turn-off">Turning a safeguard off</h2>
+<ol class="steps">
+<li><p>Open <b class="ui">Safety</b>, then the <b class="ui">Safeguards</b> tab. Press <b class="ui">Show more</b> to read what a safeguard does.</p></li>
+<li><p>Press <b class="ui">Turn off...</b> beside it. A box explains the safeguard and <b class="ui">What could go wrong without it</b>.</p></li>
+<li><p>Choose how long: <b class="ui">15 minutes</b>, <b class="ui">1 hour</b>, <b class="ui">8 hours</b> or <b class="ui">Until I turn it back on</b>. The shortest is chosen for you.</p></li>
+<li><p>Press the button that names your choice, for example <b class="ui">Turn it off for 15 minutes</b>. If you have set a PIN, Atlas asks for it.</p></li>
+</ol>
+{{shot:care-lift|The box that asks whether to turn off asking before a command is run, with the risk in a frame and four lengths of time|Atlas names the risk before you choose.}}
+<p>You can also press <b class="ui">Stop asking for a while...</b> in the question itself. That does not answer the question: it still waits for your yes or no.</p>
+
+<h2 id="put-back">Putting it back</h2>
+<p>While anything is off, a line at the top of every screen says so and counts down the time. Press <b class="ui">Put back</b>, or <b class="ui">Put all back</b> when there are several. This never asks for your PIN.</p>
+<p>A time limit runs out by the clock, also while Atlas is closed.</p>
+
+<h2 id="nine">The nine safeguards</h2>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Safeguard</th><th scope="col">What you risk without it</th></tr></thead><tbody>
+<tr><th scope="row">Asking before files are changed or the internet is used</th><td>A model writes, changes and deletes files in your workspaces, and uses the services you connected, without asking. Copies of files it changes with its own tools are still kept.</td></tr>
+<tr><th scope="row">Asking before a command is run</th><td>A model runs any command it likes in your workspaces. A wrong one can delete work or send files away, and there may be no way back. It can also merge on GitHub and plan work for later without asking.</td></tr>
+<tr><th scope="row">Reduced rights for commands</th><td>Commands get the same rights as you. They can change any of your files and the settings of the PC.</td></tr>
+<tr><th scope="row">Keeping workspaces apart</th><td>On Windows, a command in one workspace can also change your other workspaces.</td></tr>
+<tr><th scope="row">Keeping password files from models</th><td>A model can read passwords and keys in your workspaces, and they can end up in what it writes or sends.</td></tr>
+<tr><th scope="row">No whole drives or system folders as a workspace</th><td>You can hand a model a whole drive. One mistake there can lose private files or stop the PC from working.</td></tr>
+<tr><th scope="row">A limit on how long a model works by itself</th><td>The limit is 12 rounds of using tools, or 40 in a workspace. Without it, a model that goes in circles keeps the PC busy until you press Stop.</td></tr>
+<tr><th scope="row">Stricter rules for models on other PCs</th><td>A model on another PC may do everything you allowed your own. The owner of that PC decides what really runs there.</td></tr>
+<tr><th scope="row">Refusing harmful requests from other people</th><td>Everybody you share with can have your PC make anything its models are able to make.</td></tr>
+</tbody></table></div>
+<div class="note warn"><strong>The first three together</strong><p>With both kinds of asking and reduced rights turned off, a model that makes a mistake, or is misled by a web page, can do anything on this PC that you can do. Choose a short time.</p></div>
+
+<h2 id="who">Who it counts for</h2>
+<p>Turning a safeguard off counts for what you ask on the screens of this PC. It does not count for people you invited, for chat rooms, or for a request you planned for later. A model on another PC stays under its stricter rules unless you turn those off too.</p>
+<p>There is one exception. <b class="ui">Refusing harmful requests from other people</b> is about what others ask, so turning it off counts for them.</p>
+<p>Only the screens of Atlas can turn a safeguard off. Nothing a model, a guest, a chat room or another PC says can do it.</p>
+
+<h2 id="always-on">What stays on</h2>
+<ul>
+<li>Atlas's own data stays closed to models. It holds the key that opens these screens. Commands are the weak spot: with full rights, one could reach that folder.</li>
+<li>Guests cannot use the tools or files of this PC. A few harmless tools, such as telling the time, are the only ones offered to them.</li>
+<li>Sexual content involving anyone under 18 is refused, from everybody, you included.</li>
+<li>Nobody can turn off the safeguards of another person's PC.</li>
+</ul>
+
+<h2 id="others">What other people may ask {{state:standin}}</h2>
+<p>When you share your PC, its owner is still you. So your PC checks what people you invited, other PCs and chat rooms ask, before it starts on it. The <b class="ui">Other people</b> tab on the Safety screen shows six kinds of request that are refused.</p>
+{{shot:care-others|The Other people tab, with six kinds of refused requests on the left and stricter choices on the right|What is refused, and how to make it stricter.}}
+<ul>
+<li>To permit a kind, press <b class="ui">Allow...</b> beside it, read the risk and press <b class="ui">Yes, allow it</b>. <b class="ui">Refuse</b> takes that back.</li>
+<li>To refuse more, write words or phrases under <b class="ui">Your own words to refuse</b>, one on each line, and press <b class="ui">Save the list</b>.</li>
+<li>Turn on <b class="ui">Check what I ask myself, too</b> when others use these screens as well.</li>
+<li><b class="ui">Have a model look at every request</b> catches more, also in other languages. Each request then takes a little longer, and a model may refuse something harmless.</li>
+</ul>
+<p>Plain cases are refused by a list of words. When the words only give a reason to look, a text model on your PC decides, and no clear answer means no. The person reads that this PC does not permit it. Your records hold who asked and the kind that was refused, never the words. For self-harm and your own words, the kind is left out too.</p>
+<p>The check reads requests and not results, and its words are mostly English. Something will get past it one day. Share your PC only with people you trust.</p>
+
+<h2 id="trouble">When something is in the way</h2>
+<details><summary>A download inside a command fails on Windows</summary><p>Keeping workspaces apart stops some programs, such as curl, from making a secure connection. Turn <b class="ui">Keeping workspaces apart</b> off for 15 minutes and run the command again. npm and git are not affected.</p></details>
+<details><summary>A model says it may not read a file</summary><p>Its name looks like one that holds passwords or keys. If you are sure there is nothing private in it, giving the file another name is safer than turning the safeguard off.</p></details>
+<details><summary>A folder is refused as a workspace</summary><p>Whole drives, your whole user folder and system folders are refused. Choose the project's own folder inside them.</p></details>
+<details><summary>A workspace stopped working after a safeguard came back</summary><p>A whole drive or a system folder can be used only while <b class="ui">No whole drives or system folders as a workspace</b> is off. When the time is over, Atlas closes that workspace. Nothing in the folder is changed.</p></details>
+<details><summary>A harmless request from a friend was refused</summary><p>The message says whether it was a kind you refuse, or that the PC could not tell. In the second case other words may help. It can also happen when no text model is installed to judge it.</p></details>

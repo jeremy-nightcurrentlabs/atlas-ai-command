@@ -1,0 +1,47 @@
+<!--{"title":"Updating Atlas","nav":"Updates","description":"Get a new version of Atlas from inside Atlas, choose whether it looks once a day, or update by hand.","group":"care","order":4}-->
+<p>{{state:works}} {{since:0.1.0-beta.3}}</p>
+<p>Your models, chats and settings stay when you update. They are in a folder apart from the program.</p>
+
+<h2 id="button">Update inside Atlas</h2>
+<ol class="steps">
+<li><p>Press <b class="ui">Look for a new version</b> at the bottom of any screen. A box says that you have the newest version, or which one is out and what changed in it.</p></li>
+<li><p>Press <b class="ui">Download</b>. The button also shows the size. You can keep working meanwhile. If you stop it or the connection breaks, it carries on where it was when you press <b class="ui">Download</b> again.</p></li>
+<li><p>Press <b class="ui">Install and restart</b>. Atlas closes, puts the new version in place and opens again by itself. Running work keeps its place.</p></li>
+</ol>
+{{shot:start-update|The update box. It names the new version, lists what changed, and offers the button Download with the size of the file|An example with a made-up version. Nothing is installed until you press for it.}}
+<p>What you see while it installs depends on your system:</p>
+<ul>
+<li><strong>Windows</strong> shows how far it is. The beta is not signed yet, so Windows may ask if you trust it.</li>
+<li><strong>Ubuntu, Debian and Mint</strong> ask for your password, because Atlas is installed for the whole computer.</li>
+<li><strong>The AppImage</strong> is replaced by the new one, in the same place. It must be in a folder that you may change.</li>
+</ul>
+<p>Before installing, Atlas compares the file with the fingerprint on the releases page. This shows that the file arrived whole and is the one on that page.</p>
+
+<h2 id="daily">Look once a day</h2>
+<p>Atlas looks by itself only if you say yes. Tick <b class="ui">Look for a new version once a day</b> in the same box, or choose <b class="ui">Yes, once a day</b> under <b class="ui">Safety</b>, <b class="ui">Your choices</b>.</p>
+<p>Atlas then asks GitHub which versions there are. Nothing about you or your work is sent. GitHub does see the internet address of your computer, as every website does.</p>
+<p>When there is a new version, a line appears at the top. Press <b class="ui">See what is new</b>, or <b class="ui">Later</b> to put the line away until the next version.</p>
+
+<h2 id="old">From beta 1 or beta 2</h2>
+<p>These do not have the update button yet, so update by hand once:</p>
+<ol class="steps">
+<li><p>Choose <b class="ui">Quit Atlas AI Command</b> from the icon near the clock.</p></li>
+<li><p>Delete the older Atlas file from your downloads.</p></li>
+<li><p>Get the new file from the <a href="/download.html">download page</a> and <a href="/guides/install.html">install it</a> over the old one. You do not have to remove Atlas first.</p></li>
+</ol>
+<p>This also works whenever the button does not.</p>
+
+<h2 id="other">A server, or the source code</h2>
+<p><strong>With <code>atlas-server</code>,</strong> Atlas downloads and checks the file, and then shows one line to type. See <a href="/guides/server.html#update">updating a server</a>.</p>
+<p><strong>From the source code,</strong> quit Atlas and type this in its folder. Then start Atlas as before.</p>
+<pre><code>git pull
+npm install</code></pre>
+<p><strong>As a background service,</strong> Atlas cannot replace itself. An administrator installs the new version by hand.</p>
+
+<h2 id="wrong">When an update does not work</h2>
+<details><summary>"GitHub has had too many questions from this network. Try again in an hour."</summary><p>GitHub limits how often one internet connection may ask. Others in your building may share yours. Wait, or use the <a href="/download.html">download page</a>.</p></details>
+<details><summary>"There is not enough room on the disk"</summary><p>The message says how much the update needs and how much is free. Installing needs more room than the download itself, because the file is unpacked. <a href="/guides/models.html#remove">Remove a model you do not use</a>, or make room elsewhere on that disk.</p></details>
+<details><summary>"The download is not the same as the file on the releases page, so it was deleted."</summary><p>The file was damaged on the way. Press <b class="ui">Download</b> again. If it keeps happening, something on your network may be changing downloads.</p></details>
+<details><summary>"This computer did not show a password window, so Atlas could not install it."</summary><p>The file is already on your computer. The box shows a line that starts with <code>sudo apt install</code>. Quit Atlas and type that line in a terminal.</p></details>
+<details><summary>"Atlas may not change the folder"</summary><p>The AppImage is in a folder that only the system may change. Move it to a folder of your own, start it there and try again.</p></details>
+<p>What each version brought is on <a href="/changelog.html">What changed</a>.</p>

@@ -1,0 +1,62 @@
+<!--{"title":"The home assistant","nav":"Home assistant","description":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","group":"make","order":6}-->
+<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. Reminders and trivia work without any outside service. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
+{{shot:home|The Home assistant in Atlas: a chat with buttons for a reminder, a search, a car, trivia and help, and lists of what is coming up|The buttons under the chat put an example in the box.}}
+
+<h2 id="reminders">Set a reminder</h2>
+<ol class="steps">
+<li><p>Open <b class="ui">Home</b> and type, for example, <em>remind me in 20 minutes to take the bread out</em>. Press <b class="ui">Send</b>.</p></li>
+<li><p>Atlas answers with the exact day and time it understood. It then stands under <b class="ui">Coming up</b>.</p></li>
+</ol>
+<p>These all work:</p>
+<pre><code>remind me tomorrow at 9am to call Sam
+remind me friday 3pm call the vet
+remind me every monday 9am bins</code></pre>
+<p>The time is read by a fixed set of rules and not guessed by a model. If you name a day without a time, Atlas takes 9 in the morning, so read the answer.</p>
+<p>On the <b class="ui">Reminders</b> tab you can add, change and delete them with a form. A reminder there can also be a question that a brain answers at that time. In versions before beta 4, this tab is under <b class="ui">Tools</b>.</p>
+<div class="note"><strong>Atlas has to be running</strong><p>A reminder comes from your PC. If the PC is off or asleep at that moment, it comes late and says so. Do not use it for medicine or anything else that cannot wait.</p></div>
+
+<h2 id="searches">Look for something at your price</h2>
+{{shot:home-searches|The Searches tab: a choice between things and used cars, a box for what you are looking for, and the two search services without a key|Without a key you still get links with the search filled in.}}
+<ol class="steps">
+<li><p>Open the <b class="ui">Searches</b> tab and choose <b class="ui">Things</b> or <b class="ui">Used cars</b>.</p></li>
+<li><p>Say what it is and what it may cost: <em>standing desk under 300</em>, or <em>2015-2020 honda civic under 15000 under 80000 miles</em>.</p></li>
+<li><p>Press <b class="ui">Look now</b>.</p></li>
+</ol>
+<p>Without a key, Atlas shows buttons that open other websites in your browser with your search filled in. Nothing is sent until you press one.</p>
+
+<h3 id="keys">Let Atlas look by itself</h3>
+<p>For this Atlas uses two outside services: <b>Brave Search</b> for things and <b>MarketCheck</b> for cars. You need an account and a key of your own with each one you want. Read their prices and terms when you sign up.</p>
+<ol class="steps">
+<li><p>Open <b class="ui">Safety</b>, then <b class="ui">Your choices</b>. Under <b class="ui">Where may Atlas send your work?</b> choose <b class="ui">Internet services too</b>. This also lets brains and tools use the internet: see <a href="/guides/privacy-settings.html">where your work may go</a>.</p></li>
+<li><p>Back on <b class="ui">Searches</b>, press <b class="ui">Get a key</b> beside the service. Make an account and a key there.</p></li>
+<li><p>Press <b class="ui">Add a key</b>, paste it, and press <b class="ui">Save the key</b>. The service now says <b class="ui">Ready</b>.</p></li>
+</ol>
+<p>Atlas then lists what it found, with prices. For things it counts a price only when it is written on the shop's own page, so some results are missing. Cars are those of dealers in the United States, not private sellers.</p>
+
+<h3 id="keep-looking">Keep looking</h3>
+<p>Press <b class="ui">Keep looking</b> and choose how often: every 4, 8 or 12 hours, or once a day. Atlas tells you when something new turns up or a price drops. Below, you can <b class="ui">Pause</b>, <b class="ui">Change</b> or <b class="ui">Remove</b> each search.</p>
+<p>Every look counts toward the searches of the month. Atlas stops at 900 a month for things and 450 for cars. You can change these numbers in the <b class="ui">Detailed</b> view.</p>
+<div class="note warn"><strong>What leaves your PC</strong><p>The words, the price and, for cars, the ZIP code go to the search service. Atlas then opens the pages of up to eight shops, and they see the internet address of your home, as with any browser. Your keys are kept in a file on your PC that is not encrypted.</p></div>
+
+<h2 id="games">Play a game</h2>
+{{shot:home-games|The Games tab: a choice between trivia and guess the price, a topic, the number of questions, how hard, and who plays}}
+<ol class="steps">
+<li><p>Open the <b class="ui">Games</b> tab and choose <b class="ui">Trivia</b> or <b class="ui">Guess the price</b>.</p></li>
+<li><p>Type a topic, or leave it empty for a surprise. For trivia, choose how many questions and how hard.</p></li>
+<li><p>If you have added people, choose <b class="ui">Just me</b> or <b class="ui">Together</b>. Press <b class="ui">Start</b>.</p></li>
+</ol>
+<p>A model on your PC writes the trivia questions, so a wrong one slips in now and then. <b class="ui">Show the answer</b> skips it. Points are counted by Atlas and not by the model.</p>
+<p><b class="ui">Guess the price</b> needs the Brave Search key, or paste the https address of one product and let the others guess. Together, the closest guess without going over wins.</p>
+
+<h2 id="chat">Write anything else</h2>
+<p>What is not a reminder, a search or a game goes to a model, as on <a href="/guides/ask-and-pictures.html">Try it</a>. Short commands start with a dot. <code>.help</code> lists them all.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Type this</th><th scope="col">What it does</th></tr></thead><tbody>
+<tr><th scope="row"><code>.reminders</code></th><td>Shows your reminders with numbers. <code>.reminders done 2</code> takes number 2 off</td></tr>
+<tr><th scope="row"><code>.snooze 10 minutes</code></th><td>Reminds you of the last one again</td></tr>
+<tr><th scope="row"><code>.find standing desk under 300</code></th><td>Looks for a thing</td></tr>
+<tr><th scope="row"><code>.car honda civic near 19103</code></th><td>Looks for a used car</td></tr>
+<tr><th scope="row"><code>.watch last</code></th><td>Keeps looking for what you just searched</td></tr>
+<tr><th scope="row"><code>.trivia space 5 easy</code></th><td>Five easy questions about space</td></tr>
+</tbody></table></div>
+<p>The same words work in a chat room on your phone, once you have <a href="/guides/chat-rooms.html">set up Matrix</a>. That has not been tried in a real room yet.</p>
+<p>The conversation on this screen is forgotten when Atlas closes. Reminders, kept searches and points stay.</p>
