@@ -52,6 +52,25 @@ test('"type ... in ..." goes into the field that is named, and stays ordinary te
   assert.equal(t.seen[7].said, JSON.stringify(['Aday', 'Hello in there', 'Romemeet me in Paris'])); assert.match(t.seen[5].said!, /no field #gone/);
 });
 
+test('what a step really did is measured: whether anything besides the text changed, and what can be heard', { skip }, async () => {
+  // Things fall past all the time, as snow does: that is not what a step did.
+  const html = `<!doctype html><style>button:hover { background: gold }</style><body style="margin:0;background:#123;color:#fff"><p id=t>zero</p><canvas id=k width=600 height=300></canvas>
+    <div id=b style="position:absolute;left:400px;top:400px;width:14px;height:14px;background:#fff"></div>
+    <button onclick="t.textContent='one'">Words</button><button onclick="b.style.background='red'">Lamp</button><button>Dead</button>
+    <button onclick="c = new AudioContext(); for (let i = 0; i < 20; i++) { const o = c.createOscillator(); o.frequency.value = i ? 392 : 330; o.connect(c.destination); o.start(c.currentTime + i); o.stop(c.currentTime + i + .8); }">Song</button>
+    <button onclick="t.textContent='stopped'">Stop</button><button onclick="c.close(); t.textContent='quiet'">Really stop</button>
+    <script>const x = k.getContext('2d'), f = Array.from({ length: 40 }, () => [Math.random() * 600, Math.random() * 300]); setInterval(() => { x.clearRect(0, 0, 600, 300); x.fillStyle = '#fff'; for (const p of f) { p[1] = (p[1] + 3) % 300; x.fillRect(p[0], p[1], 3, 3); } }, 16);</script>`;
+  const steps = parseSteps(['click Words', 'click Lamp', 'click Dead', 'click Song', 'click Stop', 'click Really stop']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
+  assert.deepEqual(t.faults, []); assert.equal(t.seen[0].sound, undefined, 'a silent page says nothing about sound');
+  assert.deepEqual([t.seen[1].moved, t.seen[3].moved], [0, 0]); assert.ok(t.seen[2].moved! > 0);
+  assert.ok(t.seen[5].sound!.later > 10, 'the notes that are still to come are counted'); assert.deepEqual([t.seen[6].sound!.now, t.seen[6].sound!.later], [0, 0]);
+  const said = report('a.html', steps, t);
+  assert.match(said, /STEP 1: click Words\.\n[^]*?ONLY THE TEXT CHANGED[^]*STEP 2/); assert.match(said, /STEP 2: click Lamp\. The text did not change, but [\d.]+% of the rest/);
+  assert.match(said, /STEP 3: click Dead\. NOTHING CHANGED/); assert.match(said, /STEP 5: click Stop\.[^]*?\d+ notes still to come\.\n\nSTEP 6/);
+  assert.match(said, /nothing can be heard, and no notes are left to come/); assert.match(said, /NOTES the page started[^]*E4 0\.8s, G4 0\.8s/);
+});
+
 test('faults, missing files and an endless loop are all reported, and the trial still ends', { skip }, async () => {
   const html = `<!doctype html><b>Hello</b><script src="gone.js"></script><script>addEventListener('keydown', e => { if (e.key === 'a') broken(); if (e.key === 'b') for (;;); }); console.error('odd', 4);</script>`;
   const steps = parseSteps(['press a x2', 'press b', 'press c']);
