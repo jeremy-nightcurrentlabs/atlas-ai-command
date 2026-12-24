@@ -19,7 +19,7 @@ export type Read = (file: string) => Buffer;          // throws, in plain words,
 export const MOST_STEPS = 30;
 const LONGEST = 90_000, MOST_FILE = 30 * 1024 * 1024, MOST_ALL = 100 * 1024 * 1024;
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const KINDS: Record<string, string> = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon',
+export const KINDS: Record<string, string> = { html: 'text/html; charset=utf-8', htm: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', ico: 'image/x-icon',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8' };
 
 /** How to start the room: the app that started this core, or the one in the project folder. null: there is none here. */

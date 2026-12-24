@@ -14,6 +14,8 @@ export type PartDeps = {
   readJson(req: http.IncomingMessage): Promise<any>;
   /** Call first in any route that changes settings: throws (423) if the owner has set a PIN and it has not been entered. */
   pin(req: http.IncomingMessage): void;
+  /** Who is asking: answers whether the session (or key) this request came with still works, also later on. */
+  session(req: http.IncomingMessage): () => boolean;
   /** Throw this for a plain-worded refusal with an HTTP status. */
   fail(status: number, message: string): Error;
   /** Tell every open screen that something changed (they re-read the state). */
