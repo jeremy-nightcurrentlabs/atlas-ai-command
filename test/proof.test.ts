@@ -64,6 +64,8 @@ test('a line about number keys says itself how it is checked, and a check that c
   const r = ready('keys 1 to 3 switch patterns', own);
   assert.equal(judge(r, trial(view('a'), view('b', 3), view('c', 0, { livelier: true }), view('d', 0), view('c'), view('d', 0, { calmer: true }))).ok, true);
   const v = judge(r, trial(view('a'), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(v.ok, false); assert.equal(v.hint, undefined); assert.match(v.facts, /^"press 3" changed at most a text/);
+  const busy = judge(r, trial(view('a', null, { self: 2.4 }), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(busy.ok, true); assert.match(busy.facts, /^"press 2", "press 1" changed what one sees[^]*Whether "press 3" did could not be told/);
+  assert.equal(judge(r, trial(view('a', null, { self: 2.4 }), ...['b', 'c', 'd', 'c', 'd'].map(x => view(x)))).ok, false, 'all of them dead is no accident');
   const js = ready('the speed is kept', { page: 'a.html', steps: ['press 2'], expect: ['js: speed >'] });
   assert.equal(judge(js, trial(view('a'), view('a'), view('a', 0, { said: 'that failed: SyntaxError' }))).hint, true);
 });

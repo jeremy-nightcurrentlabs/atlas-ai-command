@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- Repaired: Atlas no longer calls a key dead when two light patterns that both run all the time look alike.
 - **Home, an assistant for the household:** a new item in the menu with a chat, your reminders, searches and games. Everything in it also works in a Matrix chat room, with the same words.
 - **Reminders in plain words:** "remind me tomorrow at 9am to call Sam", in the chat on the Home screen or on your phone. The Reminders tab moved from Tools to Home.
 - **Looking for things and used cars at your price:** once, or every few hours, and Atlas tells you when something new turns up or gets cheaper. This needs your own keys for Brave Search and MarketCheck, and a safety setting that allows the internet. Without them Atlas gives you links with the search filled in.
