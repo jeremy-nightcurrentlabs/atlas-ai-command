@@ -109,6 +109,9 @@ npm install
 npm start
 ```
 
+**On Ubuntu Server 26.04 with an AMD card and no desktop**, follow the [step by step guide (PDF)](docs/guides/atlas-ubuntu-server-amd.pdf) instead.
+It has not been tried on a real AMD card yet.
+
 **Put the folder inside your own user folder** (for example `C:\Users\you\atlas-ai-command`),
 not at the top of the `C:` drive. Folders at the top of the drive can usually be changed by
 every account on the computer; the Safety screen will warn you if that is the case.
