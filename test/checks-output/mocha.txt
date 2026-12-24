@@ -1,0 +1,34 @@
+
+
+  calc
+    ✔ adds
+    1) adds negative
+    2) divides by zero
+    - later
+
+
+  1 passing (4ms)
+  1 pending
+  2 failing
+
+  1) calc
+       adds negative:
+
+      AssertionError [ERR_ASSERTION]: -2 == -3
+      + expected - actual
+
+      --2
+      +-3
+      
+      at Context.<anonymous> (mo/calc.spec.js:6:12)
+      at process.processImmediate (node:internal/timers:574:21)
+
+  2) calc
+       divides by zero:
+     RangeError: cannot divide by zero
+      at exports.div (calc.js:2:46)
+      at Context.<anonymous> (mo/calc.spec.js:9:18)
+      at process.processImmediate (node:internal/timers:574:21)
+
+
+

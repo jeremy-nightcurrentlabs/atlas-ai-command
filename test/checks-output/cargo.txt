@@ -1,0 +1,33 @@
+   Compiling calc v0.1.0 (/work/rs)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running unittests src/lib.rs (target/debug/deps/calc-b321173cf525f2e9)
+
+running 4 tests
+test tests::later ... ignored
+test tests::adds ... ok
+test tests::adds_negative ... FAILED
+test tests::div_zero ... FAILED
+
+failures:
+
+---- tests::adds_negative stdout ----
+
+thread 'tests::adds_negative' (2268) panicked at src/lib.rs:11:9:
+assertion `left == right` failed
+  left: -2
+ right: -3
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- tests::div_zero stdout ----
+
+thread 'tests::div_zero' (2269) panicked at src/lib.rs:2:37:
+attempt to divide by zero
+
+
+failures:
+    tests::adds_negative
+    tests::div_zero
+
+test result: FAILED. 1 passed; 2 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
