@@ -8,6 +8,7 @@ import { ROOT, tmpDir } from './helpers.ts';
 import { greeting } from '../src/core/greeting.ts';
 import { APP_VERSION } from '../src/core/app.ts';
 import { besides } from '../src/core/engines/supervisor.ts';
+import { newer, part, problems } from '../tools/installer/new-version.ts';
 import { SIGN_IN } from '../src/core/startup.ts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -15,6 +16,19 @@ const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 test('the version is the same everywhere', () => {
   assert.equal(JSON.parse(read('package.json')).version, APP_VERSION);
   assert.equal(read('tools', 'installer', 'RELEASE').trim(), APP_VERSION);
+});
+
+test('a beta is published only with a new number, the same everywhere, and with what changed', () => {
+  const log = '# x\n\n## Next\n\n- a\n\n## 0.1.0-beta.2 (2026-12-25)\n\n- b\n- c\n\n## 0.1.0-beta.1 (2026-12-24)\n\n- d\n', v = '0.1.0-beta.2';
+  const all = { release: v, app: v, package: v, lock: v, changelog: log };
+  assert.equal(part(log, v), '- b\n- c'); assert.equal(part(log, 'Next'), '- a'); assert.equal(part(log, '0.1.0'), null);
+  assert.deepEqual(problems(all, ['v0.1.0-beta.1']), []);
+  assert.match(problems(all, ['v0.1.0-beta.2'])[0], /published already/);
+  assert.match(problems(all, ['v0.1.0-beta.10'])[0], /beta\.10 is newer/);
+  assert.match(problems({ ...all, app: '0.1.0-beta.1' }, [])[0], /app\.ts says 0\.1\.0-beta\.1/);
+  assert.match(problems({ ...all, changelog: '' }, [])[0], /does not say what changed/);
+  assert.ok(newer('0.1.0', '0.1.0-beta.9')); assert.ok(newer('0.1.0-beta.10', '0.1.0-beta.9')); assert.ok(!newer(v, v));
+  assert.ok(part(read('CHANGELOG.md'), APP_VERSION), 'the version in use has its notes');
 });
 
 test('every engine goes in, and an installer without one is refused', () => {
