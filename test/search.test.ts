@@ -96,6 +96,9 @@ test('a pattern that would never end is stopped, and Atlas goes on meanwhile', a
       const stop = new AbortController(); setTimeout(() => stop.abort(), 300); const from = Date.now();
       assert.equal((await find({ query: '(a+)+b', pattern: true, files: 'z' }, owner(stop.signal))).ok, false); assert.ok(Date.now() - from < 1900, 'the person can stop it at once');
       assert.match((await find({ query: 'a+b', pattern: true })).text, /a\.txt:1: fine aab/, 'the next search works');
+      // Some patterns take for ever before they are even tried. Nothing but ending the whole program helps then.
+      const halt = new AbortController(); setTimeout(() => halt.abort(), 300); const since = Date.now();
+      assert.equal((await find({ query: `(${'a?'.repeat(70)}${'a'.repeat(30)})`, pattern: true }, owner(halt.signal))).ok, false); assert.ok(Date.now() - since < 2500, 'this one too');
     } finally { clearInterval(clock); }
   });
 });

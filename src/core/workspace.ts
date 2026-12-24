@@ -300,9 +300,9 @@ export class Workspaces {
     const info = { path: this.rel(w, full), name: path.basename(full), changedAt: st.mtimeMs, write: w.write, ...Workspaces.describe(path.basename(full), st.size) };
     if (info.kind === 'image' || info.kind === 'pdf') return { ...info, raw: `/api/workspaces/${w.id}/raw?path=${encodeURIComponent(info.path)}` };
     if (st.size > MAX_TEXT) return { ...info, kind: 'large', message: 'This file is too large to open here (over 2 MB).' };
-    const buf = fs.readFileSync(full);
+    const buf = fs.readFileSync(full), text = buf.toString('utf8');
     if (buf.subarray(0, 8000).includes(0)) return { ...info, kind: 'binary', message: 'This is not a text file, so there is nothing to read in it.' };
-    return { ...info, kind: 'text', text: buf.toString('utf8'), lineEnding: buf.includes('\r\n') ? 'crlf' : 'lf' };
+    return { ...info, kind: 'text', text, lineEnding: (text.split('\r\n').length - 1) * 2 > text.split('\n').length - 1 ? 'crlf' : 'lf' };      // what most lines have
   }
 
   /** For pictures and PDFs: the file itself and the type to send it as. */
@@ -369,7 +369,7 @@ export class Workspaces {
   /** The same for a pattern (a regular expression), tried on one line at a time. It is ended when it takes too long: then `slow` is true and what it found so far is given. */
   async searchPattern(id: string, query: unknown, o: SearchOptions & { signal?: AbortSignal } = {}) {
     const s = this.begin(id, query, o), pattern = await Pattern.start(s.query, { matchCase: o.matchCase, most: s.most, signal: o.signal });
-    s.seen.until = Date.now() + 4000;                               // starting the thread does not count
+    s.seen.until = Date.now() + 4000;                               // starting the other program does not count
     let batch: (Asked & { path: string })[] = [], letters = 0, slow = false;
     const look = async () => {
       const files = batch; batch = []; letters = 0;
@@ -383,7 +383,7 @@ export class Workspaces {
         if (letters > 1_000_000 || batch.length >= 500) { await look(); if (slow) break; }
       }
       if (batch.length && !slow) await look();
-    } finally { await pattern.stop(); }
+    } finally { pattern.stop(); }
     return s.result(slow);
   }
   /** Files by where they are and what they are called, the last changed first. */
@@ -406,8 +406,13 @@ export class Workspaces {
     const st = fs.statSync(full);
     if (st.isDirectory()) fs.cpSync(full, path.join(dest, 'item'), { recursive: true, verbatimSymlinks: true });
     else fs.copyFileSync(full, path.join(dest, 'item'));
-    fs.writeFileSync(path.join(dest, 'about.json'), JSON.stringify({ path: this.rel(w, full), why, at: Date.now(), dir: st.isDirectory(), size: st.size }));
+    fs.writeFileSync(path.join(dest, 'about.json'), JSON.stringify({ path: this.spelled(w, full), why, at: Date.now(), dir: st.isDirectory(), size: st.size }));
     return path.basename(dest);
+  }
+  /** Its path in the capitals it really has: a model may ask for readme.md and mean README.md. */
+  private spelled(w: Workspace, full: string): string {
+    const asked = this.rel(w, full);
+    try { const real = path.relative(fs.realpathSync.native(w.path), fs.realpathSync.native(full)).replace(/\\/g, '/'); return real.toLowerCase() === asked.toLowerCase() ? real : asked; } catch { return asked; }
   }
   /** What has been kept for this workspace, newest first. */
   kept(id: string) {
@@ -415,8 +420,7 @@ export class Workspaces {
     let names: string[] = []; try { names = fs.readdirSync(this.keepDir(w)); } catch { /* nothing kept yet */ }
     return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
-  /** Puts a kept version back where it was. What is there now is kept first, so this can be undone too. */
-  /** again: what is there now has been kept already. */
+  /** Puts a kept version back where it was. What is there now is kept first, so this can be undone too. again: what is there now has been kept already. */
   restore(id: string, keptId: unknown, again = false) {
     const w = this.get(id);
     if (typeof keptId !== 'string' || !/^[\w-]+$/.test(keptId)) throw new WsError(400, 'That kept version does not exist');

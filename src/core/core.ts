@@ -184,7 +184,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     .sort((a, b) => Number(refusalsRemoved(a)) - Number(refusalsRemoved(b)) || Number(!!governor.snapshotLease(b.row.id)) - Number(!!governor.snapshotLease(a.row.id)) || a.needMb() - b.needMb())[0];
   const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
   let mesh: Mesh | null = null;
-  const jobs = new Jobs({ nudge: (job, ctx) => core.parts.helpers?.nudge(job, ctx) ?? core.parts.plan?.nudge(job, ctx) ?? null,
+  const jobs = new Jobs({ stale: job => core.parts.plan?.stale(job) ?? false, nudge: (job, ctx) => core.parts.helpers?.nudge(job, ctx) ?? core.parts.plan?.nudge(job, ctx) ?? null,
     brief: (job, ctx, share) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : [briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write),
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : ''].filter(Boolean).join('\n\n')),
     check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });

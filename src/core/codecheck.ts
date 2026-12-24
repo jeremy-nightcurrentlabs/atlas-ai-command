@@ -24,11 +24,13 @@ function asModule(code: string): Fault | null | undefined {
   } finally { process.emitWarning = warn; }
 }
 /** Tags in a script (JSX): a build step reads that, and this cannot. */
-const TAGS = /(?:\breturn|=>|[=(,?:&|[])\s*\(?\s*<(?:[A-Za-z][\w.]*[\s/>]|>)/;
+const TAGS = /(?:\breturn|\byield|\bdefault|=>|[=(,?:&|[])(?:\s|\(|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*<(?:[A-Za-z][\w.]*[\s/>]|>)/;
+/** Kinds of types and marks ("@bound") that a build step takes out. */
+const BUILT = /@flow\b|^\s*@[\w.]+(?:\([^\n]*\))?\s*(?:export |class |\w+\(|$)/m;
 /** Marks another program fills in before the page is used. */
 const MARKS = /\{\{|\{%|<%|<\?/;
 function script(code: string, module: boolean): Fault | null {
-  if (TAGS.test(code)) return null;
+  if (TAGS.test(code) || BUILT.test(code)) return null;
   let first: Fault;
   if (!module) {
     try { new vm.Script(code, { filename: 'checked' }); return null; }
@@ -45,6 +47,12 @@ function json(text: string): Fault | null {
     return { line: Number(/line (\d+)/.exec(m)?.[1]) || (Number.isFinite(at) ? text.slice(0, at).split('\n').length : undefined), what: plain(m.replace(/, (?:\.\.\.)?"[\s\S]*$/, '').replace(/ in JSON at position.*$/s, '')) };
   }
 }
+/** Settings of many programs may have comments, and then also a comma too many. Plain data may not. */
+function notes(file: string, text: string): boolean {
+  const known = /^(?:[tj]sconfig.*|\..*|devcontainer|settings|launch|tasks|extensions|keybindings|renovate|deno|turbo|wrangler|biome)\.json$/i.test(path.basename(file)) || /(?:^|[\\/])\.[\w-]+[\\/][^\\/]*$/.test(file);
+  const bare = text.replace(/"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, m => (m[0] === '"' ? m : ' '));
+  return (known || bare !== text) && json(bare.replace(/"(?:[^"\\\n]|\\.)*"|,(?=\s*[}\]])/g, m => (m === ',' ? ' ' : m))) === null;
+}
 /** Brackets of a style sheet, with comments and quoted text left out. */
 function css(text: string): Fault | null {
   let line = 1; const open: number[] = [];
@@ -60,20 +68,28 @@ function css(text: string): Fault | null {
   }
   return open.length ? { line: open[open.length - 1], what: 'the "{" on this line is never closed' } : null;
 }
+/** A tag from "<" to ">", where a ">" in quotes does not count. */
+const TAG = /<([a-z][\w:-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>/gi;
 function html(text: string): Fault | null {
   const lineAt = (i: number) => text.slice(0, i).split('\n').length - 1;
   // Comments are blanked out, not cut, so that the lines keep their numbers.
-  const page = text.replace(/<script\b[\s\S]*?<\/script\s*>|<!--[\s\S]*?-->/gi, m => (m.startsWith('<!--') ? m.replace(/[^\n]/g, ' ') : m));
-  let end = 0;
-  for (const m of page.matchAll(/<(script|style)\b([^>]*)(?<!\/)>([\s\S]*?)<\/\1\s*>/gi)) {
-    end = m.index + m[0].length;
-    const start = m.index + m[0].indexOf('>') + 1, type = /\btype\s*=\s*["']?([^"'\s>]+)/i.exec(m[2])?.[1].toLowerCase() ?? '', body = m[3];
-    if (/\bsrc\s*=/i.test(m[2]) || !body.trim() || MARKS.test(body)) continue;
-    const f = m[1].toLowerCase() === 'style' ? css(body) : type === 'module' ? script(body, true) : !type || /javascript|ecmascript/.test(type) ? classic(body) : /json$|importmap/.test(type) ? json(body) : null;
+  const page = text.replace(/<script(?![\w-])[\s\S]*?<\/script\s*>|<!--[\s\S]*?-->/gi, m => (m.startsWith('<!--') ? m.replace(/[^\n]/g, ' ') : m));
+  const tag = new RegExp(TAG); let m: RegExpExecArray | null;
+  while ((m = tag.exec(page))) {
+    const name = m[1].toLowerCase(), about = m[2], start = tag.lastIndex;
+    // What stands in these is not read as tags.
+    if (!/^(?:script|style|textarea|title)$/.test(name) || about.endsWith('/')) continue;
+    const close = new RegExp(`</${name}\\s*>`, 'gi'); close.lastIndex = start;
+    const end = close.exec(page);
+    if (!end) { if (name === 'textarea' || name === 'title') continue; return { line: lineAt(m.index) + 1, what: `<${name}> is never closed` }; }
+    tag.lastIndex = close.lastIndex;
+    if (name === 'textarea' || name === 'title') continue;
+    const body = page.slice(start, end.index), type = /(?<![\w-])type\s*=\s*["']?([^"'\s>]+)/i.exec(about)?.[1].toLowerCase() ?? '';
+    if (/(?<![\w-])src\s*=/i.test(about) || !body.trim() || MARKS.test(body)) continue;
+    const f = name === 'style' ? ((type && type !== 'text/css') || /(?<![\w-])lang\s*=/i.test(about) ? null : css(body)) : type === 'module' ? script(body, true) : !type || /javascript|ecmascript/.test(type) ? classic(body) : /json$|importmap/.test(type) ? json(body) : null;
     if (f) return { what: f.what, line: f.line === undefined ? undefined : f.line + lineAt(start) };
   }
-  const left = /<(script|style)\b[^>]*(?<!\/)>/i.exec(page.slice(end));
-  return left ? { line: lineAt(end + left.index) + 1, what: `<${left[1].toLowerCase()}> is never closed` } : null;
+  return null;
 }
 /** A script in a page without type="module" may not import, so it is read as it stands. */
 function classic(code: string): Fault | null {
@@ -82,7 +98,9 @@ function classic(code: string): Fault | null {
 }
 
 /** Python reads the text itself and answers in one line. It runs nothing of it. No Python here: nothing is said. */
-const READ_PY = 'import ast,sys\ntry:\n ast.parse(sys.stdin.buffer.read())\n print("FINE")\nexcept SyntaxError as e:\n print("FAULT",e.lineno or 0,e.msg)';
+const READ_PY = 'import ast,sys\ntry:\n ast.parse(sys.stdin.buffer.read())\n print("FINE")\nexcept SyntaxError as e:\n print("FAULT",e.lineno or 0,sys.version_info[1],e.msg)';
+/** Ways to write that came with a later Python than the one here. Then it cannot be judged. */
+const LATER: [number, RegExp][] = [[10, /^\s*match\s.+:\s*(?:#.*)?$/m], [11, /\bexcept\s*\*/], [12, /^\s*type\s+\w+.*=|\b(?:def|class)\s+\w+\[|\bf["'].*\{/m], [14, /\b(?:t|rt|tr)["']|^\s*except\s+[\w.]+\s*,/im]];
 let snakes: string[] | null = null;
 async function python(text: string): Promise<Fault | null> {
   snakes ??= process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python'];
@@ -92,8 +110,8 @@ async function python(text: string): Promise<Fault | null> {
       const p = execFile(cmd, ['-I', '-c', READ_PY], { timeout: 5000, windowsHide: true, cwd: path.dirname(process.execPath), env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (_e, out) => done(String(out ?? '')));
       p.stdin?.on('error', () => {}); p.stdin?.end(text);
     });
-    const m = /^FAULT (\d+) (.*)$/m.exec(said);
-    if (m) return { line: Number(m[1]) || undefined, what: plain(m[2]) };
+    const m = /^FAULT (\d+) (\d+) (.*)$/m.exec(said);
+    if (m) return LATER.some(([since, form]) => Number(m[2]) < since && form.test(text)) ? null : { line: Number(m[1]) || undefined, what: plain(m[3]) };
     if (/^FINE/m.test(said)) return null;
     snakes = snakes.filter(s => s !== cmd);
   }
@@ -103,13 +121,14 @@ async function python(text: string): Promise<Fault | null> {
 /** What keeps this file from being read, in a few words, or null: nothing found, or nothing known about this kind of file. */
 export async function faultIn(file: string, text: string): Promise<string | null> {
   if (!text.trim() || text.length > MOST) return null;
+  text = text.replace(/^\uFEFF/, '');
   const name = path.basename(file).toLowerCase(), ext = path.extname(name); let f: Fault | null | undefined = null;
   try {
     if (ext === '.js') f = script(text, false);
     else if (ext === '.cjs') f = TAGS.test(text) ? null : classic(`(function () {${text.replace(/^#!.*/, '')}\n})`);
     else if (ext === '.mjs') f = script(text, true);
     else if (ext === '.ts' || ext === '.mts' || ext === '.cts') f = /^\s*</.test(text) ? null : asModule(text);      // a list of translations has this ending too
-    else if (ext === '.json' && !/^(?:[tj]sconfig.*|\..*|devcontainer|settings|launch|tasks|extensions)\.json$/.test(name) && !/^\s*(?:\/\/|\/\*)/m.test(text)) f = json(text);
+    else if (ext === '.json') f = json(text) && notes(file, text) ? null : json(text);
     else if (ext === '.css') f = css(text);
     else if (ext === '.html' || ext === '.htm') f = html(text);
     else if (ext === '.py') f = await python(text);

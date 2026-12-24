@@ -6,27 +6,32 @@ export type Place = { from: number; to: number; put: string; how: 'exact' | 'num
 export type Miss = { times: number; near?: { line: number; text: string } };
 
 const NUMBER = /^\s*\d+: ?/;
+const numberOf = (r: string) => { const m = NUMBER.exec(r); return m ? parseInt(m[0], 10) : undefined; };
 const count = (text: string, part: string) => { let n = 0; for (let i = text.indexOf(part); i >= 0; i = text.indexOf(part, i + part.length)) n++; return n; };
 const indent = (s: string) => /^[ \t]*/.exec(s)![0];
 
 /** text and find with plain line ends. */
 export function locate(text: string, find: string, put: string): Place | Miss {
+  // The sign some Windows programs put in front of a file is no part of its first line.
+  if (text.startsWith('\uFEFF') && !find.startsWith('\uFEFF')) { const p = locate(text.slice(1), find, put); return 'from' in p ? { ...p, from: p.from + 1, to: p.to + 1 } : p; }
   const n = count(text, find);
   if (n === 1) { const from = text.indexOf(find); return { from, to: from + find.length, put, how: 'exact' }; }
   if (n > 1) return { times: n };
+  const as = bySpaces(text, find, put);
+  if ('from' in as || as.times) return as;
   // The line numbers read_file shows were copied along.
-  const rows = find.split('\n'), full = rows.filter(r => r.trim());
-  if (full.length && full.every(r => NUMBER.test(r))) {
-    // Whole lines only: "x = 1" must not be found inside "max = 10".
-    const bare = (s: string) => s.split('\n').map(r => r.replace(NUMBER, '')).join('\n');
-    const again = bySpaces(text, bare(find), bare(put), Number(/\d+/.exec(full[0])![0]) - 1);
-    return 'from' in again ? { ...again, how: 'numbers' } : again;
-  }
-  return bySpaces(text, find, put);
+  const full = find.split('\n').filter(r => r.trim()), said = full.map(numberOf);
+  if (!full.length || said.some((n, i) => n === undefined || (i > 0 && n <= said[i - 1]!))) return as;
+  // In the new text only a line number is taken off, never a number that belongs to the text, such as "8080: web".
+  const rows = put.split('\n'), first = rows.map(numberOf).find(n => n !== undefined), counted = first !== undefined && said.includes(first);
+  const bare = (r: string) => r.replace(NUMBER, ''), mine = (n?: number) => counted && n !== undefined && n >= said[0]! && n < said[0]! + Math.max(rows.length, said.at(-1)! - said[0]! + 1);
+  // Whole lines only: "x = 1" must not be found inside "max = 10".
+  const again = bySpaces(text, find.split('\n').map(bare).join('\n'), rows.map(r => (mine(numberOf(r)) ? bare(r) : r)).join('\n'), true);
+  return 'from' in again ? { ...again, how: 'numbers' } : again;
 }
 
-/** The same lines, with other spaces at their start or end. The new text gets the spaces the file uses. said: the line it was copied from. */
-function bySpaces(text: string, find: string, put: string, said = -1): Place | Miss {
+/** The same lines, with other spaces at their start or end. The new text gets the spaces the file uses. short: also a scrap such as "}", because its line was named. */
+function bySpaces(text: string, find: string, put: string, short = false): Place | Miss {
   const lines = text.split('\n'), want = find.split('\n');
   while (want.length && !want[0].trim()) want.shift();
   while (want.length && !want[want.length - 1].trim()) want.pop();
@@ -34,7 +39,8 @@ function bySpaces(text: string, find: string, put: string, said = -1): Place | M
   const trimmed = lines.map(l => l.trim()), goal = want.map(l => l.trim()), hits: number[] = [];
   for (let i = 0; i + goal.length <= lines.length; i++) if (goal.every((g, k) => g === trimmed[i + k])) hits.push(i);
   // A short scrap such as "}" could be anywhere: only text that says something is matched this loosely.
-  const at = hits.includes(said) ? said : hits.length === 1 && (said >= 0 || goal.join('').length >= 8) ? hits[0] : -1;
+  // Between two places a line number does not decide: the file may have changed since it was read.
+  const at = hits.length === 1 && (short || goal.join('').length >= 8) ? hits[0] : -1;
   if (at >= 0) {
     const first = goal.findIndex(g => g), has = indent(lines[at + first]), had = indent(want[first]);
     // The whole piece must have moved by the same amount. Otherwise the spaces mean something, as they do in Python.

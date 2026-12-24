@@ -26,7 +26,10 @@ test('an edit finds its place in spite of line numbers and other spaces, and nev
   assert.equal((edit('let max = 10;\n', '7: x = 1', '7: x = 5') as any).times, 0);
   assert.equal((edit('1: red\n2: blue\n', '3: red', '3: green') as any).times, 0, 'these numbers are the text itself');
   assert.equal(edit('alpha\nbeta\n', '1: alpha\n2: beta', '1: alpha\nnew line\n2: beta'), 'alpha\nnew line\nbeta\n');
-  assert.equal(edit('same\nother\nsame\n', '3: same', 'new'), 'same\nother\nnew\n');
+  assert.equal((edit('same\nother\nsame\n', '3: same', 'new') as any).times, 2, 'the file may have changed since the number was read');
+  assert.equal(edit('ports:\n  80: http\n  443: https\n', '2:   80: http', '  80: web\n  8080: alt'), 'ports:\n  80: web\n  8080: alt\n  443: https\n');
+  assert.equal(edit('a: 1\n  80: http\n', ' 80: http', ' 80: web'), 'a: 1\n  80: web\n', 'a number that is the text itself');
+  assert.equal(edit('\uFEFFusing A;\nx\n', '1: using A;', '1: using B;'), '\uFEFFusing B;\nx\n');
   assert.equal(edit('a $& b', 'a $& b', "c $' d"), "c $' d");
 });
 
@@ -48,7 +51,9 @@ test('code that cannot be read is named with its line, and correct code never is
   assert.match(String(await faultIn('a.css', 'a { b: c }\n}')), /line 2: .*too many/);
   for (const [f, t] of [['a.js', 'import x from "y";\nexport const a = await x();'], ['a.js', '#!/usr/bin/env node\nconst a = require("b"); return_;'], ['a.mjs', 'export default { a: 1 }'], ['a.html', page('import a from "./b.js";', ' type="module"')], ['a.html', '<!-- <script> let ( -->\n<p>x</p>'], ['a.html', page('{"a":1}', ' type="application/json"')],
     ['a.css', '/* } */ a::before { content: "}"; background: url(data:image/svg+xml;x{y) } @media (a) { b { c: d } }'], ['a.css', "/* it's */ a { b: c }"], ['tsconfig.json', '{ // yes\n}'], ['a.ts', 'enum A { B }'], ['a.md', '{{{'], ['a.js', ''],
-    ['App.js', 'import React from "react";\nexport default () => <div className="a">hi</div>;'], ['a.js', 'function A() { return (\n  <App />\n); }'], ['t.html', page('let a = {{ value }};')], ['a.js', 'if (x) return;\nlet b;'], ['a.cjs', 'return;'], ['de.ts', '<?xml version="1.0"?><TS></TS>'], ['turbo.json', '{\n  // yes\n  "a": 1\n}'], ['s.html', '<svg><style/></svg>']] as const) assert.equal(await faultIn(f, t), null, `${f}: ${t}`);
+    ['App.js', 'import React from "react";\nexport default () => <div className="a">hi</div>;'], ['a.js', 'function A() { return (\n  <App />\n); }'], ['t.html', page('let a = {{ value }};')], ['a.js', 'if (x) return;\nlet b;'], ['a.cjs', 'return;'], ['de.ts', '<?xml version="1.0"?><TS></TS>'], ['turbo.json', '{\n  // yes\n  "a": 1\n}'], ['s.html', '<svg><style/></svg>'],
+    ['deno.json', '{ "a": { "b": "http://x" }, // run\n "c": [1,], }'], ['.vscode/c_cpp.json', '{ "a": 1, }'], ['a.js', 'function A() {\n  return (\n    // one\n    <div/>\n  );\n}'], ['a.js', '@sealed\nclass A { @bound m() {} }'], ['a.html', '<style-guide></style-guide><a title="use <script> here">x</a><textarea><script></textarea>'],
+    ['a.html', '<script data-x="a>b" data-type="json" type="module">\nimport a from "./a.js";\n</script><style lang="scss">\n// {\n</style>']] as const) assert.equal(await faultIn(f, t), null, `${f}: ${t}`);
 });
 
 async function bench(o: { words?: number; delay?: number; ctx?: number } = {}) {
@@ -129,6 +134,29 @@ test('undo takes the steps back in order: safe replaces, swaps, a folder made an
   } finally { await b.rig.close(); }
 });
 
+test('undo names what it left and why, keeps a copy of every version, and can be tried again', async () => {
+  const b = await bench();
+  try {
+    const w = (path: string, content: string) => b.use('write_file', { path, content }), mv = (from: string, to: string) => b.use('rename_file', { from, to }), rm = (path: string) => b.use('delete_file', { path });
+    const ask = async (...steps: string[]) => (await b.ask([...steps, 'report'].join(' then '))).id, undo = (id: string) => b.core.answers.undo(id, b.ws);
+    // every version that undo takes away can be had back
+    fs.writeFileSync(b.file('a.txt'), 'first');
+    let id = await ask(w('a.txt', 'second'), mv('a.txt', 'old.txt'), w('a.txt', 'third')); undo(id); assert.equal(b.read('a.txt'), 'first');
+    const all = b.core.workspaces.kept(b.ws).map((k: any) => { try { b.core.workspaces.restore(b.ws, k.id); return b.read(k.path); } catch { return ''; } });
+    for (const v of ['first', 'second', 'third']) assert.ok(all.includes(v), v);
+    // a folder that was emptied and written anew, with a file the person changed since
+    fs.mkdirSync(b.file('d')); fs.writeFileSync(b.file('d/x'), 'X'); fs.writeFileSync(b.file('d/y'), 'Y');
+    id = await ask(rm('d'), w('d/x', 'new')); fs.writeFileSync(b.file('d/x'), 'mine');
+    let r = undo(id); assert.deepEqual(r.left.map(l => l.path), ['d/x', 'd']); assert.match(r.left[1].why, /goes together with d\/x/); assert.equal(r.again, true);
+    fs.writeFileSync(b.file('d/x'), 'new'); r = undo(id); assert.deepEqual([r.left, r.again], [[], false]); assert.equal(b.read('d/x') + b.read('d/y'), 'XY');
+    // a folder it made, with something of the person in it; and what is told is where things are now
+    id = await ask(b.use('make_folder', { path: 'm' })); fs.writeFileSync(b.file('m/mine'), 'x'); r = undo(id); assert.deepEqual([r.undone, r.left.map(l => l.path)], [[], ['m']]);
+    id = await ask(w('d/x', 'n'), mv('d', 'e'));
+    assert.deepEqual(b.core.answers.changes(id, b.ws).map(c => c.path).sort(), ['e/', 'e/x']);
+    id = await ask(b.use('make_folder', { path: 'q' }), w('q/z', '1'), rm('q'), mv('a.txt', 'other.txt'), rm('other.txt')); assert.deepEqual(b.core.answers.changes(id, b.ws), [{ path: 'a.txt', change: 'deleted' }]);
+  } finally { await b.rig.close(); }
+});
+
 test('the list: no tick without having seen it, none over an untried change, and an answer with open lines is sent back', async () => {
   const b = await bench();
   try {
@@ -141,9 +169,19 @@ test('the list: no tick without having seen it, none over an untried change, and
     assert.equal(j.messages.filter((m: any) => m.own && /^\[Atlas\] Your list still has open lines:\n1\. \[ \] a song/.test(m.content)).length, 2, 'sent back, but not for ever');
     assert.match(j.detail, /1 of the 2 things on its list was not confirmed/); assert.doesNotMatch(j.detail, /song/);
     assert.equal(b.core.jobs.view(j, true).plan!.length, 2); assert.equal(b.core.jobs.view(j).plan, undefined);
+    // ticked, then changed once more: sent back, and said when it is not tried again
+    const tick = plan({ what: 'red bulbs', done: true, seen: 'they are red' }), change = (n: number) => b.use('write_file', { path: 'p.js', content: `let x = ${n};` });
+    j = await b.ask([change(1), b.use('try_page', {}), tick, change(2), 'report'].join(' then '));
+    assert.ok(j.messages!.some(m => m.own && /You changed code after you last tried it/.test(m.content))); assert.match(String(j.notes ?? '') + j.detail, /changed code after it last tried it/);
+    // steps that changed nothing one can see are held against a tick
+    b.core.tools.unregister('try_page');
+    b.core.tools.register({ name: 'try_page', title: 'Try', description: 'x', group: 'Files', risk: 'look', parameters: { type: 'object', properties: {} }, run: async () => 'Tried p.html\n\nSTEP 1: press "3".\nPattern 3\nONLY THE TEXT CHANGED: nothing else.\n\nSTEP 2: click "Play". The text did not change, but 9% of the rest of the page looks different.' });
+    j = await b.ask([b.use('try_page', {}), tick, 'report'].join(' then ')); assert.match(b.said(j)[1], /changed nothing on the page but text, or nothing at all: STEP 1: press "3"\. If a line/); assert.doesNotMatch(b.said(j)[1], /STEP 2/);
+    // the same line in other words takes the place of the old one
+    j = await b.ask([plan({ what: 'keys 1 to 5 switch patterns' }, { what: 'song' }), plan({ what: 'Keys 1 to 5 switch the light patterns' }, { what: 'song' }), 'report'].join(' then ')); assert.equal(j.plan!.length, 2);
     // notes need no trial, and a line does not vanish in silence
     j = await b.ask([plan({ what: 'notes' }, { what: 'song' }), b.use('write_file', { path: 'n.md', content: 'x' }), plan({ what: 'notes', done: true, seen: 'read it again' }, { what: 'other', done: true, seen: 'yes' }), 'report'].join(' then '));
-    assert.match(b.said(j)[0], /A label or a status text that changes proves nothing/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" was open and is not on the list any more/);
+    assert.match(b.said(j)[0], /A label or a status text that changes proves nothing/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" is still open, so it stays/);
     // a long request whose code was changed without a list
     j = await b.ask(`${b.use('write_file', { path: 'l.js', content: 'let a;' })} then ${'please do all of this carefully. '.repeat(10)}`);
     assert.equal(j.messages.filter((m: any) => /^\[Atlas\] Before you finish/.test(m.content)).length, 1);

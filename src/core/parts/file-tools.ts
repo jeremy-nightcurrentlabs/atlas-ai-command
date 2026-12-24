@@ -295,14 +295,18 @@ function tools(core: Core): ToolDef[] {
         // The brain is shown and writes plain line ends. Only the piece it changes is touched: its lines get the ends the file mostly has.
         const raw: string = f.text, before = raw.replace(/\r\n/g, '\n'), eol = (t: string) => (f.lineEnding === 'crlf' ? t.replace(/\r?\n/g, '\r\n') : t);
         const find1 = args.find.replace(/\r\n/g, '\n'), put1 = args.replace.replace(/\r\n/g, '\n');
-        /** Where a place in the text with plain line ends is in the file. */
-        const inFile = (n: number) => { let i = 0; for (let k = 0; k < n; k++) i += raw[i] === '\r' && raw[i + 1] === '\n' ? 2 : 1; return i; };
-        const put = (from: number, to: number, t: string, text: string) => text.slice(0, inFile(from)) + eol(t) + text.slice(inFile(to));
+        /** Puts t in place of the pieces that begin at `at` (in the text with plain line ends, in order) and are `long` letters long. One walk through the file, however many there are. */
+        const put = (at: number[], long: number, t: string) => {
+          const out: string[] = [], piece = eol(t); let i = 0, k = 0, from = 0;
+          const to = (n: number) => { while (k < n) { i += raw[i] === '\r' && raw[i + 1] === '\n' ? 2 : 1; k++; } return i; };
+          for (const a of at) { out.push(raw.slice(from, to(a)), piece); from = to(a + long); }
+          return out.join('') + raw.slice(from);
+        };
         let now: string, line: number, how = '';
         if (args.all === true) {
           const at: number[] = []; for (let i = before.indexOf(find1); i >= 0; i = before.indexOf(find1, i + find1.length)) at.push(i);
           if (!at.length) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
-          line = before.slice(0, at[0]).split('\n').length; now = at.reduceRight((t, i) => put(i, i + find1.length, put1, t), raw); how = `, in ${count(at.length, 'place')}, the first`;
+          line = before.slice(0, at[0]).split('\n').length; now = put(at, find1.length, put1); how = `, in ${count(at.length, 'place')}, the first`;
         } else {
           const at = locate(before, find1, put1);
           if (!('from' in at)) {
@@ -310,7 +314,7 @@ function tools(core: Core): ToolDef[] {
             // A model on another PC may not have been allowed to read here, so it is not shown any lines.
             throw Object.assign(new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`), at.near && !ctx.remote ? { forModel: `The lines that come closest, as they are in the file now:\n${at.near.text}` } : {});
           }
-          line = before.slice(0, at.from).split('\n').length; now = put(at.from, at.to, at.put, raw);
+          line = before.slice(0, at.from).split('\n').length; now = put([at.from], at.to - at.from, at.put);
           if (at.how === 'spaces') how = ' (the spaces at the start of the lines were taken from the file)';
         }
         if (now === raw) throw new Error('That is how the file is already, so nothing would change.');
