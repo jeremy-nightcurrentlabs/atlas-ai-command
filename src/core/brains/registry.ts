@@ -36,8 +36,11 @@ export class BrainRegistry {
     this.store.run('INSERT INTO brains (id, name, kind, config, created_at) VALUES (?,?,?,?,?)', row.id, row.name, row.kind, JSON.stringify(row.config), Date.now());
     this.store.logChange(who, `brain added: ${row.name}`, null, JSON.stringify({ kind: row.kind, config: row.config }));
     this.map.set(row.id, brain);
-    return brain;
+    this.added?.(brain);
+    return this.map.get(row.id) ?? brain;
   }
+  /** Set by the core: fits a new brain to this computer (see context.ts). */
+  added: ((b: Brain) => void) | null = null;
 
   update(id: string, patch: { name?: string; config?: Record<string, any> }, who = 'owner'): Brain {
     const old = this.map.get(id);

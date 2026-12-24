@@ -80,9 +80,9 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
   const unreadable: { tool: string; chars: number }[] = [];
   if (asked.size && req.tools?.length) {
     ctx.onToolCalls?.([...asked.values()].filter(c => c.name).slice(0, 8).map(c => {
-      let args: Record<string, any> = {};
-      try { const p = JSON.parse(c.args || '{}'); if (p && typeof p === 'object' && !Array.isArray(p)) args = p; } catch { unreadable.push({ tool: c.name.slice(0, 64), chars: c.args.length }); /* the tool will say what it needs */ }
-      return { id: c.id || 'call_' + crypto.randomBytes(6).toString('hex'), name: c.name.slice(0, 64), args };
+      let args: Record<string, any> = {}, bad = false;
+      try { const p = JSON.parse(c.args || '{}'); if (p && typeof p === 'object' && !Array.isArray(p)) args = p; } catch { bad = true; unreadable.push({ tool: c.name.slice(0, 64), chars: c.args.length }); /* the tool will say what it needs */ }
+      return { id: c.id || 'call_' + crypto.randomBytes(6).toString('hex'), name: c.name.slice(0, 64), args, ...(bad ? { bad: 'unreadable' as const } : {}) };
     }));
   }
   ctx.onEnd?.({ finish, unreadable });

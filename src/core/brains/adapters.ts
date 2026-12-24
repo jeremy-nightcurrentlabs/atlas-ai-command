@@ -4,6 +4,7 @@ import { engineAuth } from '../engines/key.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx, VideoRequest } from './types.ts';
+import { ctxMb } from '../context.ts';
 import { httpError, streamLines } from './types.ts';
 import { openAiChat } from './openaiStyle.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
@@ -24,13 +25,13 @@ export class BuiltinTextBrain implements Brain {
     if (typeof c.gpuLayers === 'number' && !String(c.source ?? '').startsWith('hf:')) return null;
     return expertsOf(c.modelPath);
   }
-  split() { const e = this.experts(), c = this.row.config; return e && { leastMb: bareMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192), goodMb: leastMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192), ramMb: ramMb(e) }; }
+  split() { const e = this.experts(), c = this.row.config; return e && { leastMb: bareMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb), goodMb: leastMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb), ramMb: ramMb(e) }; }
   needMb() {
     const c = this.row.config, e = this.experts();
-    if (e && !(c.vramEstimateMb && !String(c.source ?? '').startsWith('hf:'))) return fullMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192);
+    if (e && !(c.vramEstimateMb && !String(c.source ?? '').startsWith('hf:'))) return fullMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb);
     if (c.vramEstimateMb) return c.vramEstimateMb;
     const ctx = c.ctx ?? 8192;
-    return Math.ceil(fileMb(c.modelPath) * 1.08 + fileMb(c.mmprojPath) + ctx / 1024 * 45 + 350);
+    return Math.ceil(fileMb(c.modelPath) * 1.08 + fileMb(c.mmprojPath) + ctxMb(ctx, c.kvMb) + 350);
   }
   /** room: given when the model does not fit on the card, and is shared with ordinary memory. */
   async engineSpec(env: EngineEnv, room?: Room): Promise<EngineSpec> {

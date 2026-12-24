@@ -4,6 +4,7 @@
 //
 // This file does the sums. The engine makes the exact choice at every load, from the memory that is free at that moment.
 import fs from 'node:fs';
+import { ctxMb } from './context.ts';
 import { readGguf } from './engines/gguf.ts';
 
 const MB = 1024 * 1024;
@@ -19,11 +20,11 @@ export type Experts = {
 };
 
 /** Graphics memory when all of it is on the card: the same sum as for any other model, without the table. */
-export const fullMb = (e: Experts, mmprojMb = 0, ctx = 8192) => Math.ceil((e.expertsMb + e.inputMb + e.restMb) * 1.08 + mmprojMb + ctx / 1024 * 45 + 350);
+export const fullMb = (e: Experts, mmprojMb = 0, ctx = 8192, kvMb?: number) => Math.ceil((e.expertsMb + e.inputMb + e.restMb) * 1.08 + mmprojMb + ctxMb(ctx, kvMb) + 350);
 /** The least graphics memory it can work with: what every word needs, room to work in, and a small choice of experts. */
-export const leastMb = (e: Experts, mmprojMb = 0, ctx = 8192) => Math.ceil(e.restMb * 1.05 + mmprojMb + ctx / 1024 * 45 + 1600 + e.expertsMb * Math.max(0.05, e.share));
+export const leastMb = (e: Experts, mmprojMb = 0, ctx = 8192, kvMb?: number) => Math.ceil(e.restMb * 1.05 + mmprojMb + ctxMb(ctx, kvMb) + 1600 + e.expertsMb * Math.max(0.05, e.share));
 /** With all of the experts in ordinary memory: slower, but it runs. */
-export const bareMb = (e: Experts, mmprojMb = 0, ctx = 8192) => Math.ceil(e.restMb * 1.05 + mmprojMb + ctx / 1024 * 45 + 1200);
+export const bareMb = (e: Experts, mmprojMb = 0, ctx = 8192, kvMb?: number) => Math.ceil(e.restMb * 1.05 + mmprojMb + ctxMb(ctx, kvMb) + 1200);
 /** Ordinary memory it takes when shared. The engine keeps a whole copy of the experts there, also of those on the card. */
 export const ramMb = (e: Experts) => Math.ceil(e.expertsMb + e.inputMb + 1024);
 

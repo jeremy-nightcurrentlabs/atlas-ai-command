@@ -157,7 +157,7 @@ export function tokens(text: string): number {
 }
 const weigh = (m: ChatMessage) => tokens(m.content ?? '') + (m.toolCalls?.length ? tokens(JSON.stringify(m.toolCalls)) : 0) + 8;
 /** Kept free for the answer, hidden thinking included. */
-export const answerRoom = (ctx: number, maxTokens?: number) => Math.min(maxTokens ?? Infinity, Math.max(256, Math.min(4096, Math.floor(ctx * 0.3))));
+export const answerRoom = (ctx: number, maxTokens?: number) => Math.min(maxTokens ?? Infinity, Math.max(256, Math.min(12_288, Math.floor(ctx * 0.3))));
 
 const CUT = '\n[The rest was left out here to save room.]';
 const KEEP = 300;                   // what is left of an older answer of a tool, at the least

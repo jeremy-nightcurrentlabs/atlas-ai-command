@@ -205,6 +205,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (!old) throw new HttpError(404, 'That brain does not exist');
       const config = b.config ? safeConfig(b.config, old.row.kind) : undefined;
       if (config?.url !== undefined) await safety.allowUrl(config.url);
+      if (config?.ctx !== undefined) config.ctxAuto = false;       // the owner's own choice, kept from now on
       return brains.view(brains.update(m[1], { name: b.name, config }));
     },
     // Removed from the list first, so a job in flight cannot bring it back; then its engine is stopped.
