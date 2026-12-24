@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.2 (2026-12-24)
+
 - **Atlas Proof:** say what you want made and agree once on what "done" means. Atlas writes a sealed exam from that, and hands over only work that passed it, with a card that says what was checked and what was not.
 - **Point at it:** click a thing in the live preview to talk about it, and let Atlas fix the faults a page ran into.
 - **Pictures in a request:** paste, drop or choose a picture in Ask Atlas, for a model that can see.
@@ -22,6 +24,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - Repaired: running a project's tests works on Windows where scripts are not allowed.
 - Repaired: saving a file keeps the capitals in its name.
 - Safety, Linux and macOS: a folder that was swapped for a new one is noticed before the background service gets access to it.
+- Known: Atlas Proof can still write a check that is itself wrong, and then turn down work that is fine. A repair is being made for the next beta.
 
 ## 0.1.0-beta.1 (2026-12-24)
 
