@@ -36,6 +36,7 @@ import { BASIC, planCtx } from './context.ts';
 import { Heat, type CpuReader } from './heat.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
+import { Linking } from './link.ts';
 import { Mesh } from './mesh/mesh.ts';
 import type { Timing } from './mesh/pulse.ts';
 import type { Part } from './parts.ts';
@@ -64,7 +65,7 @@ export type CoreOpts = {
 
 export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
-  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; mesh: Mesh; heat: Heat;
+  api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; linking: Linking; mesh: Mesh; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
   parts: Record<string, any>; installed: Part[];
   engineInfo(): Promise<any>;
@@ -248,6 +249,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, heat, parts: {}, installed: [], engineInfo, stop: async () => {} } as unknown as Core;
   jobs.on('finished', job => core.answers.ended(job));
   core.door = new Door(core, o.doorNets);
+  core.linking = new Linking(core);
+  pool.why = link => core.linking.why(link);
   people.liveJobs = id => { let n = 0; for (const j of jobs.live.values()) if (j.userId === id) n++; return n; };
   safety.door = () => core.door.status();
   safety.pool = () => ({ on: pool.on(), names: pool.names() });
@@ -279,6 +282,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     guards.close();
     core.handed.close();
     mesh!.stop();
+    core.linking.stop();
     await core.door.stop().catch(() => {});
     pool.stop();
     for (const p of [...core.installed].reverse()) { try { await p.stop?.(); } catch (e) { log('core', `part ${p.name} did not stop cleanly: ${(e as Error).message}`); } }

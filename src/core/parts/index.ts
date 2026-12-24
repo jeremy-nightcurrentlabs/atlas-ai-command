@@ -9,6 +9,7 @@ import { part as channels } from './channels.ts';
 import { part as startup } from './startup.ts';
 import { part as codeMap } from './code-map.ts';
 import { part as mesh } from './mesh.ts';
+import { part as link } from './link.ts';
 import { part as github } from './github.ts';
 import { part as handed } from './handed.ts';
 import { part as screens } from './screens.ts';
@@ -23,4 +24,4 @@ import { part as checkProject } from './check-project.ts';
 import { part as firstLook } from './first-look.ts';
 import { part as plans } from './plans.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof, plans];
+export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof, plans];

@@ -88,7 +88,24 @@ A pool is **off** until you turn it on. While it is off, Atlas contacts no other
   come first, and its owner's switch (Open, Pause, Hold) and guest limits apply to your PC as to
   any other guest.
 
-### Linking two PCs over Tailscale, step by step
+### Linking two PCs, the easy way
+
+1. On **both** PCs, open **People**, then **Pool**, choose the network both are on, and press **Get this PC ready**. At home,
+   choose your home network: there is nothing to install. For PCs in different places, choose Tailscale.
+2. On one of them, press **Find the other PC**, then **Ask to link**.
+3. The other PC shows who is asking, and a number. Press **Accept** if the first PC shows the same number.
+4. On the first PC, say that it is the same number. The PCs are now linked both ways.
+
+"Get this PC ready" opens the door on that network, turns the pool on, lets Atlas send work as far as your home network, and
+lets PCs on that network find this one by its name and ask. **Stop being found** ends the last of these; PCs that are linked stay linked.
+
+If the PCs do not find each other, the usual reasons are a different network on each PC (Tailscale on one and the home network on
+the other), a guest Wi-Fi that keeps devices apart, or a firewall. Atlas says which one it thinks it is. On Windows, **Let Atlas
+through** adds a rule for Atlas alone, for its one port and for private networks only; Windows asks you first. On Linux, Atlas shows the command to type.
+
+### Linking two PCs with a code, step by step
+
+This way works for a PC that cannot be found, and with an older Atlas. The example uses Tailscale.
 
 Say the PCs are yours and Sam's.
 
@@ -221,7 +238,7 @@ Both PCs need this version of Atlas. Someone without Atlas can use the invite pa
 
 Public pools (sharing with people you do not know) and a hosted meeting place that helps PCs
 find and reach each other are planned. Neither exists today: a pool is private, and every link
-is made by two owners who exchange a link and a code.
+is made by two owners who both say yes.
 
 ## Chat rooms instead of the page
 

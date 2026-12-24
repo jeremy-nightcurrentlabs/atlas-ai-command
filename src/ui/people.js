@@ -319,7 +319,7 @@ function renderInvite() {
       h('div', { class: 'field' }, h('label', { for: 'inv-group', text: 'Their group' }), group),
       h('div', { class: 'field' }, h('label', { for: 'inv-days', text: 'Works for how many days?' }), h('div', { class: 'row' }, days, h('span', { text: 'days (1 to 30)' })))),
     h('label', { class: 'check-line', for: 'inv-pc' }, pc, h('span', {}, 'This invitation is for another PC (a pool)',
-      h('span', { class: 'check-sub', text: 'Tick this when the code is for another owner\'s Atlas, so that PC can send requests here. The Pool tab says how.' }))),
+      h('span', { class: 'check-sub' }, 'You need this only for a PC that Atlas cannot find. The easy way, without a code, is ', h('a', { href: '#/people/pool', text: 'Link two PCs' }), '.'))),
     bothLine,
     inviteError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: inviteError })) : null,
     h('div', { class: 'row end' }, go));

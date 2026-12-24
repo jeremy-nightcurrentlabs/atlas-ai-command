@@ -223,11 +223,26 @@ function tellHeat(v) {
   n.show();
 }
 
+// Another PC asks to be linked: the question is in the window, so the window comes up. Once for each question.
+const linkTold = new Set();
+function tellLink(asks) {
+  for (const q of Array.isArray(asks) ? asks : []) {
+    if (linkTold.has(q.id)) continue;
+    linkTold.add(q.id);
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.showInactive(); win.flashFrame(true); win.once('focus', () => win.flashFrame(false)); } else showWindow();
+    if (!Notification.isSupported()) continue;
+    const n = new Notification({ title: `${q.name} asks to be linked`, body: 'Open Atlas to accept or decline.' });
+    n.on('click', showWindow);
+    n.show();
+  }
+}
+
 async function refreshState() {
   try {
     const s = await call('/api/state');
     const state = s.switch.state;
     tellHeat(s.heat);
+    tellLink(s.link && s.link.asks);
     const summary = `${s.jobs.filter(j => j.state === 'running').length} running, ${s.queue.length} waiting, ${s.loaded.length} model${s.loaded.length === 1 ? '' : 's'} loaded`;
     if (state !== lastState || summary !== refreshState.summary) { lastState = state; refreshState.summary = summary; refreshTray(); }
   } catch { if (lastState !== 'off') { lastState = 'off'; refreshTray(); } }

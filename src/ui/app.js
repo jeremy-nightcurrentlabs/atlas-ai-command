@@ -22,6 +22,7 @@ import * as usage from './usage.js';
 import * as safety from './safety.js';
 import * as guards from './guards.js';
 import * as heat from './heat.js';
+import * as link from './link.js';
 
 /** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
 export const live = {
@@ -316,6 +317,7 @@ async function start() {
   approvals.init(live, document.getElementById('approval-banner'));
   guards.init(live, document.getElementById('approval-banner'));
   heat.init(live);
+  link.init(live);
   live.on('reminder', onReminder);
   window.addEventListener('hashchange', route);
   try {

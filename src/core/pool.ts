@@ -38,7 +38,7 @@ type Peer = { id: string; name: string; link: string; addedAt: number; brains: L
 /** One request under way on another PC. id: its request there. why: the reason this PC let it go. done: when run() has finished with it. */
 type Line = { peer: Peer; stop: AbortController; id: string; why?: PoolError; done: Promise<void> };
 /** What the last look at another PC found. sent: requests sent there since, which its own count does not show yet. */
-type Seen = { reachable: boolean; usable: boolean; words: string; checkedAt: number; waiting: number; running: number; left: number; sent: number; rttMs: number | null };
+type Seen = { reachable: boolean; usable: boolean; words: string; checkedAt: number; waiting: number; running: number; left: number; sent: number; rttMs: number | null; status?: number };
 type Deps = { store: Store; paths: Paths; safety: Safety; brains: BrainRegistry; jobs: Jobs; governor: Governor; people: People };
 
 /** A plain sentence for the owner. final: asking again would get the same answer, so the job is not tried a second time. */
@@ -58,7 +58,7 @@ const PICTURE = 20_000_000;
 /** Waits, or stops waiting at once when the signal fires. */
 const nap = (ms: number, signal: AbortSignal) => new Promise<void>(r => { const t = setTimeout(done, ms); function done() { clearTimeout(t); signal.removeEventListener('abort', done); r(); } signal.addEventListener('abort', done, { once: true }); });
 /** Text from another PC, made safe to show: no control characters, no markup, not too long. */
-const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\0-\x1f<>]/g, ' ').trim().slice(0, max) : '');
+export const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/[\0-\x1f<>]/g, ' ').trim().slice(0, max) : '');
 const count = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? Math.min(v as number, 100_000) : 0);
 const brainId = (peer: Peer, b: Lent) => `pool-${peer.id}-${b.id}`;
 
@@ -131,6 +131,8 @@ export class Pool extends EventEmitter {
   ownLink: (() => string) | null = null;
   /** Set by the core: does that PC speak the mesh's language, so that it can be asked before work is sent? */
   speaks: ((peerId: string) => boolean) | null = null;
+  /** Set by the core: looks for the reason why nothing answers at a link, in plain words. */
+  why: ((link: string) => Promise<string>) | null = null;
   private d: Deps;
   private list: Peer[];
   private seen = new Map<string, Seen>();
@@ -170,6 +172,16 @@ export class Pool extends EventEmitter {
   /** Requests from people the owner invited may be passed on as well. */
   members(): boolean { return this.d.store.getSetting('pool.members', false) === true; }
   names(): string[] { return this.list.map(p => p.name); }
+  private at(link: string) { return this.list.find(p => p.link === link); }
+  named(link: string): string | null { return this.at(link)?.name ?? null; }
+  idOf(link: string): string | null { return this.at(link)?.id ?? null; }
+  /** How the PC at that link stands, asked anew. dead: it no longer takes the key this PC holds (its owner removed this PC, say). */
+  async standing(link: unknown): Promise<'none' | 'good' | 'dead' | 'away'> {
+    const p = typeof link === 'string' ? this.at(link) : undefined; if (!p) return 'none';
+    await this.look(p);
+    const s = this.seen.get(p.id)!;
+    return s.reachable ? 'good' : s.status === 401 ? 'dead' : 'away';
+  }
 
   async set(b: { on?: unknown; auto?: unknown; members?: unknown }) {
     for (const k of ['on', 'auto', 'members'] as const) if (b?.[k] !== undefined && typeof b[k] !== 'boolean') throw new PoolError(400, 'Yes or no is needed');
@@ -321,7 +333,7 @@ export class Pool extends EventEmitter {
       this.seen.set(p.id, { reachable: true, usable: words === 'Reachable', words, waiting: count(q?.waiting), running: count(q?.running), left, rttMs, ...at });
       this.emit('answered', p.id);
     } catch (e) {
-      this.seen.set(p.id, { reachable: false, usable: false, words: (e as Error).message, waiting: 0, running: 0, left: 0, rttMs: null, ...at });
+      this.seen.set(p.id, { reachable: false, usable: false, words: (e as Error).message, waiting: 0, running: 0, left: 0, rttMs: null, status: (e as PoolError).status, ...at });
     }
   }
   /** Looks at every PC in the pool. Does nothing, and contacts nothing, while the pool is off. */
@@ -342,7 +354,7 @@ export class Pool extends EventEmitter {
   // ---------- adding and removing a PC
 
   /** Joins another PC with its link and a one-time invitation code from its owner, and keeps the key it gives. */
-  async add(b: { name?: unknown; link?: unknown; code?: unknown; both?: unknown }) {
+  async add(b: { name?: unknown; link?: unknown; code?: unknown; both?: unknown }, groupId?: string) {
     if (!this.on()) throw new PoolError(409, 'Turn on sharing work with other PCs first');
     if (typeof b?.name !== 'string' || !b.name.trim() || b.name.trim().length > 40 || /[\0-\x1f<>]/.test(b.name)) throw new PoolError(400, 'Give the other PC a name of up to 40 letters');
     const held = this.keys();      // a key file that cannot be read is found out now, before an invitation is used up
@@ -364,7 +376,7 @@ export class Pool extends EventEmitter {
     catch (e) {
       const s = (e as PoolError).status;
       if (s === 409 || (s === 403 && /safety setting/.test((e as Error).message)) || (s === 400 && /for a person, not for a PC/.test((e as Error).message))) throw e;
-      throw new PoolError(s === 502 ? 502 : 400, s === 502 ? 'Nothing answered at that link. Check it, and that the door of the other PC is open.'
+      throw new PoolError(s === 502 ? 502 : 400, s === 502 ? `Nothing answered at that link. ${await this.why?.(peer.link).catch(() => '') || 'Check it, and that the door of the other PC is open.'}`
         : s === 429 ? 'Too many wrong codes were tried at that PC. Wait a minute and try again.'
         : 'That invitation code is not right, or it has run out. Ask the owner of the other PC for a new one.');
     }
@@ -375,12 +387,13 @@ export class Pool extends EventEmitter {
     this.list.push(peer); this.made = null;
     this.d.store.logChange('owner', `A PC was added to your pool: ${peer.name}`, null, null);
     log('pool', 'a PC was added');
-    const agreed = !!back && joined?.both === true;
+    const agreed = !!back && joined?.both === true && joined.already !== true;
     let why = 'it could not reach this PC back';
-    if (agreed) try { this.d.people.invite({ name: peer.name, pc: true, days: 1, groupId: this.d.people.group('friends') ? 'friends' : this.d.people.groups()[0]?.id }, back); } catch (e) { why = (e as Error).message.replace(/\.$/, ''); }
+    if (agreed) try { this.d.people.invite({ name: peer.name, pc: true, days: 1, groupId: groupId ? groupId : this.d.people.group('friends') ? 'friends' : this.d.people.groups()[0]?.id }, back); } catch (e) { why = (e as Error).message.replace(/\.$/, ''); }
     await this.look(peer);
     this.emit('change');
-    if (!agreed) return { ...this.peerView(peer), bothWays: false };
+    // That PC says it can use this one already. Only what is known here counts: it must be a guest that is a PC.
+    if (!agreed) return { ...this.peerView(peer), bothWays: !!back && joined?.already === true && this.d.people.list().some(p => p.pc && !p.paused && p.keys > 0) };
     // That PC comes back within seconds, or not at all. A code that was not used is taken back.
     for (let i = 0; i < 60 && this.d.people.codeWaits(back); i++) await new Promise(r => setTimeout(r, 100));
     const used = !this.d.people.codeWaits(back);
@@ -394,6 +407,8 @@ export class Pool extends EventEmitter {
   canAddBack(back: any, from: string): boolean { try { return this.on() && typeof back?.code === 'string' && new URL(peerLink(back.link)).hostname === from.replace(/^::ffff:/, ''); } catch { return false; } }
   async addBack(name: string, back: any, from: string) {
     if (!this.canAddBack(back, from)) return;
+    const old = this.idOf(back.link);
+    if (old) { if (await this.standing(back.link) !== 'dead') return; await this.remove(old).catch(() => {}); }
     // The other PC opens its code once it has the answer, which may take it a moment.
     for (const wait of [300, 1200]) {
       await new Promise(r => { setTimeout(r, wait).unref(); });
