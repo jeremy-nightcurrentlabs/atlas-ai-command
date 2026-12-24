@@ -52,6 +52,14 @@ test('"type ... in ..." goes into the field that is named, and stays ordinary te
   assert.equal(t.seen[7].said, JSON.stringify(['Aday', 'Hello in there', 'Romemeet me in Paris'])); assert.match(t.seen[5].said!, /no field #gone/);
 });
 
+test('a date, a time and a color are filled in as they are written, and the page hears of it', { skip }, async () => {
+  const html = '<!doctype html><input type=date id=d><input type=time id=t><input type=color id=c><p id=p>-</p><script>d.addEventListener("change", () => p.textContent = d.value)</script>';
+  const steps = parseSteps(['type 2026-12-31 in #d', 'type 14:30 in #t', 'type #ff8800 in #c', 'js [d.value, t.value, c.value, p.textContent]', 'type 12/24/2026 in #d', 'js d.value']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
+  assert.equal(t.seen[4].said, JSON.stringify(['2026-12-31', '14:30', '#ff8800', '2026-12-31']));
+  assert.match(t.seen[5].said!, /does not fit this date field.*2026-12-31/); assert.equal(t.seen[6].said, '"2026-12-31"');
+});
+
 test('what a step really did is measured: whether anything besides the text changed, and what can be heard', { skip }, async () => {
   // Things fall past all the time, as snow does: that is not what a step did.
   const html = `<!doctype html><style>button:hover { background: gold }</style><body style="margin:0;background:#123;color:#fff"><p id=t>zero</p><canvas id=k width=600 height=300></canvas>

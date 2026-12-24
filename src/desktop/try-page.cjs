@@ -323,6 +323,13 @@ async function trial({ start, steps, site, pictures }) {
         if ((await ask(FIELD(field))).result?.value === true) words = m[1].replace(/^(["'])([\s\S]+)\1$/, '$2');
         else if (/^(#[\w-]+|\.[\w-]+|(input|textarea)?\[[^\]]+\])$/.test(field)) return { said: `there is no field ${field} on the page, so nothing was typed` };
       }
+      // A date, a time or a color is not typed letter by letter as it is written: the browser would put the digits in the wrong places.
+      const set = (await ask(`(() => { const e = document.activeElement, v = ${JSON.stringify(words.trim())}; if (!e || e.tagName !== 'INPUT' || !/^(date|time|month|week|datetime-local|color|range)$/.test(e.type)) return null;
+        const was = e.value; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); const ok = e.type === 'range' ? e.value !== '' && !isNaN(v) : e.type === 'color' ? e.value === v.toLowerCase() : e.value !== '';
+        if (!ok) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, was); return e.type; }
+        e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return ''; })()`)).result?.value;
+      if (set === '') return;
+      if (set) return { said: `"${words.slice(0, 60)}" does not fit this ${set} field, so it was left as it was. Write it as ${{ date: '2026-12-31', time: '14:30', month: '2026-12', week: '2026-W52', 'datetime-local': '2026-12-31T14:30', color: '#ff8800', range: 'a number' }[set]}` };
       for (const c of words) { const k = key(c); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...k })); await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined })); }
       return;
     }

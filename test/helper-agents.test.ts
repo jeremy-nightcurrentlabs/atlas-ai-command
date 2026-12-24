@@ -42,6 +42,16 @@ test('on one card, helpers use the loaded model in turns while the answer that a
   } finally { await b.close(); }
 });
 
+test('a report is not lost when its helper finished long before the others', async () => {
+  const b = await bench(); b.yes();
+  try {
+    // What Atlas does with every finished job after a few minutes, done at once here.
+    let n = 0; b.rig.core.jobs.on('finished', (j: any) => { if (j.helperOf) { n++; setImmediate(() => { j.messages = undefined; j.partial = ''; }); } });
+    const done = await finished(b.rig.core, b.ask(team({ role: 'builder', task: write('a.txt'), files: ['a.txt'] }, { role: 'builder', task: write('b.txt'), files: ['b.txt'] })).id);
+    assert.equal(n, 2); assert.doesNotMatch(heard(done), /wrote no report/); assert.match(heard(done), /Helper 1 \(builder\) reports:\n\S/);
+  } finally { await b.close(); }
+});
+
 test('a helper has no more rights than it needs: its own files only, no helpers of its own, a looker changes nothing', async () => {
   const b = await bench(); b.yes();
   try {
