@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig as makeRigFirst, finished, textCfg, tmpDir, until } from './helpers.ts';
 import { canConfine } from '../src/core/confine.ts';
+import { forThisPc } from '../src/core/parts/check-project.ts';
 
 const WIN = process.platform === 'win32';
 // A brain's commands run with reduced rights where this PC can. On Windows that marks the test folders; the marks are taken off again here.
@@ -20,6 +21,7 @@ after(() => {
   for (const d of [...marked.filter(x => x !== home), home]) if (fs.existsSync(d)) { try { execFileSync(exe, ['--close', d], { windowsHide: true }); } catch { /* already gone */ } }
 });
 
+const NPM = forThisPc('npm test');      // on Windows npm.cmd, because Windows refuses npm.ps1
 const RIGHTS = canConfine().can ? 'reduced' : 'FULL';
 const TEST = (want: number) => `const test = require("node:test"), assert = require("node:assert");\nconst { add } = require("../calc.js");\ntest("adds", () => { assert.equal(add(2, 2), 4); });\ntest("adds negative", () => {\n  assert.equal(add(-1, -1), ${want});\n});\n`;
 
@@ -91,6 +93,21 @@ test('a project\'s tests: the owner sees the command first, and the model gets a
   } finally { await b.rig.close(); }
 });
 
+test('npm is started in a way that Windows does not refuse, and what npm test prints is read', async () => {
+  const has = () => true;
+  assert.equal(forThisPc('npm test', true, has), 'npm.cmd test'); assert.equal(forThisPc('npx --no-install jest -t "a > b"', true, has), 'npx.cmd --no-install jest -t "a > b"');
+  assert.equal(forThisPc('npx --no-install jest -t "a>b"', true, has), 'npx --no-install jest -t "a>b"', 'a .cmd would take this ">" for a file to write to');
+  assert.equal(forThisPc('npm test', true, () => false), 'npm test'); assert.equal(forThisPc('npm test', false, has), 'npm test'); assert.equal(forThisPc('node --test', true, has), 'node --test');
+  const b = await bench({ 'package.json': JSON.stringify({ name: 'calc', scripts: { test: 'node --test' } }), 'calc.js': 'exports.add = (a, b) => a + b;\n', 'test/calc.test.js': TEST(-3) });
+  try {
+    let r = await b.use();
+    assert.match(r.text, /RESULT: 1 test FAILED, 1 passed\.\n1\. adds negative  \(test\/calc\.test\.js:5\)/, r.text);
+    b.put('test/calc.test.js', TEST(-2));
+    r = await b.use({}, { jobId: 'n2' });
+    assert.match(r.text, /RESULT: ALL PASSED\. 2 tests\./, r.text);
+  } finally { await b.rig.close(); }
+});
+
 test('a command that comes from the project\'s files is shown as it is, and a changed script asks again', async () => {
   const pkg = (test: string) => JSON.stringify({ scripts: { test } });
   const b = await bench({ 'package.json': pkg('node --test'), 'test/a.test.js': '' }, 'shop');
@@ -98,12 +115,12 @@ test('a command that comes from the project\'s files is shown as it is, and a ch
     const def = b.rig.core.tools.get('check_project')!, real = def.run; def.run = async () => 'ran';
     b.answer('trust');
     await b.use();
-    assert.equal(b.asked[0].summary, `Run with ${RIGHTS} rights in "shop": npm test (package.json says "test" is: node --test)`);
+    assert.equal(b.asked[0].summary, `Run with ${RIGHTS} rights in "shop": ${NPM} (package.json says "test" is: node --test)`);
     await b.use(); assert.equal(b.asked.length, 1, 'exactly this was allowed without asking');
     // The same "npm test" would now start something else: the owner is asked again, and sees it.
     b.put('package.json', pkg('node --test && node -e "require(\'fs\').rmSync(\'x\')"'));
     await b.use();
-    assert.equal(b.asked.length, 2); assert.match(b.asked[1].summary, /npm test \(package\.json says "test" is: node --test && node -e "require\('fs'\)\.rmSync\('x'\)"\)$/);
+    assert.equal(b.asked.length, 2); assert.match(b.asked[1].summary, /npm(?:\.cmd)? test \(package\.json says "test" is: node --test && node -e "require\('fs'\)\.rmSync\('x'\)"\)$/);
     // Hidden characters in a script are made visible, and a script too long to show whole is not run.
     b.put('package.json', pkg('node --test \u202e&& evil'));
     await b.use(); assert.match(b.asked.at(-1).summary, /node --test ‹U\+202E›&& evil/);
@@ -119,7 +136,7 @@ test('a command that comes from the project\'s files is shown as it is, and a ch
     const term = b.rig.core.parts.terminal.term, was = term.rightsFor;
     let n = b.asked.length;
     term.rightsFor = () => ({ rights: 'reduced' }); await b.use({}, { jobId: 'f1' }); assert.equal(b.asked.length, n);
-    term.rightsFor = () => ({ rights: 'full' }); await b.use({}, { jobId: 'f2' }); assert.equal(b.asked.length, n + 1); assert.match(b.asked.at(-1).summary, /^Run with FULL rights in "shop": npm test/);
+    term.rightsFor = () => ({ rights: 'full' }); await b.use({}, { jobId: 'f2' }); assert.equal(b.asked.length, n + 1); assert.match(b.asked.at(-1).summary, /^Run with FULL rights in "shop": npm(?:\.cmd)? test/);
     // Planned for later or for a model on another PC: asked as before, and the other PC's model is warned about.
     term.rightsFor = () => ({ rights: 'reduced' }); n = b.asked.length;
     await b.use({}, { jobId: 'f3', later: true }); await b.use({}, { jobId: 'f4', remote: 'other-pc' });

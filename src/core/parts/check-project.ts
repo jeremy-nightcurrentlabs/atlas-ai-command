@@ -21,6 +21,13 @@ function onPath(names: string[]): string | null {
 let python: string | undefined;
 const pythonHere = () => python ??= onPath(process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python']) ?? (process.platform === 'win32' ? 'py' : 'python3');
 
+/** PowerShell takes npm.ps1 before npm.cmd, and Windows refuses scripts unless the owner allowed them: so the .cmd is named there.
+ *  A ">" in a text without spaces would reach a .cmd without its quotes, so such a command stays as it is. */
+export function forThisPc(command: string, windows = process.platform === 'win32', there = (file: string) => (process.env.PATH ?? '').split(path.delimiter).some(d => !!d && fs.existsSync(path.join(d, file)))): string {
+  const m = /^(npm|npx|pnpm|yarn)(?= )/.exec(command);
+  return windows && m && !/"[^"\s]*>[^"\s]*"/.test(command) && there(`${m[1]}.cmd`) ? `${m[1]}.cmd${command.slice(m[1].length)}` : command;
+}
+
 type Plan = { w?: Workspace; look?: Look; check?: Check; say?: string; more?: string; note?: string };
 
 export const part: Part = {
@@ -75,7 +82,7 @@ export const part: Part = {
         }
       }
       if (check.needs) { p.say = check.needs; return p; }
-      p.check = check;
+      p.check = { ...check, command: forThisPc(check.command) };
       return p;
     }
 
