@@ -154,8 +154,11 @@ const FIND = what => `(() => { const want = ${JSON.stringify(what)}, low = want.
   const press = [...document.querySelectorAll('button,a,[role=button],input,select,textarea,label,summary,[onclick]')].filter(seen), all = [...document.querySelectorAll('body *')].filter(seen);
   let e = small(press.filter(e => word(e) === low)) ?? small(all.filter(e => word(e) === low));
   if (!e) try { e = document.querySelector(want); } catch {}
-  e ??= small(press.filter(e => word(e).includes(low))) ?? small(all.filter(e => word(e).includes(low)));
-  if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+  e ??= small(press.filter(e => word(e).includes(low)));
+  // A play button often has only the sign for it. And a word that stands in some other text is clicked too, but said: that is seldom the button that was meant.
+  if (!e && low === 'play') e = small(press.filter(e => /^[\u25B6\u25BA\u23F5]/.test(word(e))));
+  let loose = false; if (!e) { e = small(all.filter(e => word(e).includes(low))); loose = !!e && getComputedStyle(e).cursor !== 'pointer'; }
+  if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, loose }; })()`;
 
 // ---------- keys
 const NAMED = { arrowleft: ['ArrowLeft', 37], arrowup: ['ArrowUp', 38], arrowright: ['ArrowRight', 39], arrowdown: ['ArrowDown', 40], enter: ['Enter', 13, '\r'], escape: ['Escape', 27], space: [' ', 32, ' ', 'Space'], tab: ['Tab', 9], backspace: ['Backspace', 8], delete: ['Delete', 46],
@@ -288,16 +291,20 @@ async function trial({ start, steps, site, pictures }) {
       moved = moved ? Math.max(0.01, Math.round(moved * 100) / 100) : 0;
       livelier = stirs > Math.max(0.02, stir * 2.5); if ((moved && !only) || livelier) break;
     }
+    // A pattern that flashed and now stands still can look the same at that moment: that the flashing is gone is a change too.
+    const calmer = !quiet && was.length > 0 && looks.length > 2 && !moved && !livelier && stir > Math.max(0.02, stirs * 2.5);
     if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
     if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
     const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null;
-    return { ...v, moved: quiet ? null : moved, ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(sound ? { sound } : {}) };
+    return { ...v, moved: quiet ? null : moved, ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...(sound ? { sound } : {}) };
   };
 
   // Only an extra: when it gives no answer, the trial goes on without it.
   const hits = async () => { if (SITE === 'web') return null; try { return (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasHits?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; } catch { return null; } };
 
+  let loose = false;
   async function doStep(s) {
+    loose = false;
     if (s.do === 'look') return void await keep();
     if (s.do === 'wait') return void await sleep(s.ms);
     if (s.do === 'js') { let r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false });
@@ -328,6 +335,7 @@ async function trial({ start, steps, site, pictures }) {
       } else {
         const at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
         if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
+        loose = !!at.loose;
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
         if (!i) { await sleep(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(); if (c) l.push(c.out); } if (l.length) was = l; }     // a button that only lights up under the mouse has done nothing yet
@@ -343,7 +351,7 @@ async function trial({ start, steps, site, pictures }) {
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
     await sleep(700); await hits(); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
     const covered = await hits(); if (covered) seen[0].covered = covered;
-    for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait'), ...r }); if (dead) break; }
+    for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait'), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
   return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };

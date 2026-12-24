@@ -110,6 +110,12 @@ test('what can be clicked but not hit is named: bulbs behind others, and not wha
   assert.deepEqual([stacked.c?.count, stacked.c?.of, stacked.c?.over], [6, 8, undefined]); assert.match(stacked.said, /circle\.bulb number 1 is under circle\.bulb number 6, [^\n]*, and 3 more\./);
 });
 
+test('a play button that has only the sign is found, and a word that stands in other text is clicked but said', { skip }, async () => {
+  const html = `<!doctype html><p>Press Play to hear it, or Paint to paint</p><button onclick="document.title='x'; this.textContent='playing'">&#9654; Jingle Bells</button>`;
+  const steps = parseSteps(['click Play', 'click Paint']), t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
+  assert.match(t.seen[1].text, /playing/); assert.deepEqual([t.seen[1].loose, t.seen[2].loose], [undefined, true]); assert.match(report('a.html', steps, t), /No button is called "Paint": some text/);
+});
+
 test('faults, missing files and an endless loop are all reported, and the trial still ends', { skip }, async () => {
   const html = `<!doctype html><b>Hello</b><script src="gone.js"></script><script>addEventListener('keydown', e => { if (e.key === 'a') broken(); if (e.key === 'b') for (;;); }); console.error('odd', 4);</script>`;
   const steps = parseSteps(['press a x2', 'press b', 'press c']);

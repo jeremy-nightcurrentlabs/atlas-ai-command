@@ -28,14 +28,14 @@ export function checkOf(l: any): Check | null {
 }
 export const sameCheck = (a?: Check, b?: Check) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** "Number keys 1 to 5 switch between patterns" says itself how it is checked: every key, on a fresh page, must change what one sees. The first key comes last, because the page may open with its pattern. */
+/** "Number keys 1 to 5 switch between patterns" says itself how it is checked: every key, on a fresh page, must change what one sees. The first key comes last, because the page may open with its pattern, and once more after another: a pattern that fades can look like the first for a moment. */
 export function ownCheck(what: string, page?: string): Check | null {
   // "Lights flash in time with the notes": on the freshly opened page, whatever pattern it opens with, playing must be seen and heard.
   if (page && LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) && /\b(time|beat|rhythm|sync\w*|notes?|along|dance|music)\b/i.test(what) && /\bplay\b/i.test(what)) return { page, steps: ['click Play'], expect: ['looks changed', 'sound'] };
   const m = /\bkeys?\s+(\d)\s*(?:to|-|–|through|till|until)\s*(\d)\b/i.exec(what), from = Number(m?.[1]), to = Number(m?.[2]);
   if (!m || !page || to - from < 1 || !LOOKS.test(what)) return null;
   const keys = Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  return { page, steps: [...keys.slice(1), from].map(k => `press ${k}`), expect: ['each step looks changed'] };
+  return { page, steps: [...keys.slice(1), from, ...(keys.length > 2 ? [keys[2], from] : [])].map(k => `press ${k}`), expect: ['each step looks changed'] };
 }
 
 function want(e: string): Want {
@@ -71,7 +71,7 @@ export function ready(what: string, check: Check): Ready {
     if (w.kind === 'changed') { out.splice(at, 0, js(w.js)); out.push(js(w.js)); w.at = [at, out.length - 1]; if (near >= at) near++; at++; for (const o of wants) if (o !== w && 'at' in o && o.at) o.at = o.at.map(i => (i >= w.at![0] ? i + 1 : i)); }
     else if (w.kind === 'true') { out.push(js(w.js)); w.at = [out.length - 1]; }
   }
-  return { check, steps: out, wants, last: at, mark: near, strict: LOOKS.test(what) && !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what) };
+  return { check, steps: out, wants, last: at, mark: near, strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
 }
 
 const words = (s: Step) => `${s.do} ${s.do === 'wait' ? s.ms : s.text}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 60);
@@ -86,10 +86,12 @@ export function judge(r: Ready, t: Trial): Verdict {
   const after = seen.slice(last + 1), did = last >= 0 ? `"${words(steps[last])}"` : 'opening';
   for (const w of r.wants) {
     if (w.kind === 'each') {
-      const dead = steps.flatMap((s, i) => (['press', 'click', 'hold'].includes(s.do) && !real(seen[i + 1]) && !seen[i + 1].livelier ? [`"${words(s)}"`] : []));
-      if (dead.length) bad.push(`${dead.join(', ')} changed at most a text or a button, and nothing else one can see, on a freshly opened page with nothing else pressed before`); else good.push(`each of ${steps.length} steps changed what one sees, on a freshly opened page`);
-    } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(real)), button = after.some(v => v.only && v.moved), live = after.some(v => v.livelier);
-      if (m || live) good.push(m ? `after ${did}, ${m}% of the page besides the text looked different` : `after ${did}, something moves or flashes that did not before`);
+      // A step that is done twice has to change something once.
+      const all = new Set(steps.map(words)), alive = new Set(steps.filter((_, i) => real(seen[i + 1]) || seen[i + 1].livelier || seen[i + 1].calmer).map(words));
+      const dead = [...all].flatMap(n => (alive.has(n) || !/^(press|click|hold) /.test(n) ? [] : [`"${n}"`]));
+      if (dead.length) bad.push(`${dead.join(', ')} changed at most a text or a button, and nothing else one can see, on a freshly opened page with nothing else pressed before`); else good.push(`each of ${all.size} steps changed what one sees, on a freshly opened page`);
+    } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(real)), button = after.some(v => v.only && v.moved), live = after.some(v => v.livelier), still = after.some(v => v.calmer);
+      if (m || live || still) good.push(still && !m && !live ? `after ${did}, something that moved or flashed before stands still` : m ? `after ${did}, ${m}% of the page besides the text looked different` : `after ${did}, something moves or flashes that did not before`);
       else bad.push(`after ${did}, ${button ? 'ONLY A BUTTON OR SLIDER LOOKED DIFFERENT: nothing else on the page changed' : seen[mark + 1].text === seen[mark]?.text ? 'nothing changed at all' : 'ONLY THE TEXT CHANGED: nothing else on the page looked different'}`); }
     else if (w.kind === 'sound') { const after = seen.slice(mark + 1); if (after.some(v => v.sound?.heard)) good.push(`after ${did}, sound could be heard`); else bad.push(`after ${did}, nothing could be heard${end.sound?.held ? ' (the page has not started its sound: a browser allows that only after a key or a click)' : ''}`); }
     else if (w.kind === 'ended') { const s = end.sound, on = !!s && (s.heard || s.now > 0 || s.later > 0);
@@ -102,6 +104,7 @@ export function judge(r: Ready, t: Trial): Verdict {
       else if (a === b) bad.push(`${name} was ${a.slice(0, 60)} before ${did} and the same at the end`); else good.push(`${name} went from ${a.slice(0, 40)} to ${b.slice(0, 40)}`); }
     else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else bad.push(`${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true`); }
   }
+  if (bad.length) steps.forEach((s, i) => { if (seen[i + 1].loose) wrong.push(`no button is called "${s.text.slice(0, 40)}", only some text with this word was clicked`); });
   if (wrong.length) return { ok: false, hint: true, facts: `the check could not be carried out: ${wrong.join('; ')}. Either the page lacks this, or the check is wrong. Look, then repair the one or the other`.slice(0, 600) };
   const faults = t.faults.reduce((n, f) => n + f.times, 0);
   if (bad.length && faults) bad.push(`the page reported ${faults} fault${faults === 1 ? '' : 's'}, first: ${t.faults[0].text.slice(0, 160)}`);

@@ -89,7 +89,7 @@ test('before the first round the model is told what Atlas measured, the person s
     assert.match(said, /^Atlas tried lights\.html before you began/);
     assert.match(said, /- "press 2", "press 3", "press 4", "press 5", "press 1" changed at most a text or a button, and nothing else one can see, on a freshly opened page with nothing else pressed before\. With Space pressed first, each of the keys 1 to 5 changed what one sees\.\n/);
     assert.match(said, /- After "click Play", nothing changed at all\.\n- Each of these changed what one sees: press Space \(sound could be heard\); click "Faster"\.\n- Not pressed, because it may empty or leave the page: "Reset"\.\n- Not pressed, because nothing runs yet on a freshly opened page: "Stop"\./);
-    assert.deepEqual(b.runs.map(r => r.join(', ')).sort(), ['', 'click Faster', 'click Play', 'press 2, press 3, press 4, press 5, press 1', 'press Space, press 2, press 3, press 4, press 5, press 1'], 'each on a page of its own');
+    assert.deepEqual(b.runs.map(r => r.join(', ')).sort(), ['', 'click Faster', 'click Play', 'press 2, press 3, press 4, press 5, press 1, press 3, press 1', 'press Space, press 2, press 3, press 4, press 5, press 1, press 3, press 1'], 'each on a page of its own');
     assert.deepEqual(b.titles, ['Atlas is trying the page first']);
     // the same on a page where all of it works: one line
     b.state.answer = s => (s.length ? trial(view('a', null), ...s.map(() => view('b', 4))) : answers(s));
