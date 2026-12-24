@@ -2,12 +2,12 @@
 
 Atlas AI Command is MIT licensed (see `LICENSE`). It uses the following work by others.
 
-## Shipped inside the application (fetched by `npm install`, not stored in this repository)
+## Shipped inside the application (inside the installers, or fetched by `npm install`; not stored in this repository)
 
 | What | Used for | Licence | Source |
 |---|---|---|---|
 | llama.cpp (`llama-server`) | Running text models | MIT | https://github.com/ggml-org/llama.cpp |
-| stable-diffusion.cpp (`sd-server`) | Running picture models | MIT | https://github.com/leejet/stable-diffusion.cpp |
+| stable-diffusion.cpp (`sd-server`) | Running picture and video models | MIT | https://github.com/leejet/stable-diffusion.cpp |
 
 `npm install` fetches one exact published build of each for your kind of computer into the
 `engines` folder and refuses it unless its SHA-256 fingerprint matches the one written in

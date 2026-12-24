@@ -9,6 +9,10 @@ Atlas can start by itself in two ways. Most people want the first one.
 | When Atlas starts | When you sign in to your own account | When the computer starts, before anyone signs in |
 | Which account Atlas runs as | Your own | Its own account, which cannot open your files |
 | How to turn it on | A switch in Atlas | One command, in an administrator window |
+| Works with | The installed Atlas and a copy from the source code | A copy from the source code (the commands below are typed in its folder) |
+
+On a Linux server without a screen, the installed Atlas can also be started by hand with `atlas-server`. It runs until you stop it, and
+says how to open its screens from your own computer over SSH.
 
 ---
 
