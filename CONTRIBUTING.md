@@ -1,8 +1,12 @@
 # Contributing
 
-Thank you for wanting to help. Atlas AI Command is at an early stage, so the most useful
+Thank you for wanting to help. Atlas AI Command is in beta, so the most useful
 things right now are: trying it on your own computer and reporting what happened, and testing
-on systems the maintainers do not have (macOS, Linux desktops, AMD and Intel graphics cards).
+on systems the maintainers do not have (macOS, Linux desktops, AMD and Intel graphics cards). To only try Atlas, use a
+file from the [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases); you need the steps below to change it.
+
+With an AMD or Intel card, the most helpful report says: the name and memory of the card as the Dashboard shows them, your system, and
+whether a small text model answers.
 
 ## Before you start
 
@@ -25,7 +29,7 @@ npm test
 It must pass before and after your change.
 
 To see the screens without loading a real model: `node tools/dev/demo.ts` starts Atlas with
-pretend engines and prints the address to open.
+pretend engines and prints the address to open. `node tools/dev/demo-mesh.ts` does the same with four linked PCs.
 
 ## Rules for changes
 
