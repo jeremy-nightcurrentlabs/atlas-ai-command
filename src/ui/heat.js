@@ -59,7 +59,7 @@ function renderLine(st) {
 export function renderPanel(el, v) {
   if (!v) return;
   const row = w => {
-    const s = v[w], known = s.c !== null, [tone, word] = WORDS[s.level] || ['grey', 'No reading'];
+    const s = v[w], known = s.c !== null, [tone, word] = WORDS[s.level] || ['grey', s.resting ? 'Asleep' : 'No reading'];
     return h('li', { class: 'heat-row', 'data-level': s.level },
       h('div', { class: 'heat-top' },
         h('span', { class: 'strong', text: NAMES[w] }),
@@ -80,8 +80,9 @@ export function renderPanel(el, v) {
 }
 
 function missing(w, s, v) {
+  if (s.resting) return 'The graphics card is asleep, because it has nothing to do.';
   if (s.lost) return `It cannot be read just now.${s.auto ? ' The automatic stop cannot work until it can.' : ''}`;
-  if (w === 'gpu') return 'This graphics card does not tell Atlas its temperature. Only NVIDIA cards do so far.';
+  if (w === 'gpu') return 'This graphics card does not tell Atlas its temperature.';
   return v.system === 'win32' ? 'Windows does not tell Atlas how warm the processor is. A small free program can.' : 'This computer does not tell Atlas how warm the processor is.';
 }
 

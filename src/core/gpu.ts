@@ -1,14 +1,17 @@
 // Measures graphics memory. The Governor never assumes: it asks here before every load.
 import { execFile } from 'node:child_process';
 import os from 'node:os';
+import { findAmd, measureAmd, type AmdCard, type AmdFiles } from './amd.ts';
 
 export type GpuReading = {
-  kind: 'nvidia' | 'apple' | 'system';   // "system" = no usable card found; numbers are system memory
+  kind: 'nvidia' | 'amd' | 'apple' | 'system';   // "system" = no usable card found; numbers are system memory
   name: string;
   totalMb: number;
   freeMb: number;
   usedMb: number;
   exact: boolean;                          // false when the number is approximate
+  builtIn?: boolean;                       // true for graphics inside the processor, which use ordinary memory
+  asleep?: boolean;                        // the card has nothing to do and saves power: it has no temperature to tell
   tempC?: number;                          // how warm the card is, where it says so
   at: number;
 };
@@ -26,6 +29,11 @@ function run(cmd: string, args: string[], timeoutMs = 4000): Promise<string> {
 export class SystemGpu implements Gpu {
   private last: GpuReading | null = null;
   private nvidia: boolean | null = null;
+  private amd: AmdCard | null = null;
+  private files: AmdFiles | undefined;
+
+  /** files: where Linux tells about AMD cards. Only tests give another place. */
+  constructor(files?: AmdFiles) { this.files = files; }
 
   async measure(fresh = false): Promise<GpuReading> {
     if (!fresh && this.last && Date.now() - this.last.at < 400) return this.last;
@@ -49,6 +57,11 @@ export class SystemGpu implements Gpu {
         if (this.nvidia === true) throw new Error('The graphics card could not be measured just now');
       }
       this.nvidia = false;
+    }
+    if (process.env.ATLAS_NO_GPU !== '1' && (process.platform === 'linux' || this.files)) {
+      // Looked for until it is found: right after the computer starts, the driver may not be ready yet.
+      this.amd ??= findAmd(this.files);
+      if (this.amd) return measureAmd(this.amd, Math.round(os.freemem() / 1048576));
     }
     const totalMb = Math.round(os.totalmem() / 1048576);
     const freeMb = Math.round(os.freemem() / 1048576);

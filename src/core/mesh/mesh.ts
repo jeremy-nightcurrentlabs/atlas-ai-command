@@ -131,7 +131,7 @@ export class Mesh extends EventEmitter {
   /** Until it is measured. A model of experts uses a small part of itself for each word, so it is faster than its size says: carefully put, four times on the card alone, twice when shared. */
   private guess(b: Brain): number {
     const r = this.d.governor.lastReading, quick = !b.experts?.() ? 1 : r?.exact && b.needMb() > r.totalMb ? 2 : 4;
-    return guessSpeed(this.sizeMb(b) / quick, r?.kind !== 'system');
+    return guessSpeed(this.sizeMb(b) / quick, r?.kind !== 'system' && !r?.builtIn);
   }
   /** Reading goes about fifteen times as fast as writing. */
   private textMs(tps: number, z: Sized): number { return (z.tokensIn / (tps * 15) + this.scores.usualLength(z.task, z.tokensOut) / tps) * 1000; }

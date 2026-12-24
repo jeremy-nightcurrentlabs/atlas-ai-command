@@ -79,7 +79,7 @@ It is built for a home, and made to be easy for people who are not technical.
   in the middle. See [docs/SHARING.md](docs/SHARING.md).
 - **Usage, not content.** Who asked, which brain, how long it waited and ran. What was asked
   and answered is not kept.
-- **It watches the heat.** The Dashboard shows how warm the graphics card is (NVIDIA cards) and warns at a level
+- **It watches the heat.** The Dashboard shows how warm the graphics card is (NVIDIA cards, and AMD cards on Linux) and warns at a level
   you set. If it gets hotter than your limit, Atlas pauses its models and keeps their place. The processor is watched
   too: on Linux by itself, on Windows if you run the free Libre Hardware Monitor.
 - **Safety you can see.** A Safety screen says in plain words what is protected. It starts at
@@ -93,7 +93,7 @@ It is built for a home, and made to be easy for people who are not technical.
 | | |
 |---|---|
 | Computer | Windows 10 or 11 (tested). Linux and Apple-silicon Macs are written for but **not yet tested** with real models. |
-| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD and Intel cards use a different engine build that runs but has not been tested on real AMD or Intel hardware. With no card, small text models still run on the processor. |
+| Graphics card | An NVIDIA card with 6 GB or more is what has been tested. AMD and Intel cards use a different engine build (Vulkan) that has not been tested on real AMD or Intel hardware. On Linux, Atlas measures an AMD card's memory and temperature itself; the engine needs the system's Vulkan driver (on Ubuntu: `sudo apt install libvulkan1 mesa-vulkan-drivers`), and your account needs to be in the `render` group. With no card, small text models still run on the processor. |
 | Software | [Node.js](https://nodejs.org) version 24 or newer, and [git](https://git-scm.com). |
 | Disk space | About 2 GB for the engines, plus the models you choose (a small text model is about 3 GB). |
 
