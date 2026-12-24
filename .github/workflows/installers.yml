@@ -137,7 +137,7 @@ jobs:
         run: |
           $p = Start-Process (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
-          node tools/installer/try-update.mjs $env:EXE update-data
+          node tools/installer/try-update.mjs $env:EXE tried
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: tried-windows, path: "tried/*.png\ntried/*.json", retention-days: 7 }
