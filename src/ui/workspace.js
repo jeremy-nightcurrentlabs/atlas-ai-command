@@ -11,6 +11,7 @@ import { follow, keepNodes } from './follow.js';
 import { codeBar, copyAnswer, suggestName, notesLines, helperLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { chatPicture } from './picture-keep.js';
+import { earlier, openOf, finishWords } from './ask-talk.js';
 import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
@@ -1323,17 +1324,17 @@ async function ask(text) {
   const content = ctx.tab
     ? `${words}\n\nThis is the file ${ctx.tab.path}:\n\n\`\`\`${lang === 'text' ? '' : lang}\n${ctx.text}\n\`\`\`\n\n${useTools && canWrite() && !ctx.tab.dirty ? 'If you change the file, change it in the workspace with your file tools. Do not paste the whole file into your answer. Then say in a sentence what you changed.' : 'If you change the file, give the complete new file in one code block, and say in a sentence what you changed.'}`
     : words;
-  const messages = st.ask.turns.filter(t => t.done && !t.error).flatMap(t => [{ role: 'user', content: t.sent }, { role: 'assistant', content: t.text }]).slice(-6);
+  const messages = earlier(st.ask.turns, ctx.tab?.path), after = st.ask.turns.filter(t => t.done && t.jobId).map(t => t.jobId).slice(-4);
   const turn = { question: words, sent: content, text: '', jobId: null, done: false, filePath: ctx.tab?.path || '', fileText: ctx.text, withFile: ctx.tab?.title || '', auto: st.ask.brainId === AUTO.id, brain: st.ask.brainId === AUTO.id ? 'Atlas' : texters().find(b => b.id === st.ask.brainId)?.name || 'Brain' };
   if (noHands) turn.note = 'Sent as a plain question, because models on that PC may not work on your files.';
   st.ask.turns.push(turn);
   st.ask.jobId = 'starting';
-  const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
+  const box = els.askForm.querySelector('textarea'); if (box && box.value.trim() === words) box.value = '';      // "Finish these" leaves alone what is being typed
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}) } });
     turn.jobId = job.id; st.ask.jobId = job.id; st.ask.stopSince = Date.now();
     els.pace.follow(job.id);
     renderAskForm();
@@ -1466,12 +1467,12 @@ function renderAskLog() {
       swap(t.addEl, (t.added || []).map(a => h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You added' }), h('div', { class: 'text', text: a.text }), h('div', { class: 'ws-turn-file', text: a.read ? 'Atlas has read it.' : t.done ? 'The answer ended before it was read.' : 'Atlas reads it at its next step.' }))));
     }
     // what stands under the words
-    const prop = proposalOf(t);
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '']);
+    const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       swap(t.extraEl,
-        planLines(t.plan, t.done), t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
+        planLines(t.plan, t.done, open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open)) }, label('check', 'Finish these', 15)) : null), t.done ? null : toolLine(t.tool), helperLines(t.helpers), usedLine(t.used),
         t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
           f.change === 'deleted' || t.undone ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open')))) : null,
