@@ -11,6 +11,8 @@ import { aiLog } from '../log.ts';
 import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
 
 const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
+// How many checks of one line may be unreadable. By its third list a model had learned to write good ones, and with a limit of two nobody read them.
+const MOST_VAIN = 4;
 // One check may take this long, and all checks of one go together that long: a page caught in a loop must not hold up the answer.
 const ONE_CHECK = 40_000, ALL_CHECKS = 120_000;
 const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
@@ -36,11 +38,12 @@ function install(d: PartDeps) {
   const untried = new Set<string>(), back = new Map<string, number>();
   // How often code changed in each answer, so that a check is known to be older than the code; and the lines a model was asked once to give a check for.
   const rev = new Map<string, number>(), asked = new Map<string, Set<string>>();
-  /** How often a check of a line could not be carried out. After the second time the line goes by the model's word, so that nobody is kept busy with a check that never works. */
+  /** How often a check of a line could not be carried out. After MOST_VAIN times the line goes by the model's word, so that nobody is kept busy with a check that never works. */
   const vain = new Map<string, Map<string, number>>();
   const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0;
   /** Runs one check on a freshly opened page. hint: the check itself was not good enough. cannot: no page can be opened here after all. */
   async function prove(job: Job, ctx: ToolCtx, what: string, check: Check, until: number, again: boolean): Promise<Verdict & { hint?: boolean; cannot?: boolean; late?: boolean }> {
+    if (!isThere(check.page, ctx) && /\.html?$/i.test(check.page)) return { ok: false, late: true, facts: `${check.page} could not be tried: there is no such file yet. Write it first, then send this line again` };
     let r; try { r = ready(what, check); } catch (e) { return { ok: false, hint: true, facts: String((e as Error).message) }; }
     if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
     try {
@@ -90,7 +93,7 @@ function install(d: PartDeps) {
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const next: PlanLine[] = [];
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
-      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= 2 ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
+      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
       const holds = (was: PlanLine | undefined, check: Check) => !!was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check);
       const results = await Promise.all(rows.map(l => { const was = old.find(o => same(o.what, l.what)), check = checkFor(l, was); return l.done && check && !holds(was, check) ? prove(job, ctx, l.what, check, until, false) : undefined; }));
       for (const [i, l] of rows.entries()) {
@@ -103,10 +106,9 @@ function install(d: PartDeps) {
           const v = results[i]!;
           if (v.ok) { next.push({ what: l.what, done: true, seen: v.facts, by: 'atlas', check, rev: now }); continue; }
           if (!v.cannot) {
-            // A check sent before the page was there says nothing about the check.
-            if (v.hint && isThere(check.page, ctx)) tries.set(key, (tries.get(key) ?? 0) + 1);
-            const gave = (tries.get(key) ?? 0) >= 2;
-            if (v.hint && gave) { says.push(`"${l.what}" was not checked: ${v.facts}. That was the second time, so Atlas does not check this line any more. If you tried it and it works, send it once more with "done": true and say in "seen" what you saw.`); next.push(open); }
+            if (v.hint) tries.set(key, (tries.get(key) ?? 0) + 1);
+            const n = tries.get(key) ?? 0;
+            if (v.hint && n > 1) { says.push(`"${l.what}" was not checked: ${v.facts}. ${n >= MOST_VAIN ? 'Atlas does not check this line any more. If' : 'Repair the check, or, if'} you tried it and it works, send the line without "page", "steps" and "expect", and say in "seen" what you did and what you saw.`); next.push(open); }
             else if (v.hint || v.late) { says.push(`"${l.what}" was not checked: ${v.facts}`); next.push(open); }
             else { says.push(`"${l.what}" does NOT work yet. Atlas opened ${check.page} anew, did the steps and measured: ${v.facts}. ${times(key) >= 3 ? 'That was the third time: leave it open, go on with the others, and say so in your answer.' : 'Repair it, then tick it again.'}`); next.push({ what: l.what, done: false, check, failed: v.facts }); }
             continue;
@@ -116,9 +118,9 @@ function install(d: PartDeps) {
         else if (!l.seen) {
           // The same sentence four lists running kept a finished page from ending. So the second time it says why no check runs, and how to go on.
           const n = (tries.get('seen ' + key) ?? 0) + 1; tries.set('seen ' + key, n);
-          says.push(`"${l.what}" was not ticked: ${n < 2 ? '' : `Atlas ${(tries.get(key) ?? 0) >= 2 ? 'does not run a check for this line any more' : 'has no check for this line'}, so the tick alone is not enough. `}say in "seen" what you did and what you saw.${n < 2 ? '' : ' If you did not see it work, leave it open and name it in your answer. Do not send it like this again.'}`); next.push(open);
+          says.push(`"${l.what}" was not ticked: ${n < 2 ? '' : `Atlas ${(tries.get(key) ?? 0) >= MOST_VAIN ? 'does not run a check for this line any more' : 'has no check for this line'}, so the tick alone is not enough. `}say in "seen" what you did and what you saw.${n < 2 ? '' : ' If you did not see it work, leave it open and name it in your answer. Do not send it like this again.'}`); next.push(open);
         }
-        else if (ask && !was1.has(l.what.toLowerCase())) { was1.add(l.what.toLowerCase()); word.push(`"${l.what}"`); next.push(open); }
+        else if (ask && !tries.get(key) && !was1.has(l.what.toLowerCase())) { was1.add(l.what.toLowerCase()); word.push(`"${l.what}"`); next.push(open); }
         else if (stale) { says.push(`"${l.what}" was not ticked: you changed files since you last tried the work. Try it again first.`); next.push(open); }
         else next.push({ what: l.what, done: true, seen: l.seen });
       }

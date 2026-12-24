@@ -23,8 +23,33 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.deepEqual(r('it works', ['The lights look different', 'music can be heard', 'the sound has ended', 'Text: "Hi"', 'value changed: n', 'js: n > 1']).wants.map(w => w.kind), ['looks', 'sound', 'ended', 'text', 'changed', 'true']);
   assert.throws(() => r('x', []), /say in "expect"/); assert.throws(() => r('x', ['it is nice']), /not something Atlas can measure/);
   assert.throws(() => ready('x', { page: 'a.js', steps: [], expect: ['sound'] }), /give "page"/); assert.throws(() => r('x', ['looks changed'], ['fly away']), /A step starts with/);
-  assert.throws(() => r('x', ['looks changed'], ['wait 500']), /Without a step nothing can change/); assert.throws(() => r('x', ['sound'], Array(11).fill('press 1')), /at most 10 steps/);
-  assert.throws(() => r('keys 1 to 5 switch the light patterns', ['text: Pattern 2']), /Add "looks changed"/); assert.throws(() => r('keys 1 to 5 switch patterns', ['value changed: pattern']), /Add "looks changed"/);
+  assert.throws(() => r('key 2 works', ['looks changed'], ['wait 500']), /Without a step nothing can change/); assert.throws(() => r('x', ['sound'], Array(11).fill('press 1')), /at most 10 steps/);
+  // a label is too weak for a line about lights: Atlas looks at the page as well. A number of lights can be counted.
+  assert.deepEqual(r('keys 1 to 5 switch the light patterns', ['text: Pattern 2']).wants.map(w => w.kind), ['text', 'looks']); assert.deepEqual(r('keys 1 to 5 switch patterns', ['value changed: pattern']).wants.map(w => w.kind), ['changed', 'looks']);
+  assert.throws(() => r('keys 1 to 5 switch the light patterns', ['text: Pattern 2'], []), /give in "steps" what the person does/);
+  assert.deepEqual(r('At least 30 colored bulbs', ['js: bulbs.length >= 30'], ['wait 500', 'js bulbs.length']).wants.map(w => w.kind), ['true']);
+  // what a model really wrote: remarks behind the words that count
+  const e = (expect: string) => { const c = checkOf({ page: 'lights.html', steps: ['open the page', 'press Space'], expect })!; assert.deepEqual(c.steps, ['press Space']); return ready('the space bar', c).wants.map(w => ('words' in w ? w.words : 'js' in w ? w.js : w.kind)); };
+  assert.deepEqual(e('looks changed: after Space the bulbs go dim and stay still; text: stopped'), ['looks', 'stopped']);
+  assert.deepEqual(e('sound, looks changed: all bulbs dim, tree too; text: Playing Jingle Bells'), ['sound', 'looks', 'Playing Jingle Bells']);
+  assert.deepEqual(e('sound, sound ended, looks changed: the button reads Stop, no faults reported'), ['sound', 'ended', 'looks', 'clean']);
+  assert.deepEqual(e('text: 2.5× next to the slider; value changed: speed'), ['2.5×', 'speed']); assert.deepEqual(e('js: bulbs.length >= 30 && f(a, b), looks changed: dots'), ['bulbs.length >= 30 && f(a, b)', 'looks']);
+  assert.deepEqual(e('text: one, two'), ['one, two']); assert.deepEqual(e('looks changed and sound'), ['looks', 'sound']);
+  // nobody does anything: only what moves by itself can be measured, and "lights.html" is no light
+  const snow = r('Falling snow', ['looks changed', 'value changed: flakes[0].y'], ['wait 800']), still = view('x', null);
+  assert.deepEqual(snow.steps.map(s => s.do), ['js', 'wait', 'js']); const said = (a: string, b: string, self: number) => judge(snow, trial(view('x', null, self ? { self } : {}), { ...still, said: a }, still, { ...still, said: b }));
+  assert.match(said('1', '9', 0.05).facts, /moves by itself[^]*went from 1 to 9/); assert.equal(said('1', '9', 0.05).ok, true); assert.equal(said('1', '1', 0.05).ok, false); assert.equal(said('1', '9', 0).ok, false);
+  assert.throws(() => r('House at night scene', ['looks changed'], ['wait 500']), /cannot judge whether a picture is right/);
+  const file = r('One file lights.html, no internet needed', ['no faults'], ['wait 500']); assert.equal(judge(file, trial(still, still)).ok, true); assert.equal(judge(file, { ...trial(still, still), outside: ['https://x.example/a.js'] }).ok, false);
+  assert.throws(() => r('House at night scene with falling snow', ['looks changed'], ['wait 500']), /cannot judge/);
+  assert.deepEqual(r('At least 30 colored bulbs', ['looks changed', 'js: bulbs.length >= 30, dots on the roof'], ['wait 500']).wants, [{ kind: 'true', js: 'bulbs.length >= 30', at: [1] }]);
+  // "js: true" is true on every page: the answer of the last script counts
+  const t = r('the colors are saved', ['js: both true — all saved'], ['js a === 1', 'wait 100']); assert.equal(t.steps.length, 2); assert.equal(judge(t, trial(still, { ...still, said: 'false' }, still)).ok, false); assert.equal(judge(t, trial(still, { ...still, said: 'true' }, still)).ok, true);
+  assert.throws(() => r('the colors are saved', ['js: true'], ['wait 100']), /always true/);
+  // the value is right, and the page moves too much to see one small change: not held against the page, and not confirmed
+  const c = r('clicking a bulb changes its color', ['value changed: c'], ['click 5,5']), small = (self: number) => judge(c, trial(view('x', null, { self }), { ...still, said: 'red' }, view('x', 0), { ...still, said: 'blue' }));
+  assert.deepEqual([small(0.5).ok, small(0.5).hint, small(0.1).hint], [false, true, undefined]); assert.match(small(0.5).facts, /went from red to blue\. But whether it can be seen/);
+  assert.throws(() => r('the score counts', ['no faults']), /does not prove this line/);
   assert.throws(() => r('Stop stops the music', ['looks changed']), /"sound ended"/); assert.throws(() => r('Space plays the tune', ['text: playing']), /Put "sound"/);
   // a value is read just before the last thing the person does, and again at the end
   const v = r('the score counts', ['value changed: score', 'js: score > 0'], ['press Space', 'press 2', 'wait 200']);
@@ -111,19 +136,21 @@ test('only Atlas confirms a line that has a check, a line without one is marked 
     assert.equal(j.messages.some((m: any) => m.own && /^\[Atlas\]/.test(m.content)), false); assert.equal(j.plan![0].by, 'atlas'); assert.match(j.plan![0].seen!, /9% of the page/); assert.doesNotMatch(String(j.notes ?? '') + j.detail, /changed code/);
     // a check that cannot prove its line is not run at all, and a page that is not there is said plainly
     const n = b.runs.length;
-    j = await b.ask(b.write('show.html', '<p>5</p>'), b.plan({ ...lights, expect: 'text: Pattern 2' }, { what: 'the score counts', done: true, page: 'gone.html', steps: ['press 2'], expect: 'value changed: score' }));
-    assert.match(b.said(j)[0], /"key 2 switches the lights" was not checked: this line is about what one sees[^]*Add "looks changed"/); assert.match(b.said(j)[0], /gone\.html could not be tried: there is no such file/); assert.equal(b.runs.length, n);
-    // a check that is no good twice is not asked for a third time, and the model hears that, and how the line can still be ticked
-    const weak = { ...lights, expect: 'text: Pattern 2' };
-    j = await b.ask(b.write('show.html', '<p>5</p>'), b.use('try_page', {}), b.plan(weak), b.plan(weak), b.plan(weak), b.plan(weak), b.plan({ ...weak, seen: 'the lights changed' })); s = b.said(j);
-    assert.doesNotMatch(s[0], /any more/); assert.match(s[1], /That was the second time, so Atlas does not check this line any more[^]*say in "seen" what you saw/);
-    assert.match(s[3], /Atlas does not run a check for this line any more, so the tick alone is not enough\.[^]*leave it open and name it in your answer/); assert.equal(b.runs.length, n);
+    j = await b.ask(b.write('show.html', '<p>5</p>'), b.plan({ ...lights, expect: 'it is nice' }, { what: 'the score counts', done: true, page: 'gone.html', steps: ['press 2'], expect: 'value changed: score' }));
+    assert.match(b.said(j)[0], /"key 2 switches the lights" was not checked: "it is nice" is not something Atlas can measure/); assert.match(b.said(j)[0], /gone\.html could not be tried: there is no such file/); assert.equal(b.runs.length, n);
+    // checks that cannot be read: a better one is always read, after the fourth the line goes by the model's word, and it is told so
+    const weak = { ...lights, expect: 'it is nice' }, { what, done } = lights;
+    j = await b.ask(b.write('show.html', '<p>5</p>'), b.use('try_page', {}), b.plan(weak), b.plan(weak), b.plan({ what, done, seen: 'the lights changed' })); s = b.said(j);
+    assert.doesNotMatch(s[0], /say in "seen"/); assert.match(s[1], /Repair the check, or, if you tried it and it works, send the line without "page"/); assert.match(s[2], /\(seen: the lights changed\)/); assert.equal(b.runs.length, n);
+    b.state.next = [yes]; j = await b.ask(b.write('show.html', '<p>5</p>'), b.plan(weak), b.plan(weak), b.plan(weak), b.plan(lights)); assert.equal(j.plan![0].by, 'atlas');
+    j = await b.ask(b.write('show.html', '<p>5</p>'), b.use('try_page', {}), ...Array(6).fill(b.plan(weak))); s = b.said(j);
+    assert.match(s[3], /does not check this line any more/); assert.match(s[5], /Atlas does not run a check for this line any more, so the tick alone is not enough\.[^]*leave it open and name it in your answer/); assert.equal(b.runs.length, n + 1);
     // a check sent before the page is there does not count against the line
-    j = await b.ask(b.plan({ ...weak, page: 'late.html' }), b.plan({ ...weak, page: 'late.html' }), b.write('late.html', '<p>5</p>'), b.plan({ ...weak, page: 'late.html' })); assert.doesNotMatch(b.said(j).join(), /any more/);
+    j = await b.ask(...Array(5).fill(b.plan({ ...weak, page: 'late.html' })), b.write('late.html', '<p>5</p>'), b.plan({ ...weak, page: 'late.html' })); assert.doesNotMatch(b.said(j).join(), /any more/); assert.match(b.said(j)[0], /Write it first/);
     // a PC that cannot open pages: the line is ticked on the model's word, as before
     b.core.parts.pages.room = null;
     j = await b.ask(b.write('show.html', '<p>6</p>'), b.use('try_page', {}), b.plan({ ...lights, seen: 'the lights changed' }));
-    assert.deepEqual([j.plan![0].done, j.plan![0].by, j.plan![0].seen], [true, undefined, 'the lights changed']); assert.equal(b.runs.length, n);
+    assert.deepEqual([j.plan![0].done, j.plan![0].by, j.plan![0].seen], [true, undefined, 'the lights changed']); assert.equal(b.runs.length, n + 1);
     await sleep(150); const log = fs.readFileSync(path.join(b.rig.dir, 'logs', 'ai.log'), 'utf8');
     assert.match(log, /checked a line of the list \{"holds":false,"steps":1,"again":true\}/); assert.doesNotMatch(log, /Pattern|switches the lights|press 2|looks changed/, 'nothing of a line or a page is written to the log');
   } finally { await b.rig.close(); }
