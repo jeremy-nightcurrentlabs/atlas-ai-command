@@ -374,6 +374,9 @@ export const isCanvas = (n: Name) => n.is === 'area' && /\bcanvas\b|\bdrawn\b/i.
 function pointless(c: Check, plan: Plan): string | undefined {
   if (plan.kind !== 'page') return;
   if (!c.steps.some(s => 'do' in s && s.do !== 'wait') && !(c.steps.some(s => 'do' in s) && c.steps.some(s => 'see' in s && (s.see === 'changed' || s.see === 'moved')))) return 'it does nothing before it looks';
+  // "changed" is measured from the last look at that part. Right after another look, with nothing done in between, no work could pass it.
+  const looked = new Set<string>();
+  for (const s of c.steps) if ('do' in s) looked.clear(); else if ('see' in s && s.on) { if ((s.see === 'changed' || s.see === 'moved') && !s.not && looked.has(s.on)) return `it asks whether "${s.on}" ${s.see} right after another look at it, with nothing done in between. Leave that line out`; looked.add(s.on); }
   const drawn = c.steps.find(s => 'see' in s && s.see === 'count' && plan.names.some(n => n.name === s.on && isCanvas(n)));
   return drawn ? 'things drawn on a canvas cannot be counted' : undefined;
 }
@@ -442,7 +445,7 @@ ${planWords(plan)}
 The names:
 ${plan.names.map(n => `- ${n.name} (${n.is}): ${n.means}`).join('\n')}
 
-Somebody made exactly what the plan says, without mistakes. ${page ? 'It is used as described below. Follow the steps one after another, and work out what is seen at each question.' : 'Its functions are called as below. Work out what each call gives back.'}
+Somebody made exactly what the plan says, without mistakes. ${page ? 'It is used as described below. Follow the steps one after another, and work out what is seen at each question. What was typed counts only after the button that takes it in was pressed, unless the plan says that it counts at once.' : 'Its functions are called as below. Work out what each call gives back.'}
 
 ${questions(l).text}
 
@@ -766,7 +769,8 @@ ${page ? `- To press a button of the page, use click. press is only for keys on 
 - Nobody steers while a check waits. A game can be lost after a second, so never expect it to be still going after a wait. If the plan says what surely happens when nobody steers, wait for that with "within": points, a lost life, the end. All waiting of one check together takes at most ${MOST_MS / 1000} seconds.
 - If keys steer something: press the key with hold 500 and see that it moved that way. A look at the whole field shows nothing, because other things move there too.
 - After a click that starts something, wait a little before looking.
-- The plan may not say what is left in the fields after a button is pressed. Then type every field again before the next press, and do not check what is in them.
+- What is typed counts only after the button that takes it in was pressed. So type it, press that button, and only then go on with the next field and button.
+- The plan may not say what is left in a field after its button was pressed. So before you press the same button once more, type its fields again. Leave the fields of other buttons alone, and do not check what is in a field.
 - Look for something empty only if the plan says that it is empty then.
 ` : `- Hand over the values exactly as the names above describe them: the same order, a list as a list.
 `}- Most checks must see something become different from what it was at the start. At most three may be about something that stays the same.

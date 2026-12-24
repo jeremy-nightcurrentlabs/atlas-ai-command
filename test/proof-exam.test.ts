@@ -122,7 +122,7 @@ see state not has ready
 see page has 12:30
 see state = running
 count list = 2
-see state changed
+see size changed
 see left not changed
 
 CHECK a broken line
@@ -142,7 +142,7 @@ see left changed
 CHECK cut off in the mid`, plan);
   assert.deepEqual(r.checks.map(c => c.says), ['Everything there is', 'starts by itself']);
   assert.deepEqual(r.checks[0].steps, [{ do: 'type', on: 'minutes', text: '5' }, { do: 'type', on: 'minutes', text: '7 up' }, { do: 'click', on: 'start', times: 2 }, { do: 'choose', on: 'size', option: 'Large' }, { do: 'press', key: 'ArrowLeft', holdMs: 500 }, { do: 'press', key: ' ', times: 3 }, { do: 'wait', ms: 200 },
-    { see: 'number', on: 'left', is: 'equal', than: 5 }, { see: 'number', on: 'left', is: 'more', than: 2.5 }, { see: 'text', on: 'state', has: 'running' }, { see: 'text', on: 'state', has: 'ready', not: true }, { see: 'text', has: '12:30' }, { see: 'text', on: 'state', has: 'running' }, { see: 'count', on: 'list', is: 'equal', than: 2 }, { see: 'changed', on: 'state' }, { see: 'changed', on: 'left', not: true }]);
+    { see: 'number', on: 'left', is: 'equal', than: 5 }, { see: 'number', on: 'left', is: 'more', than: 2.5 }, { see: 'text', on: 'state', has: 'running' }, { see: 'text', on: 'state', has: 'ready', not: true }, { see: 'text', has: '12:30' }, { see: 'text', on: 'state', has: 'running' }, { see: 'count', on: 'list', is: 'equal', than: 2 }, { see: 'changed', on: 'size' }, { see: 'changed', on: 'left', not: true }]);
   assert.equal(r.bad.length, 5); assert.match(r.bad.join('\n'), /is about 5" is not one of the steps[\s\S]*does nothing before it looks[\s\S]*canvas cannot be counted[\s\S]*"cookie" that is not in the plan/);
   const f: Plan = { title: 'Sums', kind: 'functions', done: ['adds'], names: [{ name: 'total', is: 'function', means: 'a list of numbers' }, { name: 'say', is: 'function', means: 'a text' }] };
   const calls = readExam(`CHECK a\ncall total([1, 2.5]) = 3.5\ncall total([]) = 0\nCHECK b\ncall say("it's (=) \\"so\\"", {a: 1}) = {"x": [1, null]}\nCHECK c\ncall total([10]) = 100 / 3\nCHECK d\ncall total([1]) = 1 or so\nCHECK e\ncall fetch("x") = 1\nCHECK f\ncall total([1, 2) = 3\nCHECK g\ncall say('x') = 'y'`, f);
@@ -220,6 +220,7 @@ test('a line that could mean something else drops the check, instead of being re
   for (const [l, s] of [['see left = 2 within 15 s', { see: 'number', on: 'left', is: 'equal', than: 2, within: 15000 }], ['see state has over within 20 seconds.', { see: 'text', on: 'state', has: 'over', within: 20000 }], ['wait until left < 3', { see: 'number', on: 'left', is: 'less', than: 3, within: 15000 }], ['wait until count list = 2 for at most 500 ms', { see: 'count', on: 'list', is: 'equal', than: 2, within: 500 }]] as const) assert.deepEqual(read(l), [s], l);
   for (const l of ['see state is empty', 'see state = (empty)', 'see state =', 'see state has nothing', 'see state is blank.', 'see state = ""']) assert.deepEqual(read(l), [{ see: 'empty', on: 'state' }], l); assert.deepEqual(read('see state is not empty within 5 s'), [{ see: 'empty', on: 'state', not: true, within: 5000 }]);
   for (const [l, s] of [['see state moved left', { way: 'left' }], ['see state has moved to the right.', { way: 'right' }], ['see state moved', {}], ['see state not moved', { not: true }], ['see state did not move up', { way: 'up', not: true }]] as const) assert.deepEqual(read(l), [{ see: 'moved', on: 'state', ...s }], l);
+  assert.match(readExam('CHECK a\nclick start\nsee left = 5\nsee left changed', plan).bad[0], /right after another look/); assert.equal(readExam('CHECK a\nclick start\nsee left = 5\nsee state changed\nclick start\nsee left changed', plan).checks.length, 1);
   for (const l of ['see left = 2 within 31 s', 'see state changed within 5 s', 'see state moved within 5 s', 'see state moved forward']) assert.equal(read(l), undefined, l);
   for (const l of ['hit Enter twice', 'repeat 3 times', '• wait 10000', 'type minutes: 5, state: x', 'type minutes: 5 then click start', 'type minutes: empty', 'press Start', 'see state has increased', 'see left is about 5', 'see state is not ready']) assert.equal(read(l), undefined, l);
   for (const [l, s] of [['1. click Start', { do: 'click', on: 'start' }], ['• `click start`', { do: 'click', on: 'start' }], ['`click start`', { do: 'click', on: 'start' }], ['then click start', { do: 'click', on: 'start' }], ['type minutes: <empty>', { do: 'type', on: 'minutes', text: '' }], ['press left arrow', { do: 'press', key: 'ArrowLeft' }], ['see state is over', { see: 'text', on: 'state', has: 'over' }], ['see left = 1,234', { see: 'number', on: 'left', is: 'equal', than: 1234 }], ['count list is 2', { see: 'count', on: 'list', is: 'equal', than: 2 }]] as const) assert.deepEqual(read(l), [s], l);
