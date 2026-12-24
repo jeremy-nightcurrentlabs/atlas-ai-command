@@ -530,5 +530,6 @@ dialog.confirm.wide { --box-w: 680px; }
 .plan li .ico { flex: none; margin-top: 3px; color: var(--text-3); }
 .plan li.is-done .ico { color: var(--go); }
 .plan li.is-open .ico { color: var(--pause); }
+.plan-finish { margin-top: 10px; }
 .plan-seen { display: block; font-size: 14px; color: var(--text-2); }
 .ws-turn-added { display: grid; gap: 8px; }
