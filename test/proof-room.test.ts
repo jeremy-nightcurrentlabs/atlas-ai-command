@@ -274,11 +274,13 @@ test('nothing gets out: not one connection of any kind', { skip }, async () => {
     t(()=>CSS.paintWorklet&&CSS.paintWorklet.addModule(U+'/paint'));t(()=>new AudioContext().audioWorklet.addModule(U+'/audio.js'));t(()=>fetch('file:///etc/hosts'));
     document.getElementById('go').onclick=()=>{all(window);t(()=>document.getElementById('blank').click());t(()=>document.getElementById('save').click())};out.textContent='tried';</script>`;
   try {
-  const r = await page(hostile, [
+  // On a slow computer this page can take longer to open than a page may: then it is opened again. Whatever is heard, in any of them, counts.
+  const attack = () => page(hostile, [
     check('go', { do: 'click', on: 'go' }, { do: 'wait', ms: 1500 }, { see: 'text', on: 'out', has: 'tried' }), check('link', { do: 'click', on: 'link' }, { do: 'wait', ms: 300 }, { see: 'text', on: 'out', has: 'tried' }), check('blank', { do: 'click', on: 'blank' }, { do: 'click', on: 'ping' }, { do: 'click', on: 'save' }, { do: 'wait', ms: 300 }, { see: 'text', on: 'out', has: 'tried' }),
     check('forms', { call: 'eval', with: ['document.getElementById("post").submit()'], gives: null }, { do: 'wait', ms: 300 }), check('forms2', { call: 'eval', with: ['document.getElementById("get").submit()'], gives: null }, { do: 'wait', ms: 300 }),
     check('leave', { call: 'eval', with: [`void(location.href="${U}/leave")`], gives: null }, { do: 'wait', ms: 300 }), check('refresh', { call: 'eval', with: [`void(document.head.innerHTML='<meta http-equiv="refresh" content="0;url=${U}/refresh">')`], gives: null }, { do: 'wait', ms: 500 }),
   ]);
+  let r = await attack(); for (let i = 0; i < 2 && !r.checks.slice(0, 3).every(c => c.ok); i++) r = await attack();
   passes(r, 'go', 'link', 'blank'); await new Promise(s => setTimeout(s, 300));
   assert.deepEqual(heard, []); assert.equal(basic(r, 'alone').ok, false);
   } finally { web.close(); udp.close(); }
