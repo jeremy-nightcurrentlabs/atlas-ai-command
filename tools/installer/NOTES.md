@@ -28,6 +28,8 @@ sudo apt install ./Atlas-*.deb
 
 Then open **Atlas AI Command** from your applications. For the AppImage: allow it to run in its file properties, then double-click it.
 
+At the end it may say "Notice: Download is performed unsandboxed as root ... Permission denied". That is harmless: Atlas is installed.
+
 ## Linux server, without a screen
 
 ```
