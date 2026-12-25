@@ -1,6 +1,7 @@
 // Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games.
 // Everything here can also be asked from a chat app; the core does the work either way.
 import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, who } from './util.js';
+import { locale } from './words.js';
 import { icon } from './icons.js';
 import { follow, keepNodes } from './follow.js';
 
@@ -111,7 +112,7 @@ function bubble(t) {
   let el = bubbles.get(t.id);
   if (!el) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
-      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) })),
+      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })),
       t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
       t.text ? h('div', { class: 'text' }, t.from === 'you' ? t.text : withLinks(t.text)) : null);
     bubbles.set(t.id, el);
@@ -148,7 +149,7 @@ function fill(text) { const has = a.input.value; if (has.trim() && has !== a.fil
 
 const soonWhen = (ms, now) => {
   const d = new Date(ms), n = new Date(now), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), days = Math.round((day(d) - day(n)) / 86_400_000);
-  return `${days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  return `${days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}, ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
 };
 
 function drawSide() {

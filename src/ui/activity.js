@@ -1,5 +1,6 @@
 // Activity: the finished work, newest first, grouped by day. Counts and timings only.
 import { h, swap, api, num, dur, cap, kindWord, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { locale } from './words.js';
 import { icon } from './icons.js';
 import { keptPath, onKept, openPicture } from './picture-keep.js';
 
@@ -29,13 +30,13 @@ async function load() {
 // Word, colour and sign for each result. Stopped is the Stop sign in a quiet colour: it is not a fault.
 const RESULT = { ok: ['Done', 'go', 'check'], failed: ['Failed', 'stop', 'cross'], stopped: ['Stopped', 'grey', 'held'] };
 
-const timeOf = at => new Date(Number(at)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const timeOf = at => new Date(Number(at)).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 function dayOf(at) {
   const d = new Date(Number(at)), today = new Date();
   if (d.toDateString() === today.toDateString()) return 'Today';
   const y = new Date(today); y.setDate(today.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' });
+  return d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 function render() {

@@ -1,5 +1,6 @@
 // Reminders: what is coming, a form to add one, and the last ones that were delivered.
 import { h, swap, api, act, toast, modal, confirmBox, who, plural } from './util.js';
+import { locale } from './words.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 
@@ -21,8 +22,8 @@ function plainWhen(ms, now = Date.now()) {
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), today = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   const days = Math.round((day - today) / 86_400_000);
   const date = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday'
-    : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) });
-  return `${date} at ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    : d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) });
+  return `${date} at ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
 }
 const personName = id => people.find(p => p.id === id)?.name || who(id);
 const texters = () => (live.state?.brains || []).filter(b => b.caps?.text);

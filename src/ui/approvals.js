@@ -8,6 +8,7 @@
 //   - Nothing on the screen underneath is redrawn, so words being typed there are kept.
 //   - It is not opened over another box (a PIN, an "are you sure"): it waits for that one to close.
 import { h, swap, api, modal, toast, clearToast, who } from './util.js';
+import { locale } from './words.js';
 import { icon } from './icons.js';
 import { isLifted, liftButton } from './guards.js';
 
@@ -23,7 +24,7 @@ const SPACE = { dashboard: 'the Try it screen', workspace: 'the Workspace screen
 export const spaceWords = s => SPACE[s] || (s ? String(s) : 'these screens');
 export const riskTag = risk => { const r = RISK[risk] || RISK.change; return h('span', { class: `risk-tag ${risk in RISK ? risk : 'change'}` }, icon(r.ico, 15), h('span', { text: r.tag })); };
 
-const hm = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hm = at => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 const ARM_MS = 700;          // how long the buttons stay asleep after a question appears
 let live, banner;
 let tools = null;            // GET /api/tools, for "always asks"

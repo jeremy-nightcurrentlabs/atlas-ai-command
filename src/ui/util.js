@@ -1,5 +1,7 @@
 // Small helpers shared by every screen: building elements, talking to the core, formatting numbers.
 
+import { locale } from './words.js';
+
 /** Build an element. attrs: class, text, on<Event>, dataset keys via data-*, anything else as attribute. */
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -105,8 +107,12 @@ export async function api(path, opts = {}) {
 }
 
 // ---- numbers for people ----
-const nf = new Intl.NumberFormat('en-US');
-export const num = n => nf.format(Math.round(Number(n) || 0));
+const formats = new Map();
+export function num(n) {
+  const l = locale() ?? 'en-US';
+  if (!formats.has(l)) formats.set(l, new Intl.NumberFormat(l));
+  return formats.get(l).format(Math.round(Number(n) || 0));
+}
 export const mb = n => `${num(n)} MB`;
 export function gb(nMb) {
   const g = (Number(nMb) || 0) / 1024;
@@ -145,20 +151,20 @@ export function ago(at) {
   const days = Math.round(hr / 24);
   if (days === 1) return 'yesterday';
   if (days < 14) return `${days} days ago`;
-  return new Date(at).toLocaleDateString();
+  return new Date(at).toLocaleDateString(locale());
 }
 
 export function clock(at) {
-  return new Date(Number(at)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return new Date(Number(at)).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function when(at) {
   const d = new Date(Number(at)), today = new Date();
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
   if (d.toDateString() === today.toDateString()) return `Today ${time}`;
   const y = new Date(today); y.setDate(today.getDate() - 1);
   if (d.toDateString() === y.toDateString()) return `Yesterday ${time}`;
-  return `${d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
+  return `${d.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })} ${time}`;
 }
 
 export const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
