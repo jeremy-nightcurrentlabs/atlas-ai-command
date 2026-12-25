@@ -135,7 +135,7 @@ function forPeople(t: string, named: boolean, file: string): boolean {
   if (/^\([a-z]+\)$/.test(t)) return SMALL.has(t.slice(1, -1));
   if (!/\s/.test(t)) return SMALL.has(t) || (/^[A-Z][a-z]+(?:-[a-z]+)?(?:[:.!?]|\.\.\.)?$/.test(t) && (!core || named || /[:.!?]$/.test(t)));
   if (parts.length === 1 && /[_/=\d]|\w[.-]\w|^[-.,]|-$/.test(bare)) return false;
-  return parts.some(w => /^["'(]*[A-Za-z][a-z']+[.,:;!?)"']*$/.test(w));
+  return /^\{1\} PCs?$/.test(t) || parts.some(w => /^["'(]*[A-Za-z][a-z']+[.,:;!?)"']*$/.test(w));
 }
 
 function html(file: string): Piece[] {
@@ -186,6 +186,7 @@ export function wrong(en: string, to: unknown, code: string): string {
   if (marks(en) !== marks(to)) return `needs exactly these: ${marks(en).replaceAll('\n', '(new line)')}`;
   if (/[—–]/.test(to) && !/[—–]/.test(en)) return 'has a long dash';
   if (/<\/?\w/.test(to)) return 'has a tag';
+  if (to.split('\\').length !== en.split('\\').length) return 'has a different number of backslashes';
   if (to !== to.trim()) return 'has space at its edge';
   if (en.length > 60 && to === en) return 'is still English';
   if (to.length > en.length * 4 + 60 || to.length * 7 < en.length) return 'has a strange length';

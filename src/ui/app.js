@@ -235,6 +235,13 @@ function setLookOpen(open) {
   document.getElementById('look-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 
+/** The names of the screens are longer in some languages. When the row does not fit, it goes without its pictures. */
+function fitNav() {
+  const nav = document.querySelector('.nav'), wrap = nav.parentElement;
+  nav.classList.remove('tight');
+  nav.classList.toggle('tight', wrap.scrollWidth > wrap.clientWidth + 1);
+}
+
 function drawChrome() {
   document.getElementById('look-toggle').addEventListener('click', () => setLookOpen(!document.getElementById('look').classList.contains('open')));
   document.getElementById('brand').prepend(mark(38));
@@ -246,6 +253,8 @@ function drawChrome() {
   });
   document.getElementById('look-lang-place').append(langPicker('look-lang'));
   renderLook();
+  fitNav();
+  document.fonts?.ready.then(fitNav);
   renderLamp();
   window.addEventListener('atlas-look', () => {
     renderLook();
@@ -253,7 +262,7 @@ function drawChrome() {
     if (live.state) live.emit('state', live.state);
     window.dispatchEvent(new Event('resize'));
   });
-  window.addEventListener('resize', renderLook);
+  window.addEventListener('resize', () => { renderLook(); fitNav(); });
   onLockChange(() => { renderPadlock(); live.emit('safety', live.safety); });
   live.on('safety', renderSafetySign);
   live.on('state', renderSafetySign);

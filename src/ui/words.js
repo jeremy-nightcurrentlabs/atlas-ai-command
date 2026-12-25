@@ -29,6 +29,7 @@ const HOLE = /\{(\d)\}/g;
 export function translator(dict, code) {
   const tag = LANGS.find(l => l.code === code)?.tag ?? code, plurals = new Intl.PluralRules(tag);
   const exact = new Map(), byWord = new Map(), often = new Map(), known = new Map();
+  let cut = 0; // how often a part was left alone because it lay too deep
   const shapes = [];
   for (const [en, to] of Object.entries(dict)) {
     if (!/\{\d\}/.test(en)) { exact.set(en, to); continue; }
@@ -44,45 +45,65 @@ export function translator(dict, code) {
   // Each sentence with changing parts is filed under its rarest word, so only a few are ever compared with a text.
   for (const p of shapes) { const w = p.words.sort((a, b) => often.get(a) - often.get(b))[0]; if (w) byWord.set(w, [...(byWord.get(w) ?? []), p]); }
 
-  const pick = (to, n) => (typeof to === 'string' ? to : to[plurals.select(n)] ?? to.other);
+  const stop = code === 'zh' || code === 'ja' ? '。' : code === 'th' ? '' : '.';
+  const COUNTS = { ja: '(?:[件台個人枚行]|回(?!答))', ko: '(?:[개대번명장줄]|가지)', zh: ' ?[个条张次项台行]' }[code] ?? '(?!)';
+  const slot = new RegExp(String.raw`\{(\d)\}(${COUNTS})?`, 'g'), counted = new RegExp(String.raw`\d ?${COUNTS}`);
+  const pick = (to, n) => (typeof to === 'string' ? to : (n === undefined ? null : to[plurals.select(n)]) ?? to.other);
   const upper = t => t.charAt(0).toLocaleUpperCase(tag) + t.slice(1);
   const count = s => (/^[\d.,\s\u00A0\u202F]+$/.test(s) ? Number(s.replace(/\D/g, '')) : Number.NaN);
 
-  function shaped(text, deep) {
+  function shaped(text, deep, loose = false) {
     let best = null;
     for (const w of new Set(tokens(text))) for (const p of byWord.get(w) ?? []) {
-      if (best && p.size <= best.p.size) continue;
+      if (best && p.size <= best.size) continue;
       p.re ??= new RegExp('^' + p.en.split(/(\{\d\})/).map(x => (/^\{\d\}$/.test(x) ? '([^]+?)' : escape(x))).join('') + '$', 'u');
       const m = p.re.exec(text);
       // A short shape such as "{1} on {2}" fits half of all sentences. It only counts when its parts are short too.
-      if (m && (p.size >= 14 || m.slice(1).every(x => x.length <= 48 && !/[.!?:] |,.*,/.test(x)))) best = { p, m };
+      if (m && (p.size >= 14 || m.slice(1).every(x => x.length <= 48 && !(loose ? /[.!?:] |,.*,/ : /[.!?:,] /).test(x) && !/\b(?:and|or|of|on|in|to|the|an?)$/.test(x)))) {
+        // "{1} files" is meant for a number. With words in that place, another shape goes first.
+        const size = /^\{1\} \S+$/.test(p.en) && Number.isNaN(count(m[1])) ? 0 : p.size;
+        if (!best || size > best.size) best = { p, m, size };
+      }
     }
     if (!best) return null;
-    const { p, m } = best, first = m.slice(1).map(count).find(n => !Number.isNaN(n)) ?? 2;
+    // The number itself, or a part that begins with one: "7 tools".
+    const { p, m } = best, first = m.slice(1).map(x => count(/^\d[\d.,]*(?= )/.exec(x)?.[0] ?? x)).find(n => !Number.isNaN(n));
+    let to = pick(p.to, first);
+    if (!to.includes('{1}')) to = Number.isNaN(count(m[1])) ? pick(p.to) : to;
     // Something in quotation marks is a name or somebody's own words.
-    return pick(p.to, first).replace(HOLE, (_, i) => { const quoted = p.en.includes(`"{${i}}"`), s = m[i]; return quoted ? s : say(s, deep + 1) ?? s; });
+    // In Chinese, Japanese and Korean the word that counts may already stand in the part: "ツール7件" and not "ツール7件件".
+    const out = to.replace(slot, (_, i, counts = '') => {
+      const s = m[i], t = p.en.includes(`"{${i}}"`) ? s : say(s, deep + 1) ?? s;
+      return counts && counted.test(t) ? t : t + counts;
+    });
+    return code === 'zh' ? out.replaceAll(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '') : out;
   }
   function find(text, deep) {
-    if (exact.has(text)) return pick(exact.get(text), 2);
+    if (exact.has(text)) return pick(exact.get(text));
     return shaped(text, deep);
   }
   function say(text, deep = 0) {
-    if (deep > 3 || text.length > 3000 || !/\p{L}{2}/u.test(text)) return null;
+    if (text.length > 3000 || !/\p{L}{2}/u.test(text)) return null;
+    if (deep > 4) { cut++; return null; }
     const [, before, core, after] = /^(\s*)([^]*?)(\s*)$/.exec(text);
     if (known.has(core)) { const k = known.get(core); return k === null ? null : before + k + after; }
+    const cutBefore = cut;
     let out = find(core, deep);
     // The core's "waiting: ..." is shown as "Waiting: ...", and a reason may stand with or without its full stop.
     if (out === null) { const c = core.charAt(0), low = c.toLowerCase(); if (c !== low) { const t = find(low + core.slice(1), deep); if (t !== null) out = upper(t); } }
     if (out === null) {
-      if (/[^.]\.$/.test(core)) { const t = find(core.slice(0, -1), deep); if (t !== null) out = /[.。।]$/.test(t) ? t : t + (code === 'zh' || code === 'ja' ? '。' : code === 'th' ? '' : '.'); }
+      if (/[^.]\.$/.test(core)) { const t = find(core.slice(0, -1), deep); if (t !== null) out = /[.。]$/.test(t) ? t : t + stop; }
       else if (!/[.!?:]$/.test(core)) { const t = find(core + '.', deep); if (t !== null) out = t.replace(/[.。]$/, ''); }
     }
-    if (out === null) { const low = core.toLowerCase(); if (low.length < 40 && low !== core && exact.has(low)) out = upper(pick(exact.get(low), 2)); }
+    if (out === null) { const low = core.toLowerCase(); if (low.length < 40 && low !== core && exact.has(low)) out = upper(pick(exact.get(low))); }
+    // "connectors" inside a list, when only "Connectors" is known.
+    if (out === null && deep > 0 && /^[a-z]{4,}$/.test(core)) { const t = exact.get(core.charAt(0).toUpperCase() + core.slice(1)); if (typeof t === 'string') out = code === 'de' ? t : t.toLocaleLowerCase(tag); }
     // Several sentences, or a list, that were put together from pieces.
     if (out === null) out = pieces(core.split(/(?<=[.!?]["')]?) (?=["'(]?[\p{Lu}\d])/u), ' ', deep) ?? pieces(core.split('\n'), '\n', deep);
-    if (out === null) out = list(core, ' · ', deep) ?? list(core, ', ', deep, code === 'ar' ? '، ' : ', ') ?? label(core, deep);
+    if (out === null) out = list(core, ' · ', deep) ?? list(core, ', ', deep, { ar: '، ', ja: '、', zh: '、' }[code] ?? ', ') ?? label(core, deep) ?? shaped(core, deep, true);
     if (known.size > 6000) known.clear();
-    known.set(core, out);
+    // What was only half looked at down here may be found in full elsewhere, so it is not remembered.
+    if (cut === cutBefore) known.set(core, out);
     return out === null ? null : before + out + after;
   }
   /** Each time the longest row of sentences that is known. A name between them may stay as it is. */
@@ -100,10 +121,16 @@ export function translator(dict, code) {
   }
   /** "Read a file, Search the files.": every part is looked up, and at least one has to be known. */
   function list(core, comma, deep, glue = comma) {
-    const dot = core.endsWith('.') ? '.' : '', parts = (dot ? core.slice(0, -1) : core).split(comma);
+    const ends = core.endsWith('.'), dot = ends ? stop : '', parts = (ends ? core.slice(0, -1) : core).split(comma);
+    // "Downloads, GitHub and connectors": the last two are joined by a word.
+    const end = comma === ', ' && parts.length > 1 ? parts.at(-1).split(' and ') : [];
+    if (end.length === 2 && !exact.has(parts.at(-1)) && end.some(p => say(p, deep + 1) !== null)) {
+      const all = [...parts.slice(0, -1), ...end], said = all.map(p => say(p, deep + 1) ?? p);
+      if (all.every(p => p.length <= 40)) return new Intl.ListFormat(tag, { type: 'conjunction' }).format(said) + dot;
+    }
     if (parts.length < 2 || parts.length > 80 || parts.some(p => /[.!?] /.test(p))) return null;
     const said = parts.map(p => say(p, deep + 1)), known = said.filter(x => x !== null).length;
-    return known === 0 || (dot && known < parts.length) ? null : said.map((x, i) => x ?? parts[i]).join(glue) + dot;
+    return known === 0 || (ends && known < parts.length) ? null : said.map((x, i) => x ?? parts[i]).join(glue) + dot;
   }
   /** "Turn on: check what I ask": a word, a colon, and what it is about. */
   function label(core, deep) {
@@ -111,7 +138,8 @@ export function translator(dict, code) {
     const head = say(core.slice(0, at), deep + 1); if (head === null) return null;
     const rest = core.slice(at + 2); return `${head}: ${say(rest, deep + 1) ?? rest}`;
   }
-  return text => say(String(text));
+  // Between right-to-left words the sign and the letter of "78 °C" would change places.
+  return code === 'ar' || code === 'he' ? text => say(String(text))?.replaceAll('°C', '\u2066°C\u2069') ?? null : text => say(String(text));
 }
 
 // Words of people and models, files, commands and names. They stay as they are.
