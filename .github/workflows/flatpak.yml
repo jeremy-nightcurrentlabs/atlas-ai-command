@@ -72,7 +72,9 @@ jobs:
         run: |
           mkdir -p tried; sudo apt-get install -y x11-utils > /dev/null
           echo '--- the core alone'; ATLAS_DATA_DIR=$PWD/why-core timeout 40 dbus-run-session -- flatpak run --command=atlas-server "$ID" 2>&1 | grep -v 'dbus-daemon\|portal' || true
-          echo '--- a second box'; dbus-run-session -- flatpak run --command=sh "$ID" -c 'time timeout 30 flatpak-spawn --sandbox --watch-bus --clear-env --directory=/ /bin/sh -c "echo there"; mkdir -p "$XDG_CACHE_HOME/x"; time timeout 30 flatpak-spawn --sandbox --watch-bus --clear-env "--sandbox-expose-path=$XDG_CACHE_HOME/x" "--directory=$XDG_CACHE_HOME/x" /bin/sh -c "echo a > b; ls -la; env"' 2>&1 | grep -v 'dbus-daemon\|portal' || true
+          echo '--- a second box'
+          # shellcheck disable=SC2016
+          dbus-run-session -- flatpak run --command=sh "$ID" -c 'time timeout 30 flatpak-spawn --sandbox --watch-bus --clear-env --directory=/ /bin/sh -c "echo there"; mkdir -p "$XDG_CACHE_HOME/x"; time timeout 30 flatpak-spawn --sandbox --watch-bus --clear-env "--sandbox-expose-path=$XDG_CACHE_HOME/x" "--directory=$XDG_CACHE_HOME/x" /bin/sh -c "echo a > b; ls -la; env"' 2>&1 | grep -v 'dbus-daemon\|portal' || true
           echo '--- the window'
           cat > window.sh <<'END'
           flatpak run --env=ELECTRON_ENABLE_LOGGING=1 "$ID" & sleep 45; xwininfo -root -tree | grep -v 'has no name'; flatpak ps; ps -ef | grep '[a]pp/atlas' | cut -c1-200; flatpak kill "$ID"
