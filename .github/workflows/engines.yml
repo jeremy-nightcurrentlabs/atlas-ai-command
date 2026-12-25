@@ -37,7 +37,7 @@ jobs:
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_RPATH='@loader_path' -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
             -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_METAL=OFF -DGGML_OPENMP=OFF -DGGML_RPC=ON \
-            -DLLAMA_BUILD_IS_DEV=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+            -DLLAMA_BUILD_IS_DEV=OFF -DLLAMA_BUILD_NUMBER="${LLAMA#b}" -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF
           cmake --build build -j "$(sysctl -n hw.logicalcpu)" --target llama-server ggml-rpc-server llama-bench
       - name: It starts, and needs nothing that a Mac does not have
         run: |
@@ -137,9 +137,16 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           $env:PATH = "C:\Program Files\LLVM\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$env:PATH"
           clang --version; ninja --version
+          # Beside the library for this computer lies the one for arm64. CMake would take the first.
+          $more = @()
+          if ($env:VULKAN_SDK) {
+            $lib = Get-ChildItem $env:VULKAN_SDK -Recurse -Filter vulkan-1.lib | Where-Object FullName -Match 'arm64' | Select-Object -First 1
+            if (!$lib) { throw 'The Vulkan tools have no part for arm64' }
+            $more = @("-DVulkan_LIBRARY=$($lib.FullName -replace '\\', '/')")
+          }
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$env:GITHUB_WORKSPACE\atlas\tools\engines\arm64-windows.cmake" `
             -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DGGML_OPENMP_FETCH=ON -DGGML_BACKEND_DL=ON -DSD_BUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON `
-            -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF $env:FLAGS
+            -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF $env:FLAGS @more
           if ($LASTEXITCODE) { throw 'cmake' }
           cmake --build build
           if ($LASTEXITCODE) { throw 'build' }

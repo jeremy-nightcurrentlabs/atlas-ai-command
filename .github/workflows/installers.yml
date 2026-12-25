@@ -241,7 +241,7 @@ jobs:
       - name: atlas-server
         shell: pwsh
         run: |
-          $env:ATLAS_DATA_DIR = "$PWD\server-data"
+          $env:ATLAS_DATA_DIR = "$PWD\server-data"; New-Item said.txt | Out-Null
           $p = Start-Process cmd.exe -ArgumentList '/c', "`"`"$(Split-Path $env:EXE)\atlas-server.cmd`" > said.txt 2>&1`"" -PassThru -WindowStyle Hidden
           for ($i = 0; $i -lt 40 -and !(Select-String -Quiet -SimpleMatch 'ssh -L 4777:127.0.0.1:4777' said.txt -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
           taskkill /F /T /PID $p.Id | Out-Null

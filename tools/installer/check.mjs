@@ -64,7 +64,7 @@ const token = fs.readFileSync(path.join(data, 'token'), 'utf8').trim();
 const call = async (p, body) => { const r = await fetch(url + p, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }); const j = await r.json(); if (!r.ok) throw new Error(`${p}: ${JSON.stringify(j)}`); return j; };
 try {
   result.engines = await call('/api/engines');
-  for (const e of [result.engines.text, result.engines.picture]) for (const b of e.backends) need(b.installed, `the ${b.backend} engine is missing`);
+  for (const e of [result.engines.text, result.engines.picture]) { need(e.backends.length, `there is no engine ${e.build} for this computer`); for (const b of e.backends) need(b.installed, `the ${b.backend} engine is missing`); }
   result.files = await call('/api/safety/check-engines', {});
   need(result.files.ok, 'an engine file is missing or changed');
   if (model) {

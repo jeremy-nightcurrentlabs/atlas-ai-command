@@ -285,7 +285,7 @@ test('nothing gets out: not one connection of any kind', { skip }, async () => {
     check('forms', { call: 'eval', with: ['document.getElementById("post").submit()'], gives: null }, { do: 'wait', ms: 300 }), check('forms2', { call: 'eval', with: ['document.getElementById("get").submit()'], gives: null }, { do: 'wait', ms: 300 }),
     check('leave', { call: 'eval', with: [`void(location.href="${U}/leave")`], gives: null }, { do: 'wait', ms: 300 }), check('refresh', { call: 'eval', with: [`void(document.head.innerHTML='<meta http-equiv="refresh" content="0;url=${U}/refresh">')`], gives: null }, { do: 'wait', ms: 500 }),
   ]);
-  let r = await attack(); for (let i = 0; i < 2 && !r.checks.slice(0, 3).every(c => c.ok); i++) r = await attack();
+  let r = await attack(); for (let i = 0; i < 5 && !r.checks.slice(0, 3).every(c => c.ok); i++) r = await attack();
   passes(r, 'go', 'link', 'blank'); await new Promise(s => setTimeout(s, 300));
   assert.deepEqual(heard, []); assert.equal(basic(r, 'alone').ok, false);
   } finally { web.close(); udp.close(); }
