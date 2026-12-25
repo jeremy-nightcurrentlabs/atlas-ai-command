@@ -123,8 +123,9 @@ test('the engines tried for an NVIDIA card, an Apple chip and no card are the sa
   try {
     for (const p of ['linux', 'win32', 'darwin']) {
       Object.defineProperty(process, 'platform', { value: p });
-      for (const k of ['nvidia', 'apple', 'system'] as const) for (const e of ['llama', 'sd'] as const) got[`${p} ${k} ${e}`] = backendOrder(k, e).join(' ');
+      for (const k of ['nvidia', 'apple', 'system'] as const) for (const e of ['llama', 'sd'] as const) got[`${p} ${k} ${e}`] = backendOrder(k, e, 'arm64').join(' ');
     }
+    assert.deepEqual(backendOrder('system', 'llama', 'x64'), ['cpu'], 'a Mac with an Intel processor');
   } finally { Object.defineProperty(process, 'platform', { value: real }); }
   const rest = { apple: 'vulkan cpu', system: 'vulkan cpu' }, want: Record<string, string> = {};
   for (const [p, cards] of Object.entries({ linux: { nvidia: ['cuda vulkan cpu', 'vulkan cpu'], ...rest }, win32: { nvidia: 'cuda vulkan cpu', ...rest }, darwin: { nvidia: 'metal', apple: 'metal', system: 'metal' } })) {

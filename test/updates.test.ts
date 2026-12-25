@@ -51,6 +51,10 @@ test('the newest version is found, whatever the order, and nothing older or unfi
 test('the right file for each kind of install, at an address of our own making, and never one without a fingerprint', () => {
   for (const k of ['deb', 'server', 'appimage', 'setup'] as Kind[]) { const r = pick([release(V)], '0.1.0-beta.2', k)!; assert.equal(r.file!.name, NAMES[k]); assert.equal(r.file!.url, `https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v${V}/${NAMES[k]}`); }
   assert.equal(pick([release(V)], '0.1.0-beta.2', 'source')!.file, null);
+  const arm = { deb: `Atlas-${V}-arm64.deb`, server: `Atlas-${V}-arm64.deb`, appimage: `Atlas-${V}-arm64.AppImage`, setup: `Atlas-Setup-${V}-arm64.exe` }, both = release(V);
+  for (const name of new Set(Object.values(arm))) both.assets.push({ ...both.assets[0], name });
+  for (const [k, name] of Object.entries(arm)) { assert.equal(pick([both], '0.1.0-beta.2', k as Kind, undefined, 'arm64')!.file!.name, name); assert.equal(pick([both], '0.1.0-beta.2', k as Kind, undefined, 'x64')!.file!.name, NAMES[k]); }
+  assert.equal(pick([release(V)], '0.1.0-beta.2', 'deb', undefined, 'arm64')!.file, null, 'never the file for another processor');
   const without = release(V); delete (without.assets[0] as any).digest;
   assert.equal(pick([without], '0.1.0-beta.2', 'deb')!.file, null);
   assert.equal(pick([release(V)], '0.1.0-beta.2', 'deb')!.notes, `- **New:** ${V}`, 'only what changed');
@@ -68,6 +72,8 @@ test('Atlas knows how it was installed', () => {
   assert.equal(kindOf({ ...on, root: 'C:\\x\\resources\\app', platform: 'win32', desktop: true }), 'setup');
   assert.equal(kindOf({ ...on, root: '/home/you/atlas-ai-command', desktop: true }), 'source');
   for (const at of ['/snap', '/var/lib/snapd/snap']) for (const desktop of [true, false]) assert.equal(kindOf({ ...on, arch: 'arm64', root: `${at}/atlas-ai-command/x1/app/resources/app`, desktop }), 'snap');
+  assert.equal(kindOf({ ...on, arch: 'arm64', root, desktop: true }), 'deb'); assert.equal(kindOf({ ...on, arch: 'riscv64', root, desktop: true }), 'other');
+  assert.equal(kindOf({ ...on, root: '/Applications/Atlas AI Command.app/Contents/Resources/app', platform: 'darwin', desktop: true }), 'mac');
   assert.equal(kindOf({ ...on, root: '/snap/other/1/app/resources/app', desktop: true }), 'other');
   assert.equal(kindOf({ ...on, root, env: { ATLAS_SERVICE: '1' }, desktop: true }), 'service');
 });

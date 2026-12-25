@@ -2,11 +2,12 @@
 // needs no download when it runs. Run by `npm install`, and by `npm run engines`.
 //   node tools/setup-engines.ts [cuda|vulkan|cpu|metal ...]   which kinds; default: the best one for this machine
 //   node tools/setup-engines.ts --lock                         maintainers: also record every file's fingerprint
+//   node tools/setup-engines.ts --lock-for darwin-x64 ...      the same for other kinds of computers, from here. Installs nothing.
 // Every download must match the fingerprint written in src/core/engines/manifest.ts or it is refused.
 import fs from 'node:fs';
 import path from 'node:path';
 import { makePaths, defaultDataDir } from '../src/core/paths.ts';
-import { findBuild, backendOrder, type Backend, type EngineBuild } from '../src/core/engines/manifest.ts';
+import { BACKENDS, BUILDS, findBuild, backendOrder, type Backend, type EngineBuild } from '../src/core/engines/manifest.ts';
 import { installBuild, bundledEnginesDir, engineFolder, lockEngineFiles } from '../src/core/engines/fetch.ts';
 import { SystemGpu } from '../src/core/gpu.ts';
 
@@ -27,8 +28,19 @@ async function sizeWords(b: EngineBuild): Promise<string> {
 if (process.env.ATLAS_SKIP_ENGINES === '1' || (process.env.CI && process.env.ATLAS_ALL_ENGINES !== '1')) { console.log('Atlas: engine setup skipped.'); process.exit(0); }
 const args = process.argv.slice(2);
 const lock = args.includes('--lock');
+if (args[0] === '--lock-for') {
+  const paths = { ...makePaths(defaultDataDir()) }, dest = fs.mkdtempSync(path.join(paths.engineCache, 'lock-'));
+  try {
+    for (const b of BUILDS.filter(x => args.slice(1).includes(x.platform))) {
+      const into = path.join(dest, b.platform);
+      await installBuild(paths, b, m => console.log(`  ${m}`), into);
+      console.log(`${b.platform} ${engineFolder(b)}: ${await lockEngineFiles(path.join(into, engineFolder(b)), b.platform)} files`);
+    }
+  } finally { fs.rmSync(dest, { recursive: true, force: true }); }
+  process.exit(0);
+}
 // ATLAS_ALL_ENGINES=1: every kind for this system, for making an installer.
-const wanted = (process.env.ATLAS_ALL_ENGINES === '1' ? ['cuda', 'vulkan', 'cpu'] : args.filter(a => !a.startsWith('--'))) as Backend[];
+const wanted = (process.env.ATLAS_ALL_ENGINES === '1' ? BACKENDS.filter(b => findBuild('llama', b) || findBuild('sd', b)) : args.filter(a => !a.startsWith('--'))) as Backend[];
 const dest = bundledEnginesDir();
 try {
   fs.mkdirSync(dest, { recursive: true });

@@ -1,0 +1,35 @@
+# The button for a new version: Actions, "New version", "Run workflow". It gives Atlas its next number, moves everything
+# under "Next" in CHANGELOG.md to that number, and starts the workflow "Installers", which publishes only if everything passes.
+name: New version
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: What kind of version
+        type: choice
+        options: [beta, patch, minor, major]
+        default: beta
+permissions: {}
+concurrency: new-version
+jobs:
+  number:
+    name: The next number
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: write, actions: write }
+    steps:
+      # The whole history: when nothing is written in the changelog, the lines come from the changes since the last version.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - name: Change the number, and start the release
+        env: { KIND: '${{ inputs.kind }}', GH_TOKEN: '${{ github.token }}' }
+        run: |
+          node tools/installer/new-version.ts "$KIND"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qam "Version $(cat tools/installer/RELEASE)"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:main
+          gh workflow run installers.yml --ref main -f publish=true

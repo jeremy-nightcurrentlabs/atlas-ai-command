@@ -1,14 +1,21 @@
-# Builds the installers, tries them on clean computers, and only then publishes them as a beta release.
-# It publishes when tools/installer/RELEASE changes on main (it holds the version). Started by hand, it only builds and tries.
+# The whole release. Builds Atlas for every kind of computer, tries each build on a clean one, runs all other checks, and
+# only if everything passed publishes it: on the releases page, on npm, for apt and in the Snap Store.
+# It publishes when tools/installer/RELEASE changes on main (it holds the version; npm run release changes it), or when the
+# workflow "New version" asks for it. Started by hand without "publish", it only builds and tries.
+# npm, apt, the Snap Store and Apple's signature need secrets of the owner: docs/RELEASING.md. Without them those parts are left out.
 name: Installers
 on:
   workflow_dispatch:
+    inputs:
+      publish: { description: Publish the version in tools/installer/RELEASE if everything passes, type: boolean, default: false }
   push:
     branches: [main]
     paths: [tools/installer/RELEASE]
-permissions:
-  contents: read
-concurrency: installers-${{ github.ref }}
+permissions: {}
+# Two releases never run at the same time, and none is stopped in the middle.
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: false
 env:
   BUILDER: electron-builder@26.18.0
   # A tiny story model (1 MB), only to see that an installed Atlas really answers.
@@ -16,84 +23,196 @@ env:
 
 jobs:
   version:
+    name: Version
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read }
+    outputs:
+      publish: ${{ steps.is.outputs.publish }}
+      version: ${{ steps.is.outputs.version }}
+      beta: ${{ steps.is.outputs.beta }}
+      before: ${{ steps.is.outputs.before }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
       - name: The number is new, the same everywhere, and says what changed
-        if: github.event_name == 'push'
+        id: is
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PUBLISH: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.publish) }}
         run: |
-          tags=$(git ls-remote --tags origin 'v*' | sed 's|.*refs/tags/||')
-          node tools/installer/new-version.ts --check $tags
-          node tools/installer/new-version.ts --notes
+          v=$(cat tools/installer/RELEASE)
+          # Releases with another kind of name hold parts of Atlas: "apt", "engines-1".
+          before=$(gh release list --limit 50 --json tagName --jq '[.[].tagName | select(startswith("v"))][0] // empty')
+          if [ "$PUBLISH" = true ]; then
+            mapfile -t tags < <(git ls-remote --tags origin 'v*' | sed 's|.*refs/tags/||')
+            node tools/installer/new-version.ts --check "${tags[@]}"
+            node tools/installer/new-version.ts --notes
+          fi
+          case "$v" in *-*) beta=true ;; *) beta=false ;; esac
+          { echo "version=$v"; echo "publish=$PUBLISH"; echo "beta=$beta"; echo "before=$before"; } | tee -a "$GITHUB_OUTPUT"
+
+  checks:
+    name: Checks
+    needs: version
+    permissions: { contents: read }
+    uses: ./.github/workflows/ci.yml
 
   tests-windows:
+    name: Windows
     needs: version
+    permissions: { contents: read }
     uses: ./.github/workflows/tests-windows.yml
 
   windows:
+    name: Build for Windows (${{ matrix.arch }})
     needs: version
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
       - run: npm ci
         env: { ATLAS_SKIP_ENGINES: '1' }
       - run: node tools/setup-engines.ts
         env: { ATLAS_ALL_ENGINES: '1' }
       - name: Microsoft's C++ libraries, from the folder Microsoft gives for passing them on
         shell: pwsh
+        env: { ARCH: '${{ matrix.arch }}' }
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           New-Item -ItemType Directory vc | Out-Null
           foreach ($part in 'CRT', 'OpenMP') {
-            $dir = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.$part" -Directory | Sort-Object FullName | Select-Object -Last 1
+            $dir = Get-ChildItem "$vs\VC\Redist\MSVC\*\$env:ARCH\Microsoft.VC*.$part" -Directory | Sort-Object FullName | Select-Object -Last 1
             Copy-Item "$($dir.FullName)\*.dll" vc
           }
           foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_codecvt_ids.dll', 'vcomp140.dll') { if (!(Test-Path "vc\$f")) { throw "$f is missing" } }
-      - run: npx --yes $env:BUILDER --win nsis --x64 --config tools/installer/config.cjs --publish never
+      - run: npx --yes $env:BUILDER --win nsis "--$env:ARCH" --config tools/installer/config.cjs --publish never
         shell: pwsh
-        env: { ATLAS_VC: '${{ github.workspace }}\vc' }
-      - uses: actions/upload-artifact@v7
-        with: { name: windows, path: 'dist/*.exe', if-no-files-found: error, compression-level: 0, retention-days: 3 }
+        env: { ARCH: '${{ matrix.arch }}', ATLAS_VC: '${{ github.workspace }}\vc' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'windows-${{ matrix.arch }}', path: 'dist/*.exe', if-no-files-found: error, compression-level: 0, retention-days: 3 }
 
   linux:
+    name: Build for Linux (${{ matrix.arch }})
     needs: version
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
       - run: npm ci
         env: { ATLAS_SKIP_ENGINES: '1' }
       - run: node tools/setup-engines.ts
         env: { ATLAS_ALL_ENGINES: '1' }
-      - run: npx --yes $BUILDER --linux --x64 --config tools/installer/config.cjs --publish never
-      - uses: actions/upload-artifact@v7
-        with: { name: linux, path: "dist/*.deb\ndist/*.AppImage", if-no-files-found: error, compression-level: 0, retention-days: 3 }
+      - run: npx --yes "$BUILDER" --linux "--$ARCH" --config tools/installer/config.cjs --publish never
+        env: { ARCH: '${{ matrix.arch }}' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'linux-${{ matrix.arch }}', path: "dist/*.deb\ndist/*.AppImage", if-no-files-found: error, compression-level: 0, retention-days: 3 }
+
+  mac:
+    name: Build for Mac (${{ matrix.arch }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: macos-15-intel }
+          - { arch: arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: npm ci
+        env: { ATLAS_SKIP_ENGINES: '1' }
+      - run: node tools/setup-engines.ts
+        env: { ATLAS_ALL_ENGINES: '1' }
+      - name: Apple's certificate, if the owner gave one
+        if: needs.version.outputs.publish == 'true'
+        env:
+          CERTIFICATE: ${{ secrets.MAC_CERTIFICATE_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
+          KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          [ -n "$CERTIFICATE" ] || { echo "::notice::No Apple certificate was given: this app is signed by nobody, and a Mac asks before it opens it. See docs/RELEASING.md"; exit 0; }
+          chain="$RUNNER_TEMP/atlas.keychain-db"; word=$(openssl rand -hex 24); echo "::add-mask::$word"
+          (umask 077; printf '%s' "$CERTIFICATE" | base64 -d > "$RUNNER_TEMP/certificate.p12")
+          security create-keychain -p "$word" "$chain"; security set-keychain-settings -lut 21600 "$chain"; security unlock-keychain -p "$word" "$chain"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -f pkcs12 -k "$chain" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$word" "$chain" > /dev/null
+          security list-keychains -d user -s "$chain" login.keychain-db
+          name=$(security find-identity -v -p codesigning "$chain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+          [ -n "$name" ] || { echo "::error::MAC_CERTIFICATE_BASE64 does not hold a 'Developer ID Application' certificate"; exit 1; }
+          { echo "ATLAS_MAC_IDENTITY=$name"; echo "CSC_KEYCHAIN=$chain"; } >> "$GITHUB_ENV"
+          [ -n "$KEY" ] || { echo "::error::Apple also has to look at the app: APPLE_API_PRIVATE_KEY is missing. See docs/RELEASING.md"; exit 1; }
+          (umask 077; printf '%s\n' "$KEY" > "$RUNNER_TEMP/AuthKey.p8")
+          { echo "APPLE_API_KEY=$RUNNER_TEMP/AuthKey.p8"; echo "APPLE_API_KEY_ID=$KEY_ID"; echo "APPLE_API_ISSUER=$ISSUER"; } >> "$GITHUB_ENV"
+      - run: npx --yes "$BUILDER" --mac "--$ARCH" --config tools/installer/config.cjs --publish never
+        env: { ARCH: '${{ matrix.arch }}' }
+      - name: Take the certificate away
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/atlas.keychain-db" 2> /dev/null || true; rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/certificate.p12"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'mac-${{ matrix.arch }}', path: 'dist/*.dmg', if-no-files-found: error, compression-level: 0, retention-days: 3 }
 
   try-windows:
-    needs: windows
-    runs-on: windows-latest
-    timeout-minutes: 40
+    name: Try on Windows (${{ matrix.arch }})
+    needs: [version, windows]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { name: windows, path: setup }
-      - name: The newest beta there is, so that updating from it is tried too
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'windows-${{ matrix.arch }}', path: setup }
+      - name: The newest version there is, so that updating from it is tried too
         shell: pwsh
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env: { GH_TOKEN: '${{ github.token }}', BEFORE: '${{ needs.version.outputs.before }}', END: "${{ matrix.arch == 'arm64' && '-arm64' || '' }}" }
         run: |
-          $before = gh release list --limit 1 --json tagName --jq '.[].tagName'
-          if (!$before) { 'There is none'; exit 0 }
-          gh release download $before --pattern '*.exe' --dir before
+          if (!$env:BEFORE) { 'There is none'; exit 0 }
+          $file = "Atlas-Setup-$($env:BEFORE.Substring(1))$env:END.exe"
+          if ((gh release view $env:BEFORE --json assets --jq '.assets[].name') -notcontains $file) { "$env:BEFORE has no $file"; exit 0 }
+          gh release download $env:BEFORE --pattern $file --dir before
           $p = Start-Process (Get-ChildItem before\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
-          if ($p.ExitCode -ne 0) { throw "The Setup of $before ended with $($p.ExitCode)" }
-          "$before is installed"
+          if ($p.ExitCode -ne 0) { throw "The Setup of $env:BEFORE ended with $($p.ExitCode)" }
+          "$env:BEFORE is installed"
           Remove-Item -Recurse before
       - name: Install, as a double-click does
         shell: pwsh
@@ -107,7 +226,7 @@ jobs:
           $is = (Get-Content "$(Split-Path $exe)\resources\app\package.json" | ConvertFrom-Json).version
           if ($is -ne (Get-Content package.json | ConvertFrom-Json).version) { throw "The installed Atlas says it is $is" }
           "EXE=$exe" >> $env:GITHUB_ENV
-          curl.exe -sfL -o small.gguf $env:MODEL
+          curl.exe -sfL --retry 3 -o small.gguf $env:MODEL
           if (!(Test-Path small.gguf)) { throw 'no model' }
       - name: Take away what a new PC may not have (Microsoft's C++ libraries)
         shell: pwsh
@@ -119,6 +238,16 @@ jobs:
           }
       - run: node tools/installer/check.mjs $env:EXE tried small.gguf
         shell: pwsh
+      - name: atlas-server
+        shell: pwsh
+        run: |
+          $env:ATLAS_DATA_DIR = "$PWD\server-data"
+          $p = Start-Process cmd.exe -ArgumentList '/c', "`"`"$(Split-Path $env:EXE)\atlas-server.cmd`" > said.txt 2>&1`"" -PassThru -WindowStyle Hidden
+          for ($i = 0; $i -lt 40 -and !(Select-String -Quiet -SimpleMatch 'ssh -L 4777:127.0.0.1:4777' said.txt -ErrorAction SilentlyContinue); $i++) { Start-Sleep 1 }
+          taskkill /F /T /PID $p.Id | Out-Null
+          Get-Content said.txt
+          if (!(Select-String -Quiet -SimpleMatch 'ssh -L 4777:127.0.0.1:4777' said.txt)) { throw 'atlas-server did not start' }
+          exit 0
       - name: Install over it, then remove it
         shell: pwsh
         run: |
@@ -131,36 +260,46 @@ jobs:
           for ($i = 0; $i -lt 60 -and (Test-Path $env:EXE); $i++) { Start-Sleep 1 }
           if (Test-Path $env:EXE) { throw 'Atlas was not removed' }
           if (!(Test-Path "$env:LOCALAPPDATA\Atlas AI Command\keep.txt")) { throw 'the data was removed too' }
-      - name: The update button, from a copy that believes it is old to the newest beta on GitHub
+      - name: The update button, from a copy that believes it is old to the newest version on GitHub
         timeout-minutes: 15
         shell: pwsh
         run: |
           $p = Start-Process (Get-ChildItem setup\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "Setup ended with $($p.ExitCode)" }
           node tools/installer/try-update.mjs $env:EXE tried
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: tried-windows, path: "tried/*.png\ntried/*.json", retention-days: 7 }
+        with: { name: 'tried-windows-${{ matrix.arch }}', path: "tried/*.png\ntried/*.json", retention-days: 7, if-no-files-found: ignore }
 
   try-linux:
-    needs: linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    name: Try on Linux (${{ matrix.arch }})
+    needs: [version, linux]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, deb: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, deb: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions: { contents: read }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/download-artifact@v8
-        with: { name: linux, path: setup }
-      - name: The newest beta there is, so that updating from it is tried too
-        env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'linux-${{ matrix.arch }}', path: setup }
+      - name: The newest version there is, so that updating from it is tried too
+        env: { GH_TOKEN: '${{ github.token }}', BEFORE: '${{ needs.version.outputs.before }}', DEB: '${{ matrix.deb }}' }
         run: |
           sudo apt-get update -qq
-          before=$(gh release list --limit 1 --json tagName --jq '.[].tagName')
-          [ -z "$before" ] && { echo "There is none"; exit 0; }
-          gh release download "$before" --pattern '*.deb' --dir before
-          sudo apt-get install -y ./before/*.deb > /dev/null && echo "$before is installed" && rm -r before
-      - run: ls -la setup; sudo apt-get install -y ./setup/*.deb xvfb; curl -sfL -o small.gguf "$MODEL"
+          [ -n "$BEFORE" ] || { echo "There is none"; exit 0; }
+          file="Atlas-${BEFORE#v}-$DEB.deb"
+          gh release view "$BEFORE" --json assets --jq '.assets[].name' | grep -qxF "$file" || { echo "$BEFORE has no $file"; exit 0; }
+          gh release download "$BEFORE" --pattern "$file" --dir before
+          sudo apt-get install -y ./before/*.deb > /dev/null && echo "$BEFORE is installed" && rm -r before
+      - run: ls -la setup; sudo apt-get install -y ./setup/*.deb xvfb; curl -sfL --retry 3 -o small.gguf "$MODEL"
       - name: It is this version now
         run: |
           [ "$(node -p 'require("/opt/Atlas AI Command/resources/app/package.json").version')" = "$(node -p 'require("./package.json").version')" ]
@@ -177,30 +316,235 @@ jobs:
           chmod +x setup/*.AppImage
           ATLAS_DATA_DIR=$PWD/image-data ATLAS_DESKTOP_SELFTEST=$PWD/tried/appimage.png timeout 120 xvfb-run -a ./setup/*.AppImage
           cat tried/appimage.json; grep -q '"ok": true' tried/appimage.json
-      - name: The update button, from a copy that believes it is old to the newest beta on GitHub
+      - name: The update button, from a copy that believes it is old to the newest version on GitHub
         timeout-minutes: 15
         run: |
           sudo apt-get install -y pkexec polkitd > /dev/null
           xvfb-run -a node tools/installer/try-update.mjs "/opt/Atlas AI Command/atlas-ai-command" update-data
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
-        with: { name: tried-linux, path: "tried/*.png\ntried/*.json", retention-days: 7 }
+        with: { name: 'tried-linux-${{ matrix.arch }}', path: "tried/*.png\ntried/*.json", retention-days: 7, if-no-files-found: ignore }
+
+  try-mac:
+    name: Try on a Mac (${{ matrix.arch }})
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: macos-15-intel }
+          - { arch: arm64, os: macos-15 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions: { contents: read }
+    env: { APP: /Applications/Atlas AI Command.app }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'mac-${{ matrix.arch }}', path: setup }
+      - name: Install, as an owner does it
+        run: |
+          ls -la setup; hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" setup/*.dmg > /dev/null
+          ls -la "$RUNNER_TEMP/dmg"; ditto "$RUNNER_TEMP/dmg/Atlas AI Command.app" "$APP"; hdiutil detach "$RUNNER_TEMP/dmg"
+          [ "$(node -p 'require(process.env.APP + "/Contents/Resources/app/package.json").version')" = "$(node -p 'require("./package.json").version')" ]
+          curl -sfL --retry 3 -o small.gguf "$MODEL"
+      - name: Whole, signed, and for this processor
+        run: |
+          codesign --verify --deep --strict --verbose=2 "$APP"; codesign -dv "$APP" 2>&1
+          file "$APP/Contents/MacOS/Atlas AI Command"
+          spctl --assess --type execute --verbose "$APP" || echo "::notice::Apple does not know who made this app"
+      - run: node tools/installer/check.mjs "$APP/Contents/MacOS/Atlas AI Command" tried small.gguf
+      - name: atlas-server
+        run: |
+          ATLAS_DATA_DIR=$PWD/server-data "$APP/Contents/Resources/atlas-server" > said.txt & server=$!
+          for _ in $(seq 30); do grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt && break; sleep 1; done
+          kill $server; cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'tried-mac-${{ matrix.arch }}', path: "tried/*.png\ntried/*.json", retention-days: 7, if-no-files-found: ignore }
+
+  snap:
+    name: Snap (${{ matrix.arch }})
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'linux-${{ matrix.arch }}', path: setup }
+      - run: mv setup/*.deb snap/local/atlas.deb && rm -r setup
+      - uses: snapcore/action-build@3bdaa03e1ba6bf59a65f84a751d943d549a54e79 # v1.3.0
+        id: build
+      - name: Install it, and try it with and without a screen
+        env: { SNAP_FILE: '${{ steps.build.outputs.snap }}' }
+        run: |
+          rm snap/local/atlas.deb; ls -la "$SNAP_FILE"
+          sudo apt-get update -qq && sudo apt-get install -y xvfb > /dev/null; curl -sfL --retry 3 -o small.gguf "$MODEL"
+          sudo snap install --classic --dangerous "$SNAP_FILE"
+          NODE=$(command -v node); HERE=$PWD; export NODE HERE
+          # shellcheck disable=SC2016 # these names are for the shell inside the snap
+          xvfb-run -a snap run --shell atlas-ai-command -c '"$NODE" "$HERE/tools/installer/check.mjs" "$SNAP/app/atlas-ai-command" "$HERE/tried" "$HERE/small.gguf"'
+          # shellcheck disable=SC2016
+          env -u DISPLAY snap run --shell atlas-ai-command.server -c '"$NODE" "$HERE/tools/installer/check.mjs" "$SNAP/app/atlas-ai-command" "$HERE/tried-server" "$HERE/small.gguf" --no-window'
+          ATLAS_DATA_DIR=$PWD/snap-data ATLAS_DESKTOP_SELFTEST=$PWD/tried/snap.png timeout 120 xvfb-run -a atlas-ai-command
+          cat tried/snap.json; grep -q '"ok": true' tried/snap.json
+          ATLAS_DATA_DIR=$PWD/server-data timeout 20 atlas-ai-command.server > said.txt || true
+          cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
+          snap run --shell atlas-ai-command -c 'bwrap --ro-bind / / --unshare-pid true'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'snap-${{ matrix.arch }}', path: '${{ steps.build.outputs.snap }}', if-no-files-found: error, compression-level: 0, retention-days: 3 }
+
+  npm:
+    name: npm package
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: node tools/installer/npm-pack.ts && npm pack ./dist/npm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: npm, path: atlas-ai-command-*.tgz, if-no-files-found: error, retention-days: 3 }
+
+  try-npm:
+    name: Try the npm package (${{ matrix.os }})
+    needs: npm
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-24.04, ubuntu-24.04-arm, windows-2025, windows-11-arm, macos-15, macos-15-intel] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions: { contents: read }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: npm }
+      - run: node tools/installer/try-npm.mjs atlas-ai-command-*.tgz
 
   publish:
-    needs: [tests-windows, try-windows, try-linux]
-    if: github.event_name == 'push'
+    name: Publish
+    needs: [version, checks, tests-windows, try-windows, try-linux, try-mac, snap, try-npm]
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: got }
+      - name: Every file is there, once
+        env: { VERSION: '${{ needs.version.outputs.version }}' }
+        run: |
+          mkdir out
+          for f in "windows-x64/Atlas-Setup-$VERSION.exe" "windows-arm64/Atlas-Setup-$VERSION-arm64.exe" "linux-x64/Atlas-$VERSION-amd64.deb" "linux-arm64/Atlas-$VERSION-arm64.deb" \
+            "linux-x64/Atlas-$VERSION-x86_64.AppImage" "linux-arm64/Atlas-$VERSION-arm64.AppImage" "mac-arm64/Atlas-$VERSION-mac-arm64.dmg" "mac-x64/Atlas-$VERSION-mac-x64.dmg"; do mv "got/$f" out/; done
+          mv got/snap-x64/*.snap "out/Atlas-$VERSION-amd64.snap"; mv got/snap-arm64/*.snap "out/Atlas-$VERSION-arm64.snap"
+          (cd out && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          node tools/installer/new-version.ts --notes > notes.md
+      - name: A signed note from GitHub about where and from what each file was built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: 'out/*' }
+      - name: The page, seen by nobody until every file is on it
+        env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
+        run: |
+          # Left over from a run that stopped halfway. A page that people can see is never touched.
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then gh release delete "v$VERSION" --yes; fi
+          gh release create "v$VERSION" out/* --draft --target "$GITHUB_SHA" --prerelease="$BETA" --title "Atlas AI Command $VERSION" --notes-file notes.md
+      # Before the page is shown: from then on the update screen of a copy from npm tells its owner to fetch this version there.
+      - name: npm
+        env: { TOKEN: '${{ secrets.NPM_TOKEN }}', TRUSTED: '${{ vars.NPM_TRUSTED }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
+        run: |
+          if [ -n "$TOKEN" ]; then npm config set //registry.npmjs.org/:_authToken "$TOKEN"
+          elif [ "$TRUSTED" != true ]; then echo "::notice::NPM_TOKEN is not set, so nothing goes to npm. See docs/RELEASING.md"; exit 0; fi
+          if npm view "atlas-ai-command@$VERSION" version 2> /dev/null | grep -q .; then echo "It is there already"; exit 0; fi
+          if [ "$BETA" = true ]; then tag=next; else tag=latest; fi
+          npm publish "./got/npm/atlas-ai-command-$VERSION.tgz" --provenance --access public --tag "$tag"
+          npm config delete //registry.npmjs.org/:_authToken || true
+      - name: Show the page
+        env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
+        run: |
+          if [ "$BETA" = true ]; then latest=false; else latest=true; fi
+          gh release edit "v$VERSION" --draft=false --latest="$latest"
+          gh release view "v$VERSION" --json url,isDraft,isPrerelease,tagName
+
+  apt:
+    name: Packages for apt
+    needs: [version, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions: { contents: write }
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - uses: actions/download-artifact@v8
-        with: { path: got }
-      - env: { GH_TOKEN: '${{ github.token }}' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: linux-*, merge-multiple: true, path: debs }
+      - name: The list, signed with the owner's key
+        id: list
+        env: { APT_GPG_KEY: '${{ secrets.APT_GPG_KEY }}', APT_GPG_PASSPHRASE: '${{ secrets.APT_GPG_PASSPHRASE }}', GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
         run: |
-          v=$(cat tools/installer/RELEASE)
-          node tools/installer/new-version.ts --notes > notes.md
-          mkdir out; cp got/windows/*.exe got/linux/*.deb got/linux/*.AppImage out/
-          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          gh release create "v$v" out/* --target "$GITHUB_SHA" --prerelease --title "Atlas AI Command $v" --notes-file notes.md
+          # Once there is a finished version, nobody gets a beta from apt.
+          if [ "$BETA" = true ] && gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -qE '^v[0-9.]+$'; then echo "A beta: the list keeps the finished version"; exit 0; fi
+          sudo apt-get update -qq && sudo apt-get install -y apt-utils gnupg > /dev/null
+          node tools/installer/apt-repo.ts "$VERSION" debs repo
+          if [ -d repo ]; then echo "made=yes" >> "$GITHUB_OUTPUT"; fi
+      - name: Put it where apt looks
+        if: steps.list.outputs.made == 'yes'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view apt > /dev/null 2>&1 || gh release create apt --prerelease --latest=false --title 'Packages for apt' \
+            --notes 'The list of packages that apt reads. How to use it: [docs/RELEASES-LINUX.md](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/RELEASES-LINUX.md). To install Atlas by hand, take the newest version from the releases page instead.'
+          cd repo; ls -la
+          gh release upload apt --clobber Packages Packages.gz atlas-ai-command.gpg atlas-ai-command.asc
+          gh release upload apt --clobber InRelease Release Release.gpg
+      - name: A real apt finds the new version
+        if: steps.list.outputs.made == 'yes'
+        env: { VERSION: '${{ needs.version.outputs.version }}' }
+        run: |
+          sudo install -m 644 repo/atlas-ai-command.gpg /usr/share/keyrings/atlas-ai-command.gpg
+          printf '%s\n' 'Types: deb' "URIs: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/" 'Suites: apt/' 'Signed-By: /usr/share/keyrings/atlas-ai-command.gpg' | sudo tee /etc/apt/sources.list.d/atlas-ai-command.sources
+          for i in 1 2 3 4 5 6; do sudo apt-get update --error-on=any && break; [ "$i" = 6 ] && exit 1; sleep 30; done
+          apt-cache policy atlas-ai-command | tee policy.txt
+          grep -qF "Candidate: ${VERSION/-/\~}" policy.txt
+          cd "$RUNNER_TEMP" && apt-get download atlas-ai-command && ls -la ./*.deb
+
+  snap-store:
+    name: Snap Store (${{ matrix.arch }})
+    needs: [version, publish]
+    if: vars.PUBLISH_SNAP_STORE == 'true'
+    strategy:
+      fail-fast: false
+      matrix: { arch: [x64, arm64] }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'snap-${{ matrix.arch }}', path: got }
+      - id: file
+        run: echo "snap=$(find got -name '*.snap')" >> "$GITHUB_OUTPUT"
+      - uses: snapcore/action-publish@214b86e5ca036ead1668c79afb81e550e6c54d40 # v1.2.0
+        env: { SNAPCRAFT_STORE_CREDENTIALS: '${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}' }
+        with: { snap: '${{ steps.file.outputs.snap }}', release: "${{ needs.version.outputs.beta == 'true' && 'beta' || 'stable' }}" }

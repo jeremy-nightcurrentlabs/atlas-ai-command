@@ -2,7 +2,8 @@
 // fingerprints (SHA-256, as published by the engines' own release pages on 2026-12-20).
 // Moving to a newer build is a deliberate edit of this file followed by the evidence script.
 
-export type Backend = 'cuda' | 'vulkan' | 'cpu' | 'metal';
+export const BACKENDS = ['cuda', 'vulkan', 'metal', 'cpu'] as const;
+export type Backend = (typeof BACKENDS)[number];
 export type EngineName = 'llama' | 'sd';
 
 export type EngineFile = { url: string; sha256: string };
@@ -36,6 +37,20 @@ export const BUILDS: EngineBuild[] = [
     { url: L + 'llama-b13528-bin-ubuntu-x64.tar.gz', sha256: 'c52f2992d66ee6f05624a51817b9b3a0fe8fd9a8f8aaa9bc74cffd34d15804ab' } ] },
   { engine: 'llama', build: LLAMA_BUILD, backend: 'metal', platform: 'darwin-arm64', exe: 'llama-server', files: [
     { url: L + 'llama-b13528-bin-macos-arm64.tar.gz', sha256: 'f629446f319edee6c033ee2962b35676947682bb71cf8b9fb19a2b415412275e' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'cuda', platform: 'win32-arm64', exe: 'llama-server.exe', files: [
+    { url: L + 'llama-b13528-bin-win-cuda-13.5-arm64.zip', sha256: 'e2398c1f8124bf3e3320ff6cb5aa2577bd976064298679e53a812a6569292656' },
+    { url: L + 'cudart-llama-bin-win-cuda-13.5-arm64.zip', sha256: 'f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'vulkan', platform: 'win32-arm64', exe: 'llama-server.exe', files: [
+    { url: L + 'llama-b13528-bin-win-vulkan-arm64.zip', sha256: '7b2b4bfe3be3e63f160fb72f170cd9dd7233577d3993e9bc96df554369c063b0' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'cpu', platform: 'win32-arm64', exe: 'llama-server.exe', files: [
+    { url: L + 'llama-b13528-bin-win-cpu-arm64.zip', sha256: 'f686ff87661c962e0ec3a336bfe4e560194f15d7cb28905b6f16d00a8726fbaf' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'cuda', platform: 'linux-arm64', exe: 'llama-server', files: [
+    { url: L + 'llama-b13528-bin-ubuntu-cuda-13.5-arm64.tar.gz', sha256: 'bfe3aa8c396f35bcd26007aebeef6b33470db1e13d4a0c0f94c4536ec14d51b3' },
+    { url: L + 'cudart-llama-b13528-bin-ubuntu-cuda-13.5-arm64.tar.gz', sha256: 'b680107e6d8b4ae5ea0269dffb306f1409199296fc7c9dff7de202281a0fea4e' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'vulkan', platform: 'linux-arm64', exe: 'llama-server', files: [
+    { url: L + 'llama-b13528-bin-ubuntu-vulkan-arm64.tar.gz', sha256: 'bcc3289e56c3e8650b91ea095d4aface7d3afa905fc0748ec071a503dd2e02d7' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'cpu', platform: 'linux-arm64', exe: 'llama-server', files: [
+    { url: L + 'llama-b13528-bin-ubuntu-arm64.tar.gz', sha256: 'bf8de5c416a922892f3aabaeb83298d42ffd8efcec188ec5e6f6e2583298c34f' } ] },
 
   // ---- picture engine (stable-diffusion.cpp sd-server)
   { engine: 'sd', build: SD_BUILD, backend: 'cuda', platform: 'win32-x64', exe: 'sd-server.exe', files: [
@@ -56,8 +71,8 @@ export const BUILDS: EngineBuild[] = [
 export function platformKey(): string { return `${process.platform}-${process.arch}`; }
 
 /** Which backends to try, best first, for the kind of graphics hardware found. */
-export function backendOrder(gpuKind: 'nvidia' | 'amd' | 'intel' | 'other' | 'apple' | 'system', engine: EngineName): Backend[] {
-  if (process.platform === 'darwin') return ['metal'];
+export function backendOrder(gpuKind: 'nvidia' | 'amd' | 'intel' | 'other' | 'apple' | 'system', engine: EngineName, arch: string = process.arch): Backend[] {
+  if (process.platform === 'darwin') return arch === 'arm64' ? ['metal'] : ['cpu'];     // the one for Apple chips uses the processor too
   if (gpuKind === 'nvidia') return engine === 'sd' && process.platform === 'linux' ? ['vulkan', 'cpu'] : ['cuda', 'vulkan', 'cpu'];
   return ['vulkan', 'cpu'];
 }

@@ -60,6 +60,7 @@ const HOW = {
 };
 const HAND = {
   snap: 'This copy came as a snap, and your system updates it by itself, mostly within a day. To do it now, close Atlas, then type this in a terminal: sudo snap refresh atlas-ai-command. If you installed it from a file, install the new file the same way.',
+  mac: 'On a Mac the new version is installed the way you installed this one: press Releases page, download the .dmg file for your Mac, quit Atlas, and drag the new Atlas over the old one. Your models and chats stay.',
   source: 'This copy runs from the source code. To update it, close Atlas, then type this in its folder: git pull && npm install',
   npm: 'This copy came from npm. Close Atlas with Ctrl+C in the terminal it runs in, then type this line there:',
   service: 'Atlas runs as a background service here, so it cannot replace itself. An administrator installs the new version by hand.',
