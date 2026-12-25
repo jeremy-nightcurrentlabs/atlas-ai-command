@@ -1,6 +1,6 @@
 name: I tried Atlas on my graphics card
 description: Tell us whether it worked. Reports about AMD and Intel cards, and about Linux, help the most.
-title: "Graphics card: "
+title: 'Graphics card: '
 body:
   - type: markdown
     attributes:
@@ -42,7 +42,7 @@ body:
         - Yes, on the graphics card
         - Yes, but only on the processor
         - Yes, and I do not know where it ran
-        - "No"
+        - 'No'
         - I have not tried one
     validations: { required: true }
   - type: textarea
