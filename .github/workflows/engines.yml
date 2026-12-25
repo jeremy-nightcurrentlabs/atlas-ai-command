@@ -1,0 +1,215 @@
+# Builds the engines that nobody else publishes ready-made: the text engine for Macs with an Intel processor, and the
+# picture engine for Macs, for Linux on arm64 and for Windows on arm64. All other engines are the files of their makers.
+# The source is exactly the version in src/core/engines/manifest.ts. Atlas takes a file only with the fingerprint written there.
+# Started by hand, and rarely: only when the engines move to a newer version. "publish" puts the files on a page of their own.
+name: Engines
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: The name of the page for the files, such as engines-1. Empty only builds and tries them.
+        default: ''
+  push:
+    branches: [main]
+    paths: [.github/workflows/engines.yml, 'tools/engines/**']
+permissions: {}
+concurrency:
+  group: engines-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  LLAMA: b13528
+  LLAMA_COMMIT: 03d923fdb718224a7e5524f129367572e6831ecc
+  SD: master-da36a8e
+  SD_COMMIT: da36a8e152bca4e6fcf10a9c11af5445082b1067
+  # The oldest macOS these run on. The picture engine's own files for Macs need macOS 26, so Atlas builds that one too.
+  MACOSX_DEPLOYMENT_TARGET: '13.3'
+
+jobs:
+  text-mac-intel:
+    name: Text engine, Mac with Intel
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: ggml-org/llama.cpp, ref: '${{ env.LLAMA_COMMIT }}', persist-credentials: false }
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_RPATH='@loader_path' -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+            -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_METAL=OFF -DGGML_OPENMP=OFF -DGGML_RPC=ON \
+            -DLLAMA_BUILD_IS_DEV=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+          cmake --build build -j "$(sysctl -n hw.logicalcpu)" --target llama-server ggml-rpc-server llama-bench
+      - name: It starts, and needs nothing that a Mac does not have
+        run: |
+          build/bin/llama-server --version
+          if otool -L build/bin/* | grep -E '/(opt|usr/local|Users)/' | grep -v ':$'; then exit 1; fi
+      - run: |
+          cp LICENSE build/bin/ && mkdir out
+          tar -czf "out/llama-$LLAMA-bin-macos-x64.tar.gz" -s ",^\.,llama-$LLAMA," -C build/bin .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: text-macos-x64, path: out/*, if-no-files-found: error, compression-level: 0, retention-days: 7 }
+
+  pictures:
+    name: Picture engine, ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-15, flags: -DSD_METAL=ON -DGGML_METAL_EMBED_LIBRARY=ON -DGGML_OPENMP=OFF }
+          - {
+              name: macos-x64,
+              os: macos-15-intel,
+              flags: -DGGML_METAL=OFF -DGGML_OPENMP=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON,
+            }
+          - {
+              name: linux-arm64,
+              os: ubuntu-24.04-arm,
+              flags: -DSD_BUILD_SHARED_GGML_LIB=ON -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON,
+            }
+          - {
+              name: linux-arm64-vulkan,
+              os: ubuntu-24.04-arm,
+              flags: -DSD_BUILD_SHARED_GGML_LIB=ON -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DSD_VULKAN=ON,
+            }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: leejet/stable-diffusion.cpp, ref: '${{ env.SD_COMMIT }}', submodules: recursive, persist-credentials: false }
+      - name: Tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gcc-14 g++-14 libvulkan-dev glslc spirv-headers > /dev/null
+          echo "CC=gcc-14" >> "$GITHUB_ENV"; echo "CXX=g++-14" >> "$GITHUB_ENV"
+      - name: Build
+        env: { FLAGS: '${{ matrix.flags }}', HERE: "${{ runner.os == 'macOS' && '@loader_path' || '$ORIGIN' }}" }
+        run: |
+          # shellcheck disable=SC2086 # the flags are words of their own
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_RPATH="$HERE" -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON \
+            -DGGML_NATIVE=OFF -DSD_BUILD_SHARED_LIBS=ON -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF $FLAGS
+          cmake --build build -j "$(getconf _NPROCESSORS_ONLN)"
+      - name: It starts, and needs nothing that a new computer does not have
+        run: |
+          ls -la build/bin
+          build/bin/sd-server --help | head -5
+          if [ "$RUNNER_OS" = macOS ]; then if otool -L build/bin/* | grep -E '/(opt|usr/local|Users)/' | grep -v ':$'; then exit 1; fi
+          else ldd build/bin/sd-server build/bin/*.so* | sort -u; fi
+      - env: { NAME: '${{ matrix.name }}' }
+        run: |
+          cp LICENSE build/bin/ && cp ggml/LICENSE build/bin/LICENSE-ggml
+          cp thirdparty/libwebp/COPYING build/bin/LICENSE-libwebp && cp thirdparty/libwebm/LICENSE.TXT build/bin/LICENSE-libwebm
+          mkdir out && tar -czf "out/sd-$SD-bin-$NAME.tar.gz" -C build/bin .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'pictures-${{ matrix.name }}', path: out/*, if-no-files-found: error, compression-level: 0, retention-days: 7 }
+
+  pictures-windows:
+    name: Picture engine, windows-arm64 (${{ matrix.kind }})
+    strategy:
+      fail-fast: false
+      matrix: { kind: [cpu, vulkan] }
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions: { contents: read }
+    defaults: { run: { shell: pwsh } }
+    env: { VULKAN: 1.4.357.0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: leejet/stable-diffusion.cpp, ref: '${{ env.SD_COMMIT }}', submodules: recursive, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: atlas, persist-credentials: false }
+      - name: The Vulkan tools, with the part for arm64
+        if: matrix.kind == 'vulkan'
+        run: |
+          $file = "vulkansdk-windows-X64-$env:VULKAN.exe"
+          curl.exe -sSfL --retry 3 -o "$env:RUNNER_TEMP\$file" "https://sdk.lunarg.com/sdk/download/$env:VULKAN/windows/$file"
+          $is = (Get-FileHash "$env:RUNNER_TEMP\$file" -Algorithm SHA256).Hash.ToLower()
+          "The fingerprint is $is"
+          $signer = Get-AuthenticodeSignature "$env:RUNNER_TEMP\$file"
+          "Signed by $($signer.SignerCertificate.Subject): $($signer.Status)"
+          if ($signer.Status -ne 'Valid' -or $signer.SignerCertificate.Subject -notmatch 'LunarG') { throw 'This is not a file of LunarG' }
+          $p = Start-Process "$env:RUNNER_TEMP\$file" -ArgumentList '--accept-licenses', '--default-answer', '--confirm-command', 'install', 'com.lunarg.vulkan.arm64' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "The Vulkan tools ended with $($p.ExitCode)" }
+          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN" >> $env:GITHUB_ENV
+      - name: Build
+        env: { FLAGS: "${{ matrix.kind == 'vulkan' && '-DSD_VULKAN=ON' || '-DSD_VULKAN=OFF' }}" }
+        run: |
+          $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
+          clang --version; ninja --version
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=atlas/tools/engines/arm64-windows.cmake `
+            -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DGGML_OPENMP_FETCH=ON -DGGML_BACKEND_DL=ON -DSD_BUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON `
+            -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF $env:FLAGS
+          if ($LASTEXITCODE) { throw 'cmake' }
+          cmake --build build
+          if ($LASTEXITCODE) { throw 'build' }
+      - run: |
+          Copy-Item LICENSE build\bin\; Copy-Item ggml\LICENSE build\bin\LICENSE-ggml
+          Copy-Item thirdparty\libwebp\COPYING build\bin\LICENSE-libwebp; Copy-Item thirdparty\libwebm\LICENSE.TXT build\bin\LICENSE-libwebm
+          Get-ChildItem build\bin
+          New-Item -ItemType Directory out | Out-Null
+          7z a "out\sd-$env:SD-bin-win-${{ matrix.kind }}-arm64.zip" .\build\bin\*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          {
+            name: 'pictures-windows-arm64-${{ matrix.kind }}',
+            path: out/*,
+            if-no-files-found: error,
+            compression-level: 0,
+            retention-days: 7,
+          }
+
+  try-windows:
+    name: Try them on Windows for arm64
+    needs: pictures-windows
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: 'pictures-windows-*', merge-multiple: true }
+      - shell: pwsh
+        run: |
+          foreach ($zip in Get-ChildItem *.zip) {
+            Expand-Archive $zip $zip.BaseName
+            & ".\$($zip.BaseName)\sd-server.exe" --help | Select-Object -First 5
+            if ($LASTEXITCODE) { throw "$zip does not start: $LASTEXITCODE" }
+          }
+
+  fingerprints:
+    name: Fingerprints
+    needs: [text-mac-intel, pictures, try-windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: got, merge-multiple: true }
+      - run: cd got && sha256sum ./*
+
+  publish:
+    name: Publish
+    needs: [text-mac-intel, pictures, try-windows]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { path: got, merge-multiple: true }
+      - run: cd got && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: A signed note from GitHub about where and from what each file was built
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: 'got/*' }
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', NAME: '${{ inputs.publish }}' }
+        run: |
+          case "$NAME" in engines-[0-9]*) ;; *) echo "The name has to be engines- and a number"; exit 1;; esac
+          {
+            echo "Parts of Atlas, not Atlas itself. To install Atlas, take the newest version from the [releases page](https://github.com/$GH_REPO/releases)."
+            echo
+            echo "These are the engines that nobody else publishes ready-made, built by GitHub from the source of their makers:"
+            echo
+            echo "- [llama.cpp](https://github.com/ggml-org/llama.cpp) $LLAMA ($LLAMA_COMMIT)"
+            echo "- [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) $SD ($SD_COMMIT)"
+          } > notes.md
+          gh release create "$NAME" got/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Engines ${NAME#engines-}" --notes-file notes.md
