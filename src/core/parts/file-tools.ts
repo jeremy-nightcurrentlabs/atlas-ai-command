@@ -122,7 +122,14 @@ function tools(core: Core): ToolDef[] {
   // For each answer still going on: the files it made itself, and how often it tried its pages.
   const mine = new Map<string, { made: Set<string>; trials: number; same: number }>();
   const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
-  core.tools.on('job ended', (id: string) => mine.delete(id));
+  core.tools.on('job ended', (id: string) => { mine.delete(id); readBy.delete(id); });
+  /** Which lines of which file an answer has read. A model read the same eight lines eleven times and changed nothing. The text is given all the same, because it may have been shortened in its memory. */
+  const readBy = new Map<string, { file: string; from: number; to: number }[]>();
+  const seenBefore = (ctx: ToolCtx, file: string, from: number, to: number): string => {
+    const id = ctx.jobId; if (!id) return '';
+    const all = readBy.get(id) ?? [], n = all.filter(r => r.file === file && r.from <= from && r.to >= to).length + 1; readBy.set(id, [...all, { file, from, to }].slice(-200));
+    return n < 3 ? '' : `\n\n[You have now read these lines ${n} times, and the file has not changed since. Reading them again shows nothing new. Make the change with edit_file now, or go on with the next open thing.]`;
+  };
   const nameOf = (id: string, p: unknown) => ws.resolve(ws.get(id), p);
   const wrote = (w: { id: string }, p: string, ctx: ToolCtx, created = false) => { const m = about(ctx); m.same = 0; if (created) m.made.add(nameOf(w.id, p)); };
   const enough = (ctx: ToolCtx) => {
@@ -213,7 +220,7 @@ function tools(core: Core): ToolDef[] {
         }
         const head = `${f.path} in "${w.name}", ${from === last ? `line ${from}` : `lines ${from} to ${last}`} of ${all.length}:`;
         const cut = cutInLine ? `\n[Line ${last} is too long to show whole, so it was cut.]` : last < to ? `\n[Cut here because it is long. Lines ${last + 1} to ${to} were left out: ask again with "fromLine" set to ${last + 1}.]` : '';
-        return `${head}\n${out.join('\n')}${cut}`;
+        return `${head}\n${out.join('\n')}${cut}${seenBefore(ctx, `${w.id}|${f.path}|${f.changedAt}`, from, last)}`;
       },
     }),
 

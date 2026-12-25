@@ -29,6 +29,11 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
 - The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
 - **Atlas can tell one running light pattern from another:** on a page where all lights move, working number keys were called dead. It now compares how each spot looks on average over two seconds, and says so when it cannot tell.
+- **A check with a remark behind it is understood:** the coding agent often writes "value changed: speed is 1 before and 2.5 after". Atlas refused such checks, so working things stayed open and repairs ran out of steps.
+- **The coding agent may take up to 100 steps** instead of 40, as long as its list has open lines and it really changes something.
+- When the lights go on moving after the key that should stop them, Atlas says so.
+- When the coding agent reads the same unchanged lines again and again, Atlas tells it to make the change or go on.
+- Atlas checks a well known tune by its notes also when the list has a line of its own for that.
 - Lights that stand still after Play no longer count as lights that follow the music.
 - After each small change Atlas looks at the page within a few seconds and compares the tune too. Before, a long look could end without a word.
 - In a longer repair the coding agent is asked for its list right after the first change.

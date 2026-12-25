@@ -298,8 +298,9 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
       // What passes by or flashes is measured on its own: more of it than before counts as a change too.
       // Tried after the first look, because it tells more there than two more looks do.
       if (!quiet && !tries && usual && noise > BUSY) {
-        const a = await average(), d = a ? differs([usual], [a], near, 60) : 0; seenAverage = true; usual = a;
-        if (d > Math.max(0.3, usualSelf * 1.8)) { moved = Math.round(d * 100) / 100; break; }
+        const old = usual, a = await average(), d = a ? differs([old], [a], near, 60) : 0; seenAverage = true; usual = a;
+        // A pattern that takes four seconds to come round differs from itself by as much: only what is still there at the next average counts.
+        if (d > Math.max(0.3, usualSelf * 1.8)) { const b = usual = await average(), drift = b ? differs([a], [b], near, 60) : d; if (b && d > drift * 1.8 && differs([old], [b], near, 60) > drift * 1.8) { moved = Math.round(d * 100) / 100; break; } }
       }
       stirs = Math.max(stirs, ...now.all.map(p => differs([now.out], [p], [...at, ...held])));
       if (quiet) { if (tries) break; continue; }
