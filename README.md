@@ -16,7 +16,7 @@
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/ci.yml?branch=main&amp;label=checks&amp;labelColor=0d1426" alt="Automatic checks"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/codeql.yml?branch=main&amp;label=security%20search&amp;labelColor=0d1426" alt="Security search with CodeQL"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/website-quality.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/website-quality.yml?branch=main&amp;label=lighthouse&amp;labelColor=0d1426" alt="Lighthouse tests of the website"></a>
-  <a href="#install"><img src="https://img.shields.io/badge/runs_on-Windows_%7C_Linux-b08422?labelColor=0d1426" alt="Windows and Linux"></a>
+  <a href="#install"><img src="https://img.shields.io/badge/runs_on-Windows_%7C_macOS_%7C_Linux-b08422?labelColor=0d1426" alt="Windows, macOS and Linux"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/jeremy-nightcurrentlabs/atlas-ai-command?label=license&amp;labelColor=0d1426&amp;color=b08422" alt="MIT license"></a>
 </p>
 
@@ -29,9 +29,9 @@
   &nbsp;·&nbsp; <a href="SECURITY.md">Security</a>
 </p>
 
-Atlas AI Command is a free, open source program for Windows and Linux that runs AI models on your own PC. Ask questions, make pictures, or let a model work on a project in a folder you choose. The engines are inside, so there is no other AI program to install. It is built for a home, and for people who are not technical.
+Atlas AI Command is a free, open source program for Windows, macOS and Linux that runs AI models on your own PC. Ask questions, make pictures, or let a model work on a project in a folder you choose. The engines are inside, so there is no other AI program to install. It is built for a home, and for people who are not technical.
 
-> **This is a beta.** Text models, pictures and the coding workspace have run with real models on two Windows 11 PCs with NVIDIA cards. No real AMD or Intel graphics card has run Atlas yet, and several other parts have only met stand-ins. See [what has been tried](#what-has-been-tried).
+> **This is a beta.** Text models, pictures and the coding workspace have run with real models on two Windows 11 PCs with NVIDIA cards. No real AMD or Intel graphics card has run Atlas yet, nobody has used it on a Mac at home, and several other parts have only met stand-ins. See [what has been tried](#what-has-been-tried).
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="website/assets/shots/dashboard-busy-day.webp">
@@ -54,18 +54,31 @@ Download one file from the [releases page](https://github.com/jeremy-nightcurren
 | Your computer | File | What to do |
 | --- | --- | --- |
 | Windows 10 or 11 | `Atlas-Setup-….exe` | Open it. It is not signed yet, so Windows asks first: **More info**, then **Run anyway**. |
-| Ubuntu, Debian or Mint | `Atlas-….deb` | `sudo apt install ./Atlas-*.deb`, then open **Atlas AI Command** from your applications. |
-| Another Linux with a screen | `Atlas-….AppImage` | Allow it to run in its file properties, then double-click it. |
-| A Linux server without a screen | `Atlas-….deb` | Install it the same way, then type `atlas-server`. It says how to open Atlas from another computer over SSH. |
+| Windows 11 on arm64 (Snapdragon) | `Atlas-Setup-…-arm64.exe` | The same. |
+| Mac with an Apple chip | `Atlas-…-mac-arm64.dmg` | Open it and drag Atlas into Applications. Then see [the first start on a Mac](#the-first-start-on-a-mac). |
+| Mac with an Intel processor | `Atlas-…-mac-x64.dmg` | The same. |
+| Ubuntu, Debian or Mint | `Atlas-…-amd64.deb` or `…-arm64.deb` | `sudo apt install ./Atlas-*.deb`, then open **Atlas AI Command** from your applications. |
+| Another Linux with a screen | `Atlas-…-x86_64.AppImage` or `…-arm64.AppImage` | Allow it to run in its file properties, then double-click it. |
+| A Linux server without a screen | The same `.deb` file | Install it the same way, then type `atlas-server`. It says how to open Atlas from another computer over SSH. |
+
+Not sure on Linux? Type `uname -m`: `x86_64` means amd64, and `aarch64` means arm64. There are `.snap` files too ([how to use them](docs/RELEASES-LINUX.md)).
 
 `SHA256SUMS.txt` on the same page holds the fingerprint of each file, if you want to check your download. From beta 3 on, "Look for a new version" at the bottom of Atlas brings you the next one, and your models, chats and settings stay.
+
+### The first start on a Mac
+
+Apple has not checked this beta, so your Mac may say that it cannot check Atlas, or that Atlas is damaged. If you downloaded it from the releases page, open the Terminal app, paste this line, press Enter, and open Atlas:
+
+```sh
+xattr -dr com.apple.quarantine "/Applications/Atlas AI Command.app"
+```
 
 ### What you need
 
 | | |
 | --- | --- |
-| **Computer** | Windows 10 or 11, or 64-bit Linux, with an Intel or AMD processor. There is no Mac or ARM version to download yet. |
-| **Graphics card** | NVIDIA with 6 GB or more is recommended. AMD, Intel Arc and other cards with Vulkan are supported, but not tried on a real one yet. Without a card, small text models run slowly. |
+| **Computer** | Windows 10 or 11, macOS 13.3 or newer, or 64-bit Linux. Intel, AMD and arm64 processors, and Apple chips. On arm64, Windows has to be Windows 11. |
+| **Graphics card** | NVIDIA with 6 GB or more is recommended. AMD, Intel Arc and other cards with Vulkan are supported, but not tried on a real one yet. Apple chips have an engine of their own. On a Mac with an Intel processor, models run on the processor. Without a card, small text models run slowly. |
 | **Disk space** | About 3 GB for Atlas, plus your models. A small text model is about 3 GB. |
 
 The [install guide](https://atlasaicommand.com/guides/install.html) goes through each step. For Ubuntu Server 26.04 with an AMD card there is a [step by step PDF](docs/guides/atlas-ubuntu-server-amd.pdf).
@@ -156,7 +169,7 @@ Also in Atlas: models bigger than your graphics card, tools that ask first, GitH
 - With a model on your own PC and tools off, what you ask stays on that PC.
 - Atlas's own screens answer on your computer only. Sharing with people or other PCs is off until you turn it on.
 - Atlas counts who asked and how long it took. It does not keep what was asked or answered, except on the Proof screen, until you delete it there.
-- A command that a model asks to run gets reduced rights. What that stops differs between Windows and Linux.
+- A command that a model asks to run gets reduced rights. What that stops differs between Windows, macOS and Linux.
 
 [SECURITY.md](SECURITY.md) says exactly what Atlas protects against, what it does not, and how to report a problem privately.
 
@@ -166,7 +179,7 @@ Also in Atlas: models bigger than your graphics card, tools that ask first, GitH
 | --- | --- | --- |
 | Text, pictures, pausing and the workspace, on an RTX 4060 (8 GB) and an RTX 4080 (16 GB) with Windows 11 | Sharing between PCs, guests on a second device, one model split across several cards | A real AMD or Intel card |
 | Proof, with real models on small jobs | Videos, Matrix rooms, GitHub, connectors that need an account | Full-size models on Linux |
-| The installers, on clean Windows and Ubuntu computers without a graphics card | ChatGPT and Grok sign-in, searches on the Home screen | Anything on a Mac |
+| The installers, on clean Windows, Ubuntu and macOS computers at GitHub, Intel and arm64, without a graphics card | ChatGPT and Grok sign-in, searches on the Home screen | A Mac at home, and full-size models on one |
 
 A stand-in is a pretend model, card or service that behaves like the real one. The full list, part by part, is in [docs/TESTED.md](docs/TESTED.md).
 
