@@ -182,7 +182,9 @@ function install(d: PartDeps) {
     const asked = (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '';
     return job.plan || asked.length < 250 || /\n```/.test(asked) || !tools.offer(ctx, ['keep_plan']).length || !core.workspaces.get(job.workspaceId!).write ? '' : 'This request may have several wishes. If so, begin with keep_plan: one line for each.';
   };
-  core.parts.plan = { nudge, begin, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
+  /** Everything is ticked, and most of it by Atlas's own checks of the code as it is now: a checker would only try the same things once more, for minutes. */
+  const settled = (job: Job): boolean => { const p = job.plan ?? [], now = rev.get(job.id) ?? 0, mine = p.filter(l => l.by === 'atlas' && l.rev === now).length; return p.every(l => l.done && (l.by !== 'atlas' || l.rev === now)) && mine >= 3 && mine * 2 >= p.length; };
+  core.parts.plan = { nudge, begin, settled, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
 }
 
 export const part: Part = { name: 'plan', install };

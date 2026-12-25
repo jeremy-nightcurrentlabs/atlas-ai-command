@@ -10,13 +10,15 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { compareTune, tuneSays } from './tunes.ts';
 
-export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look'; text: string; times: number; ms: number; x?: number; y?: number };
-type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
+export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look' | 'reload'; text: string; times: number; ms: number; x?: number; y?: number };
+type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** after a click on a place: whether something changed right there. Missing when that place changes by itself */ near?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
 type Covered = { of: number; count: number; some: [string, string][]; over?: { what: string; things: number } };
 /** How much of a page moves by itself, in percent, before a small change can be missed. Falling snow alone stays under 0.1. */
 export const BUSY = 0.3;
 /** Twinkling stars pass for a change now and then: keys that did nothing were ticked with 0.04% of the page, where 0.07% moved by itself. A click on one place is another matter: there one lamp is what should change. */
-export const tiny = (s: Step, moved: number | null, self: number) => !!moved && moved < 0.1 && moved <= self * 1.5 && (s.do === 'press' || s.do === 'hold' || (s.do === 'click' && !/^\s*\d+\s*,\s*\d+/.test(s.text)));
+export const tiny = (s: Step, moved: number | null, self: number, near?: boolean) => !!moved && moved < 0.1 && (atPlace(s) ? near === false : moved <= self * 1.5 && (s.do === 'press' || s.do === 'hold' || s.do === 'click'));
+/** A click on a place of the page, given as numbers or worked out by a script. */
+export const atPlace = (s: Step) => s.do === 'click' && (s.x !== undefined || /^\s*\d+\s*,\s*\d+/.test(s.text) || /^js\s/.test(s.text));
 export type Trial = { seen: View[]; faults: { text: string; times: number; step: number }[]; boxes: { kind: string; text: string; step: number }[]; outside: string[]; missing: string[]; stuck?: number; dead?: string; /** it broke while it was opening, so the steps were not done */ halted?: boolean; pictures?: { step: number; data: string }[] };
 /** A website instead of a file. here: a server on this PC, on these ports and nothing else. web: that site, and what it loads from the internet; never this PC or its network. */
 export type Site = { url: string; kind: 'here' | 'web'; ports?: number[] };
@@ -35,14 +37,15 @@ export function roomCommand(): string[] | null {
   return null;
 }
 
-/** "press ArrowLeft x5", "click New game", "click 120,200", "type hello", "hold ArrowRight 800", "wait 500", "js score". */
+/** "press ArrowLeft x5", "click New game", "click 120,200", "click js [ball.x, ball.y]", "type hello", "hold ArrowRight 800", "wait 500", "reload", "js score". */
 export function parseSteps(list: unknown): Step[] {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list) || list.some(s => typeof s !== 'string')) throw new Error('"steps" is a list of short texts, for example ["press ArrowLeft", "click New game"].');
   return list.slice(0, MOST_STEPS).map(raw => {
+    if (/^\s*(?:reload|refresh|press F5)\b/i.test(raw)) return { do: 'reload', text: '', times: 1, ms: 0 };
     if (/^\s*look\b/i.test(raw)) return { do: 'look', text: '', times: 1, ms: 0 };
     const m = /^\s*(press|hold|click|type|wait|js)\b[\s:]*([\s\S]*)$/i.exec(raw), what = m?.[1].toLowerCase() as Step['do'];
-    if (!m || !m[2].trim()) throw new Error('A step starts with press, hold, click, type, wait or js and says what (or is just "look"), for example "press ArrowLeft x5", "click New game", "wait 500" or "js score".');
+    if (!m || !m[2].trim()) throw new Error('A step starts with press, hold, click, type, wait or js and says what (or is just "look" or "reload"), for example "press ArrowLeft x5", "click New game", "wait 500" or "js score".');
     const s: Step = { do: what, text: what === 'type' ? m[2].slice(0, 500) : m[2].trim(), times: 1, ms: 0 };
     if (what === 'js') { s.text = s.text.slice(0, 4000); return s; }
     if (what === 'wait') { s.ms = Math.max(0, Math.min(10_000, parseInt(s.text, 10) || 500)); return s; }
@@ -134,7 +137,7 @@ export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'
     // Measured, so that the model need not notice it: what moves by itself (snow, a clock hand) does not count.
     // Lamps that twinkle slowly all the time hid that they had stopped: then it is not certain.
     const self = Math.max(0, ...t.seen.map(x => x.self ?? 0)), restless = self > BUSY;
-    const looks = v.moved === null || s.do === 'look' ? '' : (!v.moved || v.only) && v.calmer ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something that moved or flashed before stands still now.` : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.only && v.moved ? `${same ? ' ' : '\n'}ONLY A BUTTON OR SLIDER LOOKS DIFFERENT: ${same ? 'the text did not change, and ' : 'besides the text, '}nothing else on the page changed in the second after it.` : v.moved ? (same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.`) + (tiny(s, v.moved, self) ? ' THAT IS NO MORE THAN WHAT MOVES THERE BY ITSELF: this step may have done nothing one can see.' : '') : (same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.') + (restless ? ' (The page moves all the time, so a small change can be missed.)' : '');
+    const looks = (v.near === false && !tiny(s, v.moved, self, v.near) ? ` Nothing changed at the place that was clicked${v.moved ? ', only elsewhere' : ''}.` : '') + (v.moved === null || s.do === 'look' ? '' : (!v.moved || v.only) && v.calmer ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something that moved or flashed before stands still now.` : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.only && v.moved ? `${same ? ' ' : '\n'}ONLY A BUTTON OR SLIDER LOOKS DIFFERENT: ${same ? 'the text did not change, and ' : 'besides the text, '}nothing else on the page changed in the second after it.` : v.moved ? (same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.`) + (tiny(s, v.moved, self, v.near) ? v.near === false ? ' NOTHING CHANGED AT THE PLACE THAT WAS CLICKED: perhaps nothing is there. "click js [thing.x, thing.y]" clicks where a script says it is.' : ' THAT IS NO MORE THAN WHAT MOVES THERE BY ITSELF: this step may have done nothing one can see.' : '') : (same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.') + (restless ? ' (The page moves all the time, so a small change can be missed.)' : ''));
     out.push(`STEP ${i + 1}: ${words(s)}.${v.said !== undefined ? ` ${s.do === 'js' ? 'Answer' : 'Not done'}: ${v.said}` : ''}${v.loose ? ` No button is called "${s.text.slice(0, 40)}": some text with this word was clicked.` : ''}${box}${same ? s.do === 'js' && !v.moved && !v.livelier && !v.calmer ? '' : looks || (s.do === 'js' || s.do === 'look' ? '' : ' The text did not change.') : `\n${view(v)}${looks}`}${heard(v, i ? after[i - 1] : open)}`);
     was = v.text;
   });

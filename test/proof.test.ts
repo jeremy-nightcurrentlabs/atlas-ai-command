@@ -26,7 +26,7 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.deepEqual(r('it works', ['The lights look different', 'music can be heard', 'the sound has ended', 'Text: "Hi"', 'value changed: n', 'js: n > 1']).wants.map(w => w.kind), ['looks', 'sound', 'ended', 'text', 'changed', 'true']);
   assert.throws(() => r('x', []), /say in "expect"/); assert.throws(() => r('x', ['it is nice']), /not something Atlas can measure/);
   assert.throws(() => ready('x', { page: 'a.js', steps: [], expect: ['sound'] }), /give "page"/); assert.throws(() => r('x', ['looks changed'], ['fly away']), /A step starts with/);
-  assert.throws(() => r('key 2 works', ['looks changed'], ['wait 500']), /Without a step nothing can change/); assert.throws(() => r('x', ['sound'], Array(11).fill('press 1')), /at most 10 steps/);
+  assert.throws(() => r('key 2 works', ['looks changed'], ['wait 500']), /Without a step nothing can change/); assert.throws(() => r('x', ['sound'], Array(17).fill('press 1')), /at most 16 steps/);
   // a label is too weak for a line about lights: Atlas looks at the page as well. A number of lights can be counted.
   assert.deepEqual(r('keys 1 to 5 switch the light patterns', ['text: Pattern 2']).wants.map(w => w.kind), ['text', 'looks']); assert.deepEqual(r('keys 1 to 5 switch patterns', ['value changed: pattern']).wants.map(w => w.kind), ['changed', 'looks']);
   assert.throws(() => r('keys 1 to 5 switch the light patterns', ['text: Pattern 2'], []), /give in "steps" what the person does/);
@@ -239,4 +239,19 @@ test('what a small model writes on after a check is read as it was meant', () =>
   // one lamp on a page that moves all the time: the value decides, and it is said what was not measured
   const c = ready('clicking a bulb changes its color', { ...page, steps: ['click 5,5'], expect: ['value changed: c'] }), lamp = (a: string, b: string) => judge(c, trial(view('x', null, { self: 1.5 }), view('x', 0, { said: a }), view('x', 0), view('x', 0, { said: b })));
   assert.equal(lamp('0', '1').ok, true); assert.match(lamp('0', '1').facts, /could not be measured/); assert.equal(lamp('0', '0').ok, false);
+});
+
+test('when Atlas confirmed the whole list itself, no checker goes over it again', async () => {
+  const b = await bench();
+  try {
+    const line = (n: number) => ({ what: `key ${n} switches the lights`, done: true, page: 'show.html', steps: [`press ${n}`], expect: 'looks changed' }), yes = trial(view('a'), view('b', 9)), no = trial(view('a'), view('b'));
+    const checker = b.use('use_helpers', { helpers: [{ role: 'checker', task: 'Look for faults.', files: ['show.html'] }] }), said = (j: any) => j.messages.findLast((m: any) => m.role === 'tool' && m.name === 'use_helpers')?.content ?? '';
+    b.state.next = [yes, yes, yes];
+    let j = await b.ask(b.write('show.html', '<p>1</p>'), b.plan(line(1), line(2), line(3)), checker);
+    assert.match(said(j), /^No checker was started: every line/); assert.equal(j.helpers?.length ?? 0, 0);
+    // the check that Atlas asks for itself is left out as well; with a line open, or code changed since, it is not
+    assert.equal(b.core.parts.plan.settled({ ...j, id: 'other' }), false, 'it was another version of the code');
+    b.state.next = [yes, yes, no];
+    j = await b.ask(b.write('show.html', '<p>2</p>'), b.plan(line(1), line(2), line(3)), checker); assert.doesNotMatch(said(j), /No checker was started/);
+  } finally { await b.rig.close(); }
 });

@@ -17,6 +17,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - The coding agent no longer asks you to save a version in a folder that has no version history.
 - Atlas now notices that lights have stopped also on a page where snow keeps falling.
 - When a page plays a well known tune, Atlas compares its notes with the right ones and tells the coding agent which are wrong.
+- **The coding agent finishes sooner:** when Atlas has confirmed every line of the list itself, no helper goes over the same things again.
+- A click on a lamp only counts when something changes where it was clicked, and the coding agent can reload a page to see whether it kept its settings.
 - A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
 - The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
 
