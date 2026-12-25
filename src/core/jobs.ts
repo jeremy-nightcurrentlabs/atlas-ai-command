@@ -741,7 +741,8 @@ export class Jobs extends EventEmitter {
             if (calls.some(c => c.bad)) {
               job.cuts = (job.cuts ?? 0) + 1;
               if (job.cuts >= MOST_CUTS) throw Object.assign(new Error(full ? OUT_OF_ROOM : 'The model asked for a tool in a way that could not be read, several times in a row. Its last change was not made. Ask again, or use another model'), { final: true });
-              if (full) lighten(job.messages!);
+              // What was already sent shortened gives no more room when it is left out, so it goes on until there really is some.
+              if (full) for (let n = 0; n < 6 && lighten(job.messages!) && known && weightAll(job.messages!) > known * 0.45; n++);
             } else job.cuts = 0;
             job.toolSteps++;
             job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: calls });

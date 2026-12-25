@@ -147,7 +147,11 @@ test('a page that was written is tried again by Atlas, only for what the request
       const after = (whole: boolean) => b.core.parts.firstLook.after({ userId: 'owner', isOwner: true, jobId: job.id, space: 'workspace', signal: new AbortController().signal, workspaceId: b.ws }, 'show.html', whole);
       assert.equal(await after(true), ''); assert.equal(b.runs.length, n); job.messages.push({ role: 'tool', toolCallId: 'a', name: 'write_file', content: 'x' });
       assert.match(await after(false), /^Atlas tried show\.html as it is now/);
-    } finally { b.core.jobs.live.delete(job.id); }
+      // the keys stay dead and the looks are used up: from then on the checks of the list say what works, after every change
+      job.id = 'dead'; job.messages = [{ role: 'user', content: NEW }]; job.plan = [{ what: 'x', done: false }]; b.core.jobs.live.set(job.id, job); let lists = 0; b.core.parts.plan.again = async () => { lists++; return 'THE LIST'; };
+      const said: string[] = []; for (let i = 0; i < 6; i++) said.push(await after(true));
+      assert.deepEqual(said.map(x => [/at most a text/.test(x), /THE LIST/.test(x)]), [...Array(4).fill([true, false]), ...Array(2).fill([false, true])]); assert.equal(await after(false), 'THE LIST'); assert.equal(lists, 3);
+    } finally { b.core.jobs.live.delete('inone'); b.core.jobs.live.delete('dead'); }
   } finally { await b.rig.close(); }
 });
 

@@ -13,10 +13,13 @@ import { CHECKED_AGAIN } from './plan.ts';
 import { aiLog } from '../log.ts';
 import { locate, placeholder } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
+import { LEFT } from '../toolbox.ts';
 import { Workspaces, type Hit } from '../workspace.ts';
 
 type Args = Record<string, any>;
 
+// A model that copies an older change it still sees shortened would write the note into the file (see makeRoom in toolbox.ts).
+const COPIED = 'Nothing was written, because the text has the note that stands for text Atlas left out to save room. Read the file with read_file and send the real text.';
 const MAX_ENTRIES = 500;          // names in one folder listing
 const MAX_LINES = 4000;           // lines of a file in one answer
 // The registry hands a brain at most 60,000 characters of any answer, so a file is cut a little before
@@ -296,6 +299,7 @@ function tools(core: Core): ToolDef[] {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the file', MAX_PATH);
         if (typeof args.content !== 'string') throw new Error('The text of the file is needed.');
+        if (args.content.includes(LEFT)) throw new Error(COPIED);
         // "The rest stays the same" instead of the rest: writing that would lose everything else in the file.
         const had = !isPrivate(w.id, p, ctx) && exists(w, p) && !isFolder(w, p) ? ws.read(w.id, p) as any : null;
         const gap = had?.kind === 'text' && args.content.length < had.text.length ? placeholder(args.content, had.text) : null;
@@ -320,6 +324,7 @@ function tools(core: Core): ToolDef[] {
         const p = text(args.path, 'The path of the file', MAX_PATH);
         if (typeof args.find !== 'string' || !args.find) throw new Error('The text to find is needed.');
         if (typeof args.replace !== 'string') throw new Error('The text to put in its place is needed.');
+        if ((args.find + args.replace).includes(LEFT)) throw new Error(COPIED);
         if (!w.write) throw new Error(`"${w.name}" is set to look only. The owner must allow changes for this workspace first.`);
         // Whether a piece of text is in a private file is itself something a brain is not told.
         notPrivate(w.id, p, ctx);

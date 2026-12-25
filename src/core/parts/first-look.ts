@@ -139,8 +139,9 @@ function install(d: PartDeps) {
     const l = about(job.id), list = async () => await core.parts.plan?.again?.(job, ctx, page) ?? '';
     // A small change to a page that worked: the checks of the list say more than pressing everything once more.
     if (!whole && !l.bad && !l.broke) { const s = await list(); if (s) return s; }
-    const n = l.n, said = await named(ctx, page, whole); if (l.bad || l.broke) return said;      // first what the person named has to react at all
-    return [said, whole || l.n > n ? await list() : ''].filter(Boolean).join('\n\n');
+    // First what the person named has to react at all. When those looks are used up, the list goes on without them: one page kept a dead key, and 40 more steps went by with nothing measured.
+    const n = l.n, stuck = l.bad, said = await named(ctx, page, whole); if (l.broke || (l.bad && l.n > n)) return said;
+    return [said, whole || stuck || l.n > n ? await list() : ''].filter(Boolean).join('\n\n');
   }
   async function named(ctx: ToolCtx, page: string, whole: boolean): Promise<string> {
     const job = ctx.jobId && !ctx.root ? jobs.live.get(ctx.jobId) as Job | undefined : undefined;

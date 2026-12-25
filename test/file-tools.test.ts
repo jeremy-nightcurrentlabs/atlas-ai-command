@@ -1,5 +1,6 @@
 // File tools: what a brain uses to look at and change files in the owner's workspaces.
 import test from 'node:test';
+import { LEFT } from '../src/core/toolbox.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -165,6 +166,8 @@ test('a file is read as numbered lines, in parts when it is long, and private or
       const wr = await use(rig, 'write_file', { workspace: w.id, path: 'way-out/new.txt', content: 'x' });
       assert.equal(wr.ok, false); assert.ok(!fs.existsSync(path.join(outside, 'new.txt')));
     }
+    // the note that stands for left out text is never written into a file
+    for (const [tool, args] of [['write_file', { path: 'copied.txt', content: `x\n${LEFT}` }], ['edit_file', { path: 'README.md', find: 'x', replace: LEFT }]] as const) assert.match((await use(rig, tool, { workspace: w.id, ...args })).text, /Nothing was written, because the text has the note/);
     for (const [tool, args] of [['write_file', { path: '../escape.txt', content: 'x' }], ['delete_file', { path: '../' + path.basename(outside) }], ['rename_file', { from: 'README.md', to: '../README.md' }], ['make_folder', { path: '../made' }], ['list_files', { path: '..' }]] as const) {
       const r = await use(rig, tool, { workspace: w.id, ...args });
       assert.equal(r.ok, false, tool); assert.match(r.text, /outside the workspace/, tool);

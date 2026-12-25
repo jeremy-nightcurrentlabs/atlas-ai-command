@@ -40,6 +40,7 @@ export class Tools extends EventEmitter {
   private waiting = new Map<string, Approval & { done: (ok: boolean) => void; trustKey: string | null }>();
   private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
   private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
+  private away = new Set<string>();            // answers in which a question was not answered in time
   private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
   constructor(d: Deps) { super(); this.d = d; }
 
@@ -129,7 +130,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); }
+  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
   /** The owner's answer. `always` remembers "allow" for this tool from now on. */
   answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
@@ -154,12 +155,12 @@ export class Tools extends EventEmitter {
     w.done(allow === true);
     return true;
   }
-  private ask(def: ToolDef, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string): Promise<boolean> {
+  private ask(def: ToolDef, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string, wait = 1): Promise<boolean | 'nobody'> {
     return new Promise(resolve => {
       const id = crypto.randomBytes(8).toString('hex');
-      const finish = (ok: boolean) => { if (!this.waiting.delete(id)) return; clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); this.emit('change'); resolve(ok); };
+      const finish = (ok: boolean | 'nobody') => { if (!this.waiting.delete(id)) return; clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); this.emit('change'); resolve(ok); };
       const onAbort = () => finish(false);
-      const timer = setTimeout(() => finish(false), this.d.askTimeoutMs ?? 5 * 60_000);
+      const timer = setTimeout(() => finish('nobody'), (this.d.askTimeoutMs ?? 5 * 60_000) * wait);
       ctx.signal.addEventListener('abort', onAbort);
       this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
       this.emit('change');
@@ -225,10 +226,13 @@ export class Tools extends EventEmitter {
       // The same question twice in one answer would only make the owner say no twice, or the model wait twice.
       const answer = ctx.root ?? ctx.jobId, same = this.print(def.name, JSON.stringify(args));
       if (!known && answer && this.noes.get(answer)?.has(same)) return { ok: false, text: 'The owner was already asked exactly this during this answer and did not say yes, so it was not done and they are not asked again. Go on without it, and say in your answer what was left out.' };
-      if (!known && !await this.ask(def, summary, ctx, key, detail, warn)) {
+      // Nobody answered a question of this answer: the next ones wait a fifth as long, until one is answered.
+      const said = known || await this.ask(def, summary, ctx, key, detail, warn, answer && this.away.has(answer) ? 0.2 : 1);
+      if (answer) { if (said === 'nobody') this.away.add(answer); else if (!known) this.away.delete(answer); }
+      if (said !== true) {
         if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
         if (answer) this.noes.set(answer, (this.noes.get(answer) ?? new Set()).add(same));
-        return { ok: false, text: 'The owner did not approve that, so it was not done.' };
+        return { ok: false, text: said === 'nobody' ? 'Nobody was there to say yes or no, so it was not done. Do the work with what you have, and say in your answer what was left out.' : 'The owner did not approve that, so it was not done.' };
       }
     }
     const started = Date.now();

@@ -186,6 +186,14 @@ function twice(msgs: ChatMessage[], newest: number): Map<number, string> {
   }
   return gone;
 }
+/** Stands where a long text was taken out of an older change to a file. A change that carries it was copied from here and is refused (see workspace tools). */
+export const LEFT = '[Atlas left out the rest of this text here to save room. The file itself is complete: read it with read_file.]';
+/** What a model wrote into a file earlier stands in the file. One wrote its page anew, carried all of it along for 17 rounds, and had no room left to finish. null: nothing long in it. */
+function shortCalls(m: ChatMessage): ChatMessage | null {
+  let cut = false; const less = (v: unknown) => (typeof v === 'string' && v.length > KEEP * 3 ? (cut = true, `${v.slice(0, KEEP / 2)}\n${LEFT}`) : v);
+  const toolCalls = m.toolCalls?.map(c => (c.name === 'write_file' || c.name === 'edit_file' ? { ...c, args: Object.fromEntries(Object.entries(c.args ?? {}).map(([k, v]) => [k, k === 'path' ? v : less(v)])) } : c));
+  return cut ? { ...m, toolCalls } : null;
+}
 /** What goes first when room is short. The file that is being worked on was read first, so it went first, and a model read it again and again, twelve rounds long. */
 const worth = (name?: string) => (name === 'read_file' ? 2 : name === 'how_to' ? 1 : 0);
 /**
@@ -200,6 +208,7 @@ export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   const shorten = (i: number, n: number) => { if (out[i].role === 'tool') out[i] = { ...out[i], content: clip(msgs[i].content, n) }; };
   let over = sum(out) - limit;
   for (const [i, note] of twice(msgs, newest)) { if (over <= 0) break; if (msgs[i].content.length <= note.length) continue; const was = weigh(out[i]); out[i] = { ...out[i], content: note }; over -= was - weigh(out[i]); }
+  for (let i = 0; i < newest && over > 0; i++) { const s = shortCalls(out[i]); if (s) { over -= weigh(out[i]) - weigh(s); out[i] = s; } }
   const older = out.slice(0, Math.max(0, newest)).map((m, i) => i).filter(i => out[i].role === 'tool').sort((a, b) => worth(out[a].name) - worth(out[b].name) || a - b);
   for (const i of older) { if (over <= 0) break; if (out[i].content.length <= KEEP) continue; const was = weigh(out[i]); shorten(i, KEEP); over -= was - weigh(out[i]); }
   if (over <= 0) return out;
