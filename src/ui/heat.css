@@ -4,7 +4,7 @@
 .heat-row > .heat-top, .heat-row > .heat-bar { width: 100%; }
 .heat-row + .heat-row { border-top: 1px solid var(--line); padding-top: 14px; }
 .heat-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.heat-num { margin-left: auto; font: 600 24px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.heat-num { margin-inline-start: auto; font: 600 24px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
 .heat-row[data-level="none"] .heat-num { color: var(--text-3); }
 .heat-row[data-level="warm"] .heat-num { color: var(--pause); }
 .heat-row[data-level="hot"] .heat-num { color: var(--stop); }
@@ -24,8 +24,8 @@
 .top-lines:has(> .heat-line:not([hidden])) { margin-bottom: 14px; }
 
 .heat-set { border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 6px 14px 12px; margin: 14px 0 0; min-width: 0; }
-.heat-set legend { font-weight: 650; padding: 0 6px; margin-left: -6px; }
+.heat-set legend { font-weight: 650; padding: 0 6px; margin-inline-start: -6px; }
 .heat-pair { display: flex; flex-wrap: wrap; gap: 6px 26px; }
 .heat-pair .field { margin: 6px 0 0; }
 .heat-in { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
-.heat-how { padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
+.heat-how { padding-inline-start: 22px; display: grid; gap: 8px; line-height: 1.5; }

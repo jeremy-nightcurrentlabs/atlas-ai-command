@@ -97,6 +97,30 @@ function appIcon() {
 // The window is filled with the Night or Day page colour before the screens load, so there is no flash.
 const pageColour = () => (nativeTheme.shouldUseDarkColors ? '#080d1a' : '#f3eee2');
 
+// ---------- the language: the one chosen in the window, or the one of this computer (src/ui/words.js)
+
+let say = t => t, spoken = '', choice = 'auto', choiceAt = 0;
+async function speak() {
+  try {
+    // The choice is kept by the core, with the other looks of the screens.
+    if (core && Date.now() - choiceAt > 5000) {
+      choiceAt = Date.now();
+      const r = await fetch(core.url + '/kept.js', { headers: { Authorization: 'Bearer ' + core.token } });
+      if (r.ok) choice = /"atlas-lang":"([a-z]{2})"/.exec(await r.text())?.[1] ?? 'auto';
+    }
+    const { LANGS, bestLang, translator } = await import(pathToFileURL(path.join(ROOT, 'src', 'ui', 'words.js')).href);
+    const lang = LANGS.some(l => l.code === choice) ? choice : bestLang(app.getPreferredSystemLanguages());
+    if (lang === spoken) return;
+    spoken = lang;
+    const words = lang === 'en' ? null : translator(readJson(path.join(ROOT, 'src', 'ui', 'words', lang + '.json')) ?? {}, lang);
+    say = t => words?.(t) ?? t;
+    refreshTray();
+  } catch (e) { console.error('the words:', e); }
+}
+const messageBox = o => dialog.showMessageBox({ ...o, message: say(o.message), ...(o.detail ? { detail: say(o.detail) } : {}), buttons: o.buttons.map(b => say(b)) });
+const errorBox = text => dialog.showErrorBox(APP_NAME, say(text));
+const notification = o => new Notification({ title: say(o.title), body: say(o.body) });
+
 // ---------- the core
 
 function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
@@ -133,7 +157,7 @@ async function attachToService(dir) {
     let token = '';
     try { token = fs.readFileSync(path.join(dir, 'token'), 'utf8').trim(); } catch { /* not readable yet */ }
     if (running && /^http:\/\/127\.0\.0\.1:\d+$/.test(running.url || '') && token.length >= 32 && await knowsKey(running.url, token)) return { url: running.url, token, ours: false, service: true };
-    const { response } = await dialog.showMessageBox({
+    const { response } = await messageBox({
       type: 'warning', buttons: ['Try again', 'Quit'], defaultId: 0, cancelId: 1, title: APP_NAME,
       message: 'The Atlas service is not running.',
       detail: `Atlas on this PC runs as a background service, and it is not answering.\n\n${SERVICE_START[process.platform] || SERVICE_START.linux}\n\nIt can take a minute to start after the computer starts. If it keeps stopping, an administrator can read what happened in ${path.join(dir, 'logs', 'service.log')}.`,
@@ -146,7 +170,7 @@ async function findOrStartCore() {
   const marker = await serviceMarker();
   if (marker.state === 'ok') { DATA = marker.marker.dataDir; return attachToService(DATA); }
   if (marker.state === 'unsafe') {
-    await dialog.showMessageBox({ type: 'warning', buttons: ['OK'], title: APP_NAME, message: 'A file says Atlas runs as a background service on this PC, but it was not trusted, so it was ignored.',
+    await messageBox({ type: 'warning', buttons: ['OK'], title: APP_NAME, message: 'A file says Atlas runs as a background service on this PC, but it was not trusted, so it was ignored.',
       detail: `${marker.why}\n\nAtlas will run for your account alone, as usual. If nobody set up the Atlas service on this PC, ask for help: someone else using this PC may have put that file there.` });
   }
   const dir = DATA = dataDir();
@@ -182,7 +206,7 @@ async function findOrStartCore() {
       clearTimeout(timer);
       coreChild = null;
       if (!core) reject(new Error(`The core stopped while starting (code ${code}).\n` + (err || out).slice(-600)));
-      else if (!quitting) { lastState = 'off'; refreshTray(); dialog.showErrorBox(APP_NAME, 'The core stopped unexpectedly. Quit and start the application again.\n\n' + err.slice(-400)); }
+      else if (!quitting) { lastState = 'off'; refreshTray(); errorBox('The core stopped unexpectedly. Quit and start the application again.\n\n' + err.slice(-400)); }
     });
   });
 }
@@ -196,15 +220,15 @@ async function call(pathname, body, again = true) {
 // The browser is signed in with a code that works once, for a minute. The real key never reaches a browser's history.
 async function openInBrowser() {
   try { const { code } = await call('/api/safety/browser-code', {}); if (code) shell.openExternal(`${core.url}/?code=${code}`); }
-  catch (e) { dialog.showErrorBox(APP_NAME, String(e.message || e)); }
+  catch (e) { errorBox(String(e.message || e)); }
 }
 
 async function doSwitch(action) {
   if (action === 'stop') {
-    const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Stop now', 'Cancel'], defaultId: 1, cancelId: 1, title: APP_NAME, message: 'Stop all running work now?', detail: 'Running answers and pictures will be lost. Work that is only waiting is kept.' });
+    const { response } = await messageBox({ type: 'warning', buttons: ['Stop now', 'Cancel'], defaultId: 1, cancelId: 1, title: APP_NAME, message: 'Stop all running work now?', detail: 'Running answers and pictures will be lost. Work that is only waiting is kept.' });
     if (response !== 0) return;
   }
-  try { await call('/api/switch', { action }); } catch (e) { dialog.showErrorBox(APP_NAME, String(e.message || e)); }
+  try { await call('/api/switch', { action }); } catch (e) { errorBox(String(e.message || e)); }
   await refreshState();
 }
 
@@ -218,7 +242,7 @@ function tellHeat(v) {
   if (key === heatTold) return;
   heatTold = key;
   if (!key || !Notification.isSupported()) return;
-  const n = new Notification(t
+  const n = notification(t
     ? { title: 'Atlas paused itself to cool down', body: `The ${name[t.which]} reached ${t.c} °C and your limit is ${t.limit} °C. Running work kept its place. Press Open in Atlas to carry on.` }
     : { title: `The ${name[w]} is ${v[w].level === 'hot' ? 'too hot' : 'warm'}: ${v[w].c} °C`, body: `Your warning level is ${v[w].warn} °C.${v[w].auto ? ` Atlas pauses its models at ${v[w].stop} °C.` : ''}` });
   n.on('click', showWindow);
@@ -233,13 +257,14 @@ function tellLink(asks) {
     linkTold.add(q.id);
     if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.showInactive(); win.flashFrame(true); win.once('focus', () => win.flashFrame(false)); } else showWindow();
     if (!Notification.isSupported()) continue;
-    const n = new Notification({ title: `${q.name} asks to be linked`, body: 'Open Atlas to accept or decline.' });
+    const n = notification({ title: `${q.name} asks to be linked`, body: 'Open Atlas to accept or decline.' });
     n.on('click', showWindow);
     n.show();
   }
 }
 
 async function refreshState() {
+  await speak();
   try {
     const s = await call('/api/state');
     const state = s.switch.state;
@@ -254,22 +279,22 @@ function refreshTray() {
   if (!tray) return;
   const s = lastState || 'off';
   tray.setImage(icon(s));
-  tray.setToolTip(`${APP_NAME}\n${WORDS[s]}${refreshState.summary ? '\n' + refreshState.summary : ''}`);
-  const item = (label, action, on) => ({ label, type: 'radio', checked: on, click: () => doSwitch(action) });
+  tray.setToolTip(`${APP_NAME}\n${say(WORDS[s])}${refreshState.summary ? '\n' + say(refreshState.summary) : ''}`);
+  const item = (label, action, on) => ({ label: say(label), type: 'radio', checked: on, click: () => doSwitch(action) });
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: `${APP_NAME}: ${WORDS[s]}`, enabled: false },
-    { label: refreshState.summary || '', enabled: false, visible: !!refreshState.summary },
+    { label: `${APP_NAME}: ${say(WORDS[s])}`, enabled: false },
+    { label: say(refreshState.summary || ''), enabled: false, visible: !!refreshState.summary },
     { type: 'separator' },
     item('Open (work normally)', 'resume', s === 'open'),
     item('Pause (save place, free the graphics card)', 'pause', s === 'paused'),
     item('Finish, then hold', 'drain', s === 'draining'),
     item('Stop (end running work now)', 'stop', s === 'held'),
     { type: 'separator' },
-    ...(core && core.service ? [{ label: 'Folders waiting for permission', click: () => checkFolders(true) }] : []),
-    { label: 'Show window', click: showWindow },
-    { label: 'Open in browser', click: openInBrowser },
+    ...(core && core.service ? [{ label: say('Folders waiting for permission'), click: () => checkFolders(true) }] : []),
+    { label: say('Show window'), click: showWindow },
+    { label: say('Open in browser'), click: openInBrowser },
     { type: 'separator' },
-    { label: 'Quit Atlas AI Command', click: () => quit() },
+    { label: say('Quit Atlas AI Command'), click: () => quit() },
   ]));
 }
 
@@ -293,7 +318,7 @@ function showWindow() {
   win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   const closed = win.webContents.session.setProxy({ proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '127.0.0.1;localhost' });
   // Signed in with a code that works once; the key itself is never put in the window's address.
-  closed.then(() => call('/api/safety/browser-code', {})).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => dialog.showErrorBox(APP_NAME, String(e.message || e)));
+  closed.then(() => call('/api/safety/browser-code', {})).then(({ code }) => win.loadURL(`${core.url}/?code=${code}`)).catch(e => errorBox(String(e.message || e)));
   // The window only ever shows the core's own screens. Anything else opens in the normal browser.
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(core.url + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   // One page may open in a window of its own: the map of the mesh. It is as closed in as this window.
@@ -330,7 +355,7 @@ async function checkFolders(byOwner = false) {
   const all = ((s && s.service && s.service.needs) || []).filter(p => typeof p === 'string');
   const needs = byOwner ? all : all.filter(p => !asked.has(p));
   if (!needs.length) {
-    if (byOwner) await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: 'No folders are waiting for permission.' });
+    if (byOwner) await messageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: 'No folders are waiting for permission.' });
     return;
   }
   asking = true;
@@ -342,7 +367,7 @@ async function checkFolders(byOwner = false) {
       if (questions >= MAX_QUESTIONS) {
         held = true;
         const left = needs.length - i;
-        await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME,
+        await messageBox({ type: 'info', buttons: ['OK'], title: APP_NAME,
           message: `${left} more folder${left === 1 ? ' is' : 's are'} waiting for permission.`,
           detail: 'Atlas will not ask about more folders by itself. When you are ready, click the Atlas icon near the clock and choose "Folders waiting for permission".' });
         break;
@@ -352,19 +377,19 @@ async function checkFolders(byOwner = false) {
       const look = ((s.service.look) || []).includes(folder);
       const ready = lib.prepareGrant(folder, { dataDir: DATA });
       if (!ready.ok) {
-        await dialog.showMessageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: `Atlas cannot be given the folder ${folder}.`, detail: `${ready.message} You can remove it from your workspaces.` });
+        await messageBox({ type: 'info', buttons: ['OK'], title: APP_NAME, message: `Atlas cannot be given the folder ${folder}.`, detail: `${ready.message} You can remove it from your workspaces.` });
         continue;
       }
       const real = ready.id.real;
       const through = lib.passThroughWords(ready.through);
-      const { response } = await dialog.showMessageBox({
+      const { response } = await messageBox({
         type: 'question', buttons: ['Yes, let Atlas use it', 'No'], defaultId: 1, cancelId: 1, title: APP_NAME,
         message: `Let Atlas use the folder ${real}?`,
         detail: (look ? 'This gives the Atlas service permission to read the files in it (not change them).' : 'This gives the Atlas service permission to read and change files in it.') + (through ? '\n\n' + through : ''),
       });
       if (response !== 0) continue;
       const r = await lib.grantFolder(ready.id, !look, { dataDir: DATA });
-      await dialog.showMessageBox({ type: r.ok ? 'info' : 'warning', buttons: ['OK'], title: APP_NAME, message: r.ok ? 'Done.' : 'That did not work.', detail: r.message });
+      await messageBox({ type: r.ok ? 'info' : 'warning', buttons: ['OK'], title: APP_NAME, message: r.ok ? 'Done.' : 'That did not work.', detail: r.message });
     }
   } catch (e) { console.error('folder check:', e); }
   finally { asking = false; }
@@ -416,11 +441,12 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     // No built-in menu: no developer tools or reload shortcuts in the window. A Mac needs these three, or copy and paste have no keys.
     Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+    await speak();       // before anything can go wrong
     try {
       core = await findOrStartCore();
     } catch (e) {
       if (process.env.ATLAS_DESKTOP_SELFTEST) console.error(e);      // nobody is there to read a message box
-      else dialog.showErrorBox(APP_NAME, String(e.message || e));
+      else errorBox(String(e.message || e));
       app.exit(1);
       return;
     }

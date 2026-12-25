@@ -2,6 +2,7 @@
 // from "Run setup again". One idea per page. Every page can be skipped and nobody is ever trapped:
 // the way out and the owner switch are always in the bar at the top.
 import { h, swap, api, act, toast, confirmBox, bytes, gb, plural, friendlyName } from './util.js';
+import { langPicker } from './lang-picker.js';
 import { icon, mark, wordmark } from './icons.js';
 import { REACH, WIDER, option, setPin } from './safety.js';
 import { chooseFolder } from './workspace.js';
@@ -515,7 +516,8 @@ const PAGES = {
         h('h2', { class: 'question', text: 'First, how would you like Atlas to look?' }),
         segGroup('setup-colours', 'Colours', [['night', 'Night', 'Always dark'], ['day', 'Day', 'Always light'], ['auto', 'Auto', `Follows ${SYSTEM}`]], window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 18)),
         segGroup('setup-size', 'Text size', [['smaller', 'Smaller', 11], ['small', 'Small', 13], ['normal', 'Normal', 15], ['large', 'Large', 18], ['larger', 'Larger', 21]], window.atlasLook.size(), v => window.atlasLook.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' })),
-        h('p', { class: 'setup-more', text: 'You can change both at any time, at the top of every screen.' })),
+        h('div', { class: 'setup-look-group' }, h('label', { class: 'setup-look-label', for: 'setup-lang', text: 'Language' }), langPicker('setup-lang')),
+        h('p', { class: 'setup-more', text: 'You can change all of this at any time, at the top of every screen.' })),
     ];
   },
 

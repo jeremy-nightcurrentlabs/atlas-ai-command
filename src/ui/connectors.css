@@ -62,7 +62,7 @@
 
 /* the page that asks before adding */
 dialog.confirm:has(.cn-confirm) { --box-w: 600px; }
-.cn-leaves { margin: 14px 0 4px; padding: 12px 14px; border: 1px solid var(--line-2); border-left: 4px solid var(--brass-fill); border-radius: var(--r-ctl); background: var(--surface-2); }
+.cn-leaves { margin: 14px 0 4px; padding: 12px 14px; border: 1px solid var(--line-2); border-inline-start: 4px solid var(--brass-fill); border-radius: var(--r-ctl); background: var(--surface-2); }
 .cn-leaves h3 { font: 700 16px/1.3 var(--font-body); margin: 0 0 4px; }
 .cn-leaves p { color: var(--text) !important; margin: 0 0 6px !important; }
 .cn-leaves .cn-where { color: var(--text-2) !important; margin: 0 !important; }
