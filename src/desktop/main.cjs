@@ -418,7 +418,8 @@ if (!app.requestSingleInstanceLock()) {
     try {
       core = await findOrStartCore();
     } catch (e) {
-      dialog.showErrorBox(APP_NAME, String(e.message || e));
+      if (process.env.ATLAS_DESKTOP_SELFTEST) console.error(e);      // nobody is there to read a message box
+      else dialog.showErrorBox(APP_NAME, String(e.message || e));
       app.exit(1);
       return;
     }
