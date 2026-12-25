@@ -7,7 +7,7 @@ import { TUNES, compareTune, tuneSays } from './tunes.ts';
 import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
-type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true'; js: string; at?: number[] };
+type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true'; js: string; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
 export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean };
 /** hint: the check itself could not be carried out, so it says nothing about the page. */
@@ -70,6 +70,8 @@ function want(e: string): Want {
   if (/^each step\b/i.test(e)) return { kind: 'each' };
   let m = /^text\s*[:=]\s*(["']?)([\s\S]+?)\1$/i.exec(e); if (m) { const cut = m[2].replace(/\s+(?:after|when|while)\s+(?:the |a |an |each |every )?(?:first|second|third|last|press|click|step|play|stop|key|space)[\s\S]*$/i, ''); if (cut && cut !== m[2]) return { kind: 'text', words: cut, once: true }; return { kind: 'text', words: /^("[^"]+"|“[^”]+”)/.exec(m[2])?.[1].slice(1, -1) ?? (m[2].replace(/\s+(?:is |are )?(?:shown|visible|displayed|appears?|next to|beside)\b[\s\S]*$/i, '') || m[2]) }; }
   m = /^(?:value|js)?\s*chang\w*\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m && /^(?:-?[\d.]+|true|false|(['"`])(?:(?!\1)[^])*\1)$/.test(m[1].trim())) throw new Error(`"${e.slice(0, 60)}" is wrong in the check, not on the page: ${m[1].trim().slice(0, 40)} is a fixed value and can never change. Name what holds the value, for example "value changed: speed".`); if (m) { const js = script(code(m[1].trim())); return { kind: compares(js) ? 'true' : 'changed', js }; }
+  // "value: 160" after a step "js width": that is what the step has to answer.
+  m = /^value\s*[:=]+\s*(?:is\s+)?(-?\d[\d.]*|(['"])(?:(?!\2)[^])*\2)$/i.exec(e.trim()); if (m) return { kind: 'true', js: m[1], is: m[2] ? JSON.stringify(m[1].slice(1, -1)) : String(Number(m[1])) };
   m = /^(?:js|true|value)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'true', js: /^(?:both |all )?(?:true|1|!0)\b/.test(m[1].trim()) ? code(m[1].trim()) : script(code(m[1].trim())) };
   if (/\bno (?:\w+ )?(?:faults?|errors?)\b/i.test(e)) return { kind: 'clean' };
   if (/\b(sound|music|audio)\b.*\b(end|stop|gone|off|over|silen)\w*|\b(silen\w*|quiet|no (sound|music))\b/i.test(e)) return { kind: 'ended' };
@@ -122,7 +124,10 @@ export function ready(line: string, check: Check): Ready {
   const js = (text: string): Step => ({ do: 'js', text: text.slice(0, 4000), times: 1, ms: 0 });
   for (const w of wants) {
     if (w.kind === 'changed') { out.splice(at, 0, js(w.js)); out.push(js(w.js)); w.at = [at, out.length - 1]; if (near >= at) near++; at++; for (const o of wants) if (o !== w && 'at' in o && o.at) o.at = o.at.map(i => (i >= w.at![0] ? i + 1 : i)); }
-    else if (w.kind === 'true' && /^(?:both |all )?(?:true|1|!0)\b[\s.]*$/.test(w.js.replace(/\s+[—–-]\s[\s\S]*$/, ''))) {
+    else if (w.kind === 'true' && w.is !== undefined) {
+      const i = out.findLastIndex((s, i) => s.do === 'js' && !wants.some(o => 'at' in o && o.at?.includes(i))); if (i < 0) throw new Error(`"value: ${w.js.slice(0, 40)}" does not say what has this value. Give the comparison itself, for example "js: speed === ${w.js.slice(0, 40)}".`);
+      w.js = out[i].text; w.at = [i];
+    } else if (w.kind === 'true' && /^(?:both |all )?(?:true|1|!0)\b[\s.]*$/.test(w.js.replace(/\s+[—–-]\s[\s\S]*$/, ''))) {
       // "js: true" is true on every page. What was meant is the answer of the last script among the steps.
       const i = out.findLastIndex((s, i) => s.do === 'js' && !wants.some(o => 'at' in o && o.at?.includes(i))); if (i < 0) throw new Error('"js: true" is always true. Give in "expect" the script expression itself, for example "js: score > 0".');
       w.js = out[i].text; w.at = [i];
@@ -172,7 +177,7 @@ export function judge(r: Ready, t: Trial): Verdict {
     else if (w.kind === 'changed') { const a = seen[w.at![0] + 1].said ?? '', b = seen[w.at![1] + 1].said ?? '', name = w.js.slice(0, 60);
       if (/^that failed/.test(a) || /^that failed/.test(b)) wrong.push(`${name} could not be read: ${(/^that failed/.test(a) ? a : b).slice(0, 120)}`);
       else if (a === b) bad.push(`${name} was ${a.slice(0, 60)} ${last < 0 ? 'when the page had opened' : `before ${did}`} and the same at the end`); else good.push(`${name} went from ${a.slice(0, 40)} to ${b.slice(0, 40)}`); }
-    else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else bad.push(`${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true`); }
+    else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (w.is !== undefined) (a === w.is ? good : bad).push(`${w.js.slice(0, 60)} gave ${a.slice(0, 60)}${a === w.is ? '' : `, not ${w.is.slice(0, 60)}`}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else bad.push(`${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true`); }
   }
   // Something can be heard, but is it the tune? A note or two may be somebody's own arrangement.
   const played = r.tune ? compareTune(seen.reduce((n, v) => ((v.sound?.notes?.length ?? 0) > n.length ? v.sound!.notes : n), [] as string[])) : null;

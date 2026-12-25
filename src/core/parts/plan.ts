@@ -16,7 +16,7 @@ const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
 // How many checks of one line may be unreadable. By its third list a model had learned to write good ones, and with a limit of two nobody read them.
 const MOST_VAIN = 4;
 // How often the checks are run again after a change without the model asking: each time takes some seconds.
-const MOST_AGAIN = 5;
+const MOST_AGAIN = 8;
 // One check may take this long, and all checks of one go together that long: a page caught in a loop must not hold up the answer.
 const ONE_CHECK = 40_000, ALL_CHECKS = 120_000;
 const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
@@ -31,7 +31,7 @@ function alike(a: string, b: string): boolean {
 /** Steps of the newest try that changed nothing one can see. See try-page.ts for the words. */
 function still(job: Job): string[] {
   const said = (job.messages ?? []).findLast(m => m.role === 'tool' && (m.name === 'try_page' || m.name === 'try_site'))?.content ?? '';
-  return said.split(/\n+(?=STEP \d+: )/).filter(p => /^STEP \d/.test(p) && /ONLY THE TEXT CHANGED|NOTHING CHANGED/.test(p)).map(p => p.split('\n')[0].replace(/ NOTHING CHANGED.*$/, '').replace(/\.$/, '').slice(0, 90)).slice(0, 6);
+  return said.split(/\n+(?=STEP \d+: )/).filter(p => /^STEP \d+: (?:press|click|hold)\b/.test(p) && /ONLY THE TEXT CHANGED|NOTHING CHANGED/.test(p) && !/a small change can be missed/.test(p)).map(p => p.split('\n')[0].replace(/ NOTHING CHANGED.*$/, '').replace(/\.$/, '').slice(0, 90)).slice(0, 6);
 }
 /** The list as the model reads it. */
 export const planText = (p: PlanLine[]) => p.map((l, i) => `${i + 1}. [${l.done ? 'x' : ' '}] ${l.what}${l.done && l.by === 'atlas' ? ' (Atlas checked it)' : l.done && l.seen ? ` (seen: ${l.seen})` : ''}`).join('\n');
@@ -101,12 +101,14 @@ function install(d: PartDeps) {
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
       const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
       const holds = (was: PlanLine | undefined, check: Check) => !!was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check);
-      const results = await Promise.all(rows.map(l => { const was = old.find(o => same(o.what, l.what)), check = checkFor(l, was); return l.done && check && !holds(was, check) ? prove(job, ctx, l.what, check, until, false) : undefined; }));
+      const results = await Promise.all(rows.map(l => { const was = old.find(o => same(o.what, l.what)), check = checkFor(l, was); return check && (l.done || l.check) && !holds(was, check) ? prove(job, ctx, l.what, check, until, false) : undefined; }));
       for (const [i, l] of rows.entries()) {
         const was = old.find(o => same(o.what, l.what)), open = { what: l.what, done: false, ...(was?.check ? { check: was.check } : {}), ...(was?.failed ? { failed: was.failed } : {}) };
         // A line that once had a check keeps it: only Atlas's result confirms such a line, also when the model leaves the check out later.
         const key = l.what.toLowerCase(), check = checkFor(l, was);
-        if (!l.done) { next.push(open); continue; }
+        // A check that comes without "done" is run all the same: 24 of them were passed over in silence, and the model got no further. One for a page that is not there yet is kept for later.
+        if (l.check && results[i]?.late) open.check = l.check;
+        if (!l.done && (!l.check || !check || (results[i]?.late && !isThere(check.page, ctx)))) { next.push(was?.done && was.by === 'atlas' && was.rev === now ? was : open); continue; }
         if (check) {
           if (holds(was, check)) { next.push(was!); continue; }
           const v = results[i]!;
@@ -141,6 +143,8 @@ function install(d: PartDeps) {
         if (next.length < MOST_LINES) { next.push(o); says.push(`"${o.what}" is still open, so it stays on the list.`); }
         else says.push(`"${o.what}" is still open, but the list is full. Do not forget it.`);
       }
+      // Nor does one that Atlas confirmed, unless it stands there in other words.
+      for (const o of old) if (o.done && o.by === 'atlas' && next.length < MOST_LINES && !next.some(n => same(n.what, o.what)) && !fresh.some(n => alike(n.what, o.what))) next.push(o);
       const doubt = next.some(l => l.done && l.by !== 'atlas' && !old.some(o => o.done && same(o.what, l.what))) ? still(job) : [];
       if (doubt.length) says.push(`In your last try these steps changed nothing on the page but text, or nothing at all: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send the list again with that line open, and repair it.`);
       job.plan = next; tell(job);
