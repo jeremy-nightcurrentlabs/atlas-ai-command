@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { makeRig, tmpDir } from './helpers.ts';
-import { judge, ready, type Ready } from '../src/core/proof.ts';
+import { judge, ready, type Ready, spareCheck } from '../src/core/proof.ts';
 import { parseSteps, report, roomCommand, tryPage, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
@@ -243,6 +243,9 @@ test('snow that is worked out and never drawn is noticed, however a page draws i
   const open = async (html: string) => { const t = await tryPage({ start: 'a.html', steps: [], signal: signal(), command, read: page(html) }); assert.deepEqual(t.faults, []); return { falls: t.seen[0].falls, said: report('a.html', [], t) }; };
   const [none, one, ...fine] = await Promise.all([scene(''), scene('').replace('requestAnimationFrame(frame); }', 'c.fillRect(t / 9 % 800, 300, 9, 9); requestAnimationFrame(frame); }'), scene('c.beginPath(); c.arc(f.x, f.y, 2, 0, 7); c.fill();'), scene('c.save(); c.translate(f.x, f.y); c.fill(P); c.restore();'), scene('c.drawImage(flake, f.x, f.y);'), scene("c.fillText('*', f.x, f.y);")].map(open));
   assert.deepEqual([none.falls, one.falls, ...fine.map(f => f.falls)], [false, false, true, true, true, true]); assert.match(none.said, /\nThe page speaks of snow or rain in its script, but nothing that falls is drawn/); assert.doesNotMatch(fine[0].said, /nothing that falls/);
+  // How fast it falls is measured as well: a slider that works, and one that only has a label.
+  const faster = await Promise.all(['* speed', ''].map(async k => { const c = ready('Speed slider', spareCheck('Speed slider', 'a.html')!); return judge(c, await tryPage({ start: 'a.html', steps: c.steps, signal: signal(), command, read: page(scene('c.beginPath(); c.arc(f.x, f.y, 2, 0, 7); c.fill();', '<input type=range id=speed min=1 max=3 value=1 oninput="speed = +value"><script>var speed = 1</script>').replace('f.y + 0.6', 'f.y + 0.6 ' + k)) })); }));
+  assert.deepEqual(faster.map(f => f.ok), [true, false], JSON.stringify(faster)); assert.equal(faster[1].hint, true);
   // Flakes that are elements of the page, and a page without snow: nothing is said.
   const [html, other] = await Promise.all([scene('', '<i class=snowflake>*</i>'), scene('').replaceAll('snow', 'dust').replaceAll('flake', 'speck')].map(open)); assert.deepEqual([html.falls, other.falls], [undefined, undefined]);
 });

@@ -7,14 +7,14 @@ import { TUNES, compareTune, tuneSays } from './tunes.ts';
 import { BUSY, NO_SNOW, atPlace, inAir, oneColor, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
-type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' | 'placed' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true' | 'rate'; js: string; /** a rate that has to fall */ slower?: boolean; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
+type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' | 'placed' | 'toggles' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true' | 'rate'; js: string; /** a rate that has to fall */ slower?: boolean; /** how fast the things move that are drawn, measured by Atlas */ drawn?: boolean; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
 export type Ready = { /** the line itself */ what: string; check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean; /** lights that go with music: that they stand still now is the opposite */ along?: boolean; /** "Space starts and stops the lights" */ halts?: boolean };
 /** hint: the check itself could not be carried out, so it says nothing about the page. */
 export type Verdict = { ok: boolean; facts: string; hint?: boolean };
 
 export const MOST_CHECK_STEPS = 16;
-export const FORMS = '"looks changed" (more than text looks different), "sound" (something can be heard), "sound ended", "text: words that must stand on the page", "value changed: a script expression", "js: a script expression that must be true", "faster: a number of the page that must grow faster" (for a speed), "no lights in the air", "no faults" (nothing reported, nothing missing, nothing wanted from the internet)';
+export const FORMS = '"looks changed" (more than text looks different), "sound" (something can be heard), "sound ended", "text: words that must stand on the page", "value changed: a script expression", "js: a script expression that must be true", "faster: what is drawn" (for a speed: or name a number of the page that moves on by itself), "no lights in the air", "no faults" (nothing reported, nothing missing, nothing wanted from the internet)';
 /** The line is about something that reacts or changes, so that a count or a value alone does not prove it. */
 const CHANGES = /\b(?:chang|switch|start|stop|flash|blink|animat|mov|follow|react|press|click|keys?\b|toggl|play|glow|dim)\w*/i;
 /** The line is about something the person does. */
@@ -53,14 +53,22 @@ export function ownCheck(what: string, page?: string): Check | null {
   if (page && LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) && /\b(time|beat|rhythm|sync\w*|notes?|along|dance|music)\b/i.test(what) && /\bplay\b/i.test(what)) return { page, steps: ['click Play'], expect: ['looks changed', 'sound'] };
   // "The notes are those of Jingle Bells": Atlas knows that tune and compares it, whatever the model thought of.
   if (page && !ENDS.test(what) && /\b(?:notes?|tune|melody)\b/i.test(what) && /\b(?:right|correct\w*|match\w*|exact\w*|true|real|wrong)\b/i.test(what) && tuneOf(what)) return { page, steps: ['click Play'], expect: ['sound'] };
+  // "Space starts and stops the patterns": a model's own check pressed it twice and then asked whether they run, and a key that worked was repaired for 13 minutes.
+  // Pressed as the page opens, and once more after a key that shows another pattern: the first one may be a steady light that looks the same running or not.
+  if (page && LOOKS.test(what) && !SOUND.test(what) && /\bspace(?: ?bar| key)?\b[^.]*\b(?:start|stop|paus)\w*/i.test(what) && !/\bkeys?\s+\d/i.test(what)) return { page, steps: ['press Space', 'press 2', 'press Space'], expect: ['starts and stops'] };
   const m = /\bkeys?\s+(\d)\s*(?:to|-|–|through|till|until)\s*(\d)\b/i.exec(what), from = Number(m?.[1]), to = Number(m?.[2]);
   if (!m || !page || to - from < 1 || !LOOKS.test(what)) return null;
   const keys = Array.from({ length: to - from + 1 }, (_, i) => from + i);
   return { page, steps: [...keys.slice(1), from, ...(keys.length > 2 ? [keys[2], from] : [])].map(k => `press ${k}`), expect: ['each step looks changed'] };
 }
 
+const SLIDER = /\bspeed\b[\s\S]*\bslider\b|\bslider\b[\s\S]*\bspeed\b/i, KEPT = /\b(?:remember|kept|keep|sav|stor|reload|reopen)\w*/i;
+const SLIDE = `js (() => { const all = [...document.querySelectorAll('input[type=range]')], e = all.find(e => /speed|tempo/i.test([e.id, e.name, e.labels?.[0]?.textContent, e.getAttribute('aria-label')].join(' '))) ?? (all.length === 1 ? all[0] : null); if (!e) throw new Error('no slider for the speed was found'); e.value = e.max; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k, { bubbles: true })); return e.value; })()`;
+/** A speed slider: three repairs in a row ended with this line open, because no check a model wrote for it could be measured. It only ever confirms. */
+export const speedCheck = (what: string, page: string): Check | null => (SLIDER.test(about(what)) && !KEPT.test(about(what)) ? { page, steps: [SLIDE], expect: ['faster: what is drawn'] } : null);
+
 /** For a line without a check, when Atlas goes through the list by itself: what the space bar does can be tried without a model. */
-export const spareCheck = (what: string, page: string): Check | null => (LOOKS.test(about(what)) && !SOUND.test(about(what)) && /\bspace(?: ?bar| key)?\b[^.]*\b(?:start|stop|paus)\w*/i.test(what) ? { page, steps: ['press Space'], expect: ['looks changed'] } : null);
+export const spareCheck = (what: string, page: string): Check | null => speedCheck(what, page) ?? (LOOKS.test(about(what)) && !SOUND.test(about(what)) && /\bspace(?: ?bar| key)?\b[^.]*\b(?:start|stop|paus)\w*/i.test(what) ? { page, steps: ['press Space'], expect: ['looks changed'] } : null);
 
 /** "js: a > 1, the page shows the scene": the remark goes, when what stands before it can be read and the whole cannot. Only read here, never run. */
 function code(js: string): string {
@@ -84,9 +92,11 @@ function want(e: string): Want {
   m = /^value\s*[:=]+\s*(?:is\s+)?(-?\d[\d.]*|(['"])(?:(?!\2)[^])*\2)$/i.exec(e.trim()); if (m) return { kind: 'true', js: m[1], is: m[2] ? JSON.stringify(m[1].slice(1, -1)) : String(Number(m[1])) };
   m = /^(?:js|true|value)\s*[:=]\s*(\[[\s\S]*\])$/i.exec(e.trim()); if (m) { try { return { kind: 'true', js: m[1], is: JSON.stringify(JSON.parse(m[1])) }; } catch { /* a script that makes a list */ } }
   m = /^(?:js|true|value)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'true', js: /^(?:both |all )?(?:true|1|!0)\b/.test(m[1].trim()) ? code(m[1].trim()) : script(code(m[1].trim())) };
+  if (/^starts and stops$/i.test(e.trim())) return { kind: 'toggles' };
+  if (/^faster\s*[:=]\s*what is drawn\W*$/i.test(e.trim())) return { kind: 'rate', js: 'what is drawn', drawn: true };
   m = /^(faster|slower)\s*[:=]\s*([\s\S]+)$/i.exec(e.trim()); if (m) return { kind: 'rate', js: script(code(m[2].trim())), slower: /^s/i.test(m[1]) };
   if (HANGS.test(e) && LAMPS.test(e)) return { kind: 'placed' };
-  if (/\b(?:faster|slower|quicker)\b/i.test(e) && !/^\s*looks?\b/i.test(e)) throw new Error(`"${e.slice(0, 60)}" can be measured when a number of the page is named that moves on by itself, for example "faster: animTime". Set the slider in "steps" first.`);
+  if (/\b(?:faster|slower|quicker)\b/i.test(e) && !/^\s*looks?\b/i.test(e)) throw new Error(`"${e.slice(0, 60)}" can be measured when a number of the page is named that moves on by itself, for example "faster: animTime", or with "faster: what is drawn". Set the slider in "steps" first.`);
   if (/\bno (?:\w+ )?(?:faults?|errors?)\b/i.test(e)) return { kind: 'clean' };
   if (/\b(sound|music|audio)\b.*\b(end|stop|gone|off|over|silen)\w*|\b(silen\w*|quiet|no (sound|music))\b/i.test(e)) return { kind: 'ended' };
   if (/\b(sound|music|audio|heard|hear)\b/i.test(e)) return { kind: 'sound' };
@@ -142,7 +152,7 @@ export function ready(line: string, check: Check): Ready {
   if (wants.every(w => w.kind === 'clean')) for (const [i, s] of steps.entries()) if (s.do === 'js' && !acts(s) && compares(s.text)) wants.push({ kind: 'true', js: s.text, at: [i] });
   if (wants.every(w => w.kind === 'clean') && !/\b(?:file|internet|offline|errors?|faults?|loads?|opens?)\b/i.test(line)) throw new Error(`that a page reports no fault does not prove this line. Say in "expect" also what must be true: ${FORMS}.`);
   // Too weak to prove the line: the label is exactly what was right while the lights stood still. So Atlas looks at the page as well. How many lights there are can be counted.
-  if (LOOKS.test(what) && CHANGES.test(what) && !has('looks') && !has('each') && !has('rate') && !has('placed')) {
+  if (LOOKS.test(what) && CHANGES.test(what) && !has('looks') && !has('each') && !has('rate') && !has('placed') && !has('toggles')) {
     if (last < 0) throw new Error('this line is about what one sees, and a text or a value can be right while the page looks the same. Give in "steps" what the person does, and add "looks changed" to "expect".');
     wants.push({ kind: 'looks' });
   }
@@ -151,7 +161,7 @@ export function ready(line: string, check: Check): Ready {
   if (SOUND.test(what) && !has('sound') && !has('ended')) throw new Error('this line is about sound. Put "sound" in "expect" (or "sound ended" when it must stop).');
   if (has('rate') && last < 0) throw new Error('give in "steps" what makes it faster, for example ["type 3 in #speed"].');
   // The number beside the slider went from 1.0 to 2.5, and that was all that was proved.
-  if (/\bspeed\b[\s\S]*\bslider\b|\bslider\b[\s\S]*\bspeed\b/i.test(what) && !/\b(?:remember|kept|keep|sav|stor|reload|reopen)\w*/i.test(what) && last >= 0 && wants.every(w => w.kind === 'text' || w.kind === 'clean' || (w.kind === 'changed' && /^[^\s+]*\b(?:textContent|innerText|innerHTML|value)$/.test(w.js)))) throw new Error('the slider or the number beside it does not prove that anything moves faster. Name in "expect" a number of the page that moves on by itself, for example "faster: animTime".');
+  if (SLIDER.test(what) && !KEPT.test(what) && last >= 0 && wants.every(w => w.kind === 'text' || w.kind === 'clean' || (w.kind === 'changed' && /^[^\s+]*\b(?:textContent|innerText|innerHTML|value)$/.test(w.js)))) throw new Error('the slider or the number beside it does not prove that anything moves faster. Name in "expect" a number of the page that moves on by itself, for example "faster: animTime", or write "faster: what is drawn".');
   // Nothing in between, or a count that nobody said would change: this can never hold, and the page was called broken for it.
   for (const w of wants) if (w.kind === 'changed') {
     const count = /\.(?:length|size)\s*$/.test(w.js) && !CHANGES.test(what) && !ALIVE.test(what) && !/\b(?:add|remov|delet|creat|grow|more|fewer|appear|new|spawn|clear|empt)\w*/i.test(what), idle = steps.every(s => s.do === 'look' || (s.do === 'js' && !acts(s)));
@@ -163,7 +173,7 @@ export function ready(line: string, check: Check): Ready {
   const js = (text: string): Step => ({ do: 'js', text: text.slice(0, 4000), times: 1, ms: 0 });
   for (const w of wants) {
     // What is kept over a reload differs from how the page first opened, not from the moment before the last click.
-    if (w.kind === 'changed' || w.kind === 'rate') { const from = keeps ? 0 : at, read = js(w.kind === 'rate' ? pace(w.js) : w.js); out.splice(from, 0, read); out.push(read); w.at = [from, out.length - 1]; if (near >= from) near++; at++; for (const o of wants) if (o !== w && 'at' in o && o.at) o.at = o.at.map(i => (i >= w.at![0] ? i + 1 : i)); }
+    if (w.kind === 'changed' || w.kind === 'rate') { const from = keeps ? 0 : at, read = js(w.kind !== 'rate' ? w.js : w.drawn ? 'await window.__atlasPace?.()' : pace(w.js)); out.splice(from, 0, read); out.push(read); w.at = [from, out.length - 1]; if (near >= from) near++; at++; for (const o of wants) if (o !== w && 'at' in o && o.at) o.at = o.at.map(i => (i >= w.at![0] ? i + 1 : i)); }
     else if (w.kind === 'true' && w.is !== undefined) {
       const i = out.findLastIndex((s, i) => s.do === 'js' && !wants.some(o => 'at' in o && o.at?.includes(i))); if (i < 0) throw new Error(`"value: ${w.js.slice(0, 40)}" does not say what has this value. Give the comparison itself, for example "js: speed === ${w.js.slice(0, 40)}".`);
       w.js = out[i].text; w.at = [i];
@@ -188,6 +198,8 @@ export const BROKE = 'the page broke while it was opening';
 const REST = ' (the page moves all the time, so a small change can be missed)';
 const words = (s: Step) => `${s.do} ${s.do === 'wait' ? s.ms : s.text}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 60);
 const low = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+/** The same key twice: it may be on and off again, and then the check is wrong and not the page. */
+const twice = (steps: Step[]) => { const l = steps.filter(s => s.do === 'press' || s.do === 'click').map(words), n = l.find((w, i) => l.indexOf(w) !== i); return n ? `. But ${n.includes('"') ? n : `"${n}"`} is done more than once in this check, and the second time may undo the first: look at the check as well` : ''; };
 /** What the trial proves. The facts are what was measured, short enough for a small memory. */
 export function judge(r: Ready, t: Trial): Verdict {
   const { steps, last, mark } = r, moves = Math.max(0, ...t.seen.map(v => v.self ?? 0)), seen = t.seen, end = seen.at(-1), bad: string[] = [], good: string[] = [], wrong: string[] = [];
@@ -222,6 +234,11 @@ export function judge(r: Ready, t: Trial): Verdict {
       else if (on) bad.push(`at the end ${s!.heard ? 'something can still be heard' : 'nothing is heard right now'}, with ${s!.now} notes sounding and ${s!.later} still to come`);
       else good.push('sound was heard, and at the end nothing can be heard and no notes are left to come'); }
     else if (w.kind === 'text') { if ((w.once ? seen : [end]).some(v => low(v.text).includes(low(w.words)))) good.push(`the page shows "${w.words.slice(0, 60)}"`); else bad.push(`the page does not show "${w.words.slice(0, 60)}" ${w.once ? 'at any moment' : 'at the end'}`); }
+    else if (w.kind === 'toggles') { const at = steps.flatMap((s, i) => (/^press space$/i.test(words(s)) ? [seen[i + 1]] : [])), n = at.findIndex(v => real(v) || v.livelier || v.calmer);
+      if (n >= 0) good.push(`"press Space" ${at[n].calmer && !at[n].moved ? 'stopped what moved or flashed' : 'changed what one sees'}${n ? ' after "press 2" had shown another pattern' : ''}`); else bad.push(`"press Space" changed at most a text or a button, neither on the freshly opened page nor after "press 2"${moves > BUSY ? REST : ''}`); }
+    else if (w.kind === 'rate' && w.drawn) { const [a, b] = w.at!.map(i => Number(/^\d+$/.test(seen[i + 1].said ?? '') ? seen[i + 1].said : NaN));
+      if (!(a > 0) || Number.isNaN(b)) wrong.push('how fast the drawn things move could not be measured on this page. Name a number of the page instead, for example "faster: animTime"');
+      else if (b > a * 1.2) good.push(`what is drawn moved ${a} pixels a second before the speed was changed and ${b} after it`); else wrong.push(`what is drawn moved ${a} pixels a second before the speed was changed and ${b} after it, so that is not faster. Perhaps something else is meant to be`); }
     else if (w.kind === 'rate') { const [a, b] = w.at!.map(i => Number(seen[i + 1].said ?? NaN)), name = w.js.slice(0, 60), told = `${name} grows by ${a} a second before ${did} and by ${b} after it`;
       if (!Number.isFinite(a) || !Number.isFinite(b)) wrong.push(`${name} could not be read as a number: ${(seen[w.at![0] + 1].said ?? '').slice(0, 120)}`);
       else if (!a && !b) wrong.push(`${name} stands still before and after ${did}. Start what moves it in "steps" first, or name another number`);
@@ -229,7 +246,7 @@ export function judge(r: Ready, t: Trial): Verdict {
     else if (w.kind === 'changed') { const a = seen[w.at![0] + 1].said ?? '', b = seen[w.at![1] + 1].said ?? '', name = w.js.slice(0, 60);
       if (/^that failed/.test(a) || /^that failed/.test(b)) wrong.push(`${name} could not be read: ${(/^that failed/.test(a) ? a : b).slice(0, 120)}`);
       else if (a === b) bad.push(`${name} was ${a.slice(0, 60)} ${last < 0 ? 'when the page had opened' : `before ${did}`} and the same at the end`); else good.push(`${name} went from ${a.slice(0, 40)} to ${b.slice(0, 40)}`); }
-    else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (w.is !== undefined) (a === w.is ? good : bad).push(`${w.js.slice(0, 60)} gave ${a.slice(0, 60)}${a === w.is ? '' : `, not ${w.is.slice(0, 60)}`}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else bad.push(`${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true`); }
+    else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (w.is !== undefined) (a === w.is ? good : bad).push(`${w.js.slice(0, 60)} gave ${a.slice(0, 60)}${a === w.is ? '' : `, not ${w.is.slice(0, 60)}`}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else bad.push(`${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true${twice(steps)}`); }
   }
   // "Bulbs along the roof and on a tree" was ticked because there were 30 of them, with a row in the air beside the tree.
   if (last < 0 && PLACED.test(r.what) && inAir(seen[0].air) && !r.wants.some(w => w.kind === 'placed')) bad.push(inAir(seen[0].air));
