@@ -364,6 +364,13 @@ test('the box hides local connections and the names that point at them, and work
   assert.ok(!('DOCKER_HOST' in withoutHidden(env, 'darwin')));
 });
 
+test('with Docker there and /var/run a link to /run, each listening place is hidden once, by its real name', () => {
+  const there = new Set(['/var/run/docker.sock', '/run/docker.sock', '/run/libvirt', '/var/run/libvirt']);
+  const a = bwrapArgs({ program: '/bin/sh', args: [], cwd: '/w', workspace: '/w', scratch: '/d/s', dataDir: '/d', home: '/nonexistent', uid: 1000, exists: p => there.has(p), real: p => p.replace(/^\/var\/run\//, '/run/') });
+  assert.equal(a.filter(x => x === '/run/docker.sock').length, 1); assert.equal(a.filter(x => x === '/run/libvirt').length, 1);
+  assert.ok(!a.some(x => x.startsWith('/var/run/')));
+});
+
 test('a careful command that plants a git filter cannot get Atlas\'s own git calls to run it with full rights', { skip: !CAN && 'careful commands are not possible on this PC' }, async () => {
   const rig = await makeRig();
   const w = workspace(rig);

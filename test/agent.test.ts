@@ -56,6 +56,12 @@ test('code that cannot be read is named with its line, and correct code never is
     ['a.html', '<script data-x="a>b" data-type="json" type="module">\nimport a from "./a.js";\n</script><style lang="scss">\n// {\n</style>']] as const) assert.equal(await faultIn(f, t), null, `${f}: ${t}`);
 });
 
+test('a script with many small comments in a row is looked at in no time', async () => {
+  const t0 = performance.now();
+  assert.equal(await faultIn('a.js', `const a = ${'/**/'.repeat(26)} 1;`), null);
+  assert.ok(performance.now() - t0 < 500, `took ${performance.now() - t0} ms`);
+});
+
 async function bench(o: { words?: number; delay?: number; ctx?: number } = {}) {
   const rig = await makeRig({ delay: 5 });
   const brain = rig.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', String(o.delay ?? 2), '--words', String(o.words ?? 5)]), ctx: o.ctx ?? 32_768 } }).row.id;

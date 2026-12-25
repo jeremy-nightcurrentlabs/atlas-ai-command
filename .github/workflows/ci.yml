@@ -83,6 +83,8 @@ jobs:
         env:
           VERSION: 1.7.12
           SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          # The scripts inside are read too. Not asked for: quotes where a list is meant, and no lists of files with ls or *.
+          SHELLCHECK_OPTS: --exclude=SC2086,SC2035,SC2012
         run: |
           curl -sSfL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
           echo "$SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
@@ -130,6 +132,11 @@ jobs:
         run: |
           sudo install -d -o "$USER" /srv/atlas
           cp -a . /srv/atlas
+      # The tests of careful commands are left out without a word where those are not possible. Here they have to run.
+      - name: Careful commands are possible here
+        working-directory: /srv/atlas
+        run: |
+          node --input-type=module -e "const c = (await import('/srv/atlas/src/core/confine.ts')).canConfine(); console.log(c); process.exit(c.can ? 0 : 1)"
       - name: Tests
         working-directory: /srv/atlas
         env: { PART: '${{ matrix.part }}' }

@@ -28,6 +28,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - Lights that stand still after Play no longer count as lights that follow the music.
 - After each small change Atlas looks at the page within a few seconds and compares the tune too. Before, a long look could end without a word.
 - In a longer repair the coding agent is asked for its list right after the first change.
+- **Careful commands work on Linux computers that have Docker:** there Atlas said that this system does not allow them.
+- A script with dozens of small comments in a row no longer makes Atlas stand still while it looks for mistakes.
 
 ## 0.1.0-beta.4 (2026-12-24)
 

@@ -34,18 +34,24 @@
   };
 
   // Android hands the app only the address of a download. A file the page made itself (a blob) has none that works
-  // outside the page, so its content and its name travel in the address.
-  if (/Android/.test(navigator.userAgent)) document.addEventListener('click', e => {
-    const a = e.target instanceof Element && e.target.closest('a[download]');
-    if (!a || !a.href.startsWith('blob:')) return;
-    e.preventDefault(); e.stopImmediatePropagation();
-    const name = a.download;
-    fetch(a.href).then(r => r.blob()).then(b => new Promise((ok, no) => {
-      const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b);
-    })).then(data => {
-      const to = document.createElement('a');
-      to.href = `data:application/octet-stream;name=${encodeURIComponent(name)};base64,${data.slice(data.indexOf(',') + 1)}`;
-      to.download = name; to.click();
-    }).catch(() => window.atlasSay('The file could not be saved. Use Copy instead.'));
-  }, true);
+  // outside the page, so its content and its name travel in the address. The page may not fetch a blob (its own rules
+  // forbid it), so the blobs it makes are kept here until the page lets go of them.
+  if (/Android/.test(navigator.userAgent)) {
+    const made = new Map(), create = URL.createObjectURL, forget = URL.revokeObjectURL;
+    URL.createObjectURL = b => { const url = create.call(URL, b); made.set(url, b); return url; };
+    URL.revokeObjectURL = url => { made.delete(url); forget.call(URL, url); };
+    document.addEventListener('click', e => {
+      const a = e.target instanceof Element && e.target.closest('a[download]'), blob = a && made.get(a.href);
+      if (!blob) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      const name = a.download, r = new FileReader();
+      r.onload = () => {
+        const to = document.createElement('a');
+        to.href = `data:application/octet-stream;name=${encodeURIComponent(name)};base64,${r.result.slice(r.result.indexOf(',') + 1)}`;
+        to.download = name; to.hidden = true; document.body.append(to); to.click(); to.remove();
+      };
+      r.onerror = () => window.atlasSay('The file could not be saved. Use Copy instead.');
+      r.readAsDataURL(blob);
+    }, true);
+  }
 })();

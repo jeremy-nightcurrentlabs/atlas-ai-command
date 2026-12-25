@@ -1,0 +1,52 @@
+name: I tried Atlas on my graphics card
+description: Tell us whether it worked. Reports about AMD and Intel cards, and about Linux, help the most.
+title: 'Graphics card: '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. A report that everything worked helps as much as one that something did not. [What has been tested so far](https://atlasaicommand.com/tested.html)
+
+        **Everyone can read this report.** Leave out names, folder names, addresses, passwords and keys. Never paste a link with `token=` in it.
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card
+      description: Its name and memory are on the Dashboard, in the Detailed view.
+      placeholder: AMD Radeon RX 7800 XT
+    validations: { required: true }
+  - type: input
+    id: memory
+    attributes:
+      label: Memory of the card
+      placeholder: 16 GB
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11, or Ubuntu 24.04
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version of Atlas
+      description: It is at the bottom of the Atlas window.
+      placeholder: 0.1.0-beta.4
+    validations: { required: true }
+  - type: dropdown
+    id: answered
+    attributes:
+      label: Did a small text model answer?
+      options:
+        - Yes, on the graphics card
+        - Yes, but only on the processor
+        - Yes, and I do not know where it ran
+        - 'No'
+        - I have not tried one
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes:
+      label: Which model, how fast, and what else did you see?
+      description: The name of the model, roughly how long an answer took, whether pictures worked, and the exact message if something failed.
