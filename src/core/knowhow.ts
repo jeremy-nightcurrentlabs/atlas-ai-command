@@ -81,6 +81,14 @@ export function findSheet(sheets: Sheet[], asked: unknown): Sheet | null {
   return near.length === 1 ? near[0] : null;
 }
 
+const COMMON = new Set(['with', 'that', 'this', 'from', 'like', 'such', 'page', 'file', 'work', 'once', 'every', 'make', 'thing', 'corre', 'notes']);
+const stems = (s: string) => new Set((s.toLowerCase().match(/[a-z]{4,}/g) ?? []).map(w => w.replace(/s$/, '').slice(0, 5)).filter(w => !COMMON.has(w)));
+/** The sheets that fit a request: they share two words with it, or it names the tune. A model with the whole list read five sheets and never the one for its house and its tree. */
+export function fitting(sheets: Sheet[], request: string): string[] {
+  const words = stems(request), all = request.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return sheets.map(s => ({ s, n: s.name.startsWith('tune-') ? (all.includes(s.name.slice(5)) ? 9 : 0) : [...stems(`${s.name} ${s.about}`)].filter(w => words.has(w)).length })).filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5).map(x => x.s.name);
+}
+
 /** The list: one line a sheet, the tunes together in one line. short: names only, for a model with little memory. */
 export function listSheets(sheets: Sheet[], short = false): string {
   const tunes = sheets.filter(s => !s.own && s.name.startsWith('tune-')), rest = sheets.filter(s => !tunes.includes(s));

@@ -1,7 +1,7 @@
-Draw a scene and place things exactly on it, such as lights along a roof
+Draw a scene with things exactly on it: lights along a roof, round windows, on a tree
 Rules that are often broken:
 - x grows to the right, y grows DOWN. The top left corner is 0, 0.
-- Keep each shape as numbers in one place and use the same numbers for drawing it and for placing things on it. Lights whose positions were guessed apart from the house end up beside it.
+- Keep each shape as numbers in one place and use the same numbers for drawing it and for placing things on it. Lights whose positions were guessed apart from the house or the tree end up beside it, in the air.
 - Work in one fixed size (here 800 x 450). SVG scales by `viewBox`; for canvas see how_to "game-loop".
 - Draw from back to front: sky, ground, house, lights, snow.
 
@@ -25,11 +25,29 @@ function pointsAlong(corners, n) {
 }
 const lights = pointsAlong(roofLine, 15);      // [[x, y], ...] exactly on the roof
 
+// The tree: triangles, one per tier. A tree is narrow at the top of EACH tier, so how far out a light may hang is worked out from the tier it is on.
+const tree = { x: 680, tiers: [{ top: 170, bottom: 260, half: 45 }, { top: 220, bottom: 330, half: 65 }, { top: 280, bottom: 410, half: 85 }] };
+/** How far the branches reach to each side at this height. 0: there is no tree at this height. */
+const treeHalf = y => Math.max(0, ...tree.tiers.map(t => (y >= t.top && y <= t.bottom ? t.half * (y - t.top) / (t.bottom - t.top) : 0)));
+/** Garlands: rows of lights from branch to branch, hanging a little in the middle, all of them on the green. */
+function treeLights(rows, each) {
+  const top = tree.tiers[0].top, bottom = tree.tiers.at(-1).bottom, out = [];
+  for (let r = 0; r < rows; r++) {
+    const y = top + (bottom - top) * (r + 1) / (rows + 0.5), half = treeHalf(y) - 6;     // 6: the light's own size stays inside
+    for (let i = 0; i < each; i++) { const t = each === 1 ? 0 : i / (each - 1) * 2 - 1, yy = y + 6 * (1 - t * t); out.push([tree.x + Math.min(half, treeHalf(yy) - 6) * t, yy]); }
+  }
+  return out;
+}
+
 // On a canvas (g is canvas.getContext('2d')):
 const COLORS = ['#ff4040', '#40d060', '#40a0ff', '#ffd040'];
 function drawHouse(g) {
   g.fillStyle = '#7a4b2a'; g.fillRect(house.x, house.y, house.w, house.h);
   g.fillStyle = '#8b1e1e'; g.beginPath(); g.moveTo(...roofLine[0]); g.lineTo(...roofLine[1]); g.lineTo(...roofLine[2]); g.closePath(); g.fill();
+}
+function drawTree(g) {
+  g.fillStyle = '#5b3a24'; g.fillRect(tree.x - 8, 410, 16, 22); g.fillStyle = '#1d5c2e';
+  for (const t of tree.tiers) { g.beginPath(); g.moveTo(tree.x, t.top); g.lineTo(tree.x - t.half, t.bottom); g.lineTo(tree.x + t.half, t.bottom); g.closePath(); g.fill(); }
 }
 function drawLights(g, isOn) {                 // isOn(i): whether light i shines now
   lights.forEach(([x, y], i) => {
@@ -54,3 +72,4 @@ function svgScene(svg) {
 
 A window or door inside the wall: `house.x + house.w * 0.2` and the like, never a free number.
 A light that is "on" must look different from one that is off: another color, and a glow if you like (`g.shadowBlur = 12; g.shadowColor = color`, set back to 0 afterwards).
+Round a window: `pointsAlong([[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]], 13).slice(1)`, with the window's own numbers.
