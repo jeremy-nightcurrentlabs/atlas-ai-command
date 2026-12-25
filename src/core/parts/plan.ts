@@ -29,10 +29,12 @@ function alike(a: string, b: string): boolean {
   const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []), x = words(a), y = words(b);
   return [...x].filter(w => y.has(w)).length >= Math.max(1, Math.min(x.size, y.size) * 0.6);
 }
+const SEEN = /\b(?:colou?rs?|patterns?|animat\w*|flash\w*|lights?|lamps?|bulbs?)\b/i;
 /** Steps of the newest try that changed nothing one can see. See try-page.ts for the words. */
-function still(job: Job): string[] {
+function still(job: Job, lines: PlanLine[]): string[] {
   const said = (job.messages ?? []).findLast(m => m.role === 'tool' && (m.name === 'try_page' || m.name === 'try_site'))?.content ?? '';
-  return said.split(/\n+(?=STEP \d+: )/).filter(p => /^STEP \d+: (?:press|click|hold)\b/.test(p) && /ONLY THE TEXT CHANGED|NOTHING CHANGED/.test(p) && !/a small change can be missed/.test(p)).map(p => p.split('\n')[0].replace(/ NOTHING CHANGED.*$/, '').replace(/\.$/, '').slice(0, 90)).slice(0, 6);
+  const drawn = /This page draws on a canvas/.test(said) || lines.some(l => SEEN.test(l.what));      // where words are what a page is about, a changed text is a change
+  return said.split(/\n+(?=STEP \d+: )/).filter(p => /^STEP \d+: (?:press|click|hold)\b/.test(p) && (/NOTHING CHANGED/.test(p) || (/ONLY THE TEXT CHANGED/.test(p) && drawn)) && !/a small change can be missed/.test(p)).map(p => p.split('\n')[0].replace(/ NOTHING CHANGED.*$/, '').replace(/\.$/, '').slice(0, 90)).slice(0, 6);
 }
 /** The list as the model reads it. */
 export const planText = (p: PlanLine[]) => p.map((l, i) => `${i + 1}. [${l.done ? 'x' : ' '}] ${l.what}${l.done && l.by === 'atlas' ? ' (Atlas checked it)' : l.done && l.seen ? ` (seen: ${l.seen})` : ''}`).join('\n');
@@ -55,7 +57,7 @@ function install(d: PartDeps) {
     if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
     try {
       const w = core.parts.pages.find(undefined, ctx);
-      const v = judge(r, (await core.parts.pages.trial(w, check.page, r.steps, ctx, false, Math.min(ONE_CHECK, until - Date.now()), true)).trial);
+      const v = judge(r, (await core.parts.pages.trial(w, check.page, r.steps, ctx, false, Math.min(ONE_CHECK, until - Date.now()), true, r.wants.some(x => x.kind === 'looks' || x.kind === 'each'))).trial);
       aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: r.steps.length, again });
       return v;
     } catch (e) {
@@ -77,10 +79,10 @@ function install(d: PartDeps) {
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
   const LET = 'You need not try each line yourself first: send the whole list in one go, each line with its check, and Atlas tries them all at once. ';
-  const HOW = (can: boolean) => `Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. A label or a status text that changes proves nothing: look at the thing itself, for example the color of a light before and after. What starts must also stop, sound included. ${LET}When a try reports "ONLY THE TEXT CHANGED" or "NOTHING CHANGED" for the step that should show it, the line is not finished. Compare the notes it lists with the tune that was asked for. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.`.replace(LET, can ? LET : '');
+  const HOW = (can: boolean) => `Before you tick a line, try it as the person would: open the page anew, with nothing pressed before, and do only what the line says. Check the result itself, not a message that says it is done: the right numbers, the right entries, still there after a reload, and what happens with empty or wrong input. What starts must also stop, sound included. ${LET}When a try reports "ONLY THE TEXT CHANGED" or "NOTHING CHANGED" for the step that should show it, the line is not finished. Compare the notes it lists with the tune that was asked for. A line such as "repair what is wrong" is finished only when you have gone through all other lines and looked for faults in each.`.replace(LET, can ? LET : '');
   tools.register({
     name: 'keep_plan', title: 'Keep the list of what was asked', group: 'Everyday', risk: 'look',
-    description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. Use it at the start of a job with more than two wishes: one line for each single thing asked for, in the person\'s words, each of which can be checked by itself. Use it again when lines are finished: send the whole list, and for each finished line set "done" and say in "seen" what you saw that proves it, such as "pressed 2: the lights ran from left to right". Reading the code is not seeing.' + (core.parts.pages?.room ? ' For a line about a web page, give "page", "steps" and "expect" with it instead of "seen": Atlas then opens the page anew, does the steps and ticks the line itself, or tells you what it measured. Example: {"what": "key 2 switches the lights", "done": true, "page": "index.html", "steps": ["press 2"], "expect": "looks changed"}.' : ''),
+    description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. Use it at the start of a job with more than two wishes: one line for each single thing asked for, in the person\'s words, each of which can be checked by itself. Use it again when lines are finished: send the whole list, and for each finished line set "done" and say in "seen" what you saw that proves it, such as "added two tasks and ticked one: the page says 1 open". Reading the code is not seeing.' + (core.parts.pages?.room ? ' For a line about a web page, give "page", "steps" and "expect" with it instead of "seen": Atlas then opens the page anew, does the steps and ticks the line itself, or tells you what it measured. Example: {"what": "a ticked task counts as done", "done": true, "page": "index.html", "steps": ["type Milk in #new", "press Enter", "click #list input"], "expect": "text: 0 open"}.' : ''),
     parameters: { type: 'object', required: ['lines'], properties: { lines: { type: 'array', description: `The whole list, up to ${MOST_LINES} lines.`, items: { type: 'object', required: ['what'], properties: {
       what: { type: 'string', description: 'One thing the person asked for.' }, done: { type: 'boolean', description: 'true when it is finished and was seen to work.' }, seen: { type: 'string', description: 'For a finished line: what you did and what you saw.' },
       page: { type: 'string', description: 'For a line about a web page: the page Atlas opens to check it, for example "index.html".' }, steps: { type: 'array', items: { type: 'string' }, description: 'What Atlas does on the freshly opened page, as in try_page, for example ["press Space", "click Stop"]. Only what this line needs.' },
@@ -90,17 +92,19 @@ function install(d: PartDeps) {
     async run(a, ctx) {
       const job = ctx.jobId ? jobs.live.get(ctx.jobId) : undefined;
       if (!job) throw new Error('A list can only be kept by an answer in a workspace.');
-      const rows = (Array.isArray(a.lines) ? a.lines : []).slice(0, MOST_LINES).map((l: any) => ({ what: flat(l?.what ?? l, LONG), done: l?.done === true, seen: flat(l?.seen, LONG), check: checkOf(l) })).filter(l => l.what);
+      const rows = (Array.isArray(a.lines) ? a.lines : []).slice(0, MOST_LINES).map((l: any) => ({ what: flat(l?.what ?? l, LONG), done: l?.done === true, seen: flat(l?.seen, LONG), check: checkOf(l) })).filter((l: { what: string }) => l.what);
       if (!rows.length) throw new Error('"lines" must have at least one line, each with "what".');
       const old = job.plan ?? [], same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
       const says: string[] = [], stale = untried.has(job.id) && canTry(ctx), can = canProve(ctx), now = rev.get(job.id) ?? 0, until = Date.now() + ALL_CHECKS;
       // An answer that changed a web page is asked once, for each line, to let Atlas check it.
       const ask = can && !!job.touchedAny?.some(f => /\.html?$/i.test(f)), was1 = asked.get(job.id) ?? new Set<string>(), word: string[] = []; asked.set(job.id, was1);
       const tries = vain.get(job.id) ?? new Map<string, number>(), page = job.touchedAny?.findLast(f => /\.html?$/i.test(f)); vain.set(job.id, tries);
+      for (const l of rows) if (l.check && !l.check.page && page) l.check.page = page;      // left out: the page that is being made is meant
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
+      const failed = (key: string) => tries.get('failed ' + key) ?? 0;
       const next: PlanLine[] = [];
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
-      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
+      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN || (!l.check && l.done && l.seen && failed(l.what.toLowerCase()) >= 3) ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
       const holds = (was: PlanLine | undefined, check: Check) => !!was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check);
       // A line Atlas confirmed that comes back open, without a word why, is looked at again: one that worked was left open to the end.
       for (const l of rows) { const was = old.find(o => same(o.what, l.what)); if (!l.done && !l.check && !l.seen && was?.done && was.by === 'atlas' && was.check) l.done = true; }
@@ -123,7 +127,7 @@ function install(d: PartDeps) {
             const n = tries.get(key) ?? 0;
             if (v.hint && n > 1) { says.push(`"${l.what}" was not checked: ${v.facts}. ${n >= MOST_VAIN ? 'Atlas does not check this line any more. If' : 'Repair the check, or, if'} you tried it and it works, send the line without "page", "steps" and "expect", and say in "seen" what you did and what you saw.`); next.push(open); }
             else if (v.hint || v.late) { says.push(`"${l.what}" was not checked: ${v.facts}`); next.push(open); }
-            else { says.push(`"${l.what}" does NOT work yet. Atlas opened ${check.page} anew, did the steps and measured: ${v.facts}. ${times(key) >= 3 ? 'That was the third time: leave it open, go on with the others, and say so in your answer.' : 'Repair it, then tick it again.'}`); next.push({ what: l.what, done: false, check, failed: v.facts }); }
+            else { says.push(`"${l.what}" does NOT work yet. Atlas opened ${check.page} anew, did the steps and measured: ${v.facts}. ${times(key) >= 3 ? 'That was the third time. If the check is wrong and you saw the page do it right, send the line without "page", "steps" and "expect", and say in "seen" what you did and what you saw. If the page is wrong, leave the line open, go on with the others, and say so in your answer.' : 'Repair the page, or the check if that asks for the wrong thing, then tick it again.'}`); next.push({ what: l.what, done: false, check, failed: v.facts }); }
             continue;
           }
         }
@@ -133,7 +137,7 @@ function install(d: PartDeps) {
           const n = (tries.get('seen ' + key) ?? 0) + 1; tries.set('seen ' + key, n);
           says.push(`"${l.what}" was not ticked: ${n < 2 ? '' : `Atlas ${(tries.get(key) ?? 0) >= MOST_VAIN ? 'does not run a check for this line any more' : 'has no check for this line'}, so the tick alone is not enough. `}say in "seen" what you did and what you saw.${n < 2 ? '' : ' If you did not see it work, leave it open and name it in your answer. Do not send it like this again.'}`); next.push(open);
         }
-        else if (ask && !tries.get(key) && !was1.has(l.what.toLowerCase())) { was1.add(l.what.toLowerCase()); word.push(`"${l.what}"`); next.push(open); }
+        else if (ask && !tries.get(key) && failed(key) < 3 && !was1.has(l.what.toLowerCase())) { was1.add(l.what.toLowerCase()); word.push(`"${l.what}"`); next.push(open); }
         else if (stale) { says.push(`"${l.what}" was not ticked: you changed files since you last tried the work. Try it again first.`); next.push(open); }
         else next.push({ what: l.what, done: true, seen: l.seen });
       }
@@ -148,8 +152,8 @@ function install(d: PartDeps) {
       }
       // Nor does one that Atlas confirmed, unless it stands there in other words.
       for (const o of old) if (o.done && o.by === 'atlas' && next.length < MOST_LINES && !next.some(n => same(n.what, o.what)) && !fresh.some(n => alike(n.what, o.what))) next.push(o);
-      const doubt = next.some(l => l.done && l.by !== 'atlas' && !old.some(o => o.done && same(o.what, l.what))) ? still(job) : [];
-      if (doubt.length) says.push(`In your last try these steps changed nothing on the page but text, or nothing at all: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send the list again with that line open, and repair it.`);
+      const doubt = next.some(l => l.done && l.by !== 'atlas' && !old.some(o => o.done && same(o.what, l.what))) ? still(job, next) : [];
+      if (doubt.length) says.push(`In your last try these steps changed nothing on the page that one can see: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send the list again with that line open, and repair it.`);
       job.plan = next; tell(job);
       const open = next.filter(l => !l.done).length;
       return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}${!open && next.some(l => l.by === 'atlas') ? '\n\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}${old.length ? '' : '\n\n' + HOW(can)}`;

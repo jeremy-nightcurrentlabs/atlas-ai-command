@@ -242,3 +242,15 @@ test('how fast a number of the page grows is measured before and after a slider'
     return Promise.all(['document.getElementById("speed").value', '1'].map(async s => judge(c, await tryPage({ start: 'a.html', steps: c.steps, signal: signal(), command, read: page(body.replace('SPEED', s)) })))); })();
   assert.equal(slider[0].ok, true, slider[0].facts); assert.match(slider[0].facts, /animTime grows by (?:1|0\.9|1\.0)\d* a second/); assert.equal(slider[1].ok, false, slider[1].facts);
 });
+
+test('the clock of the page stands still while Atlas looks, so a wait is exactly as long as it says', { skip: !command && 'no browser here' }, async () => {
+  const go = async (html: string, ...steps: string[]) => { const t = await tryPage({ start: 'a.html', steps: parseSteps(steps), signal: signal(), command, read: page(html) }); assert.equal(t.stuck, undefined, t.dead); assert.deepEqual(t.faults, []); return t.seen.slice(1).map(v => v.said); };
+  // A game that moves 8 squares a second. With a real clock it ran on for seconds while pictures were taken, and right games failed their checks.
+  const game = await go(`<!doctype html><canvas id=c width=400 height=400></canvas><script>let x = 0, dir = 0, last = null, acc = 0; const g = c.getContext('2d'); addEventListener('keydown', e => { if (e.key === 'ArrowRight') dir = 1; }); function f(t) { requestAnimationFrame(f); if (last !== null) acc += t - last; last = t; while (acc >= 125) { acc -= 125; x += dir; } g.fillRect(x * 20 % 400, 40, 20, 20); } requestAnimationFrame(f);</script>`, 'press ArrowRight', 'js x', 'wait 1000', 'js x', 'wait 2000', 'js x');
+  assert.equal(Number(game[3]) - Number(game[1]), 8); assert.equal(Number(game[5]) - Number(game[3]), 16);
+  // timers and the time of day go together
+  const watch = await go('<p id=t>0</p><script>let n = 0, a = Date.now(); setInterval(() => { n++; t.textContent = n; }, 100);</script>', 'js [n, Date.now() - a]', 'wait 1000', 'js [n, Date.now() - a]');
+  const [a, b] = [watch[0], watch[2]].map(s => JSON.parse(s!)); assert.equal(b[0] - a[0], 10); assert.equal(b[1] - a[1], 1000);
+  // a search that waits until nobody types any more has its time
+  assert.equal((await go(`<input id=i><p id=o>-</p><script>i.oninput = () => { clearTimeout(window.q); window.q = setTimeout(() => { o.textContent = 'found ' + i.value; }, 400); };</script>`, 'type abc in #i', 'js o.textContent'))[1], '"found abc"');
+});

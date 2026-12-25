@@ -192,12 +192,12 @@ test('the list: no tick without having seen it, none over an untried change, and
     // steps that changed nothing one can see are held against a tick
     b.core.tools.unregister('try_page');
     b.core.tools.register({ name: 'try_page', title: 'Try', description: 'x', group: 'Files', risk: 'look', parameters: { type: 'object', properties: {} }, run: async () => 'Tried p.html\n\nSTEP 1: press "3".\nPattern 3\nONLY THE TEXT CHANGED: nothing else.\n\nSTEP 2: click "Play". The text did not change, but 9% of the rest of the page looks different.' });
-    j = await b.ask([b.use('try_page', {}), tick, 'report'].join(' then ')); assert.match(b.said(j)[1], /changed nothing on the page but text, or nothing at all: STEP 1: press "3"\. If a line/); assert.doesNotMatch(b.said(j)[1], /STEP 2/);
+    j = await b.ask([b.use('try_page', {}), tick, 'report'].join(' then ')); assert.match(b.said(j)[1], /changed nothing on the page that one can see: STEP 1: press "3"\. If a line/); assert.doesNotMatch(b.said(j)[1], /STEP 2/);
     // the same line in other words takes the place of the old one
     j = await b.ask([plan({ what: 'keys 1 to 5 switch patterns' }, { what: 'song' }), plan({ what: 'Keys 1 to 5 switch the light patterns' }, { what: 'song' }), 'report'].join(' then ')); assert.equal(j.plan!.length, 2);
     // notes need no trial, and a line does not vanish in silence
     j = await b.ask([plan({ what: 'notes' }, { what: 'song' }), b.use('write_file', { path: 'n.md', content: 'x' }), plan({ what: 'notes', done: true, seen: 'read it again' }, { what: 'other', done: true, seen: 'yes' }), 'report'].join(' then '));
-    assert.match(b.said(j)[0], /A label or a status text that changes proves nothing/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" is still open, so it stays/);
+    assert.match(b.said(j)[0], /Check the result itself, not a message/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" is still open, so it stays/);
     // a long request whose code was changed without a list
     j = await b.ask(`${b.use('write_file', { path: 'l.js', content: 'let a;' })} then ${'please do all of this carefully. '.repeat(10)}`);
     assert.equal(j.messages.filter((m: any) => /^\[Atlas\] Before you finish/.test(m.content)).length, 1);
