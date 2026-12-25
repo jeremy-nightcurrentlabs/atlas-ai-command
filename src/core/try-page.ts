@@ -33,6 +33,7 @@ export const KINDS: Record<string, string> = { html: 'text/html; charset=utf-8',
 /** How to start the room: the app that started this core, or the one in the project folder. null: there is none here. */
 export function roomCommand(): string[] | null {
   try { const c = JSON.parse(process.env.ATLAS_APP_COMMAND ?? ''); if (Array.isArray(c) && c.length && c.every(x => typeof x === 'string') && fs.existsSync(c[0])) return [...c.filter(x => x !== '--hidden'), '--try-page']; } catch { /* not started by the app */ }
+  if (!fs.existsSync(path.join(ROOT, 'src', 'desktop', 'try-page.cjs'))) return null;     // the copy from npm: an Electron of something else is no use
   try { const exe = createRequire(import.meta.url)('electron'); if (typeof exe === 'string' && fs.existsSync(exe)) return [exe, ROOT, '--try-page']; } catch { /* the window is not installed */ }
   return null;
 }
