@@ -235,6 +235,9 @@ export async function writeSignIn(o: SignInOpts, cmd: string[] | null): Promise<
   if (r.code !== 0 && cmd) throw new Error('Windows did not accept the change: ' + (r.err || r.out).trim().slice(0, 200));
 }
 
+/** Where a snap lies. The number of its revision is in the path and changes with every update; its name in the "bin" folder stays. */
+export const SNAP = /^((?:\/var\/lib\/snapd)?\/snap)\/atlas-ai-command\/[^/]+\//;
+
 /**
  * What starts at sign-in. The desktop app tells the core how it was itself started (ATLAS_APP_COMMAND,
  * a JSON list); a core started without the app is started again the same way it runs now.
@@ -242,7 +245,7 @@ export async function writeSignIn(o: SignInOpts, cmd: string[] | null): Promise<
 export function signInCommand(env: NodeJS.ProcessEnv = process.env): { how: 'app' | 'core'; cmd: string[] } {
   try {
     const list = JSON.parse(env.ATLAS_APP_COMMAND ?? '');
-    if (Array.isArray(list) && list.length && list.every(x => typeof x === 'string' && x && !/[\0\r\n]/.test(x)) && path.isAbsolute(list[0])) return { how: 'app', cmd: list };
+    if (Array.isArray(list) && list.length && list.every(x => typeof x === 'string' && x && !/[\0\r\n]/.test(x)) && path.isAbsolute(list[0])) { const at = SNAP.exec(list[0])?.[1]; return { how: 'app', cmd: at ? [`${at}/bin/atlas-ai-command`, ...list.slice(1)] : list }; }
   } catch { /* not started by the app */ }
   return { how: 'core', cmd: [process.execPath, CORE_SCRIPT] };
 }

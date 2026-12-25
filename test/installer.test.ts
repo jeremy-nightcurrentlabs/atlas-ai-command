@@ -3,13 +3,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { ROOT, tmpDir } from './helpers.ts';
 import { greeting } from '../src/core/greeting.ts';
 import { APP_VERSION, newer } from '../src/core/app.ts';
 import { besides } from '../src/core/engines/supervisor.ts';
 import { part, problems } from '../tools/installer/new-version.ts';
-import { SIGN_IN } from '../src/core/startup.ts';
+import { SIGN_IN, signInCommand } from '../src/core/startup.ts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
@@ -59,4 +60,26 @@ test('on Linux the engine is told where NVIDIA\'s files are, in the folder besid
   const dir = tmpDir('besides'), engine = path.join(dir, 'llama-b1');
   fs.mkdirSync(engine); assert.deepEqual(besides(engine), []);
   fs.mkdirSync(path.join(dir, 'cudart-llama-b1')); assert.deepEqual(besides(engine), [path.join(dir, 'cudart-llama-b1')]);
+});
+
+test('a snap starts at sign-in by the name that stays when it is updated', () => {
+  const cmd = (exe: string) => signInCommand({ ATLAS_APP_COMMAND: JSON.stringify([exe, '--hidden']) }).cmd;
+  assert.deepEqual(cmd('/snap/atlas-ai-command/12/app/atlas-ai-command'), ['/snap/bin/atlas-ai-command', '--hidden']);
+  assert.deepEqual(cmd('/var/lib/snapd/snap/atlas-ai-command/x1/app/atlas-ai-command'), ['/var/lib/snapd/snap/bin/atlas-ai-command', '--hidden']);
+  assert.deepEqual(cmd('/opt/Atlas AI Command/atlas-ai-command'), ['/opt/Atlas AI Command/atlas-ai-command', '--hidden']);
+});
+
+test('the snap takes along every library the .deb asks for, and starts with what the system has', { skip: process.platform === 'linux' ? false : 'only on Linux' }, () => {
+  const yaml = read('snap', 'snapcraft.yaml'), dir = tmpDir('snap'), snap = path.join(dir, 'snap'), own = path.join(snap, 'usr', 'lib', 'x86_64-linux-gnu'), home = path.join(dir, 'home');
+  // Files of the system, and not libraries of a program: these the .deb asks for and the snap does not.
+  const names = [...read('tools', 'installer', 'config.cjs').matchAll(/depends: \[(.*)\]/g)][0][1].match(/[\w.+-]+(?=['" ])/g)!.filter(n => !['libasound2', 'xdg-utils', 'mesa-vulkan-drivers', 'libuuid1'].includes(n));
+  for (const n of names) assert.match(yaml, new RegExp(`- ${n.replace(/[.+]/g, '\\$&')}(t64)?\\n`), n);
+  // A stand-in for ldd: libone is missing, and once it is there, libtwo is missed by it.
+  fs.mkdirSync(own, { recursive: true }); fs.mkdirSync(path.join(dir, 'bin')); for (const n of ['libone.so.1', 'libtwo.so.2', 'libthree.so.3']) fs.writeFileSync(path.join(own, n), '');
+  fs.writeFileSync(path.join(dir, 'bin', 'ldd'), `#!/bin/sh\nd=\${LD_LIBRARY_PATH%%:*}\n[ -n "$ALL" ] && exit 0\n[ -e "$d/libone.so.1" ] || { printf '\\tlibone.so.1 => not found\\n'; exit; }\n[ -e "$d/libtwo.so.2" ] || printf '\\tlibtwo.so.2 => not found\\n'\n[ -z "$OLD" ] || echo "/x/liba.so: /lib/libc.so.6: version \\\`GLIBC_2.38' not found (required by /x/liba.so)"\n`, { mode: 0o755 });
+  const start = (more: object) => spawnSync('sh', [path.join(ROOT, 'snap', 'local', 'atlas-start'), 'sh', '-c', 'echo "$LD_LIBRARY_PATH|$PATH"'], { encoding: 'utf8', env: { PATH: `${dir}/bin:/usr/bin:/bin`, SNAP: snap, SNAP_USER_COMMON: home, ...more } });
+  let r = start({ ALL: '1' }); assert.equal(r.stdout, `|${dir}/bin:/usr/bin:/bin:${snap}/usr/bin\n`); assert.ok(!fs.existsSync(home), 'nothing is changed where nothing is missing');
+  r = start({}); assert.match(r.stdout, new RegExp(`^${home}/libraries\\|`)); assert.equal(r.stderr, '');
+  assert.deepEqual(fs.readdirSync(path.join(home, 'libraries')).sort(), ['for', 'libone.so.1', 'libtwo.so.2'], 'only what is missing');
+  r = start({ OLD: '1' }); assert.equal(r.status, 0); assert.match(r.stderr, /lacks something Atlas needs:\n.*GLIBC_2\.38/);
 });
