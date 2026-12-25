@@ -1,0 +1,38 @@
+# How good the website is: Lighthouse after each change to it and once a week, and once a week a look at the links to other sites.
+# Nothing is published here. website.yml does that.
+name: Website quality
+on:
+  workflow_dispatch:
+  # website.yml asks for it before every publish.
+  workflow_call:
+  schedule:
+    - cron: '41 5 * * 1'
+permissions:
+  contents: read
+jobs:
+  lighthouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: node website/src/build.mjs --strict
+      # Accessibility, best practices and SEO must reach 95. Speed below 90 is only a warning: it changes with how busy the computer is.
+      - run: node .github/scripts/lighthouse.mjs website/dist reports
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: lighthouse, path: reports, if-no-files-found: ignore, retention-days: 7 }
+  links:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: node website/src/build.mjs
+      # Another site that does not answer never fails this. Dead links are in the summary and are shown as warnings.
+      - run: node .github/scripts/links.mjs website/dist
