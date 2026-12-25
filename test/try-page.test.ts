@@ -236,6 +236,17 @@ test('a click on a place counts when something changes there, a script can say w
   assert.match(none.said, /Not done: "js gone" gave no place on the page[^]*gone is not defined/);
 });
 
+test('snow that is worked out and never drawn is noticed, however a page draws it', { skip }, async () => {
+  // Stars that twinkle in their places, and snow that each page draws in its own way. Only the first two forget it.
+  const scene = (draw: string, more = '') => `<!doctype html><body style="margin:0"><canvas id=c width=800 height=500></canvas>${more}<script>const c = document.getElementById('c').getContext('2d'), stars = Array.from({ length: 40 }, (_, i) => [i * 19, i * 37 % 200]), snow = Array.from({ length: 60 }, (_, i) => ({ x: i * 13, y: i * 8 })), flake = document.createElement('canvas'); flake.width = flake.height = 8; flake.getContext('2d').fillRect(0, 0, 8, 8); const P = new Path2D('M0 0h4v4z');
+    function frame(t) { c.fillStyle = '#012'; c.fillRect(0, 0, 800, 500); c.fillStyle = '#fff'; stars.forEach(([x, y], i) => { c.globalAlpha = 0.5 + 0.5 * Math.sin(t / 300 + i); c.fillRect(x, y, 2, 2); }); c.globalAlpha = 1; for (const f of snow) { f.y = (f.y + 0.6) % 500; ${draw} } requestAnimationFrame(frame); } requestAnimationFrame(frame);</script>`;
+  const open = async (html: string) => { const t = await tryPage({ start: 'a.html', steps: [], signal: signal(), command, read: page(html) }); assert.deepEqual(t.faults, []); return { falls: t.seen[0].falls, said: report('a.html', [], t) }; };
+  const [none, one, ...fine] = await Promise.all([scene(''), scene('').replace('requestAnimationFrame(frame); }', 'c.fillRect(t / 9 % 800, 300, 9, 9); requestAnimationFrame(frame); }'), scene('c.beginPath(); c.arc(f.x, f.y, 2, 0, 7); c.fill();'), scene('c.save(); c.translate(f.x, f.y); c.fill(P); c.restore();'), scene('c.drawImage(flake, f.x, f.y);'), scene("c.fillText('*', f.x, f.y);")].map(open));
+  assert.deepEqual([none.falls, one.falls, ...fine.map(f => f.falls)], [false, false, true, true, true, true]); assert.match(none.said, /\nThe page speaks of snow or rain in its script, but nothing that falls is drawn/); assert.doesNotMatch(fine[0].said, /nothing that falls/);
+  // Flakes that are elements of the page, and a page without snow: nothing is said.
+  const [html, other] = await Promise.all([scene('', '<i class=snowflake>*</i>'), scene('').replaceAll('snow', 'dust').replaceAll('flake', 'speck')].map(open)); assert.deepEqual([html.falls, other.falls], [undefined, undefined]);
+});
+
 test('lights that hang in the air beside the tree are counted, and what cannot be followed is not judged', { skip }, async () => {
   // A house, a tree of one triangle, snow that falls, stars, a thin wire. lights: where they hang. more: what else the page draws.
   const scene = (lights: number[][], more = '') => `<!doctype html><body style="margin:0"><canvas id=c width=1000 height=600></canvas><script>const c = document.getElementById('c').getContext('2d'), lights = ${JSON.stringify(lights)}, snow = Array.from({ length: 60 }, (_, i) => [i * 16, i * 9]);

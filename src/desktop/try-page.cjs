@@ -175,6 +175,22 @@ const LOOSE = `(() => {
     return { of: bulbs.length, count: air.length, some: air.slice(0, 30).map(l => [Math.round(l.x), Math.round(l.y)]), ...(one ? { one: [one, same.length] } : {}) };
   } catch { return null; } } }); })()`;
 
+// Snow that is worked out and never drawn: a page moved its flakes in every picture, its stars were taken for them, and the
+// line about falling snow was ticked. Written down is where things are drawn on a canvas, in whatever way. false is only said
+// when the page itself speaks of snow or rain, draws again and again, and next to nothing is drawn in a new place.
+const FALLS = `(() => {
+  const C = window.CanvasRenderingContext2D?.prototype; if (!C) return; const been = new Set(); let frames = 0, fresh = 0, last = 0, begun = 0, lost = false;
+  const mark = (c, x, y) => { const t = performance.now(); if (!begun) begun = t; if (t - begun > 3000) return; if (t - last > 4 && t - begun > 300) frames++; last = t; const m = c.getTransform(), k = Math.round((m.a * x + m.c * y + m.e) * 5) + ' ' + Math.round((m.b * x + m.d * y + m.f) * 5); if (been.has(k)) return; if (been.size > 60000) { lost = true; return; } been.add(k); if (t - begun > 300) fresh++; };
+  for (const [k, at] of Object.entries({ arc: 0, ellipse: 0, rect: 0, roundRect: 0, moveTo: 0, lineTo: 0, fillRect: 0, strokeRect: 0, drawImage: 1, fillText: 1, strokeText: 1 })) { const real = C[k]; if (real) C[k] = function (...a) { try { if (k !== 'drawImage' || a.length < 9) mark(this, +a[at], +a[at + 1]); else mark(this, +a[5], +a[6]); } catch {} return real.apply(this, a); }; }
+  for (const k of ['fill', 'stroke']) { const real = C[k]; C[k] = function (...a) { try { if (a[0] && typeof a[0] === 'object') mark(this, 0, 0); } catch {} return real.apply(this, a); }; }
+  const put = C.putImageData; C.putImageData = function (...a) { lost = true; return put.apply(this, a); };
+  Object.defineProperty(window, '__atlasFalls', { enumerable: false, value: () => { try {
+    const said = [...document.scripts].map(s => s.textContent).join(' '); if (lost || frames < 10 || !/snow|flake|rain(?!bow)/i.test(said)) return null;
+    if (fresh / frames >= 3) return true;
+    // Flakes may also be elements of the page, or move by themselves.
+    return document.getAnimations().length || document.querySelector('[class*=snow i],[id*=snow i],[class*=flake i],[class*=rain i],svg animate,svg animateTransform') ? null : false;
+  } catch { return null; } } }); })()`;
+
 // The page as text, each word about where it stands on the screen, so that a board or a table can be read as one.
 const LOOK = `(() => {
   const W = 100, unit = innerWidth / W, bits = [], marks = [], root = document.body; if (!root) return { text: '', marks, more: false, buttons: [], canvas: 0 };
@@ -302,7 +318,7 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
   await cdp('Runtime.addBinding', { name: 'atlasTrySays' });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
   if (SITE !== 'web') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HITS });
-  if (!SITE) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: LOOSE });
+  if (!SITE) for (const source of [LOOSE, FALLS]) await cdp('Page.addScriptToEvaluateOnNewDocument', { source });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   // A page caught in an endless loop never answers: every question to it has a time limit.
@@ -466,7 +482,7 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
     await sleep(700); await hits(); if (!glance) { await look(true); await look(true); } seen.push(await look(true, glance));     // several times: what moves by itself is learned first
     if (!glance && noise > BUSY && steps.some(s => s.do === 'press' || s.do === 'click')) { usual = await average(); const b = await average(), c = usual && b ? await average() : null; if (c) { usualSelf = Math.max(differs([usual], [b], marks, 60), differs([b], [c], marks, 60), differs([usual], [c], marks, 60)); usual = c; } else usual = null; }
     let covered = await hits(); if (covered) { await sleep(150); covered = await hits(); } if (covered) seen[0].covered = covered;
-    if (!SITE && !glance) { try { const air = (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasLoose?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value; if (air) seen[0].air = air; } catch { /* only an extra */ } }
+    if (!SITE && !glance) { try { const air = (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasLoose?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value; if (air) seen[0].air = air; const falls = (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasFalls?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value; if (typeof falls === 'boolean') seen[0].falls = falls; } catch { /* only an extra */ } }
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
     for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads || glance), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }

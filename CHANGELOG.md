@@ -9,12 +9,14 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- The coding agent hears when all the lights of a page have the same color, and Atlas can now check by itself that a speed slider really makes things faster and that no light hangs in the air.
+- **Snow that never falls is noticed:** a page moved its snowflakes but never drew them, and Atlas ticked the line about falling snow. Now it looks whether anything falls. A changed number beside a speed slider no longer counts as proof of speed.
+
 ## 0.1.0-beta.6 (2026-12-25)
 
 - **Lights that hang in the air are found:** Atlas measures whether the lights a page draws sit on the roof, the tree or the windows, tells the coding agent which ones do not, and does not tick the line until they do.
 - **Long repairs keep the page in mind:** in long work the coding agent filled its memory with remains of old steps and lost the page it had just read, so it read it again and again and changed it from memory. Old steps are now one short line each, and the page stays.
 - A change is also found when the model used 3 spaces where the file has 2.
-- The coding agent hears when all the lights of a page have the same color, and Atlas can now check by itself that a speed slider really makes things faster and that no light hangs in the air.
 - On a busy PC, a button or light that is covered by another one no longer goes unnoticed when Atlas tries a page.
 - **Email:** connect your mailbox under Tools, Email. A brain can then find and read your email, sum up a conversation, and write drafts.
   Atlas looks each draft over for gaps, wrong weekdays, promised attachments and prices nobody mentioned.

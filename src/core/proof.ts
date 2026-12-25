@@ -4,7 +4,7 @@
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
 import { TUNES, compareTune, tuneSays } from './tunes.ts';
-import { BUSY, atPlace, inAir, oneColor, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
+import { BUSY, NO_SNOW, atPlace, inAir, oneColor, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' | 'placed' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true' | 'rate'; js: string; /** a rate that has to fall */ slower?: boolean; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
@@ -150,6 +150,8 @@ export function ready(line: string, check: Check): Ready {
   if (LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) && last >= 0 && !has('sound')) wants.push({ kind: 'sound' });
   if (SOUND.test(what) && !has('sound') && !has('ended')) throw new Error('this line is about sound. Put "sound" in "expect" (or "sound ended" when it must stop).');
   if (has('rate') && last < 0) throw new Error('give in "steps" what makes it faster, for example ["type 3 in #speed"].');
+  // The number beside the slider went from 1.0 to 2.5, and that was all that was proved.
+  if (/\bspeed\b[\s\S]*\bslider\b|\bslider\b[\s\S]*\bspeed\b/i.test(what) && !/\b(?:remember|kept|keep|sav|stor|reload|reopen)\w*/i.test(what) && last >= 0 && wants.every(w => w.kind === 'text' || w.kind === 'clean' || (w.kind === 'changed' && /^[^\s+]*\b(?:textContent|innerText|innerHTML|value)$/.test(w.js)))) throw new Error('the slider or the number beside it does not prove that anything moves faster. Name in "expect" a number of the page that moves on by itself, for example "faster: animTime".');
   // Nothing in between, or a count that nobody said would change: this can never hold, and the page was called broken for it.
   for (const w of wants) if (w.kind === 'changed') {
     const count = /\.(?:length|size)\s*$/.test(w.js) && !CHANGES.test(what) && !ALIVE.test(what) && !/\b(?:add|remov|delet|creat|grow|more|fewer|appear|new|spawn|clear|empt)\w*/i.test(what), idle = steps.every(s => s.do === 'look' || (s.do === 'js' && !acts(s)));
@@ -179,6 +181,8 @@ export function ready(line: string, check: Check): Ready {
 const PLACED = /\b(?:lights?|lamps?|bulbs?)\b[\s\S]*\b(?:roof|tree|windows?|house)\b/i;
 /** "At least 30 colored bulbs": all in one color is not what was asked for. */
 const COLORED = /\b(?:multi-?)?colou?r(?:ed|ful)\b[\s\S]*\b(?:lights?|lamps?|bulbs?)\b/i;
+/** "House at night with falling snow, in one file": that the page opens without a fault does not prove the snow. */
+const FALLING = /\b(?:falling|falls?)\b[^.]*\b(?:snow\w*|rain|flakes)\b|\b(?:snow\w*|rain|flakes)\b[^.]*\b(?:falling|falls?)\b/i;
 /** Begins what is said about a page that never got as far as the steps. */
 export const BROKE = 'the page broke while it was opening';
 const REST = ' (the page moves all the time, so a small change can be missed)';
@@ -229,6 +233,7 @@ export function judge(r: Ready, t: Trial): Verdict {
   }
   // "Bulbs along the roof and on a tree" was ticked because there were 30 of them, with a row in the air beside the tree.
   if (last < 0 && PLACED.test(r.what) && inAir(seen[0].air) && !r.wants.some(w => w.kind === 'placed')) bad.push(inAir(seen[0].air));
+  if (last < 0 && FALLING.test(r.what)) { if (seen[0].falls === false) bad.push(NO_SNOW); else if (!moves && !r.wants.some(w => w.kind === 'looks')) bad.push('nothing on the page moves by itself, so no snow falls'); }
   if (last < 0 && COLORED.test(r.what) && oneColor(seen[0].air)) bad.push(oneColor(seen[0].air));
   // Something can be heard, but is it the tune? A note or two may be somebody's own arrangement.
   const played = r.tune ? compareTune(seen.reduce((n, v) => ((v.sound?.notes?.length ?? 0) > n.length ? v.sound!.notes : n), [] as string[])) : null;
