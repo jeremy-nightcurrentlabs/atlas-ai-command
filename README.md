@@ -99,6 +99,12 @@ Atlas downloads the engine for your computer when you use your first model. Read
 The phone app connects to Atlas on your own computer, to ask, make pictures and save files. It does nothing without one. It is not in the stores yet.
 
 - **Android:** download `Atlas-…-android.apk` from the [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases) on your phone and open it. Android asks first whether your browser may install apps.
+- **Android, with F-Droid:** add this address in the F-Droid app under **Settings**, then **Repositories**, and new versions come through F-Droid. It is our own list, not the one of F-Droid itself.
+
+  ```text
+  https://atlasaicommand.com/fdroid/repo?fingerprint=E5CF53B7E9967C8F201041DBEAAB8E15C7FD05E50AD5F8009FDBC6AFBF4030D8
+  ```
+
 - **iPhone:** `Atlas-…-ios-unsigned.ipa` is only for people who sign apps with their own Apple account.
 
 You need an invitation made on your computer. [How to connect](mobile/README.md#using-it) has the steps.
