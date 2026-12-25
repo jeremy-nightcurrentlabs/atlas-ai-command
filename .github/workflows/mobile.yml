@@ -141,7 +141,7 @@ jobs:
         with: { name: android, path: mobile/got }
       - name: F-Droid's own scanner
         run: |
-          python3 -m venv "$RUNNER_TEMP/fdroid" && "$RUNNER_TEMP/fdroid/bin/pip" install --quiet 'fdroidserver==2.4.6'
+          python3 -m venv "$RUNNER_TEMP/fdroid" && "$RUNNER_TEMP/fdroid/bin/pip" install --quiet --require-hashes -r fdroid/requirements.txt
           PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"; export PATH
           "$RUNNER_TEMP/fdroid/bin/fdroid" scanner --verbose --exit-code "$PWD"/got/*.apk
           # The scanner knows names of programs. These are the words an app with Google's services has in it.
@@ -149,7 +149,7 @@ jobs:
           if grep -rlE 'com/google/(android/gms|firebase|android/play)' look; then echo '::error::Something of Google is in the app'; exit 1; fi
       - name: The list for F-Droid
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y fdroidserver apksigner > /dev/null
+          PATH="$RUNNER_TEMP/fdroid/bin:$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"; export PATH
           FDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 24); echo "::add-mask::$FDROID_KEYSTORE_PASSWORD"; export FDROID_KEYSTORE_PASSWORD
           keytool -genkeypair -keystore try.p12 -storetype PKCS12 -alias atlas-fdroid -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Atlas test' -storepass:env FDROID_KEYSTORE_PASSWORD
           FDROID_KEYSTORE_BASE64=$(base64 -w0 try.p12) fdroid/make-list.sh got list

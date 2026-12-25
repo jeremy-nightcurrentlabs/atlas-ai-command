@@ -2,7 +2,8 @@
 # Makes the owner's own list for F-Droid: whoever adds its address to the F-Droid app gets Atlas and its updates from there.
 # It holds the signed .apk files of the releases, and is signed with a key of its own. The website carries it.
 #   FDROID_KEYSTORE_BASE64=… FDROID_KEYSTORE_PASSWORD=… make-list.sh <folder with .apk files> <new folder>
-# Needs fdroidserver and apksigner (sudo apt-get install fdroidserver apksigner).
+# Needs apksigner (sudo apt-get install apksigner) and fdroidserver: python3 -m venv fd && fd/bin/pip install --require-hashes -r requirements.txt
+# The fdroidserver of Ubuntu 24.04 is too old for the app.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) apks=$(cd "$1" && pwd) id=com.atlasaicommand.mobile
 [ ! -e "$2" ] || { echo "$2 is there already. Name a new folder" >&2; exit 1; }

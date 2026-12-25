@@ -13,7 +13,8 @@ update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
 [ ! -d "$home_vagrant/gradlew-fdroid/.git" ] || git -C "$home_vagrant/gradlew-fdroid" pull -q || true
 git config --system --add safe.directory '*'
 mkdir -p "$home_vagrant"/{metadata,config,build,logs,tmp,unsigned,.android,.gradle}
-curl -sSfL --retry 3 -o "$home_vagrant/config/categories.yml" https://gitlab.com/fdroid/fdroiddata/-/raw/master/config/categories.yml
+# F-Droid's own list of categories and their pictures.
+git clone -q --depth 1 --filter=blob:none --sparse https://gitlab.com/fdroid/fdroiddata.git /tmp/data && git -C /tmp/data sparse-checkout set config && cp -R /tmp/data/config/. "$home_vagrant/config/"
 # The version and the commit that are here, so that a change can be tried before it is published. The commit must be on GitHub.
 commit=$(git -C "$from" rev-parse HEAD)
 sed -e "s|versionName: .*|versionName: $version|" -e "s|versionCode: .*|versionCode: $number|" -e "s|commit: .*|commit: $commit|" \
