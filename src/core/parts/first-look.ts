@@ -15,9 +15,9 @@ import { parseSteps, type Trial } from '../try-page.ts';
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
 // Five number keys need about 15 seconds with a PC that has nothing else to do, and much longer while a model is being loaded. They are what the person asked about, so they get the time.
-const KEYS_LIMIT = 40_000;
+const KEYS_LIMIT = 50_000;
 // After a change only what the request names is tried, a few times in one answer: the model waits for it.
-const AFTER_LIMIT = 15_000, AFTER_KEYS = 30_000, MOST_AFTER = 4, MOST_QUICK = 8, MOST_NAMED = 2;
+const AFTER_LIMIT = 15_000, AFTER_KEYS = 40_000, MOST_AFTER = 4, MOST_QUICK = 8, MOST_NAMED = 2;
 const MOST = 1200, MOST_BUTTONS = 6;
 /** The page said what it should do, in the person's words; and that something is wrong with it. The lists are small on purpose: a look that was not wanted costs the person 20 seconds. */
 const DO = /\b(?:repair|fix|mend|debug|find out (?:what|why)|check (?:that|whether|if)|make (?:it|them|this|that) work)\b/i;
@@ -158,13 +158,14 @@ function install(d: PartDeps) {
   async function quick(job: Job, ctx: ToolCtx, page: string, k: ReturnType<typeof keysOf>, l: ReturnType<typeof about>): Promise<string> {
     const steps = [...(k.range ? Array.from({ length: k.range.to - k.range.from + 1 }, (_, i) => `press ${k.range!.from + i}`) : k.arrows.map(a => `press ${a}`)).slice(0, 6), ...(k.space ? ['press Space'] : []), ...l.named.map(b => `click "${b}"`)], began = Date.now();
     try {
-      const t = (await core.parts.pages.trial(core.parts.pages.find(undefined, ctx), page, parseSteps(steps), ctx, false, AFTER_LIMIT, true)).trial as Trial;
+      const t = (await core.parts.pages.trial(core.parts.pages.find(undefined, ctx), page, parseSteps(steps), ctx, false, AFTER_LIMIT, 'glance')).trial as Trial;
       const f = t.faults.find(x => !x.text.startsWith('console.')), was = l.broke; l.broke = !!f || t.stuck !== undefined;
       aiLog(job.id, 'tried the page for breaks after a change', { steps: steps.length, broke: l.broke, ms: Date.now() - began });
-      if (!l.broke) return was ? `Atlas pressed ${steps.join(', ')} again, one after the other: the page does not break any more.` : '';
+      const c = compareTune(t.seen.at(-1)?.sound?.notes ?? []), tune = c && c.wrong.length > 2 ? `Atlas listened to ${page} as it is now. ${tuneSays(c)}.` : '';
+      if (!l.broke) return [was ? `Atlas pressed ${steps.join(', ')} again, one after the other: the page does not break any more.` : '', tune].filter(Boolean).join(' ');
       const at = f ? f.step : t.stuck!;
       return `Atlas tried ${page} as it is now, one step after the other: ${steps.join(', ')}. THE PAGE BREAKS ${at ? `at ${steps[at - 1]}` : 'while it is opening'}: ${flat(f?.text ?? t.dead, 240)}. ${was ? '' : 'It did not at the last look, before you changed it. '}Repair that before anything else.`;
-    } catch { return ''; }
+    } catch { if (!ctx.signal.aborted) aiLog(job.id, 'could not try the page after a change', { steps: steps.length, ms: Date.now() - began }); return ''; }
   }
 
   /** Several changes asked for in one go: the page is tried once, after the last of them. */

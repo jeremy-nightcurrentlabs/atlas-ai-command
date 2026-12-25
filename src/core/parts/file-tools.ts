@@ -90,7 +90,7 @@ function tools(core: Core): ToolDef[] {
   // The checks of a list are many and short: some of them run side by side.
   const SIDE = 3; let beside = 0; const waiting: (() => void)[] = [];
   /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
-  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended */ side: boolean | 'whole' = false): Promise<{ start: string; trial: Trial }> {
+  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended. 'glance': without comparing pictures */ side: boolean | 'whole' | 'glance' = false): Promise<{ start: string; trial: Trial }> {
     const read = (f: string) => {
       notPrivate(w.id, f, ctx);
       const full = ws.resolve(ws.get(w.id), f);
@@ -100,7 +100,7 @@ function tools(core: Core): ToolDef[] {
     };
     const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
     read(start);
-    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true });
+    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true || side === 'glance', glance: side === 'glance' });
     if (side) {
       while (beside >= SIDE) await new Promise<void>(r => waiting.push(r));
       beside++; try { return { start, trial: await go() }; } finally { beside--; waiting.shift()?.(); }
@@ -137,6 +137,9 @@ function tools(core: Core): ToolDef[] {
     const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
     if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
     if (!ctx.root && core.jobs.live.get(ctx.jobId ?? '')?.plan?.length) return ' This has not been tried yet. Send your whole list with keep_plan now, each line with its check: Atlas tries them all at once and tells you what does not work.';
+    const job = ctx.root ? undefined : core.jobs.live.get(ctx.jobId ?? ''), asked = job?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
+    // Asked for many things, a model that made no list worked 37 rounds without one check.
+    if (job && !job.plan && asked.length >= 250 && !/\n```/.test(asked) && core.tools.offer(ctx, ['keep_plan']).length) return ' This has not been tried yet. Make your list with keep_plan now: one line for each single thing that was asked for, each with "page", "steps" and "expect". Atlas tries them all at once and tells you what does not work, now and after each later change.';
     return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */

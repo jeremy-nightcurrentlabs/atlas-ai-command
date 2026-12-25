@@ -118,6 +118,10 @@ test('a line about number keys says itself how it is checked, and a check that c
   const v = judge(r, trial(view('a'), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(v.ok, false); assert.equal(v.hint, undefined); assert.match(v.facts, /^"press 3" changed at most a text/);
   const busy = judge(r, trial(view('a', null, { self: 2.4 }), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(busy.ok, true); assert.match(busy.facts, /^"press 2", "press 1" changed what one sees[^]*Whether "press 3" did could not be told/);
   assert.equal(judge(r, trial(view('a', null, { self: 2.4 }), ...['b', 'c', 'd', 'c', 'd'].map(x => view(x)))).ok, false, 'all of them dead is no accident');
+  // One key alone on such a page: nothing was seen and nothing can be said, so the page is not blamed. On a still page it is.
+  const one = ready('key 2 switches the pattern', { page: 'a.html', steps: ['press 2'], expect: ['looks changed'] });
+  const unsure = judge(one, trial(view('a', null, { self: 4.2 }), view('b'))); assert.deepEqual([unsure.ok, unsure.hint], [false, true]); assert.match(unsure.facts, /could not be told, because the page moves all the time/);
+  assert.equal(judge(one, trial(view('a'), view('b'))).hint, undefined);
   const js = ready('the speed is kept', { page: 'a.html', steps: ['press 2'], expect: ['js: speed.now > 1'] });
   assert.equal(judge(js, trial(view('a'), view('a'), view('a', 0, { said: 'that failed: ReferenceError' }))).hint, true);
 });
@@ -302,4 +306,18 @@ test('a check without "done" is run as well, one for a page that is not there ye
   const r = ready('the slider moves', { page: 'a.html', steps: ['press 2', 'js width'], expect: ['value: 160'] }), end = (said: string) => judge(r, trial(view('x'), view('x', 3), view('x', 0, { said })));
   assert.equal(end('160').ok, true); assert.equal(end('80').ok, false); assert.match(end('80').facts, /width gave 80, not 160/);
   assert.throws(() => ready('the slider moves', { page: 'a.html', steps: ['press 2'], expect: ['value: 160'] }), /does not say what has this value/);
+});
+
+test('lights that stand still after Play do not follow the music', () => {
+  const what = 'Play button plays Jingle Bells and the lights flash in time with the notes', r = ready(what, ownCheck(what, 'a.html')!), sound = { heard: true, now: 1, later: 5, notes: [] };
+  const v = judge(r, trial(view('x'), view('y', 0, { calmer: true, sound }))); assert.equal(v.ok, false); assert.match(v.facts, /the lights stand still/);
+  assert.equal(judge(r, trial(view('x'), view('y', 0, { livelier: true, sound }))).ok, true);
+  assert.equal(judge(ready('Space stops the lights', { page: 'a.html', steps: ['press Space'], expect: ['looks changed'] }), trial(view('x'), view('y', 0, { calmer: true }))).ok, true);
+});
+
+test('a list of values is compared, and two checks in one are not cut in half', () => {
+  const page = { page: 'a.html' }, r = ready('colors and speed are kept', { ...page, steps: ['press 2', 'reload', 'js [c, speed]'], expect: ['js: [5, 2.35]'] }), end = (said: string) => judge(r, trial(view('x'), view('x', 3), view('x', 0), view('x', 0, { said })));
+  assert.equal(end('[5,2.35]').ok, true); assert.equal(end('[5,1]').ok, false);
+  assert.throws(() => ready('the notes go on', { ...page, steps: ['press 2'], expect: ['js: t < 1, then t > 1.5'] }), /asks for two things one after the other/);
+  const snow = ready('House at night with falling snow', { ...page, steps: ['wait 500'], expect: ['looks changed'] }); assert.equal(judge(snow, trial(view('x', null, { self: 0.07 }), view('x'))).ok, true);
 });

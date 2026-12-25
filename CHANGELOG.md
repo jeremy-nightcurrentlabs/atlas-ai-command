@@ -24,6 +24,10 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - A click on a lamp only counts when something changes where it was clicked, and the coding agent can reload a page to see whether it kept its settings.
 - A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
 - The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
+- **Atlas can tell one running light pattern from another:** on a page where all lights move, working number keys were called dead. It now compares how each spot looks on average over two seconds, and says so when it cannot tell.
+- Lights that stand still after Play no longer count as lights that follow the music.
+- After each small change Atlas looks at the page within a few seconds and compares the tune too. Before, a long look could end without a word.
+- In a longer repair the coding agent is asked for its list right after the first change.
 
 ## 0.1.0-beta.4 (2026-12-24)
 
