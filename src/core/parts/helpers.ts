@@ -183,6 +183,7 @@ function install(d: PartDeps) {
       const parent = parentOf(ctx);
       if (!parent || !ctx.aside || ctx.root) throw new Error('Helpers can only be started by an answer in a workspace.');
       const own = !!parent.firstAnswer, wants = wantsFrom(a.helpers);
+      if (!own && wants.every(h => h.role === 'checker') && core.parts.plan?.settled?.(parent)) return 'No checker was started: every line of your list is ticked, and Atlas checked them itself on the page as it is now. Write your answer now, in a few sentences.';
       if (wants.some(h => h.role === 'builder') && !core.workspaces.list().find(w => w.id === ctx.workspaceId)?.write) throw new Error('This workspace is look only, so a builder cannot work here.');
       if (!own && (parent.helpers?.length ?? 0) + wants.length > IN_ALL) throw new Error(`This answer has had its ${IN_ALL} helpers. Finish the rest yourself.`);
       return work(wants, parent, ctx, own);
@@ -192,7 +193,7 @@ function install(d: PartDeps) {
   /** Is there changed code nobody has looked at? Then this is the use of the tool that has it checked. */
   const check = (job: Job, ctx: ToolCtx): ToolCall | null => {
     const files = (job.changed ?? []).filter(f => CODE.test(f));
-    if (!job.check || job.helperOf || !files.length || (job.checks ?? 0) >= MOST_CHECKS) return null;
+    if (!job.check || job.helperOf || !files.length || (job.checks ?? 0) >= MOST_CHECKS || core.parts.plan?.settled?.(job)) return null;
     if (!tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).some(t => t.name === 'use_helpers')) return null;
     // The request, and what the person added while the work went on. What Atlas said in between is not part of it.
     const said = job.messages!.filter(m => m.role === 'user' && !m.own), asked = said.slice(-1 - (job.added ?? 0)).map(m => m.content).join('\n\nAdded later:\n');

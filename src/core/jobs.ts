@@ -182,7 +182,7 @@ export class Jobs extends EventEmitter {
   private d: Deps;
   live = new Map<string, Job>();
   /** Work in a workspace: this many tokens of hidden thinking in one round, and it is stopped and asked again without. Rounds that thought longer wrote 10,000 tokens and more for nothing. Shorter in the tests. */
-  thinkMost = 6000;
+  thinkMost = 4000;
   closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
   private compactor = new Compactor();
   private finished: Job[] = [];        // recent, in memory only, for the dashboard
@@ -634,7 +634,7 @@ export class Jobs extends EventEmitter {
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
-                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkMost && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkMost * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
                 onPace: (n, roughly) => pace.tick(n, roughly),
                 onPaceTotal: (n, ms) => pace.total(n, ms),

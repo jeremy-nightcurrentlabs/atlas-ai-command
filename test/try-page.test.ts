@@ -222,3 +222,14 @@ test('a model that can see gets the pictures in its next round only, one that ca
     const log = fs.readFileSync(path.join(rig.dir, 'logs', 'ai.log'), 'utf8'); assert.match(log, /"pictures":2/); assert.ok(!log.includes(data));
   } finally { await rig.close(); }
 });
+
+test('a click on a place counts when something changes there, a script can say where that is, and a reload keeps what was saved', { skip }, async () => {
+  const html = `<!doctype html><body style="margin:0"><canvas id=c width=900 height=600></canvas><script>const x = c.getContext('2d'), bulb = { x: 300, y: 200 }; let n = +(localStorage.n || 0);
+    c.onclick = e => { if (Math.hypot(e.clientX - bulb.x, e.clientY - bulb.y) < 12) { n++; localStorage.n = n; } };
+    function f() { x.fillStyle = '#013'; x.fillRect(0, 0, 900, 600); x.fillStyle = ['red', 'lime'][n % 2]; x.beginPath(); x.arc(300, 200, 7, 0, 7); x.fill(); requestAnimationFrame(f); } f();</script>`;
+  const go = async (...steps: string[]) => { const s = parseSteps(steps), t = await tryPage({ start: 'a.html', steps: s, signal: signal(), command, read: page(html) }); return { t, said: report('a.html', s, t) }; };
+  const [hit, miss, none] = await Promise.all([go('click js bulb', 'reload', 'js n'), go('click 500,300'), go('click js gone')]);
+  assert.equal(hit.t.seen[1].near, true); assert.ok(hit.t.seen[1].moved); assert.equal(hit.t.seen[3].said, '1', 'it is remembered');
+  assert.equal(miss.t.seen[1].near, false); assert.match(miss.said, /Nothing changed at the place that was clicked/);
+  assert.match(none.said, /Not done: "js gone" gave no place on the page[^]*gone is not defined/);
+});

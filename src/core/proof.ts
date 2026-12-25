@@ -4,16 +4,16 @@
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
 import { TUNES, compareTune, tuneSays } from './tunes.ts';
-import { BUSY, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
+import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true'; js: string; at?: number[] };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
-export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string };
+export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean };
 /** hint: the check itself could not be carried out, so it says nothing about the page. */
 export type Verdict = { ok: boolean; facts: string; hint?: boolean };
 
-export const MOST_CHECK_STEPS = 10;
+export const MOST_CHECK_STEPS = 16;
 export const FORMS = '"looks changed" (more than text looks different), "sound" (something can be heard), "sound ended", "text: words that must stand on the page", "value changed: a script expression", "js: a script expression that must be true", "no faults" (nothing reported, nothing missing, nothing wanted from the internet)';
 /** The line is about something that reacts or changes, so that a count or a value alone does not prove it. */
 const CHANGES = /\b(?:chang|switch|start|stop|flash|blink|animat|mov|follow|react|press|click|keys?\b|toggl|play|glow|dim)\w*/i;
@@ -90,7 +90,7 @@ export function ready(line: string, check: Check): Ready {
   if (check.steps.length > MOST_CHECK_STEPS) throw new Error(`a check has at most ${MOST_CHECK_STEPS} steps. Do only what this line says, on the freshly opened page.`);
   const steps = parseSteps(check.steps), asked = wantsOf(check.expect), asks = asked.filter(w => w.kind !== 'looks'), has = (k: Want['kind']) => wants.some(w => w.kind === k); let wants = asked;
   // Reading a value is nothing the person does, unless the script itself clicks or sets something.
-  const acts = (s: Step) => s.do !== 'wait' && s.do !== 'look' && (s.do !== 'js' || /\bclick\s*\(|dispatchEvent|\.(?:value|checked)\s*=[^=]/.test(s.text));
+  const acts = (s: Step) => s.do !== 'wait' && s.do !== 'look' && s.do !== 'reload' && (s.do !== 'js' || /\bclick\s*\(|dispatchEvent|\.(?:value|checked)\s*=[^=]/.test(s.text));
   const last = steps.findLastIndex(acts), stops = (s: Step) => s.do !== 'js' && ENDS.test(s.text);
   const mark = !ENDS.test(what) && last > 0 && stops(steps[last]) ? steps.findLastIndex((s, i) => i < last && acts(s) && !stops(s)) : last;
   if (last < 0) {
@@ -124,7 +124,7 @@ export function ready(line: string, check: Check): Ready {
     } else if (w.kind === 'true') { out.push(js(w.js)); w.at = [out.length - 1]; }
   }
   const tune = SOUND.test(what) || has('sound') ? TUNES.find(t => low(what).replace(/[^a-z ]/g, '').includes(low(t.title.replace(/ \(.*$/, '')).replace(/[^a-z ]/g, '')))?.name : undefined;
-  return { check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
+  return { check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), ...(/\bclick\w*\s+(?:on\s+)?(?:a|an|any|each|every|one|single|the)\s+(?:\w+\s+)?(?:bulb|lamp|light)\b/i.test(what) ? { there: true } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
 }
 
 /** Begins what is said about a page that never got as far as the steps. */
@@ -140,8 +140,8 @@ export function judge(r: Ready, t: Trial): Verdict {
   const mine = new Set(r.wants.flatMap(w => ('at' in w && w.at) || []));
   steps.forEach((s, i) => { const v = seen[i + 1]; if (v.said !== undefined && !mine.has(i) && s.do !== 'js') wrong.push(`"${words(s)}" could not be done: ${v.said.slice(0, 120)}`);
     else if (s.do === 'js' && !mine.has(i) && /^that failed/.test(v.said ?? '')) wrong.push(`the step "${words(s)}" itself has a fault and was not done: ${v.said!.slice(0, 160)}`); });
-  const small = (v: Trial['seen'][number]) => { const s = steps[seen.indexOf(v) - 1]; return !!s && tiny(s, v.moved, moves); };
-  const real = (v: Trial['seen'][number]) => r.strict && v.only || small(v) ? 0 : v.moved ?? 0;
+  const small = (v: Trial['seen'][number]) => { const s = steps[seen.indexOf(v) - 1]; return !!s && tiny(s, v.moved, moves, v.near); };
+  const real = (v: Trial['seen'][number]) => r.strict && v.only || small(v) || (r.there && v.near === false) ? 0 : v.moved ?? 0;
   const after = seen.slice(last + 1), did = last >= 0 ? `"${words(steps[last])}"` : 'opening';
   for (const w of r.wants) {
     if (w.kind === 'clean') { const n = t.faults.reduce((x, f) => x + f.times, 0), what = [n ? `the page reported ${n} fault${n === 1 ? '' : 's'}` : '', t.missing.length ? `it did not get ${t.missing.slice(0, 3).join(', ')}` : '', t.outside.length ? `it wanted from the internet: ${t.outside.slice(0, 3).join(', ')}` : ''].filter(Boolean); if (what.length) bad.push(what.join(', ')); else good.push('the page reported no fault and wanted nothing from the internet'); continue; }
@@ -173,10 +173,13 @@ export function judge(r: Ready, t: Trial): Verdict {
   const played = r.tune ? compareTune(seen.reduce((n, v) => ((v.sound?.notes?.length ?? 0) > n.length ? v.sound!.notes : n), [] as string[])) : null;
   if (played && played.tune.name === r.tune) { if (played.wrong.length > 2) bad.push(tuneSays(played)); else if (!played.wrong.length) good.push(`the ${played.of} notes are those of ${played.tune.title}`); }
   if (bad.length) steps.forEach((s, i) => { if (seen[i + 1].loose) wrong.push(`no button is called "${s.text.slice(0, 40)}", only some text with this word was clicked`); });
+  // A click beside the lamp is no fault of the page.
+  const missed = bad.length ? steps.findIndex((s, i) => atPlace(s) && seen[i + 1].near === false) : -1;
+  if (missed >= 0) wrong.push(`"${words(steps[missed])}" changed nothing at that place, so perhaps nothing is there. "click js [thing.x, thing.y]" clicks where a script says it is`);
   if (wrong.length) return { ok: false, hint: true, facts: `the check could not be carried out: ${wrong.join('; ')}. Either the page lacks this, or the check is wrong. Look, then repair the one or the other`.slice(0, 600) };
   // The values are right, and on a page where everything moves one small change does not stand out: that is no proof against the page.
   // A click on one lamp changes so little that no picture can prove it there, and four rounds went by over that. The value did change: that is said, and what could not be measured as well.
-  const spot = last >= 0 && (steps[last].x !== undefined || steps[last].do === 'js');
+  const spot = last >= 0 && (atPlace(steps[last]) || steps[last].do === 'js');
   if (bad.length === 1 && bad[0].endsWith(REST) && spot && r.wants.some(w => w.kind === 'changed')) return { ok: true, facts: `${good.join('; ')}. Whether one sees it could not be measured, because the page moves all the time`.slice(0, 600) };
   if (bad.length === 1 && bad[0].endsWith(REST) && r.wants.some(w => w.kind === 'true' || w.kind === 'changed')) return { ok: false, hint: true, facts: `${good.join('; ')}. But whether it can be seen could not be told, because the page moves all the time`.slice(0, 600) };
   // Bulbs that vanish because the drawing stopped look changed as well: a page that breaks proves nothing. What a page only writes to its log is no break.

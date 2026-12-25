@@ -251,7 +251,7 @@ async function trial({ start, steps, site, pictures, halt }) {
   const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
   // was: the last two calm looks. noise: how much two looks differ by themselves; lasting: the same for what stays changed.
   // pulse: how much differed between the newest looks, without what passes by: lights that run or blink. null: there was only one look.
-  let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0, pulse = null;
+  let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0, pulse = null, spot = null;
   const beat = l => { let m = null; for (let i = 0; i < l.length; i++) for (let k = 0; k < i; k++) m = Math.max(m ?? 0, differs([l[k]], [l[i]], marks)); return m; };
   // Pictures for a model that can see: where it asked to look, or else how the page is at the end.
   const pics = [], wants = steps.filter(s => s.do === 'look').length;
@@ -279,7 +279,7 @@ async function trial({ start, steps, site, pictures, halt }) {
   const look = async (quiet = false, glance = false) => {
     const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0, marks: [] };
     const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part), held = (v.controls ?? []).map(part); delete v.marks; delete v.labels; delete v.controls;
-    const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); delete v.wide; delete v.high;
+    const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); const wide0 = v.wide, high0 = v.high; delete v.wide; delete v.high;
     if (glance) return { ...v, moved: null, ...await heard() };
     const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)], most = [...near, ...controls, ...held]; let now, moved = null, only = false, livelier = false, stirs = 0; const looks = [];
     // "Nothing changed" is said only after three looks over about a second: a lamp that flashes may be dark at the first.
@@ -310,10 +310,17 @@ async function trial({ start, steps, site, pictures, halt }) {
       calmer = true;
       for (let i = 0; i < 5 && calmer; i++) { await sleep(150); const c = await calm(); if (!c || Math.max(...looks.map(l => differs([l], [c.out], near))) * 4 >= ran) calmer = false; }
     }
+    // Right where it was clicked: did something change there, and does that place not change by itself?
+    let near1;
+    if (spot && !quiet && was.length > 1 && looks.length) {
+      const [px, py] = [spot.x / wide0 * PW, spot.y / high0 * PH], r = Math.max(6, 24 / wide0 * PW), here = (a, b) => { let n = 0; for (let y = Math.max(0, Math.floor(py - r)); y <= Math.min(PH - 1, py + r); y++) for (let x = Math.max(0, Math.floor(px - r)); x <= Math.min(PW - 1, px + r); x++) { const i = (y * PW + x) * 4; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36) n++; } return n; };
+      if (here(was[0], was[1]) < 3) { near1 = here(was.at(-1), looks.at(-1)) >= 4; if (near1 && !moved) moved = 0.01; }
+    }
+    spot = null;
     if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
     if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
     const self = quiet ? Math.round(noise * 100) / 100 : 0;
-    return { ...v, moved: quiet ? null : moved, ...(self ? { self } : {}), ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...await heard() };
+    return { ...v, moved: quiet ? null : moved, ...(self ? { self } : {}), ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...(near1 !== undefined ? { near: near1 } : {}), ...await heard() };
   };
 
   async function heard() { const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null; return sound ? { sound } : {}; }
@@ -325,6 +332,7 @@ async function trial({ start, steps, site, pictures, halt }) {
     loose = false;
     if (s.do === 'look') return void await keep();
     if (s.do === 'wait') return void await sleep(s.ms);
+    if (s.do === 'reload') { await soon(new Promise(ok => { wc.once('did-finish-load', ok); wc.reload(); }), 12000); return void await sleep(500); }
     if (s.do === 'js') { let r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false });
       // An answer that comes later (a promise) is waited for, but not for ever: that is slow, not stuck.
       const id = r.result?.objectId;
@@ -359,9 +367,13 @@ async function trial({ start, steps, site, pictures, halt }) {
         if (s.do === 'hold') { const end = Date.now() + s.ms; while (Date.now() < end) { await sleep(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
         await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined }));
       } else {
-        const at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
+        let at;
+        if (/^js\s/.test(s.text)) {
+          const r = await ask(`(() => { const p = (${s.text.slice(3)}\n); return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
+          at = r.result?.value; if (r.exceptionDetails || !(at?.x >= 0 && at.y >= 0)) return { said: `"${s.text.slice(0, 100)}" gave no place on the page, so nothing was clicked. It must give [x, y] or a thing with x and y${r.exceptionDetails ? `. It failed: ${String(r.exceptionDetails.exception?.description ?? '').split('\n')[0].slice(0, 160)}` : ''}` };
+        } else at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
         if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
-        loose = !!at.loose;
+        loose = !!at.loose; if (s.x !== undefined || /^js\s/.test(s.text)) spot = at;
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
         if (!i) { await sleep(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(); if (c) l.push(c.out); } if (l.length) was = l; if (l.length > 1) pulse = beat(l); }     // a button that only lights up under the mouse has done nothing yet
