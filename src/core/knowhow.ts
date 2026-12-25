@@ -89,6 +89,12 @@ export function fitting(sheets: Sheet[], request: string): string[] {
   return sheets.map(s => ({ s, n: s.name.startsWith('tune-') ? (all.includes(s.name.slice(5)) ? 9 : 0) : [...stems(`${s.name} ${s.about}`)].filter(w => words.has(w)).length })).filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5).map(x => x.s.name);
 }
 
+/** The "Rules that are often broken" of the first sheets named that have some. Qwen4 was told to read the sheet for its house and its tree, and went on without opening it: the rules now come to the model by themselves. Not those of a project's own sheets, which are read on purpose. */
+export function rulesOf(sheets: Sheet[], names: string[], most = 3): string {
+  const rules = names.map(n => sheets.find(s => s.name === n && !s.own)).map(s => ({ n: s?.name, r: /^Rules that are often broken:\n((?:- .+(?:\n|$))+)/m.exec(s?.text ?? '')?.[1].trimEnd() }));
+  return rules.filter(x => x.r).slice(0, most).map(x => `Rules from ${x.n}:\n${x.r}`).join('\n');
+}
+
 /** The list: one line a sheet, the tunes together in one line. short: names only, for a model with little memory. */
 export function listSheets(sheets: Sheet[], short = false): string {
   const tunes = sheets.filter(s => !s.own && s.name.startsWith('tune-')), rest = sheets.filter(s => !tunes.includes(s));
