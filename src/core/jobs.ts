@@ -80,6 +80,7 @@ export type Job = {
   helpers?: HelperView[];          // the helpers this job has had, for the screens
   aside?: boolean;                 // it gave its turn away and waits for its helpers
   changed?: string[];              // files it changed that nobody has looked at since
+  changedAt?: number;              // the round in which it last changed a file
   touchedAny?: string[];           // every file it or a helper changed, looked at or not
   plan?: PlanLine[];               // what was asked for, line by line
   after?: string[];                // the earlier answers of the same conversation, the newest last (see answers.ts); not kept on disk
@@ -101,7 +102,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'after' | 'touchedAny' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
@@ -152,6 +153,8 @@ const MOST_AFTER = 4;            // of how many earlier answers a model is told 
 const AUTO = 'auto';             // the brain id that means: Atlas chooses
 // After this many rounds of tool use the brain must answer in words: in general, in a workspace, and while the owner lifted the limit.
 const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000, ROUNDS_LOOK = 20;
+// Work with a list that is not finished may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
+const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 /** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
 export const STEP_SPACE = 'door step';
 /** Where the questions of a game are written. The answers are in them, so the door never shows this work to the person who asked. */
@@ -531,7 +534,7 @@ export class Jobs extends EventEmitter {
         if (look) await this.judged(job, look, brain, grant.engineUrl, ac.signal);
         if (judge) onlyJudged = true;
         else if (job.kind === 'text') {
-          const toolCtx = this.ctx(job, ac.signal, brain), most = this.rounds(job, toolCtx);
+          const toolCtx = this.ctx(job, ac.signal, brain); let most = this.rounds(job, toolCtx);
           // How much this model can keep in mind, in tokens. 0: not known.
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
           let beat = 0, ran = 0, plain = false, spare = 1;     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
@@ -595,6 +598,7 @@ export class Jobs extends EventEmitter {
               this.emit('reset', job);
             }
             hear();
+            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && job.plan?.some(l => !l.done) && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
             // Describing tools takes room in a model's memory. The ones this request seems to need are described; the brain can fetch the others.
@@ -943,6 +947,7 @@ export class Jobs extends EventEmitter {
   touched(job: Job, files: string[]) {
     job.changed = [...new Set([...(job.changed ?? []), ...files])].slice(-60);
     job.touchedAny = [...new Set([...(job.touchedAny ?? []), ...files])].slice(-60);
+    job.changedAt = job.toolSteps;
     this.emit('touched', job, files);
     if (job.verdict === 'good') job.verdict = undefined;
     job.notes = job.notes?.filter(n => n !== CHECKED && n !== TRIED);
@@ -1064,7 +1069,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, ...rest } = job;
+    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial, ...(plan ? { plan } : {}) } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

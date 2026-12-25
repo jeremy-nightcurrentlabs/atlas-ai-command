@@ -12,7 +12,7 @@ import { badgeText, draw } from '../src/badges.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), dist = path.resolve(process.env.SITE_DIST ?? path.join(root, 'dist'));
 const read = f => fs.readFileSync(path.join(dist, f), 'utf8'), SITE = 'https://atlasaicommand.com/';
 const release = JSON.parse(fs.readFileSync(path.join(root, 'src/release.json'), 'utf8'));
-const files = fs.readdirSync(dist, { recursive: true }).map(String).filter(f => f.endsWith('.html')), pages = files.map(f => ({ f, h: read(f) }));
+const files = fs.readdirSync(dist, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).filter(f => f.endsWith('.html')), pages = files.map(f => ({ f, h: read(f) }));
 const listed = pages.filter(p => !/name="robots" content="noindex/.test(p.h));
 const decode = s => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 const text = h => decode(h.replace(/<[^>]+>/g, '')).replace(/\s+/g, '');
@@ -61,7 +61,7 @@ test('every page has a link to the source code in its footer', () => {
 });
 
 test('a file is not much heavier than today. Raise a limit only when the new weight is worth it', () => {
-  const KB = 1000, size = f => fs.statSync(path.join(dist, f)).size, all = fs.readdirSync(dist, { recursive: true }).map(String).map(f => f.replace(/\\/g, '/')).filter(f => fs.statSync(path.join(dist, f)).isFile());
+  const KB = 1000, size = f => fs.statSync(path.join(dist, f)).size, all = fs.readdirSync(dist, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).map(f => f.replace(/\\/g, '/')).filter(f => fs.statSync(path.join(dist, f)).isFile());
   // Letters such as those of Russian and Thai take two or three bytes each, so a translated page may be heavier.
   const LIMITS = [[/^(?!..\/).*\.html$/, 70], [/^..\/.*\.html$/, 140], [/\/site\.css$/, 44], [/\/site\.js$/, 36], [/^search\.json$/, 190], [/^..\/search\.json$/, 460], [/\.woff2$/, 42], [/^assets\/shots\//, 165], [/^assets\/og/, 185], [/^assets\/brand\//, 35], [/^assets\/badges\//, 8]];
   for (const f of all) { const most = LIMITS.find(([r]) => r.test(f))?.[1]; if (most) assert.ok(size(f) <= most * KB, `${f} has ${Math.round(size(f) / KB)} KB, and the limit is ${most} KB`); }
@@ -77,7 +77,7 @@ test('the texts that site.js writes are the ones that get translated', () => {
 
 test('every class has a style or is used by site.js', () => {
   const known = new Set([...fs.readFileSync(path.join(root, 'assets/site.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/\.([a-z][\w-]*)/gi), ...fs.readFileSync(path.join(root, 'assets/site.js'), 'utf8').matchAll(/['"`][^'"`\n]*?\.([a-z][\w-]*)/gi)].map(m => m[1]));
-  const content = path.join(root, 'content'), from = fs.readdirSync(content, { recursive: true }).map(String).filter(f => f.endsWith('.html')).map(f => ({ f: 'content/' + f, h: fs.readFileSync(path.join(content, f), 'utf8') }));
+  const content = path.join(root, 'content'), from = fs.readdirSync(content, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).filter(f => f.endsWith('.html')).map(f => ({ f: 'content/' + f, h: fs.readFileSync(path.join(content, f), 'utf8') }));
   for (const { f, h } of [...from, ...pages]) for (const [, c] of h.matchAll(/<[a-z][^>]*\sclass="([^"]*)"/g)) for (const x of c.split(/\s+/).filter(Boolean)) assert.ok(known.has(x), `${f}: the class "${x}" is neither in site.css nor in site.js`);
 });
 

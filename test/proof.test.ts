@@ -109,6 +109,26 @@ test('a step with a fault of its own is named, and the page is not blamed for it
   assert.deepEqual([v.ok, v.hint], [false, true]); assert.match(v.facts, /the step "js click\(\(" itself has a fault and was not done: that failed: SyntaxError: missing \)/);
 });
 
+test('a remark behind a check does not make it unreadable: what is meant stands in it or among the steps', () => {
+  const js = (line: string, steps: string[], expect: string) => ready(line, { page: 'a.html', steps, expect: [expect] }).wants.flatMap(w => ('js' in w ? [w.js] : []))[0];
+  const bulb = 'clicking a bulb changes its color', click = ['js bulbs[0].color', 'click js [bulbs[0].x, bulbs[0].y]', 'js bulbs[0].color'];
+  assert.equal(js(bulb, click, 'value changed: bulbs[0].color after the click is a different colour from before it'), 'bulbs[0].color');
+  assert.equal(js(bulb, ['click js [bulbs[0].x, bulbs[0].y]'], 'value changed: bulbs[0].color differs from before the click'), 'bulbs[0].color');
+  assert.equal(js(bulb, click, 'value changed'), 'bulbs[0].color');
+  assert.equal(js('Space starts and stops the patterns', ['js on', 'press Space', 'js on', 'press Space', 'js on'], 'value changed: on is false, then true, then false again'), 'on');
+  assert.equal(js('the slider changes the speed', ["js speed + '|' + shown.textContent", 'js slider.value = 2.5', "js speed + '|' + shown.textContent"], 'value changed: 1|1.0× before, 2.5|2.5× after'), "speed + '|' + shown.textContent");
+  assert.equal(js('snow falls', ['js flakes.some(f => f.y > 0)'], 'js: a true value, snowflakes exist'), 'flakes.some(f => f.y > 0)');
+  assert.throws(() => js('the slider changes the speed', ['press 2'], 'value changed: it goes up and is higher'), /not a script expression/);
+  // What is kept over a reload is compared with how the page first opened.
+  const kept = ready('the color is remembered', { page: 'a.html', steps: ['click js [b.x, b.y]', 'reload'], expect: ['value changed: b.color'] }); assert.deepEqual(kept.wants[0], { kind: 'changed', js: 'b.color', at: [0, 3] });
+});
+
+test('lights that go on moving after the key that should stop them are named, and the notes of a tune are checked by the tune', () => {
+  const r = ready('Space starts and stops the lights', { page: 'a.html', steps: ['press Space'], expect: ['looks changed'] }), v = judge(r, trial(view('a', null, { self: 2 }), view('b')));
+  assert.deepEqual([v.ok, v.hint], [false, true]); assert.match(v.facts, /moves after "press Space" as much as before/);
+  assert.deepEqual(ownCheck("The tune's notes are the correct Jingle Bells notes", 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['sound'] }); assert.equal(ownCheck('the right notes stand on the list', 'a.html'), null);
+});
+
 test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {
   const own = ownCheck('Number keys 1 to 3 switch between light patterns', 'a.html')!; assert.deepEqual(own.steps, ['press 2', 'press 3', 'press 1', 'press 3', 'press 1']);
   assert.deepEqual(ownCheck('Play button plays Jingle Bells with browser sound and lights flash in time with notes', 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['looks changed', 'sound'] }); assert.equal(ownCheck('Stop stops the music and the lights that play along', 'a.html'), null);

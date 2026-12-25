@@ -16,9 +16,9 @@ const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
 // How many checks of one line may be unreadable. By its third list a model had learned to write good ones, and with a limit of two nobody read them.
 const MOST_VAIN = 4;
 // How often the checks are run again after a change without the model asking: each time takes some seconds.
-const MOST_AGAIN = 8;
+const MOST_AGAIN = 14;
 // One check may take this long, and all checks of one go together that long: a page caught in a loop must not hold up the answer.
-const ONE_CHECK = 50_000, ALL_CHECKS = 120_000;
+const ONE_CHECK = 60_000, ALL_CHECKS = 150_000;
 const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php|vue|svelte|sh|ps1)$/i;
 const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');

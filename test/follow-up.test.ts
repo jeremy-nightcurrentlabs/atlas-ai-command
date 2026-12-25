@@ -42,6 +42,19 @@ test('the next request is told which files were made, changed, moved and deleted
   } finally { await b.rig.close(); }
 });
 
+test('work with an open list gets more than 40 rounds while it changes files, and reading the same lines again and again does not count', async () => {
+  const b = await bench();
+  try {
+    const list = b.use('keep_plan', { lines: [{ what: 'A song' }] }), n = (i: number) => b.use('write_file', { path: 'a.txt', content: 'version ' + i });
+    const on = await b.ask(steps(list, ...Array.from({ length: 44 }, (_, i) => n(i))));
+    assert.ok(on.toolSteps >= 45, String(on.toolSteps)); assert.equal(fs.readFileSync(b.file('a.txt'), 'utf8'), 'version 43');
+    const off = await b.ask(steps(list, ...Array.from({ length: 44 }, () => b.use('read_file', { path: 'a.txt' }))));
+    assert.equal(off.toolSteps, 40); assert.match(off.detail, /stopped using tools after 40 rounds/);
+    const reads = off.messages!.filter(m => m.role === 'tool' && m.name === 'read_file').map(m => m.content);
+    assert.doesNotMatch(reads[1], /You have now read/); assert.match(reads.at(-1)!, /You have now read these lines \d+ times/);
+  } finally { await b.rig.close(); }
+});
+
 test('what the person undid is told as undone, and a file that was left is still told as changed', async () => {
   const b = await bench();
   try {
