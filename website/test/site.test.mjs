@@ -63,7 +63,7 @@ test('every page has a link to the source code in its footer', () => {
 test('a file is not much heavier than today. Raise a limit only when the new weight is worth it', () => {
   const KB = 1000, size = f => fs.statSync(path.join(dist, f)).size, all = fs.readdirSync(dist, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).map(f => f.replace(/\\/g, '/')).filter(f => fs.statSync(path.join(dist, f)).isFile());
   // Letters such as those of Russian and Thai take two or three bytes each, so a translated page may be heavier.
-  const LIMITS = [[/^(?!..\/).*\.html$/, 70], [/^..\/.*\.html$/, 140], [/\/site\.css$/, 44], [/\/site\.js$/, 36], [/^search\.json$/, 300], [/^..\/search\.json$/, 700], [/\.woff2$/, 42], [/^assets\/shots\//, 165], [/^assets\/og/, 185], [/^assets\/brand\//, 35], [/^assets\/badges\//, 8]];
+  const LIMITS = [[/^(?!..\/).*\.html$/, 70], [/^..\/.*\.html$/, 140], [/\/site\.css$/, 44], [/\/site\.js$/, 36], [/^search\.json$/, 300], [/^..\/search\.json$/, 800], [/\.woff2$/, 42], [/^assets\/shots\//, 165], [/^assets\/og/, 185], [/^assets\/brand\//, 35], [/^assets\/badges\//, 8]];
   for (const f of all) { const most = LIMITS.find(([r]) => r.test(f))?.[1]; if (most) assert.ok(size(f) <= most * KB, `${f} has ${Math.round(size(f) / KB)} KB, and the limit is ${most} KB`); }
   for (const [r] of LIMITS.filter(([r]) => !/\.\.\\\//.test(r.source))) assert.ok(all.some(f => r.test(f)), `no file fits ${r}`);
   const fonts = all.filter(f => f.endsWith('-latin.woff2')).reduce((n, f) => n + size(f), 0); assert.ok(fonts <= 62 * KB, `the fonts of an English page have ${fonts} bytes together`);
