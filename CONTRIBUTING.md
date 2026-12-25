@@ -43,6 +43,8 @@ pretend engines and prints the address to open. `node tools/dev/demo-mesh.ts` do
 
 - **Plain words.** The people who use Atlas are not programmers. Text on screen says what
   happened and what to do next, with no jargon.
+- **Languages.** Write English in the code, and nothing else. The other 24 languages stand in
+  `src/ui/words/`: [docs/TRANSLATING.md](docs/TRANSLATING.md).
 - **No new packages in the core.** `src/core` uses only what is built into Node.js. This is a
   security decision, not a style preference.
 - **No build step.** TypeScript is run directly by Node.js; the screens are plain HTML, CSS and

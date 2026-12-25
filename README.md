@@ -266,7 +266,7 @@ Atlas is written in TypeScript, which Node.js runs directly, so there is no buil
 
 ## Contributing
 
-Bug reports, ideas and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the few rules. Please report a security problem [privately](SECURITY.md#reporting-a-problem).
+Bug reports, ideas and changes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the few rules. Atlas speaks 25 languages, and [a better translation](docs/TRANSLATING.md) is welcome too. Please report a security problem [privately](SECURITY.md#reporting-a-problem).
 
 ## License
 
