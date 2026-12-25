@@ -139,6 +139,8 @@ function tools(core: Core): ToolDef[] {
     return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;
   };
   const anyChangeable = () => here().some(w => w.write);
+  // In a folder without a version history these can only fail, and saving asks the owner first: an answer waited five minutes for a yes that could not have helped.
+  const history = (ctx: ToolCtx) => { if (!ctx.workspaceId) return true; try { return ws.hasHistory(ctx.workspaceId); } catch { return true; } };
   const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
   // Change tools are not offered at all while no workspace allows changes, so nothing is asked of the owner for nothing.
   const change = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'change', available: anyChangeable, free: (args, ctx) => !!find(args.workspace, ctx).free, ...def });
@@ -381,6 +383,7 @@ function tools(core: Core): ToolDef[] {
     }),
 
     look({
+      available: ctx => anyWorkspace() && history(ctx),
       name: 'file_history', title: 'See what has changed',
       description: 'Says where a workspace stands in its version history: the branch it is on and which files were added, changed or deleted since the last saved version. Use it before save_version, or to see what work is unsaved. Use show_changes to see the changes inside one file.',
       parameters: { type: 'object', properties: { workspace: WORKSPACE } },
@@ -398,6 +401,7 @@ function tools(core: Core): ToolDef[] {
     }),
 
     look({
+      available: ctx => anyWorkspace() && history(ctx),
       name: 'show_changes', title: 'See the changes in a file',
       description: 'Shows what changed inside one file since the last saved version, as removed lines (starting with -) and added lines (starting with +). Use it to review work before saving a version. Files that usually hold passwords are never shown.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file to compare with its last saved version.' } } },
@@ -417,6 +421,7 @@ function tools(core: Core): ToolDef[] {
     }),
 
     change({
+      available: ctx => anyChangeable() && history(ctx),
       name: 'save_version', title: 'Save a version',
       description: 'Saves a version of everything that has changed in a workspace into its version history, with a short note saying what changed (a commit of all changes). Use it when a piece of work is finished and the person wants it kept. It does not send anything anywhere. Use file_history first to see what would be saved.',
       parameters: { type: 'object', required: ['message'], properties: { workspace: WORKSPACE, message: { type: 'string', description: `A short note saying what changed, up to ${MAX_NOTE} characters.` } } },

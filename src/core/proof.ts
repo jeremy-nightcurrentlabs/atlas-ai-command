@@ -3,7 +3,7 @@
 // a few steps and what must be true after them; Atlas opens the page anew, with nothing pressed before, does the steps and
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
-import { parseSteps, type Step, type Trial } from './try-page.ts';
+import { BUSY, parseSteps, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string } | { kind: 'changed' | 'true'; js: string; at?: number[] };
@@ -116,7 +116,6 @@ export function ready(line: string, check: Check): Ready {
 }
 
 const REST = ' (the page moves all the time, so a small change can be missed)';
-const BUSY = 0.3;                                                    // percent. Falling snow alone stays under 0.1
 const words = (s: Step) => `${s.do} ${s.do === 'wait' ? s.ms : s.text}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 60);
 const low = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** What the trial proves. The facts are what was measured, short enough for a small memory. */
@@ -156,6 +155,9 @@ export function judge(r: Ready, t: Trial): Verdict {
   if (wrong.length) return { ok: false, hint: true, facts: `the check could not be carried out: ${wrong.join('; ')}. Either the page lacks this, or the check is wrong. Look, then repair the one or the other`.slice(0, 600) };
   // The values are right, and on a page where everything moves one small change does not stand out: that is no proof against the page.
   if (bad.length === 1 && bad[0].endsWith(REST) && r.wants.some(w => w.kind === 'true' || w.kind === 'changed')) return { ok: false, hint: true, facts: `${good.join('; ')}. But whether it can be seen could not be told, because the page moves all the time`.slice(0, 600) };
+  // Bulbs that vanish because the drawing stopped look changed as well: a page that breaks proves nothing. What a page only writes to its log is no break.
+  const broke = t.faults.filter(f => !f.text.startsWith('console.'));
+  if (!bad.length && broke.length) bad.push(`${good.join('; ').slice(0, 250)}, BUT the page broke ${broke[0].step ? `at "${words(steps[broke[0].step - 1])}"` : 'while it was opening'}`);
   const faults = t.faults.reduce((n, f) => n + f.times, 0);
   if (bad.length && faults) bad.push(`the page reported ${faults} fault${faults === 1 ? '' : 's'}, first: ${t.faults[0].text.slice(0, 160)}`);
   if (bad.length && t.missing.length) bad.push(`the page did not get: ${t.missing.slice(0, 3).join(', ')}`);
