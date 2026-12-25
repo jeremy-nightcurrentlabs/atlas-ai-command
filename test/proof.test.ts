@@ -93,6 +93,18 @@ test('on a page that moves all the time "only the text changed" is not said as i
   assert.match(said(0.6), /ONLY THE TEXT CHANGED[^]*a small change can be missed/); assert.doesNotMatch(said(0.07), /can be missed/);
 });
 
+test('a change no bigger than what moves by itself proves nothing for a key, and still counts for a click on one place', () => {
+  const at = (step: string, moved: number, self = 0.07) => judge(ready('the lights change', { page: 'a.html', steps: [step], expect: ['looks changed'] }), trial(view('x', null, { self }), view('y', moved)));
+  assert.equal(at('press 2', 0.04).ok, false); assert.match(at('press 2', 0.04).facts, /only 0\.04% of the page looked different, no more than what moves there by itself/);
+  assert.deepEqual([at('press 2', 0.04, 0).ok, at('press 2', 0.3).ok, at('press 2', 0.6, 0.5).ok, at('click 20,30', 0.04).ok, at('click Play', 0.04).ok], [true, true, true, true, false]);
+  assert.match(report('a.html', parseSteps(['press 2']), trial(view('x', null, { self: 0.07 }), view('y', 0.04))), /0\.04% of the page looks different\. THAT IS NO MORE THAN WHAT MOVES/);
+});
+
+test('a step with a fault of its own is named, and the page is not blamed for it', () => {
+  const r = ready('clicking a bulb changes its color', { page: 'a.html', steps: ['js click(('], expect: ['looks changed'] }), v = judge(r, trial(view('x', null), { ...view('x', 0), said: 'that failed: SyntaxError: missing ) after argument list' }));
+  assert.deepEqual([v.ok, v.hint], [false, true]); assert.match(v.facts, /the step "js click\(\(" itself has a fault and was not done: that failed: SyntaxError: missing \)/);
+});
+
 test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {
   const own = ownCheck('Number keys 1 to 3 switch between light patterns', 'a.html')!; assert.deepEqual(own.steps, ['press 2', 'press 3', 'press 1', 'press 3', 'press 1']);
   assert.deepEqual(ownCheck('Play button plays Jingle Bells with browser sound and lights flash in time with notes', 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['looks changed', 'sound'] }); assert.equal(ownCheck('Stop stops the music and the lights that play along', 'a.html'), null);

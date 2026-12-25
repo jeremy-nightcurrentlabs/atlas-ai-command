@@ -179,6 +179,8 @@ const badCall = (c: ToolCall) => c.bad === 'cut'
 export class Jobs extends EventEmitter {
   private d: Deps;
   live = new Map<string, Job>();
+  /** Work in a workspace: this many tokens of hidden thinking in one round, and it is stopped and asked again without. Rounds that thought longer wrote 10,000 tokens and more for nothing. Shorter in the tests. */
+  thinkMost = 6000;
   closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
   private compactor = new Compactor();
   private finished: Job[] = [];        // recent, in memory only, for the dashboard
@@ -530,7 +532,7 @@ export class Jobs extends EventEmitter {
           const toolCtx = this.ctx(job, ac.signal, brain), most = this.rounds(job, toolCtx);
           // How much this model can keep in mind, in tokens. 0: not known.
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
-          let beat = 0, plain = false, spare = 1;     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
+          let beat = 0, ran = 0, plain = false, spare = 1;     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
           // A conversation that would fill the model's memory: its older part is summed up first. Tools need room of their own.
           const compact = async (limit: number) => {
@@ -617,6 +619,8 @@ export class Jobs extends EventEmitter {
             if (told.gone) note('a picture you sent was no longer there, so the model went by your words');
             const sent = !job.partial && (few || last || job.wordless) ? [...told.messages, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : told.messages;
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
+            // Only this one request is ended when its thinking runs away.
+            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && specs.length > 0 && !plain; let thought = 0;
             const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
@@ -625,9 +629,9 @@ export class Jobs extends EventEmitter {
             try {
               await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, maxTokens: job.maxTokens, temperature: job.temperature,
                 tools: specs.length ? specs : undefined }, {
-                signal: ac.signal, engineUrl: grant.engineUrl, ...this.toOther(job, brain),
+                signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
-                onThinking: () => { if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkMost && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
                 onPace: (n, roughly) => pace.tick(n, roughly),
                 onPaceTotal: (n, ms) => pace.total(n, ms),
@@ -644,6 +648,12 @@ export class Jobs extends EventEmitter {
                 },
               });
             } catch (e) {
+              if (enough.signal.aborted && !ac.signal.aborted) {
+                aiLog(job.id, 'its thinking was stopped, and it is asked again without', { tokens: thought, ms: Date.now() - began });
+                job.tokensOut += Math.max(job.segOut ?? 0, thought); job.segIn = 0; job.segOut = 0; job.partial = ''; job.thinking = false; ran++; plain = true;
+                note('stopped a round of hidden thinking that went on and on, and asked again without it');
+                continue;
+              }
               if (!ac.signal.aborted) aiLog(job.id, 'THE MODEL DID NOT ANSWER', { why: (e as Error).message.slice(0, 160), afterMs: Date.now() - began, ...((e as any).tooLong ? { tooLong: true, asked: (e as any).asked, fits: (e as any).fits } : {}) });
               // The engine may not have room for a picture, or not understand it: go on without.
               if (sight && !ac.signal.aborted && !job.partial) { this.sights.delete(job.id); continue; }
@@ -676,13 +686,14 @@ export class Jobs extends EventEmitter {
             // All of its room went to hidden thinking and not one word was written: ask once more, without the thinking.
             if (!calls.length && full && !job.partial && !brain.pool) {
               if (!plain) {
-                plain = true; spare = 0.75; job.thinking = false;
+                plain = true; ran++; spare = 0.75; job.thinking = false;
                 job.notes = job.notes?.filter(n => n !== LENGTH); note('asked again without hidden thinking, because the first try used all its room before the answer');
                 continue;
               }
               if (!job.maxTokens) throw Object.assign(new Error('The model ran out of room before it wrote an answer. Start a new conversation, or use a brain with more memory'), { final: true });
             }
-            spare = 1;
+            // One round without thinking, and then it may think again. A model that runs away twice stays without.
+            spare = 1; if (ran < 2) plain = false;
             // It ended without a word for the person: asked once more, and then Atlas says so itself.
             if (!calls.length && job.toolSteps && job.useTools && !job.theirTools && !brain.pool && (!job.partial.trim() || RAW_CALL.test(job.partial))) {
               aiLog(job.id, 'NO ANSWER IN WORDS', { letters: job.partial.length, askedAgain: !job.wordless });

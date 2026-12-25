@@ -54,7 +54,7 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     let closed = false; req.on('close', () => { closed = true; }); res.on('close', () => { closed = true; });
     const send = o => res.write('data: ' + JSON.stringify(o) + '\n\n');
-    if (!prefill) for (let i = 0; i < think && !closed; i++) { send({ choices: [{ delta: { reasoning_content: 'hm ' } }] }); await new Promise(r => setTimeout(r, delay)); }
+    if (!prefill && j.chat_template_kwargs?.enable_thinking !== false) for (let i = 0; i < think && !closed; i++) { send({ choices: [{ delta: { reasoning_content: 'hm ' } }] }); await new Promise(r => setTimeout(r, delay)); }
     if (memory && thinkTokens && j.chat_template_kwargs?.enable_thinking !== false && memory - size < thinkTokens) {
       send({ choices: [{ delta: { reasoning_content: 'hm ' }, finish_reason: 'length' }] }); send({ choices: [], usage: { prompt_tokens: size, completion_tokens: memory - size } }); res.write('data: [DONE]\n\n'); res.end(); return;
     }

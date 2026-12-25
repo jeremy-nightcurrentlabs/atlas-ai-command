@@ -60,6 +60,13 @@ test('a date, a time and a color are filled in as they are written, and the page
   assert.match(t.seen[5].said!, /does not fit this date field.*2026-12-31/); assert.equal(t.seen[6].said, '"2026-12-31"');
 });
 
+test('a step that only reads is not compared as a picture, and one that changes something always is', { skip }, async () => {
+  const t = await tryPage({ start: 'a.html', signal: signal(), command, read: page(`<!doctype html><body style="margin:0"><p id=t>one</p><div id=b style="width:200px;height:200px;background:#000"></div><script>let n = 1; const paint = () => { b.style.background = 'red'; n++; };</script>`),
+    steps: parseSteps(['js n + 1', 'js document.getElementById("t").textContent', 'js paint()', 'js n']) });
+  assert.deepEqual(t.seen.slice(1).map(v => v.said), ['2', '"one"', 'undefined', '2']);
+  assert.deepEqual(t.seen.slice(1).map(v => v.moved === null), [true, true, false, true]); assert.ok(t.seen[3].moved! > 1); assert.match(t.seen[4].text, /one/);
+});
+
 test('what a step really did is measured: whether anything besides the text changed, and what can be heard', { skip }, async () => {
   // Things fall past all the time, as snow does: that is not what a step did.
   const html = `<!doctype html><style>button:hover { background: gold }</style><body style="margin:0;background:#123;color:#fff"><p id=t>zero</p><canvas id=k width=600 height=300></canvas>
