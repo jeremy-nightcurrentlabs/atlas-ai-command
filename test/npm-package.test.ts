@@ -60,7 +60,7 @@ test('an older Node.js is told in one sentence what is needed', () => {
 });
 
 test('a port that is taken is said in plain words, before anything starts', async t => {
-  const s = http.createServer(); await new Promise<void>(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const s = http.createServer(); await new Promise<void>(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); });
   const r = spawn(process.execPath, [BIN, '--no-open', '--port', String((s.address() as AddressInfo).port), '--data-dir', tmpDir('npm-port')]); let err = '';
   r.stderr.on('data', d => { err += d; });
   assert.equal(await new Promise(done => r.on('close', done)), 1); assert.match(err, /is used by another program/);
@@ -90,7 +90,7 @@ test('a copy from npm says which line to type for a new version', async t => {
   assert.equal(npmLine('0.2.0', '/usr/lib/node_modules/atlas-ai-command'), 'npm install -g atlas-ai-command@latest');
   const list = [{ tag_name: 'v0.2.0-beta.1', draft: false, body: '', assets: [] }];
   assert.equal(pick(list, '0.1.0-beta.1', 'npm')!.file, null, 'there is nothing to download');
-  const s = http.createServer((_q, r) => r.end(JSON.stringify(list))); await new Promise<void>(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const s = http.createServer((_q, r) => r.end(JSON.stringify(list))); await new Promise<void>(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); });
   const u = new Updates(tmpDir('npm-up'), () => false, () => {}, { api: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, version: '0.1.0-beta.1', kind: 'npm' });
   assert.equal(u.view().line, null); await u.look();
   assert.equal(u.view().line, 'npm install -g atlas-ai-command@next'); assert.equal(u.view().megabytes, 0);

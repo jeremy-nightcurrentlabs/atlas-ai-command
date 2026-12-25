@@ -325,6 +325,8 @@ export default [
     files: ['src/ui/**/*.js', 'website/assets/**/*.js', 'mobile/app/**/*.js', 'mobile/src-tauri/src/**/*.js'],
     languageOptions: { globals: globals.browser },
   },
+  // npm compares this address with the repository a package was built from. It has to be written out.
+  { files: ['npm/package.json'], rules: { 'package-json/prefer-shorthand': 'off' } },
   // The desktop app may stop reading a file early, with a return.
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs', parserOptions: { ecmaFeatures: { globalReturn: true } } } },
   {

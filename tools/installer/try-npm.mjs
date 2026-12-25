@@ -64,7 +64,7 @@ try {
   const page = await fetch(url, { headers: { Cookie: cookie } }), html = await page.text(), script = /<script[^>]+src="([^"]+)"/.exec(html)?.[1];
   need(enter.status === 302 && page.status === 200 && /Atlas AI Command/.test(html), 'a browser with a code gets the page');
   need(script && (await fetch(new URL(script, url), { headers: { Cookie: cookie } })).ok, 'and its scripts');
-  need(typeof (await json('/api/state')).setupDone !== 'undefined', '/api/state answers');
+  need((await json('/api/state')).setupDone !== undefined, '/api/state answers');
   const updates = await json('/api/updates');
   need(updates.version === VERSION && updates.kind === 'npm', 'it knows its version, and that it came from npm', JSON.stringify(updates));
   need((await json('/api/engines')).text.build, 'it knows its engines');
