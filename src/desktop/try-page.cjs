@@ -166,7 +166,7 @@ const LOOK = `(() => {
   let text = rows.map(r => { let s = ''; for (const b of r.l.sort((a, b) => a.x - b.x)) { const at = Math.max(0, Math.round(b.x / unit)); s = s ? s + ' '.repeat(Math.max(1, at - s.length)) + b.s : ' '.repeat(at) + b.s; } return s; }).join('\\n');
   const lead = Math.min(...text.split('\\n').map(l => l.length - l.trimStart().length)); if (lead > 0 && isFinite(lead)) text = text.split('\\n').map(l => l.slice(lead)).join('\\n');
   const buttons = [...document.querySelectorAll('button,a[href],[role=button],input[type=button],input[type=submit]')].filter(seen).map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).filter(Boolean);
-  return { labels, controls, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, ...(text.length > 2500 ? { all: root.innerText.slice(0, 30000) } : {}), buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
+  return { labels, controls, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, all: root.innerText.slice(0, 30000), buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
 })()`;
 
 // "type Ada in #name": the field that is meant, by selector, label, placeholder or name. It gets the focus, so the words go there.
@@ -402,10 +402,19 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
       if (r.exceptionDetails) return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) }; const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
     if (s.do === 'type') {
       // Only where such a field is really there: "type meet me in Paris" is ordinary text.
+      // 'type "" in #name' and "type   in #name" empty the field, which is how one tries what a page does with nothing typed. Two quotes were typed instead.
+      const none = /^\s*(?:""|''|``|nothing|(?:an? )?empty(?: text| string)?)?\s*(?:in|into)\s+(\S[\s\S]*)$/i.exec(s.text);
+      if (none && (await ask(FIELD(none[1].trim().replace(/^the\s+/i, '').replace(/^(["'])(.+)\1$/, '$2')))).result?.value === true) {
+        await ask(`(() => { const e = document.activeElement; if (e.isContentEditable) e.textContent = ''; else Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value')?.set.call(e, ''); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); })()`); return;
+      }
       const m = /^([\s\S]+?)\s+(?:in|into)\s+((?:(?!\s(?:in|into)\s)[\s\S])+)$/i.exec(s.text); let words = s.text;
       if (m) {
         const field = m[2].trim().replace(/^the\s+/i, '').replace(/^(["'])(.+)\1$/, '$2');
-        if ((await ask(FIELD(field))).result?.value === true) words = m[1].replace(/^(["'])([\s\S]+)\1$/, '$2');
+        if ((await ask(FIELD(field))).result?.value === true) {
+          words = m[1].replace(/^(["'])([\s\S]+)\1$/, '$2');
+          // Who names a field means what stands in it afterwards. Typed behind the old text, 100000 and then 12000 became 10000012000, and a right calculator was "repaired".
+          await ask(`(() => { const e = document.activeElement; if (e.select) e.select(); else getSelection().selectAllChildren(e); })()`);
+        }
         else if (/^(#[\w-]+|\.[\w-]+|(input|textarea)?\[[^\]]+\])$/.test(field)) return { said: `there is no field ${field} on the page, so nothing was typed` };
       }
       // A date, a time or a color is not typed letter by letter as it is written: the browser would put the digits in the wrong places.

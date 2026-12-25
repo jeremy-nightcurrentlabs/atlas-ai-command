@@ -128,6 +128,14 @@ test('checks of ordinary apps: words in several places, what is there, what must
   // two tests of one value belong to its two readings
   const two = r('the filter works', ['js: n() === 1', 'js: n() === 2'], ['click Open', 'js n()', 'click Done', 'js n()']); assert.equal(two.steps.length, 4);
   const at = (a: string, b: string) => judge(two, trial(view('x'), view('y'), view('y', 0, { said: a }), view('z'), view('z', 0, { said: b }))); assert.equal(at('1', '2').ok, true); assert.match(at('1', '5').facts, /n\(\) gave 5, not 2/);
+  // words of the model's own beside the ones on the page, a small title with its number, and words that were there before
+  const paid = view('Monthly\n1,000.00\nInterest\n0.00', null); let v = one('An interest of 0 works', 'text: 1,000.00, 0.00, error hidden', paid); assert.equal(v.hint, true); assert.match(v.facts, /"error hidden"\. If that only says what is so, leave it out/);
+  v = one('An interest of 0 works', 'text: 1,000.00, 12.50', paid); assert.deepEqual([v.ok, v.hint], [false, undefined]);
+  assert.equal(one('the totals are right', 'text: Orders 72', sums).ok, true); assert.equal(one('the totals are right', 'text: Orders 7', sums).ok, false);
+  assert.match(judge(r('every mistake is named', 'text: Years is empty', ['click Go', 'click Again']), trial(view('x'), view('Years is empty'), view('ok'))).facts, /does not show "Years is empty" at the end\. It showed "Years is empty" after "click Go"/);
+  // "true" with a remark means the last script among the steps, and a bare number its value
+  for (const e of ['js: true (it moved up)', 'js: that expression is true']) assert.equal((r('it moves', e, ['press ArrowUp', 'js y < 3']).wants[0] as any).js, 'y < 3', e);
+  for (const e of ['value changed: 20', 'value changed: 20 (squares)']) assert.equal(judge(r('The board is 20 by 20', e, ['js CELLS']), trial(view('x'), view('x', 0, { said: '20' }))).ok, true, e);
   // what it was instead
   assert.match(judge(r('the sum', 'js: sum() === 4'), trial(view('x'), view('x', 0, { said: 'false' }), view('x', 0, { said: '5' }))).facts, /sum\(\) === 4 is not true: it was 5/);
   assert.deepEqual([sides('a === "b == c"')?.right, sides('a && b === 1'), sides('l.filter(x => x === 1)')], ['"b == c"', null, null]);

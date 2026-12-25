@@ -50,7 +50,7 @@ test('"type ... in ..." goes into the field that is named, and stays ordinary te
   const html = '<!doctype html><label>Your name <input id=name></label><textarea placeholder="Message"></textarea><input name=city value="">';
   const steps = parseSteps(['type Ada in #name', 'type "Hello in there" in Message', 'type Rome into the city field', 'type meet me in Paris', 'type x in #gone', 'type y in Your name', 'js [document.querySelector("#name").value, document.querySelector("textarea").value, document.querySelector("[name=city]").value]']);
   const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) });
-  assert.equal(t.seen[7].said, JSON.stringify(['Aday', 'Hello in there', 'Romemeet me in Paris'])); assert.match(t.seen[5].said!, /no field #gone/);
+  assert.equal(t.seen[7].said, JSON.stringify(['y', 'Hello in there', 'Romemeet me in Paris'])); assert.match(t.seen[5].said!, /no field #gone/);
 });
 
 test('a date, a time and a color are filled in as they are written, and the page hears of it', { skip }, async () => {
@@ -250,7 +250,9 @@ test('the clock of the page stands still while Atlas looks, so a wait is exactly
   assert.equal(Number(game[3]) - Number(game[1]), 8); assert.equal(Number(game[5]) - Number(game[3]), 16);
   // timers and the time of day go together
   const watch = await go('<p id=t>0</p><script>let n = 0, a = Date.now(); setInterval(() => { n++; t.textContent = n; }, 100);</script>', 'js [n, Date.now() - a]', 'wait 1000', 'js [n, Date.now() - a]');
-  const [a, b] = [watch[0], watch[2]].map(s => JSON.parse(s!)); assert.equal(b[0] - a[0], 10); assert.equal(b[1] - a[1], 1000);
+  const [a, b] = [watch[0], watch[2]].map(s => JSON.parse(s!)); assert.equal(b[0] - a[0], 10); assert.ok(Math.abs(b[1] - a[1] - 1000) <= 1, 'whole milliseconds are rounded');
   // a search that waits until nobody types any more has its time
   assert.equal((await go(`<input id=i><p id=o>-</p><script>i.oninput = () => { clearTimeout(window.q); window.q = setTimeout(() => { o.textContent = 'found ' + i.value; }, 400); };</script>`, 'type abc in #i', 'js o.textContent'))[1], '"found abc"');
+  // a field that is named holds what was typed and nothing else; without a name the text goes behind; an empty text empties the field
+  assert.deepEqual((await go('<input id=i value=old><textarea id=t>old</textarea>', 'type "" in #i', 'js i.value', 'type    in #t', 'js t.value', 'type "a b" in #i', 'type c in #i', 'js i.value', 'type d', 'js i.value')).filter(Boolean), ['""', '""', '"c"', '"cd"']);
 });

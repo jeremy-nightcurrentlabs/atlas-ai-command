@@ -13,7 +13,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Paper trading:** buy and sell stocks with $100,000 of pretend money at real prices, and see who in your home is doing best. On the Home screen, or in a chat room with `.paper`. It needs a free key from Alpaca for the prices. No real order can be sent.
 - **The coding agent is judged on ordinary apps:** to-do lists, calculators, games, reports, small servers and repairs, not on one kind of page. Checks that only fitted pages with lights are gone.
 - **An app's clock stands still while Atlas looks at it:** a game or a stopwatch used to run on while pictures were taken, so right programs failed their checks. A wait is now exactly as long as it says, and trying an ordinary page takes seconds less.
-- **Fewer false alarms:** Atlas understands checks such as "revenue $21,252.15, 72 orders", "an empty task is not added" and "there is a text box", reads long pages to the end, and says what a value really was when it is not the expected one.
+- **Fewer false alarms:** Atlas understands checks such as "revenue $21,252.15, 72 orders", "an empty task is not added" and "there is a text box", reads long pages to the end, replaces the text of a field instead of typing behind it, and says what a value really was when it is not the expected one.
 - **Atlas speaks 25 languages:** every screen, the menu beside the clock and the page for people you invite are now translated into 24 more languages, the same as the website. Atlas starts in the language of your computer. Choose another one at the top of every screen, or on the first page of the setup. Arabic and Hebrew run from right to left.
 
 ## 0.1.0-beta.6 (2026-12-25)
