@@ -9,7 +9,14 @@ import { fetchRating } from './rating.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = 'jeremy-nightcurrentlabs/atlas-ai-command';
 // GITHUB_TOKEN is not needed. GitHub answers more often in an hour with one.
 const headers = { 'User-Agent': 'atlas-website', ...(process.env.GITHUB_TOKEN ? { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN } : {}) };
-const get = async u => { const r = await fetch(u, { headers: u.startsWith('https://api.github.com/') ? headers : {} }); if (!r.ok) throw new Error(`${u} answered ${r.status}`); return r; };
+// A server that is busy for a moment (5xx) or a broken line is asked again: 4 times in all, after 2, 6 and 18 seconds.
+const get = async (u, wait = 2) => {
+  const r = await fetch(u, { headers: u.startsWith('https://api.github.com/') ? headers : {} }).catch(e => ({ ok: false, status: e.cause?.code ?? e.message }));
+  if (r.ok) return r;
+  if (r.status < 500 || wait > 18) throw new Error(`${u} answered ${r.status}`);
+  await new Promise(done => { setTimeout(done, wait * 1000); });
+  return get(u, wait * 3);
+};
 const list = await (await get(`https://api.github.com/repos/${repo}/releases?per_page=20`)).json();
 // A release counts once all of its files are there. While they are being uploaded, the one before it stays.
 // Tags such as engines-1 and apt are not versions of Atlas.
