@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, tmpDir, until, runningScript, gitServer, opensslPath, ROOT, type Rig } from './helpers.ts';
-import { bwrapArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, plainGitUrl, gitBranchOk, originInConfig, sendAddress, withoutHidden, WAITING_NOTE, cutsNetwork } from '../src/core/confine.ts';
+import { bwrapArgs, confine, flatpakArgs, macProfile, quoteWinArg, windowsLine, scratchEnv, refuseFolder, canConfine, confineTest, CAREFUL_NOTE, LAUNCHER_SOURCE, plainGitUrl, gitBranchOk, originInConfig, sendAddress, withoutHidden, WAITING_NOTE, cutsNetwork } from '../src/core/confine.ts';
 import { gitTest } from '../src/core/workspace.ts';
 
 const WIN = process.platform === 'win32';
@@ -86,7 +86,18 @@ test('a command for a model on another PC gets no network on Linux and macOS, so
   const mac = { workspace: '/w', scratch: '/s', dataDir: '/d' };
   assert.ok(macProfile({ ...mac, noNetwork: true }).split('\n').includes('(deny network*)')); assert.ok(!macProfile(mac).includes('network'));
   // Windows cannot do this at low integrity, and Atlas says so rather than pretending.
-  assert.equal(cutsNetwork('bubblewrap'), true); assert.equal(cutsNetwork('mac-sandbox'), true); assert.equal(cutsNetwork('windows-low'), false); assert.equal(cutsNetwork('none'), false);
+  assert.equal(cutsNetwork('bubblewrap'), true); assert.equal(cutsNetwork('mac-sandbox'), true); assert.equal(cutsNetwork('flatpak'), true); assert.equal(cutsNetwork('windows-low'), false); assert.equal(cutsNetwork('none'), false);
+});
+
+test('in a Flatpak a command gets a box that holds only its workspace, its scratch folder and the tool places', () => {
+  const box = { program: '/bin/sh', args: ['-c', 'x'], cwd: '/home/you/w/sub', workspace: '/home/you/w', scratch: '/home/you/.var/s', home: '/home/you', exists: (p: string) => p === '/home/you/.nvm' };
+  const a = flatpakArgs(box);
+  assert.deepEqual(a, ['--sandbox', '--watch-bus', '--clear-env', '--directory=/home/you/w/sub', '--sandbox-expose-path-ro=/home/you/.nvm', '--sandbox-expose-path=/home/you/.var/s', '--sandbox-expose-path=/home/you/w', '/bin/sh', '-c', 'x']);
+  assert.ok(flatpakArgs({ ...box, noNetwork: true }).includes('--no-network'));
+  if (process.platform === 'win32') return;
+  const c = confine({ program: '/bin/sh', args: ['-c', 'x'], cwd: '/tmp', env: { PATH: '/usr/bin:/bin', KEY: 'hidden-word', DBUS_SESSION_BUS_ADDRESS: 'unix:x' }, workspace: '/tmp', scratch: '/tmp/s', dataDir: '/tmp/d' }, 'flatpak');
+  assert.ok(!c.args.join(' ').includes('hidden-word'), 'nothing of the environment stands on a command line'); assert.equal(c.env.KEY, 'hidden-word');
+  assert.equal(c.env.DBUS_SESSION_BUS_ADDRESS, undefined); assert.equal(c.env.HOME, '/tmp/s');
 });
 
 test('the Linux box shows the tool places of the home folder read only, when they exist, and nothing else from home', () => {

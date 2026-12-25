@@ -11,6 +11,7 @@
 //   server    a .deb without a window: Atlas downloads it, and the owner types one line
 //   npm       started with npx, or installed with npm: the owner types one line
 //   snap      snapd puts new versions in place by itself; Atlas only says so
+//   flatpak   the owner downloads the new .flatpak file from the releases page
 //   mac       the owner downloads the new .dmg from the releases page
 //   source, service, other: Atlas says that there is a newer version, and where
 import fs from 'node:fs';
@@ -20,26 +21,27 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { APP_VERSION, NUMBER, newer } from './app.ts';
 import { sha256File } from './engines/fetch.ts';
-import { PROGRAM_DIR, SNAP, inServiceMode } from './startup.ts';
+import { PROGRAM_DIR, SNAP, inFlatpak, inServiceMode } from './startup.ts';
 
 const REPO = 'jeremy-nightcurrentlabs/atlas-ai-command';
 export const PAGE = `https://github.com/${REPO}/releases`;
 export const DEB_SCRIPT = '/usr/lib/atlas-ai-command/install-update';
 const DAY = 86_400_000;
 
-export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'npm' | 'snap' | 'mac' | 'source' | 'service' | 'other';
+export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'npm' | 'snap' | 'flatpak' | 'mac' | 'source' | 'service' | 'other';
 export type Release = { version: string; notes: string; page: string; file: { name: string; url: string; bytes: number; sha256: string } | null };
 export type ToDesktop = (m: { do: 'restart' } | { do: 'setup'; file: string }) => void;
 export type UpdatesView = { version: string; kind: Kind; found: string | null; megabytes: number; page: string; ready: boolean; doing: string | null; percent: number | null; problem: string | null; line: string | null; lookedAt: number | null };
 
 /** How this copy was installed. */
-export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean; bySetup?: boolean } = {}): Kind {
+export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean; bySetup?: boolean; flatpak?: boolean } = {}): Kind {
   const root = o.root ?? PROGRAM_DIR, env = o.env ?? process.env, platform = o.platform ?? process.platform;
   if (inServiceMode(env)) return 'service';
   if (/[\\/]node_modules[\\/]atlas-ai-command$/.test(root)) return 'npm';
   if (platform === 'darwin' && root.endsWith('.app/Contents/Resources/app')) return 'mac';
   if (!/[\\/]resources[\\/]app$/.test(root)) return 'source';
   if (platform === 'linux' && SNAP.test(root)) return 'snap';
+  if (platform === 'linux' && inFlatpak(root, o.flatpak)) return 'flatpak';
   if (!['x64', 'arm64'].includes(o.arch ?? process.arch)) return 'other';
   // The Setup file leaves a program for removing Atlas beside it. A copy that was only unpacked has none, and replaces nothing by itself.
   if (platform === 'win32') return o.desktop && (o.bySetup ?? fs.existsSync(path.join(root, '..', '..', 'Uninstall Atlas AI Command.exe'))) ? 'setup' : 'other';

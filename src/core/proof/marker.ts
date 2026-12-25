@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FLATPAK, inFlatpak } from '../startup.ts';
 import { BASICS, LIMITS, type BasicId, type Check, type Marked, type Marker, type MarkRequest, type Report } from './types.ts';
 
 const ROOM = fileURLToPath(new URL('../../marker/room.cjs', import.meta.url));
@@ -36,10 +37,13 @@ class Room {
     const env: Record<string, string> = { ATLAS_ROOM_DIR: this.dir };
     for (const k of ['PATH', 'Path', 'LANG', 'SystemRoot', 'SYSTEMROOT', 'windir', 'SystemDrive', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'NUMBER_OF_PROCESSORS', 'LD_LIBRARY_PATH', 'FONTCONFIG_FILE']) if (process.env[k] !== undefined) env[k] = process.env[k]!;
     if (process.platform === 'linux') Object.assign(env, { HOME: this.dir, XDG_CONFIG_HOME: this.dir, XDG_CACHE_HOME: this.dir, XDG_DATA_HOME: this.dir, DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
+    // In a Flatpak the sandbox of the room is made by Flatpak, which is asked over this line.
+    const flatpak = isPacked(electron) && inFlatpak();
+    if (flatpak) for (const k of ['DBUS_SESSION_BUS_ADDRESS', 'XDG_RUNTIME_DIR', 'FLATPAK_ID']) if (process.env[k]) env[k] = process.env[k]!;
     else if (process.env.HOME) env.HOME = process.env.HOME;
     // On Linux without any screen: the same way everywhere, so it also works on a machine that has none.
     const args = [...(process.platform === 'linux' ? ['--ozone-platform=headless', '--ozone-override-screen-size=1280,800'] : []), '--user-data-dir=' + this.dir, isPacked(electron) ? '--proof-room' : ROOM];
-    this.child = spawn(electron, args, { env, cwd: this.dir, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true });
+    this.child = spawn(flatpak ? FLATPAK.start : electron, args, { env, cwd: this.dir, stdio: ['ignore', 'ignore', 'pipe', 'ipc'], windowsHide: true });
     this.child.stderr?.on('data', (d: Buffer) => { this.noise = (this.noise + d.toString()).slice(-4000); });
     this.child.on('message', m => { this.heard = Date.now(); this.onMessage?.(m as FromRoom); });
     this.gone = new Promise(r => { const end = () => { if (this.dead) return; this.dead = true; this.onDead?.(); void this.sweep().then(r); }; this.child.once('exit', end); this.child.once('error', e => { this.noise += String(e.message); end(); }); });

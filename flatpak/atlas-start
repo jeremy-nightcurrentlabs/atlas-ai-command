@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts Atlas in its Flatpak. Chromium cannot make its own sandbox there; zypak lets it ask Flatpak for one.
+# Without a window (the core, atlas-server) the same program is only Node.js and needs no sandbox of Chromium.
+if [ -n "$ELECTRON_RUN_AS_NODE" ]; then exec /app/atlas/atlas-ai-command "$@"; fi
+exec zypak-wrapper /app/atlas/atlas-ai-command "$@"

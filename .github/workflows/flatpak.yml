@@ -1,0 +1,86 @@
+# Makes the Flatpak from the .deb, installs it as an owner does, and tries it. The whole release (installers.yml) calls this
+# with the .deb it has just built. Started alone, it takes the .deb of the newest version and puts the code of this commit in it.
+name: Flatpak
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      built: { description: 'The run has the artifacts linux-x64 and linux-arm64', type: boolean, default: false }
+  push:
+    branches: [main]
+    paths: [flatpak/**, .github/workflows/flatpak.yml]
+permissions: {}
+env:
+  ID: com.atlasaicommand.Atlas
+  MODEL: https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf
+jobs:
+  flatpak:
+    name: Flatpak (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, deb: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, deb: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions: { contents: read }
+    env: { DEB: '${{ matrix.deb }}', ARCH: '${{ matrix.arch }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.built
+        with: { name: 'linux-${{ matrix.arch }}', path: setup }
+      - name: The .deb of the newest version, with the code of today
+        if: ${{ !inputs.built }}
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          tag=$(gh release list --limit 50 --json tagName --jq '[.[].tagName | select(startswith("v"))][0]')
+          gh release download "$tag" --pattern "Atlas-*-$DEB.deb" --dir setup
+          dpkg-deb -R setup/*.deb deb; rm setup/*.deb
+          to='deb/opt/Atlas AI Command/resources/app'; rm -rf "$to/src"; cp -R src package.json "$to/"
+          dpkg-deb -Zgzip -z1 --root-owner-group -b deb setup/atlas.deb > /dev/null; rm -rf deb
+      - name: Flatpak and its tools
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; df -h . | tail -1
+          sudo apt-get update -qq && sudo apt-get install -y flatpak flatpak-builder xvfb dbus-x11 xdg-desktop-portal > /dev/null
+          # Ubuntu's own guard against programs that make boxes also stops the boxes inside Flatpak on these machines.
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+      - name: Make it
+        run: |
+          version=$(jq -r .version package.json); echo "VERSION=$version" >> "$GITHUB_ENV"
+          mv setup/*.deb flatpak/atlas.deb; rm -rf setup
+          sed -i -e '/<!--/d' -e "s/VERSION/${version/-/\~}/" -e "s/DATE/$(date -u +%F)/" "flatpak/$ID.metainfo.xml"
+          dbus-run-session -- flatpak-builder --user --install-deps-from=flathub --default-branch=stable --repo=repo --state-dir="$RUNNER_TEMP/state" --force-clean build "flatpak/$ID.yml"
+          rm -rf build flatpak/atlas.deb "$RUNNER_TEMP/state"; mkdir out
+          case $ARCH in x64) name=x86_64 ;; *) name=aarch64 ;; esac
+          file="out/Atlas-$version-$name.flatpak"
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$file" "$ID" stable
+          rm -rf repo; ls -la out; df -h . | tail -1
+          [ "$(stat -c %s "$file")" -lt 2147483648 ] || { echo '::error::GitHub takes no file of 2 GiB or more on a release page'; exit 1; }
+      - name: Install it, as an owner does
+        run: |
+          flatpak install --user --noninteractive ./out/*.flatpak
+          flatpak info --user "$ID"; flatpak info --user --show-permissions "$ID"
+          curl -sfL --retry 3 -o small.gguf "$MODEL"
+      - name: With a screen
+        run: |
+          cat > inside.sh <<'END'
+          export ELECTRON_RUN_AS_NODE=1 ATLAS_CHECK_WINDOW=/app/bin/atlas-ai-command
+          exec /app/atlas/atlas-ai-command "$@"
+          END
+          # shellcheck disable=SC2016 # these names are for the shell inside
+          timeout 900 dbus-run-session -- xvfb-run -a flatpak run --command=sh "$ID" inside.sh tools/installer/check.mjs /app/atlas/atlas-ai-command tried small.gguf
+          jq -e '.careful.can and .careful.how == "flatpak" and .proof.can' tried/result.json
+      - name: atlas-server, without a screen
+        run: |
+          timeout 20 env -u DISPLAY dbus-run-session -- flatpak run --command=atlas-server "$ID" > said.txt || true
+          cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
+          flatpak uninstall --user --noninteractive "$ID"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'tried-flatpak-${{ matrix.arch }}', path: "tried/*.png\ntried/*.json", retention-days: 7, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'flatpak-${{ matrix.arch }}', path: out/*.flatpak, if-no-files-found: error, compression-level: 0, retention-days: 3 }

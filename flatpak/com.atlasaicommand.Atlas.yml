@@ -1,0 +1,47 @@
+# The Flatpak of Atlas: the same files as the .deb, in the shape Flatpak wants. Nothing is built here.
+#   cp dist/Atlas-<version>-<amd64 or arm64>.deb flatpak/atlas.deb
+#   flatpak-builder --install-deps-from=flathub --repo=repo --force-clean build flatpak/com.atlasaicommand.Atlas.yml
+# Once for each processor, on a computer with that processor. .github/workflows/flatpak.yml does it and tries the result.
+id: com.atlasaicommand.Atlas
+# The Sdk and not the smaller Platform: Atlas runs the owner's own programs, and git, Python and compilers are in the Sdk.
+runtime: org.freedesktop.Sdk
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: atlas-ai-command
+separate-locales: false
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  # The graphics card.
+  - --device=dri
+  # The folders the owner gives to Atlas as workspaces. Commands of a brain see only their own (src/core/confine.ts).
+  - --filesystem=home
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+build-options:
+  no-debuginfo: true
+  strip: false
+modules:
+  - name: atlas
+    buildsystem: simple
+    build-commands:
+      - ar x atlas.deb && tar xf data.tar.* && rm atlas.deb data.tar.* control.tar.*
+      - mv 'opt/Atlas AI Command' /app/atlas
+      - install -Dm755 atlas-start /app/bin/atlas-ai-command
+      - ln -s ../atlas/atlas-server /app/bin/atlas-server
+      - sed -e 's|^Exec=.*|Exec=atlas-ai-command %U|' -e 's|^Icon=.*|Icon=com.atlasaicommand.Atlas|' usr/share/applications/atlas-ai-command.desktop > atlas.desktop
+      - install -Dm644 atlas.desktop /app/share/applications/com.atlasaicommand.Atlas.desktop
+      - install -Dm644 usr/share/icons/hicolor/512x512/apps/atlas-ai-command.png /app/share/icons/hicolor/512x512/apps/com.atlasaicommand.Atlas.png
+      - install -Dm644 com.atlasaicommand.Atlas.metainfo.xml -t /app/share/metainfo
+    sources:
+      - type: file
+        path: atlas.deb
+      - type: file
+        path: atlas-start
+      - type: file
+        path: com.atlasaicommand.Atlas.metainfo.xml

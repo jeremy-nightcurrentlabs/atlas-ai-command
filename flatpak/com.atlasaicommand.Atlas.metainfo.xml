@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.atlasaicommand.Atlas</id>
+  <name>Atlas AI Command</name>
+  <summary>Run AI models on your own computer</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="com.atlasaicommand">
+    <name>NightCurrent Labs LLC</name>
+  </developer>
+  <description>
+    <p>Atlas AI Command runs AI models on your own computer, shares the graphics card fairly between them, and keeps you in control of what they may do.</p>
+    <p>Everything it needs is inside: the window, and the engines for NVIDIA, AMD, Intel and for a computer without a graphics card. You choose and download the AI models inside Atlas.</p>
+  </description>
+  <launchable type="desktop-id">com.atlasaicommand.Atlas.desktop</launchable>
+  <url type="homepage">https://atlasaicommand.com</url>
+  <url type="bugtracker">https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues</url>
+  <url type="vcs-browser">https://github.com/jeremy-nightcurrentlabs/atlas-ai-command</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <!-- Filled in by .github/workflows/flatpak.yml. -->
+    <release version="VERSION" date="DATE"/>
+  </releases>
+</component>

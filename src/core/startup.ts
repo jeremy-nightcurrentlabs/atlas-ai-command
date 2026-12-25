@@ -194,7 +194,9 @@ export function signInFile(o: SignInOpts = {}): string | null {
   if (testDir) return path.join(testDir, sys === 'win32' ? `${value}.run.txt` : sys === 'darwin' ? `${SIGN_IN.agentLabel}.plist` : SIGN_IN.desktopFile);
   if (sys === 'win32') return null;
   if (sys === 'darwin') return path.join(home, 'Library', 'LaunchAgents', `${SIGN_IN.agentLabel}.plist`);
-  return path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'autostart', SIGN_IN.desktopFile);
+  // Flatpak gives each app a settings folder of its own. What starts at sign-in is read from the owner's.
+  const config = env.FLATPAK_ID === FLATPAK.id ? env.HOST_XDG_CONFIG_HOME : env.XDG_CONFIG_HOME;
+  return path.join(config || path.join(home, '.config'), 'autostart', SIGN_IN.desktopFile);
 }
 
 /** The text that is put in place for a command. */
@@ -239,13 +241,20 @@ export async function writeSignIn(o: SignInOpts, cmd: string[] | null): Promise<
 export const SNAP = /^((?:\/var\/lib\/snapd)?\/snap)\/atlas-ai-command\/[^/]+\//;
 
 /**
+ * The Flatpak (flatpak/): every program in it lies under /app, and Flatpak leaves a file at the root that says so. There a window
+ * is opened by a start script, because Chromium has to ask Flatpak for its sandbox. Without a window the program itself runs.
+ */
+export const FLATPAK = { id: 'com.atlasaicommand.Atlas', start: '/app/bin/atlas-ai-command' };
+export const inFlatpak = (root = PROGRAM_DIR, there = fs.existsSync('/.flatpak-info')) => there && root.startsWith('/app/');
+
+/**
  * What starts at sign-in. The desktop app tells the core how it was itself started (ATLAS_APP_COMMAND,
  * a JSON list); a core started without the app is started again the same way it runs now.
  */
 export function signInCommand(env: NodeJS.ProcessEnv = process.env): { how: 'app' | 'core'; cmd: string[] } {
   try {
     const list = JSON.parse(env.ATLAS_APP_COMMAND ?? '');
-    if (Array.isArray(list) && list.length && list.every(x => typeof x === 'string' && x && !/[\0\r\n]/.test(x)) && path.isAbsolute(list[0])) { const at = SNAP.exec(list[0])?.[1]; return { how: 'app', cmd: at ? [`${at}/bin/atlas-ai-command`, ...list.slice(1)] : list }; }
+    if (Array.isArray(list) && list.length && list.every(x => typeof x === 'string' && x && !/[\0\r\n]/.test(x)) && path.isAbsolute(list[0])) { if (list[0] === FLATPAK.start) return { how: 'app', cmd: ['flatpak', 'run', FLATPAK.id, ...list.slice(1)] }; const at = SNAP.exec(list[0])?.[1]; return { how: 'app', cmd: at ? [`${at}/bin/atlas-ai-command`, ...list.slice(1)] : list }; }
   } catch { /* not started by the app */ }
   return { how: 'core', cmd: [process.execPath, CORE_SCRIPT] };
 }

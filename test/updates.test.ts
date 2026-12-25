@@ -76,6 +76,7 @@ test('Atlas knows how it was installed', () => {
   assert.equal(kindOf({ ...on, arch: 'arm64', root, desktop: true }), 'deb'); assert.equal(kindOf({ ...on, arch: 'riscv64', root, desktop: true }), 'other');
   assert.equal(kindOf({ ...on, root: '/Applications/Atlas AI Command.app/Contents/Resources/app', platform: 'darwin', desktop: true }), 'mac');
   assert.equal(kindOf({ ...on, root: '/snap/other/1/app/resources/app', desktop: true }), 'other');
+  assert.equal(kindOf({ ...on, root: '/app/atlas/resources/app', desktop: true, flatpak: true }), 'flatpak'); assert.equal(kindOf({ ...on, root: '/app/atlas/resources/app', desktop: true, flatpak: false }), 'other');
   assert.equal(kindOf({ ...on, root, env: { ATLAS_SERVICE: '1' }, desktop: true }), 'service');
 });
 

@@ -10,7 +10,7 @@ import { greeting } from '../src/core/greeting.ts';
 import { APP_VERSION, newer } from '../src/core/app.ts';
 import { besides } from '../src/core/engines/supervisor.ts';
 import { lines, next, part, problems } from '../tools/installer/new-version.ts';
-import { SIGN_IN, signInCommand } from '../src/core/startup.ts';
+import { FLATPAK, SIGN_IN, inFlatpak, signInCommand, signInFile } from '../src/core/startup.ts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
 
@@ -86,6 +86,17 @@ test('a snap starts at sign-in by the name that stays when it is updated', () =>
   assert.deepEqual(cmd('/snap/atlas-ai-command/12/app/atlas-ai-command'), ['/snap/bin/atlas-ai-command', '--hidden']);
   assert.deepEqual(cmd('/var/lib/snapd/snap/atlas-ai-command/x1/app/atlas-ai-command'), ['/var/lib/snapd/snap/bin/atlas-ai-command', '--hidden']);
   assert.deepEqual(cmd('/opt/Atlas AI Command/atlas-ai-command'), ['/opt/Atlas AI Command/atlas-ai-command', '--hidden']);
+});
+
+test('a Flatpak starts at sign-in through Flatpak, from the settings folder of the owner', () => {
+  assert.deepEqual(signInCommand({ ATLAS_APP_COMMAND: JSON.stringify([FLATPAK.start, '--hidden']) }).cmd, ['flatpak', 'run', 'com.atlasaicommand.Atlas', '--hidden']);
+  const file = (env: object) => signInFile({ sys: 'linux', home: '/home/you', env: { XDG_CONFIG_HOME: '/home/you/.var/app/com.atlasaicommand.Atlas/config', ...env } });
+  assert.equal(file({ FLATPAK_ID: FLATPAK.id }), path.join('/home/you/.config/autostart/atlas-ai-command.desktop'));
+  assert.equal(file({ FLATPAK_ID: FLATPAK.id, HOST_XDG_CONFIG_HOME: '/home/you/settings' }), path.join('/home/you/settings/autostart/atlas-ai-command.desktop'));
+  assert.equal(inFlatpak('/app/atlas/resources/app', true), true); assert.equal(inFlatpak('/app/atlas/resources/app', false), false); assert.equal(inFlatpak('/opt/atlas/resources/app', true), false);
+  const yaml = read('flatpak', 'com.atlasaicommand.Atlas.yml');
+  for (const id of [`id: ${FLATPAK.id}\n`, `/app/bin/${path.posix.basename(FLATPAK.start)}\n`]) assert.ok(yaml.includes(id), id);
+  assert.ok(read('src', 'desktop', 'main.cjs').includes(`'${FLATPAK.start}'`));
 });
 
 test('the snap takes along every library the .deb asks for, and starts with what the system has', { skip: process.platform === 'linux' ? false : 'only on Linux' }, () => {
