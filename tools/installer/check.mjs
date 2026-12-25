@@ -13,6 +13,7 @@ const MAC = process.platform === 'darwin';
 const app = MAC ? path.join(path.dirname(exe), '..', 'Resources', 'app') : path.join(path.dirname(exe), 'resources', 'app'), result = {};
 // As on a new PC: nothing of this project, and no other Node.js, can be reached by name.
 const WIN = process.platform === 'win32', sys = process.env.SystemRoot ?? 'C:\\Windows';
+delete process.env.ELECTRON_RUN_AS_NODE; // when Atlas's own program runs this file, because the computer has no Node.js
 const clean = { ...process.env, PATH: WIN ? `${sys}\\System32;${sys};${sys}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin' };
 if (WIN) delete clean.Path;
 const fail = why => { console.error('FAILED: ' + why); console.log(JSON.stringify(result, null, 2)); process.exit(1); };

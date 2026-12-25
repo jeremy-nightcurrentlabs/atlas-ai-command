@@ -3,7 +3,8 @@
 //   npm run release -- beta                 the next beta: 0.1.0-beta.4 becomes 0.1.0-beta.5, and 0.1.0 becomes 0.1.1-beta.1
 //   npm run release -- patch | minor | major   a finished version: repairs only, new things, or something old no longer works
 //   npm run new-version -- 0.2.0-beta.1     a number of your own choice
-//   Then commit, and push to main. On GitHub the same is a button: Actions, "New version", "Run workflow".
+//   Then commit, and push to main. With --push at the end it does both by itself, which publishes the version if every check passes.
+//   On GitHub the same is a button: Actions, "New version", "Run workflow".
 //   node tools/installer/new-version.ts --check [tags...]   used by the workflow: everything fits, and the number is new
 //   node tools/installer/new-version.ts --notes             the text for the release page
 // Pushing the changed tools/installer/RELEASE to main builds and tries the installers. Only if all is well does the
@@ -58,6 +59,13 @@ if (import.meta.main) {
   if (what === '--check') { const p = problems(state(), rest); if (p.length) stop(p); console.log(`${release()} is ready to be made.`); }
   else if (what === '--notes') console.log(`## What changed\n\n${part(read('CHANGELOG.md'), release()) ?? stop(['CHANGELOG.md has no notes for this version.'])}\n\n${beta ? '**This is a beta.** Expect rough edges, and please report what breaks.\n\n' : ''}${read('tools/installer/NOTES.md').trim()}${since(release())}`);
   else {
+    const push = rest.includes('--push'), git = (...a: string[]) => execFileSync('git', a, { cwd: root, encoding: 'utf8' }).trim();
+    if (push) {
+      if (git('branch', '--show-current') !== 'main') stop(['A version is made on main. Type: git switch main']);
+      if (git('status', '--porcelain')) stop(['There are changes that are not committed yet. Commit them first, or put them away.']);
+      git('fetch', '--quiet', '--tags', 'origin', 'main');
+      if (git('rev-parse', 'HEAD') !== git('rev-parse', 'FETCH_HEAD')) stop(['This is not the same as main on GitHub. Pull or push first.']);
+    }
     const old = state(), v = next(old.release, what ?? '') ?? what ?? '';
     if (!NUMBER.test(v)) stop(['Say which one: npm run release -- beta, patch, minor or major. Or a number: npm run new-version -- 0.1.0-beta.2']);
     if (!newer(v, old.release)) stop([`${v} is not newer than ${old.release}.`]);
@@ -72,6 +80,10 @@ if (import.meta.main) {
     const lock = JSON.parse(read('package-lock.json')); lock.version = lock.packages[''].version = v; fs.writeFileSync(at('package-lock.json'), JSON.stringify(lock, null, 2) + '\n');
     put('CHANGELOG.md', /^## Next\n/m, `## Next\n\n## ${v} (${new Date().toISOString().slice(0, 10)})\n`);
     fs.writeFileSync(at('tools/installer/RELEASE'), v + '\n');
-    console.log(`This is ${v} now. Commit, and push to main to build, try and publish it.`);
+    if (!push) console.log(`This is ${v} now. Commit, and push to main to build, try and publish it.`);
+    else {
+      git('commit', '--all', '--quiet', '--message', `Version ${v}`); git('push', '--quiet', 'origin', 'HEAD:main');
+      console.log(`${v} is on its way. GitHub builds and tries it, and publishes it only if every check passes.`);
+    }
   }
 }

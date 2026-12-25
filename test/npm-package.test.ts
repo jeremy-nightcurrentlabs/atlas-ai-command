@@ -89,6 +89,8 @@ test('a copy from npm says which line to type for a new version', async t => {
   assert.equal(npmLine('0.2.0-beta.1', 'C:\\x\\_npx\\a\\node_modules\\atlas-ai-command'), 'npx atlas-ai-command@next');
   assert.equal(npmLine('0.2.0-beta.1', '/usr/lib/node_modules/atlas-ai-command'), 'npm install -g atlas-ai-command@next');
   assert.equal(npmLine('0.2.0', '/usr/lib/node_modules/atlas-ai-command'), 'npm install -g atlas-ai-command@latest');
+  assert.equal(npmLine('0.2.0', '/home/you/.cache/pnpm/dlx/ab12/x/node_modules/.pnpm/atlas-ai-command@0.1.0/node_modules/atlas-ai-command'), 'pnpm dlx atlas-ai-command@latest');
+  assert.equal(npmLine('0.2.0', '/home/you/.local/share/pnpm/global/5/.pnpm/atlas-ai-command@0.1.0/node_modules/atlas-ai-command'), 'pnpm add -g atlas-ai-command@latest');
   const list = [{ tag_name: 'v0.2.0-beta.1', draft: false, body: '', assets: [] }];
   assert.equal(pick(list, '0.1.0-beta.1', 'npm')!.file, null, 'there is nothing to download');
   const s = http.createServer((_q, r) => r.end(JSON.stringify(list))); await new Promise<void>(r => s.listen(0, '127.0.0.1', r)); t.after(() => { s.close(); });

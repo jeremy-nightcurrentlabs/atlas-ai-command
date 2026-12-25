@@ -1,0 +1,8 @@
+# For people who type pnpm instead of npm: "pnpm install", "pnpm start" and "pnpm release beta" work too.
+# package-lock.json says which versions belong together, and GitHub uses npm. So pnpm writes no second list beside it.
+lockfile: false
+verifyDepsBeforeRun: false
+# Only these may run a program of their own while they are installed.
+allowBuilds:
+  '@matrix-org/matrix-sdk-crypto-nodejs': true
+  electron: true

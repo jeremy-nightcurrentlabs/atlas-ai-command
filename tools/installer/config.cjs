@@ -1,5 +1,5 @@
-// How the installers are made: a Setup file for Windows, a .deb and an AppImage for Linux, and a .dmg for Macs, each for
-// Intel and AMD processors (x64) and for arm64. Everything Atlas needs is inside them: the window, Node.js, every engine
+// How the installers are made: a Setup file for Windows, a .deb, an .rpm and an AppImage for Linux, and a .dmg for Macs, each
+// for Intel and AMD processors (x64) and for arm64. Everything Atlas needs is inside them: the window, Node.js, every engine
 // for that computer, and the NVIDIA and Microsoft libraries.
 // Used by .github/workflows/installers.yml. By hand, on the system the installer is for:
 //   npm install && ATLAS_ALL_ENGINES=1 npm run engines && npx electron-builder@26.18.0 --config tools/installer/config.cjs --publish never
@@ -78,6 +78,12 @@ module.exports = {
       path.join(ROOT, 'tools', 'installer', 'install-update') + '=/usr/lib/atlas-ai-command/install-update',
       path.join(ROOT, 'tools', 'installer', 'com.atlas-ai-command.update.policy') + '=/usr/share/polkit-1/actions/com.atlas-ai-command.update.policy',
     ],
+  },
+  // Made from the unpacked .deb, only when it is asked for by name (the job "linux-more" in installers.yml).
+  rpm: {
+    artifactName: 'Atlas-${version}-${arch}.${ext}', compression: 'gzip',
+    depends: ['gtk3', 'libnotify', 'nss', '(libXScrnSaver or libXss1)', '(libXtst or libXtst6)', 'xdg-utils', 'at-spi2-core', '(libuuid or libuuid1)', '(libsecret or libsecret-1-0)', '(mesa-libgbm or libgbm1)', '(alsa-lib or libasound2)', '(libgomp or libgomp1)', '(vulkan-loader or libvulkan1)', 'bubblewrap'],
+    fpm: [path.join(ROOT, 'tools', 'installer', 'atlas-server') + '=/usr/bin/atlas-server'],
   },
   appImage: { artifactName: 'Atlas-${version}-${arch}.${ext}' },
   toolsets: { appimage: '1.0.3' },
