@@ -190,6 +190,13 @@ function rules(site, ses) {
     go: u => { const a = bare(first.hostname), b = bare(u.hostname); return /^https?:$/.test(u.protocol) && (a === b || a.endsWith('.' + b) || b.endsWith('.' + a)); } };
 }
 
+/** "score" or "bulbs.length" changes nothing on the page, so its picture need not be compared again: half of all steps are like that. Anything not known to be harmless is looked at as before. */
+const HARMLESS = new Set('getElementById querySelector querySelectorAll getItem parse stringify slice map filter reduce join toFixed String Number Boolean round floor ceil abs hypot min max includes indexOf find findIndex some every keys values entries getBoundingClientRect getComputedStyle getPropertyValue getAttribute trim split parseFloat parseInt isNaN toString toLowerCase toUpperCase elementFromPoint isArray at charAt'.split(' '));
+function onlyReads(js) {
+  const code = js.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g, "''");
+  return !/[`\/]|\+\+|--|\b(?:new|delete|function|await|yield|import|throw|while|for)\b|\]\s*\(|\)\s*\(/.test(code) && !/(?<![=!<>])=(?![=>])/.test(code) && [...code.matchAll(/([\w$]+)\s*\(/g)].every(m => HARMLESS.has(m[1]) || m[1] === 'return' || m[1] === 'typeof');
+}
+
 async function trial({ start, steps, site, pictures }) {
   const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
   const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
@@ -266,10 +273,12 @@ async function trial({ start, steps, site, pictures }) {
     for (let p = 0; p < PW * PH; p++) { if (skip[p]) continue; of++; const i = p * 4; if (pairs.every(([a, b]) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36)) n++; }
     return of ? n / of * 100 : 0;
   };
-  const look = async (quiet = false) => {
+  /** glance: only the words and the sound, without comparing pictures. */
+  const look = async (quiet = false, glance = false) => {
     const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0, marks: [] };
     const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part), held = (v.controls ?? []).map(part); delete v.marks; delete v.labels; delete v.controls;
     const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); delete v.wide; delete v.high;
+    if (glance) return { ...v, moved: null, ...await heard() };
     const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)], most = [...near, ...controls, ...held]; let now, moved = null, only = false, livelier = false, stirs = 0; const looks = [];
     // "Nothing changed" is said only after three looks over about a second: a lamp that flashes may be dark at the first.
     for (let tries = 0; tries < 3; tries++) {
@@ -296,10 +305,10 @@ async function trial({ start, steps, site, pictures }) {
     if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
     if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
     const self = quiet ? Math.round(noise * 100) / 100 : 0;
-    const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null;
-    return { ...v, moved: quiet ? null : moved, ...(self ? { self } : {}), ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...(sound ? { sound } : {}) };
+    return { ...v, moved: quiet ? null : moved, ...(self ? { self } : {}), ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...await heard() };
   };
 
+  async function heard() { const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null; return sound ? { sound } : {}; }
   // Only an extra: when it gives no answer, the trial goes on without it.
   const hits = async () => { if (SITE === 'web') return null; try { return (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasHits?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; } catch { return null; } };
 
@@ -359,7 +368,7 @@ async function trial({ start, steps, site, pictures }) {
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
     await sleep(700); await hits(); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
     const covered = await hits(); if (covered) seen[0].covered = covered;
-    for (const s of steps) { now++; const r = await doStep(s); await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait'), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
+    for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
   return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };

@@ -3,7 +3,7 @@
 // a few steps and what must be true after them; Atlas opens the page anew, with nothing pressed before, does the steps and
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
-import { BUSY, parseSteps, type Step, type Trial } from './try-page.ts';
+import { BUSY, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string } | { kind: 'changed' | 'true'; js: string; at?: number[] };
@@ -123,8 +123,10 @@ export function judge(r: Ready, t: Trial): Verdict {
   const { steps, last, mark } = r, moves = Math.max(0, ...t.seen.map(v => v.self ?? 0)), seen = t.seen, end = seen.at(-1), bad: string[] = [], good: string[] = [], wrong: string[] = [];
   if (t.stuck !== undefined || !end || seen.length < steps.length + 1) return { ok: false, facts: t.dead || `the page stopped answering ${t.stuck ? `at "${words(steps[t.stuck - 1])}"` : 'while it was opening'}` };
   const mine = new Set(r.wants.flatMap(w => ('at' in w && w.at) || []));
-  steps.forEach((s, i) => { const v = seen[i + 1]; if (v.said !== undefined && !mine.has(i) && s.do !== 'js') wrong.push(`"${words(s)}" could not be done: ${v.said.slice(0, 120)}`); });
-  const real = (v: Trial['seen'][number]) => r.strict && v.only ? 0 : v.moved ?? 0;
+  steps.forEach((s, i) => { const v = seen[i + 1]; if (v.said !== undefined && !mine.has(i) && s.do !== 'js') wrong.push(`"${words(s)}" could not be done: ${v.said.slice(0, 120)}`);
+    else if (s.do === 'js' && !mine.has(i) && /^that failed/.test(v.said ?? '')) wrong.push(`the step "${words(s)}" itself has a fault and was not done: ${v.said!.slice(0, 160)}`); });
+  const small = (v: Trial['seen'][number]) => { const s = steps[seen.indexOf(v) - 1]; return !!s && tiny(s, v.moved, moves); };
+  const real = (v: Trial['seen'][number]) => r.strict && v.only || small(v) ? 0 : v.moved ?? 0;
   const after = seen.slice(last + 1), did = last >= 0 ? `"${words(steps[last])}"` : 'opening';
   for (const w of r.wants) {
     if (w.kind === 'clean') { const n = t.faults.reduce((x, f) => x + f.times, 0), what = [n ? `the page reported ${n} fault${n === 1 ? '' : 's'}` : '', t.missing.length ? `it did not get ${t.missing.slice(0, 3).join(', ')}` : '', t.outside.length ? `it wanted from the internet: ${t.outside.slice(0, 3).join(', ')}` : ''].filter(Boolean); if (what.length) bad.push(what.join(', ')); else good.push('the page reported no fault and wanted nothing from the internet'); continue; }
@@ -139,6 +141,7 @@ export function judge(r: Ready, t: Trial): Verdict {
       else if (dead.length) bad.push(`${dead.join(', ')} changed at most a text or a button, and nothing else one can see, on a freshly opened page with nothing else pressed before`); else good.push(`each of ${all.size} steps changed what one sees, on a freshly opened page`);
     } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(real)), button = after.some(v => v.only && v.moved), live = after.some(v => v.livelier), still = after.some(v => v.calmer);
       if (m || live || still) good.push(still && !m && !live ? `after ${did}, something that moved or flashed before stands still` : m ? `after ${did}, ${m}% of the page besides the text looked different` : `after ${did}, something moves or flashes that did not before`);
+      else if (after.some(small)) bad.push(`after ${did}, only ${Math.max(...after.map(v => v.moved ?? 0))}% of the page looked different, no more than what moves there by itself`);
       else bad.push(`after ${did}, ${button ? 'ONLY A BUTTON OR SLIDER LOOKED DIFFERENT: nothing else on the page changed' : seen[mark + 1].text === seen[mark]?.text ? 'nothing changed at all' : 'ONLY THE TEXT CHANGED: nothing else on the page looked different'}${moves > BUSY ? REST : ''}`); }
     else if (w.kind === 'sound') { const after = seen.slice(mark + 1); if (after.some(v => v.sound?.heard)) good.push(`after ${did}, sound could be heard`); else bad.push(`after ${did}, nothing could be heard${end.sound?.held ? ' (the page has not started its sound: a browser allows that only after a key or a click)' : ''}`); }
     else if (w.kind === 'ended') { const s = end.sound, on = !!s && (s.heard || s.now > 0 || s.later > 0);

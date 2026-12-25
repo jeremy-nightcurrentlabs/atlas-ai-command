@@ -2,7 +2,7 @@
 // conversation is summed up by itself. The stand-in engine here has a small memory, like a real model's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeRig, finished, textCfg } from './helpers.ts';
+import { tmpDir, makeRig, finished, textCfg } from './helpers.ts';
 import { answerRoom, choose, makeRoom, MORE, open, tokens } from '../src/core/toolbox.ts';
 import { Compactor, weight } from '../src/core/compact.ts';
 
@@ -95,5 +95,17 @@ test('in a small memory: a long page is still answered, a long conversation carr
     const deep = rig.core.brains.add({ name: 'Deep', kind: 'builtin-text', config: { ...textCfg(500, ['--delay', '1', '--words', '5', '--ctx', '8192', '--think-tokens', '9000']), ctx: 8192 } }).row.id;
     const d = await finished(rig.core, rig.core.jobs.submitText({ brainId: deep, messages: [{ role: 'user', content: 'hello' }] }).id);
     assert.equal(d.result, 'ok', d.detail); assert.match(d.partial, /^w1 w2/); assert.match(d.detail, /asked again without hidden thinking/); assert.ok(!/length limit/.test(d.detail));
+  } finally { await rig.close(); }
+});
+
+test('in a workspace a round of hidden thinking that runs away is stopped, and asked again without; a plain question may think as long as it likes', async () => {
+  const rig = await makeRig();
+  try {
+    const brainId = rig.core.brains.add({ name: 'Brooder', kind: 'builtin-text', config: { ...textCfg(500, ['--delay', '1', '--words', '5', '--think', '400']), ctx: 32_768 } }).row.id;
+    rig.core.jobs.thinkMost = 60;
+    const ws = rig.core.workspaces.add(tmpDir('brood'), true).id, ask = (more: object) => finished(rig.core, rig.core.jobs.submitText({ brainId, messages: [{ role: 'user', content: 'hello' }], ...more } as any).id);
+    const work = await ask({ tools: true, workspaceId: ws, space: 'workspace' });
+    assert.equal(work.result, 'ok', work.detail); assert.match(work.partial, /^w1 w2/); assert.match(work.detail, /stopped a round of hidden thinking/); assert.ok(work.tokensOut > 60);
+    const talk = await ask({}); assert.equal(talk.result, 'ok', talk.detail); assert.doesNotMatch(talk.detail, /hidden thinking/);
   } finally { await rig.close(); }
 });

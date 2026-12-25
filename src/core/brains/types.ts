@@ -40,7 +40,7 @@ export type RunCtx = {
   signal: AbortSignal;
   engineUrl?: string;                               // set for built-in brains: the engine the Governor leased
   onDelta?(text: string): void;                     // new words of the answer
-  onThinking?(): void;                              // the model is in its hidden thinking phase
+  onThinking?(tokens?: number): void;               // the model is in its hidden thinking phase; tokens: roughly how many arrived just now, where that is known
   onUsage?(tokensIn: number, tokensOut: number): void;   // running totals for this run
   /** For the speed on the screens: tokens written so far in this run. about: counted from what arrives, because the server does not say. */
   onPace?(tokens: number, about: boolean): void;

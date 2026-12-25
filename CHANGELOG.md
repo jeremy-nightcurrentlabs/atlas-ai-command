@@ -9,6 +9,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **The coding agent wastes less of your time:** a round of hidden thinking that runs away is stopped and asked again without it, and trying a page is faster, because steps that only read a value no longer compare pictures.
+- **Twinkling stars and snow no longer count as a change:** Atlas ticked number keys that did nothing, because stars had moved meanwhile.
+- When a test step written by the model has a mistake in it, Atlas names the mistake instead of saying that the page does not work.
 - **A page that breaks no longer passes a check:** when the lights vanish because the page crashed, Atlas says so instead of counting it as a change.
 - After each later small change Atlas presses the keys and buttons you named once more, and tells the model at once when the page breaks.
 - The coding agent no longer asks you to save a version in a folder that has no version history.

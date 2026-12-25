@@ -55,7 +55,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     const d = j.choices?.[0]?.delta;
     if (typeof j.choices?.[0]?.finish_reason === 'string') finish = j.choices[0].finish_reason;
     if (j.choices?.[0]?.finish_reason === 'length') ctx.onNote?.('reached the length limit');
-    if (d?.reasoning_content) { ctx.onThinking?.(); ctx.onWriting?.(); }
+    if (d?.reasoning_content) { ctx.onThinking?.(typeof d.reasoning_content === 'string' ? pieces(d.reasoning_content) : 0); ctx.onWriting?.(); }
     if (typeof d?.content === 'string' && d.content) { chunks++; ctx.onDelta?.(d.content); }
     if (Array.isArray(d?.tool_calls)) ctx.onWriting?.();
     if (Array.isArray(d?.tool_calls)) for (const t of d.tool_calls) {
