@@ -1,0 +1,16 @@
+{
+  "name": "atlas-ai-command",
+  "version": "0.0.0",
+  "description": "Run AI models on your own computer: Atlas AI Command in your browser, without installing an app.",
+  "keywords": ["ai", "local-ai", "llm", "llama.cpp", "gguf", "stable-diffusion", "self-hosted", "chat", "gpu", "privacy"],
+  "homepage": "https://atlasaicommand.com",
+  "repository": { "type": "git", "url": "git+https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git" },
+  "bugs": { "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues" },
+  "license": "MIT",
+  "author": "NightCurrent Labs LLC",
+  "type": "module",
+  "bin": { "atlas-ai-command": "bin/atlas-ai-command.cjs" },
+  "files": ["bin", "src", "tools", "THIRD-PARTY-NOTICES.md"],
+  "engines": { "node": ">=24" },
+  "publishConfig": { "access": "public" }
+}
