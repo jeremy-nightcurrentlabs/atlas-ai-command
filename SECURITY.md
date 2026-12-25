@@ -385,6 +385,7 @@ Limits to know about:
 - A person can reach only their own requests and pictures. Settings, files, other people and the owner's sign-in key are not reachable through the door, and a member's key does not work on the owner's screens.
 - When a model writes a file for a person, Atlas holds it in memory for an hour and does not save it as a file on your disk. Only that person can fetch it, always as a download and never opened as a page of Atlas. Atlas does not check what is in it: a script a model wrote should be read before it is run.
 - A person who opens the door in a browser speaks plain http: for them the door does not encrypt by itself. Tailscale or a VPN does that. On plain home Wi-Fi it is not encrypted, and the Safety screen says so while the door is open. (A browser will not encrypt to a home PC without a certificate it trusts, and Atlas has none to give it.)
+- The phone app is a browser for the door and gets no rights beyond it. It opens only private addresses, stays on the PC you chose, and a page from a PC cannot call the app. It speaks plain http like a browser (see above). On Android the sign-in is left out of backups. It holds no keys of yours and sends nothing to us.
 - Another PC in a pool never speaks to the door in plain. See "The sealed line" below.
 - The name of your PC is told only to people who were let in, not to anyone who merely reaches the door.
 - Brains that reach the internet are not shared unless you switch that on for the one brain. Check your provider's terms first.

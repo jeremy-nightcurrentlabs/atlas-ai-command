@@ -41,6 +41,14 @@ works when they are away from home.
 If Tailscale is not running when Atlas starts, the door stays closed and opens by itself when
 Tailscale comes up.
 
+## The app for iPhone and Android
+
+The app shows the same page as the browser, remembers your PCs and opens the one you used last. It is also the way to use your
+own PC from your phone: make an invitation for yourself, send the link and the code to the phone, and paste the message into the app.
+You are a guest there like the others, so your own screens and settings stay on the PC.
+
+The app is new and not in the stores yet. What it needs and how it is built: [mobile/README.md](../mobile/README.md).
+
 ## Another private network or VPN
 
 If you and the others already share a VPN (WireGuard, ZeroTier, a company VPN) or are all on
