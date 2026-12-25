@@ -7,7 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
-import { builtIn, fitting, findSheet, listSheets, sheetsFor } from '../src/core/knowhow.ts';
+import { builtIn, fitting, findSheet, listSheets, rulesOf, sheetsFor } from '../src/core/knowhow.ts';
 import { TUNES } from '../src/core/tunes.ts';
 import { faultIn } from '../src/core/codecheck.ts';
 
@@ -159,6 +159,13 @@ test('the sheets that fit a request are named with it, and none for a request ab
   assert.deepEqual(fits('Why is my printer slow?'), []); assert.deepEqual(fits('Write a letter to the bank'), []); assert.ok(fits('a Python script that reads a CSV file and adds up one column').includes('python-csv'));
 });
 
+test('the rules of the sheets that fit come by themselves, and never those of a project\'s own sheet', () => {
+  const all = builtIn(), r = rulesOf(all, ['tune-jingle-bells', 'draw-scene', 'play-tune', 'controls', 'particles']);
+  assert.match(r, /^Rules from draw-scene:\n- x grows to the right/); assert.match(r, /end up beside it, in the air\.\n/); assert.match(r, /\nRules from play-tune:\n- /); assert.match(r, /\nRules from controls:\n- /);
+  assert.doesNotMatch(r, /particles:|```|function /); assert.ok(r.length < 3500, `${r.length} letters`);
+  assert.equal(rulesOf(all, []), ''); assert.equal(rulesOf([{ ...findSheet(all, 'draw-scene')!, own: '.atlas/know-how/draw-scene.md' }], ['draw-scene']), '');
+});
+
 test('things placed along a roof lie exactly on it, evenly, on canvas and in SVG', () => {
   const p = page(); p.run(blocks('draw-scene', 'js')[0]);
   const lights: number[][] = JSON.parse(p.run('JSON.stringify(lights)')), roof: number[][] = JSON.parse(p.run('JSON.stringify(roofLine)'));
@@ -273,6 +280,7 @@ test('the tool lists the sheets and hands one over; a project\'s own sheets are 
     // what a model is told at the start: the names in a few words, fewer for a small memory, nothing where the tool is off
     const ctx = { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: ws }, told = rig.core.parts.knowHow.told;
     const t = told(ws, ctx); assert.match(t, /read its sheet with how_to/); assert.match(t, /- our-colors: /); assert.match(t, /- play-tune: /); assert.ok(t.length < 2600, `${t.length} letters`);
+    const scene = 'Draw a house with lights along the roof and a tree'; assert.match(told(ws, ctx, 6000, scene), /\nRules from draw-scene:\n- /); assert.doesNotMatch(told(ws, ctx, 1500, scene), /Rules from/);
     const short = told(ws, ctx, 1500); assert.ok(short.length < 800); assert.match(short, /play-tune; /); assert.doesNotMatch(short, /Play a melody/);
     const job = await finished(rig.core, rig.core.jobs.submitText({ brainId: brain, messages: [{ role: 'user', content: 'hello' }], tools: true, workspaceId: ws, space: 'workspace' }).id);
     assert.ok(!JSON.stringify(job.messages).includes('Know-how sheets'), 'it is sent, not kept');

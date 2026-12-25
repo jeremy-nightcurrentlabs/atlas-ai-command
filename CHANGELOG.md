@@ -37,7 +37,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - When the lights go on moving after the key that should stop them, Atlas says so.
 - When the coding agent reads the same unchanged lines again and again, Atlas tells it to make the change or go on.
 - Atlas checks a well known tune by its notes also when the list has a line of its own for that.
-- **Lights stay on the tree:** the sheet for drawing a scene now shows how lights sit on a tree as well as on a roof, and Atlas names the sheets that fit a request, so that the coding agent opens the right ones.
+- **Lights stay on the tree:** the sheet for drawing a scene now shows how lights sit on a tree as well as on a roof, and Atlas names the sheets that fit a request and tells the coding agent their most important rules straight away.
 - Lights that stand still after Play no longer count as lights that follow the music.
 - After each small change Atlas looks at the page within a few seconds and compares the tune too. Before, a long look could end without a word.
 - In a longer repair the coding agent is asked for its list right after the first change.
