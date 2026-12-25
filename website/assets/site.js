@@ -4,7 +4,6 @@
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
   const root = document.documentElement, up = document.body.dataset.up ?? '';
-  root.classList.add('js');
   const live = make('div', { className: 'sr', role: 'status' }); document.body.append(live);
   const say = t => { live.textContent = ''; setTimeout(() => { live.textContent = t; }, 50); };
 
@@ -91,14 +90,23 @@
 
   // ---- Search. The list is loaded when somebody searches, and the words stay in this browser.
   const plain = s => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  let list; const load = () => list ??= fetch(`${up}search.json`).then(r => { if (!r.ok) throw r; return r.json(); }).then(all => all.map(x => ({ ...x, in: [[plain(x.t), 10], [plain(x.k), 6], [plain(x.p), 3], [plain(x.d), 1]] }))).catch(() => { list = null; throw new Error('no list'); });
+  let list; const load = () => list ??= fetch(`${up}search.json`).then(r => { if (!r.ok) throw r; return r.json(); }).then(all => all.map(x => ({ ...x, in: [[plain(x.t), 10], [plain(x.k), 6], [plain(x.p), 3], [plain(x.d), 1.5], [plain(x.x), 1]] }))).catch(() => { list = null; throw new Error('no list'); });
+  // Words that say little, and other words for the same thing.
+  const SMALL = new Set('a am an and are at atlas be can do does for from how i in is it me my of on or per the to what when why with you your'.split(' '));
+  const SAME = { gpu: 'graphics card', vram: 'graphics memory', ram: 'memory', uninstall: 'remove', delete: 'remove', login: 'sign-in', invite: 'invitation', photo: 'picture', image: 'picture', wifi: 'wi-fi', sha256: 'sha-256', kids: 'child', hot: 'temperature', cost: 'price', free: 'cost' };
   const find = (all, q) => {
-    const words = plain(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(w => (w.length > 3 ? w.replace(/s$/, '') : w)); if (!words.length) return [];
-    return all.map(x => {
-      let sum = x.u.includes('#') ? 0 : 2;
-      for (const w of words) { let best = 0; for (const [text, worth] of x.in) if ((' ' + text).search(new RegExp(`[^\\p{L}\\p{N}]${w}`, 'u')) >= 0) best = Math.max(best, worth); else if (w.length > 2 && text.includes(w)) best = Math.max(best, worth / 2); if (!best) return null; sum += best; }
-      return { x, sum };
-    }).filter(Boolean).sort((a, b) => b.sum - a.sum).map(r => r.x);
+    let words = plain(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean); const big = words.filter(w => !SMALL.has(w)); if (big.length) words = big; if (!words.length) return { hits: [] };
+    // A whole word counts for more than the start of one, and that for more than a part.
+    const tests = words.map(w => { const s = w.length > 4 ? w.replace(/(e|es|s)$/, '') : w.replace(/(?<=...)s$/, ''), no = '[^\\p{L}\\p{N}]', re = t => new RegExp(t, 'u');
+      return [[re(`${no}${s}(e|es|s|ed|ing)?${no}`), 1], [re(`${no}${s}`), .7], ...(SAME[w] ? [[re(no + SAME[w]), .9]] : []), ...(s.length > 3 ? [[re(s), .4]] : [])]; });
+    const rated = all.map(x => {
+      let sum = x.u.includes('#') ? 0 : 2, n = 0;
+      for (const t of tests) { const best = Math.max(...x.in.map(([text, worth]) => worth * Math.max(0, ...t.filter(([r]) => r.test(` ${text} `)).map(([, part]) => part)))); if (best) n++; sum += best; }
+      return { x, n, sum };
+    });
+    // When nothing has all the words, the places with most of them are shown.
+    const most = Math.max(...rated.map(r => r.n)), hits = most * 2 < words.length || !most ? [] : rated.filter(r => r.n === most).sort((a, b) => b.sum - a.sum || a.x.t.length - b.x.t.length).map(r => r.x);
+    return { hits, near: most < words.length };
   };
   const searcher = (id, most, done) => {
     const box = make('div', { className: 'found', id, role: 'listbox', ariaLabel: 'Results' }), told = make('p', { className: 'search-say', role: 'status' });
@@ -108,7 +116,7 @@
     const pick = i => { at = i; [...box.children].forEach((a, n) => { a.ariaSelected = n === i; if (n === i) a.scrollIntoView({ block: 'nearest' }); }); i < 0 ? input.removeAttribute('aria-activedescendant') : input.setAttribute('aria-activedescendant', box.children[i].id); };
     const run = async () => {
       const mine = ++turn, q = input.value.trim(); let hits = [], text = '';
-      if (q) try { hits = find(await load(), q); const n = hits.length; text = !n ? 'Nothing found. Try one other word.' : `${n} ${n === 1 ? 'result' : 'results'}${n > most ? `, the best ${most} are shown` : ''}`; } catch { text = 'The search list could not be loaded. The Guides page lists every guide.'; }
+      if (q) try { const r = find(await load(), q), n = r.hits.length; hits = r.hits; text = !n ? 'Nothing found. Try one other word.' : `${r.near ? 'No place has all of these words. The closest: ' : ''}${n} ${n === 1 ? 'result' : 'results'}${n > most ? `, the best ${most} are shown` : ''}`; } catch { text = 'The search list could not be loaded. The Guides page lists every guide.'; }
       if (mine !== turn) return;
       box.replaceChildren(...hits.slice(0, most).map((x, i) => { const a = make('a', { id: `${id}-${i}`, role: 'option', tabIndex: -1, href: up + x.u.slice(1), ariaSelected: 'false' }, make('b', { textContent: x.t })); if (x.p && x.p !== x.t) a.append(make('small', { textContent: x.p }), ' '); if (x.d) a.append(x.d); return a; }));
       input.ariaExpanded = hits.length > 0; box.scrollTop = 0; pick(-1); clearTimeout(timer); timer = setTimeout(() => { told.textContent = text; }, hits.length ? 250 : 0);
@@ -167,7 +175,7 @@
     try {
       const a = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
       if (!a.ok) return;
-      const x = (await a.json()).filter(v => !v.draft && /^v[\d.]+(-beta\.\d+)?$/.test(v.tag_name) && v.assets.some(f => f.name.endsWith('.exe'))).reduce((m, v) => (!m || newer(v.tag_name, m.tag_name) ? v : m), null);
+      const x = (await a.json()).filter(v => !v.draft && /^v[\d.]+(-beta\.\d+)?$/.test(v.tag_name) && ['.exe', '.deb', '.AppImage'].every(end => v.assets.some(f => f.name.endsWith(end)))).reduce((m, v) => (!m || newer(v.tag_name, m.tag_name) ? v : m), null);
       if (!x || newer(built, x.tag_name)) return;
       const r = { tag: x.tag_name, date: x.published_at, files: x.assets.filter(f => f.browser_download_url.startsWith(DOWNLOADS)).map(f => ({ name: f.name, url: f.browser_download_url, size: +f.size, digest: f.digest })) };
       show(r); try { sessionStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), r })); } catch {}

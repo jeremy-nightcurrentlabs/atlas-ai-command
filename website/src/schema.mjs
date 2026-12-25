@@ -16,8 +16,8 @@ export function schema({ page, SITE, REPO, canon, release, group, changed, guide
   const kind = { '/about.html': 'AboutPage', '/faq.html': 'FAQPage', '/guides/index.html': 'CollectionPage' }[page.url] ?? 'WebPage';
   const node = { '@type': kind, '@id': canon + '#page', url: canon, name: title, description: page.description, inLanguage: 'en-US', isPartOf: id(WEB), about: id(APP), publisher: id(ORG), primaryImageOfPage: { '@type': 'ImageObject', url: picture, width: 1200, height: 630 }, ...(changed ? { dateModified: changed } : {}) };
   const out = [org, web, app, node];
+  // The front page repeats a few of these questions. Google wants each one marked on one page only.
   if (kind === 'FAQPage') node.mainEntity = questions(html);
-  else if (front) { const q = questions(html); if (q.length) out.push({ '@type': 'FAQPage', '@id': canon + '#questions', isPartOf: id(canon + '#page'), mainEntity: q }); }
   if (guide) { node.mainEntity = id(canon + '#guide'); out.push({ '@type': 'TechArticle', '@id': canon + '#guide', headline: page.title, description: page.description, image: picture, inLanguage: 'en-US', author: id(ORG), publisher: id(ORG), mainEntityOfPage: id(canon + '#page'), about: id(APP), ...(changed ? { dateModified: changed } : {}) }); }
   const terms = [...html.matchAll(/<dt id="([^"]+)">([\s\S]*?)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)];
   if (page.url.endsWith('/words.html') && terms.length) out.push({ '@type': 'DefinedTermSet', '@id': canon + '#terms', name: page.title, url: canon, hasDefinedTerm: terms.map(([, i, t, d]) => ({ '@type': 'DefinedTerm', name: plain(t), description: plain(d), url: `${canon}#${i}`, inDefinedTermSet: id(canon + '#terms') })) });

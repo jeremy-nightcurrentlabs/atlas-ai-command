@@ -1,4 +1,4 @@
-<!--{"title":"Inviting people","nav":"Invite people","head":"Share your PC's AI with family and friends","description":"Let family and friends use the AI models on your PC from their own phone or computer, with a one-time code and limits you choose. No open router ports.","lead":"Let family and friends use your Atlas from their own phone or computer, with limits you choose.","words":"invite, guest, family, friend, phone, remote access, Tailscale, VPN, port 47800, daily limit, group, code, invitation, share GPU, Wi-Fi","group":"share","order":1}-->
+<!--{"title":"Inviting people","nav":"Invite people","head":"Share your PC's AI with family and friends","description":"Let family and friends use the AI models on your PC from their own phone or computer, with a one-time code and limits you choose. No open router ports.","lead":"Let family and friends use your Atlas from their own phone or computer, with limits you choose.","words":"friend cannot connect, invite, guest, family, friend, phone, remote access, Tailscale, VPN, port 47800, daily limit, group, code, invitation, share GPU, Wi-Fi","group":"share","order":1}-->
 <p>At the end someone you trust can ask your PC questions from their phone. You need Atlas with at least one <a href="/guides/models.html">model</a>, and Tailscale, a free program for a private network, on both devices.</p>
 <p>{{state:standin}} Your guest gets a small web page with a chat box. They ask, your PC answers, and your own work still goes first. Sharing is off until you open it. So far it has been tested on one computer only, not from a second device over a real network.</p>
 
@@ -19,7 +19,7 @@
 <p>Your own screens always stay on your PC. For guests, Atlas opens a second, much smaller address, which it calls the door. The best way to reach it is Tailscale: a private, encrypted network between devices, free for personal use. Nothing has to be opened on your router.</p>
 <ol class="steps">
 <li><p>Install Tailscale from <a href="https://tailscale.com">tailscale.com</a> on this PC and sign in.</p></li>
-<li><p>On the admin page of Tailscale, choose this PC, press <b class="ui">Share</b>, and send the link to your guest. They install Tailscale on their phone or computer and accept. You can skip this for your own phone, if it uses your own Tailscale account.</p></li>
+<li><p>On the admin page of Tailscale, choose this PC, press <b class="ui">Share</b>, and send the link to your guest. They install Tailscale on their phone or computer, sign in with an account of their own and accept. You can skip this for your own phone, if it uses your own Tailscale account.</p></li>
 <li><p>In Atlas, open <b class="ui">People</b>. Under <b class="ui">Take requests from other people?</b>, check that <b class="ui">Yes, from people I invited</b> is chosen.</p></li>
 <li><p>Under <b class="ui">How do people reach this computer?</b>, choose <b class="ui">Through Tailscale</b> and press <b class="ui">Yes, open it through Tailscale</b>.</p></li>
 <li><p>You now see <b class="ui">The door is open</b>, and a link. That link is what your guests open.</p></li>
@@ -34,7 +34,7 @@
 <li><p>On <b class="ui">People</b>, find <b class="ui">Invite someone</b>. Type a name, choose their group, and say for how many days the code should work, from 1 to 30.</p></li>
 <li><p>Press <b class="ui">Make the invitation</b>. Atlas shows a code and the link.</p></li>
 <li><p>Copy both and send them to your guest. Atlas does not keep the code, so it cannot show it again. Then press <b class="ui">I have sent it</b>.</p></li>
-<li><p>Your guest opens the link in a browser, with Tailscale switched on. They type the code and press <b class="ui">Join</b>.</p></li>
+<li><p>Your guest opens the link in the browser of their phone or computer, with Tailscale switched on. There is no app to install for Atlas. They type the code and press <b class="ui">Join</b>.</p></li>
 </ol>
 <p>The code works once, for one device. For a second device, make a second invitation. It appears in your list as an entry of its own, with its own daily limit, so give it a name such as "Sam's phone".</p>
 

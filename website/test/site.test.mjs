@@ -33,6 +33,7 @@ test('structured data claims nothing that is not on the page, and no ratings', (
     const main = text(/<main[\s\S]*<\/main>/.exec(h)[0]);
     for (const q of graph(h).filter(n => n['@type'] === 'FAQPage').flatMap(n => n.mainEntity)) assert.ok(main.includes(q.name.replace(/\s+/g, '')) && main.includes(q.acceptedAnswer.text.replace(/\s+/g, '').slice(0, 25)), `${f}: ${q.name}`);
   }
+  assert.deepEqual(listed.filter(p => graph(p.h).some(n => n['@type'] === 'FAQPage')).map(p => p.f), ['faq.html'], 'a question is marked on one page only');
   assert.equal(graph(read('index.html')).find(n => n['@type'] === 'SoftwareApplication').softwareVersion, release.tag.slice(1));
 });
 
@@ -55,8 +56,9 @@ test('every page has a link to the source code in its footer', () => {
 });
 
 test('everything that the search and the lists for assistants name is there', () => {
-  const byName = new Map(pages.map(p => ['/' + p.f, p.h]));
-  for (const { u } of JSON.parse(read('search.json'))) { const [p, id] = u.split('#'); assert.ok(byName.has(p), u); if (id) assert.ok(byName.get(p).includes(`id="${id}"`), u); }
+  const byName = new Map(pages.map(p => ['/' + p.f, p.h])), search = JSON.parse(read('search.json')), known = new Set(search.map(x => x.u));
+  for (const p of listed) if (p.f !== 'index.html') for (const [, id] of /<main[\s\S]*<\/main>/.exec(p.h)[0].matchAll(/<(?:h2|h3|dt|details) id="([^"]+)"/g)) assert.ok(known.has(`/${p.f}#${id}`), `the search does not know /${p.f}#${id}`);
+  for (const { u } of search) { const [p, id] = u.split('#'); assert.ok(byName.has(p), u); if (id) assert.ok(byName.get(p).includes(`id="${id}"`), u); }
   for (const [, u] of read('llms.txt').matchAll(/\]\((https:\/\/atlasaicommand\.com\/[^)]+)\)/g)) assert.ok(fs.existsSync(path.join(dist, u.slice(SITE.length))), u);
   assert.match(read('llms.txt'), /never run on a real AMD or Intel/);
   for (const v of read('feed.xml').matchAll(/<entry><title>Atlas ([^<]+)/g)) assert.ok(read('changelog.html').includes(`id="v${v[1].replace(/\W/g, '-')}"`), v[1]);

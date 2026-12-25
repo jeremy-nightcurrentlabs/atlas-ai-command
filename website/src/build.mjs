@@ -11,11 +11,13 @@ import { markdown, plain } from './text.mjs';
 
 const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.resolve(arg('--out') ?? path.join(root, 'dist'));
-const at = (...p) => { const f = path.join(...p); return f === 'dist' || f.startsWith('dist/') ? path.join(OUT, f.slice(5)) : path.join(root, f); };
+const at = (...p) => { const f = path.join(...p); return /^dist(?:[\\/]|$)/.test(f) ? path.join(OUT, f.slice(5)) : path.join(root, f); };
 const SITE = 'https://atlasaicommand.com', REPO = 'https://github.com/jeremy-nightcurrentlabs/atlas-ai-command';
 const read = f => fs.readFileSync(at(f), 'utf8'), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const release = JSON.parse(read('src/release.json')), problems = [];
 for (const k of ['exe', 'deb', 'appimage', 'sums']) { release[k + 'Url'] = release[k]?.url ?? release.page; release[k + 'Hash'] = release[k]?.sha256 ?? ''; if (!/^[0-9a-f]{64}$/.test(release[k + 'Hash'])) problems.push(`release.json: no fingerprint for ${k}`); }
+// The folder is emptied first, so it must not be one with something else in it.
+if ((root + path.sep).startsWith(OUT.replace(/[\\/]$/, '') + path.sep) || (fs.existsSync(OUT) && fs.readdirSync(OUT).length && !fs.existsSync(at('dist/assets')))) throw new Error(`${OUT} is not a folder that this builder made. Choose an empty one.`);
 fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist'), { recursive: true });
 fs.cpSync(at('assets'), at('dist/assets'), { recursive: true });
 
@@ -40,6 +42,8 @@ const pages = files.map(f => {
 const guides = GROUPS.flatMap(([g]) => pages.filter(p => p.url.startsWith('/guides/') && p.group === g).sort((a, b) => a.order - b.order));
 
 // The changelog is Atlas's own, copied to src/CHANGELOG.md by src/refresh.mjs.
+// A heading without the labels behind it, such as "Tested with stand-ins".
+const bare = s => s.replace(/<span class="(?:state|since)[\s\S]*?<\/span>/g, '');
 const slug = s => plain(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/\[(.+?)\]\((https:.+?)\)/g, '<a href="$2">$1</a>');
 const changes = () => read('src/CHANGELOG.md').split(/^## /m).slice(1).map(s => {
@@ -65,7 +69,8 @@ function fill(p) {
     .replace(/\{\{shot:([\w-]+)\|([^|}]+)(?:\|([^}]+))?\}\}/g, (_, n, alt, cap) => {
       for (const t of ['night', 'day']) if (!fs.existsSync(at(`assets/shots/${n}-${t}.webp`))) problems.push(`${p.url}: no picture ${n}-${t}.webp`);
       const size = SIZES[n] ?? [1360, 850];
-      const set = t => fs.existsSync(at(`assets/shots/${n}-${t}-720.webp`)) ? `/assets/shots/${n}-${t}-720.webp 720w, /assets/shots/${n}-${t}.webp ${size[0]}w` : `/assets/shots/${n}-${t}.webp`, sizes = 'sizes="(max-width: 56em) 94vw, 760px"';
+      // The files are a quarter larger than the size they were made for.
+      const set = t => fs.existsSync(at(`assets/shots/${n}-${t}-720.webp`)) ? `/assets/shots/${n}-${t}-720.webp 720w, /assets/shots/${n}-${t}.webp ${Math.round(size[0] * 1.25)}w` : `/assets/shots/${n}-${t}.webp`, sizes = 'sizes="(max-width: 56em) 94vw, 760px"';
       const load = first ? 'fetchpriority="high"' : 'loading="lazy"'; first = false;
       return `<figure class="shot"><a href="/assets/shots/${n}-night.webp"><picture><source srcset="${set('day')}" ${sizes} media="(prefers-color-scheme: light)" data-day><img src="/assets/shots/${n}-night.webp" srcset="${set('night')}" ${sizes} alt="${esc(alt)}" width="${size[0]}" height="${size[1]}" ${load} decoding="async"></picture></a>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
     })
@@ -77,7 +82,7 @@ function fill(p) {
     .replace(/<table class="stack">[\s\S]*?<\/table>/g, t => { const heads = [...(/<thead>[\s\S]*?<\/thead>/.exec(t)?.[0] ?? '').matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => plain(m[1])); return heads.length < 3 ? t : t.replace(/<tbody>[\s\S]*<\/tbody>/, b => b.replace(/<tr[^>]*>[\s\S]*?<\/tr>/g, r => { let i = -1; return r.replace(/<(th|td)([ >])/g, (m, c, e) => (++i && heads[i] && !r.includes('data-l=') ? `<${c} data-l="${esc(heads[i])}"${e}` : m)); })); });
   // Every answer has an address of its own.
   const used = new Set([...s.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]));
-  s = s.replace(/<details(?![^>]*\sid=)([^>]*)>(\s*<summary>)([\s\S]*?)<\/summary>/g, (m, a, b, q) => { const base = slug(q.replace(/<span class="(?:state|since)[\s\S]*?<\/span>/g, '')).slice(0, 60).replace(/-$/, ''); let id = base, n = 2; while (used.has(id)) id = `${base}-${n++}`; used.add(id); return `<details id="${id}"${a}>${b}${q}</summary>`; });
+  s = s.replace(/<details(?![^>]*\sid=)([^>]*)>(\s*<summary>)([\s\S]*?)<\/summary>/g, (m, a, b, q) => { const base = slug(bare(q)).slice(0, 60).replace(/-$/, ''); let id = base, n = 2; while (used.has(id)) id = `${base}-${n++}`; used.add(id); return `<details id="${id}"${a}>${b}${q}</summary>`; });
   if (/\{\{/.test(s)) problems.push(`${p.url}: a {{…}} was not understood: ${/\{\{.{0,40}/.exec(s)[0]}`);
   return s;
 }
@@ -90,7 +95,7 @@ const GITHUB = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 
 const FOOT = [
   ['Atlas', [['/download.html', 'Download'], ['/features.html', 'Features'], ['/right-for-me.html', 'Is it right for me?'], ['/changelog.html', 'What changed'], ['/papers.html', 'How it works']]],
   ['Help', [['/guides/index.html', 'All guides'], ['/guides/first-steps.html', 'First steps'], ['/guides/fix-problems.html', 'Fix problems'], ['/guides/words.html', 'Words explained'], ['/faq.html', 'Questions']]],
-  ['Trust', [['/about.html', 'Who makes Atlas'], ['/safety.html', 'Safety'], ['/privacy.html', 'Privacy'], ['/tested.html', 'What is tested'], [REPO + '/blob/main/LICENSE', 'License (MIT)']]],
+  ['Trust', [['/about.html', 'Who makes Atlas'], ['/safety.html', 'Safety'], ['/privacy.html', 'Privacy'], ['/tested.html', 'What is tested'], [REPO + '/blob/main/LICENSE', 'License and terms (MIT)']]],
   ['Project', [[REPO, 'Source code on GitHub'], [REPO + '/issues', 'Report a problem'], [REPO + '/security', 'Report a security problem'], ['/feed.xml', 'Feed of new versions']]],
 ];
 // What is on the sharing pictures.
@@ -102,7 +107,7 @@ const CSP = `default-src 'none'; script-src 'self' 'sha256-${crypto.createHash('
 const mark = f => crypto.createHash('sha256').update(fs.readFileSync(at(f))).digest('hex').slice(0, 8);
 
 // "On this page". On a wide screen it stands beside the text.
-const contents = body => [...body.matchAll(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>/g)].map(m => `<li><a href="#${m[1]}">${m[2].replace(/<span class="(?:state|since)[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, '').trim()}</a></li>`);
+const contents = body => [...body.matchAll(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>/g)].map(m => `<li><a href="#${m[1]}">${bare(m[2]).replace(/<[^>]+>/g, '').trim()}</a></li>`);
 const onPage = (items, more = '') => `<nav class="toc${more}" aria-label="On this page"><div><strong>On this page</strong><ul>${items.join('')}</ul></div></nav>`;
 
 function guideShell(p, body) {
@@ -154,9 +159,9 @@ ${hidden ? '' : `<script type="application/ld+json">${schema({ page: p, SITE, RE
 `}</head>
 <body data-release="${esc(release.tag)}" data-up="${lost ? '/' : '../'.repeat(p.url.split('/').length - 2)}">
 <a class="skip" href="#main">Skip to the text</a>
-<header class="top"><div class="wrap">${logo}<button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main"><ul>${NAV.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}<li><a class="find" href="/search.html"${here('/search.html')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5"/></svg>Search</a></li><li><button class="theme" type="button" hidden></button></li><li><a class="btn primary" href="/download.html"${here('/download.html')}>Download</a></li></ul></nav></div></header>
+<header class="top"><div class="wrap">${logo}<button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main"><ul>${NAV.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}<li><a class="find" href="/search.html"${here('/search.html')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5"/></svg>Search</a></li><li><button class="theme" type="button" aria-label="Colors" hidden></button></li><li><a class="btn primary" href="/download.html"${here('/download.html')}>Download</a></li></ul></nav></div></header>
 <main id="main">${body}</main>
-<footer><div class="wrap"><div class="foot-brand">${logo}<p>Free and open source under the MIT license. In beta.</p><a class="gh" href="${REPO}">${GITHUB}Atlas on GitHub</a></div>
+<footer><div class="wrap"><div class="foot-brand">${logo.replace('<img ', '<img loading="lazy" ')}<p>Free and open source under the MIT license. In beta.</p><a class="gh" href="${REPO}">${GITHUB}Atlas on GitHub</a></div>
 <nav aria-label="More pages">${FOOT.map(([h, l]) => `<div><h2>${h}</h2><ul>${l.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}</ul></div>`).join('')}</nav>
 <p class="small">© 2026 NightCurrent Labs LLC. Atlas AI Command is an independent project and is not affiliated with the projects or companies named on this site. The pictures show made-up people, PCs and projects. This site has no cookies and no trackers, and its <a href="/privacy.html">privacy page</a> says what GitHub sees.</p></div></footer>
 </body>
@@ -175,7 +180,7 @@ put('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
 
 // Every page as plain text, a short list of them for AI assistants, and all of them in one file. See https://llmstxt.org
 const asText = new Map(listed.map(p => [p, markdown(main(out.get(p.url)), h => /^https?:/.test(h) ? h : full(new URL(h, SITE + p.url).pathname) + new URL(h, SITE + p.url).hash)]));
-for (const [p, t] of asText) put(p.url.slice(1).replace(/\.html$/, '.md'), t + '\n');
+for (const [p, t] of asText) put(p.url.slice(1).replace(/\.html$/, '.md'), `${t}\n\nThis page: ${full(p.url)}${dayOf(p) ? ` (last changed ${longDay(dayOf(p))})` : ''}\n`);
 const [, untold, untried] = /<h3>Not tried for real yet<\/h3><p>([\s\S]*?)<\/p><ul>([\s\S]*?)<\/ul>/.exec(out.get('/index.html')) ?? []; if (!untried) problems.push('llms.txt: the front page has no list of what is not tried for real yet');
 const entry = p => `- [${p.title}](${SITE}${p.url.replace(/\.html$/, '.md')}): ${p.description}`, not = new Set(['/index.html', '/guides/index.html']);
 const about = `# Atlas AI Command
@@ -202,19 +207,21 @@ put('llms-full.txt', [about, ...listed.filter(p => p.url !== '/guides/index.html
 
 // A feed of the versions that can be downloaded.
 const versions = read('src/CHANGELOG.md').split(/^## /m).slice(1).map(s => ({ v: s.split(/[\s(]/)[0], day: /\((\d{4}-\d\d-\d\d)\)/.exec(s)?.[1], items: s.split(/^- /m).slice(1).map(x => `<li>${inline(x.trim().replace(/\n\s*/g, ' '))}</li>`).join('') })).filter(x => x.day && !newer(x.v, release.tag));
-put('feed.xml', `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>New versions of Atlas AI Command</title><id>${SITE}/changelog.html</id><link href="${SITE}/changelog.html"/><link rel="self" href="${SITE}/feed.xml"/><updated>${versions[0].day}T00:00:00Z</updated><author><name>NightCurrent Labs LLC</name></author>\n${versions.map(x => { const u = `${SITE}/changelog.html#v${x.v.replace(/\W/g, '-')}`; return `<entry><title>Atlas ${x.v}</title><id>${u}</id><link href="${u}"/><updated>${x.day}T00:00:00Z</updated><content type="html">${esc(`<ul>${x.items}</ul>`)}</content></entry>`; }).join('\n')}\n</feed>\n`);
+put('feed.xml', `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www.w3.org/2005/Atom"><title>New versions of Atlas AI Command</title><id>${SITE}/changelog.html</id><link href="${SITE}/changelog.html"/><link rel="self" href="${SITE}/feed.xml"/><updated>${versions[0]?.day ?? release.date}T00:00:00Z</updated><author><name>NightCurrent Labs LLC</name></author>\n${versions.map(x => { const u = `${SITE}/changelog.html#v${x.v.replace(/\W/g, '-')}`; return `<entry><title>Atlas ${x.v}</title><id>${u}</id><link href="${u}"/><updated>${x.day}T00:00:00Z</updated><content type="html">${esc(`<ul>${x.items}</ul>`)}</content></entry>`; }).join('\n')}\n</feed>\n`);
 
 // Where to report a security problem (RFC 9116). The date is a year after the site was built.
 put('.well-known/security.txt', `Contact: ${REPO}/security/advisories/new\nExpires: ${new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10)}T00:00:00Z\nPolicy: ${REPO}/blob/main/SECURITY.md\nPreferred-Languages: en\nCanonical: ${SITE}/.well-known/security.txt\n`);
 
 // What the search looks through: pages, their sections, single answers and words.
 const short = t => t.length > 130 ? t.slice(0, 130).replace(/\s+\S*$/, '') + ' …' : t, found = [];
+// The first words are shown. The other words of the text are only searched, each one once.
+const part = (t, html) => { const all = plain(html), d = short(all), seen = new Set((t + ' ' + d).toLowerCase().split(/[^\p{L}\p{N}]+/u)); return { d, x: [...new Set(all.toLowerCase().split(/[^\p{L}\p{N}]+/u))].filter(w => w.length > 1 && !seen.has(w)).join(' ') || undefined }; };
 for (const p of listed) {
   const h = main(out.get(p.url)).replace(/<nav[\s\S]*?<\/nav>/g, ''), name = p.nav ?? p.title;
   found.push({ t: p.url === '/index.html' ? 'Atlas AI Command' : p.title, u: p.url, p: '', k: p.words ?? '', d: p.lead ?? p.description });
   if (p.url === '/index.html') continue;
-  for (const [, , id, t, rest] of h.matchAll(/<(h2|h3|dt) id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>([\s\S]{0,900})/g)) found.push({ t: plain(t), u: `${p.url}#${id}`, p: name, d: short(plain(rest.split(/<(?:h[23]|dt)[ >]/)[0].replace(/<[^>]*$/, ''))) });
-  for (const [, id, t, a] of h.matchAll(/<details id="([^"]+)"[^>]*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) found.push({ t: plain(t), u: `${p.url}#${id}`, p: name, d: short(plain(a)) });
+  for (const [, , id, t, rest] of h.matchAll(/<(h2|h3|dt) id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>((?:(?!<(?:h[23]|dt|details)[ >])[\s\S])*)/g)) found.push({ t: plain(bare(t)), u: `${p.url}#${id}`, p: name, ...part(plain(t), rest) });
+  for (const [, id, t, a] of h.matchAll(/<details id="([^"]+)"[^>]*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) found.push({ t: plain(bare(t)), u: `${p.url}#${id}`, p: name, ...part(plain(t), a) });
 }
 put('search.json', JSON.stringify(found));
 
