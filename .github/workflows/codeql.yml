@@ -13,7 +13,8 @@ permissions:
   contents: read
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # On main a search is finished before the next begins. Changes come in quickly there, and none would ever get to its end.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   look:
     name: look (${{ matrix.language }})
