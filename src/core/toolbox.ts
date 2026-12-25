@@ -43,9 +43,11 @@ export function fitTools(all: ToolDef[], job: Want, ctx: number, first: string[]
 
 // ---------- what a request seems to need
 
+/** Whether what somebody wrote seems to be about a set of tools. */
+export const seems = (group: string, text: string) => SIGNS.some(([g, re]) => g === group && re.test(text));
 const SIGNS: [string, RegExp][] = [
   ['Web', /https?:\/\/|\bwww\.|\b[\w-]+\.(?:com|org|net|edu|gov|info|tv|co|io|news|uk|de|fr|es|it|nl|ca|au|eu)\b|\b(?:web ?sites?|web ?pages?|home ?page|online|internet|headlines?|news|browse|look (?:it |this |that )?up|weather|forecast)\b/i],
-  ['Email', /\b(?:e-?mails?|e-?mailed|inbox|mailbox(?:es)?|mails?|unread|repl(?:y|ies) to|write (?:back )?to|newsletters?|gmail)\b|[\w.+-]+@[\w-]+\.\w/i],
+  ['Email', /\b(?:e-?mails?|e-?mailed|inbox|mailbox(?:es)?|mails?|unread|repl(?:y|ies) to|write (?:back )?to|newsletters?|gmail|drafts?|archive|promised?|invoices?|bills?|(?:did|has) (?:\w+ ){1,3}(?:write|written|say|said|answer(?:ed)?|sent|send|want|promise)|write \w+ (?:that|an answer))\b|[\w.+-]+@[\w-]+\.\w/i],
   ['Reminders', /\b(?:remind(?:er|ers|s)?|alarms?|timers?|schedule[ds]?|every (?:day|week|month|morning|evening|hour)|don'?t (?:let me )?forget)\b/i],
   ['Pictures', /\b(?:pictures?|images?|photos?|draw(?:ing)?|paint(?:ing)?|illustrat\w+|logos?|wallpapers?|sketch)\b/i],
   ['Files', /\b(?:files?|folders?|workspaces?|documents?|director(?:y|ies))\b|\b[\w-]+\.(?:txt|md|js|ts|py|html|css|json|csv|pdf|docx?)\b/i],

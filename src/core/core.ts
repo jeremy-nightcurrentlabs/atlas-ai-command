@@ -211,7 +211,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     .sort((a, b) => Number(refusalsRemoved(a)) - Number(refusalsRemoved(b)) || Number(!!governor.snapshotLease(b.row.id)) - Number(!!governor.snapshotLease(a.row.id)) || a.needMb() - b.needMb())[0];
   const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
   let mesh: Mesh | null = null;
-  const jobs = new Jobs({ stale: job => core.parts.plan?.stale(job) ?? false, nudge: (job, ctx) => core.parts.helpers?.nudge(job, ctx) ?? core.parts.plan?.nudge(job, ctx) ?? null,
+  const jobs = new Jobs({ stale: job => core.parts.plan?.stale(job) ?? false, nudge: (job, ctx) => core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? core.parts.plan?.nudge(job, ctx) ?? null,
     long: (job, room) => core.parts.pages?.long?.(job, room) ?? '',
     brief: async (job, ctx, share, doing) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : [briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write), core.parts.knowHow?.told(job.workspaceId!, ctx, share, (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content) ?? '', core.parts.plan?.begin(job, ctx) ?? '',
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : '',

@@ -19,7 +19,7 @@ const short = (s: string, n = 60) => { const t = s.replace(/\s+/g, ' ').trim(); 
 const list = (l: string[]) => [...new Set(l)].slice(0, 6).map(x => `"${short(x)}"`).join(', ');
 
 /** Small slips that need no question: they are put right, and what is kept is what was meant. */
-export function tidyDraft(text: string, me = ''): string {
+export function tidyDraft(text: string, me = '', sign = false): string {
   let t = text.replace(/\r\n?/g, '\n');
   if (!t.includes('\n') && /\\n/.test(t)) t = t.replace(/\\n/g, '\n');                                    // line breaks written as two letters
   t = t.replace(/^\s*```[a-z]*\n([\s\S]*?)\n```\s*$/i, '$1');
@@ -28,13 +28,17 @@ export function tidyDraft(text: string, me = ''): string {
   t = t.replace(/\*\*([^*\n]{1,200})\*\*/g, '$1').replace(/^#{1,4} +/gm, '');                             // an email shows no Markdown
   t = t.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
   // "Best regards," and then nothing: the name of the person who writes belongs there.
-  return me && /\n(?:(?:best|kind|warm|many)(?: (?:regards|wishes|thanks))?|regards|sincerely(?: yours)?|yours(?: (?:truly|sincerely))?|cheers|thanks|thank you|love),?$/i.test(t) ? `${t}\n${me}` : t;
+  const bye = /\n(?:(?:best|kind|warm|many)(?: (?:regards|wishes|thanks))?|regards|sincerely(?: yours)?|yours(?: (?:truly|sincerely))?|cheers|thanks|thank you|love),?$/i.test(t);
+  // sign: written by a brain, and an email that ends without a name looks torn off.
+  const first = me.trim().split(/\s+/)[0].toLowerCase(), end = t.split('\n').filter(l => l.trim()).slice(-3).join('\n').toLowerCase();
+  return me && t && bye ? `${t}\n${me}` : first && t && sign && !end.includes(first) ? `${t}\n\n${me}` : t;
 }
 
 /** Promises and excuses the person never spoke of. Models like to be polite in somebody else's name. */
 function added(t: string, known: string): string[] {
   const low = known.toLowerCase(), plain = new Set(['will', 'have', 'that', 'this', 'with', 'your', 'then', 'them', 'they', 'when', 'what', 'from', 'here', 'there', 'just', 'also', 'well', 'very', 'happy', 'glad', 'make', 'sure', 'know', 'let', 'ready', 'about', 'some', 'into', 'over', 'for', 'you', 'and', 'the', 'can', 'any', 'all', 'out', 'are']);
   return t.split(/(?<=[.!?])\s+|\n+/).filter(s => {
+    if (/\blet (?:me|us) know if (?:you need|there(?:['’]s| is)) any|\bneed any(?:thing| further) (?:else|help)/i.test(s)) return !low.includes('let me know') && !low.includes('let us know');
     if (/\b(?:apolog\w*|sorry|short notice|inconvenience)\b/i.test(s)) return !/\b(?:apolog|sorry|short notice|inconvenience)/.test(low);
     if (!/\b(?:i|we)(?:['’]ll| will| can| could)\b|\b(?:happy|glad) to\b/i.test(s) || /\?\s*$/.test(s)) return false;
     const words = (s.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(w => !plain.has(w));
@@ -99,6 +103,7 @@ export function checkDraft(d: Draft, a: About): Findings {
   const firstOf = (n?: string) => (n ?? '').trim().split(/\s+/)[0].replace(/[^\p{L}\p{N}'-]/gu, '').toLowerCase();
   const me = firstOf(a.me), them = firstOf(a.them), last = firstOf(lines.at(-1)), short2 = (lines.at(-1) ?? '').split(/\s+/).length <= 4;
   if (them && them !== me && last === them && short2 && lines.length > 1 && !/^(?:hi|hello|dear|thanks|thank)/i.test(lines.at(-1)!)) must.push(`It is signed "${short(lines.at(-1)!)}", the name of the person who gets it.${a.me ? ` Sign it as ${a.me}.` : ''}`);
+  if (lines.length && ((lines[0].length > 60) || (/[.?]$/.test(lines[0]) && lines[0].split(/\s+/).length > 3))) look.push('It begins without a greeting. Put one in a line of its own first.');
   const hello = /^(?:hi|hello|hey|dear|good (?:morning|afternoon|evening))[ ,]+(?:(?:mr|mrs|ms|dr)\.? +)?([\p{Lu}][\p{L}'-]+)/iu.exec(lines[0] ?? '')?.[1]?.toLowerCase();
   if (hello && !['there', 'all', 'everyone', 'team', 'both', 'sir', 'madam', 'folks', 'again'].includes(hello)) {
     if (hello === me && hello !== them) must.push(`It greets "${hello}", the person you write for, instead of the one who gets it.`);
