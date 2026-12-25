@@ -222,7 +222,8 @@ jobs:
           $p = Start-Process (Get-ChildItem before\*.exe).FullName -ArgumentList '/S' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "The Setup of $env:BEFORE ended with $($p.ExitCode)" }
           "$env:BEFORE is installed"
-          Remove-Item -Recurse before
+          # Windows may still be looking through the file. What stays behind harms nothing.
+          Start-Sleep 5; Remove-Item -Recurse before -ErrorAction SilentlyContinue; exit 0
       - name: Install, as a double-click does
         shell: pwsh
         run: |

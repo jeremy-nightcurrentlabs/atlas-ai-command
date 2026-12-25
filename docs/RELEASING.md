@@ -33,6 +33,8 @@ The workflow is [installers.yml](../.github/workflows/installers.yml).
 5. Only if all of that passed, it puts the files on a page that nobody sees yet, with their fingerprints and a signed note about where they were built. It publishes to npm, and then shows the page.
 6. It renews the list for apt, and sends the snap to the store.
 
+When GitHub has no Mac free, [wait-for-computer.yml](../.github/workflows/wait-for-computer.yml) starts the waiting jobs again by itself, up to 7 times. A check that really failed stops the release.
+
 The engines are pinned to exact files in [manifest.ts](../src/core/engines/manifest.ts). Those that nobody else publishes come from [engines.yml](../.github/workflows/engines.yml).
 
 ## What needs an account

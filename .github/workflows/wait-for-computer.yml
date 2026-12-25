@@ -1,0 +1,29 @@
+# GitHub sometimes has no Mac free and gives up on a job after 15 minutes. This starts such jobs of a release again, so that
+# nobody has to watch it. A job that ran and failed is never started again: then the release stays stopped.
+name: Wait for a free computer
+on:
+  # Safe here: it only runs from main, reads no code or file of the other run, and that workflow never runs for pull requests.
+  workflow_run:
+    workflows: [Installers]
+    types: [completed]
+permissions: {}
+
+jobs:
+  again:
+    name: Start again what got no computer
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.run_attempt < 8
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { actions: write, checks: read }
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', RUN: '${{ github.event.workflow_run.id }}' }
+        run: |
+          gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100&filter=latest" \
+            --jq '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | [.id, .conclusion, .name] | @tsv' > bad.txt
+          cat bad.txt; [ -s bad.txt ]
+          while IFS=$'\t' read -r id conclusion name; do
+            if [ "$conclusion" != cancelled ] || ! gh api "repos/$GH_REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q 'was not acquired by Runner'; then
+              echo "::notice::$name really ended with $conclusion, so nothing is started again"; exit 0; fi
+          done < bad.txt
+          sleep 600
+          gh api -X POST "repos/$GH_REPO/actions/runs/$RUN/rerun-failed-jobs"
