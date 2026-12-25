@@ -117,6 +117,60 @@ const HITS = `(() => {
     return { of: now.of, count: l.length, some: l.slice(0, 3).map(([e, a]) => [name(e), name(a.c)]), ...(over ? { over: { what: name(over[0]), things: over[1] } } : {}) };
   } catch { return null; } } }); })()`;
 
+// Lights drawn on a canvas that hang on nothing: a tree and its lights are often worked out apart from each other, and no
+// model noticed the row beside the tree in its picture. What is drawn in the first second and a half is written down as plain
+// shapes. A light is a small colored circle that stays where it is. Whatever cannot be followed (pictures, ready-made paths) ends it: no word is better than a wrong one.
+const LOOSE = `(() => {
+  const C = window.CanvasRenderingContext2D?.prototype; if (!C) return;
+  const paths = new WeakMap(), shapes = new Map(), dots = new Map(), paint = new Map(), from = new Map(); let blind = false, begun = 0, ops = 0;
+  const on = () => { if (blind) return false; const t = performance.now(); if (!begun) begun = t; if (++ops > 400000) blind = true; return t - begun < 1500; };
+  const put = (c, x, y) => { const m = c.getTransform(); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
+  const path = c => { let p = paths.get(c); if (!p) paths.set(c, p = { subs: [], dot: null, at: [0, 0] }); return p; };
+  const add = (c, ...l) => { const p = path(c); if (!p.subs.length) p.subs.push([]); for (const [x, y] of l) p.subs.at(-1).push(put(c, x, y)); p.at = l.at(-1); };
+  const round = (cx, cy, rx, ry, turn, a, b, back) => { let d = b - a; if (back && d > 0) d -= Math.PI * 2; if (!back && d < 0) d += Math.PI * 2; d = Math.max(-Math.PI * 2, Math.min(Math.PI * 2, d)); return Array.from({ length: 17 }, (_, i) => { const w = a + d * i / 16, x = rx * Math.cos(w), y = ry * Math.sin(w); return [cx + x * Math.cos(turn) - y * Math.sin(turn), cy + x * Math.sin(turn) + y * Math.cos(turn)]; }); };
+  const curve = (c, l) => { const p = [path(c).at, ...l]; add(c, ...Array.from({ length: 8 }, (_, i) => { let q = p; const t = (i + 1) / 8; while (q.length > 1) q = q.slice(1).map((b, k) => [q[k][0] + (b[0] - q[k][0]) * t, q[k][1] + (b[1] - q[k][1]) * t]); return q[0]; })); };
+  const full = (a, b) => Math.abs(b - a) > 6.2;
+  const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+  const steps = {
+    beginPath: c => { paths.set(c, { subs: [], dot: null, at: [0, 0] }); }, moveTo: (c, x, y) => { path(c).subs.push([]); add(c, [x, y]); }, lineTo: (c, x, y) => add(c, [x, y]),
+    arc: (c, x, y, r, a, b, back) => { const p = path(c); if (full(a, b)) { (p.dot ??= []).push([put(c, x, y), r * Math.sqrt(Math.abs(c.getTransform().a * c.getTransform().d - c.getTransform().b * c.getTransform().c))]); p.subs.push([]); } add(c, ...round(x, y, r, r, 0, a, b, back)); },
+    ellipse: (c, x, y, rx, ry, turn, a, b, back) => { if (full(a, b)) path(c).subs.push([]); add(c, ...round(x, y, rx, ry, turn, a, b, back)); },
+    arcTo: (c, x1, y1, x2, y2) => add(c, [x1, y1]), quadraticCurveTo: (c, a, b, x, y) => curve(c, [[a, b], [x, y]]), bezierCurveTo: (c, a, b, d, e, x, y) => curve(c, [[a, b], [d, e], [x, y]]),
+    rect: (c, x, y, w, h) => { path(c).subs.push([]); add(c, ...box(x, y, w, h)); }, roundRect: (c, x, y, w, h) => { path(c).subs.push([]); add(c, ...box(x, y, w, h)); },
+    fill: (c, how) => { if (how && typeof how === 'object') { blind = true; return; } const p = path(c); if (p.dot) for (const [at, r] of p.dot) dot(c, at, r); for (const s of p.subs) shape(c, s, 0); },
+    stroke: (c, how) => { if (how) { blind = true; return; } for (const s of path(c).subs) shape(c, s, c.lineWidth * Math.sqrt(Math.abs(c.getTransform().a))); },
+    fillRect: (c, x, y, w, h) => shape(c, box(x, y, w, h).map(p => put(c, ...p)), 0), strokeRect: (c, x, y, w, h) => shape(c, box(x, y, w, h).map(p => put(c, ...p)), c.lineWidth),
+    putImageData: () => { blind = true; },
+    drawImage: (c, i, ...a) => { const w = i.width, h = i.height; if (Math.max(w, h) <= 64) return; const m = c.getTransform();
+      // A scene that was drawn once on a sheet of its own and is laid down whole, in the same place.
+      if (i instanceof HTMLCanvasElement && !a[0] && !a[1] && !m.e && !m.f && (a.length === 2 || a.length === 4)) from.set(i, { to: c.canvas, k: m.a * (a.length === 4 ? a[2] / w : 1), l: m.d * (a.length === 4 ? a[3] / h : 1) }); else blind = true; } };
+  const seen = (map, key, make) => { const t = performance.now(), old = map.get(key); if (old) old.last = t; else if (map.size < 3000) map.set(key, { ...make(), first: t, last: t }); else if (map === shapes) blind = true; };
+  const ids = new WeakMap(); let next = 1; const id = c => { if (!ids.has(c)) ids.set(c, next++); return ids.get(c); };
+  const shape = (c, pts, wide) => { paint.set(c.canvas, performance.now()); if (pts.length < 2 || (!wide && pts.length < 3) || c.globalAlpha < 0.05) return; const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; if (b[2] - b[0] < 12 && b[3] - b[1] < 12) return;
+    seen(shapes, id(c.canvas) + ' ' + pts.length + ' ' + Math.round(wide) + ' ' + b.map(Math.round), () => ({ on: c.canvas, pts, b, wide })); };
+  const dot = (c, at, r) => { const f = c.fillStyle; if (typeof f !== 'string') return; const n = f[0] === '#' ? [1, 3, 5].map(i => parseInt(f.slice(i, i + 2), 16)) : (f.match(/[0-9.]+/g) ?? []).slice(0, 3).map(Number); if (f[0] !== '#' && Number(f.match(/[0-9.]+/g)?.[3] ?? 1) < 0.4) return;
+    seen(dots, id(c.canvas) + ' ' + at.map(Math.round), () => ({ on: c.canvas, at, r, colored: Math.max(...n) - Math.min(...n) > 60 })); const d = dots.get(id(c.canvas) + ' ' + at.map(Math.round)); if (d) { d.r = Math.min(d.r, r); if (Math.max(...n) - Math.min(...n) > 60) d.colored = true; } };
+  for (const [k, f] of Object.entries(steps)) { const real = C[k]; if (real) C[k] = function (...a) { try { if (on()) f(this, ...a); } catch {} return real.apply(this, a); }; }
+  Object.defineProperty(window, '__atlasLoose', { enumerable: false, value: () => { try {
+    if (blind) return null;
+    // Where a point of a canvas is on the screen. null: that canvas is not shown.
+    const show = (c, n = 0) => { if (c.isConnected) { const r = c.getBoundingClientRect(); return r.width && c.width ? p => [r.left + p[0] * r.width / c.width, r.top + p[1] * r.height / c.height] : null; } const f = from.get(c), up = f && n < 3 ? show(f.to, n + 1) : null; return up && (p => up([p[0] * f.k, p[1] * f.l])); };
+    const maps = new Map(), at = c => { if (!maps.has(c)) maps.set(c, show(c)); return maps.get(c); }, still = x => x.last >= paint.get(x.on) - 250 || !x.on.isConnected;
+    const lights = [...dots.values()].filter(d => { if (!at(d.on) || !still(d)) return false; const all = [...dots.values()].filter(o => o.on === d.on), start = Math.min(...all.map(o => o.first)); return d.last - d.first >= (paint.get(d.on) - start - 100) * 0.5; }).map(d => { const m = at(d.on), [x, y] = m(d.at), [x2] = m([d.at[0] + d.r, d.at[1]]); return { x, y, r: x2 - x, colored: d.colored }; }).filter(d => d.r >= 2 && d.r <= 14);
+    const bulbs = lights.filter(d => d.colored && d.x >= 0 && d.y >= 0 && d.x < innerWidth && d.y < innerHeight); if (bulbs.length < 10) return null;
+    const things = [...shapes.values()].filter(s => at(s.on) && still(s)).map(s => { const m = at(s.on), pts = s.pts.map(m), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), b = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], k = m([1, 0])[0] - m([0, 0])[0], c = s.on.isConnected ? s.on.getBoundingClientRect() : { width: innerWidth, height: innerHeight }; return { pts, b, wide: s.wide * k, sky: (b[2] - b[0]) > c.width * 0.9 && (b[3] - b[1]) > c.height * 0.45 }; })
+      // Not the sky, not the glow around a light, not a thin wire: a string of lights may hang in the air with them.
+      .filter(s => !s.sky && Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]) >= 24 && (!s.wide || s.wide >= 4) && !lights.some(l => Math.hypot((s.b[0] + s.b[2]) / 2 - l.x, (s.b[1] + s.b[3]) / 2 - l.y) < 3 && Math.max(s.b[2] - s.b[0], s.b[3] - s.b[1]) < 120));
+    if (things.length < 2) return null;
+    const line = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t); };
+    const holds = (s, l) => { const near = Math.max(16, l.r * 3) + s.wide / 2, { x, y } = l; if (x < s.b[0] - near || x > s.b[2] + near || y < s.b[1] - near || y > s.b[3] + near) return false; let inside = false; const n = s.pts.length;
+      for (let i = 0, j = n - 1; i < n; j = i++) { const a = s.pts[i], b = s.pts[j]; if ((i || !s.wide) && line(x, y, a, b) <= near) return true; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside; } return inside && !s.wide; };
+    // The house may also be made of the page's own elements, with only the lights on a canvas.
+    const other = l => document.elementsFromPoint(l.x, l.y).some(e => e.localName !== 'canvas' && e !== document.body && e !== document.documentElement && !e.querySelector('canvas') && (getComputedStyle(e).backgroundImage !== 'none' || !/^rgba.*, 0[)]$/.test(getComputedStyle(e).backgroundColor) || e instanceof SVGElement || e.localName === 'img'));
+    const air = bulbs.filter(l => !things.some(s => holds(s, l)) && !other(l)); if (getComputedStyle(document.body).backgroundImage.includes('url(')) return null;
+    return { of: bulbs.length, count: air.length, some: air.slice(0, 30).map(l => [Math.round(l.x), Math.round(l.y)]) };
+  } catch { return null; } } }); })()`;
+
 // The page as text, each word about where it stands on the screen, so that a board or a table can be read as one.
 const LOOK = `(() => {
   const W = 100, unit = innerWidth / W, bits = [], marks = [], root = document.body; if (!root) return { text: '', marks, more: false, buttons: [], canvas: 0 };
@@ -244,6 +298,7 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
   await cdp('Runtime.addBinding', { name: 'atlasTrySays' });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
   if (SITE !== 'web') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HITS });
+  if (!SITE) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: LOOSE });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
 
   // A page caught in an endless loop never answers: every question to it has a time limit.
@@ -406,6 +461,7 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
     await sleep(700); await hits(); if (!glance) { await look(true); await look(true); } seen.push(await look(true, glance));     // several times: what moves by itself is learned first
     if (!glance && noise > BUSY && steps.some(s => s.do === 'press' || s.do === 'click')) { usual = await average(); const b = await average(), c = usual && b ? await average() : null; if (c) { usualSelf = Math.max(differs([usual], [b], marks, 60), differs([b], [c], marks, 60), differs([usual], [c], marks, 60)); usual = c; } else usual = null; }
     const covered = await hits(); if (covered) seen[0].covered = covered;
+    if (!SITE && !glance) { try { const air = (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasLoose?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value; if (air) seen[0].air = air; } catch { /* only an extra */ } }
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
     for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads || glance), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
