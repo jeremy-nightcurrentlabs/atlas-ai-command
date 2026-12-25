@@ -1,5 +1,5 @@
 <!--{"title":"The privacy rating of Atlas","head":"Atlas AI Command privacy rating on Privacy Ratings","description":"What Privacy Ratings says about Atlas AI Command: the grade, the eight questions behind it, how other AI assistants score, and the one answer that is a no.","words":"privacy score, privacyratings.com, most private AI assistant, private AI, audit, badge, grade, ChatGPT privacy, Ollama privacy, Jan"}-->
-<p>Privacy Ratings is an independent, open source website that gives apps and services a grade for privacy. Atlas has grade {{rating.grade}}, with {{rating.score}} of 100 points. {{rating.place}} This was so on {{rating.day}}.</p>
+<p>Privacy Ratings is an open source website that gives apps and services a grade for privacy. It is maintained by the email service Forward Email. Atlas has grade {{rating.grade}}, with {{rating.score}} of 100 points. {{rating.place}} This was so on {{rating.day}}.</p>
 <div class="rating-row">{{rating.card}}<a class="btn" href="https://privacyratings.com/ai-assistants/atlas-ai-command/">See the rating on Privacy Ratings</a></div>
 
 <h2 id="questions">What do the points stand for?</h2>
@@ -10,8 +10,8 @@
 <tr><th scope="row">No advertising and no selling of data?</th><td>{{rating.answer:no_ads}}</td><td>There is neither. Atlas is free.</td></tr>
 <tr><th scope="row">Are your words kept out of training?</th><td>{{rating.answer:no_training}}</td><td>With a model on your PC and tools off, they stay there. An online service that you add follows its own rules.</td></tr>
 <tr><th scope="row">Can it run on your own device?</th><td>{{rating.answer:runs_locally}}</td><td>That is what Atlas is for. The setting for where work may be sent starts at <b class="ui">This PC only</b>.</td></tr>
-<tr><th scope="row">Are chats deleted, or never kept by the maker?</th><td>{{rating.answer:limited_retention}}</td><td>Atlas has no server. A question is wiped from the records of your PC once it is answered. Proofs, reminders and searches that you keep are the exceptions.</td></tr>
-<tr><th scope="row">Does it work without an account?</th><td>{{rating.answer:no_account}}</td><td>There is no account with us. Services that you add yourself may need one with them.</td></tr>
+<tr><th scope="row">Are chats deleted, or never kept by the maker?</th><td>{{rating.answer:chat_retention}}</td><td>Atlas has no server. A question is wiped from the records of your PC once it is answered. Proofs, reminders and searches that you keep are the exceptions.</td></tr>
+<tr><th scope="row">Does it work without an account?</th><td>{{rating.answer:no_account_needed}}</td><td>There is no account with us. Services that you add yourself may need one with them.</td></tr>
 <tr><th scope="row">Was there an independent audit in the last three years?</th><td>{{rating.answer:independent_audit}}</td><td>Nobody from outside has audited Atlas yet. This is where the missing points are.</td></tr>
 </tbody></table></div>
 

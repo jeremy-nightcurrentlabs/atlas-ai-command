@@ -16,6 +16,9 @@ export async function fetchRating() {
     const get = async u => { const r = await fetch(HOME + u, { signal: AbortSignal.timeout(20_000) }); if (!r.ok) throw new Error(`${u} answered ${r.status}`); return r; };
     const { entries } = await (await get('/api/ratings.json')).json(), all = entries.filter(x => x.category === KIND && Number.isInteger(x.score) && /^[A-F][+-]?$/.test(x.grade)), own = all.find(x => x.slug === NAME);
     if (!own?.answers) throw new Error('Atlas is not in the list');
+    // The page has one row for each question. With other questions than these, it needs a new row first.
+    const known = Object.keys(JSON.parse(fs.readFileSync(FILE, 'utf8')).answers), missing = known.filter(k => !own.answers[k]);
+    if (missing.length) throw new Error(`the questions have changed, ${missing.join(' and ')} is not there`);
     const pictures = await Promise.all(Object.entries(FILES).map(async ([f, end]) => { const s = await (await get(`/badge/${KIND}/${NAME}${end}.svg`)).text(); if (!badgeText(s)?.includes(`${own.score} out of 100`)) throw new Error(`the badge ${f} is not a plain drawing of this score`); return [f, s]; }));
     for (const [f, s] of pictures) fs.writeFileSync(path.join(DIR, f + '.svg'), s);
     const list = all.sort((a, b) => b.score - a.score || (b === own) - (a === own) || a.name.localeCompare(b.name)).map(x => [x.name.slice(0, 40), x.grade, x.score]);
