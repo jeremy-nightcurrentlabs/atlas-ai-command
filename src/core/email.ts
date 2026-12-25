@@ -254,7 +254,7 @@ export class Email {
     const cc = b.cc !== undefined ? this.who(b.cc, 'cc').filter(x => !to.includes(x)) : old?.cc ?? [];
     if (to.length + cc.length > MOST_TO) throw new MailError(400, `One email goes to ${MOST_TO} addresses at the most.`);
     const re = answers ? (/^re\s*:/i.test(answers.subject) ? answers.subject : `Re: ${answers.subject}`) : '';
-    const subject = oneLine(b.subject, 250) || old?.subject || re, text = b.text === undefined && old ? old.text : tidyDraft(clean(b.text, 50_000));
+    const subject = oneLine(b.subject, 250) || old?.subject || re, text = b.text === undefined && old ? old.text : tidyDraft(clean(b.text, 50_000), account.name);
     const d: Draft = { id: old?.id ?? Math.max(0, ...all.map(x => x.id), this.store.getSetting('email.lastDraft', 0)) + 1, account: account.id, to, cc, subject, text, at: Date.now(), ...(answers ? { answers } : {}), found: { must: [], look: [] } };
     d.found = checkDraft(d, { me: account.name, them: answers?.from.name, known: `${asked}\n${answers?.said ?? ''}\n${old ? old.answers?.said ?? '' : ''}\n${account.name} ${account.address}` });
     if (!old) this.store.run("INSERT INTO settings (key, value) VALUES ('email.lastDraft', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", String(d.id));

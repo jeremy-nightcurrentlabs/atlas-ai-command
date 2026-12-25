@@ -19,14 +19,27 @@ const short = (s: string, n = 60) => { const t = s.replace(/\s+/g, ' ').trim(); 
 const list = (l: string[]) => [...new Set(l)].slice(0, 6).map(x => `"${short(x)}"`).join(', ');
 
 /** Small slips that need no question: they are put right, and what is kept is what was meant. */
-export function tidyDraft(text: string): string {
+export function tidyDraft(text: string, me = ''): string {
   let t = text.replace(/\r\n?/g, '\n');
   if (!t.includes('\n') && /\\n/.test(t)) t = t.replace(/\\n/g, '\n');                                    // line breaks written as two letters
   t = t.replace(/^\s*```[a-z]*\n([\s\S]*?)\n```\s*$/i, '$1');
   t = t.replace(/^\s*(?:here(?:'s| is| are)|sure|certainly|of course)\b[^\n]{0,120}:\s*\n+(?=\S)/i, '');    // "Here is the email:"
   t = t.replace(/^\s*subject:[^\n]*\n+/i, '');
   t = t.replace(/\*\*([^*\n]{1,200})\*\*/g, '$1').replace(/^#{1,4} +/gm, '');                             // an email shows no Markdown
-  return t.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  t = t.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  // "Best regards," and then nothing: the name of the person who writes belongs there.
+  return me && /\n(?:(?:best|kind|warm|many)(?: (?:regards|wishes|thanks))?|regards|sincerely(?: yours)?|yours(?: (?:truly|sincerely))?|cheers|thanks|thank you|love),?$/i.test(t) ? `${t}\n${me}` : t;
+}
+
+/** Promises and excuses the person never spoke of. Models like to be polite in somebody else's name. */
+function added(t: string, known: string): string[] {
+  const low = known.toLowerCase(), plain = new Set(['will', 'have', 'that', 'this', 'with', 'your', 'then', 'them', 'they', 'when', 'what', 'from', 'here', 'there', 'just', 'also', 'well', 'very', 'happy', 'glad', 'make', 'sure', 'know', 'let', 'ready', 'about', 'some', 'into', 'over', 'for', 'you', 'and', 'the', 'can', 'any', 'all', 'out', 'are']);
+  return t.split(/(?<=[.!?])\s+|\n+/).filter(s => {
+    if (/\b(?:apolog\w*|sorry|short notice|inconvenience)\b/i.test(s)) return !/\b(?:apolog|sorry|short notice|inconvenience)/.test(low);
+    if (!/\b(?:i|we)(?:['’]ll| will| can| could)\b|\b(?:happy|glad) to\b/i.test(s) || /\?\s*$/.test(s)) return false;
+    const words = (s.toLowerCase().match(/\p{L}{3,}/gu) ?? []).filter(w => !plain.has(w));
+    return words.filter(w => low.includes(w.slice(0, 5))).length * 3 < words.length || !words.length;
+  });
 }
 
 const minutes = (h: string, m: string | undefined, half: string | undefined) => (Number(h) % 12 + (/p/i.test(half ?? '') ? 12 : 0)) * 60 + Number(m ?? 0);
@@ -93,6 +106,8 @@ export function checkDraft(d: Draft, a: About): Findings {
   }
   const odd = facts(t, `${a.known}\n${d.to.join(' ')}`);
   if (odd.length) look.push(`These stand neither in the emails before nor in the request, so check where they come from: ${list(odd)}.`);
+  const more = added(t, a.known);
+  if (more.length) look.push(`The person did not say this: ${list(more)}. Take it out, unless it only says in other words what they asked for.`);
   if (/\b(?:password|passcode|pin code|social security|credit card|card number|cvv|routing number|one-time code|verification code)\b/i.test(t)) look.push('It speaks of a password, a code or a card. Such things do not belong in an email.');
   if (d.subject === d.subject.toUpperCase() && /[A-Z]{6}/.test(d.subject)) look.push('The subject is all in capitals, which mail filters take for spam.');
   return { must, look };
