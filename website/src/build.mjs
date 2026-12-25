@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { newer } from './version.mjs';
 import { schema } from './schema.mjs';
+import { header, sharePanel, langPanel, JS_STRINGS } from './top.mjs';
 import { markdown, plain } from './text.mjs';
 
 const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
@@ -159,7 +160,7 @@ ${hidden ? '' : `<script type="application/ld+json">${schema({ page: p, SITE, RE
 `}</head>
 <body data-release="${esc(release.tag)}" data-up="${lost ? '/' : '../'.repeat(p.url.split('/').length - 2)}">
 <a class="skip" href="#main">Skip to the text</a>
-<header class="top"><div class="wrap">${logo}<button class="menu" type="button" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main"><ul>${NAV.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}<li><a class="find" href="/search.html"${here('/search.html')}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5.5 5.5"/></svg>Search</a></li><li><button class="theme" type="button" aria-label="Colors" hidden></button></li><li><a class="btn primary" href="/download.html"${here('/download.html')}>Download</a></li></ul></nav></div></header>
+${header({ nav: NAV, logo, here, langs: [] })}${sharePanel({ title: name, url: hidden ? SITE + '/' : canon, description: p.description })}
 <main id="main">${body}</main>
 <footer><div class="wrap"><div class="foot-brand">${logo.replace('<img ', '<img loading="lazy" ')}<p>Free and open source under the MIT license. In beta.</p><a class="gh" href="${REPO}">${GITHUB}Atlas on GitHub</a></div>
 <nav aria-label="More pages">${FOOT.map(([h, l]) => `<div><h2>${h}</h2><ul>${l.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}</ul></div>`).join('')}</nav>

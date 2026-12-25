@@ -4,10 +4,10 @@ name: Website
 on:
   workflow_dispatch:
   pull_request:
-    paths: [website/**, CHANGELOG.md, .github/workflows/website.yml]
+    paths: [website/**, CHANGELOG.md, .github/workflows/website*.yml, .github/scripts/**]
   push:
     branches: [main]
-    paths: [website/**, CHANGELOG.md, .github/workflows/website.yml]
+    paths: [website/**, CHANGELOG.md, .github/workflows/website*.yml, .github/scripts/**]
   workflow_run:
     workflows: [Installers]
     types: [completed]
@@ -21,9 +21,9 @@ jobs:
     timeout-minutes: 15
     steps:
       # The whole history, because the pages say when they were last changed.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: "${{ github.event_name == 'pull_request' && github.ref || 'main' }}", fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - name: Get the newest release and changelog
         if: github.event_name != 'pull_request'
@@ -35,11 +35,14 @@ jobs:
         run: |
           node src/build.mjs --strict
           node --test test/*.test.mjs
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request'
         with: { path: website/dist, include-hidden-files: true }
+  # Lighthouse: a page that is too low on accessibility, good practice or search is not published.
+  quality:
+    uses: ./.github/workflows/website-quality.yml
   publish:
-    needs: build
+    needs: [build, quality]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -48,6 +51,6 @@ jobs:
       name: github-pages
       url: ${{ steps.put.outputs.page_url }}
     steps:
-      - uses: actions/configure-pages@v6
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - id: put
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
