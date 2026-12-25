@@ -1,0 +1,47 @@
+# The recipe for F-Droid: hand it in at https://gitlab.com/fdroid/fdroiddata as metadata/com.atlasaicommand.mobile.yml
+# Before that, put the version to build where it says so below. Not tried on F-Droid's own machines yet.
+Categories:
+  - Internet
+License: MIT
+AuthorName: NightCurrent Labs LLC
+WebSite: https://atlasaicommand.com
+SourceCode: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command
+IssueTracker: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues
+Changelog: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/HEAD/CHANGELOG.md
+
+AutoName: Atlas
+Summary: Use the AI on your own Atlas PC from your phone
+Description: |-
+  Atlas AI Command runs AI models on your own PC. This app connects to that PC, over
+  Tailscale, a VPN or your home network. You can ask, make pictures and get files. There is
+  no server in between, no account and no tracking.
+
+  You need a PC with Atlas AI Command, and an invitation made on it.
+
+RepoType: git
+Repo: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git
+
+Builds:
+  - versionName: VERSION          # such as 0.1.0
+    versionCode: 0                # what `node mobile/prepare.mjs numbers` says for that version
+    commit: vVERSION
+    subdir: mobile
+    sudo:
+      - apt-get update
+      - apt-get install -y -t trixie-backports nodejs npm rustup || apt-get install -y nodejs npm rustup
+    output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    prebuild:
+      - npm ci
+    scanignore:
+      - mobile/node_modules
+    build:
+      - rustup default stable
+      - rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - export NDK_HOME=$$NDK$$
+      - node prepare.mjs android
+      - node prepare.mjs numbers > numbers.json
+      - npx tauri android build --ci --config numbers.json --apk --target aarch64 armv7 x86_64
+    ndk: r27c
+
+AutoUpdateMode: None
+UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$

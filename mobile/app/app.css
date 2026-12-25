@@ -1,0 +1,47 @@
+/* The app's own page: the look of the page invited people see (src/ui/member/member.css). Night or Day follows the phone. */
+@font-face { font-family: "Inter"; src: url("InterVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  --bg: #080d1a; --surface: #0d1426; --surface-2: #121b31; --line: #1c2742; --line-2: #2c3a5c;
+  --text: #e8edf7; --text-2: #a9b6cf; --text-3: #8391ad;
+  --brass: #d8b46a; --primary-bg: #d8b46a; --primary-ink: #171104;
+  --stop: #f4587c; --stop-wash: rgba(244, 88, 124, .11); --field: #050914; --field-line: #62739c; --focus: #d8b46a;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3eee2; --surface: #fbf8f0; --surface-2: #f4efe3; --line: #ddd4c0; --line-2: #bfb49b;
+    --text: #0e1a33; --text-2: #414c66; --text-3: #596276;
+    --brass: #7d580c; --primary-bg: #0e1a33; --primary-ink: #fbf8f0;
+    --stop: #a81846; --stop-wash: rgba(168, 24, 70, .08); --field: #fffdf8; --field-line: #877f6c; --focus: #7d580c;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; background: var(--bg); }
+body { color: var(--text); font: 18px/1.5 "Inter", system-ui, -apple-system, Roboto, sans-serif; -webkit-text-size-adjust: 100%; }
+main { max-width: 560px; margin: 0 auto; padding: 36px 20px 28px; }
+.mark, .mark img { display: block; width: 84px; height: 84px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 18px 0 8px; }
+p { margin: 0 0 12px; color: var(--text-2); }
+label { display: block; font-weight: 650; margin: 18px 0 6px; }
+.soft, .hint { color: var(--text-2); font-weight: 400; }
+.hint { font-size: 16px; margin: 8px 0 0; }
+input, textarea { display: block; width: 100%; font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--field-line); border-radius: 8px; padding: 13px 14px; min-height: 52px; resize: none; }
+input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
+button { font: inherit; font-weight: 650; border-radius: 8px; padding: 11px 20px; min-height: 52px; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--text); }
+button.primary { background: var(--primary-bg); color: var(--primary-ink); border-color: var(--primary-bg); }
+form button, #more { width: 100%; margin-top: 20px; }
+:is(input, textarea, button, summary):focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.status { font-weight: 600; color: var(--text); }
+.problem { color: var(--stop); background: var(--stop-wash); border: 1px solid var(--stop); border-radius: 8px; padding: 12px 14px; margin: 16px 0; font-weight: 600; }
+ul { list-style: none; margin: 20px 0 0; padding: 0; display: grid; gap: 12px; }
+li.pc { display: flex; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--brass); border-radius: 10px; overflow: hidden; }
+li.pc button { border: 0; border-radius: 0; background: transparent; min-height: 72px; }
+li.pc .open { flex: 1; min-width: 0; text-align: left; }
+li.pc .open span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li.pc .where { font-size: 16px; font-weight: 400; color: var(--text-2); }
+li.pc .remove { color: var(--text-2); font-weight: 500; font-size: 16px; padding: 0 16px; }
+li.pc .remove.sure { color: var(--stop); font-weight: 650; }
+details { margin-top: 28px; border-top: 1px solid var(--line); padding-top: 8px; color: var(--text-2); }
+summary { font-weight: 650; color: var(--text); padding: 12px 0; }
+ol { margin: 0; padding-left: 24px; }
+ol li { margin-bottom: 10px; }

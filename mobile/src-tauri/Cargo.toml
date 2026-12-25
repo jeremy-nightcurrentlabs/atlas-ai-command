@@ -1,0 +1,31 @@
+[package]
+name = "atlas-mobile"
+version = "0.0.0" # The version is the one in the package.json of Atlas itself.
+description = "Atlas for iPhone and Android"
+authors = ["NightCurrent Labs LLC"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.92"
+publish = false
+
+[lib]
+name = "atlas_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+# Only for test/try-app.mjs on an iPhone simulator. Never in an app that is given out.
+trial = []
+
+[build-dependencies]
+tauri-build = "2.8.1"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "2.13.1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

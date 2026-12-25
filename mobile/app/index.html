@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Atlas</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+  <picture class="mark">
+    <source srcset="mark-day.svg" media="(prefers-color-scheme: light)">
+    <img src="mark.svg" width="84" height="84" alt="">
+  </picture>
+  <h1 id="title">Connect to your Atlas PC</h1>
+  <p id="intro">Atlas runs on a PC at home. This app lets you use it from your phone.</p>
+
+  <section id="opening" hidden>
+    <p class="status" role="status" id="opening-words"></p>
+    <button id="cancel" type="button">Cancel</button>
+  </section>
+
+  <div class="problem" id="problem" role="alert" hidden></div>
+
+  <ul id="pcs" aria-label="Your PCs" hidden></ul>
+  <button id="more" type="button" hidden>Add a PC</button>
+
+  <form id="add" hidden>
+    <label for="link">Link from your Atlas PC</label>
+    <textarea id="link" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://100.101.102.103:47800/" required></textarea>
+    <p class="hint">You can paste the whole message, with the invitation code in it.</p>
+    <label for="name">What do you call this PC? <span class="soft">(optional)</span></label>
+    <input id="name" maxlength="40" autocomplete="off" placeholder="Home PC">
+    <button class="primary" type="submit">Connect</button>
+  </form>
+
+  <details id="help">
+    <summary>Where do I find the link?</summary>
+    <ol>
+      <li>On the PC, open Atlas and go to <b>People</b>.</li>
+      <li>Under “How people reach this rig”, choose <b>Through Tailscale</b>. Tailscale has to be on this phone too.</li>
+      <li>Make an invitation for yourself, and send the link and the code to this phone.</li>
+    </ol>
+  </details>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
