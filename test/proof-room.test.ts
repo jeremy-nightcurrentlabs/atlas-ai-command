@@ -3,7 +3,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import net from 'node:net';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import os from 'node:os';

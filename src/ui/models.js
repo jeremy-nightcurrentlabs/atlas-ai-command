@@ -81,7 +81,7 @@ function onState() {
   // A finished download is a new brain: read the list again so "already here" is right everywhere.
   if (done !== lastDone) { lastDone = done; load(); return; }
   renderDownloads();
-  for (const [key, places] of spots) for (const p of places) if (p.el.isConnected) p.draw();
+  for (const places of spots.values()) for (const p of places) if (p.el.isConnected) p.draw();
 }
 
 function pct(d) { return d.totalBytes > 0 ? Math.min(100, Math.floor(d.doneBytes / d.totalBytes * 100)) : 0; }

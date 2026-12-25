@@ -95,7 +95,6 @@ function renderTake() {
 
 // ---------------- how people reach this rig ----------------
 
-const DOOR_NAME = { off: 'Nobody can reach it', tailscale: 'Through Tailscale', address: 'Another private network' };
 
 async function setDoor(body, btn, words) {
   await act(btn, async () => {

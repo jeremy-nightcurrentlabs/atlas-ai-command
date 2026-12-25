@@ -16,7 +16,6 @@ const enc = encodeURIComponent;
 const PASSWORD = 'correct-horse-battery-staple';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEklEQVR4nGP4z8DwHwyBNBgAAEnsB/mJ3w3vAAAAAElFTkSuQmCC', 'base64');   // 3 by 2
 
-type World = Awaited<ReturnType<typeof world>>;
 /** A stand-in server with an account for Atlas and three people; Sam is known to Atlas, the stranger is not. */
 async function world() {
   const hs = await startFakeMatrix({ maxPollMs: 400 });
@@ -98,6 +97,7 @@ test('the first start signs in with the password, makes a new device for Atlas, 
     // Stopping is clean: nothing more is asked of the server afterwards.
     await w.ch.stop();
     assert.equal(w.ch.status().state, 'off');
+    await sleep(200);       // what was sent just before the stop may still be on its way
     const n = w.hs.seen.requests.length;
     await sleep(500);
     assert.equal(w.hs.seen.requests.length, n);

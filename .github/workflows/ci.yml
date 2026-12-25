@@ -1,0 +1,136 @@
+# Everything a change has to pass: the linters, a search for secrets, a look at the workflows themselves, and all tests on Linux.
+# It runs for every change. The installers call it too, so nothing is published unless all of it passes.
+name: CI
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+# A newer version of a pull request stops the older run. On main every change is checked to the end.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - name: Code, JSON, pages and styles (xo)
+        run: npm run lint:code
+      - name: Tidy files (Prettier)
+        if: ${{ !cancelled() }}
+        run: npm run lint:format
+      - name: Markdown (remark)
+        if: ${{ !cancelled() }}
+        run: npm run lint:md
+      # The list of words is never published, so here it looks for personal folders only.
+      - name: Nothing private in the files
+        if: ${{ !cancelled() }}
+        run: node tools/check-public.ts
+
+  packages:
+    name: Packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci --ignore-scripts
+      - name: Nothing people get has a serious known hole
+        run: npm audit --omit=dev --audit-level=high
+      - name: Every package is the one its maker published
+        run: npm audit signatures
+
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The whole history: a secret that was taken out again is still there for everyone to read.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: No passwords or keys, now or in any earlier version (gitleaks)
+        # A new version needs its new fingerprint as well: it is in the checksums file of the release.
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git . --redact --verbose
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: They are written correctly (actionlint)
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+        run: |
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/actionlint.tar.gz" "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      - name: They are safe (zizmor)
+        if: ${{ !cancelled() }}
+        env:
+          VERSION: 1.33.1
+          SHA256: 49eb92a95347e7da58c3123e4d5b297dbb6fe8ecc328e9db68df14c08e25e151
+        run: |
+          echo "zizmor==$VERSION --hash=sha256:$SHA256" > "$RUNNER_TEMP/zizmor.txt"
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --only-binary :all: --no-deps --require-hashes -r "$RUNNER_TEMP/zizmor.txt"
+          "$RUNNER_TEMP/zizmor/bin/zizmor" --offline --min-severity medium .github
+
+  # No graphics card and no model are needed: the tests use stand-in engines. Windows is in tests-windows.yml.
+  tests:
+    name: Tests on Linux (${{ matrix.part }} of 3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci
+        env: { ATLAS_SKIP_ENGINES: '1' }
+      # Electron fetches its program when it is first used. Here it is fetched before the tests, so that none of them waits for it.
+      - run: node node_modules/electron/install.js
+      # Without these the tests of careful commands and of real pages are skipped. Ubuntu 24.04 also keeps ordinary
+      # programs from making a sandbox. Atlas's own installer asks for that right; this copy from the source cannot.
+      - name: A sandbox for commands and a screen for pages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y bubblewrap xvfb > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --unshare-all true
+      # A careful command sees neither the home folder nor /tmp. The code is in the home folder here, and so would be the
+      # little programs that the tests start that way.
+      - name: A copy outside the home folder
+        run: |
+          sudo install -d -o "$USER" /srv/atlas
+          cp -a . /srv/atlas
+      - name: Tests
+        working-directory: /srv/atlas
+        env: { PART: '${{ matrix.part }}' }
+        run: xvfb-run -a node --test --test-concurrency=1 --test-shard="$PART/3" "test/*.test.ts"

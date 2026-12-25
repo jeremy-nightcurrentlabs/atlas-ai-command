@@ -1,0 +1,19 @@
+# Once a week, one pull request for the actions and one for the packages. Big new versions of a package come on their own.
+# A new version waits a week first, so that a bad one is found by others. Security fixes do not wait.
+# Not looked at here, so change them by hand: electron-builder (installers.yml), and gitleaks, actionlint and zizmor (ci.yml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 2
+    groups:
+      actions: { patterns: ['*'] }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      packages: { patterns: ['*'], update-types: [minor, patch] }

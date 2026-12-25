@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FakeGpu, FAKE, finished, makeRig, PretendSupervisor, ROOT, sleep, tmpDir, until } from './helpers.ts';
 import { readGguf } from '../src/core/engines/gguf.ts';
-import { bareMb, expertsOf, fullMb, guessExperts, leastMb, splitArgs, type Experts } from '../src/core/experts.ts';
+import { bareMb, expertsOf, fullMb, guessExperts, splitArgs, type Experts } from '../src/core/experts.ts';
 import { fitOf, needMb, type Hardware } from '../src/core/catalog.ts';
 import { makeBrain } from '../src/core/brains/adapters.ts';
 import { Governor } from '../src/core/governor.ts';

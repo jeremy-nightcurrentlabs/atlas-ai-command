@@ -1,0 +1,26 @@
+# Written by programs.
+package-lock.json
+src/core/catalog/seed.json
+src/core/engines/engines.lock.json
+website/dist/
+website/src/release.json
+website/src/sizes.json
+mobile/src-tauri/gen/
+mobile/src-tauri/target/
+
+# Markdown is checked by remark (.remarkrc.mjs).
+*.md
+
+# Written before Prettier was used here. Take a line out, run "npx prettier --write" on what it named, and it stays tidy.
+src/
+test/
+tools/
+website/
+docs/
+mobile/
+.github/workflows/mobile.yml
+.github/workflows/installers.yml
+.github/workflows/tests-windows.yml
+.github/workflows/website.yml
+.github/workflows/website-quality.yml
+.github/scripts/

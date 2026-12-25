@@ -155,7 +155,7 @@ export function judge(r: Ready, t: Trial): Verdict {
     else if (s.do === 'js' && !mine.has(i) && /^that failed/.test(v.said ?? '')) wrong.push(`the step "${words(s)}" itself has a fault and was not done: ${v.said!.slice(0, 160)}`); });
   const small = (v: Trial['seen'][number]) => { const s = steps[seen.indexOf(v) - 1]; return !!s && tiny(s, v.moved, moves, v.near); };
   const real = (v: Trial['seen'][number]) => r.strict && v.only || small(v) || (r.there && v.near === false) ? 0 : v.moved ?? 0;
-  const after = seen.slice(last + 1), did = last >= 0 ? `"${words(steps[last])}"` : 'opening';
+  const did = last >= 0 ? `"${words(steps[last])}"` : 'opening';
   for (const w of r.wants) {
     if (w.kind === 'clean') { const n = t.faults.reduce((x, f) => x + f.times, 0), what = [n ? `the page reported ${n} fault${n === 1 ? '' : 's'}` : '', t.missing.length ? `it did not get ${t.missing.slice(0, 3).join(', ')}` : '', t.outside.length ? `it wanted from the internet: ${t.outside.slice(0, 3).join(', ')}` : ''].filter(Boolean); if (what.length) bad.push(what.join(', ')); else good.push('the page reported no fault and wanted nothing from the internet'); continue; }
     if (w.kind === 'looks' && last < 0) { const m = moves; if (m) good.push(`something on the page moves by itself, with nothing pressed (${m}% of it at a time)`); else bad.push('nothing on the page moves by itself, with nothing pressed'); continue; }

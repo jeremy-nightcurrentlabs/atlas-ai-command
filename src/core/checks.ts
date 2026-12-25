@@ -128,7 +128,7 @@ export function narrow(c: Check, o: { file?: string; name?: string; failed?: Fai
   const bad = [o.file, o.name].find(s => s !== undefined && (!WORD.test(s) || s.startsWith('-')));
   if (bad !== undefined) return '"only" may hold letters, digits, spaces and . , : = + @ / ( ) [ ] # > - only, and at most 120 of them.';
   const lost = o.failed ?? [], uniq = (l: (string | undefined)[], ok: RegExp) => [...new Set(l.filter((s): s is string => !!s && ok.test(s) && !s.startsWith('-')))].slice(0, 10);
-  const failedFiles = uniq(lost.map(f => f.id ?? f.file), WORD), names = uniq(lost.map(f => f.id ?? f.name), /^[\w.:\/]+$/);
+  const failedFiles = uniq(lost.map(f => f.id ?? f.file), WORD);
   const files = o.file ? [o.file] : o.failed ? failedFiles : [], npx = 'npx --no-install';
   const made = (command: string): Check => ({ ...c, command, from: '' });
   const noFile = (lang: string) => `For ${lang}, give the name of a test in "only", not a file.`;
