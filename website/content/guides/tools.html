@@ -1,7 +1,9 @@
-<!--{"title":"Tools and approvals","nav":"Tools and approvals","description":"Decide what a model may do besides writing, answer when it asks, and make tools of your own.","group":"make","order":4}-->
-<p>Without tools a model can only write an answer. With tools it can read a file, set a reminder, make a picture or run a command. You decide which ones, and whether it has to ask. {{state:works}}</p>
+<!--{"title":"Tools and approvals","nav":"Tools and approvals","head":"AI tools and approvals: what a model may do on your PC","description":"Decide what an AI model may do on your PC besides writing: read files, set reminders, run commands. Answer when it asks, and make your own tools.","lead":"Decide what a model may do besides writing, answer when it asks, and make tools of your own.","words":"permission, approve, allow, agent, function calling, MCP, run command, reminder, web page, custom tool, API, weather, Chromium, browser test","group":"make","order":4}-->
+<p>After this guide you know which <a href="/guides/words.html#tool">tools</a> a model may use, which of them ask you first, and how to make one of your own. You need a <a href="/guides/models.html">model</a> that can use tools. Atlas tells you if yours cannot.</p>
+<p>Without tools a model can only write an answer. With tools it can read a file, set a reminder, make a picture or run a command. {{state:works}}</p>
 
 <h2 id="on">Two switches</h2>
+<p>A model uses tools only when both switches are on: one for all of Atlas, and one at your question.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Tools</b>. Under <b class="ui">May brains use tools?</b> choose <b class="ui">Yes, the ones I allow</b>. <b class="ui">No, none</b> turns everything off and keeps your choices for later.</p></li>
 <li><p>Tick <b class="ui">Let Atlas use tools</b> where you ask your question, on <b class="ui">Try it</b> or in the <b class="ui">Workspace</b>. Atlas remembers the tick for each of the two screens.</p></li>
@@ -9,7 +11,7 @@
 {{shot:tools|The Tools screen in Atlas: the choice whether brains may use tools, and groups of tools below|Each group says what its tools do.}}
 
 <h2 id="choose">Ask first, Allow or Off</h2>
-<p>In the <b class="ui">Simple</b> view you switch whole groups on or off. For single tools, change <b class="ui">View</b> to <b class="ui">Detailed</b>. Each tool then has these choices:</p>
+<p>Every tool has one of three settings, and you can change each. In the <b class="ui">Simple</b> view you switch whole groups on or off. For single tools, change <b class="ui">View</b> to <b class="ui">Detailed</b>. Each tool then has these choices:</p>
 <ul>
 <li><b class="ui">Ask first</b>: a question comes up each time.</li>
 <li><b class="ui">Allow</b>: it is used without a question.</li>
@@ -28,13 +30,13 @@
 
 <h2 id="asks">When Atlas asks you</h2>
 <p>The question comes up on whatever screen you have open. It shows exactly what would be done: the whole text of a new file, the whole command, the full address.</p>
-{{shot:make-approval|The question Atlas wants to do this: write the file visit.html in the workspace Garden shop, with the whole text of the file and the buttons No and Yes|Nothing is written until you press Yes.}}
+{{shot:make-approval|The box Atlas wants to do this: the file visit.html with its whole text, and the buttons No and Yes|Nothing is written until you press Yes.}}
 <p>Read it, then press <b class="ui">Yes</b> or <b class="ui">No</b>. If you say no, the model is told and goes on without it. For fewer questions, <b class="ui">Decide later</b>, and lifting the asking for a while, see <a href="/guides/safeguards.html#question">Safeguards</a>.</p>
 <p>What you allowed for good stays visible. <b class="ui">Allowed without asking</b>, on the Tools screen, lists each command, and <b class="ui">Ask me again</b> takes it back.</p>
 <div class="note warn"><strong>What a model reads can mislead it</strong><p>A web page or a file can hold words meant to steer a model. That is why the question shows what would really happen. Judge by that, and not by the reason the model gives.</p></div>
 
 <h2 id="own">Make a tool of your own</h2>
-<p>Open <b class="ui">Tools</b>, then the <b class="ui">Your own tools</b> tab. There are three kinds:</p>
+<p>You can make a tool for something you do often. Open <b class="ui">Tools</b>, then the <b class="ui">Your own tools</b> tab. There are three kinds:</p>
 <ul>
 <li><b class="ui">Saved instructions</b>: words you write once, such as how you like a letter set out. Nothing leaves your PC. Start with this one.</li>
 <li><b class="ui">A request to a web service</b>: Atlas asks one fixed address for something, such as the weather.</li>
@@ -50,7 +52,7 @@
 <li><p>On <b class="ui">Try it</b>, tick <b class="ui">Let Atlas use tools</b> and ask for a letter.</p></li>
 </ol>
 <h3>Details that change</h3>
-<p>With <b class="ui">Add a detail</b> you make a blank the model fills in, such as <code>town</code>. Write it as <code>{town}</code> in the address or the words:</p>
+<p>With <b class="ui">Add a detail</b> you make a blank the model fills in, such as <code>town</code>. A tool can have up to 12. Write it as <code>{town}</code> in the address or the words:</p>
 <pre><code>https://example.com/weather?town={town}</code></pre>
 <p>The name of the service itself must be fixed. A key for the service is saved once and never shown again.</p>
 <h3>Tools a model suggests</h3>
@@ -62,5 +64,5 @@
 
 <h2 id="seen">What was used</h2>
 <p><b class="ui">Recently used</b> lists each tool, for whom, when, and whether it worked. It does not keep what was asked or answered. People you invited only get a few harmless tools, marked <b class="ui">Also for people you invited</b>.</p>
-<details><summary>"This brain cannot use tools"</summary><p>Some models never learned to. Pick another one under <b class="ui">Answered by</b>.</p></details>
-<details><summary>It says it did something, but nothing happened</summary><p>Look for <b class="ui">Tools used:</b> under the answer. If a tool is not listed there, it was not used, whatever the model writes. <b class="ui">Why?</b> beside a tool that failed gives the reason.</p></details>
+<details id="cannot-use"><summary>"This brain cannot use tools"</summary><p>Some models never learned to. Pick another one under <b class="ui">Answered by</b>.</p></details>
+<details id="not-done"><summary>It says it did something, but nothing happened</summary><p>Look for <b class="ui">Tools used:</b> under the answer. If a tool is not listed there, it was not used, whatever the model writes. <b class="ui">Why?</b> beside a tool that failed gives the reason.</p></details>

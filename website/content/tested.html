@@ -1,14 +1,16 @@
-<!--{"title":"What is tested","description":"What was tried on real hardware, what has only met stand-ins, and what nobody has tried yet."}-->
-<p>Atlas is a beta, and so far we have had few computers to try it on. A stand-in is a pretend model, graphics card or service that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.</p>
+<!--{"title":"What is tested","head":"What has been tested in Atlas, and what has not","description":"What ran with real models on real NVIDIA cards, what has only met stand-ins, what nobody has tried yet, and how often a Proof card was wrong.","og":"tested","words":"benchmark, speed, tokens a second, AMD, Intel, RTX, status, known limits"}-->
+<p>Atlas has run with real models on two PCs, both with Windows 11 and an NVIDIA card. It is a beta, and we have had few computers to try it on. A stand-in is a pretend model, graphics card or service that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.</p>
 
-<h2 id="real">Used with real models</h2>
+<h2 id="real">What has run with real models?</h2>
+<p>Text, pictures, pausing and the Workspace have run with real models, on an RTX 4060 with 8 GB and an RTX 4080 with 16 GB.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Computer</th><th scope="col">What was tried</th></tr></thead><tbody>
 <tr><th scope="row">Windows 11 laptop, NVIDIA RTX 4060 with 8 GB</th><td>Text answers and pictures. Several jobs taking turns without overfilling the card. Pausing a real answer in the middle of a sentence and carrying on. Recovering after an engine was killed. A model using tools: a sum, the time and a reminder.</td></tr>
 <tr><th scope="row">Windows 11 PC, NVIDIA RTX 4080 with 16 GB</th><td>A 37 GB model shared between the card and ordinary memory. That model building and trying out web pages in the Workspace, with helpers.</td></tr>
 </tbody></table></div>
-<p>On the RTX 4080 the large model wrote 88 tokens a second. A token is a piece of a word. It was one model on one PC, started by a test script with the settings Atlas works out. Nobody has timed it without the split there, so this is a working speed and says nothing about how much was gained.</p>
+<p>On the RTX 4080 the large model wrote 88 tokens a second. A token is a piece of a word. The run was 114,066 tokens long. It was one model on one PC, started by a test script with the settings Atlas works out. Nobody has timed it without the split there, so this is a working speed and says nothing about how much was gained. The <a href="/papers.html#papers">paper about splitting</a> has the details.</p>
 
-<h2 id="cards">Graphics cards</h2>
+<h2 id="cards">Which graphics cards have been tried?</h2>
+<p>Two NVIDIA cards have been tried, both on Windows. No real AMD or Intel card has run Atlas yet.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Card</th><th scope="col">State</th></tr></thead><tbody>
 <tr><th scope="row">NVIDIA on Windows</th><td>Tried on the two cards above. Other sizes have not been tried.</td></tr>
 <tr><th scope="row">NVIDIA on Linux</th><td>Not tried on a real card.</td></tr>
@@ -16,37 +18,41 @@
 <tr><th scope="row">No card</th><td>A tiny model answers on clean Windows and Ubuntu computers each time installers are made.</td></tr>
 </tbody></table></div>
 
-<h2 id="standins">Built, and tested only with stand-ins</h2>
+<h2 id="standins">What has only met stand-ins?</h2>
+<p>These ten parts are built and pass their tests, but the other side was always a stand-in or a second copy of Atlas on the same computer.</p>
 <ul>
 <li><strong>Sharing with people.</strong> Invitations, the page for guests and their limits were tested on one computer, not from a second device.</li>
 <li><strong>Sharing between PCs.</strong> Linking, the pool, the mesh and coding with a model on another PC were tested between copies of Atlas on one computer.</li>
-<li><strong>Shared Model Split.</strong> The real engine ran on processors of one computer. No two real cards and no real network yet. {{since:0.1.0-beta.3}}</li>
+<li><strong>Shared Model Split.</strong> The real engine ran on processors of one computer. No two real cards and no real network yet.</li>
 <li><strong>Chat rooms.</strong> No real Matrix server yet.</li>
 <li><strong>GitHub.</strong> Projects, issues and pull requests were tested against a pretend GitHub, not with a real account.</li>
 <li><strong>Connectors that need your account.</strong> Signing in was tested with a pretend service.</li>
-<li><strong>Your ChatGPT or Grok plan.</strong> No real account yet. {{since:0.1.0-beta.3}}</li>
+<li><strong>Your ChatGPT or Grok plan.</strong> No real account yet.</li>
 <li><strong>Videos.</strong> No real video model yet.</li>
 <li><strong>Refusing harmful requests from others.</strong> No real model has judged one, and no request came from a real second PC.</li>
-<li><strong>Searches on the Home screen.</strong> The search services and the shops were pretend ones, and no real keys were used. {{since:0.1.0-beta.4}}</li>
+<li><strong>Searches on the Home screen.</strong> The search services and the shops were pretend ones, and no real keys were used.</li>
 </ul>
 
-<h2 id="not-at-all">Not tried at all</h2>
+<h2 id="not-at-all">What has nobody tried yet?</h2>
+<p>Nobody has run Atlas on a Mac, or a full-size model on Linux. The full list:</p>
 <ul>
 <li>Anything on a Mac</li>
-<li>Full-size models on Linux</li>
+<li>Full-size models and real graphics cards on Linux</li>
+<li>Real models on Windows 10. Both PCs above have Windows 11</li>
 <li>The background service on Windows. On Linux it was really installed, used and removed</li>
 <li>Proof in the installed app on Windows. Its tests pass there from the source code</li>
 <li>Eight of the nine picture models in the list. Only Z-Image Turbo was run, and the others say so on their card</li>
 <li>Running for days without a restart</li>
 </ul>
 
-<h2 id="automatic">The automatic tests</h2>
+<h2 id="automatic">What do the automatic tests cover?</h2>
 <p>Atlas comes with several hundred tests that need no graphics card. Just before the first installers were made, all 492 passed on Windows 11. On Linux 462 of 505 passed and none failed. The other 43 were left out, mostly because they need a window or belong to another system.</p>
 <p>When a new version is made, GitHub installs it on a clean Windows and a clean Ubuntu computer. There it opens the window, gets an answer from a tiny model, tries <code>atlas-server</code>, and on Windows removes Atlas again. Those computers have no graphics card.</p>
 <p>Reduced rights for commands were tried with real commands on Windows 11 and Linux. A reviewer attacked them over four rounds, and the holes that were found are fixed. What is still open is on the <a href="/safety.html#commands">safety page</a>.</p>
 
-<h2 id="proof">Proof, measured</h2>
-<p>We gave Proof 20 other small jobs, one of which had been used in our very first run, with one model of 35 billion parameters doing both the work and the exam. Hidden checks written by hand said afterwards what was really right.</p>
+<h2 id="proof">How often is a Proof card wrong?</h2>
+<p>In our test, 1 of 16 cards was given to work that was wrong. <a href="/guides/proof.html">Proof</a> makes a model's work pass an exam before you get it, and a card says that it passed.</p>
+<p>We gave Proof 20 small jobs, one of which had been used in our very first run, with one model of 35 billion parameters doing both the work and the exam. Hidden checks written by hand said afterwards what was really right.</p>
 <div class="table"><table class="stack"><tbody>
 <tr><th scope="row">Right with the very first answer</th><td>17 of 20</td></tr>
 <tr><th scope="row">Got a card</th><td>16 of 20</td></tr>
@@ -56,5 +62,5 @@
 <p>So on small jobs this model was mostly right without an exam, and the exams held back more right work than wrong work. With so few jobs, the true share of wrong cards could be anything from 1 to 28 in 100. Whether an exam pays off on larger jobs has not been measured. The method was changed afterwards, and those changes are not in these numbers.</p>
 <p>We also made whole pages from one or two sentences and used them by hand. A brick breaking game and a budget planner got a card with a real fault in them, because no check had looked there. The <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/PROOF.md#what-we-measured">complete results</a> are on GitHub.</p>
 
-<h2 id="help">You can fill a gap</h2>
-<p>If you have an AMD or Intel card, a Linux desktop with a graphics card, or two PCs to link, your report is worth a lot. Say what you have, what you pressed and what happened, on <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues">the list of problems on GitHub</a>. That page is public, so leave out names, addresses and keys.</p>
+<h2 id="help">How can I help?</h2>
+<p>If you have an AMD or Intel card, a Linux desktop with a graphics card, or two PCs to link, your report is worth a lot. Say what you have, what you pressed and what happened, on <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues">the list of problems on GitHub</a>. That page is public, so leave out names, addresses and keys. You need a free GitHub account to write there.</p>

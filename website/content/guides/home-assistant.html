@@ -1,8 +1,10 @@
-<!--{"title":"The home assistant","nav":"Home assistant","description":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","group":"make","order":6}-->
-<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. Reminders and trivia work without any outside service. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
-{{shot:home|The Home assistant in Atlas: a chat with buttons for a reminder, a search, a car, trivia and help, and lists of what is coming up|The buttons under the chat put an example in the box.}}
+<!--{"title":"The home assistant","nav":"Home assistant","head":"AI home assistant on your PC: reminders, searches, games","description":"Set reminders in plain words, let Atlas look for things and used cars at your price, and play trivia with the household, all from your own PC.","lead":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","words":"reminder, alarm, timer, shopping, price alert, used car, Brave Search, MarketCheck, API key, trivia, quiz, guess the price, family, smart home, assistant","group":"make","order":6}-->
+<p>After this guide you can set a reminder, have Atlas look for something at your price, and start a game. Reminders need only Atlas. Trivia needs a text <a href="/guides/models.html">model</a>, and searches that run by themselves need your own keys for two outside services.</p>
+<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
+{{shot:home|The Home screen: a chat with buttons for a reminder, a search, a car and trivia, and lists of what is coming up|The buttons under the chat put an example in the box.}}
 
 <h2 id="reminders">Set a reminder</h2>
+<p>Write it as a sentence that starts with "remind me".</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Home</b> and type, for example, <em>remind me in 20 minutes to take the bread out</em>. Press <b class="ui">Send</b>.</p></li>
 <li><p>Atlas answers with the exact day and time it understood. It then stands under <b class="ui">Coming up</b>.</p></li>
@@ -16,7 +18,8 @@ remind me every monday 9am bins</code></pre>
 <div class="note"><strong>Atlas has to be running</strong><p>A reminder comes from your PC. If the PC is off or asleep at that moment, it comes late and says so. Do not use it for medicine or anything else that cannot wait.</p></div>
 
 <h2 id="searches">Look for something at your price</h2>
-{{shot:home-searches|The Searches tab: a choice between things and used cars, a box for what you are looking for, and the two search services without a key|Without a key you still get links with the search filled in.}}
+<p>Name the thing and the most it may cost, and Atlas searches or gives you links with the search filled in.</p>
+{{shot:home-searches|The Searches tab: things or used cars, a box for what you are looking for, and the two search services without a key|Without a key you still get links with the search filled in.}}
 <ol class="steps">
 <li><p>Open the <b class="ui">Searches</b> tab and choose <b class="ui">Things</b> or <b class="ui">Used cars</b>.</p></li>
 <li><p>Say what it is and what it may cost: <em>standing desk under 300</em>, or <em>2015-2020 honda civic under 15000 under 80000 miles</em>.</p></li>
@@ -25,7 +28,7 @@ remind me every monday 9am bins</code></pre>
 <p>Without a key, Atlas shows buttons that open other websites in your browser with your search filled in. Nothing is sent until you press one.</p>
 
 <h3 id="keys">Let Atlas look by itself</h3>
-<p>For this Atlas uses two outside services: <b>Brave Search</b> for things and <b>MarketCheck</b> for cars. You need an account and a key of your own with each one you want. Read their prices and terms when you sign up.</p>
+<p>With a key of your own, Atlas does the searching for you. It uses two outside services: <b>Brave Search</b> for things and <b>MarketCheck</b> for cars. You need an account and a key of your own with each one you want. Read their prices and terms when you sign up.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Safety</b>, then <b class="ui">Your choices</b>. Under <b class="ui">Where may Atlas send your work?</b> choose <b class="ui">Internet services too</b>. This also lets brains and tools use the internet: see <a href="/guides/privacy-settings.html">where your work may go</a>.</p></li>
 <li><p>Back on <b class="ui">Searches</b>, press <b class="ui">Get a key</b> beside the service. Make an account and a key there.</p></li>
@@ -39,6 +42,7 @@ remind me every monday 9am bins</code></pre>
 <div class="note warn"><strong>What leaves your PC</strong><p>The words, the price and, for cars, the ZIP code go to the search service. Atlas then opens the pages of up to eight shops, and they see the internet address of your home, as with any browser. Your keys are kept in a file on your PC that is not encrypted.</p></div>
 
 <h2 id="games">Play a game</h2>
+<p>There are two games, trivia and guess the price, for you alone or for everybody you added.</p>
 {{shot:home-games|The Games tab: a choice between trivia and guess the price, a topic, the number of questions, how hard, and who plays}}
 <ol class="steps">
 <li><p>Open the <b class="ui">Games</b> tab and choose <b class="ui">Trivia</b> or <b class="ui">Guess the price</b>.</p></li>

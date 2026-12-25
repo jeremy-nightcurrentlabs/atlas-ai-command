@@ -9,6 +9,21 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **The coding agent wastes less of your time:** a round of hidden thinking that runs away is stopped and asked again without it, and trying a page is faster, because steps that only read a value no longer compare pictures.
+- **Twinkling stars and snow no longer count as a change:** Atlas ticked number keys that did nothing, because stars had moved meanwhile.
+- When a test step written by the model has a mistake in it, Atlas names the mistake instead of saying that the page does not work.
+- **A page that breaks no longer passes a check:** when the lights vanish because the page crashed, Atlas says so instead of counting it as a change.
+- After each later small change Atlas presses the keys and buttons you named once more, and tells the model at once when the page breaks.
+- The coding agent no longer asks you to save a version in a folder that has no version history.
+- Atlas now notices that lights have stopped also on a page where snow keeps falling.
+- When a page plays a well known tune, Atlas compares its notes with the right ones and tells the coding agent which are wrong.
+- **The coding agent finishes sooner:** when Atlas has confirmed every line of the list itself, no helper goes over the same things again.
+- After each change to a page Atlas runs the checks of the list again by itself, so the coding agent sees at once what works now and what does not.
+- A line that Atlas confirmed stays confirmed while the code stays the same, even when the coding agent sends a check that cannot be read.
+- A click on a lamp only counts when something changes where it was clicked, and the coding agent can reload a page to see whether it kept its settings.
+- A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
+- The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
+
 ## 0.1.0-beta.4 (2026-12-24)
 
 - **Atlas Proof finds more of its own wrong checks:** before an exam is sealed, Atlas makes sample answers and lets them take it. A check that they all fail is looked at once more, and it stays only if the agreed list really says so. Writing an exam takes a few minutes longer. A wrong check can still slip through, and you can take it out as before.

@@ -1,25 +1,29 @@
 {
-  "tag": "v0.1.0-beta.3",
+  "tag": "v0.1.0-beta.4",
   "date": "2026-12-24",
-  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.3",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.4",
   "exe": {
-    "name": "Atlas-Setup-0.1.0-beta.3.exe",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/Atlas-Setup-0.1.0-beta.3.exe",
-    "size": 934506173
+    "name": "Atlas-Setup-0.1.0-beta.4.exe",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-Setup-0.1.0-beta.4.exe",
+    "size": 934678423,
+    "sha256": "dcfb6a3b77fe39ae6afd0ae40a8d6084fe3f7d49ad6c7603c0f602594ae97d95"
   },
   "deb": {
-    "name": "Atlas-0.1.0-beta.3-amd64.deb",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/Atlas-0.1.0-beta.3-amd64.deb",
-    "size": 1113615992
+    "name": "Atlas-0.1.0-beta.4-amd64.deb",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-0.1.0-beta.4-amd64.deb",
+    "size": 1113675424,
+    "sha256": "8987a62108909c6a3082e78b2006c5d9e2d96eefd3ad7ec30b96ddce359289cb"
   },
   "appimage": {
-    "name": "Atlas-0.1.0-beta.3-x86_64.AppImage",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/Atlas-0.1.0-beta.3-x86_64.AppImage",
-    "size": 1026615718
+    "name": "Atlas-0.1.0-beta.4-x86_64.AppImage",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-0.1.0-beta.4-x86_64.AppImage",
+    "size": 1026673112,
+    "sha256": "482e44e3b58c16afe8abf66303913b620cf939afaebe42aaea574397ea441690"
   },
   "sums": {
     "name": "SHA256SUMS.txt",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/SHA256SUMS.txt",
-    "size": 291
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/SHA256SUMS.txt",
+    "size": 291,
+    "sha256": "4977946076979d682cf7e89fd5fae43d92ad841d2b19a18ba62e06da3c7a9fbd"
   }
 }

@@ -1,11 +1,12 @@
-<!--{"title":"Safety and privacy","description":"What Atlas protects you from, what it does not, what can leave your PC, and what people you share with can see."}-->
+<!--{"title":"Safety and privacy","head":"Is Atlas AI Command safe? Security and privacy","description":"What Atlas protects you from and what it does not, what can leave your PC and who receives it, and how to report a security problem in private.","og":"safety","words":"security, secure, malware, virus, data, sandbox, vulnerability, risk"}-->
 <p>Atlas runs on your own computer and is made for a home: you, your family, and later the friends you choose. It starts careful. Sharing is off, your work stays on your PC, and a model has to ask before it changes a file or runs a program.</p>
 <p>No program protects you from everything, so this page gives the gaps as much room as the protections.</p>
-{{shot:safety|The Safety screen in Atlas, with a list of how things stand and a list of what Atlas checks|The Safety screen says how things stand on your PC right now.}}
+{{shot:safety|The Safety screen in Atlas, with the words Atlas is protected, how things stand, and what Atlas checks|The Safety screen says how things stand on your PC right now.}}
 
-<h2 id="protects">What Atlas protects you from</h2>
+<h2 id="protects">What does Atlas protect me from?</h2>
+<p>Atlas starts closed: it answers on your own computer only, and your work may go to <b class="ui">This PC only</b> until you allow more. <a href="/guides/safeguards.html#nine">Nine safeguards</a> hold models back.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Danger</th><th scope="col">What Atlas does</th></tr></thead><tbody>
-<tr><th scope="row">Strangers on your network or the internet</th><td>Atlas answers on your own computer only. Nothing outside can connect until you open it for people, link a PC, or press <b class="ui">Link another PC</b>. {{since:0.1.0-beta.3}}</td></tr>
+<tr><th scope="row">Strangers on your network or the internet</th><td>Atlas answers on your own computer only. Nothing outside can connect until you open it for people, link a PC, or press <b class="ui">Link another PC</b>.</td></tr>
 <tr><th scope="row">Other websites in your browser</th><td>Every request needs a sign-in, and requests that come from another site are refused.</td></tr>
 <tr><th scope="row">Work leaving without you knowing</th><td>Models on other PCs and online services stay blocked until you allow them. Atlas checks this each time one is used.</td></tr>
 <tr><th scope="row">A model doing something by itself</th><td>At the start, changing a file, running a command and opening a web page wait for your yes. You can allow more. Once you sign in to GitHub, a model may read the issues and pull requests of the open project without asking. A question nobody answers within five minutes counts as no.</td></tr>
@@ -17,7 +18,8 @@
 <tr><th scope="row">Harmful requests from people you share with</th><td>Your PC refuses nude pictures, help with weapons and other harmful requests from others. This has been tested with stand-ins only.</td></tr>
 </tbody></table></div>
 
-<h2 id="does-not">What Atlas does not protect you from</h2>
+<h2 id="does-not">What does Atlas not protect me from?</h2>
+<p>Atlas cannot protect you from other programs on your account, from a model that is wrong, or from everything a command you allowed may do. The gaps we know:</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Gap</th><th scope="col">What that means for you</th></tr></thead><tbody>
 <tr><th scope="row">Other programs on your account</th><td>A program that runs as you can read Atlas's files. That includes keys and sign-ins, which are private to your account and not encrypted.</td></tr>
 <tr><th scope="row">Someone at your keyboard</th><td>The PIN stops accidents and casual changes. It is not a strong lock.</td></tr>
@@ -32,29 +34,32 @@
 </tbody></table></div>
 <div class="note warn"><strong>Share only with people you trust</strong><p>The checks for other people are a fence. They lower the risk and do not remove it.</p></div>
 
-<h2 id="leaves">What can leave your PC</h2>
-<p>With a model on your own PC and tools off, what you ask stays there. These are the ways out, and each has a choice of its own.</p>
+<h2 id="leaves">What can leave my PC?</h2>
+<p>With a model on your own PC and tools off, what you ask Atlas stays on that PC. These are the ways out, and each has a choice of its own.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Who receives what</th></tr></thead><tbody>
 <tr><th scope="row">You download a model or press <b class="ui">Look for new models</b></th><td>Hugging Face, the site the models come from, sees your internet address and which files you fetch. Nothing you asked is sent.</td></tr>
-<tr><th scope="row">You press <b class="ui">Look for a new version</b>, or allow it once a day {{since:0.1.0-beta.3}}</th><td>GitHub sees your internet address.</td></tr>
+<tr><th scope="row">You press <b class="ui">Look for a new version</b>, or allow it once a day</th><td>GitHub sees your internet address.</td></tr>
 <tr><th scope="row">You use a model on another PC</th><td>That PC gets the request. If you let its models work on your files, it also gets the parts of the project it reads.</td></tr>
-<tr><th scope="row">You use an online AI service, or your ChatGPT or Grok plan {{since:0.1.0-beta.3}}</th><td>That company gets what you ask, and what the model reads for it. What it does with that follows from your agreement with it.</td></tr>
+<tr><th scope="row">You use an online AI service, or your ChatGPT or Grok plan</th><td>That company gets what you ask, and what the model reads for it. What it does with that follows from your agreement with it.</td></tr>
 <tr><th scope="row">A model reads a web page or opens a website</th><td>That site gets the address, your internet address, and anything the model types there. Atlas asks you first.</td></tr>
+<tr><th scope="row">A model runs a command</th><td>A command can use the internet and send what it can read. Atlas shows you each one first, unless you let it work freely in that folder.</td></tr>
+<tr><th scope="row">You install the browser for tests</th><td>Google, whose store it comes from, sees your internet address.</td></tr>
 <tr><th scope="row">You use GitHub or a connector</th><td>That service gets what you send, under your account. Each connector says what leaves before you add it.</td></tr>
-<tr><th scope="row">You search from Home {{since:0.1.0-beta.4}}</th><td>Brave or MarketCheck gets the words and limits of the search, and for cars your ZIP code. For things, Atlas also opens up to eight shop pages.</td></tr>
+<tr><th scope="row">You search from Home</th><td>Brave or MarketCheck gets the words and limits of the search, and for cars your ZIP code. For things, Atlas also opens up to eight shop pages.</td></tr>
 <tr><th scope="row">You turn on chat rooms</th><td>Your chat server passes the messages on. In an encrypted room it cannot read them, unless someone controls that server or your chat account and adds a device.</td></tr>
 </tbody></table></div>
-<p>Atlas sends no statistics about you to its makers. The <a href="/guides/privacy-settings.html">privacy settings guide</a> shows where to change each of these.</p>
+<p>Atlas sends no statistics about you to its makers. What this website does is on the page about <a href="/privacy.html">privacy</a>. The <a href="/guides/privacy-settings.html">privacy settings guide</a> shows where to change each of these.</p>
 
-<h2 id="others-see">What people you share with can see</h2>
+<h2 id="others-see">What can people I share with see?</h2>
+<p>People you invite see their own questions and answers, and never your files, settings or work. A linked PC sees more:</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Who</th><th scope="col">They see</th><th scope="col">They do not see</th></tr></thead><tbody>
 <tr><th scope="row">A person you invited</th><td data-l="They see">Their own requests, answers and pictures, their place in line, and the models their group may use</td><td data-l="They do not see">Your files, your settings, your work, or each other's</td></tr>
 <tr><th scope="row">A PC you linked</th><td data-l="They see">Your owner switch, the length of your line, your graphics card, the models it may use, and the kind and state of work under way</td><td data-l="They do not see">The words of your work, who asked, or your files, unless you let its models work on them</td></tr>
 </tbody></table></div>
 <p>The line between two linked PCs is encrypted by Atlas on any network. The page for invited people is not: a private network such as Tailscale encrypts it for you, and on plain home Wi-Fi somebody on that network could read along. See <a href="/guides/people.html">inviting people</a>.</p>
 
-<h2 id="commands">Reduced rights for commands</h2>
-<p>A model could be tricked by something it read into asking for a harmful command. So its commands run with reduced rights, and your system decides how far that goes.</p>
+<h2 id="commands">What can a command from a model do?</h2>
+<p>A command from a model runs with reduced rights: it can change files in its own folder, and not your Documents or Desktop. This matters because something a model read could trick it into asking for a harmful command. How far it goes depends on your system.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">A command from a model</th><th scope="col">Windows</th><th scope="col">Linux</th></tr></thead><tbody>
 <tr><th scope="row">Can change files in its own folder</th><td data-l="Windows">Yes</td><td data-l="Linux">Yes</td></tr>
 <tr><th scope="row">Can change your Documents or Desktop</th><td data-l="Windows">No</td><td data-l="Linux">No</td></tr>
@@ -63,12 +68,12 @@
 <tr><th scope="row">Can use the internet</th><td data-l="Windows">Yes</td><td data-l="Linux">Yes, but not for a model on another PC</td></tr>
 <tr><th scope="row">Tried on</th><td data-l="Windows">Windows 11</td><td data-l="Linux">Debian 13, inside Windows</td></tr>
 </tbody></table></div>
-<p>On Linux this needs a small program called bubblewrap. Without it, commands run with full rights, and the Commands panel on the Workspace screen says so. The version for Macs has never been tried.</p>
+<p>On Linux this needs a small program called bubblewrap. The <code>.deb</code> brings it, and the AppImage does not. Without it, commands run with full rights, and the Commands panel on the Workspace screen says so. The version for Macs has never been tried.</p>
 
-<h2 id="programs">Pages and programs a model makes</h2>
-<p>The live preview, the page tester and the test room of Proof each run a page closed off: it cannot reach your other files, your settings or your home network. The preview and Proof have no internet either.</p>
+<h2 id="programs">Are the pages a model makes safe to open?</h2>
+<p>Inside Atlas, a page made by a model runs closed off. The live preview, the page tester and the test room of Proof each do this: the page cannot reach your other files, your settings or your home network. The preview and Proof have no internet either.</p>
 <p>Two limits remain. If you use Atlas in an ordinary browser instead of its own window, a page written on purpose for that could still send something out of the preview. And the closed rooms are those of Chromium, the browser inside Atlas, so a fault in Chromium could open them. Keeping Atlas up to date matters.</p>
 
-<h2 id="report">Reporting a security problem</h2>
-<p>Please do not open a public issue for it. Press <b class="ui">Report a vulnerability</b> on the <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/security">Security tab on GitHub</a>, and say what you did, what happened and what you expected. Only the maintainers see the report.</p>
+<h2 id="report">How do I report a security problem?</h2>
+<p>Report a security problem in private on GitHub, and please do not open a public issue for it. Press <b class="ui">Report a vulnerability</b> on the <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/security">Security tab on GitHub</a>, and say what you did, what happened and what you expected. Only the maintainers see the report. You need a free GitHub account for this.</p>
 <p>The complete list of rules and known limits is in <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/SECURITY.md">SECURITY.md</a>.</p>

@@ -1,8 +1,9 @@
-<!--{"title":"Questions, pictures and videos","nav":"Questions, pictures, videos","description":"Ask a model on your own PC, have a picture drawn, and keep what you like.","group":"make","order":1}-->
-<p>Everything here happens on the <b class="ui">Try it</b> screen. Atlas calls a model a <b>brain</b>: a program file that can write or draw. You need at least one. If you have none yet, start with <a href="/guides/models.html">Getting models</a>.</p>
+<!--{"title":"Questions, pictures and videos","nav":"Questions, pictures, videos","head":"Ask an AI and make pictures and videos on your own PC","description":"Ask an AI model on your own PC, let it use tools, have a picture drawn from your words, make the same picture again, and keep what you like.","lead":"Everything on the Try it screen: questions, pictures and short videos.","words":"chat, prompt, image generator, text to image, AI art, draw, seed, resolution, size, video generator, text to video, offline chatbot, save picture","group":"make","order":1}-->
+<p>After this guide you can ask, draw and keep what you like, all on the <b class="ui">Try it</b> screen. You need at least one <a href="/guides/words.html#brain">brain</a>, which is an AI model that can write or draw. If you have none yet, start with <a href="/guides/models.html">choosing models</a>.</p>
 {{shot:try|The Try it screen in Atlas: a box for questions on the left and a box for describing a picture on the right|Questions on the left, pictures on the right, videos below.}}
 
 <h2 id="question">Ask a question {{state:real}}</h2>
+<p>Type it on <b class="ui">Try it</b> and press <b class="ui">Send</b>. The answer is made on your PC.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Try it</b>. Under <b class="ui">Answered by</b>, leave <b class="ui">Automatic (Atlas chooses)</b> or pick a brain yourself.</p></li>
 <li><p>Type your question and press <b class="ui">Send</b>, or the Enter key. Shift and Enter together start a new line.</p></li>
@@ -14,17 +15,18 @@
 <div class="note"><strong>A model can be wrong and sound sure</strong><p>Check anything that matters, such as health, money or law. A model on your PC does not look things up on the internet unless you give it a tool for that.</p></div>
 
 <h2 id="under">What stands under an answer</h2>
+<p>Under each answer are buttons to copy it and to say how good it was.</p>
 <ul>
 <li><b class="ui">Copy answer</b> copies all of it. <b class="ui">Copy</b> and <b class="ui">Save a copy as...</b> stand over each piece of code.</li>
 <li><b class="ui">Good</b> and <b class="ui">Not good</b> are your vote. On Automatic, votes help Atlas choose next time.</li>
-<li>On Automatic, one line says why this model was picked. <b class="ui">What Atlas compared</b> opens the others it looked at. How it decides is in <a href="/guides/mesh.html">Letting Atlas choose</a>.</li>
+<li>On Automatic, one line says why this model was picked. <b class="ui">What Atlas compared</b> opens the others it looked at. How it decides is in <a href="/guides/mesh.html#automatic">Let Atlas choose</a>.</li>
 </ul>
 
 <h2 id="tools">Let it do more than write</h2>
 <p>Tick <b class="ui">Let Atlas use tools</b> under the question box. The brain can then read files, set a reminder, work out a sum or start a picture. Unless you change it, it asks you before it changes your files, sends something out or runs a program. <a href="/guides/tools.html">Tools and approvals</a> explains the choices.</p>
 
 <h2 id="picture">Make a picture {{state:real}}</h2>
-<p>This needs a brain that can draw. Pictures were made for real on NVIDIA cards. Of the picture models Atlas offers, only Z-Image Turbo has been run by this project so far.</p>
+<p>Describe what you want to see, and a brain that can draw makes it, step by step. Pictures were made for real on NVIDIA cards. Of the picture models Atlas offers, only Z-Image Turbo has been run by this project so far.</p>
 <ol class="steps">
 <li><p>Under <b class="ui">Describe the picture</b>, say what you want to see. Name the thing, the place, the light and the style, for example: <em>A lighthouse at dusk, oil painting</em>.</p></li>
 <li><p>Press <b class="ui">Make the picture</b>. You see which step it is at, such as <b class="ui">Step 3 of 8, drawing</b>. <b class="ui">Stop</b> ends it.</p></li>
@@ -33,10 +35,10 @@
 <div class="note warn"><strong>Pictures you do not keep are deleted</strong><p>Atlas removes its own copy after 7 days, unless you choose 1 or 30 days under <b class="ui">Change how long</b>. <b class="ui">Save a copy as...</b> puts one wherever you like.</p></div>
 
 <h3>The same picture again, or another size</h3>
-<p>Change <b class="ui">View</b> to <b class="ui">Detailed</b>. You can now set <b class="ui">Width</b>, <b class="ui">Height</b> and a <b class="ui">Seed</b>. A seed is the number a picture grows from. Under a finished picture you can read its seed: type the same number and the same words with the same brain to get that picture back. Leave it empty for a new one each time.</p>
+<p>Change <b class="ui">View</b> to <b class="ui">Detailed</b>. You can now set <b class="ui">Width</b>, <b class="ui">Height</b> and a <b class="ui">Seed</b>. Under a finished picture you can read its <a href="/guides/words.html#seed">seed</a>: type the same number and the same words with the same brain to get that picture back. Leave it empty for a new one each time.</p>
 
 <h2 id="video">Make a short video {{state:standin}}</h2>
-<p>Atlas can make videos of about 2, 3 or 5 seconds, without sound, on this PC and for the owner only. It has been tested with a stand-in, and nobody on this project has run a real video model yet. You need a graphics card, a video model of about 7 to 28 GB, and patience: one video can take many minutes.</p>
+<p>Atlas can make videos of about 2, 3 or 5 seconds, without sound, on this PC and for the owner only. It has been tested with a stand-in, and nobody on this project has run a real video model yet. You need a graphics card, a video model of about 7 to 28 GB, and time: one video can take many minutes.</p>
 <ol class="steps">
 <li><p>In <b class="ui">Make a video</b>, press <b class="ui">Choose a video model</b> and download one.</p></li>
 <li><p>Describe what happens and how the camera moves. Choose the <b class="ui">Shape</b> and the <b class="ui">Length</b>.</p></li>
@@ -44,7 +46,7 @@
 </ol>
 
 <h2 id="wrong">When something goes wrong</h2>
-<details><summary>"No brain can do this yet"</summary><p>You have no model for that kind of work. A model that writes cannot draw. Add one on the <b class="ui">Models</b> tab of <b class="ui">Brains</b>.</p></details>
+<details id="no-brain"><summary>"No brain can do this yet"</summary><p>You have no model for that kind of work. A model that writes cannot draw. Add one on the <b class="ui">Models</b> tab of <b class="ui">Brains</b>.</p></details>
 <details><summary>Nothing happens for a while</summary><p>The line under your question says why: the brain is starting, it is waiting for its turn, or Atlas is paused. When it is paused, press <b class="ui">Open</b> on the Dashboard.</p></details>
 <details><summary>A question and a picture take turns</summary><p>That is how it should be. If both models do not fit on the graphics card together, Atlas lets one finish and then loads the other.</p></details>
-<details><summary>I closed the window and my conversation is gone</summary><p>Atlas does not store what you ask on this screen. Copy an answer you want to keep.</p></details>
+<details id="lost"><summary>I closed the window and my conversation is gone</summary><p>Atlas does not store what you ask on this screen. Copy an answer you want to keep.</p></details>

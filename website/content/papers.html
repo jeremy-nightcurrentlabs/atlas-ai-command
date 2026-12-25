@@ -1,30 +1,30 @@
-<!--{"title":"How it works","description":"How Atlas runs models, shares the graphics card, chooses between PCs, splits large models and examines work. With links to the technical papers."}-->
+<!--{"title":"How it works","head":"How Atlas runs AI models and shares the card","description":"How Atlas AI Command runs models, shares the graphics card, chooses between PCs, splits large models and examines work, with two technical papers.","words":"technical, research, PDF, llama.cpp, architecture, mixture of experts, MoE"}-->
 <p>You do not need this page to use Atlas. It is for the curious, and for people who want to check our work. Two technical papers and the source code are on GitHub.</p>
 
-<h2 id="papers">The papers</h2>
+<h2 id="papers">The two papers</h2>
+<p>NightCurrent Labs wrote two technical papers about Atlas, both from December 24, 2026. No journal has reviewed them.</p>
 <ul>
 <li><a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/papers/atlas-proof/atlas-proof.pdf">Atlas Proof: Sealed, Mostly Secret Exams for Work Made by Local Language Models</a>. PDF, 35 pages. The method, three small experiments and seven whole jobs, with what went badly.</li>
 <li><a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/papers/model-splitting/model-splitting.pdf">Running Mixture-of-Experts Models Larger than Graphics Memory on a Home PC</a>. PDF, 18 pages. The sums behind the split, and what was measured on one PC.</li>
 </ul>
-<p>Both are from December 24, 2026, and were written by NightCurrent Labs. No journal has reviewed them.</p>
 
-<h2 id="engines">Engines</h2>
+<h2 id="engines">Which engines does Atlas use?</h2>
 <p>An engine is the program that does a model's arithmetic. Atlas ships with two that other people made: llama.cpp for text, and stable-diffusion.cpp for pictures and videos. Both are open source under the MIT license. Each comes in one build for NVIDIA cards, one for other cards, and one for the processor alone.</p>
 <p>Atlas starts one engine for each model it loads and stops it to make room. Ending the program is what gives the graphics memory back, and that is why <b class="ui">Pause</b> really frees the card.</p>
 <p>An engine is a part that can be replaced. Atlas has a written list of what an engine must do, and a test that checks it. We would like to write engines of our own, one piece at a time. So far the list, the test and a reader for model files exist, and the engine itself has not been started. The <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/OWN-ENGINE.md">plan</a> says why this will take long.</p>
 
-<h2 id="card">One decision-maker for the graphics card</h2>
-<p>Every request becomes a job in one line. Before a model loads, a single part of Atlas measures how much memory is free on the card and decides. If the model fits beside the others, they stay. If not, the one that was used longest ago has to go.</p>
+<h2 id="card">Who decides what runs on the graphics card?</h2>
+<p>One part of Atlas decides alone what is loaded on the graphics card. Every request becomes a job in one line. Before a model loads, that part measures how much memory is free on the card and decides. If the model fits beside the others, they stay. If not, the one that was used longest ago has to go.</p>
 <p>The same memory is never promised twice, and your owner switch comes before everything else. The reasons are on the Dashboard under <b class="ui">Recent decisions</b>.</p>
 
-<h2 id="experts">Models bigger than the card</h2>
-<p>An ordinary model needs all of itself for every word. When part of it lies in slower ordinary memory, every word waits for that part.</p>
-<p>A model of experts is built differently. It holds many specialized parts and uses a few of them for each word. Atlas reads from the model file which parts every word needs, and keeps those on the card. The engine fills the space that is left with the experts in heaviest use. The rest waits in ordinary memory.</p>
+<h2 id="experts">How can a model be bigger than the card?</h2>
+<p>A model of experts can be bigger than the graphics card and stay quick, because it uses only a small part of itself for each word. An ordinary model needs all of itself for every word. When part of it lies in slower ordinary memory, every word waits for that part.</p>
+<p>A model of experts is built differently. It holds many specialized parts, the experts, and picks a few of them for each word. In the 37 GB model we measured, only 2.4 GB is needed for every word. Atlas reads from the model file which parts every word needs, and keeps those on the card. The engine fills the space that is left with the experts in heaviest use. The rest waits in ordinary memory, and a large lookup table can stay on the disk.</p>
 <p>The plan is made anew at each load, because free memory changes. If a load fails, Atlas tries two more careful plans. On one PC with a 16 GB card, a 37 GB model wrote 88 tokens a second this way. No run without the split was timed there, so we do not claim a gain.</p>
 <p>To allow it, choose <b class="ui">Graphics card and memory together</b> on the <a href="/guides/models.html">Models screen</a>.</p>
 
-<h2 id="mesh">How the mesh chooses {{state:standin}}</h2>
-<p>With <b class="ui">Automatic (Atlas chooses)</b>, Atlas first works out what kind of request it is, from its words and patterns and without asking a model. Then it compares every model it may use, here and on PCs you linked:</p>
+<h2 id="mesh">How does the mesh choose a model? {{state:standin}}</h2>
+<p>Atlas chooses by three things: how good a model is at that kind of task, how long it would take, and how busy its PC has been. With <b class="ui">Automatic (Atlas chooses)</b>, Atlas first works out what kind of request it is, from its words and patterns and without asking a model. Then it compares every model it may use, here and on PCs you linked:</p>
 <ul>
 <li>how good the model is at that kind of task, from what it is, the votes of people and your own stars</li>
 <li>how long it would take: the line, the loading and the writing</li>
@@ -33,11 +33,12 @@
 <p>A hard request may wait longer for a better model. On the Mesh screen you choose between <b class="ui">Balanced</b>, <b class="ui">Best answers</b> and <b class="ui">Fastest</b>. Atlas then asks the chosen PC to hold the place for a few seconds, and says in a sentence why it chose it.</p>
 <p>No PC is in charge of the others. Each one decides for its own people and keeps its own line.</p>
 
-<h2 id="split">One model on several PCs {{state:standin}} {{since:0.1.0-beta.3}}</h2>
+<h2 id="split">How does one model run on several PCs? {{state:standin}}</h2>
 <p>Shared Model Split cuts a model between its layers, the steps a word passes through, and puts a part on the card of each PC. The PCs take turns on every word, and each turn crosses the network. So it makes room for a bigger model and does not make it faster.</p>
 <p>The engine's own line between computers has no lock on it. Atlas carries it inside its encrypted line, and only between two owners who both said yes. <a href="/safety.html#does-not">Lending a card</a> still needs a great deal of trust.</p>
 
-<h2 id="proof">How Proof examines work</h2>
+<h2 id="proof">How does Proof examine work?</h2>
+<p>Proof writes and seals an exam before the work begins, and only work that passes all of it gets a signed card. The steps:</p>
 <ol>
 <li>Your wish becomes a list of what "done" means, and you agree to it.</li>
 <li>A model writes checks from that list alone. It never sees any work.</li>
@@ -49,7 +50,7 @@
 </ol>
 <p>The word proof means evidence you can look at again. It is no mathematical proof. The <a href="/tested.html#proof">measured results</a> show where it fails.</p>
 
-<h2 id="more">Reading further</h2>
+<h2 id="more">Where can I read more?</h2>
 <ul>
 <li><a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/ARCHITECTURE.md">How Atlas is built</a>, a map of the code</li>
 <li><a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/PROOF.md">Proof in full</a>, with what it builds on and variations we have not built</li>

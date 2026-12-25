@@ -1,17 +1,19 @@
-<!--{"title":"Working in a folder","nav":"The workspace","description":"Give a model one folder of your PC, say what you want changed, see it live, and take it back if you do not like it.","group":"make","order":2}-->
-<p>A workspace is a folder you let Atlas open. A model can read the files in it, change them if you allow that, and try out what it made. It has been used with real models to build web pages on a PC with an NVIDIA card. Some newer parts were tested with stand-ins only. {{state:partly}}</p>
-{{shot:workspace|The Workspace screen with files on the left, a live preview of a garden planner in the middle and Ask Atlas on the right with a finished list of what was asked for|Files, the page itself, and the talk with Atlas, side by side.}}
+<!--{"title":"Working in a folder","nav":"The workspace","head":"Let a local AI write code in a folder on your PC","description":"Give an AI model one folder of your PC, choose what it may do there, say what you want changed, see the page live, and take changes back.","lead":"Give a model one folder, say what you want changed, see the result beside it, and take it back if you do not like it.","words":"coding agent, code, programming, web page, website, HTML, AGENTS.md, preview, undo, git, version history, terminal, command, screenshot, vibe coding, project, sandbox","group":"make","order":2}-->
+<p>At the end a model has made or changed a page in your folder, and you know how to undo it. You need a <a href="/guides/models.html">model</a> that can use tools, and a folder for the project. A larger model does better at this work.</p>
+<p>A <a href="/guides/words.html#workspace">workspace</a> is a folder you let Atlas open. A model can read the files in it, change them if you allow that, and try out what it made. It has been used with real models to build web pages on a PC with an NVIDIA card. Some newer parts were tested with stand-ins only. {{state:partly}}</p>
+{{shot:workspace|The Workspace: files on the left, a live preview of a garden planner in the middle, Ask Atlas on the right|Files, the page itself, and the talk with Atlas, side by side.}}
 
 <h2 id="add">Add a folder</h2>
+<p>You pick the folder in Atlas, and nothing in it is changed by adding it.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Workspace</b> and press <b class="ui">Add a folder</b>.</p></li>
 <li><p>Go to the folder with <b class="ui">Open</b>, or make an empty one with <b class="ui">New folder</b>.</p></li>
 <li><p>Choose what Atlas may do there (see below), then press <b class="ui">Choose this folder</b>.</p></li>
 </ol>
-<p>Give each project its own folder. Do not add your whole Documents folder.</p>
+<p>Give each project its own folder. Do not add your whole Documents folder. Atlas refuses whole drives and system folders.</p>
 
 <h2 id="freedom">Choose how much freedom it gets</h2>
-<p>You can change this at any time with <b class="ui">Change</b>, next to the name of the workspace.</p>
+<p>There are three levels, from only looking to working without questions. You can change this at any time with <b class="ui">Change</b>, next to the name of the workspace.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Choice</th><th scope="col">What it means</th></tr></thead><tbody>
 <tr><th scope="row"><b class="ui">Atlas may look only</b></th><td>Files can be read. Nothing can be changed from Atlas, by you or by a model.</td></tr>
 <tr><th scope="row"><b class="ui">Atlas may make changes, and asks first</b></th><td>You can edit files here. A model asks before each change and each command.</td></tr>
@@ -20,6 +22,7 @@
 <div class="note warn"><strong>Work freely is for project folders</strong><p>Commands then run with reduced rights, so they cannot change most files outside the folder. They can still read many of your files and use the internet, and models make mistakes. Do not choose this for a folder with private papers.</p></div>
 
 <h2 id="ask">Ask for something</h2>
+<p>Tick the box for tools, and say in your own words what you want.</p>
 <ol class="steps">
 <li><p>In <b class="ui">Ask Atlas</b>, tick <b class="ui">Let Atlas use tools</b>. Without it a model only answers, and you apply its changes yourself with <b class="ui">Apply to file</b>.</p></li>
 <li><p>Say what you want, for example: <em>Make a web page called index.html that shows our opening hours, with a button to plan a visit.</em> Press <b class="ui">Send</b>.</p></li>
@@ -31,19 +34,21 @@
 <p>Type in the same box and press <b class="ui">Add</b>. The model reads it at its next step. Nothing is stopped.</p>
 <h3>The list of what you asked for</h3>
 <p>For larger work the model keeps a list. A line that Atlas measured itself says <b class="ui">Checked by Atlas</b>. A line with <b class="ui">Not checked by Atlas</b> is only what the model claims. For an open line, press <b class="ui">Finish these</b> or look yourself.</p>
+<p>{{since:0.1.0-beta.5}} After a change to a page, Atlas runs the checks of the list again by itself, up to five times in one answer. A line that stopped working loses its tick, and the model hears of it at once. A page that breaks passes no check.</p>
 
 <h2 id="preview">See the page and point at it</h2>
-<p>Open a web page from the file list and it runs beside your files. It refreshes by itself when a file changes. The page has no internet there, and what it saves is lost at each refresh.</p>
+<p>Open a web page from the file list and it runs beside your files. It refreshes by itself when a file changes. The page has no internet there, and what it saves is lost at each refresh. You can click a part of it and say what should change:</p>
 <ol class="steps">
 <li><p>Press <b class="ui">Point at it</b> above the page. {{since:0.1.0-beta.2}}</p></li>
 <li><p>Click the thing you mean. A small label with its name appears at the question box.</p></li>
 <li><p>Say what should change and press <b class="ui">Send</b>. The label goes along, so <em>this button</em> is enough.</p></li>
 </ol>
-{{shot:make-point|A preview of a garden shop page. The label The button Plan a visit in index.html stands above the question Make this button bigger, and orange|Click a button on the page, then talk about it.}}
+{{shot:make-point|A garden shop page in the preview. A label names the button Plan a visit, above the words Make this button bigger, and orange|Click a button on the page, then talk about it.}}
 <p>When a page runs into a fault, a line above it counts the problems. <b class="ui">Ask Atlas to fix it</b> puts them in the question box, and you send it.</p>
 <p>You can also show a picture, such as a screenshot or a sketch: press <b class="ui">Add a picture</b>, paste it, or drop it on the box. Up to four go along. This needs a model that can see, and Atlas tells you if yours cannot.</p>
 
 <h2 id="undo">Take changes back</h2>
+<p>There are three ways back: a whole answer, a single file, or a version you saved.</p>
 <ul>
 <li><b class="ui">Undo these changes</b>, under an answer, puts back every file that one answer changed. Files you changed since then are left alone, and so is anything a command changed.</li>
 <li><b class="ui">Kept versions</b>, under the file list, has earlier versions of single files. Press <b class="ui">Put back</b>.</li>
@@ -51,11 +56,12 @@
 </ul>
 
 <h2 id="helpers">Helpers</h2>
-<p>A model can hand part of the work to others: a builder makes a part, a looker finds something out, a checker looks for mistakes. You see each one under the answer. They have no more rights than the answer they work for. On one graphics card they take turns.</p>
+<p>A helper is a model that takes over a part of the work: a builder makes a part, a looker finds something out, a checker looks for mistakes. You see each one under the answer. They have no more rights than the answer they work for. On one graphics card they take turns.</p>
 <p><b class="ui">Have a helper check code first (slower)</b> lets a checker look at changed code before the answer ends. <b class="ui">Found nothing wrong</b> is the opinion of a model. Try the work yourself before you rely on it. For small pages and tools, <a href="/guides/proof.html">Proof</a> goes further.</p>
+<p>{{since:0.1.0-beta.5}} When every line of the list is ticked and Atlas confirmed most of them itself, no checker goes over the same things again. The answer is finished sooner.</p>
 
 <h2 id="notes">Notes about your project</h2>
-<p>Press <b class="ui">Project notes</b> by the question box, then <b class="ui">Make the file</b>. Atlas makes a file called <code>AGENTS.md</code> with three headings: what the project is, how you want things done, and how to start and test it. Models read it before every request in this folder, so you do not have to repeat yourself. For example:</p>
+<p>A file called <code>AGENTS.md</code> tells every model what the project is, so you do not have to repeat yourself. Press <b class="ui">Project notes</b> by the question box, then <b class="ui">Make the file</b>. It has three headings, and models read it before every request in this folder. For example:</p>
 <pre><code># Project notes
 
 What this project is:
@@ -69,7 +75,7 @@ How to start it and how to test it:
 - Open index.html</code></pre>
 
 <h2 id="commands">Run a command</h2>
-<p>A command starts a program by typing its name. If that means nothing to you, you can skip this part.</p>
+<p>A command starts a program by typing its name, and they are off until you allow them. If that means nothing to you, you can skip this part.</p>
 <ol class="steps">
 <li><p>Press <b class="ui">Show</b> on the <b class="ui">Commands</b> bar under the file, then <b class="ui">Allow commands in this workspace</b>.</p></li>
 <li><p>Type a command, such as <code>node --version</code>, and press <b class="ui">Run</b>. What it prints appears below. <b class="ui">Stop it</b> ends it.</p></li>
@@ -77,10 +83,10 @@ How to start it and how to test it:
 <p>Under <b class="ui">How commands run</b> you can read whether commands get reduced rights on your PC. That differs by system: see <a href="/safety.html#commands">what holds where</a>.</p>
 
 <h2 id="room">Make room on the screen</h2>
-<p>Drag the bars between the columns. The arrows fold the file list or Ask Atlas away, and <b class="ui">Bigger</b> gives the answers the room of the open file. <b class="ui">Text size</b> at the top makes everything smaller or larger.</p>
+<p>Drag the bars between the columns to change their width. The arrows fold the file list or Ask Atlas away, and <b class="ui">Bigger</b> gives the answers the room of the open file. <b class="ui">Text size</b> at the top makes everything smaller or larger.</p>
 
 <h2 id="wrong">When something goes wrong</h2>
-<details><summary>The model writes code in its answer and no file changes</summary><p><b class="ui">Let Atlas use tools</b> is off, the workspace is look only, or this brain cannot use tools. The line under the answer says which tools were used.</p></details>
-<details><summary>"To fit this model, Atlas left out some tools this time"</summary><p>Every tool takes some of a model's memory. Switch off connectors you do not use, or pick a model with more memory.</p></details>
-<details><summary>It goes in circles</summary><p>Press <b class="ui">Stop</b>, undo, and ask for a smaller piece. A larger model often does better at this work.</p></details>
-<details><summary>A private file is not sent along</summary><p>Files that usually hold passwords or keys are never given to a model. Atlas goes by their names.</p></details>
+<details id="no-change"><summary>The model writes code in its answer and no file changes</summary><p><b class="ui">Let Atlas use tools</b> is off, the workspace is look only, or this brain cannot use tools. The line under the answer says which tools were used.</p></details>
+<details id="left-out"><summary>"To fit this model, Atlas left out some tools this time"</summary><p>Every tool takes some of a model's memory. Switch off connectors you do not use, or pick a model with more memory.</p></details>
+<details id="circles"><summary>It goes in circles</summary><p>Press <b class="ui">Stop</b>, undo, and ask for a smaller piece. A larger model often does better at this work. Atlas itself ends an answer after 40 rounds of using tools: see <a href="/guides/safeguards.html#nine">the nine safeguards</a>.</p></details>
+<details id="private-file"><summary>A private file is not sent along</summary><p>Files that usually hold passwords or keys are never given to a model. Atlas goes by their names.</p></details>

@@ -1,10 +1,10 @@
-<!--{"title":"Shared Model Split","nav":"One model on several PCs","description":"Run a model that is too big for any one of your PCs on the graphics cards of several PCs together.","group":"share","order":4}-->
-<p>{{state:standin}} {{since:0.1.0-beta.3}}</p>
-<p>Atlas can cut a big model into parts and put each part on the graphics card of a different PC. A card with 16 GB and one with 8 GB can then run a model that needs about 20 GB. This was tested with the real engine on processors in one computer. Nobody has tried it yet with two real graphics cards, or over a real network.</p>
+<!--{"title":"Shared Model Split","nav":"One model on several PCs","head":"Run a big AI model across the graphics cards of several PCs","description":"Run an AI model that is too big for one PC on the graphics cards of several linked PCs together. What it needs, what it costs, how to take a card back.","lead":"Run a model that is too big for any one of your PCs on the graphics cards of several PCs together.","words":"multi GPU, two GPUs, distributed inference, pool VRAM, combine graphics cards, model too big, RPC, lend GPU, split model","group":"share","order":4}-->
+<p>At the end a model that fits on none of your PCs answers on two or more of them together. You need <a href="/guides/link-pcs.html">linked PCs</a> with the same version of Atlas, a graphics card in each, and a network cable between them.</p>
+<p>{{state:standin}} {{since:0.1.0-beta.3}} Atlas can cut a big model into parts and put each part on the graphics card of a different PC. A card with 16 GB and one with 8 GB can then run a model that needs about 20 GB. This was tested with the real engine on processors in one computer. Nobody has tried it yet with two real graphics cards, or over a real network.</p>
 
 <h2 id="when">When it helps</h2>
-<p>It gives room and costs speed. The PCs take turns on every word, and each turn crosses the network. So Atlas never splits a model that fits on one PC.</p>
-<p>Models of experts are often better off without it. They can share the work between your card and the ordinary memory of the same PC, once you choose <b class="ui">Graphics card and memory together</b> on the Models screen: see <a href="/guides/models.html">Choosing and adding models</a>.</p>
+<p>It helps only when no single PC has room for the model. It gives room and costs speed. The PCs take turns on every word, and each turn crosses the network. So Atlas never splits a model that fits on one PC.</p>
+<p>Models of experts are often better off without it. They can share the work between your card and the ordinary memory of the same PC, once you choose <b class="ui">Graphics card and memory together</b> on the Models screen: see <a href="/guides/models.html#bigger">models bigger than your card</a>.</p>
 <p>What you need:</p>
 <ul>
 <li>Two or more <a href="/guides/link-pcs.html">linked PCs</a> with the same version of Atlas.</li>
@@ -14,7 +14,7 @@
 </ul>
 
 <h2 id="setup">Set it up</h2>
-<p>Call them the big PC, where you download and use the model, and the helper, which lends its card.</p>
+<p>One PC lends its card, and the other uses it. Both owners have to say yes. Call them the big PC, where you download and use the model, and the helper, which lends its card.</p>
 <ol class="steps">
 <li><p>On the helper, open <b class="ui">People</b>, <b class="ui">Pool</b>, and find <b class="ui">Shared Model Split</b>.</p></li>
 <li><p>Under <b class="ui">Lend this graphics card</b>, tick the line with the name of the big PC. Read the warning and press <b class="ui">Yes, lend it</b>.</p></li>
@@ -22,21 +22,21 @@
 <li><p>You now read how much this PC has to use, and how much each helper has to lend.</p></li>
 <li><p>On the big PC, open <b class="ui">Brains</b>, <b class="ui">Models</b>. Models that are possible now are marked <b class="ui">Runs with your other PCs</b>. Download one and use it like any other. The helper needs no copy.</p></li>
 </ol>
-{{shot:share-split|Shared Model Split on the Pool tab: a ticked box to use other PCs' cards, what each PC has to lend, and a box for each PC that may use this card|Here the first box is ticked, and no other PC lends its card yet.}}
+{{shot:share-split|Shared Model Split on the Pool tab: a ticked box to use the cards of other PCs, and what each of them has to lend|Here the first box is ticked, and no other PC lends its card yet.}}
 <div class="note warn"><strong>Lend only to a PC you trust fully</strong><p>The program that lends the card was not made to stand up to a hostile owner. Someone who controls the other PC and means harm could use it to break into yours. The lending PC gets numbers worked out from your words, and a skilled owner could work some of the words back.</p></div>
 
 <h2 id="expect">What to expect</h2>
-<p>The first load is the slow one, because the helper is sent its part of the model. Our estimate is about a minute and a half for 10 GB over an ordinary gigabit cable, and much longer on Wi-Fi. The helper keeps large parts on its disk, up to 40 GB, so later loads are quicker. They are deleted once it lends to nobody any more.</p>
+<p>The first load is the slow one, because the helper is sent its part of the model. Our estimate is about a minute and a half for 10 GB over an ordinary gigabit cable, and much longer on Wi-Fi. The helper keeps large parts on its disk, up to 40 GB, as long as 20 GB of the disk stay free. So later loads are quicker. They are deleted once it lends to nobody any more.</p>
 <p>A card is lent to one PC at a time. A model that needs other PCs cannot be used by PCs that are guests of yours.</p>
 
 <h2 id="back">Take a card back</h2>
-<p>On the helper, press <b class="ui">Take it back now</b> under <b class="ui">Shared Model Split</b>. <b class="ui">Pause</b> and <b class="ui">Stop</b> on the owner switch do the same, and so does a card that gets too hot.</p>
+<p>The owner of a lent card can take it back at any moment. On the helper, press <b class="ui">Take it back now</b> under <b class="ui">Shared Model Split</b>. <b class="ui">Pause</b> and <b class="ui">Stop</b> on the owner switch do the same, and so does a card that gets too hot.</p>
 <p>You rarely need to. When the helper's owner has work waiting for the card, the loan ends by itself at the next quiet moment.</p>
 
 <h2 id="wrong">If it does not work</h2>
-<details><summary>A PC "does not lend its graphics card to this PC"</summary><p>Its owner has not ticked your PC yet. That is step 2, on the helper.</p></details>
-<details><summary>A PC "has another version of Atlas"</summary><p>Bring both to the same version. See <a href="/guides/updates.html">Updating Atlas</a>.</p></details>
-<details><summary>The graphics card of the other PC "is in use just now"</summary><p>It is working on something else, or is paused. Try again when that is done.</p></details>
-<details><summary>"This PC has no graphics card that Atlas can measure"</summary><p>This PC cannot take part. It can still <a href="/guides/mesh.html">send whole requests</a> to your other PCs.</p></details>
-<details><summary>The model needs more than all PCs have free</summary><p>Close games and other programs that use the graphics cards, or choose a smaller model. Atlas shows how much is missing.</p></details>
-<details><summary>A PC drops out during an answer</summary><p>Atlas tries once more with the PCs that are left. If they are not enough, it says so.</p></details>
+<details id="does-not-lend"><summary>A PC "does not lend its graphics card to this PC"</summary><p>Its owner has not ticked your PC yet. That is step 2, on the helper.</p></details>
+<details id="other-version"><summary>A PC "has another version of Atlas"</summary><p>Bring both to the same version. See <a href="/guides/updates.html">Updating Atlas</a>.</p></details>
+<details id="in-use"><summary>The graphics card of the other PC "is in use just now"</summary><p>It is working on something else, or is paused. Try again when that is done.</p></details>
+<details id="no-card"><summary>"This PC has no graphics card that Atlas can measure"</summary><p>This PC cannot take part. It can still <a href="/guides/mesh.html">send whole requests</a> to your other PCs.</p></details>
+<details id="needs-more"><summary>The model needs more than all PCs have free</summary><p>Close games and other programs that use the graphics cards, or choose a smaller model. Atlas shows how much is missing.</p></details>
+<details id="drops-out"><summary>A PC drops out during an answer</summary><p>Atlas tries once more with the PCs that are left. If they are not enough, it says so.</p></details>

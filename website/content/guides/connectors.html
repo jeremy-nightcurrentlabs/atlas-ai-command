@@ -1,8 +1,10 @@
-<!--{"title":"Connectors and GitHub","nav":"Connectors and GitHub","description":"Link Atlas to other services one by one, and put a project on GitHub from the Workspace.","group":"make","order":5}-->
-<p>A connector lets a model use another service, such as Notion or the documentation of a programming library. None is connected until you add it. Connectors work, but signing in with an account and the GitHub screens have been tested with stand-ins only. {{state:partly}}</p>
+<!--{"title":"Connectors and GitHub","nav":"Connectors and GitHub","head":"Connect a local AI to GitHub, Notion and other services","description":"Let an AI model on your PC use Notion, Linear, Jira, Hugging Face and other services, one by one, and put a project on GitHub from the Workspace.","lead":"Link Atlas to other services one by one, and put a project on GitHub from the Workspace.","words":"MCP, Model Context Protocol, integration, Notion, GitHub, Linear, Jira, Confluence, Asana, Sentry, Stripe, Hugging Face, Context7, pull request, issue, repository, branch, push, access key, uv, Node.js","group":"make","order":5}-->
+<p>At the end a model can use a service you chose, or your project is on GitHub. You need a <a href="/guides/models.html">model</a> that can use tools and, for most services, an account or a key there.</p>
+<p>A <a href="/guides/words.html#connector">connector</a> lets a model use another service, such as Notion or the documentation of a programming library. None is connected until you add it. Connectors work, but signing in with an account and the GitHub screens have been tested with stand-ins only. {{state:partly}}</p>
 {{shot:connectors|The Connectors tab in Atlas with cards for Hugging Face, Microsoft Learn and other services, each marked Not added|Each card says what the service does and where your words go.}}
 
 <h2 id="add">Add a connector</h2>
+<p>You add one with a press on its card, after reading what it sends out.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Tools</b>, then <b class="ui">Connectors</b>. Press <b class="ui">Add</b> on a card.</p></li>
 <li><p>Read <b class="ui">What leaves this computer</b>. If you agree, press <b class="ui">Add it</b>.</p></li>
@@ -12,6 +14,7 @@
 <p>Now ask for something with <b class="ui">Let Atlas use tools</b> ticked. <b class="ui">Ask me each time before it is used</b> starts ticked, so you see what would be sent. The <a href="/guides/tools.html#asks">question</a> is the same as for other tools.</p>
 
 <h2 id="list">What is on the list</h2>
+<p>Nineteen connectors are ready to add. Some need nothing more, others a key, an account or a free program.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">What you need</th><th scope="col">Connectors</th></tr></thead><tbody>
 <tr><th scope="row">Nothing more</th><td>Hugging Face, Context7, DeepWiki, Microsoft Learn, and the documentation of Cloudflare and AWS</td></tr>
 <tr><th scope="row">A key from the service</th><td>GitHub, Stripe</td></tr>
@@ -45,12 +48,12 @@
 
 <h3>Issues and pull requests</h3>
 <p>An issue is a note about something to do or repair. A pull request asks to take a set of changes into the project. The buttons <b class="ui">Issues</b> and <b class="ui">Pull requests</b> let you read, write and comment on them, and you can <b class="ui">Merge</b> a pull request, which takes its changes in.</p>
-<p>A model can do this too, for the project of that workspace and no other. It asks you before it writes or sends anything, with the full text, and it asks every time before it merges.</p>
+<p>A model can do this too, for the project of that workspace and no other. It asks you before it writes or sends anything, with the full text, and it asks every time before it merges, unless you turned off <a href="/guides/safeguards.html">the safeguard for commands</a>.</p>
 <h3>Branches</h3>
 <p>A branch is a separate line of versions, for trying something without touching the main one. In the <b class="ui">Detailed</b> view, <b class="ui">New branch</b> makes one.</p>
 
 <h2 id="wrong">When something goes wrong</h2>
-<details><summary>A card says it needs Node.js or uv</summary><p>That connector is a program that runs with one of these. Install it from <a href="https://nodejs.org">nodejs.org</a> or <a href="https://docs.astral.sh/uv">docs.astral.sh/uv</a>, then open the Connectors tab again.</p></details>
+<details id="needs-node"><summary>A card says it needs Node.js or uv</summary><p>That connector is a program that runs with one of these. Install it from <a href="https://nodejs.org">nodejs.org</a> or <a href="https://docs.astral.sh/uv">docs.astral.sh/uv</a>, then open the Connectors tab again.</p></details>
 <details><summary>The model does not use the connector</summary><p>Check that it is <b class="ui">On</b>, that <b class="ui">Let Atlas use tools</b> is ticked, and name the service in your question. A line under the answer says so when tools were left out to fit the model.</p></details>
-<details><summary>"Git is needed for this"</summary><p>Install git from <a href="https://git-scm.com">git-scm.com</a> and start Atlas again. If saving a version is refused, git may not know your name yet. In a terminal, set it once:</p><pre><code>git config --global user.name "Your name"
+<details id="git-needed"><summary>"Git is needed for this"</summary><p>Install git from <a href="https://git-scm.com">git-scm.com</a> and start Atlas again. If saving a version is refused, git may not know your name yet. In a terminal, set it once:</p><pre><code>git config --global user.name "Your name"
 git config --global user.email "you@example.com"</code></pre></details>

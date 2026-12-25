@@ -1,0 +1,66 @@
+<!--{"title":"Words used in Atlas","nav":"Words explained","head":"AI words explained: model, token, graphics memory and more","description":"What the words in Atlas AI Command mean, each in a sentence or two: model, token, brain, graphics memory, context, workspace, tool, pool, mesh, seed.","lead":"Every word that may be new to you, each explained in a sentence or two.","words":"glossary, dictionary, definition, meaning, terms, LLM, VRAM, GPU, parameter, B, context window, GGUF, MCP, agent, MoE, hash, jargon","group":"start","order":4}-->
+<p>You do not need to read this page from top to bottom. Come here when a word stops you. The guides link to it, and each word has an address of its own.</p>
+
+<h2 id="ai">AI and models</h2>
+<p>A model does the thinking, and these words describe what it is and how it works.</p>
+<dl class="words">
+<dt id="model">Model</dt><dd>A large file that has learned to answer, draw or make videos. It learned from many examples, does not look things up by itself, and can be wrong. Models for text in Atlas's list are from about 0.5 to 50 GB. <a href="/guides/models.html">Choosing models</a></dd>
+<dt id="brain">Brain</dt><dd>A model that Atlas can use. Most run on your own PC. A brain can also be a model on another PC, or an online service that you allowed. <a href="/guides/models.html#own">Adding a brain</a></dd>
+<dt id="token">Token</dt><dd>A piece of a word. Models read and write in tokens, so their speed is counted in tokens a second. In web addresses and error messages the same word means a sign-in key: see <a href="#sign-in-key">sign-in key</a>.</dd>
+<dt id="context">Context</dt><dd>How much a model can keep in mind at once: your conversation, the files it reads and its own answer. It is counted in tokens. For models it runs itself on a graphics card, Atlas chooses a size that fits, usually from 8,192 to 32,768 tokens. When a conversation gets close to full, Atlas sums up the older part.</dd>
+<dt id="parameters">B, or billions</dt><dd>The size of a model, counted in the numbers it is made of. A 9B model has about 9 billion of them. A bigger model usually knows more and needs more memory. <a href="/guides/models.html#which">Which one to choose</a></dd>
+<dt id="experts">Experts</dt><dd>Parts of a model that take turns. A model made of many experts uses only a few for each word, so it can be bigger than your graphics card and still be quick. <a href="/guides/models.html#bigger">Models bigger than your card</a></dd>
+<dt id="abliterated">Abliterated</dt><dd>A model whose built-in refusals were taken out, so it answers things the original would not. It can be a little less accurate. Atlas hides these until you ask for them, and never recommends one.</dd>
+<dt id="seed">Seed</dt><dd>The number a picture grows from. The same seed with the same words, size and model gives the same picture again. <a href="/guides/ask-and-pictures.html#picture">Making pictures</a></dd>
+<dt id="automatic">Automatic</dt><dd>The choice <b class="ui">Automatic (Atlas chooses)</b>, where Atlas picks the brain for each question and says why. <a href="/guides/mesh.html#automatic">How it chooses</a></dd>
+</dl>
+
+<h2 id="computer">Your computer</h2>
+<p>A model is mostly a question of memory, and these words are about where it goes.</p>
+<dl class="words">
+<dt id="graphics-card">Graphics card</dt><dd>The part of a PC that draws games and the screen. It can also do the sums of a model many times at once, which is why AI is fast on it. Other names are video card and GPU. <a href="/tested.html#cards">Which cards were tried</a></dd>
+<dt id="graphics-memory">Graphics memory</dt><dd>The memory on the graphics card itself, often called VRAM. A model is fast when all of it fits there. It is not the same as the ordinary memory (RAM) of your PC, and not the same as disk space. <a href="/guides/models.html#fit">What the fit notes mean</a></dd>
+<dt id="driver">Driver</dt><dd>The program that lets your system use a part of the computer, such as the graphics card. It comes from the maker of the card. Atlas needs the normal, current one.</dd>
+<dt id="engine">Engine</dt><dd>The program inside Atlas that does the sums of a model. There is one for text and one for pictures and videos, and Atlas starts and stops them for you.</dd>
+<dt id="vulkan">Vulkan</dt><dd>A common way for programs to use a graphics card. Atlas reaches AMD and Intel cards through it. On Windows it comes with the driver. <a href="/guides/fix-problems.html#card">If the card is not used</a></dd>
+<dt id="terminal">Terminal</dt><dd>A window where you type commands. Windows calls it PowerShell or Terminal. You need it only for a few steps on Linux and for the source code.</dd>
+<dt id="tray-icon">Icon near the clock</dt><dd>The small Atlas sign that stays when you close the window. Its menu stops, pauses and opens Atlas. It is also called the tray icon. <a href="/guides/install.html#window">The window and the icon</a></dd>
+</dl>
+
+<h2 id="work">Working with Atlas</h2>
+<p>These words are on the screens you use every day.</p>
+<dl class="words">
+<dt id="owner-switch">Owner switch</dt><dd>The one switch that stops all AI work on your PC. It has four positions: <b class="ui">Open</b>, <b class="ui">Pause</b>, <b class="ui">Finish, then hold</b> and <b class="ui">Stop</b>. <a href="/guides/dashboard.html#switch">The owner switch</a></dd>
+<dt id="workspace">Workspace</dt><dd>A folder on your PC that you let Atlas open, so that a model can work on the files in it. You choose if it may only look, must ask, or may work freely. <a href="/guides/workspace.html">The workspace guide</a></dd>
+<dt id="tool">Tool</dt><dd>Something a model can do besides writing, such as reading a file, setting a reminder or running a command. Each one is set to Ask first, Allow or Off. <a href="/guides/tools.html">Tools and approvals</a></dd>
+<dt id="connector">Connector</dt><dd>A link to a service outside Atlas, such as Notion, that gives a model more tools. None is there until you add it. <a href="/guides/connectors.html">Connectors</a></dd>
+<dt id="command">Command</dt><dd>A line that starts a program, such as <code>node --version</code>. A model may run one only when you allow commands in that folder. <a href="/guides/workspace.html#commands">Run a command</a></dd>
+<dt id="helper">Helper</dt><dd>A model that takes over part of the work of another one: it builds a part, looks something up or checks for mistakes. <a href="/guides/workspace.html#helpers">Helpers</a></dd>
+<dt id="proof">Proof and exam</dt><dd>A way to have work checked before you get it. A model writes an exam from the list you agreed on, and the work has to pass it. A pass is not a guarantee. <a href="/guides/proof.html">Proof</a></dd>
+</dl>
+
+<h2 id="sharing">Sharing</h2>
+<p>All sharing is off until you turn it on.</p>
+<dl class="words">
+<dt id="pool">Pool</dt><dd>The PCs you linked with yours. Each runs Atlas, and their owners trust each other. A pool can hold up to 20 other PCs. <a href="/guides/link-pcs.html">Linking PCs</a></dd>
+<dt id="mesh">Mesh</dt><dd>The PCs of a pool working together: they tell each other how busy they are, and Atlas sends each request where it is best done. The Mesh screen shows them on a map. <a href="/guides/mesh.html">Sharing work between PCs</a></dd>
+<dt id="split">Shared Model Split</dt><dd>One big model cut into parts, with each part on the graphics card of a different PC. <a href="/guides/shared-model-split.html">Shared Model Split</a></dd>
+<dt id="door">Door</dt><dd>The small, separate address that people you invite use to reach your PC. Your own screens are not behind it. It is closed until you open it. <a href="/guides/people.html#door">Open the door</a></dd>
+<dt id="group">Group</dt><dd>A set of limits for people you invite: which brains, how many requests a day, and whether they may make pictures. <a href="/guides/people.html#limits">Set limits</a></dd>
+<dt id="tailscale">Tailscale</dt><dd>A program from another company that joins your devices in a private, encrypted network, also when they are in different homes. It is free for personal use. <a href="/guides/people.html#door">How Atlas uses it</a></dd>
+<dt id="matrix">Matrix</dt><dd>An open chat network. With an account there, Atlas can answer you in a chat app on your phone. <a href="/guides/chat-rooms.html">Chat rooms</a></dd>
+</dl>
+
+<h2 id="safety">Safety and trust</h2>
+<p>These words say what holds a model back, and how far you can trust something.</p>
+<dl class="words">
+<dt id="safeguard">Safeguard</dt><dd>A rule that holds a model back, such as asking you before it runs a command. There are nine, and all are on at the start. <a href="/guides/safeguards.html">Safeguards</a></dd>
+<dt id="reduced-rights">Reduced rights</dt><dd>A command that a model runs may change less of your PC than you can. What this stops differs by system, and commands can still read many files. <a href="/safety.html#commands">What holds where</a></dd>
+<dt id="sign-in-key">Sign-in key</dt><dd>A long secret code that opens the screens of Atlas. The Atlas window uses it by itself. It is in the file named <code>token</code>, and in web addresses after <code>token=</code>. Never give it to anybody.</dd>
+<dt id="fingerprint">Fingerprint</dt><dd>A code of 64 letters and numbers worked out from a whole file. If one byte changes, the code is a different one, so you can see if a file is the right one. Its technical name is SHA-256. <a href="/guides/install.html#check">Check the file first</a></dd>
+<dt id="encrypted">Encrypted</dt><dd>Scrambled so that only somebody with the key can read it. What linked PCs say to each other is encrypted. The files Atlas keeps on your own disk are not. <a href="/guides/privacy-settings.html#kept">What Atlas keeps</a></dd>
+<dt id="beta">Beta</dt><dd>A version that is given out before it is finished, so that people can try it. Things change often and some may break. All versions of Atlas so far are betas. <a href="/changelog.html">What changed in each one</a></dd>
+<dt id="stand-in">Stand-in</dt><dd>A pretend model, graphics card or service that behaves like the real one, so that a test can run without it. It finds many mistakes, and it cannot show that the real thing works. On this site, <b>Tested with stand-ins</b> means that nobody has tried that part for real yet. <a href="/tested.html">What is tested</a></dd>
+<dt id="open-source">Open source</dt><dd>Everybody may read, change and share the code the program is made from. Atlas is open source under the MIT license, a short and permissive one. <a href="/guides/install.html#source">Run it from the source code</a></dd>
+</dl>
+<p>Is a word missing? <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues">Tell us on GitHub</a>.</p>

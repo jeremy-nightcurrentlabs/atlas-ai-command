@@ -8,7 +8,7 @@ machine back at any moment. You can invite family and friends, and link several 
 
 It is built for a home, and made to be easy for people who are not technical.
 
-**[Download the beta](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases)** for Windows or Linux · [How to install](#install) · [What works today](#what-works-today) · [Security](SECURITY.md)
+**[Download the beta](https://atlasaicommand.com/download.html)** for Windows or Linux · [Website](https://atlasaicommand.com/) · [Guides](https://atlasaicommand.com/guides/) · [Questions](https://atlasaicommand.com/faq.html) · [What works today](#what-works-today) · [Security](SECURITY.md)
 
 > **Beta.** Things change often and some of it may break. Text models, pictures and the coding workspace have run
 > with real models on Windows with NVIDIA cards. AMD and Intel cards are supported, but nobody has tried Atlas on a real one yet, and
