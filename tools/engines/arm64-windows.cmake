@@ -1,0 +1,11 @@
+# Clang makes programs for Windows on arm64, on any Windows computer. The same settings as llama.cpp's own arm64 files.
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR arm64)
+set(CMAKE_C_COMPILER clang)
+set(CMAKE_CXX_COMPILER clang++)
+foreach(lang C CXX ASM)
+  set(CMAKE_${lang}_COMPILER_TARGET arm64-pc-windows-msvc)
+endforeach()
+foreach(lang C CXX)
+  set(CMAKE_${lang}_FLAGS_INIT "-march=armv8.7-a -fvectorize -ffp-model=fast -fno-finite-math-only")
+endforeach()
