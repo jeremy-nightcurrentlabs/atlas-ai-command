@@ -618,7 +618,7 @@ export class Jobs extends EventEmitter {
             const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
-            const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}`).join('\n')}\nGo on with the work.` }] : [];
+            const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];
             const base = [...withAbout(fit), ...list];
             const seeing = sight ? [...base, { role: 'user' as const, own: true, content: LOOK_AT(sight.map(p => p.of)), images: sight.map(p => 'data:image/jpeg;base64,' + p.data) }] : base;
             const told = this.shown.into(seeing, eyes, mostMine);

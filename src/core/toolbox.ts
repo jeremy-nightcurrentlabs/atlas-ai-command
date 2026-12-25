@@ -163,10 +163,10 @@ export const weightAll = (l: ChatMessage[]) => l.reduce((n, m) => n + weigh(m), 
 /** Kept free for the answer, hidden thinking included. */
 export const answerRoom = (ctx: number, maxTokens?: number) => Math.min(maxTokens ?? Infinity, Math.max(256, Math.min(12_288, Math.floor(ctx * 0.3))));
 
-const CUT = '\n[The rest was left out here to save room.]';
+const CUT = '\n[The rest was left out here to save room. Use the tool again if you need it.]';
 const KEEP = 300;                   // what is left of an older answer of a tool, at the least
 const clip = (s: string, n: number) => (s.length <= n + CUT.length ? s : s.slice(0, n) + CUT);
-const AGAIN = '[Left out here to save room: the same stands in another answer that you still have.]', OLD = '[Left out here to save room: you wrote this file anew after reading it.]';
+const AGAIN = '[Left out here to save room: the same was read once more. If you do not see it, read it again.]', OLD = '[Left out here to save room: you wrote this file anew after reading it.]';
 /** Answers of tools that say nothing the conversation does not have elsewhere: a sheet or a part of a file that was read again, and a file that was written anew since. Which note takes their place, by their number. */
 function twice(msgs: ChatMessage[], newest: number): Map<number, string> {
   const calls = new Map(msgs.flatMap(m => m.toolCalls ?? []).map(c => [c.id, c])), gone = new Map<number, string>(), clean = (p: unknown) => String(p ?? '').replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
@@ -194,6 +194,31 @@ function shortCalls(m: ChatMessage): ChatMessage | null {
   const toolCalls = m.toolCalls?.map(c => (c.name === 'write_file' || c.name === 'edit_file' ? { ...c, args: Object.fromEntries(Object.entries(c.args ?? {}).map(([k, v]) => [k, k === 'path' ? v : less(v)])) } : c));
   return cut ? { ...m, toolCalls } : null;
 }
+const NEWEST = 6, AT_ONCE = 6, STEPS = 40;      // rounds that are never folded up; how many more there must be before it is done again, so that the start of the conversation stays the same for a while; how many lines are kept
+const FOLDED = '\n\n[Atlas] Steps you already took for this request, shortened to save room. What you read then is gone, so read it again when you need it:\n', LOOKED = '- only looked at files';
+/** Rounds of the present request that are over, folded into one line each. After 70 rounds the remains of old tries and
+ *  readings filled the memory, and the page that had just been read was thrown out for them: a model read it 41 times and
+ *  changed it from memory. A round with a file or a sheet that is still whole stays as it is. */
+function fold(out: ChatMessage[], keep?: ChatMessage): ChatMessage[] {
+  const on = out.findLastIndex(m => m.role === 'user' && !m.own); if (on < 0) return out;
+  const rounds = out.map((m, i) => (i > on && m.role === 'assistant' && m.toolCalls?.length ? i : -1)).filter(i => i >= 0), old = Math.floor((rounds.length - NEWEST) / AT_ONCE) * AT_ONCE;
+  if (old <= 0) return out;
+  const lines: string[] = [], gone = new Set<number>();
+  for (const [k, at] of rounds.slice(0, old).entries()) {
+    const to = rounds[k + 1], answers = out.slice(at + 1, to).filter(m => m.role === 'tool');
+    if (out[at] === keep || answers.some(m => worth(m.name) && m.content.length > KEEP + CUT.length)) continue;
+    for (let i = at; i < to; i++) if (out[i].role === 'tool' || i === at || out[i].own) gone.add(i);
+    // What was read is gone, and the list is said anew: only what was done and tried is worth a line.
+    for (const c of out[at].toolCalls!) if (!worth(c.name) && !['keep_plan', 'search_files', 'list_files', 'code_outline'].includes(c.name)) {
+      const said = answers.find(m => m.toolCallId === c.id)?.content.split('\n')[0].replace(/ (?:A copy of|This has not been tried yet)[^]*$/, '').slice(0, 160) ?? '', did = Array.isArray(c.args?.steps) ? `: ${c.args.steps.join(', ').slice(0, 120)}` : '';
+      if (!said.startsWith('That did not work')) lines.push(`- ${c.name}${did}: ${said}`);
+    }
+  }
+  if (!gone.size) return out;
+  const at = out[on].content.indexOf(FOLDED), said = at < 0 ? out[on].content : out[on].content.slice(0, at), had = at < 0 ? [] : out[on].content.slice(at + FOLDED.length).split('\n').filter(l => l && l !== LOOKED);
+  const note = FOLDED + ([...had, ...lines].slice(-STEPS).join('\n') || LOOKED);
+  return out.map((m, i) => (i === on ? { ...m, content: said + note } : m)).filter((_, i) => !gone.has(i));
+}
 /** What goes first when room is short. The file that is being worked on was read first, so it went first, and a model read it again and again, twelve rounds long. */
 const worth = (name?: string) => (name === 'read_file' ? 2 : name === 'how_to' ? 1 : 0);
 /**
@@ -203,22 +228,29 @@ const worth = (name?: string) => (name === 'read_file' ? 2 : name === 'how_to' ?
 export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   const sum = (l: ChatMessage[]) => l.reduce((n, m) => n + weigh(m), 0);
   if (sum(msgs) <= limit || !msgs.some(m => m.role === 'tool')) return msgs;
-  const out = [...msgs];
-  const newest = out.findLastIndex(m => m.role === 'assistant' && !!m.toolCalls?.length);
-  const shorten = (i: number, n: number) => { if (out[i].role === 'tool') out[i] = { ...out[i], content: clip(msgs[i].content, n) }; };
-  let over = sum(out) - limit;
-  for (const [i, note] of twice(msgs, newest)) { if (over <= 0) break; if (msgs[i].content.length <= note.length) continue; const was = weigh(out[i]); out[i] = { ...out[i], content: note }; over -= was - weigh(out[i]); }
-  for (let i = 0; i < newest && over > 0; i++) { const s = shortCalls(out[i]); if (s) { over -= weigh(out[i]) - weigh(s); out[i] = s; } }
-  const older = out.slice(0, Math.max(0, newest)).map((m, i) => i).filter(i => out[i].role === 'tool').sort((a, b) => worth(out[a].name) - worth(out[b].name) || a - b);
-  for (const i of older) { if (over <= 0) break; if (out[i].content.length <= KEEP) continue; const was = weigh(out[i]); shorten(i, KEEP); over -= was - weigh(out[i]); }
+  let out = [...msgs], over = sum(out) - limit, newest = out.findLastIndex(m => m.role === 'assistant' && !!m.toolCalls?.length);
+  const set = (i: number, m: ChatMessage) => { over -= weigh(out[i]) - weigh(m); out[i] = m; };
+  const shorten = (i: number, n: number, from: string) => { if (out[i].role === 'tool') set(i, { ...out[i], content: clip(from, n) }); };
+  for (const [i, note] of twice(msgs, newest)) { if (over <= 0) break; if (msgs[i].content.length > note.length) set(i, { ...out[i], content: note }); }
+  // A page the model wrote and has not read since is the only copy it sees, so that one goes last.
+  const lastly = out.findLastIndex((m, i) => i < newest && !!m.toolCalls?.some(c => c.name === 'write_file' && !out.slice(i).some(x => x.toolCalls?.some(r => r.name === 'read_file' && r.args?.path === c.args?.path)))), page = out[lastly];
+  for (let i = 0; i < newest && over > 0; i++) { const s = i === lastly ? null : shortCalls(out[i]); if (s) set(i, s); }
+  const pack = () => { if (over <= 0) return; out = fold(out, page); over = sum(out) - limit; newest = out.findLastIndex(m => m.role === 'assistant' && !!m.toolCalls?.length); };
+  pack();
+  // What the last three rounds found out is needed longer than a sheet that was read long ago.
+  const late = out.map((m, i) => (m.role === 'assistant' && m.toolCalls?.length ? i : -1)).filter(i => i >= 0).at(-4) ?? 0, need = (i: number) => worth(out[i].name) + (i > late && late > 0 && !worth(out[i].name) ? 1 : 0);
+  for (const i of out.slice(0, Math.max(0, newest)).map((m, i) => i).filter(i => out[i].role === 'tool').sort((a, b) => need(a) - need(b) || a - b)) { if (over <= 0) break; if (out[i].content.length > KEEP + CUT.length) shorten(i, KEEP, out[i].content); }
+  const at = page ? out.indexOf(page) : -1, less = at >= 0 && over > 0 ? shortCalls(page) : null; if (less) set(at, less);
+  // Rounds whose files had to go as well have nothing left in them.
+  pack();
   if (over <= 0) return out;
   // The newest answers share what is left: the largest length that still fits, the same for each.
-  let lo = KEEP, hi = Math.max(KEEP, ...out.slice(newest).map(m => m.content.length));
+  const full = out.map(m => m.content); let lo = KEEP, hi = Math.max(KEEP, ...full.slice(newest).map(c => c.length));
   while (hi - lo > 50) {
     const mid = (lo + hi) >> 1;
-    for (let i = newest; i < out.length; i++) shorten(i, mid);
+    for (let i = newest; i < out.length; i++) shorten(i, mid, full[i]);
     if (sum(out) <= limit) lo = mid; else hi = mid;
   }
-  for (let i = newest; i < out.length; i++) shorten(i, lo);
+  for (let i = newest; i < out.length; i++) shorten(i, lo, full[i]);
   return out;
 }

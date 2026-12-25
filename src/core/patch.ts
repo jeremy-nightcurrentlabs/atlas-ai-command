@@ -53,6 +53,13 @@ function bySpaces(text: string, find: string, put: string, short = false): Place
       const from = lines.slice(0, at).reduce((n, l) => n + l.length + 1, 0), old = lines.slice(at, at + goal.length).join('\n');
       return { from, to: from + old.length, put: rows.map(r => (r.trim() ? shift(r) : r)).join('\n'), how: 'spaces' };
     }
+    // Each depth has a width of its own: 3 spaces where the file has 2, and none where it has none. Every width must stand for one of the file, deeper ones for deeper ones.
+    const wide = new Map<string, string>(), fits = !moved && goal.every((g, k) => { if (!g) return true; const a = indent(want[k]), b = indent(lines[at + k]), was = wide.get(a); wide.set(a, b); return was === undefined || was === b; });
+    const steps = [...wide].sort((a, b) => a[0].length - b[0].length), new_ = rows.map(r => { const a = indent(r), base = steps.findLast(([w]) => a.startsWith(w)); return !r.trim() ? r : base ? base[1] + a.slice(base[0].length) + r.slice(a.length) : null; });
+    if (fits && steps.every(([, b], i) => !i || (b.length > steps[i - 1][1].length && b.startsWith(steps[i - 1][1]))) && new_.every(r => r !== null)) {
+      const from = lines.slice(0, at).reduce((n, l) => n + l.length + 1, 0);
+      return { from, to: from + lines.slice(at, at + goal.length).join('\n').length, put: new_.join('\n'), how: 'spaces' };
+    }
   }
   if (hits.length > 1) return { times: hits.length };
   return { times: 0, near: nearest(lines, trimmed, goal) };
