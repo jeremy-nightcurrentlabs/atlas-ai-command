@@ -109,7 +109,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix: { kind: [cpu, vulkan] }
-    runs-on: windows-2025
+    # The newer computers have a Visual Studio that asks for Clang 22, and this source wants the libraries of Clang 20.
+    runs-on: windows-2022
     timeout-minutes: 90
     permissions: { contents: read }
     defaults: { run: { shell: pwsh } }
