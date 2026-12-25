@@ -197,7 +197,7 @@ function onlyReads(js) {
   return !/[`\/]|\+\+|--|\b(?:new|delete|function|await|yield|import|throw|while|for)\b|\]\s*\(|\)\s*\(/.test(code) && !/(?<![=!<>])=(?![=>])/.test(code) && [...code.matchAll(/([\w$]+)\s*\(/g)].every(m => HARMLESS.has(m[1]) || m[1] === 'return' || m[1] === 'typeof');
 }
 
-async function trial({ start, steps, site, pictures }) {
+async function trial({ start, steps, site, pictures, halt }) {
   const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
   const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
   let now = 0;                                                    // the step being done; 0 while the page opens
@@ -250,7 +250,9 @@ async function trial({ start, steps, site, pictures }) {
   const soon = (p, ms = ONE_STEP) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stuck')), ms); })]).finally(() => clearTimeout(t)); };
   const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
   // was: the last two calm looks. noise: how much two looks differ by themselves; lasting: the same for what stays changed.
-  let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0;
+  // pulse: how much differed between the newest looks, without what passes by: lights that run or blink. null: there was only one look.
+  let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0, pulse = null;
+  const beat = l => { let m = null; for (let i = 0; i < l.length; i++) for (let k = 0; k < i; k++) m = Math.max(m ?? 0, differs([l[k]], [l[i]], marks)); return m; };
   // Pictures for a model that can see: where it asked to look, or else how the page is at the end.
   const pics = [], wants = steps.filter(s => s.do === 'look').length;
   const keep = async () => { if (!pictures || pics.length >= 3) return; try { const i = await soon(wc.capturePage(), 3000); if (!i.isEmpty()) pics.push({ step: now, data: i.resize({ width: 900 }).toJPEG(80).toString('base64') }); } catch { /* then without */ } };
@@ -301,7 +303,13 @@ async function trial({ start, steps, site, pictures }) {
       livelier = stirs > Math.max(0.02, stir * 2.5); if ((moved && !only) || livelier) break;
     }
     // A pattern that flashed and now stands still can look the same at that moment: that the flashing is gone is a change too.
-    const calmer = !quiet && was.length > 0 && looks.length > 2 && !moved && !livelier && stir > Math.max(0.02, stirs * 2.5);
+    let calmer = !quiet && was.length > 0 && looks.length > 2 && !moved && !livelier && stir > Math.max(0.02, stirs * 2.5);
+    // Where snow falls all the time, the lights are looked at without it: they ran before, and at none of several looks over two seconds do they any more.
+    const ran = pulse; pulse = beat(looks);
+    if (!calmer && !quiet && ran > 0.1 && looks.length > 2 && (!moved || only) && pulse * 4 < ran) {
+      calmer = true;
+      for (let i = 0; i < 5 && calmer; i++) { await sleep(150); const c = await calm(); if (!c || Math.max(...looks.map(l => differs([l], [c.out], near))) * 4 >= ran) calmer = false; }
+    }
     if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
     if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
     const self = quiet ? Math.round(noise * 100) / 100 : 0;
@@ -346,6 +354,7 @@ async function trial({ start, steps, site, pictures }) {
     for (let i = 0; i < s.times; i++) {
       if (s.do === 'press' || s.do === 'hold') {
         const k = key(s.text); if (!k) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space or a single letter.` };
+        if (!i && pulse === null && noise > 0.1) { const l = []; for (let n = 0; n < 2; n++) { const c = await calm(); if (c) l.push(c.out); } if (l.length > 1) { was = l; pulse = beat(l); } }     // do the lights run at this moment?
         await soon(cdp('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k }));
         if (s.do === 'hold') { const end = Date.now() + s.ms; while (Date.now() < end) { await sleep(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
         await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined }));
@@ -355,7 +364,7 @@ async function trial({ start, steps, site, pictures }) {
         loose = !!at.loose;
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
-        if (!i) { await sleep(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(); if (c) l.push(c.out); } if (l.length) was = l; }     // a button that only lights up under the mouse has done nothing yet
+        if (!i) { await sleep(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(); if (c) l.push(c.out); } if (l.length) was = l; if (l.length > 1) pulse = beat(l); }     // a button that only lights up under the mouse has done nothing yet
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
       }
       if (s.times > 1) await sleep(Math.max(40, Math.min(250, 6000 / s.times)));
@@ -368,6 +377,8 @@ async function trial({ start, steps, site, pictures }) {
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
     await sleep(700); await hits(); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
     const covered = await hits(); if (covered) seen[0].covered = covered;
+    // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
+    if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
     for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }

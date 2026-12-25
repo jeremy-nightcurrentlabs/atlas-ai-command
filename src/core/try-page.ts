@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { compareTune, tuneSays } from './tunes.ts';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look'; text: string; times: number; ms: number; x?: number; y?: number };
 type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
@@ -16,7 +17,7 @@ type Covered = { of: number; count: number; some: [string, string][]; over?: { w
 export const BUSY = 0.3;
 /** Twinkling stars pass for a change now and then: keys that did nothing were ticked with 0.04% of the page, where 0.07% moved by itself. A click on one place is another matter: there one lamp is what should change. */
 export const tiny = (s: Step, moved: number | null, self: number) => !!moved && moved < 0.1 && moved <= self * 1.5 && (s.do === 'press' || s.do === 'hold' || (s.do === 'click' && !/^\s*\d+\s*,\s*\d+/.test(s.text)));
-export type Trial = { seen: View[]; faults: { text: string; times: number; step: number }[]; boxes: { kind: string; text: string; step: number }[]; outside: string[]; missing: string[]; stuck?: number; dead?: string; pictures?: { step: number; data: string }[] };
+export type Trial = { seen: View[]; faults: { text: string; times: number; step: number }[]; boxes: { kind: string; text: string; step: number }[]; outside: string[]; missing: string[]; stuck?: number; dead?: string; /** it broke while it was opening, so the steps were not done */ halted?: boolean; pictures?: { step: number; data: string }[] };
 /** A website instead of a file. here: a server on this PC, on these ports and nothing else. web: that site, and what it loads from the internet; never this PC or its network. */
 export type Site = { url: string; kind: 'here' | 'web'; ports?: number[] };
 export type Read = (file: string) => Buffer;          // throws, in plain words, when the page may not have it
@@ -54,7 +55,7 @@ export function parseSteps(list: unknown): Step[] {
 }
 
 /** Opens the page, does the steps and says what happened. `args`: extra start words, for the tests. */
-export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: Site; signal: AbortSignal; command?: string[] | null; pictures?: boolean; longest?: number }): Promise<Trial> {
+export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: Site; signal: AbortSignal; command?: string[] | null; pictures?: boolean; /** do no steps on a page that breaks while it opens */ halt?: boolean; longest?: number }): Promise<Trial> {
   const cmd = o.command === undefined ? roomCommand() : o.command;
   if (!cmd) return Promise.reject(new Error('Pages cannot be tried here, because the window of Atlas is not installed on this PC.'));
   if (o.signal.aborted) return Promise.reject(new Error('Stopped.'));
@@ -93,7 +94,7 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
       } else if (m.type === 'done') end(null, m as Trial);
       else if (m.type === 'failed') end(new Error(o.site ? `The page could not be opened: ${String(m.why ?? '').replace(/^Error: /, '').slice(0, 200)}` : 'The page could not be opened in the closed room.'));
     });
-    child.send({ type: 'open', start: o.start, steps: o.steps, site: o.site, pictures: !!o.pictures }, e => { if (e) end(new Error('The closed room for trying pages could not be started.')); });
+    child.send({ type: 'open', start: o.start, steps: o.steps, site: o.site, pictures: !!o.pictures, halt: !!o.halt }, e => { if (e) end(new Error('The closed room for trying pages could not be started.')); });
   });
 }
 
@@ -133,12 +134,13 @@ export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'
     // Measured, so that the model need not notice it: what moves by itself (snow, a clock hand) does not count.
     // Lamps that twinkle slowly all the time hid that they had stopped: then it is not certain.
     const self = Math.max(0, ...t.seen.map(x => x.self ?? 0)), restless = self > BUSY;
-    const looks = v.moved === null || s.do === 'look' ? '' : !v.moved && v.calmer ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something that moved or flashed before stands still now.` : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.only && v.moved ? `${same ? ' ' : '\n'}ONLY A BUTTON OR SLIDER LOOKS DIFFERENT: ${same ? 'the text did not change, and ' : 'besides the text, '}nothing else on the page changed in the second after it.` : v.moved ? (same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.`) + (tiny(s, v.moved, self) ? ' THAT IS NO MORE THAN WHAT MOVES THERE BY ITSELF: this step may have done nothing one can see.' : '') : (same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.') + (restless ? ' (The page moves all the time, so a small change can be missed.)' : '');
+    const looks = v.moved === null || s.do === 'look' ? '' : (!v.moved || v.only) && v.calmer ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something that moved or flashed before stands still now.` : !v.moved && v.livelier ? `${same ? ' The text did not change, but' : '\nBesides the text,'} something on the page now moves or flashes that did not before.` : v.only && v.moved ? `${same ? ' ' : '\n'}ONLY A BUTTON OR SLIDER LOOKS DIFFERENT: ${same ? 'the text did not change, and ' : 'besides the text, '}nothing else on the page changed in the second after it.` : v.moved ? (same ? ` The text did not change, but ${v.moved}% of the rest of the page looks different.` : `\nBesides the text, ${v.moved}% of the page looks different.`) + (tiny(s, v.moved, self) ? ' THAT IS NO MORE THAN WHAT MOVES THERE BY ITSELF: this step may have done nothing one can see.' : '') : (same ? ' NOTHING CHANGED: not the text, and nothing else on the page looked different in the second after it.' : '\nONLY THE TEXT CHANGED: nothing else on the page looked different in the second after it.') + (restless ? ' (The page moves all the time, so a small change can be missed.)' : '');
     out.push(`STEP ${i + 1}: ${words(s)}.${v.said !== undefined ? ` ${s.do === 'js' ? 'Answer' : 'Not done'}: ${v.said}` : ''}${v.loose ? ` No button is called "${s.text.slice(0, 40)}": some text with this word was clicked.` : ''}${box}${same ? s.do === 'js' && !v.moved && !v.livelier && !v.calmer ? '' : looks || (s.do === 'js' || s.do === 'look' ? '' : ' The text did not change.') : `\n${view(v)}${looks}`}${heard(v, i ? after[i - 1] : open)}`);
     was = v.text;
   });
   const notes = t.seen.at(-1)?.sound?.notes ?? [];
-  if (notes.length) out.push(`NOTES the page started, in order, with their lengths (compare them with the tune it should be):\n${notes.join(', ')}`);
+  const tune = compareTune(notes);
+  if (notes.length) out.push(`NOTES the page started, in order, with their lengths (compare them with the tune it should be):\n${notes.join(', ')}${tune ? `\n${tuneSays(tune)}${tune.wrong.length ? '.' : ''}` : ''}`);
   if (sees !== undefined && kind !== 'web') out.push(sees && t.pictures?.length ? `You get ${t.pictures.length > 1 ? 'pictures' : 'a picture'} of the page with this: ${t.pictures.map(p => of(p.step, steps)).join('; ')}.` : 'You did not get a picture of this page, so you do not know how it looks. Say so when looks matter.');
   let text = out.join('\n\n');
   if (text.length > MOST_SAID) text = text.slice(0, MOST_SAID) + '\n[Cut here because it is long. Use fewer steps to see the rest.]';

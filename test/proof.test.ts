@@ -1,5 +1,6 @@
 // The checks Atlas runs itself for lines of the list: how a check is read, what a trial proves, and that only Atlas's
 // result confirms a line about a web page. The last test opens real pages and is skipped where no window can be opened.
+import { TUNES, compareTune } from '../src/core/tunes.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,6 +15,8 @@ const command = room && process.getuid?.() === 0 ? [room[0], '--no-sandbox', ...
 const view = (text: string, moved: number | null = 0, more: object = {}) => ({ text, buttons: [], canvas: 0, moved, ...more });
 const trial = (...seen: any[]): Trial => ({ seen, faults: [], boxes: [], outside: [], missing: [] });
 const sound = (heard: boolean, now = 0, later = 0) => ({ sound: { heard, now, later, notes: [] } });
+
+const tuneNotes = (name: string) => TUNES.find(t => t.name === name)!.parts.map(p => p.notes).join(' ').replace(/\|/g, ' ').split(/\s+/).filter(Boolean).map(n => n.split(':')[0]);
 
 test('a check is read in the easy forms a small model writes, and one too weak to prove its line gets a hint', () => {
   assert.deepEqual(checkOf({ what: 'x', page: 'a.html', steps: ['press 2'], expect: 'looks changed, sound' }), { page: 'a.html', steps: ['press 2'], expect: ['looks changed', 'sound'] });
@@ -46,9 +49,10 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   // "js: true" is true on every page: the answer of the last script counts
   const t = r('the colors are saved', ['js: both true — all saved'], ['js a === 1', 'wait 100']); assert.equal(t.steps.length, 2); assert.equal(judge(t, trial(still, { ...still, said: 'false' }, still)).ok, false); assert.equal(judge(t, trial(still, { ...still, said: 'true' }, still)).ok, true);
   assert.throws(() => r('the colors are saved', ['js: true'], ['wait 100']), /always true/);
-  // the value is right, and the page moves too much to see one small change: not held against the page, and not confirmed
+  // the value is right, and the page moves too much to see one small change: the value decides, and what could not be measured is said
   const c = r('clicking a bulb changes its color', ['value changed: c'], ['click 5,5']), small = (self: number) => judge(c, trial(view('x', null, { self }), { ...still, said: 'red' }, view('x', 0), { ...still, said: 'blue' }));
-  assert.deepEqual([small(0.5).ok, small(0.5).hint, small(0.1).hint], [false, true, undefined]); assert.match(small(0.5).facts, /went from red to blue\. But whether it can be seen/);
+  assert.deepEqual([small(0.5).ok, small(0.5).hint, small(0.1).ok], [true, undefined, false]); assert.match(small(0.5).facts, /went from red to blue\. Whether one sees it could not be measured/);
+  const k = r('Space dims the lights', ['value changed: c'], ['press Space']); assert.equal(judge(k, trial(view('x', null, { self: 0.5 }), { ...still, said: 'red' }, view('x', 0), { ...still, said: 'blue' })).hint, true, 'a key that should change all lights is another matter');
   assert.throws(() => r('the score counts', ['no faults']), /does not prove this line/);
   assert.throws(() => r('Stop stops the music', ['looks changed']), /"sound ended"/); assert.throws(() => r('Space plays the tune', ['text: playing']), /Put "sound"/);
   // a value is read just before the last thing the person does, and again at the end
@@ -114,8 +118,8 @@ test('a line about number keys says itself how it is checked, and a check that c
   const v = judge(r, trial(view('a'), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(v.ok, false); assert.equal(v.hint, undefined); assert.match(v.facts, /^"press 3" changed at most a text/);
   const busy = judge(r, trial(view('a', null, { self: 2.4 }), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(busy.ok, true); assert.match(busy.facts, /^"press 2", "press 1" changed what one sees[^]*Whether "press 3" did could not be told/);
   assert.equal(judge(r, trial(view('a', null, { self: 2.4 }), ...['b', 'c', 'd', 'c', 'd'].map(x => view(x)))).ok, false, 'all of them dead is no accident');
-  const js = ready('the speed is kept', { page: 'a.html', steps: ['press 2'], expect: ['js: speed >'] });
-  assert.equal(judge(js, trial(view('a'), view('a'), view('a', 0, { said: 'that failed: SyntaxError' }))).hint, true);
+  const js = ready('the speed is kept', { page: 'a.html', steps: ['press 2'], expect: ['js: speed.now > 1'] });
+  assert.equal(judge(js, trial(view('a'), view('a'), view('a', 0, { said: 'that failed: ReferenceError' }))).hint, true);
 });
 
 async function bench(real = false) {
@@ -202,4 +206,37 @@ test('on real pages: keys that only change a label and a Stop that does not stop
     assert.deepEqual(j.plan!.map((l: any) => [l.done, l.by]), [[true, 'atlas'], [true, 'atlas'], [true, 'atlas']], b.said(j)[0]);
     assert.match(j.plan![0].seen!, /each of 5 steps changed what one sees/); assert.match(j.plan![1].seen!, /nothing can be heard and no notes are left/);
   } finally { await b.rig.close(); }
+});
+
+test('a check that can never hold is called wrong, not the page; a page that breaks while it opens is told once', () => {
+  const page = { page: 'a.html' };
+  assert.throws(() => ready('At least 60 bulbs on the tree', { ...page, steps: ['press 1'], expect: ['value changed: bulbs.length'] }), /does not fit this line[^]*js: bulbs\.length > 0/);
+  assert.throws(() => ready('The score is there', { ...page, steps: [], expect: ['value changed: score'] }), /nothing is done in "steps"/);
+  assert.ok(ready('Add puts a new note on the list', { ...page, steps: ['click Add'], expect: ['value changed: notes.length'] }));
+  const r = ready('the score goes up', { ...page, steps: ['press Space'], expect: ['value changed: score'] });
+  const v = judge(r, { ...trial(view('x')), faults: [{ text: 'ReferenceError: houseH is not defined', times: 1, step: 0 }], halted: true });
+  assert.equal(v.ok, false); assert.match(v.facts, /^the page broke while it was opening: ReferenceError: houseH/);
+});
+
+test('the notes a page plays are held against the tune the line names', () => {
+  const notes = tuneNotes('jingle-bells'), r = ready('Play button plays Jingle Bells', { page: 'a.html', steps: ['click Play'], expect: ['sound'] });
+  const heard = (n: string[]) => judge(r, trial(view('x'), view('x', 1, { sound: { heard: true, now: 1, later: 5, notes: n } })));
+  assert.equal(heard(notes).ok, true); assert.match(heard(notes).facts, /51 notes are those of Jingle Bells/);
+  assert.equal(heard(notes.map(n => n.replace('4', '5'))).ok, true, 'another octave is no fault');
+  assert.equal(heard(notes.slice(0, 5)).ok, true, 'too few to say');
+  const off = heard(notes.map((n, i) => (i % 9 === 4 ? 'A4' : n))); assert.equal(off.ok, false); assert.match(off.facts, /Compared with Jingle Bells, \d of 51 notes are wrong: note 5 is A4 and should be E4[^]*how_to "tune-jingle-bells"/);
+  assert.equal(compareTune(Array.from({ length: 30 }, (_, i) => 'CDEFGAB'[(i * 5 + i * i) % 7] + '4')), null, 'it is like none of them');
+});
+
+test('what a small model writes on after a check is read as it was meant', () => {
+  const page = { page: 'a.html' };
+  assert.equal(ready('At least 30 bulbs', { ...page, steps: ['look'], expect: ['value changed: bulbs.length >= 30'] }).wants[0].kind, 'true');
+  assert.equal(ready('a key adds up', { ...page, steps: ['press a'], expect: ['value changed: list.map(x => x.n).join()'] }).wants[0].kind, 'changed');
+  const both = ready('the box opens', { ...page, steps: ['press a'], expect: ['value changed: open', 'js: the colour index changed from 0 and stored=true'] }); assert.deepEqual(both.wants.map(w => w.kind), ['changed'], 'a remark beside a check');
+  assert.throws(() => ready('the box opens', { ...page, steps: ['press a'], expect: ['js: the box is open'] }), /is not a script expression/);
+  const s = ready('Space stops it', { ...page, steps: ['press Space', 'press Space'], expect: ['text: Lights: stopped after first press, Lights: playing after second'] });
+  assert.equal(judge(s, trial(view('Lights: playing'), view('Lights: stopped', 2), view('Lights: playing', 2))).ok, true);
+  // one lamp on a page that moves all the time: the value decides, and it is said what was not measured
+  const c = ready('clicking a bulb changes its color', { ...page, steps: ['click 5,5'], expect: ['value changed: c'] }), lamp = (a: string, b: string) => judge(c, trial(view('x', null, { self: 1.5 }), view('x', 0, { said: a }), view('x', 0), view('x', 0, { said: b })));
+  assert.equal(lamp('0', '1').ok, true); assert.match(lamp('0', '1').facts, /could not be measured/); assert.equal(lamp('0', '0').ok, false);
 });

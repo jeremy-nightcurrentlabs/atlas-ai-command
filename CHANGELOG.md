@@ -15,6 +15,10 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **A page that breaks no longer passes a check:** when the lights vanish because the page crashed, Atlas says so instead of counting it as a change.
 - After each later small change Atlas presses the keys and buttons you named once more, and tells the model at once when the page breaks.
 - The coding agent no longer asks you to save a version in a folder that has no version history.
+- Atlas now notices that lights have stopped also on a page where snow keeps falling.
+- When a page plays a well known tune, Atlas compares its notes with the right ones and tells the coding agent which are wrong.
+- A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
+- The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
 
 ## 0.1.0-beta.4 (2026-12-24)
 
