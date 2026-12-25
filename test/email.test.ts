@@ -139,7 +139,7 @@ test('finding and reading: short names, no trace in the mailbox, and strangers\'
     assert.match(one.text, /Any news\?/); assert.ok(!one.text.includes('look at my calendar')); assert.match(one.text, /repeats older mail/);
     const talk = await s.use('read_conversation', { email: roof });
     assert.match(talk.text, /3 emails, oldest first/); assert.ok(talk.text.indexOf('ladder') < talk.text.indexOf('look at my calendar') && talk.text.indexOf('look at my calendar') < talk.text.indexOf('Any news')); assert.match(talk.text, /from the person you work for/);
-    assert.match((await s.use('read_email', { email: 'm99' })).text, /Use find_email first/);
+    assert.match((await s.use('read_email', { email: 'm99' })).text, /The names in the last list are m\d+/);
     assert.ok(!s.mail.folders.get('INBOX')!.mails.at(-1)!.flags.has('\\Seen')); assert.ok(s.mail.orders.every(o => !/^(?:SELECT|UID STORE)/.test(o)), 'reading changes nothing');
     s.mail.folders.get('INBOX')!.validity = 8; s.rig.core.parts.email.close();
     assert.match((await s.use('read_email', { email: roof })).text, /new order/);
@@ -205,7 +205,8 @@ test('drafts: a second try mends the first one, a draft the owner changed is lef
   const s = await setup();
   try {
     const l = await s.use('find_email', { from: 'nick' }), roof = /(m\d+) \| [^\n]*Re: Roof/.exec(l.text)![1], drafts = async () => (await s.call('GET', '/api/email')).data.drafts as any[];
-    assert.match(l.text, /shows no text/);
+    assert.match(l.text, /shows no text/); const lost = await s.use('read_email', { email: '10df06958c1a' }); assert.equal(lost.ok, false); assert.ok(lost.text.includes(roof), lost.text);
+    assert.match((await s.use('find_email', { count: 1 })).text, /The newest 1 of \d+, so \d+ are not shown/);
     await s.use('write_email', { answer: roof, text: GOOD }); await s.use('write_email', { answer: roof, text: 'Hi Nick,\n\nTuesday is fine.' });
     let d = await drafts(); assert.equal(d.length, 1); assert.match(d[0].text, /Tuesday is fine\.\n\nRosa Lind$/);
     await s.use('write_email', { to: NICK, text: 'Dinner is on Friday.' }); await s.use('write_email', { to: NICK, subject: 'Dinner', text: 'Hi Nick,\n\nDinner is on Friday.\n\nRosa' });
@@ -220,6 +221,7 @@ test('drafts: a second try mends the first one, a draft the owner changed is lef
     const j = job('Draft 1 now reads: Tuesday.'); assert.match(w.nudge(j, s.ctx()), /nothing was written[\s\S]*write_email, draft: \d+/); assert.equal(w.nudge(j, s.ctx()), null, 'only once');
     assert.equal(w.nudge(job('Draft 1 now reads: Tuesday.', 'write_email'), s.ctx()), null); assert.equal(w.nudge(job('You have three emails.', 'find_email'), s.ctx()), null);
     assert.match(w.nudge(job('Hi Nick,\n\nTuesday at 9 works.\n\nRosa'), s.ctx()), /still holds its old text/, 'the new words stand only in the answer');
+    const sort = (said: string) => ({ partial: said, messages: [{ role: 'user', content: 'Move the offers to the archive' }] }); assert.match(w.nudge(sort('All offers were moved to the archive.'), s.ctx()), /sort_email was not used/); assert.equal(w.nudge(sort('I could not find any, so nothing was moved.'), s.ctx()), null);
     const ask = (content: string, ...used: string[]) => ({ partial: 'I will now send it.', messages: [{ role: 'user', content }, { role: 'assistant', content: '', toolCalls: used.map(name => ({ name })) }] }), ctx = { ...s.ctx(), jobId: 'answer-1' };
     await s.rig.core.parts.email.write({ to: NICK, subject: 'Key', text: 'Hi Nick,\n\nHere.\n\nRosa' }, '', { job: 'answer-1' });
     assert.match(w.nudge(ask('Write to Nick and send it', 'write_email'), ctx), /not sent\. Use send_email now with draft: \d+/);

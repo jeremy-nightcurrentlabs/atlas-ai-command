@@ -79,7 +79,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
       async run(a) {
         const r = await mail.find({ ...a, account: a.mailbox });
         if (!r.rows.length) return `No email fits, in ${r.where}. ${a.words ? 'Try one single word, or only the sender.' : a.from ? 'Try only a part of the name.' : a.days ? 'Try more days.' : ''} When two or three tries find nothing, say that there is no such email.`.trim();
-        return framed(`${r.where}. ${r.note ? r.note + ' ' : ''}${r.total > r.rows.length ? `The newest ${r.rows.length} of ${r.total}.` : `${count(r.total, 'email')}.`} This list shows no text. Open one with read_email to know what it says or what is attached.`, r.rows.map(line).join('\n'));
+        return framed(`${r.where}. ${r.note ? r.note + ' ' : ''}${r.total > r.rows.length ? `The newest ${r.rows.length} of ${r.total}, so ${r.total - r.rows.length} are not shown${r.rows.length < 25 ? ': use count: 25 to see more' : ''}.` : `${count(r.total, 'email')}.`} This list shows no text. Open one with read_email to know what it says or what is attached.`, r.rows.map(line).join('\n'));
       },
     }),
     tool({
@@ -154,7 +154,7 @@ function told(core: Core, mail: Email, space: string, messages: Said[]): string 
   if (!core.tools.offer(ctx, ['find_email']).length) return '';
   const fresh = mail.drafts().filter(d => !d.unsure && Date.now() - d.at < 2 * 3_600_000).slice(-3), text = messages.filter(m => m.role === 'user' && !m.own).slice(-3).map(m => m.content.slice(0, 6000)).join('\n');
   if (!seems('Email', text)) return '';
-  return ['You can look into the person\'s own mailbox with find_email. When they ask what somebody wrote, wants or promised, or about a bill or a date, look there before you answer, and open the email, and its attachment if it has one, before you say what is in it. You can also write drafts with write_email, and with sort_email move emails to the archive or the trash, mark them and star them.',
+  return ['You can look into the person\'s own mailbox with find_email. When they ask what somebody wrote, wants or promised, or about a bill or a date, look there before you answer, and open the email, and its attachment if it has one, before you say what is in it. For what the person wrote or promised themselves, use read_conversation. You can also write drafts with write_email, and with sort_email move emails to the archive or the trash, mark them and star them.',
     fresh.length ? `Drafts saved a short while ago: ${fresh.map(d => `draft ${d.id} to ${d.to.join(', ')}`).join('; ')}. To change one, use write_email with its number in "draft" and the whole new text.` : ''].filter(Boolean).join(' ');
 }
 const CLAIMS = /\b(?:draft|email|reply|answer)\b[^.\n]{0,60}\b(?:now (?:reads|says)|(?:is|was|has been|been|I(?:['’]ve| have)?) (?:now )?(?:updated|changed|revised|rewritten|shortened|saved|ready))|\b(?:(?:updated|revised|changed|shorter) (?:draft|email|version|reply)|new draft)\b/i;
@@ -171,6 +171,7 @@ function nudge(core: Core, mail: Email, back: WeakSet<any>, job: { messages?: Sa
   else if (go) what = `The person asked you to send it, and it was not sent. Use send_email now with draft: ${last.id}. Atlas itself asks the person for their yes.`;
   else if (idle && last && (shown || CLAIMS.test(said))) what = `Your answer speaks of a new or changed draft, but in this answer nothing was written: write_email was not used, and draft ${last.id} still holds its old text. If the person asked for a change, make it now with write_email, draft: ${last.id} and the whole new text. If it is another email, save it with write_email too. If neither, say plainly that nothing was changed.`;
   else if (used.has('find_email') && !['read_email', 'read_conversation'].some(n => used.has(n)) && UNOPENED.test(said)) what = 'You only saw the list. Open the email with read_email now, and its attachment with read_attachment if it has one, and then answer.';
+  else if (!used.has('sort_email') && /\b(?:move|archive|trash|delete|mark|star|sort|tidy|clean)\b/i.test(wish) && /\b(?:moved|archived|deleted|marked|starred|sorted)\b/i.test(said) && !/\b(?:not|n['’]t|nothing|no emails?)\b/i.test(said)) what = 'Nothing was moved or marked in this answer: sort_email was not used. Do it now with sort_email, or say plainly that nothing was changed.';
   if (!what) return null;
   back.add(job); return `[Atlas] ${what}`;
 }
