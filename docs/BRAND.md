@@ -2,7 +2,8 @@
 
 Written 2026-12-20 with the redesign of every screen, and updated the same day for the ease-of-use
 round, the Safety, Models, Workspace and Connectors screens and the first-time setup. The briefs are
-in the project's working papers. Screenshots for the README are in `docs/screenshots/`.
+in the project's working papers. The README shows the screens in `website/assets/shots/` and
+the drawings in `docs/readme/`, which `docs/readme/draw.py` makes.
 
 ## 1. The idea
 
