@@ -1,4 +1,4 @@
-<!--{"title":"Installing Atlas","nav":"Install Atlas","head":"How to install Atlas on Windows, Mac, Ubuntu and other Linux","description":"Install Atlas AI Command on Windows, a Mac, Ubuntu or another Linux: check the file, get past the first warning, start it, and remove it again.","lead":"One file for Windows, Mac, Ubuntu, Debian, Mint and other Linux.","words":"get rid of Atlas, download, setup, exe, dmg, macOS, Gatekeeper, damaged, quarantine, deb, AppImage, snap, ARM, SmartScreen, Windows protected your PC, SHA-256, hash, checksum, verify, uninstall, remove, requirements, Mint, Debian, source code, git","group":"start","order":1}-->
+<!--{"title":"Installing Atlas","nav":"Install Atlas","head":"How to install Atlas on Windows, Mac, Ubuntu and other Linux","description":"Install Atlas AI Command on Windows, a Mac, Ubuntu or another Linux: check the file, get past the first warning, start it, and remove it again.","lead":"One file for Windows, Mac, Ubuntu, Debian, Mint and other Linux.","words":"get rid of Atlas, download, setup, exe, dmg, macOS, Gatekeeper, damaged, quarantine, deb, AppImage, snap, npm, npx, ARM, SmartScreen, Windows protected your PC, SHA-256, hash, checksum, verify, uninstall, remove, requirements, Mint, Debian, source code, git","group":"start","order":1}-->
 <p>At the end, Atlas is open on your computer and its setup is ready to start. You need a computer with Windows 10 or 11, macOS 13.3 or newer, or Linux, about 3 GB of free disk space, and an internet connection.</p>
 <p>The <a href="/guides/words.html#engine">engines</a>, which are the programs that run AI models, are already inside the file. The models are not: you choose those in Atlas afterwards.</p>
 <p>{{state:partly}} Each file is tried automatically on a clean computer of its own kind, with Windows, macOS or Ubuntu and without a graphics card. Nobody has used Atlas on a Mac at home yet. Atlas has been used with real NVIDIA cards on Windows 11, but not yet from an installer. See <a href="/tested.html">what has been tested</a>.</p>
@@ -73,6 +73,14 @@
 <pre><code>sudo snap install --classic --dangerous ./Atlas-*.snap</code></pre>
 <p>The word <code>dangerous</code> stands for the missing check. A program installed this way has the same rights as one from a <code>.deb</code> file.</p>
 
+<h2 id="npm">Start it with npm</h2>
+<p>If you have <a href="https://nodejs.org">Node.js</a> 24 or newer, one line in a terminal fetches Atlas and opens it in your browser. This works on Windows, Mac and Linux:</p>
+<pre><code>npx atlas-ai-command@next</code></pre>
+<p>The engine for your computer is downloaded with your first model. Press Ctrl+C in the terminal to stop Atlas. To keep it installed, type these lines, and later only the second one:</p>
+<pre><code>npm install -g atlas-ai-command@next
+atlas-ai-command</code></pre>
+<p>This copy has no window of its own. Trying out web pages that a model made, and the test room of <a href="/guides/proof.html">Proof</a>, need the Atlas app from the download page. Both use the same models, chats and settings, so run only one of them at a time.</p>
+
 <h2 id="window">The window and the tray icon</h2>
 <p>Closing the window does not stop Atlas. It stays near the clock and can keep working. Click the icon to get the window back.</p>
 <p>To stop Atlas and free the graphics card, right-click the icon and choose <b class="ui">Quit Atlas AI Command</b>. An answer that was being written keeps its place and goes on the next time you start Atlas.</p>
@@ -105,6 +113,7 @@ npm start</code></pre>
 <li><strong>Windows:</strong> open Settings, then Apps, find Atlas AI Command and uninstall it. Starting by itself is switched off too.</li>
 <li><strong>Mac:</strong> drag Atlas from Applications to the Trash.</li>
 <li><strong>Snap:</strong> <code>sudo snap remove atlas-ai-command</code></li>
+<li><strong>npm:</strong> <code>npm uninstall -g atlas-ai-command</code></li>
 <li><strong>Ubuntu, Debian, Mint:</strong> <code>sudo apt remove atlas-ai-command</code></li>
 <li><strong>AppImage:</strong> delete the file.</li>
 </ul>
