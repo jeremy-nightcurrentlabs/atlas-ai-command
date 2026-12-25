@@ -10,9 +10,14 @@ Everything Atlas needs is inside: no git, no Node.js, no Python, no CUDA. NVIDIA
 | Mac with an Intel processor, macOS 13.3 or newer | `Atlas-…-mac-x64.dmg` |
 | Ubuntu, Debian or Mint, with or without a screen | `Atlas-…-amd64.deb` |
 | The same on arm64 | `Atlas-…-arm64.deb` |
+| Fedora or openSUSE | `Atlas-…-x86_64.rpm`, or `…-aarch64.rpm` |
 | Another Linux, with a screen | `Atlas-…-x86_64.AppImage`, or `…-arm64.AppImage` |
+| Any Linux with Flatpak | `Atlas-…-x86_64.flatpak`, or `…-aarch64.flatpak` |
+| Without installing: unpack it anywhere and start it | `Atlas-…-windows-x64.zip`, `…-windows-arm64.zip`, `…-linux-x64.tar.gz` or `…-linux-arm64.tar.gz` |
+| Android phone, when it is on this page | `Atlas-…-android.apk` |
+| iPhone, only for people who sign apps themselves | `Atlas-…-ios-unsigned.ipa` |
 
-Not sure on Linux? Type `uname -m`: `x86_64` means amd64, and `aarch64` means arm64. The `.snap` files are for people who prefer snap ([how](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/RELEASES-LINUX.md)).
+Not sure on Linux? Type `uname -m`: `x86_64` means amd64, and `aarch64` means arm64. The `.snap` files are for people who prefer snap. [This page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/RELEASES-LINUX.md) says how to install a `.snap`, a `.flatpak` and an `.rpm`.
 
 **Already have an older beta?** Press "Look for a new version" at the bottom of the Atlas window. Betas 1 and 2 do not have that yet: close Atlas, delete the older Atlas file from your downloads, and install this one over it. Your models, chats and settings stay.
 
@@ -43,6 +48,14 @@ sudo apt install ./Atlas-*.deb
 Then open **Atlas AI Command** from your applications. For the AppImage: allow it to run in its file properties, then double-click it.
 
 At the end it may say "Notice: Download is performed unsandboxed as root ... Permission denied". That is harmless: Atlas is installed.
+
+On Fedora: `sudo dnf install ./Atlas-*.rpm`. With Flatpak: `flatpak install --user ./Atlas-*.flatpak`.
+
+## Phones
+
+The phone app connects to your own Atlas PC. It does nothing without one. Your computer's Atlas has to be running, and you need an invitation made on it ([how](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/mobile/README.md)).
+
+An iPhone does not install the unsigned file by itself. It is there for people who sign apps with their own Apple account. With a free account Apple lets such an app run for 7 days, and then it must be signed again.
 
 ## Linux server, without a screen
 

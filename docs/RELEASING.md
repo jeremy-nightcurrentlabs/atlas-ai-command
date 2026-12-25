@@ -3,7 +3,7 @@
 One button, or one line. GitHub does the rest, and publishes nothing unless every check passes.
 
 - **On GitHub:** open [New version](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/new-version.yml), press "Run workflow" and choose the kind.
-- **In a terminal:** `npm run release -- beta`, then commit and push to `main`.
+- **In a terminal:** `npm run release -- beta --push`, or `pnpm release beta --push`. It gives the version its number, commits and pushes to `main`. Without `--push` it only changes the files, so you can look first.
 
 ## The number
 
@@ -28,10 +28,10 @@ The workflow is [installers.yml](../.github/workflows/installers.yml).
 
 1. It checks that the number is new, and the same everywhere.
 2. It runs all checks of [ci.yml](../.github/workflows/ci.yml) and all tests on Windows.
-3. It builds Atlas for Windows, macOS and Linux, each on Intel or AMD (x64) and on arm64, then the snap and the npm package. After all other checks it builds the phone apps too, and they go on the page only when they are signed.
+3. It builds Atlas for Windows, macOS and Linux, each on Intel or AMD (x64) and on arm64, then the `.rpm`, the files to unpack, the snap, the Flatpak and the npm package. After all other checks it builds the phone apps too. The Android app goes on the page only when it is signed. An iPhone app without Apple's signature has `unsigned` in its name.
 4. It installs each file on a clean computer of that kind. There it opens the window, checks every engine, asks a small model for an answer, tries a page in the closed room and presses the update button.
 5. Only if all of that passed, it puts the files on a page that nobody sees yet, with their fingerprints and a signed note about where they were built. It publishes to npm, and then shows the page.
-6. It renews the list for apt, and sends the snap to the store.
+6. It renews the lists for apt and for F-Droid, and sends the snap to the store.
 
 When GitHub has no Mac free, [wait-for-computer.yml](../.github/workflows/wait-for-computer.yml) starts the waiting jobs again by itself, up to 7 times. A check that really failed stops the release.
 

@@ -13,6 +13,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - A change is also found when the model used 3 spaces where the file has 2.
 - **Email:** connect your mailbox under Tools, Email. A brain can then find and read your email, sum up a conversation, and write drafts.
   Atlas looks each draft over for gaps, wrong weekdays, promised attachments and prices nobody mentioned.
+- **More kinds of downloads:** an `.rpm` for Fedora and openSUSE, a Flatpak, and files to unpack anywhere without installing, for Windows and Linux.
+- **Your phone:** the release page also has the iPhone app for people who sign apps themselves, and the Android app once it is signed. F-Droid's own scanner looks through every build for anything of Google.
+- pnpm can start and install Atlas too, and Atlas then says the right line for a new version.
 - **Sending email is locked three times:** you turn it on for a mailbox, you list the addresses you trust, and you read and approve each email.
 
 ## 0.1.0-beta.5 (2026-12-25)
