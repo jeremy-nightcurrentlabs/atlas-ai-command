@@ -18,6 +18,7 @@ const program = kind === 'linux' || kind === 'line' ? path.resolve(rest.shift())
 const APP = 'com.atlasaicommand.mobile';
 fs.mkdirSync(pictures, { recursive: true });
 
+const DONE = Symbol('nothing more to try'), OLDEST = 85;   // the same number as in app/old.js
 async function until(what, look, ms = 30_000) {
   const end = Date.now() + ms; let last;
   while (Date.now() < end) { try { last = await look(); if (last) return last; } catch (e) { last = e.message; } await sleep(200); }
@@ -64,7 +65,7 @@ async function android() {
     adb,
     run: async js => {
       const id = ++n;
-      line.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(async () => { ${js} })().catch(e => 'failed: ' + (e?.message ?? e))`, awaitPromise: true, returnByValue: true, userGesture: true } }));
+      line.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(async () => { ${js} })().catch(e => 'failed: ' + (e && e.message || e))`, awaitPromise: true, returnByValue: true, userGesture: true } }));
       const j = await Promise.race([new Promise(r => waiting.set(id, r)), sleep(15_000, null, { ref: false }).then(() => { throw new Error('the page gave no answer'); })]);
       if (j.error || j.result.exceptionDetails) throw new Error(JSON.stringify(j.error ?? j.result.exceptionDetails));
       return j.result.result.value;
@@ -116,6 +117,14 @@ try {
   const step = words => console.log(`✓ ${words}`);
   const connect = text => run(`document.getElementById('link').value = ${JSON.stringify(text)}; document.getElementById('add').requestSubmit();`);
   const problem = () => run(`const p = document.getElementById('problem'); return !p.hidden && p.textContent;`);
+
+  const web = Number(/ Chrome\/(\d+)/.exec(await until('the web view', () => run('return navigator.userAgent')))?.[1] ?? 999);
+  if (web < OLDEST) {
+    await until('words about an old web view', () => run(`const p = document.getElementById('problem'); return !p.hidden && /Android System WebView/.test(p.textContent);`));
+    await app.picture('1-too-old');
+    console.log(`✓ With web view ${web} the app says that it has to be updated first`);
+    throw DONE;
+  }
 
   await until('the first page', () => run(`return !document.getElementById('add').hidden && document.fonts.status === 'loaded'`));
   await sleep(700);          // it is drawn a moment later
@@ -185,8 +194,11 @@ try {
   assert.ok(JSON.parse(await ask('asked')).includes('POST /api/join'));
   console.log('Everything worked.');
 } catch (e) {
-  await app?.picture('failed').catch(() => {});
-  throw e;
+  if (e !== DONE) {
+    await app?.picture('failed').catch(() => {});
+    if (app?.adb) console.log(app.adb('shell', 'ls -l /sdcard/Download; logcat -d -v brief Atlas:V AndroidRuntime:E chromium:W "*:S" | tail -40'));
+    throw e;
+  }
 } finally {
   await app?.end(); pc.kill();
 }
