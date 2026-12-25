@@ -475,10 +475,15 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with: { subject-path: 'out/*' }
       - name: The page, seen by nobody until every file is on it
-        env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
+        env: { GH_REPO: '${{ github.repository }}', GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
         run: |
           # Left over from a run that stopped halfway. A page that people can see is never touched.
           if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2> /dev/null)" = true ]; then gh release delete "v$VERSION" --yes; fi
+          # The name goes on this commit now, before anything is out. GitHub refuses that when main has got other workflows since.
+          if ! gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" --jq .object.sha 2> /dev/null | grep -qxF "$GITHUB_SHA"; then
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA" --silent || {
+              echo "::error::GitHub did not take the tag. If a file in .github/workflows changed on main during this run, start New version again. Nothing is out"; exit 1; }
+          fi
           gh release create "v$VERSION" out/* --draft --target "$GITHUB_SHA" --prerelease="$BETA" --title "Atlas AI Command $VERSION" --notes-file notes.md
       # Before the page is shown: from then on the update screen of a copy from npm tells its owner to fetch this version there.
       - name: npm
