@@ -59,12 +59,30 @@ Download one file from the [releases page](https://github.com/jeremy-nightcurren
 | Mac with an Apple chip | `Atlas-…-mac-arm64.dmg` | Open it and drag Atlas into Applications. Then see [the first start on a Mac](#the-first-start-on-a-mac). |
 | Mac with an Intel processor | `Atlas-…-mac-x64.dmg` | The same. |
 | Ubuntu, Debian or Mint | `Atlas-…-amd64.deb` or `…-arm64.deb` | `sudo apt install ./Atlas-*.deb`, then open **Atlas AI Command** from your applications. |
+| Fedora or openSUSE | `Atlas-…-x86_64.rpm` or `…-aarch64.rpm` | On Fedora: `sudo dnf install ./Atlas-*.rpm`. For openSUSE, see [the Linux page](docs/RELEASES-LINUX.md#fedora-and-opensuse). |
 | Another Linux with a screen | `Atlas-…-x86_64.AppImage` or `…-arm64.AppImage` | Allow it to run in its file properties, then double-click it. |
 | A Linux server without a screen | The same `.deb` file | Install it the same way, then type `atlas-server`. It says how to open Atlas from another computer over SSH. |
 
-Not sure on Linux? Type `uname -m`: `x86_64` means amd64, and `aarch64` means arm64. There are `.snap` files too ([how to use them](docs/RELEASES-LINUX.md)).
+Not sure on Linux? Type `uname -m`: `x86_64` means amd64, and `aarch64` means arm64. There are also `.flatpak` and `.snap` files ([how to install them](docs/RELEASES-LINUX.md)), and `.zip` and `.tar.gz` files that you unpack anywhere and start without installing.
 
 `SHA256SUMS.txt` on the same page holds the fingerprint of each file, if you want to check your download. From beta 3 on, "Look for a new version" at the bottom of Atlas brings you the next one, and your models, chats and settings stay.
+
+### With apt
+
+On Debian 12, Ubuntu 22.04 or newer, add Atlas to apt once, and `sudo apt upgrade` brings each new version:
+
+```sh
+sudo curl -fsSL -o /usr/share/keyrings/atlas-ai-command.gpg https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/apt/atlas-ai-command.gpg
+sudo tee /etc/apt/sources.list.d/atlas-ai-command.sources > /dev/null <<'END'
+Types: deb
+URIs: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/
+Suites: apt/
+Architectures: amd64 arm64
+Signed-By: /usr/share/keyrings/atlas-ai-command.gpg
+END
+sudo apt update
+sudo apt install atlas-ai-command
+```
 
 ### With npm
 
@@ -75,6 +93,15 @@ npx atlas-ai-command@next
 ```
 
 Atlas downloads the engine for your computer when you use your first model. Ready-made engines come this way for Windows and Linux on x64 and for Macs with an Apple chip. Trying out web pages that a model made, and the test room of Proof, need the app with its own window. The [npm page](https://www.npmjs.com/package/atlas-ai-command) has the options.
+
+### On your phone
+
+The phone app connects to Atlas on your own computer, to ask, make pictures and save files. It does nothing without one. It is not in the stores yet.
+
+- **Android:** download `Atlas-…-android.apk` from the [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases) on your phone and open it. Android asks first whether your browser may install apps.
+- **iPhone:** `Atlas-…-ios-unsigned.ipa` is only for people who sign apps with their own Apple account.
+
+You need an invitation made on your computer. [How to connect](mobile/README.md#using-it) has the steps.
 
 ### The first start on a Mac
 
@@ -160,7 +187,7 @@ Link the PCs you trust. Atlas picks a model for each request across all of them,
   </tr>
 </table>
 
-Also in Atlas: models bigger than your graphics card, tools that ask first, GitHub, connectors, encrypted Matrix chat rooms, temperature limits, Night and Day themes and five text sizes. The [features page](https://atlasaicommand.com/features.html) lists everything and says how far each part has been tried.
+Also in Atlas: models bigger than your graphics card, tools that ask first, email drafts that wait for your approval, GitHub, connectors, encrypted Matrix chat rooms, temperature limits, Night and Day themes and five text sizes. The [features page](https://atlasaicommand.com/features.html) lists everything and says how far each part has been tried.
 
 <sub>The screens are real, with made-up people, PCs and projects, and pretend models.</sub>
 
@@ -190,7 +217,7 @@ Also in Atlas: models bigger than your graphics card, tools that ask first, GitH
 | --- | --- | --- |
 | Text, pictures, pausing and the workspace, on an RTX 4060 (8 GB) and an RTX 4080 (16 GB) with Windows 11 | Sharing between PCs, guests on a second device, one model split across several cards | A real AMD or Intel card |
 | Proof, with real models on small jobs | Videos, Matrix rooms, GitHub, connectors that need an account | Full-size models on Linux |
-| The installers, on clean Windows, Ubuntu and macOS computers at GitHub, Intel and arm64, without a graphics card | ChatGPT and Grok sign-in, searches on the Home screen | A Mac at home, and full-size models on one |
+| The installers, on clean Windows, Ubuntu and macOS computers at GitHub, Intel and arm64, without a graphics card | ChatGPT and Grok sign-in, searches on the Home screen, email, the phone apps | A Mac at home, and full-size models on one |
 
 A stand-in is a pretend model, card or service that behaves like the real one. The full list, part by part, is in [docs/TESTED.md](docs/TESTED.md).
 
