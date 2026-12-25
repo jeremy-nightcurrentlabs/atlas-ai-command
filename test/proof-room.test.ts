@@ -217,7 +217,8 @@ test('endless loops end as "it froze", and the room goes on', { skip }, async ()
   assert.match(why(tiny, 'go'), /^After pressing "go", it (froze|kept using more)/);
   const alerts = await page('<h1>x</h1><script>while(true)alert("no way out")</script>'); assert.match(basic(alerts, 'answers').why!, /it froze/);
   const reload = await page('<h1>x</h1><script>location.reload()</script>', [check('a', { do: 'wait', ms: 200 })]); assert.equal(reload.checks.length, 1);
-  assert.ok(Date.now() - from < 60_000, 'took ' + (Date.now() - from)); passes(await page('<p>ok</p>', [check('ok', { see: 'text', has: 'ok' })]));
+  // Five pages that never end, each stopped after its own time. GitHub's Windows computers once needed 62 seconds for it.
+  assert.ok(Date.now() - from < 120_000, 'took ' + (Date.now() - from)); passes(await page('<p>ok</p>', [check('ok', { see: 'text', has: 'ok' })]));
 });
 
 test('a page that eats memory is closed, and the room goes on', { skip }, async () => {
