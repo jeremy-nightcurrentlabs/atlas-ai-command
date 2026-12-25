@@ -156,7 +156,11 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     for (const b of order) {
       const build = findBuild(engine, b);
       if (!build) continue;
-      return looked(engine, b, await installBuild(paths, build, m => log('engines', m)));
+      let told = false;
+      return looked(engine, b, await installBuild(paths, build, m => {
+        log('engines', m);
+        if (!told && m.startsWith('downloading')) { told = true; governor.tell(`Downloading the ${engine === 'llama' ? 'text' : 'picture'} engine for this computer. This is done once and can take some minutes.`); }
+      }));
     }
     throw new Error(`No ${engine === 'llama' ? 'text' : 'picture'} engine is published for this kind of machine (${process.platform} ${process.arch})`);
   };

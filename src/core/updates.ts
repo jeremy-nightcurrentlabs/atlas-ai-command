@@ -9,6 +9,7 @@
 //   appimage  the new file takes the place of the old one
 //   setup     Windows: the window closes, and the Setup file does the rest
 //   server    a .deb without a window: Atlas downloads it, and the owner types one line
+//   npm       started with npx, or installed with npm: the owner types one line
 //   source, service, other: Atlas says that there is a newer version, and where
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,7 +25,7 @@ export const PAGE = `https://github.com/${REPO}/releases`;
 export const DEB_SCRIPT = '/usr/lib/atlas-ai-command/install-update';
 const DAY = 86_400_000;
 
-export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'source' | 'service' | 'other';
+export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'npm' | 'source' | 'service' | 'other';
 export type Release = { version: string; notes: string; page: string; file: { name: string; url: string; bytes: number; sha256: string } | null };
 export type ToDesktop = (m: { do: 'restart' } | { do: 'setup'; file: string }) => void;
 export type UpdatesView = { version: string; kind: Kind; found: string | null; megabytes: number; page: string; ready: boolean; doing: string | null; percent: number | null; problem: string | null; line: string | null; lookedAt: number | null };
@@ -33,6 +34,7 @@ export type UpdatesView = { version: string; kind: Kind; found: string | null; m
 export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean } = {}): Kind {
   const root = o.root ?? PROGRAM_DIR, env = o.env ?? process.env, platform = o.platform ?? process.platform;
   if (inServiceMode(env)) return 'service';
+  if (/[\\/]node_modules[\\/]atlas-ai-command$/.test(root)) return 'npm';
   if (!/[\\/]resources[\\/]app$/.test(root)) return 'source';
   if ((o.arch ?? process.arch) !== 'x64') return 'other';
   if (platform === 'win32') return o.desktop ? 'setup' : 'other';
@@ -63,6 +65,9 @@ export function pick(list: unknown, mine: string, kind: Kind, page = PAGE): Rele
   const body = String(best.body ?? '').slice(0, 60_000), notes = /^## What changed\s*\n([\s\S]*?)(?=^## |^\*\*This is a beta|$(?![\s\S]))/m.exec(body)?.[1] ?? '';
   return { version: v, notes: notes.trim().slice(0, 12_000), page: `${page}/tag/v${v}`, file };
 }
+
+/** What to type for a version from npm: the way this copy was started. A beta has the name "next" there. */
+export const npmLine = (v: string, root = PROGRAM_DIR) => `${/[\\/]_npx[\\/]/.test(root) ? 'npx' : 'npm install -g'} atlas-ai-command@${v.includes('-beta.') ? 'next' : 'latest'}`;
 
 /** One word for a shell, for a line the owner copies. */
 export const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -106,7 +111,7 @@ export class Updates {
   view(): UpdatesView {
     const f = this.found, ready = this.isReady();
     return { version: this.mine, kind: this.kind, found: f?.version ?? null, megabytes: Math.round((f?.file?.bytes ?? 0) / 1e6), page: f?.page ?? this.o.page ?? PAGE, ready,
-      doing: this.doing, percent: this.percent, problem: this.problem, line: ready ? this.line ?? (this.kind === 'server' ? this.byHand() : null) : null, lookedAt: this.lookedAt };
+      doing: this.doing, percent: this.percent, problem: this.problem, line: this.kind === 'npm' ? f && npmLine(f.version) : ready ? this.line ?? (this.kind === 'server' ? this.byHand() : null) : null, lookedAt: this.lookedAt };
   }
   private byHand() { return `sudo apt install ${shellWord(this.target()!)}`; }
   private say(words: string | null, percent: number | null = null) { if (this.doing === words && this.percent === percent) return; this.doing = words; this.percent = percent; this.tell(); }

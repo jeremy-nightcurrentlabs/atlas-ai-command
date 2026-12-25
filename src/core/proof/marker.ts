@@ -100,6 +100,7 @@ export function makeMarker(o: { electron?: string } = {}): Marker {
     if (room && !room.dead && room.used < RETIRE_AFTER) return room;
     if (room) { void room.stop(); room = null; }
     return starting ??= (async () => {
+      if (!fs.existsSync(ROOM)) throw new RoomTrouble('The test room is not in this copy of Atlas, which came from npm. It is part of the Atlas app, which you can download from atlasaicommand.com.');
       const bin = o.electron ?? findElectron();
       if (!bin || !fs.existsSync(bin)) throw new RoomTrouble('The test room needs the desktop part of Atlas (Electron), which is not installed here. Run "npm install" in the Atlas folder.');
       let r: Room; try { r = new Room(bin); } catch (e) { throw new RoomTrouble('The test room could not be started: ' + (e as Error).message); }
