@@ -2427,5 +2427,8 @@
 "2539ede5fc":"We also made whole pages from one or two sentences and used them by hand. A brick breaking game and a budget planner got a card with a real fault in them, because no check had looked there. The <1>complete results</1> are on GitHub.",
 "195f37c973":"If you have an AMD or Intel card, a Linux desktop with a graphics card, or two PCs to link, your report is worth a lot. Say what you have, what you pressed and what happened, on <1>the list of problems on GitHub</1>. That page is public, so leave out names, addresses and keys. You need a free GitHub account to write there.",
 "40e8b85f14":"What has been tested in Atlas, and what has not",
-"ab8e8c3932":"tokens per second, benchmark, speed, tokens a second, AMD, Intel, RTX, status, known limits"
+"ab8e8c3932":"tokens per second, benchmark, speed, tokens a second, AMD, Intel, RTX, status, known limits",
+"264af84c5b":"An AI model translated this page from English. If the two differ, <1>the English page</1> counts.",
+"34108bb062":"What is new, repaired and still unfinished in each beta of Atlas AI Command, newest first, and what is finished for the next version.",
+"22ad54dedc":"release notes, changelog, versions, update, new features"
 }

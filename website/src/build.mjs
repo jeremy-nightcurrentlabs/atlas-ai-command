@@ -140,7 +140,7 @@ ${body}
 // ---- Other languages. See src/i18n.mjs. The changelog changes every day and the page for a lost address stands for every folder, so both stay English.
 const ENGLISH = new Set(['/changelog.html', '/404.html']), english = {}, lack = {}; let listing = true;
 const tongues = LANGS.map(l => ({ ...l, words: l.code === 'en' ? null : load(l.code), up: l.code === 'en' ? '' : '/' + l.code }));
-for (const l of tongues) l.t = l.code === 'en' ? s => { if (listing && s) english[number(s)] = s; return null; } : s => { const t = l.words?.[number(s)]; if (t && !wrong(s, t)) return t; (lack[l.code] ??= new Set()).add(s); return null; };
+for (const l of tongues) l.t = l.code === 'en' ? s => { if (listing && s) english[number(s)] = s; return null; } : s => { const t = l.words?.[number(s)]; if (t && !wrong(s, t)) return t; if (s) (lack[l.code] ??= new Set()).add(s); return null; };
 const inOthers = p => !ENGLISH.has(p.url), offered = () => tongues.filter(l => l.code === 'en' || l.words);
 const linksIn = (h, l) => l.up ? h.replace(/<a (?![^>]*\shreflang=)[^>]*>/g, a => a.replace(/(\shref=")(\/[^"#]*\.html)/, (m, x, u) => ENGLISH.has(u) || !out.has(u) ? m : x + l.up + u)) : h;
 const NOTE = '<span>An AI model translated this page from English. If the two differ, <a href="{en}" hreflang="en">the English page</a> counts.</span>';
@@ -193,7 +193,8 @@ ${header({ nav: NAV, logo, here, langs })}${sharePanel({ title: name, url: hidde
 ${lost ? '' : shareEnd()}
 <footer><div class="wrap"><div class="foot-brand">${logo.replace('<img ', '<img loading="lazy" ')}<p>Free and open source under the MIT license. In beta.</p><a class="gh" href="${REPO}">${GITHUB}Atlas on GitHub</a></div>
 <nav aria-label="More pages">${FOOT.map(([h, l]) => `<div><h2>${h}</h2><ul>${l.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}</ul></div>`).join('')}</nav>
-<p class="small">© 2026 NightCurrent Labs LLC. Atlas AI Command is an independent project and is not affiliated with the projects or companies named on this site. The pictures show made-up people, PCs and projects. This site has no cookies and no trackers, and its <a href="/privacy.html">privacy page</a> says what GitHub sees.${l.up ? ' ' + NOTE.replace('{en}', p.url) : ''}</p></div></footer>
+<p class="small">© 2026 NightCurrent Labs LLC. Atlas AI Command is an independent project and is not affiliated with the projects or companies named on this site. The pictures show made-up people, PCs and projects. This site has no cookies and no trackers, and its <a href="/privacy.html">privacy page</a> says what GitHub sees.</p>${l.up ? `
+<p class="small">${NOTE.replace('{en}', p.url)}</p>` : ''}</div></footer>
 </body>
 </html>`;
   // Every address is made relative, so that the site works at the top of a domain, in a folder, and in a preview. The 404 page can be shown anywhere, so it keeps full addresses.
@@ -209,6 +210,9 @@ const signs = h => h.replace(/<(h[23]) id="([^"]+)"([^>]*)>([\s\S]*?)<\/\1>/g, '
 const full = u => SITE + u.replace(/index\.html$/, '');
 const out = new Map(pages.map(p => [p.url, '']));
 for (const p of pages) { listing = inOthers(p); out.set(p.url, render(p)); if (p.words) tongues[0].t(p.words); }
+listing = true;
+// These stand only on the pages in other languages.
+for (const x of ['An AI model translated this page from English. If the two differ, <1>the English page</1> counts.', ...pages.filter(p => p.url === '/changelog.html').flatMap(p => [p.title, p.description, p.words])]) tongues[0].t(x);
 listing = false;
 for (const l of offered().slice(1)) for (const p of pages.filter(inOthers)) out.set(l.up + p.url, render(p, l));
 if (OUT === path.join(root, 'dist')) save('en', english);
@@ -292,6 +296,6 @@ for (const p of listed) {
   if (p.url.startsWith('/guides/') && p.url !== '/guides/index.html' && !guides.includes(p)) problems.push(`${p.url}: a guide without a group is in no list`);
 }
 for (const x of problems) console.log('PROBLEM ' + x);
-for (const l of offered().slice(1)) { const n = lack[l.code]?.size ?? 0; if (n) console.log(`${l.name}: ${n} of ${Object.keys(english).length} pieces are still in English`); }
+for (const l of offered().slice(1)) { const n = lack[l.code]?.size ?? 0; if (n) if (process.argv.includes('--lack')) console.log([...lack[l.code]]); console.log(`${l.name}: ${n} of ${Object.keys(english).length} pieces are still in English`); }
 console.log(`${out.size} pages, ${problems.length} problems`);
 if (problems.length && process.argv.includes('--strict')) process.exit(1);

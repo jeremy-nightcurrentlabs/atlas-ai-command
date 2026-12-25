@@ -20,7 +20,8 @@
   let own = {}; try { own = JSON.parse(document.getElementById('t')?.textContent || '{}') ?? {}; } catch {}
   const t = (text, values = {}) => (Object.hasOwn(own, text) && own[text] || text).replace(/\{(\w+)\}/g, (m, k) => values[k] ?? m);
   const LANG = document.documentElement.lang || 'en', number = n => n.toLocaleString(LANG);
-  const gb = (n, digits = 1) => new Intl.NumberFormat(LANG, { style: 'unit', unit: 'gigabyte', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  // Hebrew puts the unit first for numbers around one, but not for others. Here the number always comes first.
+  const gb = (n, digits = 1) => new Intl.NumberFormat(LANG, { style: 'unit', unit: 'gigabyte', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n).replace(/^GB\u200F(.+)$/, '$1 GB');
   const keep = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} } };
 
   const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -41,7 +42,10 @@
     document.addEventListener('click', e => { if (!e.composedPath().some(x => x.matches?.('#nav,.menu,dialog'))) fold(false); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open') && !$('dialog[open]')) fold(false, true); });
   }
-  const side = $('.side'); if (side && matchMedia('(max-width:56.25em)').matches) side.open = false;
+  const side = $('.side'), small = matchMedia('(max-width:56.25em)');
+  // A tablet that is turned gets the list that its new width needs.
+  if (side) small.addEventListener('change', () => { side.open = !small.matches; });
+  if (side && small.matches) side.open = false;
   else if (side) { const a = $('[aria-current]', side); if (a && a.offsetTop > side.clientHeight * .7) side.scrollTop = a.offsetTop - side.clientHeight / 2; }
   // "On this page" marks the part that is being read.
   const toc = $$('.toc a').map(a => [a, document.getElementById(decodeURIComponent(a.hash.slice(1)))]).filter(x => x[1]);
@@ -91,12 +95,16 @@
     }
   }
   // ---- A picture opens on top of the page, in the colors and the full size of what is shown. A press with Ctrl still opens a tab of its own.
-  const shots = $$('.shot a'), big = i => i.currentSrc.replace(/-720(\.\w+)$/, '$1');
+  const shots = $$('.shot a'), big = i => {
+    // A picture further down that was not loaded yet has no address of its own, so it is read from the page.
+    const from = i.currentSrc || ($$('source', i.parentElement).find(s => !s.media || matchMedia(s.media).matches)?.srcset || i.src).split(' ')[0];
+    return from.replace(/-720(\.\w+)$/, '$1');
+  };
   if (shots.length && globalThis.HTMLDialogElement) {
     let box, at = 0; const sign = d => { const x = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); x.setAttribute('viewBox', '0 0 24 24'); x.setAttribute('aria-hidden', 'true'); const l = document.createElementNS(x.namespaceURI, 'path'); l.setAttribute('d', d); x.append(l); return x; };
     const key = (name, text, d, run) => { const b = make('button', { type: 'button', className: name, title: text, ariaLabel: text }, sign(d)); b.addEventListener('click', run); return b; };
     let pic, told, count, stage, zoomer, sides;
-    const zoom = on => { const now = !stage.classList.contains('zoomed'), to = on ?? now; stage.classList.toggle('zoomed', to); zoomer.ariaPressed = to; if (to) stage.scrollTo((stage.scrollWidth - stage.clientWidth) / 2, 0); };
+    const zoom = on => { const now = !stage.classList.contains('zoomed'), to = on ?? now; stage.classList.toggle('zoomed', to); zoomer.ariaPressed = to; if (to) stage.scrollTo((root.dir === 'rtl' ? -1 : 1) * (stage.scrollWidth - stage.clientWidth) / 2, 0); };
     const show = i => {
       at = (i + shots.length) % shots.length; const img = $('img', shots[at]), cap = $('figcaption', shots[at].closest('.shot'));
       zoom(false); pic.src = big(img); pic.alt = img.alt; pic.width = img.width; pic.height = img.height; told.textContent = cap?.textContent.trim() || img.alt; count.textContent = shots.length > 1 ? t(T.picture, { n: number(at + 1), all: number(shots.length) }) : '';
@@ -108,7 +116,7 @@
       sides = shots.length > 1 ? [back, on] : [];
       box = make('dialog', { className: 'viewer' }, make('div', { className: 'viewer-top' }, count, zoomer, shut), stage, ...sides, told); box.setAttribute('aria-labelledby', 'viewer-text');
       pic.addEventListener('click', () => zoom());
-      box.addEventListener('click', e => { if (e.target === box || e.target === stage) box.close(); });
+      box.addEventListener('click', e => { if (e.target === box || e.target === stage || e.target.matches('.viewer-top')) box.close(); });
       const turn = root.dir === 'rtl' ? -1 : 1;
       box.addEventListener('keydown', e => { if (stage.classList.contains('zoomed') || shots.length < 2) return; const by = { ArrowRight: turn, ArrowLeft: -turn }[e.key]; if (by) { e.preventDefault(); show(at + by); } });
       // A finger that wipes to the side goes to the next picture.
@@ -321,12 +329,14 @@
   // ---- The imitation of the owner switch on the front page.
   const panel = $('figure#switch');
   if (panel) {
-    const TEXT = $('.words', panel).dataset.text.split(' '), words = $('.words', panel), status = $('.status', panel), use = $('.use', panel), free = $('.free', panel), keys = $$('button', panel);
+    // Chinese, Japanese and Thai have no spaces between the words, so the browser finds them.
+    const story = $('.words', panel).dataset.text, TEXT = SOLID.test(story) && globalThis.Intl?.Segmenter ? [...new Intl.Segmenter(LANG, { granularity: 'word' }).segment(story)].map(x => x.segment) : story.split(/(?<= )/);
+    const words = $('.words', panel), status = $('.status', panel), use = $('.use', panel), free = $('.free', panel), keys = $$('button', panel);
     const LEN = use.getTotalLength(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let n = 14, state = 'open', loaded = true, timer = 0, last = false;
     use.style.strokeDasharray = LEN;
     const dial = () => { use.style.strokeDashoffset = LEN * (loaded ? .32 : 1); free.textContent = loaded ? gb(5.1) : gb(16, 0); };
-    const draw = text => { words.textContent = TEXT.slice(0, n).join(' ') + (n < TEXT.length && state !== 'stop' ? ' ▍' : ''); if (text) status.textContent = t(text); dial(); for (const k of keys) k.setAttribute('aria-pressed', k.dataset.to === state); };
+    const draw = text => { words.textContent = TEXT.slice(0, n).join('').trimEnd() + (n < TEXT.length && state !== 'stop' ? ' ▍' : ''); if (text) status.textContent = t(text); dial(); for (const k of keys) k.setAttribute('aria-pressed', k.dataset.to === state); };
     const tick = () => {
       if (n >= TEXT.length) { if (last) { loaded = false; state = 'finish'; return draw(T.heldDone); } return draw(T.finished); }
       n = calm ? TEXT.length : n + 1; draw(); timer = setTimeout(tick, 170);
