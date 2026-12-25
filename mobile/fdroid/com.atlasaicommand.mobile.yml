@@ -1,5 +1,6 @@
 # The recipe for F-Droid: hand it in at https://gitlab.com/fdroid/fdroiddata as metadata/com.atlasaicommand.mobile.yml
-# Before that, put the version to build where it says so below. Not tried on F-Droid's own machines yet.
+# .github/workflows/fdroid.yml tries it with F-Droid's own program, on the system F-Droid builds with.
+# A later version is one more part under "Builds": its name, its commit, and what `node mobile/prepare.mjs numbers` says.
 Categories:
   - Internet
 License: MIT
@@ -22,26 +23,26 @@ RepoType: git
 Repo: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git
 
 Builds:
-  - versionName: VERSION          # such as 0.1.0
-    versionCode: 0                # what `node mobile/prepare.mjs numbers` says for that version
-    commit: vVERSION
+  - versionName: 0.1.0-beta.5
+    versionCode: 100005
+    commit: 1bf41d522467aa94e386e1e7b97ea887efaea663
     subdir: mobile
     sudo:
       - apt-get update
-      - apt-get install -y -t trixie-backports nodejs npm rustup || apt-get install -y nodejs npm rustup
+      - apt-get install -y build-essential pkg-config nodejs npm rustup
     output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
-    prebuild:
-      - npm ci
-    scanignore:
-      - mobile/node_modules
     build:
-      - rustup default stable
-      - rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - rustup toolchain install 1.97.1 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - rustup default 1.97.1
       - export NDK_HOME=$$NDK$$
+      - export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/build"
+      - npm ci
       - node prepare.mjs android
       - node prepare.mjs numbers > numbers.json
       - npx tauri android build --ci --config numbers.json --apk --target aarch64 armv7 x86_64
-    ndk: r27c
+    ndk: 27.0.12077973
 
 AutoUpdateMode: None
 UpdateCheckMode: Tags ^v\d+\.\d+\.\d+$
+CurrentVersion: 0.1.0-beta.5
+CurrentVersionCode: 100005

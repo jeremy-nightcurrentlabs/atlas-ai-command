@@ -127,6 +127,34 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: android, path: mobile/out/files/*, if-no-files-found: error, compression-level: 0, retention-days: 7 }
 
+  # What F-Droid asks for: nothing of Google and no trackers in the app. And the owner's own list for F-Droid, made here with a
+  # key for this one run, so that it is known to work before a version comes out (the job "fdroid" in installers.yml).
+  android-free:
+    name: Android, nothing of Google in it
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: android, path: mobile/got }
+      - name: F-Droid's own scanner
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fdroid" && "$RUNNER_TEMP/fdroid/bin/pip" install --quiet 'fdroidserver==2.4.6'
+          PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"; export PATH
+          "$RUNNER_TEMP/fdroid/bin/fdroid" scanner --verbose --exit-code "$PWD"/got/*.apk
+          # The scanner knows names of programs. These are the words an app with Google's services has in it.
+          mkdir look && unzip -q got/*.apk -d look
+          if grep -rlE 'com/google/(android/gms|firebase|android/play)' look; then echo '::error::Something of Google is in the app'; exit 1; fi
+      - name: The list for F-Droid
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y fdroidserver apksigner > /dev/null
+          FDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 24); echo "::add-mask::$FDROID_KEYSTORE_PASSWORD"; export FDROID_KEYSTORE_PASSWORD
+          keytool -genkeypair -keystore try.p12 -storetype PKCS12 -alias atlas-fdroid -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Atlas test' -storepass:env FDROID_KEYSTORE_PASSWORD
+          FDROID_KEYSTORE_BASE64=$(base64 -w0 try.p12) fdroid/make-list.sh got list
+          ls -la list/repo
+
   android-to-try:
     name: Android, for the trials
     runs-on: ubuntu-24.04
@@ -297,7 +325,7 @@ jobs:
 
   google-play:
     name: Google Play
-    needs: [check, android, try-android]
+    needs: [check, android, android-free, try-android]
     if: inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
