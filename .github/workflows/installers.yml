@@ -448,9 +448,27 @@ jobs:
         with: { name: npm }
       - run: node tools/installer/try-npm.mjs atlas-ai-command-*.tgz
 
+  # After everything else, because its last step sends the signed apps to TestFlight and to the testers on Google Play.
+  phones:
+    name: Phone apps
+    needs: [version, checks, tests-windows, try-windows, try-linux, try-mac, snap, try-npm]
+    permissions: { contents: read }
+    uses: ./.github/workflows/mobile.yml
+    with: { publish: "${{ needs.version.outputs.publish == 'true' }}" }
+    secrets:
+      ANDROID_KEYSTORE_BASE64: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}'
+      ANDROID_KEYSTORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}'
+      ANDROID_KEY_ALIAS: '${{ secrets.ANDROID_KEY_ALIAS }}'
+      ANDROID_KEY_PASSWORD: '${{ secrets.ANDROID_KEY_PASSWORD }}'
+      PLAY_SERVICE_ACCOUNT: '${{ secrets.PLAY_SERVICE_ACCOUNT }}'
+      APPLE_TEAM_ID: '${{ secrets.APPLE_TEAM_ID }}'
+      APPLE_API_KEY_ID: '${{ secrets.APPLE_API_KEY_ID }}'
+      APPLE_API_ISSUER: '${{ secrets.APPLE_API_ISSUER }}'
+      APPLE_API_PRIVATE_KEY: '${{ secrets.APPLE_API_PRIVATE_KEY }}'
+
   publish:
     name: Publish
-    needs: [version, checks, tests-windows, try-windows, try-linux, try-mac, snap, try-npm]
+    needs: [version, checks, tests-windows, try-windows, try-linux, try-mac, snap, try-npm, phones]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -469,6 +487,8 @@ jobs:
           for f in "windows-x64/Atlas-Setup-$VERSION.exe" "windows-arm64/Atlas-Setup-$VERSION-arm64.exe" "linux-x64/Atlas-$VERSION-amd64.deb" "linux-arm64/Atlas-$VERSION-arm64.deb" \
             "linux-x64/Atlas-$VERSION-x86_64.AppImage" "linux-arm64/Atlas-$VERSION-arm64.AppImage" "mac-arm64/Atlas-$VERSION-mac-arm64.dmg" "mac-x64/Atlas-$VERSION-mac-x64.dmg"; do mv "got/$f" out/; done
           mv got/snap-x64/*.snap "out/Atlas-$VERSION-amd64.snap"; mv got/snap-arm64/*.snap "out/Atlas-$VERSION-arm64.snap"
+          # Only apps signed with the owner's key. Whoever installs a test file could never update it.
+          for f in "android/Atlas-$VERSION-android.apk" "ios/Atlas-$VERSION-ios.ipa"; do if [ -f "got/$f" ]; then mv "got/$f" out/; else echo "Not signed, so left out: $f"; fi; done
           (cd out && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           node tools/installer/new-version.ts --notes > notes.md
       - name: A signed note from GitHub about where and from what each file was built
@@ -496,6 +516,9 @@ jobs:
           if [ "$BETA" = true ]; then tag=next; else tag=latest; fi
           npm publish "./got/npm/atlas-ai-command-$VERSION.tgz" --provenance --access public --tag "$tag"
           npm config delete //registry.npmjs.org/:_authToken || true
+          # npm says yes too when it keeps a version back until its owner approves it, as it does with the first one.
+          for _ in $(seq 20); do npm view "atlas-ai-command@$VERSION" version 2> /dev/null | grep -q . && exit 0; sleep 15; done
+          echo "::warning::npm took $VERSION but does not show it. Its owner may have to approve it on npmjs.com, under Staged Packages"
       - name: Show the page
         env: { GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
         run: |

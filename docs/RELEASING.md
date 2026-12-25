@@ -28,7 +28,7 @@ The workflow is [installers.yml](../.github/workflows/installers.yml).
 
 1. It checks that the number is new, and the same everywhere.
 2. It runs all checks of [ci.yml](../.github/workflows/ci.yml) and all tests on Windows.
-3. It builds Atlas for Windows, macOS and Linux, each on Intel or AMD (x64) and on arm64, then the snap and the npm package.
+3. It builds Atlas for Windows, macOS and Linux, each on Intel or AMD (x64) and on arm64, then the snap and the npm package. After all other checks it builds the phone apps too, and they go on the page only when they are signed.
 4. It installs each file on a clean computer of that kind. There it opens the window, checks every engine, asks a small model for an answer, tries a page in the closed room and presses the update button.
 5. Only if all of that passed, it puts the files on a page that nobody sees yet, with their fingerprints and a signed note about where they were built. It publishes to npm, and then shows the page.
 6. It renews the list for apt, and sends the snap to the store.
@@ -45,9 +45,10 @@ Atlas comes out without any of these. Each one adds a part. The values go in the
 
 1. Make an account on [npmjs.com](https://www.npmjs.com/signup), with two-factor sign-in.
 2. For the first version: make a [granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens) for all packages, with "Read and write" and "Bypass two-factor authentication", that ends after 7 days. Save it as the secret `NPM_TOKEN`.
-3. After the first version, GitHub can publish without any token. Do this shortly before the next version, because npm forgets it when it is not used within 2 days. On npm, open the settings of `atlas-ai-command` and add a "Trusted publisher" for GitHub Actions: user `jeremy-nightcurrentlabs`, repository `atlas-ai-command`, workflow `installers.yml`, and allow `npm publish`. Then delete the secret `NPM_TOKEN` on GitHub: it is not needed any more.
+3. npm keeps the first version back. Approve it on npmjs.com, under Staged Packages in your account settings.
+4. After the first version, GitHub can publish without any token. Do this shortly before the next version, because npm forgets it when it is not used within 2 days. On npm, open the settings of `atlas-ai-command` and add a "Trusted publisher" for GitHub Actions: user `jeremy-nightcurrentlabs`, repository `atlas-ai-command`, workflow `installers.yml`, and allow `npm publish`. Then delete the secret `NPM_TOKEN` on GitHub: it is not needed any more.
 
-npm plans to stop direct publishing with such tokens in January 2027, so do step 3 before then.
+npm plans to stop direct publishing with such tokens in January 2027, so do step 4 before then.
 
 ### Mac
 
