@@ -86,10 +86,12 @@ const ICONS = {
   file: ['M5.2 3.4h6.2l3.4 3.4v9.8H5.2z', 'M11.2 3.6v3.4h3.4', 'M7.6 10.6h4.8', 'M7.6 13.4h4.8'],
 };
 
+/** Arrows along the line of reading. They point the other way in Arabic and Hebrew. */
+const TURNS = new Set(['send', 'left', 'right']);
 /** An icon as an SVG element. It takes the colour of the text around it. */
 export function icon(name, size = 18, cls = '') {
   const shapes = ICONS[name] || [];
-  return s('svg', { viewBox: '0 0 20 20', width: size, height: size, class: `ico ${cls}`.trim(), 'aria-hidden': 'true', focusable: 'false' },
+  return s('svg', { viewBox: '0 0 20 20', width: size, height: size, class: `ico${TURNS.has(name) ? ' turns' : ''} ${cls}`.trim(), 'aria-hidden': 'true', focusable: 'false' },
     shapes.map(sh => (typeof sh === 'string'
       ? s('path', { d: sh, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })
       : s('path', { d: sh.f, fill: 'currentColor' }))));

@@ -6,18 +6,18 @@
 .home-p:last-child { margin-bottom: 0; }
 .home-sub { margin: 16px 0 6px; font: 650 16px/1.35 var(--font-body); color: var(--text); }
 
-.home-at { margin-left: 8px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.home-at { margin-inline-start: 8px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .home-pic { display: block; max-width: min(100%, 420px); height: auto; margin: 6px 0; border-radius: var(--r-ctl); }
 .home-chat > .note { margin: 0 0 12px; }
 .home-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.home-chips .btn { white-space: normal; text-align: left; }
+.home-chips .btn { white-space: normal; text-align: start; }
 
 .home-list, .home-finds, .home-searches { list-style: none; margin: 0; padding: 0; }
 .home-list li { display: grid; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; overflow-wrap: anywhere; }
 .home-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
 .home-when { font-weight: 650; color: var(--brass); font-size: 14.5px; }
 .home-points li { display: flex; align-items: baseline; gap: 12px; }
-.home-total { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2.5ch; text-align: right; }
+.home-total { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2.5ch; text-align: end; }
 
 .home-look .seg-buttons { margin-bottom: 14px; }
 .home-look input, .home-box input, .home-box select, #hg-topic { width: 100%; }
@@ -48,7 +48,7 @@
 .home-segs { gap: 0 28px; }
 .home-question { margin: 4px 0 16px; font-size: 21px; line-height: 1.4; font-weight: 600; max-width: 60ch; overflow-wrap: anywhere; }
 .home-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
-.home-answer { justify-content: flex-start; text-align: left; white-space: normal; min-height: 56px; overflow-wrap: anywhere; font-size: 16.5px; }
+.home-answer { justify-content: flex-start; text-align: start; white-space: normal; min-height: 56px; overflow-wrap: anywhere; font-size: 16.5px; }
 .home-letter { color: var(--brass); font-weight: 700; }
 .home-said { font-size: 16.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #home-game .row.end { gap: 8px; }

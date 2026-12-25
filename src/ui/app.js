@@ -1,7 +1,8 @@
 // Atlas AI Command screens: live connection to the core, navigation, the look of the screens, and the footer.
 import { h, swap, api, conn, isUnlocked, onLockChange, lockNow, askPin, toast, notice, when } from './util.js';
 import { icon, mark, wordmark } from './icons.js';
-import { LANGS, langChoice, startWords, useLang } from './words.js';
+import { startWords } from './words.js';
+import { langPicker } from './lang-picker.js';
 import * as dashboard from './dashboard.js';
 import * as tryIt from './try.js';
 import * as proof from './proof.js';
@@ -223,16 +224,6 @@ function renderLook() {
   seg('look-view', VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
   seg('look-size', SIZES, look.size(), v => look.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
   seg('theme', THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
-  const lang = document.getElementById('look-lang');
-  if (!lang.options.length) {
-    lang.append(h('option', { value: 'auto', text: 'Automatic' }), ...LANGS.map(l => h('option', { value: l.code, lang: l.tag, translate: 'no', text: l.name })));
-    lang.addEventListener('change', async () => {
-      if (lang.value === 'auto') window.atlasKeep.remove('atlas-lang'); else window.atlasKeep.set('atlas-lang', lang.value);
-      await useLang(lang.value);
-      window.dispatchEvent(new Event('atlas-look'));      // dates and numbers are drawn again
-    });
-  }
-  lang.value = langChoice();
   // On a wide window the choices are always in sight. On a phone they fold under one line.
   const strip = document.getElementById('look');
   const narrow = document.documentElement.classList.contains('le720');
@@ -253,6 +244,7 @@ function drawChrome() {
   document.getElementById('padlock').addEventListener('click', async () => {
     if (isUnlocked()) { await lockNow(); toast('Locked. Your PIN will be asked for before the next change.'); } else if (await askPin()) toast('Unlocked on this screen for ten minutes.');
   });
+  document.getElementById('look-lang-place').append(langPicker('look-lang'));
   renderLook();
   renderLamp();
   window.addEventListener('atlas-look', () => {

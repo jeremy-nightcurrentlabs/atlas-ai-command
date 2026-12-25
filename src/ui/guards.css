@@ -6,8 +6,8 @@
 .top-lines:has(> .approval-banner:not([hidden]), > .guards-line:not([hidden])) { margin-bottom: 14px; }
 
 .guards-line {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 8px 6px 14px; font-size: 15.5px; color: var(--text);
-  background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface-2); border: 1px solid var(--pause); border-left-width: 4px; border-radius: var(--r-ctl); box-shadow: var(--shadow);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 8px 6px 14px; padding-inline: 14px 8px; font-size: 15.5px; color: var(--text);
+  background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface-2); border: 1px solid var(--pause); border-inline-start-width: 4px; border-radius: var(--r-ctl); box-shadow: var(--shadow);
 }
 .guards-line[hidden] { display: none; }
 .guards-line > .ico { color: var(--pause); flex: none; }
@@ -24,7 +24,7 @@ dialog.confirm.lift .confirm-mark { background: var(--pause); }
 dialog.confirm.lift h2 { font-size: 22px; outline: none; }
 dialog.confirm p.lift-kicker { margin: 0 0 4px; font-size: 14.5px; font-weight: 650; color: var(--text-2); }
 dialog.confirm p.lift-words { color: var(--text); font-size: 16px; margin-bottom: 8px; }
-.lift-risk { display: flex; gap: 12px; margin: 14px 0; padding: 13px 15px; border: 1px solid color-mix(in srgb, var(--pause) 55%, var(--line-2)); border-left: 4px solid var(--pause); border-radius: var(--r-ctl); background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface); }
+.lift-risk { display: flex; gap: 12px; margin: 14px 0; padding: 13px 15px; border: 1px solid color-mix(in srgb, var(--pause) 55%, var(--line-2)); border-inline-start: 4px solid var(--pause); border-radius: var(--r-ctl); background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface); }
 .lift-risk .ico { color: var(--pause); flex: none; margin-top: 1px; }
 .lift-risk strong { font-weight: 700; }
 dialog.confirm .lift-risk p { margin: 4px 0 0; color: var(--text); font-size: 16px; line-height: 1.5; }
@@ -46,15 +46,15 @@ dialog.confirm p.lift-after { margin: 12px 0 0; font-size: 15px; }
 .folds.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; }
 .folds li { display: flex; align-items: flex-start; gap: 14px; padding: 5px 0; border-top: 1px solid var(--line); }
 .folds:not(.two) li:first-child, .folds.two li:nth-child(-n+2) { border-top: 0; }
-.folds li.is-off { margin: 0 -10px; padding-left: 10px; padding-right: 10px; background: var(--pause-wash); border-radius: var(--r-ctl); }
+.folds li.is-off { margin: 0 -10px; padding-inline-start: 10px; padding-inline-end: 10px; background: var(--pause-wash); border-radius: var(--r-ctl); }
 .folds details { flex: 1; min-width: 0; }
 .folds summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; min-height: 46px; font-size: 16px; line-height: 1.35; }
 .folds summary::-webkit-details-marker { display: none; }
 .fold-title { font-weight: 600; }
-.fold-state { font-size: 14px; font-weight: 600; color: var(--tone); text-align: right; }
+.fold-state { font-size: 14px; font-weight: 600; color: var(--tone); text-align: end; }
 .folds details[open] .check-more .closed, .folds details:not([open]) .check-more .opened { display: none; }
 .folds summary:hover .check-more { color: var(--text); text-decoration: underline; }
-.fold-words { margin: 0 0 10px 40px; font-size: 15px; line-height: 1.5; color: var(--text-2); max-width: 70ch; }
+.fold-words { margin: 0 0 10px 40px; margin-inline: 40px 0; font-size: 15px; line-height: 1.5; color: var(--text-2); max-width: 70ch; }
 .folds .btn { flex: none; min-height: 44px; min-width: 96px; margin-top: 1px; white-space: nowrap; }
 .fold-note { margin: 10px 0 0; padding-top: 12px; border-top: 1px solid var(--line); max-width: 75ch; }
 .content-own { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -73,7 +73,7 @@ dialog.confirm p.lift-after { margin: 12px 0 0; font-size: 15px; }
 
 :root.le720 {
   .top-lines { top: calc(var(--bar-h) + 6px); gap: 6px; }
-  .guards-line { font-size: 14.5px; padding: 5px 6px 5px 10px; gap: 4px 8px; }
+  .guards-line { font-size: 14.5px; padding: 5px 6px 5px 10px; padding-inline: 10px 6px; gap: 4px 8px; }
   .guards-line-words { flex-basis: 100px; }
   .guards-line-names { display: none; }        /* a phone has no room for the names: "Show each" lists them */
   .guards-line-acts { gap: 6px; }
@@ -84,7 +84,7 @@ dialog.confirm p.lift-after { margin: 12px 0 0; font-size: 15px; }
   .folds li { gap: 8px; }
   .folds summary { grid-template-columns: 30px auto minmax(0, 1fr); gap: 0 10px; padding: 6px 0; }
   .fold-title { grid-column: 2 / -1; }
-  .fold-state { grid-column: 2; text-align: left; }
+  .fold-state { grid-column: 2; text-align: start; }
   .folds .check-more { display: inline; }
   .folds .fold-title:nth-last-child(2) + .check-more { grid-column: 2 / -1; }
   .folds .btn { min-width: 0; align-self: flex-start; margin-top: 6px; padding: 8px 10px; }

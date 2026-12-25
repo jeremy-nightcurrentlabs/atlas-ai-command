@@ -106,7 +106,7 @@ body.offline .mesh-node { cursor: not-allowed; }
 .mesh-queue-card { border: 1px solid var(--line-2); border-radius: var(--r-key); padding: 8px 14px 12px; background: var(--surface-2); min-width: 0; }
 .mesh-queue-card.me { border-top: 3px solid var(--brass-fill); padding-top: 6px; }
 .mesh-queue-card h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.mesh-queue-name { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0; font: 650 16px/1.25 var(--font-body); color: var(--text); background: none; border: 0; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.mesh-queue-name { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 0; padding: 0; font: 650 16px/1.25 var(--font-body); color: var(--text); background: none; border: 0; cursor: pointer; text-align: start; overflow-wrap: anywhere; }
 .mesh-queue-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .mesh-queue-name .ico { color: var(--text-3); }
 .mesh-linkword { display: inline-flex; align-items: center; gap: 7px; font: 600 14px/1.2 var(--font-body); color: var(--text-2); white-space: nowrap; flex: none; }
@@ -117,7 +117,7 @@ body.offline .mesh-node { cursor: not-allowed; }
 .mesh-work.running .mesh-work-ico { color: var(--star); }
 .mesh-work-top { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .mesh-work .row-sub, .mesh-models .row-sub { overflow-wrap: anywhere; }
-.mesh-work-end { flex: none; display: grid; justify-items: end; gap: 3px; font-size: 14px; color: var(--text-2); max-width: 46%; text-align: right; }
+.mesh-work-end { flex: none; display: grid; justify-items: end; gap: 3px; font-size: 14px; color: var(--text-2); max-width: 46%; text-align: end; }
 .mesh-run { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
 .mesh-run.on { color: var(--star); }
 .mesh-time { font-size: 13.5px; font-variant-numeric: tabular-nums; }
@@ -125,17 +125,17 @@ body.offline .mesh-node { cursor: not-allowed; }
 .mesh-tag.quiet { color: var(--text-2); background: none; border-color: var(--line-2); }
 .mesh-one-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 .mesh-one-name { font: 700 21px/1.25 var(--font-body); overflow-wrap: anywhere; }
-.mesh-one-head .btn { margin-left: auto; }
+.mesh-one-head .btn { margin-inline-start: auto; }
 .mesh-words { margin: 0 0 12px; color: var(--text-2); }
 .mesh-one { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 28px; margin-top: 14px; }
-.mesh-loaded { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--text-2); margin-top: 2px; max-width: 46%; text-align: right; }
+.mesh-loaded { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 14px; color: var(--text-2); margin-top: 2px; max-width: 46%; text-align: end; }
 .mesh-loaded.on { color: var(--text); font-weight: 600; }
 .mesh-loaded.on .ico { color: var(--go); }
 .mesh-facts { margin: 0; }
 .mesh-facts div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; }
 .mesh-facts div:first-child { border-top: 0; padding-top: 2px; }
 .mesh-facts dt { color: var(--text-2); }
-.mesh-facts dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.mesh-facts dd { margin: 0; font-weight: 600; text-align: end; overflow-wrap: anywhere; }
 
 /* ---- choices, preferences, rankings ---- */
 .mesh-choices { list-style: none; margin: 0; padding: 0; }
@@ -144,7 +144,7 @@ body.offline .mesh-node { cursor: not-allowed; }
 .mesh-choices p { margin: 3px 0 0; color: var(--text-2); font-size: 15px; }
 .mesh-choice-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .mesh-choice-to { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--star); font-size: 15px; }
-.mesh-when { margin-left: auto; font-size: 14px; color: var(--text-3); }
+.mesh-when { margin-inline-start: auto; font-size: 14px; color: var(--text-3); }
 .options.mesh-modes { grid-template-columns: minmax(0, 1fr); }
 .mesh-pool-note { margin: 16px 0 0; }
 .mesh-trial-out { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -158,16 +158,16 @@ body.offline .mesh-node { cursor: not-allowed; }
 .mesh-rank-in { display: flex; align-items: center; gap: 12px; }
 .mesh-place { font: 500 15px/1 var(--font-mono); color: var(--text-3); width: 22px; flex: none; }
 .mesh-mark-in { display: flex; align-items: center; gap: 12px; }
-.mesh-mark-in .fig { width: 30px; text-align: right; font-weight: 600; font-size: 16px; }
+.mesh-mark-in .fig { width: 30px; text-align: end; font-weight: 600; font-size: 16px; }
 .mesh-mark-in .bar { width: clamp(80px, 16vw, 240px); }
 .mesh-votes { white-space: nowrap; }
-.mesh-vote { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font: 500 15px/1.2 var(--font-mono); }
+.mesh-vote { display: inline-flex; align-items: center; gap: 6px; margin-inline-end: 14px; font: 500 15px/1.2 var(--font-mono); }
 .mesh-vote .ico { color: var(--text-3); }
 .mesh-stars-in { display: flex; align-items: center; }
 .mesh-star-btn { width: 38px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: var(--text-3); cursor: pointer; border-radius: 6px; }
 .mesh-star-btn.on { color: var(--brass-fill); }
 .mesh-star-btn:hover { background: var(--star-wash); color: var(--brass); }
-.mesh-stars-in .linkish { margin-left: 8px; }
+.mesh-stars-in .linkish { margin-inline-start: 8px; }
 
 /* ---- in a window of its own: the map first, as large as the window allows ---- */
 body.mesh-alone main { max-width: none; padding: 12px 14px; min-height: var(--vh); }
@@ -178,12 +178,12 @@ body.mesh-alone { --bar-h: 0px; }
 :root:not(.le1000) body.mesh-alone .mesh-queues, :root:not(.le1000) body.mesh-alone .mesh-one { grid-template-columns: minmax(0, 1fr); }
 
 /* ---- under an answer: why this model, and thumbs (Try it and Ask Atlas) ---- */
-.route-line { margin-top: 10px; padding: 9px 12px; border-left: 3px solid var(--brass-fill); background: var(--brass-wash); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; font-size: 15px; }
+.route-line { margin-top: 10px; padding: 9px 12px; border-inline-start: 3px solid var(--brass-fill); background: var(--brass-wash); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; font-size: 15px; }
 .route-line p { margin: 0; display: flex; gap: 8px; }
 .route-line p .ico { margin-top: 3px; color: var(--brass); }
 .route-line summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; color: var(--brass); font-weight: 600; list-style: none; }
 .route-line summary::-webkit-details-marker { display: none; }
-.route-line summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.route-line summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 9px; margin-inline: 9px 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .route-line details[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
 .route-options { list-style: none; margin: 0; padding: 0; }
 .route-options li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 8px 0; border-top: 1px solid var(--line-2); }
@@ -211,7 +211,7 @@ body.mesh-alone { --bar-h: 0px; }
 :root.le720 {
   .mesh-map-head .btn, .mesh-invite .btn { width: 100%; }
   .mesh-one { grid-template-columns: minmax(0, 1fr); }
-  .mesh-one-head .btn { margin-left: 0; width: 100%; }
+  .mesh-one-head .btn { margin-inline-start: 0; width: 100%; }
   .mesh-detail { padding: 14px; }
   .mesh-queues { grid-template-columns: minmax(0, 1fr); }
   .mesh-name { font-size: 14.5px; }

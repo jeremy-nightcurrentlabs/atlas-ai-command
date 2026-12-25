@@ -43,7 +43,7 @@
 .tools-honest .ico { flex: none; margin-top: 2px; color: var(--text-3); }
 
 /* ---- your own tools ---- */
-.own-draft { border-color: var(--brass-fill); border-left-width: 4px; background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface); }
+.own-draft { border-color: var(--brass-fill); border-inline-start-width: 4px; background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface); }
 .own-draft-kicker { display: flex; align-items: center; gap: 9px; font: 650 14px/1.2 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--brass); margin-bottom: 8px; }
 .own-title { font: 600 22px/1.25 var(--font-display, var(--font-body)); margin: 0 0 4px; }
 .own-desc { margin: 0; font-size: 16px; color: var(--text); max-width: 75ch; }

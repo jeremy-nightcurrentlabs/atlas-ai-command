@@ -17,7 +17,7 @@
 .people-address .strong { display: block; font-size: 16px; }
 .people-address .row-sub { display: block; }
 .people-open { margin-top: 14px; display: grid; gap: 10px; }
-.people-link { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--inset); max-width: 720px; }
+.people-link { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; padding-inline: 14px 8px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--inset); max-width: 720px; }
 .people-link .mono { flex: 1; min-width: 0; font: 500 16px/1.4 var(--font-mono); color: var(--text); overflow-wrap: anywhere; user-select: all; }
 .people-open .note, #people-door > .note { margin: 0; max-width: 90ch; }
 #people-door > .note { margin-top: 14px; }
@@ -30,7 +30,7 @@
 .people-steps summary::-webkit-details-marker { display: none; }
 .people-steps .check-more { color: var(--brass); font-weight: 600; }
 .people-steps[open] .closed, .people-steps:not([open]) .opened { display: none; }
-.people-steps ol, .chat-steps { margin: 0; padding: 4px 18px 14px 40px; display: grid; gap: 8px; font-size: 15.5px; color: var(--text); max-width: 90ch; }
+.people-steps ol, .chat-steps { margin: 0; padding: 4px 18px 14px 40px; padding-inline: 40px 18px; display: grid; gap: 8px; font-size: 15.5px; color: var(--text); max-width: 90ch; }
 .people-steps li::marker, .chat-steps li::marker { color: var(--brass); font-weight: 700; }
 .people-port { margin-top: 14px; flex-wrap: wrap; }
 .people-port .hint { margin: 0; }
@@ -57,7 +57,7 @@
 /* ---- invitations ---- */
 .people-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; }
 .people-invite-form .field { margin: 10px 0; }
-.people-fresh { border: 1px solid var(--brass-fill); border-left-width: 4px; border-radius: var(--r-ctl); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface); padding: 14px 16px; margin-bottom: 16px; display: grid; gap: 10px; }
+.people-fresh { border: 1px solid var(--brass-fill); border-inline-start-width: 4px; border-radius: var(--r-ctl); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface); padding: 14px 16px; margin-bottom: 16px; display: grid; gap: 10px; }
 .people-fresh p { margin: 0; }
 .people-fresh-title { display: flex; align-items: center; gap: 9px; font: 650 14px/1.2 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--brass); }
 .people-code-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
@@ -66,7 +66,7 @@
 .people-invites li, .people-groups li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .people-invites li:last-child, .people-groups li:last-child { border-bottom: 0; padding-bottom: 2px; }
 .people-invites .grow, .people-groups .grow { min-width: 200px; }
-.people-members { font-weight: 500; font-size: 14.5px; color: var(--text-2); margin-left: 10px; }
+.people-members { font-weight: 500; font-size: 14.5px; color: var(--text-2); margin-inline-start: 10px; }
 
 /* ---- the group box ---- */
 dialog.confirm:has(.people-group-form) { --box-w: 620px; }
@@ -80,7 +80,7 @@ dialog.confirm:has(.people-group-form) { --box-w: 620px; }
 .chat-state { margin: 2px 0 12px; display: grid; gap: 6px; justify-items: start; }
 .chat-detail { font-size: 15.5px; color: var(--text); max-width: 80ch; margin: 0; }
 .chat-file { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
-.chat-steps { padding-left: 26px; padding-bottom: 6px; }
+.chat-steps { padding-inline-start: 26px; padding-bottom: 6px; }
 #chat-settings .field { max-width: 720px; }
 #chat-rooms { width: 100%; font-family: var(--font-mono); font-size: 15px; resize: vertical; }
 #chat-matrix .note { margin-top: 12px; max-width: 90ch; }
@@ -101,7 +101,7 @@ dialog.confirm:has(.people-group-form) { --box-w: 620px; }
   .people-link { flex-wrap: wrap; padding: 10px; }
   .people-link .mono { flex-basis: 100%; font-size: 15px; }
   .person-acts .btn { flex: 1 1 46%; justify-content: center; }
-  .people-steps ol { padding-left: 34px; }
+  .people-steps ol { padding-inline-start: 34px; }
 }
 
 .person-help { margin: 8px 0 0; }

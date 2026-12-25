@@ -10,7 +10,7 @@
 /* the four moments, as a line of dots */
 .proof-steps { list-style: none; display: flex; margin: 0 0 14px; padding: 0; }
 .proof-steps li { display: flex; align-items: center; gap: 9px; font: 600 15px/1.2 var(--font-body); color: var(--text-3); }
-.proof-steps li + li::before { content: ""; width: clamp(14px, 5vw, 64px); height: 1px; margin: 0 5px 0 14px; background: var(--line-2); }
+.proof-steps li + li::before { content: ""; width: clamp(14px, 5vw, 64px); height: 1px; margin: 0 5px 0 14px; margin-inline: 14px 5px; background: var(--line-2); }
 .proof-dot { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line-2); font: 600 13px/1 var(--font-mono); }
 .proof-steps .was { color: var(--text-2); }
 .proof-steps .was .proof-dot { color: var(--go); border-color: color-mix(in srgb, var(--go) 50%, transparent); background: var(--go-wash); }
@@ -20,9 +20,9 @@
 /* the list beside the work */
 .proof-list .proof-new { width: 100%; margin-bottom: 10px; }
 .proof-rows { list-style: none; margin: 0 -10px; padding: 0; max-height: max(300px, calc(var(--vh) - 380px)); overflow: auto; scrollbar-width: thin; }
-.proof-row { display: grid; gap: 3px; width: 100%; min-height: 44px; padding: 10px 10px 10px 12px; cursor: pointer; font: inherit; color: var(--text); text-align: left; background: none; border: 0; border-left: 3px solid transparent; border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
+.proof-row { display: grid; gap: 3px; width: 100%; min-height: 44px; padding: 10px 10px 10px 12px; padding-inline: 12px 10px; cursor: pointer; font: inherit; color: var(--text); text-align: start; background: none; border: 0; border-inline-start: 3px solid transparent; border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
 .proof-row:hover { background: var(--surface-2); }
-.proof-row.on { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-left-color: var(--brass-fill); }
+.proof-row.on { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-inline-start-color: var(--brass-fill); }
 /* on the tint of the open row the plain tone is a little too faint */
 .proof-row.on .pill { color: color-mix(in srgb, var(--tone) 85%, var(--text)); }
 .proof-row:focus-visible { outline-offset: -3px; }
@@ -36,7 +36,7 @@
 .proof-q { display: block; font: 700 25px/1.25 var(--font-body); letter-spacing: -.01em; margin-bottom: 14px; }
 .proof-ask textarea { font-size: 18px; line-height: 1.5; padding: 14px 16px; min-height: 142px; }
 .proof-tryrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; }
-.proof-tryword { font-size: 14.5px; color: var(--text-2); margin-right: 2px; }
+.proof-tryword { font-size: 14.5px; color: var(--text-2); margin-inline-end: 2px; }
 .proof-chip { font: 600 14.5px/1.2 var(--font-body); min-height: 44px; padding: 8px 16px; border-radius: 22px; cursor: pointer; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-2); }
 .proof-chip:hover:not(:disabled) { border-color: var(--text-3); background: var(--surface-3); }
 .proof-chip:disabled { border-style: dashed; color: var(--text-3); cursor: default; }
@@ -56,16 +56,16 @@
 .proof-title h2 { font: 700 23px/1.3 var(--font-body); letter-spacing: -.01em; overflow-wrap: anywhere; min-width: 0; padding-top: 5px; }
 .proof-title .btn { flex: none; }
 details.tech.proof-asked { border-top: 0; margin: 0; }
-.proof-asked .proof-words { margin: 0 0 8px; padding: 0 0 0 14px; border-left: 3px solid var(--line-2); color: var(--text); font-size: 15.5px; }
+.proof-asked .proof-words { margin: 0 0 8px; padding: 0 0 0 14px; padding-inline: 14px 0; border-inline-start: 3px solid var(--line-2); color: var(--text); font-size: 15.5px; }
 .proof-agree { padding: 20px 24px 22px; }
 .proof-agree h3 { margin-top: 8px; }
 .proof-agree > .hint { margin-bottom: 12px; }
 .proof-done { list-style: none; counter-reset: done; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
 .proof-done li { counter-increment: done; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
-.proof-done li::before { content: counter(done); font: 500 14px/44px var(--font-mono); color: var(--text-3); text-align: right; padding-right: 4px; }
+.proof-done li::before { content: counter(done); font: 500 14px/44px var(--font-mono); color: var(--text-3); text-align: end; padding-inline-end: 4px; }
 .proof-done textarea { field-sizing: content; min-height: 44px; resize: none; line-height: 1.45; padding: 10px 12px; }
 .proof-done .btn { min-height: 44px; }
-.proof-agree > div > .btn[data-key="proof-add"] { margin-left: 32px; }
+.proof-agree > div > .btn[data-key="proof-add"] { margin-inline-start: 32px; }
 .proof-names { margin-top: 20px; }
 .proof-names ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 26px; }
 .proof-names li { display: grid; grid-template-columns: minmax(0, 11ch) minmax(0, 1fr); gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14.5px; overflow-wrap: anywhere; }
@@ -83,14 +83,14 @@ details.tech.proof-asked { border-top: 0; margin: 0; }
 
 /* 3. working */
 .proof-main .stack > .panel, .proof-now { padding: 20px 24px; }
-.proof-main details > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px 0 2px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; transform: rotate(-45deg); transition: transform .15s; }
+.proof-main details > summary::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px 0 2px; margin-inline: 2px 3px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; transform: rotate(-45deg); transition: transform .15s; }
 .proof-main details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .proof-doing { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 14px 0 16px; font-size: 19px; font-weight: 600; }
 .proof-doing .working { color: var(--text); overflow-wrap: anywhere; }
 .proof-doing .working::before { flex: none; }
 .proof-since { font-size: 15px; font-weight: 500; color: var(--text-3); }
 .proof-tries { display: flex; gap: 12px; margin: 4px 0 14px; min-width: 0; }
-.proof-key { flex: none; display: grid; grid-template-rows: repeat(3, 13px); gap: 3px; align-content: start; font: 500 13px/13px var(--font-body); color: var(--text-2); text-align: right; white-space: nowrap; }
+.proof-key { flex: none; display: grid; grid-template-rows: repeat(3, 13px); gap: 3px; align-content: start; font: 500 13px/13px var(--font-body); color: var(--text-2); text-align: end; white-space: nowrap; }
 .proof-marks { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px 6px; min-width: 0; }
 .proof-bars { display: grid; grid-template-rows: repeat(3, 13px); gap: 3px; width: 26px; }
 .proof-bars i { display: block; border-radius: 2px; overflow: hidden; background: var(--track); }
@@ -113,7 +113,7 @@ details.tech.proof-asked { border-top: 0; margin: 0; }
 .proof-print { font: 600 15px/1.3 var(--font-mono); color: var(--brass); white-space: nowrap; }
 .proof-sealed > .proof-label { margin: 16px 0 4px; }
 .proof-sealed > .small { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
-.proof-plain { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+.proof-plain { margin: 4px 0 0; padding-inline-start: 20px; display: grid; gap: 4px; }
 .proof-plain li::marker { color: var(--brass-fill); }
 
 /* 4. the card */
@@ -161,8 +161,8 @@ details.tech.proof-asked { border-top: 0; margin: 0; }
 .proof-bestrow .proof-tries { margin: 0; }
 /* the owner is asked: read, try, decide */
 .proof-decide { list-style: none; counter-reset: step; margin: 20px 0 14px; padding: 0; display: grid; gap: 16px; }
-.proof-decide > li { counter-increment: step; position: relative; padding-left: 42px; min-width: 0; overflow-wrap: anywhere; }
-.proof-decide > li::before { content: counter(step); position: absolute; left: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--brass-fill); color: var(--brass); font: 600 14px/1 var(--font-mono); }
+.proof-decide > li { counter-increment: step; position: relative; padding-inline-start: 42px; min-width: 0; overflow-wrap: anywhere; }
+.proof-decide > li::before { content: counter(step); position: absolute; inset-inline-start: 0; top: -2px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--brass-fill); color: var(--brass); font: 600 14px/1 var(--font-mono); }
 .proof-decide > li > * + * { margin-top: 8px; }
 .proof-decide .hint { display: block; margin-bottom: 0; max-width: 78ch; }
 .proof-exam { list-style: none; margin: 10px 0 0; padding: 0; }
@@ -188,14 +188,14 @@ form.panel > .proof-longs:first-child { margin-top: 0; }
 :root.le720 {
   .proof-steps { justify-content: space-between; }
   .proof-steps li { flex-direction: column; gap: 5px; font-size: 13.5px; position: relative; flex: 1; }
-  .proof-steps li + li::before { position: absolute; top: 13px; right: calc(50% + 18px); left: calc(-50% + 18px); width: auto; margin: 0; }
+  .proof-steps li + li::before { position: absolute; top: 13px; inset-inline-end: calc(50% + 18px); inset-inline-start: calc(-50% + 18px); width: auto; margin: 0; }
   .proof-agree, .proof-now, .proof-main .stack > .panel { padding: 16px 14px; }
   .proof-q { font-size: 22px; }
   .proof-check, .proof-go { flex-direction: column; align-items: stretch; }
   .proof-go .btn { width: 100%; }
   .proof-done li { grid-template-columns: 20px minmax(0, 1fr); }
   .proof-done li .btn { grid-column: 2; justify-self: start; min-height: 44px; }
-  .proof-agree > div > .btn[data-key="proof-add"] { margin-left: 28px; }
+  .proof-agree > div > .btn[data-key="proof-add"] { margin-inline-start: 28px; }
   .proof-who { grid-template-columns: minmax(0, 1fr); }
   .proof-seal-top { flex-wrap: wrap; }
   .proof-fp { justify-items: start; }
@@ -205,7 +205,7 @@ form.panel > .proof-longs:first-child { margin-top: 0; }
   .proof-best { grid-template-columns: minmax(0, 1fr); }
   .proof-exam li { flex-wrap: wrap; align-items: flex-start; }
   .proof-exam .grow { flex: 1 1 70%; }
-  .proof-exam .btn { margin-left: 39px; }
+  .proof-exam .btn { margin-inline-start: 39px; }
   .proof-card { padding: 20px 18px 10px; outline-offset: -6px; }
   .proof-verdict { gap: 14px; align-items: flex-start; margin: 16px 0 18px; }
   .proof-verdict .seal { width: 60px; height: 60px; }
