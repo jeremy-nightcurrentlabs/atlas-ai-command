@@ -196,6 +196,7 @@ try {
 } catch (e) {
   if (e !== DONE) {
     await app?.picture('failed').catch(() => {});
+    console.log('On the page:', await app?.run(`return location.href + ' ' + (document.getElementById('atlas-said')?.textContent ?? '')`).catch(x => x.message));
     if (app?.adb) console.log(app.adb('shell', 'ls -l /sdcard/Download; logcat -d -v brief Atlas:V AndroidRuntime:E chromium:W "*:S" | tail -40'));
     throw e;
   }

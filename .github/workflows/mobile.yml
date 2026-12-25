@@ -27,7 +27,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: phone-apps-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Two runs that send out an app wait for each other. Others need not: a phone build can wait long for a free Mac.
+  group: phone-apps-${{ github.workflow }}-${{ inputs.publish && 'publish' || github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 defaults:
   run:
