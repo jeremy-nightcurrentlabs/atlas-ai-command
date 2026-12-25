@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.util.Log
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
@@ -78,10 +79,11 @@ class MainActivity : TauriActivity() {
     say("Saving the file.")
     thread {
       val words = try {
-        val name = clean(if (own) nameIn(url) else URLUtil.guessFileName(url, disposition, type))
+        val name = clean(if (own) nameIn(url) else named(disposition) ?: URLUtil.guessFileName(url, disposition, type))
         open(url, own, cookie).use { input -> write(name, input) }
         "Saved in Downloads: $name"
-      } catch (_: Exception) {
+      } catch (e: Exception) {
+        Log.w("Atlas", "A file could not be saved", e)
         "The file could not be saved. Try again."
       }
       runOnUiThread { say(words) }
@@ -98,6 +100,10 @@ class MainActivity : TauriActivity() {
     if (line.responseCode != 200) throw java.io.IOException("code ${line.responseCode}")
     return line.inputStream
   }
+
+  /** The name the PC gives the file, in the form that keeps every letter. Older versions of Android do not read that form. */
+  private fun named(disposition: String?) =
+    Regex("filename\\*=UTF-8''([^;\\s]+)", RegexOption.IGNORE_CASE).find(disposition ?: "")?.let { Uri.decode(it.groupValues[1]) }
 
   private fun nameIn(url: String) = Uri.decode(url.substringBefore(',').substringAfter(";name=", "file.txt").substringBefore(';'))
 
