@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Builds the app the way F-Droid does, from the commit that is checked out. .github/workflows/fdroid.yml runs this inside
+# F-Droid's own image, whose rules are followed here: https://gitlab.com/fdroid/fdroiddata/-/blob/master/.gitlab-ci.yml
+#   try-recipe.sh <folder with the repository> <version> <its number for the stores> <folder for the result>
+set -eu
+from=$1 version=$2 number=$3 to=$4 id=com.atlasaicommand.mobile
+# shellcheck disable=SC1091 # it is in the image
+. /etc/profile.d/bsenv.sh
+: "${fdroidserver:?}" "${home_vagrant:?}"
+apt-get -qq update && apt-get -qq install -y sudo git openjdk-21-jdk-headless > /dev/null
+update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+[ -x "$fdroidserver/fdroid" ] || git clone -q --depth 1 https://gitlab.com/fdroid/fdroidserver.git "$fdroidserver"
+[ ! -d "$home_vagrant/gradlew-fdroid/.git" ] || git -C "$home_vagrant/gradlew-fdroid" pull -q || true
+# The code as it is here, under the name of this commit, so that a change can be tried before it is published.
+git config --system --add safe.directory '*'
+commit=$(git -C "$from" rev-parse HEAD); git clone -q --bare "$from" /opt/atlas.git
+mkdir -p "$home_vagrant/metadata" "$home_vagrant"/{build,logs,tmp,unsigned,.android,.gradle}
+sed -e "s|^Repo: .*|Repo: file:///opt/atlas.git|" -e "s|versionName: .*|versionName: $version|" -e "s|versionCode: .*|versionCode: $number|" -e "s|commit: .*|commit: $commit|" \
+  -e "s|^CurrentVersion: .*|CurrentVersion: $version|" -e "s|^CurrentVersionCode: .*|CurrentVersionCode: $number|" "$from/mobile/fdroid/$id.yml" > "$home_vagrant/metadata/$id.yml"
+chown -R vagrant "$home_vagrant"
+cd "$home_vagrant"
+run() { sudo --preserve-env --user vagrant env PATH="$fdroidserver:$PATH" PYTHONPATH="$fdroidserver" PYTHONUNBUFFERED=true HOME="$home_vagrant" GRADLE_USER_HOME="$home_vagrant/.gradle" fdroid "$@"; }
+# First the recipe itself.
+run lint "$id" || { echo "F-Droid finds fault with the recipe" >&2; exit 1; }
+unset CI
+run build --verbose --test --refresh-scanner --on-server --no-tarball "$id:$number"
+cp "tmp/${id}_$number.apk" "$to/"

@@ -35,6 +35,14 @@ jobs:
         run: |
           node src/build.mjs --strict
           node --test test/*.test.mjs
+      # Made and signed by the job "fdroid" in installers.yml. The F-Droid app reads it at /fdroid/repo.
+      - name: The list for F-Droid, once there is one
+        if: github.event_name != 'pull_request'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          if ! gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -xF fdroid; then echo 'There is none yet'; exit 0; fi
+          gh release download fdroid --pattern fdroid-repo.tar.gz --dir "$RUNNER_TEMP"
+          mkdir -p website/dist/fdroid && tar -C website/dist/fdroid -xzf "$RUNNER_TEMP/fdroid-repo.tar.gz" && ls website/dist/fdroid/repo
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request'
         with: { path: website/dist, include-hidden-files: true }
