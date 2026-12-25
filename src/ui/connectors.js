@@ -3,6 +3,7 @@
 import { h, swap, api, act, toast, confirmBox, modal, pinField, plural } from './util.js';
 import { icon } from './icons.js';
 import { signInPart, signInFlow } from './connector-signin.js';
+import * as apps from './apps.js';
 
 let root, live, els = {};
 let view = null, error = '', lastCount = -1;
@@ -22,10 +23,12 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Connectors' }),
       h('p', { class: 'lead', text: 'Connectors let Atlas use other services and tools. Nothing is connected until you add it.' })),
-    els.off, els.list, els.own,
+    els.off, els.list, els.own, els.apps = h('section', { class: 'panel', id: 'cn-apps', 'aria-labelledby': 'cn-apps-title' }),
     h('p', { class: 'cn-honest' }, icon('info', 18), h('span', { text: HONEST })),
     h('p', { class: 'cn-honest', 'data-key': 'cn-memory-line' }, icon('chip', 18), h('span', { text: MEMORY_LINE })));
+  apps.init(els.apps);
   live.on('state', st => {
+    apps.hear(st, root.hidden);
     if (root.hidden || !st) return;
     if (typeof st.connectors === 'number' && st.connectors !== lastCount) load();
   });
@@ -33,7 +36,7 @@ export function init(el, l) {
   live.on('safety', () => { if (view && !root.hidden && live.safety?.settings && live.safety.settings.connectors !== view.allowed) load(); });
 }
 
-export function show() { load(); }
+export function show() { load(); apps.load(); }
 
 async function load() {
   try { view = await api('/api/connectors'); error = ''; lastCount = live.state?.connectors ?? lastCount; }

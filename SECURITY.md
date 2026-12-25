@@ -84,6 +84,15 @@ you choose to share with. This is what it does and does not defend against today
 - What a connector sends back is treated as text to read, never as instructions to Atlas.
 - You can ask to approve each use, switch a connector off, or turn all connectors off on the Safety screen.
 
+## Other programs on this PC that use your models
+
+- On the Connectors screen you can let another program on this PC, such as your mail program, use your models for its AI help. Until you do, nothing listens for it, and it stops when you remove the last program.
+- It has an address of its own, 127.0.0.1 port 47801, which only this PC can reach. Nothing else of Atlas is there: no screens, settings, files, conversations or tools of yours.
+- Every program has its own key. It is shown once, and Atlas keeps only its fingerprint. Removing the program ends its key and whatever it was asking at that moment.
+- Only text models that run on this PC are offered. What a program sends never goes to another PC in your pool or to a service on the internet.
+- A program may offer its own tools to the model, such as searching your mail. Atlas passes on what the model asks for, and the program decides. Atlas uses none of its own tools for it.
+- A web page that got hold of a key could use the address too, so give a key only to the program it was made for.
+
 ## Searches on the Home screen
 
 - Looking for things uses Brave Search, looking for cars uses MarketCheck. Each works only with a key of your own, and only while
