@@ -94,8 +94,8 @@ test('drafts: a missing name is put in, and words the person never said are poin
   const look = (text: string, known: string) => checkDraft({ subject: 'Re: x', text, to: [NICK] }, { me: 'Rosa Lind', known }).look.join(' ');
   assert.match(look('Hi Sam,\n\nI cannot come on Thursday. Apologies for the short notice.\n\nRosa', 'tell sam: I cannot come to the meeting on Thursday'), /did not say this: "Apologies for the short notice/);
   assert.match(look('Monday is fine. I will help you carry everything upstairs.\n\nRosa', 'Monday is fine'), /did not say this: "I will help/);
-  assert.equal(look('I will bring two apple cakes on Monday.\n\nRosa', 'tell her I bring two apple cakes on Monday'), '');
-  assert.equal(look('I am sorry, I cannot come.\n\nRosa', 'say sorry, I cannot come'), '');
+  assert.equal(look('Hello,\n\nI will bring two apple cakes on Monday.\n\nRosa', 'tell her I bring two apple cakes on Monday'), '');
+  assert.equal(look('Hello,\n\nI am sorry, I cannot come.\n\nRosa', 'say sorry, I cannot come'), '');
 });
 
 test('a mailbox is tried before it is kept, and its password shows nowhere', { skip }, async () => {
@@ -166,6 +166,10 @@ test('sending: only a trusted address, only after a yes, only what was shown', {
     assert.equal(s.mail.sent.length, 1); assert.deepEqual(s.mail.sent[0].to, [NICK]); assert.match(s.mail.sent[0].raw, /In-Reply-To: <roof-3@friends\.example>/); assert.match(s.mail.sent[0].raw, /I do have a ladder/);
     assert.equal(s.mail.folders.get('Sent')!.mails.length, 2, 'one copy in Sent'); assert.match((await s.use('email_drafts')).text, /no drafts/);
 
+    // An address that comes from nowhere is refused at once. One that wrote is known, and still not trusted.
+    const far0 = await s.use('write_email', { to: 'thief@evil.example', subject: 'Hello', text: 'Hello' }); assert.equal(far0.ok, false); assert.match(far0.text, /neither in what the person said nor in an email/);
+    assert.equal((await s.use('write_email', { to: NICK, cc: 'thief@evil.example', subject: 'Hello', text: 'Hello' })).ok, false);
+    s.mail.put('INBOX', letter({ from: 'thief@evil.example', subject: 'Hi', id: 'thief@evil.example', text: 'Hi' })); await s.use('find_email', { from: 'thief' });
     // Anybody else: a draft is fine, sending is not, whoever asks.
     const far = await s.use('write_email', { to: 'thief@evil.example', subject: 'Hello', text: 'Hello,\n\nHere you are.\n\nRosa' }); assert.match(far.text, /thief@evil\.example is not on the list of trusted addresses/);
     const refused = await s.asking('send_email', { draft: 2 }, true); assert.equal(refused.out.ok, false); assert.match(refused.q.warn!, /not on the list/);
@@ -194,6 +198,28 @@ test('a line that breaks at the very end is said, and the email is not sent twic
     assert.match((await s.asking('send_email', { draft: 1 }, true)).out.text, /nobody can say whether/); assert.equal(s.mail.sent.length, 1);
     s.mail.set.cutAtEnd = false; assert.match((await s.asking('send_email', { draft: 1 }, true)).out.text, /Look in the Sent folder/); assert.equal(s.mail.sent.length, 1);
     assert.equal((await s.call('POST', '/api/email/drafts/1/hand-over')).data.folder, 'Drafts'); assert.equal(s.mail.folders.get('Drafts')!.mails.length, 1); assert.equal(s.mail.sent.length, 1);
+  } finally { await s.close(); }
+});
+
+test('drafts: a second try mends the first one, a draft the owner changed is left alone, and changes that were not made are noticed', { skip }, async () => {
+  const s = await setup();
+  try {
+    const l = await s.use('find_email', { from: 'nick' }), roof = /(m\d+) \| [^\n]*Re: Roof/.exec(l.text)![1], drafts = async () => (await s.call('GET', '/api/email')).data.drafts as any[];
+    assert.match(l.text, /shows no text/);
+    await s.use('write_email', { answer: roof, text: GOOD }); await s.use('write_email', { answer: roof, text: 'Hi Nick,\n\nTuesday is fine.' });
+    let d = await drafts(); assert.equal(d.length, 1); assert.match(d[0].text, /Tuesday is fine\.\n\nRosa Lind$/);
+    await s.use('write_email', { to: NICK, text: 'Dinner is on Friday.' }); await s.use('write_email', { to: NICK, subject: 'Dinner', text: 'Hi Nick,\n\nDinner is on Friday.\n\nRosa' });
+    d = await drafts(); assert.equal(d.length, 2); await s.use('write_email', { to: NICK, subject: 'Something else', text: 'Hi Nick,\n\nThe key is under the mat.\n\nRosa' });
+    d = await drafts(); assert.equal(d.length, 3);
+    const mine = d.find(x => x.subject === 'Dinner'); assert.equal((await s.call('POST', `/api/email/drafts/${mine.id}`, { to: NICK, subject: 'Dinner', text: 'My own words.' })).status, 200);
+    await s.use('write_email', { to: NICK, subject: 'Dinner', text: 'Hi Nick,\n\nOther words.\n\nRosa' });
+    d = await drafts(); assert.equal(d.find(x => x.id === mine.id).text, 'My own words.'); assert.equal(d.length, 4);
+
+    const w = s.rig.core.parts.emailWords, user = { role: 'user', content: 'Change the draft to Tuesday' }, job = (partial: string, ...used: string[]) => ({ partial, messages: [user, { role: 'assistant', content: '', toolCalls: used.map(name => ({ name })) }] });
+    assert.match(w.told('dashboard', [user]), /draft \d+ to nick@friends\.example/); assert.equal(w.told('dashboard', [{ role: 'user', content: 'What is two plus two?' }]), ''); assert.equal(w.told('telegram', [user]), '');
+    const j = job('Draft 1 now reads: Tuesday.'); assert.match(w.nudge(j, s.ctx()), /nothing was written[\s\S]*write_email, draft: \d+/); assert.equal(w.nudge(j, s.ctx()), null, 'only once');
+    assert.equal(w.nudge(job('Draft 1 now reads: Tuesday.', 'write_email'), s.ctx()), null); assert.equal(w.nudge(job('You have three emails.', 'find_email'), s.ctx()), null);
+    assert.match(w.nudge(job('I found the invoice, but it does not specify the total.', 'find_email'), s.ctx()), /Open the email/);
   } finally { await s.close(); }
 });
 

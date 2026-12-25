@@ -9,6 +9,7 @@ import type { Core } from '../core.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
 import { Email, type Draft, type Known, type Row } from '../email.ts';
+import { seems } from '../toolbox.ts';
 import { questionsIn } from '../mail/check.ts';
 import { oneLine, type Email as Message, type Person } from '../mail/message.ts';
 
@@ -54,7 +55,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
   // The owner's mail is for the owner, on this PC's own screens: not for a chat room, whoever sits in it.
   const here = (ctx: ToolCtx) => ctx.isOwner && /^(?:dashboard|workspace|home)(?::|$)/.test(ctx.space) && mail.ready();
   const mailbox = () => ({ mailbox: { type: 'string', description: 'The address of the mailbox. Leave out to use the first one.' } });
-  const REF = { type: 'string', description: 'The short name of the email, such as m3, from find_email.' };
+  const REF = { type: 'string', description: 'The short name of the email, from the start of its line in find_email.' };
   const showed = new WeakMap<Record<string, any>, string>();
   const facts = (d: Draft) => `From: ${mail.from(d)}\nTo: ${d.to.join(', ')}${d.cc.length ? `\nCc: ${d.cc.join(', ')}` : ''}\nSubject: ${d.subject}\n\n${d.text}`;
   const told = (d: Draft) => {
@@ -63,7 +64,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
       ...(d.found.must.length ? [`REPAIR THIS FIRST, with write_email and draft: ${d.id}:\n${d.found.must.map(x => `- ${x}`).join('\n')}`] : []),
       ...(d.found.look.length ? [`Look at this again:\n${d.found.look.map(x => `- ${x}`).join('\n')}`] : []),
       ...(q.length ? [framed('The email you answer seems to ask this. See that each is answered, or say in the email that the answer comes later. Never invent an answer.', q.map(x => `- ${x}`).join('\n'))] : []),
-      lock ? `It cannot be sent now: ${lock} The person finds the draft under Tools, Email. Tell them so.` : 'If the person asked you to send it, use send_email. If not, show them the text.',
+      lock ? `It cannot be sent now: ${lock} The person finds the draft under Tools, Email. Tell them so.` : 'If the person asked you to send it, use send_email now: Atlas itself asks them for their yes, so do not ask them. If not, show them the text.',
       `The draft as it is now:\n${facts(d)}`].join('\n\n');
   };
   /** What the owner said in this request, so that a price or a day they named is not taken for a made-up one. */
@@ -72,12 +73,12 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
   return [
     tool({
       name: 'find_email', title: 'Find emails', risk: 'look', theirs: true,
-      description: 'Lists emails of the person you work for, newest first: short name, date, sender, subject. Without anything it lists the newest in the inbox. Then use read_email with the short name, such as m3. Reading never marks an email as read.',
+      description: 'Lists emails of the person you work for, newest first: short name, date, sender, subject. Without anything it lists the newest in the inbox. It shows no text: open an email with read_email before you say what it says. Use it whenever the person asks what somebody wrote, wants, promised or sent, also when they do not say "email". Reading never marks an email as read.',
       parameters: { type: 'object', properties: { words: { type: 'string', description: 'One to three telling words that stand in the email, such as "roof invoice". Not a whole question.' }, from: { type: 'string', description: 'The name or address of the sender, or a part of it.' }, to: { type: 'string', description: 'The name or address it went to.' }, subject: { type: 'string', description: 'Words in the subject.' }, days: { type: 'integer', description: 'Only the last so many days, for example 7.' }, unread: { type: 'boolean', description: 'true: only those not read yet.' }, folder: { type: 'string', description: 'inbox, sent, drafts, archive, trash, spam, all, or the name of a folder. The inbox if left out.' }, count: { type: 'integer', description: 'How many, 10 if left out, 25 at the most.' }, ...mailbox() } },
       async run(a) {
         const r = await mail.find({ ...a, account: a.mailbox });
         if (!r.rows.length) return `No email fits, in ${r.where}. ${a.words ? 'Try one single word, or only the sender.' : a.from ? 'Try only a part of the name.' : a.days ? 'Try more days.' : ''}`.trim();
-        return framed(`${r.where}. ${r.note ? r.note + ' ' : ''}${r.total > r.rows.length ? `The newest ${r.rows.length} of ${r.total}.` : `${count(r.total, 'email')}.`}`, r.rows.map(line).join('\n'));
+        return framed(`${r.where}. ${r.note ? r.note + ' ' : ''}${r.total > r.rows.length ? `The newest ${r.rows.length} of ${r.total}.` : `${count(r.total, 'email')}.`} This list shows no text. Open one with read_email to know what it says or what is attached.`, r.rows.map(line).join('\n'));
       },
     }),
     tool({
@@ -89,7 +90,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
     tool({
       name: 'read_conversation', title: 'Read a whole email conversation', risk: 'look', theirs: true,
       description: 'Shows all emails that belong together, oldest first, with the answers the person you work for already sent. Use it before you sum up a conversation or answer in a long one.',
-      parameters: { type: 'object', required: ['email'], properties: { email: { ...REF, description: 'The short name of any email in the conversation, such as m3.' } } },
+      parameters: { type: 'object', required: ['email'], properties: { email: { ...REF, description: 'The short name of any email in the conversation, from find_email.' } } },
       async run(a) {
         const { list, more } = await mail.talk(a.email), each = Math.max(1200, Math.floor(TALK / list.length)), own = new Set(mail.list().map(x => x.address));
         return framed(`${count(list.length, 'email')}, oldest first.${more ? ` ${more} older ones are left out.` : ''}`, list.map(({ known: k, email: e }) => `=== ${k.ref} | ${when(k.at || e.at)} | from ${own.has(e.from.address) ? `the person you work for (${e.from.address})` : who(e.from)} to ${e.to.slice(0, 5).map(p => p.address).join(', ')}\nSubject: ${e.subject}\n${e.text.length > each ? `${e.text.slice(0, each)}\n[Cut here. read_email ${k.ref} shows all of it.]` : e.text || '(no text)'}${e.attachments.length ? `\nAttachments: ${e.attachments.slice(0, 10).map(x => x.name).join(', ')}` : ''}`).join('\n\n'));
@@ -110,10 +111,10 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
     }),
     tool({
       name: 'write_email', title: 'Write an email draft', risk: 'change', usual: 'allow',
-      description: 'Writes a draft and checks it. It is only saved, never sent. To answer an email give "answer" with its short name: the address, the subject and the conversation are then right by themselves. Give "draft" to change a draft you wrote. Write the finished email: a greeting, the text in short paragraphs, and the name of the person you work for at the end. Say only what the person told you or the emails show: no promise, offer, excuse or reason of your own. No gaps like [Name], no Markdown, no words to the person.',
-      parameters: { type: 'object', required: ['text'], properties: { text: { type: 'string', description: 'The whole text of the email, as it should arrive.' }, answer: { type: 'string', description: 'The short name of the email this answers, such as m3.' }, to: { type: 'string', description: 'For a new email: the address, or several with commas. Never guess one.' }, cc: { type: 'string', description: 'Addresses that get a copy.' }, subject: { type: 'string', description: 'The subject. Leave it out for an answer.' }, draft: { type: 'integer', description: 'The number of the draft to write anew.' }, ...mailbox() } },
+      description: 'Writes a draft and checks it. It is only saved, never sent. To answer an email give "answer" with its short name: the address, the subject and the conversation are then right by themselves. To change a draft, give "draft" with its number and the whole new text; a change you only talk about is not saved. Write the finished email: a greeting, the text in short paragraphs, and the name of the person you work for at the end. Say only what the person told you or the emails show: no promise, offer, excuse or reason of your own. No gaps like [Name], no Markdown, no words to the person.',
+      parameters: { type: 'object', required: ['text'], properties: { text: { type: 'string', description: 'The whole text of the email, as it should arrive.' }, answer: { type: 'string', description: 'The short name of the email this answers, from find_email.' }, to: { type: 'string', description: 'For a new email: the address, or several with commas. Never guess one.' }, cc: { type: 'string', description: 'Addresses that get a copy.' }, subject: { type: 'string', description: 'The subject. Leave it out for an answer.' }, draft: { type: 'integer', description: 'The number of the draft to write anew.' }, ...mailbox() } },
       summary: a => `Save an email draft in Atlas${a.to ? ` to ${String(a.to).slice(0, 200)}` : ''}. Nothing is sent.`,
-      async run(a, ctx) { return told(await mail.write({ ...a, account: a.mailbox }, asked(ctx))); },
+      async run(a, ctx) { return told(await mail.write({ ...a, account: a.mailbox }, asked(ctx), { job: ctx.root ?? ctx.jobId ?? '' })); },
     }),
     tool({
       name: 'email_drafts', title: 'List email drafts', risk: 'look', theirs: true,
@@ -138,12 +139,34 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
     tool({
       name: 'sort_email', title: 'Sort emails', risk: 'change',
       description: 'Marks emails as read, unread, starred or not starred, or moves them to the archive, the trash, spam or back to the inbox. Nothing is deleted for good. Use it only when the person asked for it.',
-      parameters: { type: 'object', required: ['emails', 'what'], properties: { emails: { type: 'string', description: 'The short names, with commas: m3, m4.' }, what: { type: 'string', enum: ['read', 'unread', 'star', 'unstar', 'archive', 'trash', 'spam', 'inbox'] } } },
+      parameters: { type: 'object', required: ['emails', 'what'], properties: { emails: { type: 'string', description: 'The short names from find_email, with commas, 25 at the most.' }, what: { type: 'string', enum: ['read', 'unread', 'star', 'unstar', 'archive', 'trash', 'spam', 'inbox'] } } },
       summary(a) { const l = refs(a.emails); return `${({ read: 'Mark as read', unread: 'Mark as unread', star: 'Star', unstar: 'Take the star off', archive: 'Move to the archive', trash: 'Move to the trash', spam: 'Move to spam', inbox: 'Move to the inbox' } as Record<string, string>)[a.what] ?? 'Sort'}: ${count(l.length, 'email')}.`; },
       detail: a => refs(a.emails).map(x => { try { const k = mail.ref(x); return `${when(k.at)}, from ${who(k.from)}: ${k.subject || '(no subject)'}`; } catch { return `${oneLine(x, 40)}: not found, so this will be refused`; } }).join('\n'),
       async run(a) { return mail.sort(refs(a.emails).map(x => mail.ref(x)), String(a.what)); },
     }),
   ];
+}
+type Said = { role: string; content: string; own?: boolean; toolCalls?: { name: string }[] };
+/** What a brain is told before it answers, when the request looks like one about email. No word of a stranger is in it. */
+function told(core: Core, mail: Email, space: string, messages: Said[]): string {
+  const ctx = { userId: 'owner', isOwner: true, space, signal: new AbortController().signal };
+  if (!core.tools.offer(ctx, ['find_email']).length) return '';
+  const fresh = mail.drafts().filter(d => !d.unsure && Date.now() - d.at < 2 * 3_600_000).slice(-3), text = messages.filter(m => m.role === 'user' && !m.own).slice(-3).map(m => m.content.slice(0, 6000)).join('\n');
+  if (!seems('Email', text)) return '';
+  return ['You can look into the person\'s own mailbox with find_email. When they ask what somebody wrote, wants or promised, or about a bill or a date, look there before you answer, and open the email, and its attachment if it has one, before you say what is in it.',
+    fresh.length ? `Drafts saved a short while ago: ${fresh.map(d => `draft ${d.id} to ${d.to.join(', ')}`).join('; ')}. To change one, use write_email with its number in "draft" and the whole new text.` : ''].filter(Boolean).join(' ');
+}
+const CLAIMS = /\b(?:draft|email|reply|answer)\b[^.\n]{0,60}\b(?:now (?:reads|says)|(?:is|was|has been|been|I(?:['’]ve| have)?) (?:now )?(?:updated|changed|revised|rewritten|shortened|saved|ready))|\b(?:(?:updated|revised|changed|shorter) (?:draft|email|version|reply)|new draft)\b/i;
+const UNOPENED = /\b(?:have ?n['o]t|did ?n['o]t|not yet|not) (?:yet )?(?:opened|accessed|read|looked)|does ?n['o]t (?:specify|say|show|include|mention)|would you like me to (?:\d\.\s*)?(?:open|read|check|look)/i;
+/** An answer that says more than was done goes back once, before the person sees it. */
+function nudge(core: Core, mail: Email, back: WeakSet<any>, job: { messages?: Said[]; partial?: string }, ctx: ToolCtx): string | null {
+  if (back.has(job) || !job.partial || !ctx.isOwner || !core.tools.offer(ctx, ['write_email']).length) return null;
+  const used = new Set((job.messages ?? []).flatMap(m => m.toolCalls ?? []).map(c => c.name)), said = job.partial, ids = mail.drafts().map(d => d.id);
+  let what = '';
+  if (ids.length && !used.has('write_email') && !used.has('email_drafts') && CLAIMS.test(said)) what = `Your answer speaks of a new or changed draft, but in this answer nothing was written: write_email was not used, and draft ${ids.at(-1)} still holds its old text. If the person asked for a change, make it now with write_email, draft: ${ids.at(-1)} and the whole new text. If not, say plainly that nothing was changed.`;
+  else if (used.has('find_email') && !['read_email', 'read_conversation'].some(n => used.has(n)) && UNOPENED.test(said)) what = 'You only saw the list. Open the email with read_email now, and its attachment with read_attachment if it has one, and then answer.';
+  if (!what) return null;
+  back.add(job); return `[Atlas] ${what}`;
 }
 const refs = (v: unknown) => [...new Set(String(v ?? '').split(/[\s,;]+/).filter(Boolean))];
 const oneLineEnds = (s: string) => s.split(/\r?\n/).map(l => oneLine(l, 4000)).join('\n');
@@ -170,6 +193,8 @@ export const part: Part = {
     const { store, paths, tools } = d.core, mail = new Email({ store, paths });
     live.push({ core: d.core, mail });
     d.core.parts.email = mail;
+    const back = new WeakSet<any>();
+    d.core.parts.emailWords = { told: (space: string, messages: Said[]) => told(d.core, mail, space, messages), nudge: (job: any, ctx: ToolCtx) => nudge(d.core, mail, back, job, ctx) };
     mail.changed = () => { tools.emit('change'); d.changed(); };      // which tools are offered depends on the mailboxes
     d.core.safety.mail = () => ({ mailboxes: mail.list().map(a => a.address), sends: mail.maySend(), trusted: mail.trusted().length });
     routes(d, mail);
