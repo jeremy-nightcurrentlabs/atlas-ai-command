@@ -41,6 +41,7 @@ export class Tools extends EventEmitter {
   private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
   private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
   private away = new Set<string>();            // answers in which a question was not answered in time
+  private wary = new Set<string>();              // answers that have read words of strangers (email): what goes out or runs is asked about
   private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
   constructor(d: Deps) { super(); this.d = d; }
 
@@ -87,6 +88,9 @@ export class Tools extends EventEmitter {
     // A model on another PC: every change and every command is asked about, whatever was allowed for the owner's own models.
     // Looking is asked about as well, once for each answer: what it reads in the workspace is sent to that PC.
     if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
+    if (def.neverFree) return true;
+    // An email may try to talk a model into sending something away. What the owner allowed for ordinary work does not count here; a lifted safeguard does.
+    if ((def.risk === 'outside' || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? '')) return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
     if (p !== 'ask') return false;
     // The owner lets their own models work freely in this workspace, or already said yes to this. Anything unclear is asked about.
     if (def.free && g?.mayBeFree(ctx)) { try { if (def.free(args, ctx)) return false; } catch { /* asked about */ } }
@@ -130,7 +134,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); }
+  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
   /** The owner's answer. `always` remembers "allow" for this tool from now on. */
   answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
@@ -237,6 +241,7 @@ export class Tools extends EventEmitter {
     }
     const started = Date.now();
     try {
+      if (def.theirs && (ctx.root ?? ctx.jobId)) this.wary.add((ctx.root ?? ctx.jobId)!);
       const out = await def.run(args, ctx);
       const text = typeof out === 'string' ? out : JSON.stringify(out);
       const pic = /^picture-job: ([\w-]{1,64})$/m.exec(text)?.[1];

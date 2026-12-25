@@ -27,5 +27,6 @@ import { part as split } from './split.ts';
 import { part as updates } from './updates.ts';
 import { part as home } from './home.ts';
 import { part as apps } from './apps.ts';
+import { part as email } from './email.ts';
 
-export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof, plans, split, updates, home, apps];
+export const PARTS: Part[] = [fileTools, terminal, browser, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, checkProject, firstLook, proof, plans, split, updates, home, apps, email];

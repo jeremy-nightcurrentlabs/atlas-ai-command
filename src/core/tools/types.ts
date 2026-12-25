@@ -50,6 +50,10 @@ export type ToolDef = {
   trustKey?(args: Record<string, any>, ctx: ToolCtx): string | null;
   /** true: the owner has already said yes to this kind of use, for example with "work freely here" for a workspace. Looked at only for the owner's own requests. */
   free?(args: Record<string, any>, ctx: ToolCtx): boolean;
+  /** true: asked about every single time, whatever safeguard is lifted. For what goes out in the owner's name. */
+  neverFree?: boolean;
+  /** true: it hands the brain private words that strangers wrote (email). For the rest of that answer, everything that goes out or runs is asked about, also what is allowed otherwise. */
+  theirs?: boolean;
   everyone?: boolean;           // true: people other than the owner may use it too (default: owner only)
   /** Not offered when this returns false. */
   available?(ctx: ToolCtx): boolean;

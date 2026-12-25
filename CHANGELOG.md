@@ -11,6 +11,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 - **Long repairs keep the page in mind:** in long work the coding agent filled its memory with remains of old steps and lost the page it had just read, so it read it again and again and changed it from memory. Old steps are now one short line each, and the page stays.
 - A change is also found when the model used 3 spaces where the file has 2.
+- **Email:** connect your mailbox under Tools, Email. A brain can then find and read your email, sum up a conversation, and write drafts.
+  Atlas looks each draft over for gaps, wrong weekdays, promised attachments and prices nobody mentioned.
+- **Sending email is locked three times:** you turn it on for a mailbox, you list the addresses you trust, and you read and approve each email.
 
 ## 0.1.0-beta.5 (2026-12-25)
 

@@ -9,6 +9,7 @@ import * as mesh from './mesh.js';
 import * as models from './models.js';
 import * as workspace from './workspace.js';
 import * as connectors from './connectors.js';
+import * as email from './email.js';
 import * as people from './people.js';
 import * as peopleChat from './people-chat.js';
 import * as peoplePool from './people-pool.js';
@@ -71,6 +72,7 @@ const SCREENS = {
     { id: '', key: 'tools', label: 'Tools', title: 'Tools', mod: tools },
     { id: 'own', key: 'own-tools', ico: 'pencil', label: 'Your own tools', title: 'Your own tools', mod: ownTools },
     { id: 'connectors', key: 'connectors', label: 'Connectors', title: 'Connectors', mod: connectors },
+    { id: 'email', key: 'email', ico: 'mail', label: 'Email', title: 'Email', mod: email },
   ] },
   activity: { title: 'Activity', tabs: [
     { id: '', key: 'activity', label: 'Activity', title: 'Activity', mod: activity },

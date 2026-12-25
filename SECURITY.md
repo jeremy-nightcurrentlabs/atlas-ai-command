@@ -69,6 +69,22 @@ you choose to share with. This is what it does and does not defend against today
   sending ask you first with the full text; merging asks every time. What people wrote on GitHub is given to a brain as text
   from others. Before versions are sent, Atlas names the files in them that usually hold passwords.
 - All use of GitHub can be turned off on the Safety screen.
+
+## Email
+
+- Atlas reaches a mailbox only after you add it under Tools, Email. It signs in to that mailbox's own servers, over an encrypted line, and
+  only when the server proves its name. The password you make for Atlas is kept in a private file in the data folder, is tried before
+  it is kept, and is never shown, logged or given to a brain. A program running under your own account could still read that file.
+- **Sending has three locks.** You turn sending on for a mailbox (it starts as "Read only"). Every address must be on your list of trusted addresses,
+  letter for letter; a whole domain cannot be. And you see each email in full and say yes; if it changes after that, it is not sent.
+  No brain can change the list or the switch, and lifting a safeguard on the Safety screen does not lift any of the three.
+- Emails are written by strangers, and one may try to give orders to a brain. Parts of an email that a person would not see are left out, the rest is
+  handed over marked as other people's words, and a forged sender or a link that lies about where it goes is named. A brain can still be
+  fooled. So for the rest of an answer in which it read email, everything that goes out or runs is asked about, also what you allowed otherwise,
+  except where you lifted the safeguard for asking or trusted that exact command.
+- Reading leaves no trace in the mailbox. Emails are not stored by Atlas; drafts are, until they are sent or deleted.
+- Only you have these tools, and only on this PC's own screens: not people you invited, chat rooms, or models on other PCs under the stricter rules.
+  **A brain that runs on the internet sees every email it reads.**
 - Files that usually hold passwords (such as `.env` and key files) are never handed to a brain.
 
 ## Connectors to other services
