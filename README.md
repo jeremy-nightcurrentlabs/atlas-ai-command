@@ -10,8 +10,7 @@
 </h1>
 
 <p align="center">
-  <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases"><img src="https://img.shields.io/github/v/release/jeremy-nightcurrentlabs/atlas-ai-command?include_prereleases&amp;sort=semver&amp;label=version&amp;labelColor=0d1426&amp;color=b08422" alt="Newest version"></a>
-  <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases"><img src="https://img.shields.io/github/downloads/jeremy-nightcurrentlabs/atlas-ai-command/total?label=downloads&amp;labelColor=0d1426&amp;color=b08422" alt="Downloads"></a>
+  <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases"><img src="https://img.shields.io/github/v/release/jeremy-nightcurrentlabs/atlas-ai-command?include_prereleases&amp;filter=v*&amp;sort=semver&amp;label=version&amp;labelColor=0d1426&amp;color=b08422" alt="Newest version"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/installers.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/installers.yml?branch=main&amp;label=installers&amp;labelColor=0d1426" alt="Installers"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/website.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/website.yml?branch=main&amp;label=website&amp;labelColor=0d1426" alt="Website"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/ci.yml?branch=main&amp;label=checks&amp;labelColor=0d1426" alt="Automatic checks"></a>
