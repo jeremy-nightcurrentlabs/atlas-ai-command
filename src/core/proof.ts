@@ -33,7 +33,7 @@ const LOOKS = /\b(lights?|lamps?|bulbs?|colou?rs?|patterns?|animat\w*|flash\w*|b
 // "A new note stands on the list" is not about music.
 const SOUND = /\b(sounds?|music|tune|melody|song|audio|beeps?|musical notes?|(?:with|to|on) (?:the|each|every) notes?|notes? (?:play|sound|ring)\w*|volume|mute[ds]?)\b/i, ENDS = /\b(stop\w*|paus\w*|mute[ds]?|ends?|ended|silen\w*|quiet)\b/i;
 const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
-const list = (v: unknown, cut?: RegExp): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? (cut ? v.split(cut) : [v]) : []).filter(x => typeof x === 'string' && x.trim()).map(x => (x as string).trim().slice(0, 400));
+const list = (v: unknown, cut?: RegExp): string[] => (Array.isArray(v) ? v : typeof v === 'string' ? (cut ? v.split(cut) : [v]) : []).filter(x => typeof x === 'string' && x.trim()).map(x => (x as string).trim().slice(0, 4000));
 
 /** The check a model gave with a line, in whichever of the easy forms: beside the line, or in "check". null: it gave none. */
 export function checkOf(l: any): Check | null {
@@ -80,15 +80,16 @@ export function sides(js: string): { left: string; op: string; right: string } |
 const script = (js: string) => { for (const c of [`(${js}\n)`, js, `(async () => { ${js}\n})`]) try { new Script(c); return js; } catch { /* the next way */ } throw new Error(`"${js.slice(0, 80)}" is not a script expression. Write one that can be run on the page, for example "js: score > 0".`); };
 /** "value changed: bulbs.length >= 30" asks whether that is so, not whether it changes. */
 const compares = (js: string) => /[^=!<>]\s*(?:>=?|<=?|[=!]==?)\s*[^=<>]/.test(js.replace(/'[^']*'|"[^"]*"/g, "''").replace(/=>/g, ' '));
-function want(e: string): Want {
+function want(e: string, read = false): Want {
   if (/^each step\b/i.test(e)) return { kind: 'each' };
   let m = /^text\s*[:=]\s*(["']?)([\s\S]+?)\1$/i.exec(e); if (m) { const cut = m[2].replace(/\s+(?:after|when|while)\s+(?:the |a |an |each |every )?(?:first|second|third|last|press|click|step|play|stop|key|space)[\s\S]*$/i, ''); if (cut && cut !== m[2]) return { kind: 'text', words: cut, once: true }; return { kind: 'text', words: /^("[^"]+"|“[^”]+”)/.exec(m[2])?.[1].slice(1, -1) ?? (m[2].replace(/\s+(?:is |are )?(?:shown|visible|displayed|appears?|next to|beside)\b[\s\S]*$/i, '') || m[2]) }; }
-  m = /^(?:value|js)?\s*chang\w*\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m && /^(?:-?[\d.]+|true|false|(['"`])(?:(?!\1)[^])*\1)$/.test(m[1].trim())) throw new Error(`"${e.slice(0, 60)}" is wrong in the check, not on the page: ${m[1].trim().slice(0, 40)} is a fixed value and can never change. Name what holds the value, for example "value changed: speed".`); if (m) { const js = script(code(m[1].trim())); return { kind: compares(js) ? 'true' : 'changed', js }; }
+  m = /^(?:value|js)?\s*chang\w*\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m && read && /^-?\d+(?:\.\d+)?(?:\s+(?:[—–-]\s|\()[\s\S]*)?$/.test(m[1].trim())) return { kind: 'true', js: String(parseFloat(m[1])), is: String(parseFloat(m[1])) };      // "js CELLS" and then "value changed: 20": its value is meant
+  if (m && /^(?:-?[\d.]+|true|false|(['"`])(?:(?!\1)[^])*\1)$/.test(m[1].trim())) throw new Error(`"${e.slice(0, 60)}" is wrong in the check, not on the page: ${m[1].trim().slice(0, 40)} is a fixed value and can never change. Name what holds the value, for example "value changed: speed".`); if (m) { const js = script(code(m[1].trim())); return { kind: compares(js) ? 'true' : 'changed', js }; }
   m = /^(?:value|js)?\s*(?:stays?|unchanged|(?:does |did |has |is )?not chang\w*|(?:stays?|remains?) (?:the )?same)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'stays', js: script(code(m[1].trim())) };
   // "value: 160" after a step "js width": that is what the step has to answer.
   m = /^value\s*[:=]+\s*(?:is\s+)?(-?\d[\d.]*|(['"])(?:(?!\2)[^])*\2)$/i.exec(e.trim()); if (m) return { kind: 'true', js: m[1], is: m[2] ? JSON.stringify(m[1].slice(1, -1)) : String(Number(m[1])) };
   m = /^(?:js|true|value)\s*[:=]\s*(\[[\s\S]*\])$/i.exec(e.trim()); if (m) { try { return { kind: 'true', js: m[1], is: JSON.stringify(JSON.parse(m[1])) }; } catch { /* a script that makes a list */ } }
-  m = /^(?:js|true|value)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'true', js: /^(?:both |all )?(?:true|1|!0)\b/.test(m[1].trim()) ? code(m[1].trim()) : script(code(m[1].trim())) };
+  m = /^(?:js|true|value)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'true', js: /^(?:both |all |(?:that|the|this) (?:last )?(?:expression|script|step|answer|value)s? (?:is |gives |are )?)?(?:true|1|!0)\b(?!\s*[=&|?.])/.test(m[1].trim()) ? code(m[1].trim()) : script(code(m[1].trim())) };
   m = /^(faster|slower)\s*[:=]\s*([\s\S]+)$/i.exec(e.trim()); if (m) return { kind: 'rate', js: script(code(m[2].trim())), slower: /^s/i.test(m[1]) };
   if (/\b(?:faster|slower|quicker)\b/i.test(e) && !/^\s*looks?\b/i.test(e)) throw new Error(`"${e.slice(0, 60)}" can be measured when a number of the page is named that moves on by itself, for example "faster: animTime". Set the slider in "steps" first.`);
   if (/\bno (?:\w+ )?(?:faults?|errors?)\b/i.test(e)) return { kind: 'clean' };
@@ -103,6 +104,7 @@ function mend(e: string, steps: Step[]): string {
   // "animTime advances about 3x faster": a number that the steps read as well.
   const speed = /^([A-Za-z_$][\w$]*(?:\.[\w$]+|\[\d+\])*)\s+(?:value\s+)?(?:advanc|grow|increas|run|mov|jump|chang|go|ris|climb|count)\w*\b[\s\S]*\b(faster|quicker|slower|(?:more|times|\d+\s*[x×]))\b/i.exec(e.trim());
   if (speed && steps.some(s => s.do === 'js' && s.text.includes(speed[1]))) return `${/slower/i.test(speed[2]) ? 'slower' : 'faster'}: ${speed[1]}`;
+  if (/^(?:value\s*)?chang\w*\s*[:=]\s*-?\d+(?:\.\d+)?(?:$|\s+(?:[—–-]\s|\())/i.test(e.trim())) return e;      // a bare number: see want
   const m = /^((?:value\s*)?chang\w*)\s*[:=]\s*([\s\S]+)$/i.exec(e.trim()), bare = /^value\s+changed\W*$/i.test(e.trim()), t = m ? null : /^js\s*[:=]\s*([\s\S]+)$/i.exec(e.trim()); if (!m && !t && !bare) return e;
   try { want(e); return e; } catch (x) { if (/fixed value/.test(String((x as Error).message))) return e; }
   const read = steps.filter(s => s.do === 'js' && !/dispatchEvent|\bclick\s*\(|[^=!<>]=[^=>]/.test(s.text.replace(/'[^']*'|"[^"]*"/g, "''"))).map(s => s.text);
@@ -114,8 +116,8 @@ function mend(e: string, steps: Step[]): string {
 }
 
 /** Words beside something that can be measured are only a remark. Alone they are no check, and the model hears that. */
-function wantsOf(expect: string[]): Want[] {
-  let bad: unknown; const all = expect.flatMap(e => { try { return [want(e)]; } catch (x) { if (!bad || /can be measured when/.test(String((x as Error).message))) bad = x; return []; } });
+function wantsOf(expect: string[], read: boolean): Want[] {
+  let bad: unknown; const all = expect.flatMap(e => { try { return [want(e, read)]; } catch (x) { if (!bad || /can be measured when/.test(String((x as Error).message))) bad = x; return []; } });
   if (!all.length) throw bad;
   return all;
 }
@@ -129,7 +131,7 @@ export function ready(line: string, check: Check): Ready {
   if (!/\.html?$/i.test(check.page)) throw new Error('give "page", the page to open, for example "index.html".');
   if (!check.expect.length) throw new Error(`say in "expect" what must be true after the steps: ${FORMS}.`);
   if (check.steps.length > MOST_CHECK_STEPS) throw new Error(`a check has at most ${MOST_CHECK_STEPS} steps. Do only what this line says, on the freshly opened page.`);
-  const steps = parseSteps(check.steps), asked = wantsOf(check.expect.map(e => mend(e, steps))), asks = asked.filter(w => w.kind !== 'looks'), has = (k: Want['kind']) => wants.some(w => w.kind === k); let wants = asked;
+  const steps = parseSteps(check.steps), asked = wantsOf(check.expect.map(e => mend(e, steps)), steps.some(s => s.do === 'js')), asks = asked.filter(w => w.kind !== 'looks'), has = (k: Want['kind']) => wants.some(w => w.kind === k); let wants = asked;
   // Reading a value is nothing the person does, unless the script itself clicks or sets something.
   const acts = (s: Step) => s.do !== 'wait' && s.do !== 'look' && s.do !== 'reload' && (s.do !== 'js' || /\bclick\s*\(|dispatchEvent|\.(?:value|checked)\s*=[^=]/.test(s.text));
   const last = steps.findLastIndex(acts), stops = (s: Step) => s.do !== 'js' && ENDS.test(s.text);
@@ -179,7 +181,7 @@ export function ready(line: string, check: Check): Ready {
     else if (w.kind === 'true' && w.is !== undefined && !w.at) {
       const i = out.findLastIndex((s, i) => s.do === 'js' && !wants.some(o => 'at' in o && o.at?.includes(i))); if (i < 0) throw new Error(`"value: ${w.js.slice(0, 40)}" does not say what has this value. Give the comparison itself, for example "js: speed === ${w.js.slice(0, 40)}".`);
       w.js = out[i].text; w.at = [i];
-    } else if (w.kind === 'true' && /^(?:both |all )?(?:true|1|!0)\b[\s.]*$/.test(w.js.replace(/\s+[—–-]\s[\s\S]*$/, ''))) {
+    } else if (w.kind === 'true' && /^(?:both |all |(?:that|the|this) (?:last )?(?:expression|script|step|answer|value)s? (?:is |gives |are )?)?(?:true|1|!0)\b[\s.]*$/.test(w.js.replace(/\s+(?:[—–-]\s|\()[\s\S]*$/, ''))) {
       // "js: true" is true on every page. What was meant is the answer of the last script among the steps.
       const i = out.findLastIndex((s, i) => s.do === 'js' && !wants.some(o => 'at' in o && o.at?.includes(i))); if (i < 0) throw new Error('"js: true" is always true. Give in "expect" the script expression itself, for example "js: score > 0".');
       w.js = out[i].text; w.at = [i];
@@ -198,11 +200,17 @@ const words = (s: Step) => `${s.do} ${s.do === 'wait' ? s.ms : s.text}${s.times 
 const low = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** What of these words the page does not show. "$21,252.15, 72, $295.17" are three things that stand in different places, and "Revenue $21,252.15" is a title with its number somewhere near it. */
 function gone(v: Trial['seen'][number], words: string): string[] {
-  const all = low(`${v.text}\n${v.all ?? ''}`), tokens = new Set(all.split(' ')), has = (p: string) => all.includes(low(p)) || (/\d[\d.,]{2,}/.test(p) && low(p).split(' ').every(w => tokens.has(w) || tokens.has(w + ':')));
+  const all = low(`${v.text}\n${v.all ?? ''}`), bare = (t: string) => t.split(' ').map(x => x.replace(/^[^\p{L}\p{N}$€£+-]+|[^\p{L}\p{N}%]+$/gu, '')).filter(Boolean), tokens = bare(all), there = new Set(tokens);
+  const has = (p: string) => { const q = low(p); for (let i = all.indexOf(q); i >= 0; i = all.indexOf(q, i + 1)) if (!(/\d$/.test(q) && /\d/.test(all[i + q.length] ?? '')) && !(/^\d/.test(q) && /\d/.test(all[i - 1] ?? ''))) return true; const l = bare(low(p)); if (l.length < 2 || l.length > 6 || !l.some(w => /\d/.test(w)) || !l.every(w => there.has(w))) return false;
+    // "Orders 72" is a small title with its number below it. A long number is the same number wherever it stands, a short one has to stand close by.
+    return l.some(w => /\d[\d.,]{2,}/.test(w)) || tokens.some((_, i) => { const near = tokens.slice(i, i + l.length + 2); return l.every(w => near.includes(w)); }); };
   if (has(words)) return [];
-  const parts = words.split(/\s*[,;|]\s+|\s+\/\s+|\s+and\s+/).map(p => p.replace(/^(["'])(.+)\1$/, '$2').trim()).filter(Boolean);
+  const parts = words.split(/\s*[,;|]\s+(?:and\s+)?|\s+\/\s+|\s+and\s+/).map(p => p.replace(/^(["'])(.+)\1$/, '$2').trim()).filter(Boolean);
   return parts.length > 1 ? parts.filter(p => !has(p)) : [words];
 }
+/** "text: 1,000.00, 0.00, error hidden": the last one says what is so, and stands on no page. A number that is missing stays a fault. */
+const remark = (v: Trial['seen'][number], lost: string[], words: string) => { const all = low(`${v.text}\n${v.all ?? ''}`), parts = words.split(/\s*[,;|]\s+|\s+and\s+/).length;
+  return lost.length < parts && lost.every(l => { const n = l.match(/\d[\d.,]*\d|\d/g) ?? []; return l.includes(' ') && (n.length ? l.split(/\s+/).length > 3 && n.every(x => all.includes(x)) : /^[a-z]/.test(l)); }); };
 /** The same key twice: it may be on and off again, and then the check is wrong and not the page. */
 const twice = (steps: Step[]) => { if (steps.some(s => s.do === 'type')) return ''; const l = steps.filter(s => s.do === 'press' || s.do === 'click').map(words), n = l.find((w, i) => l.indexOf(w) !== i); return n ? `. But ${n.includes('"') ? n : `"${n}"`} is done more than once in this check, and the second time may undo the first: look at the check as well` : ''; };
 /** What the trial proves. The facts are what was measured, short enough for a small memory. */
@@ -240,7 +248,10 @@ export function judge(r: Ready, t: Trial): Verdict {
       else if (on) bad.push(`at the end ${s!.heard ? 'something can still be heard' : 'nothing is heard right now'}, with ${s!.now} notes sounding and ${s!.later} still to come`);
       else good.push('sound was heard, and at the end nothing can be heard and no notes are left to come'); }
     else if (w.kind === 'text') { const lost = (w.once ? seen : [end]).map(v => gone(v, w.words)).sort((a, b) => a.length - b.length)[0];
-      if (!lost.length) good.push(`the page shows "${w.words.slice(0, 60)}"`); else bad.push(`the page does not show ${lost.slice(0, 3).map(l => `"${l.slice(0, 60)}"`).join(', ')} ${w.once ? 'at any moment' : 'at the end'}`); }
+      if (!lost.length) good.push(`the page shows "${w.words.slice(0, 60)}"`); else {
+        const what = lost.slice(0, 3).map(l => `"${l.slice(0, 60)}"`).join(', '), when = w.once ? -1 : seen.findLastIndex(v => gone(v, lost.join(', ')).length < lost.length), before = steps.slice(0, Math.max(0, when)).findLast(s => s.do !== 'look' && s.do !== 'js'), found = when < 0 ? [] : lost.filter(l => !gone(seen[when], l).length);
+        if (remark(end, lost, w.words)) wrong.push(`the page does not show ${what}. If that only says what is so, leave it out: "text" takes the words that stand on the page and nothing else`);
+        else bad.push(`the page does not show ${what} ${w.once ? 'at any moment' : 'at the end'}${found.length ? `. It showed "${found[0].slice(0, 60)}" ${before ? `after "${words(before)}"` : 'when it had opened'}` : ''}`); } }
     else if (w.kind === 'rate') { const [a, b] = w.at!.map(i => Number(seen[i + 1].said ?? NaN)), name = w.js.slice(0, 60), told = `${name} grows by ${a} a second before ${did} and by ${b} after it`;
       if (!Number.isFinite(a) || !Number.isFinite(b)) wrong.push(`${name} could not be read as a number: ${(seen[w.at![0] + 1].said ?? '').slice(0, 120)}`);
       else if (!a && !b) wrong.push(`${name} stands still before and after ${did}. Start what moves it in "steps" first, or name another number`);
@@ -252,7 +263,7 @@ export function judge(r: Ready, t: Trial): Verdict {
       if (/^that failed/.test(a) || /^that failed/.test(b)) wrong.push(`${name} could not be read: ${(/^that failed/.test(a) ? a : b).slice(0, 120)}`);
       else if (a === b && NEVER.test(r.what)) wrong.push(`${name} was ${a.slice(0, 60)} before ${did} and the same at the end. The line says that something does not happen: if that is meant, write "value stays: ${name}"`);
       else if (a === b) bad.push(`${name} was ${a.slice(0, 60)} ${last < 0 ? 'when the page had opened' : `before ${did}`} and the same at the end`); else good.push(`${name} went from ${a.slice(0, 40)} to ${b.slice(0, 40)}`); }
-    else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (w.is !== undefined) (a === w.is ? good : bad).push(`${w.js.slice(0, 60)} gave ${a.slice(0, 60)}${a === w.is ? '' : `, not ${w.is.slice(0, 60)}`}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else { const real = w.left === undefined ? '' : seen[w.left + 1]?.said ?? ''; bad.push(real && !/^that failed/.test(real) ? `${w.js.slice(0, 100)} is not true: it was ${real.slice(0, 80)}${twice(steps)}` : `${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true${twice(steps)}`); } }
+    else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (w.is !== undefined) (a === w.is ? good : bad).push(`${w.js.slice(0, 60)} gave ${a.slice(0, 60)}${a === w.is ? '' : `, not ${w.is.slice(0, 60)}`}`); else if (a === 'true' || /^\{/.test(a)) good.push(`${w.js.slice(0, 60)} is ${a === 'true' ? 'true' : 'there'}`); else if (!/^(?:false|null|undefined|0|"")$/.test(a)) wrong.push(`${w.js.slice(0, 100)} gave ${a.slice(0, 80)}, which is neither true nor false. Say what it must be, for example "js: ${w.js.slice(0, 60)} === 2"`); else { const real = w.left === undefined ? '' : seen[w.left + 1]?.said ?? ''; bad.push(real && !/^that failed/.test(real) ? `${w.js.slice(0, 100)} is not true: it was ${real.slice(0, 80)}${twice(steps)}` : `${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true${twice(steps)}`); } }
   }
   // Something can be heard, but is it the tune? A note or two may be somebody's own arrangement.
   const played = r.tune ? compareTune(seen.reduce((n, v) => ((v.sound?.notes?.length ?? 0) > n.length ? v.sound!.notes : n), [] as string[])) : null;
