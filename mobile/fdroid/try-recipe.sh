@@ -11,11 +11,12 @@ apt-get -qq update && apt-get -qq install -y sudo git openjdk-21-jdk-headless > 
 update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
 [ -x "$fdroidserver/fdroid" ] || git clone -q --depth 1 https://gitlab.com/fdroid/fdroidserver.git "$fdroidserver"
 [ ! -d "$home_vagrant/gradlew-fdroid/.git" ] || git -C "$home_vagrant/gradlew-fdroid" pull -q || true
-# The code as it is here, under the name of this commit, so that a change can be tried before it is published.
 git config --system --add safe.directory '*'
-commit=$(git -C "$from" rev-parse HEAD); git clone -q --bare "$from" /opt/atlas.git
-mkdir -p "$home_vagrant/metadata" "$home_vagrant"/{build,logs,tmp,unsigned,.android,.gradle}
-sed -e "s|^Repo: .*|Repo: file:///opt/atlas.git|" -e "s|versionName: .*|versionName: $version|" -e "s|versionCode: .*|versionCode: $number|" -e "s|commit: .*|commit: $commit|" \
+mkdir -p "$home_vagrant"/{metadata,config,build,logs,tmp,unsigned,.android,.gradle}
+curl -sSfL --retry 3 -o "$home_vagrant/config/categories.yml" https://gitlab.com/fdroid/fdroiddata/-/raw/master/config/categories.yml
+# The version and the commit that are here, so that a change can be tried before it is published. The commit must be on GitHub.
+commit=$(git -C "$from" rev-parse HEAD)
+sed -e "s|versionName: .*|versionName: $version|" -e "s|versionCode: .*|versionCode: $number|" -e "s|commit: .*|commit: $commit|" \
   -e "s|^CurrentVersion: .*|CurrentVersion: $version|" -e "s|^CurrentVersionCode: .*|CurrentVersionCode: $number|" "$from/mobile/fdroid/$id.yml" > "$home_vagrant/metadata/$id.yml"
 chown -R vagrant "$home_vagrant"
 cd "$home_vagrant"
