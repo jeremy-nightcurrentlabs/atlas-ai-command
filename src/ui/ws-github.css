@@ -7,7 +7,7 @@
 
 /* forms in dialogs */
 dialog.confirm:has(.gh-form) { --box-w: 600px; }
-.gh-form ul:not(.gh-list) { margin: 6px 0 12px; padding-left: 22px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
+.gh-form ul:not(.gh-list) { margin: 6px 0 12px; padding-inline-start: 22px; color: var(--text-2); font-size: 15px; line-height: 1.5; }
 .gh-choices { border: 0; margin: 12px 0; padding: 0; display: grid; gap: 8px; }
 .gh-choice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-panel); background: var(--surface-2); cursor: pointer; }
 .gh-choice:has(input:checked) { border-color: var(--brass-fill); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); }
@@ -23,11 +23,11 @@ dialog.confirm:has(.gh-project) { --box-w: 860px; }
 .gh-top .btn { flex: none; }
 .gh-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 260px; align-content: start; }
 .gh-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.gh-bar > .btn { margin-left: auto; }
+.gh-bar > .btn { margin-inline-start: auto; }
 .gh-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .gh-list > li { border-bottom: 1px solid var(--line); }
 .gh-scroll { max-height: calc(var(--vh) * .46); overflow-y: auto; margin-bottom: 12px; }
-.gh-row { display: grid; gap: 3px; width: 100%; min-height: 48px; padding: 9px 8px; border: 0; background: none; color: var(--text); font: 500 16px/1.35 var(--font-body); text-align: left; cursor: pointer; }
+.gh-row { display: grid; gap: 3px; width: 100%; min-height: 48px; padding: 9px 8px; border: 0; background: none; color: var(--text); font: 500 16px/1.35 var(--font-body); text-align: start; cursor: pointer; }
 .gh-row:hover { background: var(--surface-2); }
 .gh-title { font-weight: 600; overflow-wrap: anywhere; }
 .gh-meta { margin: 0; font: 500 14px/1.4 var(--font-body); color: var(--text-2); overflow-wrap: anywhere; }
@@ -36,7 +36,7 @@ dialog.confirm:has(.gh-project) { --box-w: 860px; }
 .gh-text { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.5; color: var(--text); }
 .gh-file { border: 1px solid var(--line-2); border-radius: var(--r-ctl); min-width: 0; }
 .gh-file summary { padding: 10px 12px; cursor: pointer; }
-.gh-file summary .gh-meta { margin-left: 10px; }
+.gh-file summary .gh-meta { margin-inline-start: 10px; }
 .gh-path { font: 500 14px/1.4 var(--font-mono); overflow-wrap: anywhere; }
 .gh-diff { max-height: calc(var(--vh) * .6); overflow: auto; border-top: 1px solid var(--line); }
 .gh-diff > p { padding: 8px 12px; margin: 0; }

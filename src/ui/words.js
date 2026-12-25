@@ -50,7 +50,7 @@ export function translator(dict, code) {
   const slot = new RegExp(String.raw`\{(\d)\}(${COUNTS})?`, 'g'), counted = new RegExp(String.raw`\d ?${COUNTS}`);
   const pick = (to, n) => (typeof to === 'string' ? to : (n === undefined ? null : to[plurals.select(n)]) ?? to.other);
   const upper = t => t.charAt(0).toLocaleUpperCase(tag) + t.slice(1);
-  const count = s => (/^[\d.,\s\u00A0\u202F]+$/.test(s) ? Number(s.replace(/\D/g, '')) : Number.NaN);
+  const count = s => (/^[\d.,\s\u00A0\u202F]+$/.test(s) ? Number(s.replace(/\D/g, '')) : NaN);
 
   function shaped(text, deep, loose = false) {
     let best = null;
