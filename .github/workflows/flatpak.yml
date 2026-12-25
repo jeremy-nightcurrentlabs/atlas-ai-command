@@ -54,28 +54,36 @@ jobs:
           mv setup/*.deb flatpak/atlas.deb; rm -rf setup
           sed -i -e '/<!--/d' -e "s/VERSION/${version/-/\~}/" -e "s/DATE/$(date -u +%F)/" "flatpak/$ID.metainfo.xml"
           dbus-run-session -- flatpak-builder --user --install-deps-from=flathub --default-branch=stable --repo=repo --state-dir="$RUNNER_TEMP/state" --force-clean build "flatpak/$ID.yml"
-          rm -rf build flatpak/atlas.deb "$RUNNER_TEMP/state"; mkdir out
-          case $ARCH in x64) name=x86_64 ;; *) name=aarch64 ;; esac
-          file="out/Atlas-$version-$name.flatpak"
-          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$file" "$ID" stable
-          rm -rf repo; ls -la out; df -h . | tail -1
-          [ "$(stat -c %s "$file")" -lt 2147483648 ] || { echo '::error::GitHub takes no file of 2 GiB or more on a release page'; exit 1; }
-      - name: Install it, as an owner does
-        run: |
-          flatpak install --user --noninteractive ./out/*.flatpak
-          flatpak info --user "$ID"; flatpak info --user --show-permissions "$ID"
-          curl -sfL --retry 3 -o small.gguf "$MODEL"
+          rm -rf build flatpak/atlas.deb "$RUNNER_TEMP/state"; df -h . | tail -1
       - name: With a screen
         run: |
+          curl -sfL --retry 3 -o small.gguf "$MODEL"
+          flatpak remote-add --user --no-gpg-verify here repo && flatpak install --user --noninteractive here "$ID"
+          flatpak info --user "$ID"; flatpak info --user --show-permissions "$ID"
           cat > inside.sh <<'END'
           export ELECTRON_RUN_AS_NODE=1 ATLAS_CHECK_WINDOW=/app/bin/atlas-ai-command
           exec /app/atlas/atlas-ai-command "$@"
           END
-          # shellcheck disable=SC2016 # these names are for the shell inside
-          timeout 900 dbus-run-session -- xvfb-run -a flatpak run --command=sh "$ID" inside.sh tools/installer/check.mjs /app/atlas/atlas-ai-command tried small.gguf
+          # The screen comes first, so that the helpers Flatpak starts know it too.
+          timeout 900 xvfb-run -a dbus-run-session -- flatpak run --command=sh "$ID" inside.sh tools/installer/check.mjs /app/atlas/atlas-ai-command tried small.gguf
           jq -e '.careful.can and .careful.how == "flatpak" and .proof.can' tried/result.json
-      - name: atlas-server, without a screen
+      - name: What the window says, when it did not open
+        if: failure()
         run: |
+          mkdir -p tried
+          ATLAS_DATA_DIR=$PWD/why ATLAS_DESKTOP_SELFTEST=$PWD/tried/why.png timeout 60 xvfb-run -a dbus-run-session -- flatpak run --env=ZYPAK_DEBUG=1 --env=ELECTRON_ENABLE_LOGGING=1 "$ID" 2>&1 | tail -200 || true
+          cat tried/why.json || true
+      - name: The file for the owner
+        run: |
+          mkdir out; case $ARCH in x64) name=x86_64 ;; *) name=aarch64 ;; esac
+          file="out/Atlas-$VERSION-$name.flatpak"
+          flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo repo "$file" "$ID" stable
+          rm -rf repo; ls -la out
+          [ "$(stat -c %s "$file")" -lt 2147483648 ] || { echo '::error::GitHub takes no file of 2 GiB or more on a release page'; exit 1; }
+      - name: Installed from the file, without a screen
+        run: |
+          flatpak uninstall --user --noninteractive "$ID" && flatpak remote-delete --user --force here
+          flatpak install --user --noninteractive ./out/*.flatpak
           timeout 20 env -u DISPLAY dbus-run-session -- flatpak run --command=atlas-server "$ID" > said.txt || true
           cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
           flatpak uninstall --user --noninteractive "$ID"
