@@ -13,7 +13,7 @@ export const BADGES = [
   // The releases page also has the engines, which are not versions of Atlas. So only v… counts, and there is no badge for all downloads.
   { file: 'release', name: 'Newest release', label: 'newest release', get: `/github/v/release/${REPO}?include_prereleases&sort=semver&filter=v*&color=${RIGHT}`, href: `${HUB}/releases` },
   { file: 'license', name: 'License', label: 'license', get: `/github/license/${REPO}?color=${RIGHT}`, href: `${HUB}/blob/main/LICENSE`, fixed: 'MIT' },
-  { file: 'platforms', name: 'Runs on', label: 'runs on', get: `/badge/runs_on-Windows_%7C_Linux-${RIGHT}?`, href: `${HUB}/releases`, fixed: 'Windows | Linux' },
+  { file: 'platforms', name: 'Runs on', label: 'runs on', get: `/badge/runs_on-Windows_%7C_macOS_%7C_Linux-${RIGHT}?`, href: `${HUB}/releases`, fixed: 'Windows | macOS | Linux' },
   // The color of these two says whether the last run went well, so it stays theirs.
   { file: 'website', name: 'Website checks', label: 'website', get: `/github/actions/workflow/status/${REPO}/website.yml?branch=main`, href: `${HUB}/actions/workflows/website.yml` },
   { file: 'installers', name: 'Installer checks', label: 'installers', get: `/github/actions/workflow/status/${REPO}/installers.yml?branch=main`, href: `${HUB}/actions/workflows/installers.yml` },

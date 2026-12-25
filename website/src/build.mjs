@@ -11,6 +11,7 @@ import { header, sharePanel, langPanel, shareEnd, JS_STRINGS } from './top.mjs';
 import { markdown, plain } from './text.mjs';
 import { models } from './models.mjs';
 import { badgeRow } from './badges.mjs';
+import { FILES } from './files.mjs';
 import { rating, RATING } from './rating.mjs';
 import { LANGS, pageIn, number, wrong, load, save } from './i18n.mjs';
 
@@ -20,7 +21,7 @@ const at = (...p) => { const f = path.join(...p); return /^dist(?:[\\/]|$)/.test
 const SITE = 'https://atlasaicommand.com', REPO = 'https://github.com/jeremy-nightcurrentlabs/atlas-ai-command';
 const read = f => fs.readFileSync(at(f), 'utf8'), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const release = JSON.parse(read('src/release.json')), problems = [];
-for (const k of ['exe', 'deb', 'appimage', 'sums']) { release[k + 'Url'] = release[k]?.url ?? release.page; release[k + 'Hash'] = release[k]?.sha256 ?? ''; if (!/^[0-9a-f]{64}$/.test(release[k + 'Hash'])) problems.push(`release.json: no fingerprint for ${k}`); }
+for (const k of Object.keys(FILES)) { release[k + 'Url'] = release[k]?.url ?? release.page; release[k + 'Hash'] = release[k]?.sha256 ?? ''; if (!/^[0-9a-f]{64}$/.test(release[k + 'Hash'])) problems.push(`release.json: no fingerprint for ${k}`); }
 // The folder is emptied first, so it must not be one with something else in it.
 if ((root + path.sep).startsWith(OUT.replace(/[\\/]$/, '') + path.sep) || (fs.existsSync(OUT) && fs.readdirSync(OUT).length && !fs.existsSync(at('dist/assets')))) throw new Error(`${OUT} is not a folder that this builder made. Choose an empty one.`);
 fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist'), { recursive: true });
@@ -126,7 +127,7 @@ const FOOT = [
   ['Project', [[REPO, 'Source code on GitHub'], [REPO + '/issues', 'Report a problem'], [REPO + '/security', 'Report a security problem'], ['/feed.xml', 'Feed of new versions']]],
 ];
 // What is on the sharing pictures.
-const CARDS = { home: 'Atlas AI Command, with a picture of its Dashboard', download: 'Download Atlas for Windows and Linux', guides: 'Guides for Atlas AI Command', safety: 'Safety and privacy in Atlas', tested: 'What has been tested in Atlas, and what has not', features: 'What Atlas AI Command can do', other: 'Atlas AI Command' };
+const CARDS = { home: 'Atlas AI Command, with a picture of its Dashboard', download: 'Download Atlas for Windows, Mac and Linux', guides: 'Guides for Atlas AI Command', safety: 'Safety and privacy in Atlas', tested: 'What has been tested in Atlas, and what has not', features: 'What Atlas AI Command can do', other: 'Atlas AI Command' };
 // What decides how the page looks is set before it is drawn, so that nothing moves later: the colors that somebody chose, the system
 // (for the hints on the download page), and on a narrow screen the closed list of guides. The policy lets only this script and our own files run.
 const EARLY = "{const r=document.documentElement,n=navigator,u=n.userAgent,m=/Macintosh/.test(u);r.classList.add('js');r.dataset.sys=n.userAgentData?.mobile||/Android|iPhone|iPad|iPod/.test(u)||m&&n.maxTouchPoints>1?'phone':m?'mac':/Windows/.test(u)?'win':/Linux/.test(u)?'linux':'';if(matchMedia('(max-width:56.25em)').matches){const o=new MutationObserver(()=>{const s=document.querySelector('.side');if(s){s.open=false;o.disconnect()}});o.observe(r,{childList:true,subtree:true});addEventListener('DOMContentLoaded',()=>o.disconnect())}try{const t=localStorage.getItem('atlas-site-theme');if(t==='light'||t==='dark')r.dataset.theme=t}catch{}}";
@@ -168,7 +169,7 @@ function answerShell(p, body) {
   const more = [...answers.filter(x => x !== p && x.group === p.group), ...answers.filter(x => x.group !== p.group)].slice(0, 4), toc = contents(body);
   return `<div class="wrap"><article class="prose page"><nav class="crumbs" aria-label="Where you are"><ol><li><a href="/answers/index.html">Answers</a></li><li aria-current="page">${esc(p.nav ?? p.title)}</li></ol></nav><h1>${esc(p.title)}</h1><p class="lead">${esc(p.lead ?? p.description)}</p>${toc.length > 2 ? onPage(toc) : ''}
 ${body}
-<div class="callout"><p>Atlas AI Command is free and open source. The newest version is a beta for Windows and Linux.</p><p class="actions"><a class="btn primary" href="/download.html">Download the beta</a><a class="btn" href="/tested.html">What is tested</a></p></div>
+<div class="callout"><p>Atlas AI Command is free and open source. The newest version is a beta for Windows, Mac and Linux.</p><p class="actions"><a class="btn primary" href="/download.html">Download the beta</a><a class="btn" href="/tested.html">What is tested</a></p></div>
 <h2 id="more">More answers</h2><ul class="guide-list">${more.map(x => `<li><a href="${x.url}">${esc(x.nav ?? x.title)}</a><p>${esc(x.lead ?? x.description)}</p></li>`).join('')}</ul>
 <p class="page-end">${dayOf(p) ? `Last changed <time datetime="${dayOf(p)}">${longDay(dayOf(p))}</time>. ` : ''}<a href="${REPO}/issues/new?template=website.yml&amp;title=${encodeURIComponent('Website: ' + p.title)}">Something wrong on this page? Tell us on GitHub</a></p></article></div>`;
 }
@@ -276,16 +277,16 @@ const [, untold, untried] = /<h3>Not tried for real yet<\/h3><p>([\s\S]*?)<\/p><
 const entry = p => `- [${p.title}](${SITE}${p.url.replace(/\.html$/, '.md')}): ${p.description}`, not = new Set(['/index.html', '/guides/index.html', '/answers/index.html']);
 const about = `# Atlas AI Command
 
-> A free, open source program for Windows and Linux that runs AI models on your own PC. Made by NightCurrent Labs LLC, under the MIT license. It is a beta: the newest version is ${release.tag.replace(/^v/, '')}, from ${longDay(release.date)}.
+> A free, open source program for Windows, Mac and Linux that runs AI models on your own PC. Made by NightCurrent Labs LLC, under the MIT license. It is a beta: the newest version is ${release.tag.replace(/^v/, '')}, from ${longDay(release.date)}.
 
-There is no version for Mac or phones. ${plain(untold ?? '')}
+The version for Macs is new, and nobody has used it on a Mac at home yet. The phone app is not in the stores yet. ${plain(untold ?? '')}
 
 ${[...(untried ?? '').matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => `- ${plain(m[1])}`).join('\n')}
 
 ## Facts
 
 - What it is: a desktop program with a chat, a picture maker, a coding workspace, checks of finished work, reminders, and sharing with people and other PCs
-- Systems: Windows 10 and 11, and 64-bit Linux, on Intel or AMD processors
+- Systems: Windows 10 and 11, macOS 13.3 or newer, and 64-bit Linux, on Intel, AMD, Apple and other ARM processors
 - Price: free, no account with the maker, no advertising, no statistics sent to the maker
 - Graphics card: NVIDIA with 6 GB or more is recommended. Without a card, small text models run slowly
 - Disk: about 3 GB for Atlas, plus the models

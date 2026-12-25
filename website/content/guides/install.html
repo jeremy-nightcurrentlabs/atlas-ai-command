@@ -1,12 +1,12 @@
-<!--{"title":"Installing Atlas","nav":"Install Atlas","head":"How to install Atlas on Windows, Ubuntu and other Linux","description":"Install Atlas AI Command on Windows 10, Windows 11, Ubuntu or another Linux: check the file, get past the Windows warning, start it, and remove it again.","lead":"One file of about 1 GB, for Windows 10 and 11, Ubuntu, Debian, Mint and other Linux.","words":"get rid of Atlas, download, setup, exe, deb, AppImage, SmartScreen, Windows protected your PC, SHA-256, hash, checksum, verify, uninstall, remove, requirements, Mint, Debian, source code, git","group":"start","order":1}-->
-<p>At the end, Atlas is open on your computer and its setup is ready to start. You need a PC with Windows 10, Windows 11 or Linux, about 3 GB of free disk space, and an internet connection.</p>
+<!--{"title":"Installing Atlas","nav":"Install Atlas","head":"How to install Atlas on Windows, Mac, Ubuntu and other Linux","description":"Install Atlas AI Command on Windows, a Mac, Ubuntu or another Linux: check the file, get past the first warning, start it, and remove it again.","lead":"One file for Windows, Mac, Ubuntu, Debian, Mint and other Linux.","words":"get rid of Atlas, download, setup, exe, dmg, macOS, Gatekeeper, damaged, quarantine, deb, AppImage, snap, ARM, SmartScreen, Windows protected your PC, SHA-256, hash, checksum, verify, uninstall, remove, requirements, Mint, Debian, source code, git","group":"start","order":1}-->
+<p>At the end, Atlas is open on your computer and its setup is ready to start. You need a computer with Windows 10 or 11, macOS 13.3 or newer, or Linux, about 3 GB of free disk space, and an internet connection.</p>
 <p>The <a href="/guides/words.html#engine">engines</a>, which are the programs that run AI models, are already inside the file. The models are not: you choose those in Atlas afterwards.</p>
-<p>{{state:partly}} Each installer is tried automatically on a clean Windows and a clean Ubuntu computer without a graphics card. Atlas has been used with real NVIDIA cards on Windows 11, but not yet from an installer. See <a href="/tested.html">what has been tested</a>.</p>
+<p>{{state:partly}} Each file is tried automatically on a clean computer of its own kind, with Windows, macOS or Ubuntu and without a graphics card. Nobody has used Atlas on a Mac at home yet. Atlas has been used with real NVIDIA cards on Windows 11, but not yet from an installer. See <a href="/tested.html">what has been tested</a>.</p>
 
 <h2 id="before">Before you start</h2>
-<p>Almost any PC with a 64-bit Intel or AMD processor can run Atlas. A graphics card makes it fast.</p>
+<p>Almost any 64-bit computer can run Atlas. A graphics card makes it fast.</p>
 <ul>
-<li><strong>A 64-bit Intel or AMD computer</strong> with Windows 10 or 11, or Linux. There is no version for a Mac or for computers with an ARM processor yet.</li>
+<li><strong>A 64-bit computer</strong> with Windows 10 or 11, macOS 13.3 or newer, or Linux. For an ARM processor, such as Snapdragon, there are files of their own, and Windows must be Windows 11.</li>
 <li><strong>About 3 GB of free disk space</strong> for Atlas, plus the models. A small text model is about 3 GB, and a picture model from about 5 GB.</li>
 <li><strong>The normal, current <a href="/guides/words.html#driver">driver</a> for your graphics card.</strong> We have tried two NVIDIA cards, with 8 and 16 GB of memory. You need no other AI program and no developer tools.</li>
 </ul>
@@ -18,6 +18,8 @@
 <pre><code>Get-FileHash .\Atlas-Setup-*.exe</code></pre>
 <p><strong>Linux:</strong> open a terminal in the folder with the download and type this. For the AppImage, write <code>.AppImage</code> in place of <code>.deb</code>.</p>
 <pre><code>sha256sum Atlas-*.deb</code></pre>
+<p><strong>Mac:</strong> open the Terminal app and type this:</p>
+<pre><code>shasum -a 256 ~/Downloads/Atlas-*.dmg</code></pre>
 <p>Compare the long code with the one beside your file on the <a href="/download.html">download page</a>. Large or small letters do not matter: Windows prints large ones, and the page has small ones. If you have an older Atlas file in the same folder, you see a line for each. Look at the one with the version from the download page.</p>
 <ul>
 <li><strong>The codes are the same.</strong> The file arrived whole and is the one on our releases page. Go on with the installation.</li>
@@ -33,6 +35,18 @@
 <li><p>Wait. Atlas installs for your own account only, and opens by itself.</p></li>
 </ol>
 <p>A window opens with a short setup. An Atlas icon also appears near the clock. Windows may hide it behind the small arrow there. Later you open Atlas from the Start menu, under <b class="ui">Atlas AI Command</b>.</p>
+
+<h2 id="mac">Mac</h2>
+<p>You drag Atlas into Applications and allow it once. {{state:partly}} Atlas for Macs is new. It was installed and started on GitHub's Macs, and nobody has used it on a Mac at home yet.</p>
+<ol class="steps">
+<li><p>Get the file for your Mac from the <a href="/download.html#mac">download page</a>. To see which chip you have, open the Apple menu and choose About This Mac.</p></li>
+<li><p>Open the file and drag Atlas into Applications.</p></li>
+<li><p>Open Atlas. Your Mac probably says that it cannot check it, because Apple has not looked at this version. If you got the file from the download page, open System Settings, then Privacy &amp; Security, and allow Atlas there.</p></li>
+</ol>
+<p>If your Mac says that Atlas is damaged or still does not open it, open the Terminal app, paste this line and press Enter. It takes away the mark that says the program came from the internet. Then open Atlas again.</p>
+<pre><code>xattr -dr com.apple.quarantine "/Applications/Atlas AI Command.app"</code></pre>
+<p>On a Mac with an Intel processor, models run on the processor and not on the graphics card, so they are slow.</p>
+<p>On a Mac, Atlas shows you a new version but does not install it: download the new file, quit Atlas, and drag the new Atlas over the old one. Your models and chats stay.</p>
 
 <h2 id="debian">Ubuntu, Debian and Mint</h2>
 <p>One line in a terminal installs the <code>.deb</code> file together with everything it needs, the drivers for AMD and Intel cards included.</p>
@@ -54,6 +68,11 @@
 </ol>
 <p>With an AMD or Intel card, install your system's Vulkan driver too. Atlas reaches those cards through it. The <code>.deb</code> does this for you, and the AppImage cannot.</p>
 
+<h2 id="snap">The .snap file</h2>
+<p>For Linux systems that use snap, there is a <code>.snap</code> file on the <a href="/download.html">download page</a>. Atlas is not in the Snap Store yet, so the system cannot check who made the file, and it does not update it. Type this in the folder with the download:</p>
+<pre><code>sudo snap install --classic --dangerous ./Atlas-*.snap</code></pre>
+<p>The word <code>dangerous</code> stands for the missing check. A program installed this way has the same rights as one from a <code>.deb</code> file.</p>
+
 <h2 id="window">The window and the tray icon</h2>
 <p>Closing the window does not stop Atlas. It stays near the clock and can keep working. Click the icon to get the window back.</p>
 <p>To stop Atlas and free the graphics card, right-click the icon and choose <b class="ui">Quit Atlas AI Command</b>. An answer that was being written keeps its place and goes on the next time you start Atlas.</p>
@@ -64,6 +83,7 @@
 <p>Your models and settings are in one folder, apart from the program. An update does not touch it.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">How you run Atlas</th><th scope="col">The data folder</th></tr></thead><tbody>
 <tr><th scope="row">Installed, Windows</th><td><code>%LOCALAPPDATA%\Atlas AI Command</code><br>Paste this in the address bar of File Explorer.</td></tr>
+<tr><th scope="row">Installed, Mac</th><td><code>~/Library/Application Support/Atlas AI Command</code></td></tr>
 <tr><th scope="row">Installed, Linux</th><td><code>~/.local/share/atlas-ai-command</code></td></tr>
 <tr><th scope="row">From the source code, with <code>npm start</code></th><td>A folder named <code>.data</code> inside the project folder</td></tr>
 </tbody></table></div>
@@ -83,6 +103,8 @@ npm start</code></pre>
 <p>You remove Atlas like any other program, and your models and settings stay. First choose <b class="ui">Quit Atlas AI Command</b> from the tray icon.</p>
 <ul>
 <li><strong>Windows:</strong> open Settings, then Apps, find Atlas AI Command and uninstall it. Starting by itself is switched off too.</li>
+<li><strong>Mac:</strong> drag Atlas from Applications to the Trash.</li>
+<li><strong>Snap:</strong> <code>sudo snap remove atlas-ai-command</code></li>
 <li><strong>Ubuntu, Debian, Mint:</strong> <code>sudo apt remove atlas-ai-command</code></li>
 <li><strong>AppImage:</strong> delete the file.</li>
 </ul>

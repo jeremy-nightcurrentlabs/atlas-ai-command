@@ -10,7 +10,7 @@ export function schema({ page, SITE, REPO, canon, release, group, changed, guide
   const web = { '@type': 'WebSite', '@id': WEB, name: 'Atlas AI Command', alternateName: 'Atlas', url: SITE + '/', inLanguage: 'en-US', publisher: id(ORG) };
   const app = { '@type': 'SoftwareApplication', '@id': APP, name: 'Atlas AI Command', url: SITE + '/', sameAs: [REPO] };
   if (front || page.url === '/download.html' || page.url === '/features.html') Object.assign(app, {
-    description: t('A free, open source program for Windows and Linux that runs AI models on your own PC.'), applicationCategory: 'UtilitiesApplication', operatingSystem: 'Windows 10, Windows 11, Linux (64-bit)', processorRequirements: 'x86-64',
+    description: t('A free, open source program for Windows, Mac and Linux that runs AI models on your own PC.'), applicationCategory: 'UtilitiesApplication', operatingSystem: 'Windows 10, Windows 11, macOS 13.3, Linux (64-bit)', processorRequirements: 'x86-64, arm64',
     softwareVersion: release.tag.replace(/^v/, ''), releaseNotes: SITE + '/changelog.html', dateModified: release.date, downloadUrl: SITE + '/download.html', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     license: REPO + '/blob/main/LICENSE', screenshot: ['dashboard', 'workspace', 'mesh'].map(n => `${SITE}/assets/shots/${n}-night.webp`), softwareHelp: { '@type': 'CreativeWork', url: SITE + '/guides/' }, publisher: id(ORG), author: id(ORG) });
   const kind = { '/about.html': 'AboutPage', '/faq.html': 'FAQPage', '/guides/index.html': 'CollectionPage', '/answers/index.html': 'CollectionPage' }[page.url] ?? 'WebPage';

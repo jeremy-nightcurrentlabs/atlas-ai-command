@@ -289,8 +289,8 @@ const start = () => {
   const REPO = 'jeremy-nightcurrentlabs/atlas-ai-command', DOWNLOADS = `https://github.com/${REPO}/releases/download/`, built = document.body.dataset.release;
   const parts = v => v.replace(/^v/, '').split(/[.-]/).map(x => (/^\d+$/.test(x) ? +x : x === 'beta' ? -1 : 0));
   const newer = (a, b) => { const x = parts(a), y = parts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d > 0; } return false; };
-  // The files with arm64 in their name are for other computers.
-  const fits = (name, end) => name.endsWith(end) && !/arm64/.test(name);
+  // A file with arm64 in its name is only found by an end that says so. src/files.mjs does the same.
+  const fits = (name, end) => name.endsWith(end) && (/arm64/.test(end) || !/arm64/.test(name));
   const show = r => {
     const file = end => r.files.find(x => fits(x.name, end));
     for (const e of $$('[data-since]')) e.hidden = !newer(e.dataset.since, r.tag);
@@ -307,7 +307,7 @@ const start = () => {
     try {
       const a = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
       if (!a.ok) return;
-      const x = (await a.json()).filter(v => !v.draft && /^v[\d.]+(-beta\.\d+)?$/.test(v.tag_name) && ['.exe', '.deb', '.AppImage'].every(end => v.assets.some(f => fits(f.name, end)))).reduce((m, v) => (!m || newer(v.tag_name, m.tag_name) ? v : m), null);
+      const x = (await a.json()).filter(v => !v.draft && /^v[\d.]+(-beta\.\d+)?$/.test(v.tag_name) && ['.exe', '-arm64.exe', '-mac-arm64.dmg', '-mac-x64.dmg', '.deb', '-arm64.deb', '.AppImage', '-arm64.AppImage', '-amd64.snap', '-arm64.snap'].every(end => v.assets.some(f => fits(f.name, end)))).reduce((m, v) => (!m || newer(v.tag_name, m.tag_name) ? v : m), null);
       if (!x || newer(built, x.tag_name)) return;
       const r = { tag: x.tag_name, date: x.published_at, files: x.assets.filter(f => f.browser_download_url.startsWith(DOWNLOADS)).map(f => ({ name: f.name, url: f.browser_download_url, size: +f.size, digest: f.digest })) };
       show(r); try { sessionStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), r })); } catch {}
@@ -330,11 +330,12 @@ const start = () => {
   }
   const hint = k => { for (const e of $$(`[data-for="${k}"]`)) e.hidden = false; }, mine = $(`[data-system="${sys}"] .yours`);
   if (sys) hint(sys); if (mine) mine.hidden = false;
-  if ((sys === 'win' || sys === 'linux') && $('[data-for="arm"]')) (async () => {
+  if (/^(?:win|linux|mac)$/.test(sys) && $('[data-for="arm"]')) (async () => {
     const h = await navigator.userAgentData?.getHighEntropyValues?.(['architecture']).catch(() => null);
+    if (sys === 'mac') { if (h?.architecture === 'x86') hint('intelmac'); return; }
     if (h?.architecture === 'arm' || /aarch64|arm64/i.test(navigator.userAgent)) { hint('arm'); root.dataset.sys = 'arm'; if (mine) mine.hidden = true; }
   })();
-  for (const a of $$('[data-file]')) a.addEventListener('click', () => { const next = $(`[data-after="${a.dataset.file}"]`); if (next?.hidden) { next.hidden = false; say(t(T.next)); } });
+  for (const a of $$('[data-file]')) a.addEventListener('click', () => { const next = $(`[data-after="${a.dataset.file}"]`) ?? a.closest('.files>div')?.querySelector('[data-after]'); if (next?.hidden) { next.hidden = false; say(t(T.next)); } });
 
   // ---- The imitation of the owner switch on the front page.
   const panel = $('figure#switch');
