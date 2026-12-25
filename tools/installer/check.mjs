@@ -46,9 +46,10 @@ result.proof = JSON.parse(inside(`import { makeMarker } from ${lib('proof/marker
 need(result.proof.can ? result.proof.basics && result.proof.right && !result.proof.wrong : result.proof.why, 'the test room of Proof does not work');
 
 // The program that lends a card to another PC sits beside every text engine, and the one for the processor opens its line.
+// On a Mac Atlas lends nothing (lendProgram in src/core/split.ts), so there is nothing to try there.
 const lenders = fs.globSync(`engines/llama-*/**/ggml-rpc-server${WIN ? '.exe' : ''}`, { cwd: app }).map(f => path.join(app, f));
-for (const kind of MAC ? [process.arch === 'arm64' ? 'metal' : 'cpu'] : ['cuda', 'vulkan', 'cpu']) need(lenders.some(f => f.includes('-' + kind) && fs.existsSync(path.join(path.dirname(f), WIN ? 'llama-server.exe' : 'llama-server'))), `the ${kind} engine cannot lend its card`);
-{
+for (const kind of MAC ? [] : ['cuda', 'vulkan', 'cpu']) need(lenders.some(f => f.includes('-' + kind) && fs.existsSync(path.join(path.dirname(f), WIN ? 'llama-server.exe' : 'llama-server'))), `the ${kind} engine cannot lend its card`);
+if (!MAC) {
   const file = lenders.find(f => f.includes('-cpu')) ?? lenders[0], port = 47000 + process.pid % 700;
   const p = spawn(file, ['-H', '127.0.0.1', '-p', String(port)], { cwd: path.dirname(file), env: node, stdio: 'ignore' }); p.on('error', () => {});
   const open = () => new Promise(res => { const c = net.connect(port, '127.0.0.1', () => { c.destroy(); res(true); }); c.on('error', () => res(false)); });

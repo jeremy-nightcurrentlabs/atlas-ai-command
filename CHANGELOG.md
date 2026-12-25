@@ -10,8 +10,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 ## Next
 
 - **Use Atlas in other programs on your PC:** the Connectors screen can connect your mail program, or any program that takes an "OpenAI-compatible" address, to your own models. Each program gets its own key, and what it sends stays on this PC.
-- **Atlas for Macs:** one file for Apple chips and one for Intel processors.
+- **Atlas for Macs:** one file for Apple chips and one for Intel processors, from macOS 13.3. It is not signed with Apple yet, so the first start needs a yes under System Settings, Privacy & Security. Nobody has used it on a real Mac at home yet.
 - **Atlas for arm64:** Windows on Snapdragon, and Linux, each with engines for NVIDIA, for other cards and for the processor.
+- **Atlas on npm:** `npx atlas-ai-command@next` starts it on a computer with Node.js 24.
 - Every file is now tried on its own kind of computer before a version comes out. If one check fails, nothing comes out.
 - **Atlas has a phone app:** it connects an Android phone or an iPhone to your own Atlas PC, to ask, make pictures and save files. It is not in the stores yet.
 - **The link for people can be encrypted on a home network:** when you invite someone, press "Encrypt the link". Their browser warns the first time that it does not know your PC, which is expected.
