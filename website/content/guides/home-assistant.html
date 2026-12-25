@@ -1,6 +1,6 @@
-<!--{"title":"The home assistant","nav":"Home assistant","head":"AI home assistant on your PC: reminders, searches, games","description":"Set reminders in plain words, let Atlas look for things and used cars at your price, and play trivia with the household, all from your own PC.","lead":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","words":"reminder, alarm, timer, shopping, price alert, used car, Brave Search, MarketCheck, API key, trivia, quiz, guess the price, family, smart home, assistant","group":"make","order":6}-->
+<!--{"title":"The home assistant","nav":"Home assistant","head":"AI home assistant on your PC: reminders, searches, games","description":"Set reminders in plain words, let Atlas look for things and used cars at your price, and play trivia with the household, all from your own PC.","lead":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","words":"reminder, alarm, timer, shopping, price alert, used car, Brave Search, MarketCheck, API key, trivia, quiz, guess the price, family, assistant","group":"make","order":6}-->
 <p>After this guide you can set a reminder, have Atlas look for something at your price, and start a game. Reminders need only Atlas. Trivia needs a text <a href="/guides/models.html">model</a>, and searches that run by themselves need your own keys for two outside services.</p>
-<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
+<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. It does not switch lights or other devices in the house. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
 {{shot:home|The Home screen: a chat with buttons for a reminder, a search, a car and trivia, and lists of what is coming up|The buttons under the chat put an example in the box.}}
 
 <h2 id="reminders">Set a reminder</h2>
@@ -17,7 +17,7 @@ remind me every monday 9am bins</code></pre>
 <p>On the <b class="ui">Reminders</b> tab you can add, change and delete them with a form. A reminder there can also be a question that a brain answers at that time. In versions before beta 4, this tab is under <b class="ui">Tools</b>.</p>
 <div class="note"><strong>Atlas has to be running</strong><p>A reminder comes from your PC. If the PC is off or asleep at that moment, it comes late and says so. Do not use it for medicine or anything else that cannot wait.</p></div>
 
-<h2 id="searches">Look for something at your price</h2>
+<h2 id="searches">Look for things and used cars at your price</h2>
 <p>Name the thing and the most it may cost, and Atlas searches or gives you links with the search filled in.</p>
 {{shot:home-searches|The Searches tab: things or used cars, a box for what you are looking for, and the two search services without a key|Without a key you still get links with the search filled in.}}
 <ol class="steps">

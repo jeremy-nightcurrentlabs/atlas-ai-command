@@ -17,7 +17,7 @@ function tree(html) {
   return top;
 }
 const attr = (n, k) => new RegExp(`\\s${k}="([^"]*)"`).exec(n.attrs)?.[1];
-const gone = n => SKIP.has(n.tag) || /\shidden(\s|=|$)/.test(n.attrs) || /\saria-hidden="true"/.test(n.attrs) || /\sclass="(?:keys|status|page-end)"/.test(n.attrs);
+const gone = n => SKIP.has(n.tag) || /\shidden(\s|=|$)/.test(n.attrs) || /\saria-hidden="true"/.test(n.attrs) || /\sclass="(?:keys|status|page-end|side|jump)"/.test(n.attrs);
 
 export function markdown(html, link = u => u) {
   const line = s => s.replace(/\s+/g, ' ').replace(/ ([.,;:])(?=\s|$)/g, '$1').replace(/\)\[/g, ') [').trim();
