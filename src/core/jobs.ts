@@ -124,6 +124,8 @@ type Deps = {
   /** The use of a tool that has changed code looked at, when that is still to be done before an answer counts as finished. */
   check?: (job: Job, ctx: ToolCtx) => ToolCall | null;
   /** What a helper is told when it stops before its part is really done. */
+  /** Few rounds are left: what no longer works, or ''. */
+  late?: (job: Job, ctx: ToolCtx) => string | Promise<string>;
   nudge?: (job: Job, ctx: ToolCtx) => string | null | Promise<string | null>;
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
@@ -600,6 +602,7 @@ export class Jobs extends EventEmitter {
             }
             hear();
             while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && job.plan?.some(l => !l.done) && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
+            if (job.plan && !job.role && !job.partial && !job.theirTools && !job.wordless && !brain.pool && job.toolSteps && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT) { const broke = await this.d.late?.(job, toolCtx); if (broke) job.messages!.push({ role: 'user', own: true, content: broke }); }
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
             // Describing tools takes room in a model's memory. The ones this request seems to need are described; the brain can fetch the others.

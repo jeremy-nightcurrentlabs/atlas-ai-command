@@ -10,6 +10,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 ## Next
 
 - The coding agent hears when all the lights of a page have the same color, and Atlas can now check by itself that a speed slider really makes things faster and that no light hangs in the air.
+- **Repairs take fewer detours:** Atlas now checks by itself whether the space bar starts and stops the lights and whether the speed slider makes things move faster. A check the model wrote pressed the key twice, and a key that worked was repaired for 13 minutes. Atlas also goes on checking up to the last step.
 - **Snow that never falls is noticed:** a page moved its snowflakes but never drew them, and Atlas ticked the line about falling snow. Now it looks whether anything falls. A changed number beside a speed slider no longer counts as proof of speed.
 
 ## 0.1.0-beta.6 (2026-12-25)

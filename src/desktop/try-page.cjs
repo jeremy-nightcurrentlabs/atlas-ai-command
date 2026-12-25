@@ -179,11 +179,18 @@ const LOOSE = `(() => {
 // line about falling snow was ticked. Written down is where things are drawn on a canvas, in whatever way. false is only said
 // when the page itself speaks of snow or rain, draws again and again, and next to nothing is drawn in a new place.
 const FALLS = `(() => {
-  const C = window.CanvasRenderingContext2D?.prototype; if (!C) return; const been = new Set(); let frames = 0, fresh = 0, last = 0, begun = 0, lost = false;
-  const mark = (c, x, y) => { const t = performance.now(); if (!begun) begun = t; if (t - begun > 3000) return; if (t - last > 4 && t - begun > 300) frames++; last = t; const m = c.getTransform(), k = Math.round((m.a * x + m.c * y + m.e) * 5) + ' ' + Math.round((m.b * x + m.d * y + m.f) * 5); if (been.has(k)) return; if (been.size > 60000) { lost = true; return; } been.add(k); if (t - begun > 300) fresh++; };
+  const C = window.CanvasRenderingContext2D?.prototype; if (!C) return; const been = new Set(); let frames = 0, fresh = 0, last = 0, begun = 0, lost = false, film = null;
+  const mark = (c, x, y) => { const t = performance.now(); if (film) { if (!film.length || t - film.at(-1).end > 4) film.push({ t, end: t, at: new Map() }); const f = film.at(-1), m = c.getTransform(), p = [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; f.end = t; if (f.at.size < 500) f.at.set(p.map(v => Math.round(v * 20)).join(), p); }
+    if (!begun) begun = t; if (t - begun > 3000) return; if (t - last > 4 && t - begun > 300) frames++; last = t; const m = c.getTransform(), k = Math.round((m.a * x + m.c * y + m.e) * 5) + ' ' + Math.round((m.b * x + m.d * y + m.f) * 5); if (been.has(k)) return; if (been.size > 60000) { lost = true; return; } been.add(k); if (t - begun > 300) fresh++; };
   for (const [k, at] of Object.entries({ arc: 0, ellipse: 0, rect: 0, roundRect: 0, moveTo: 0, lineTo: 0, fillRect: 0, strokeRect: 0, drawImage: 1, fillText: 1, strokeText: 1 })) { const real = C[k]; if (real) C[k] = function (...a) { try { if (k !== 'drawImage' || a.length < 9) mark(this, +a[at], +a[at + 1]); else mark(this, +a[5], +a[6]); } catch {} return real.apply(this, a); }; }
   for (const k of ['fill', 'stroke']) { const real = C[k]; C[k] = function (...a) { try { if (a[0] && typeof a[0] === 'object') mark(this, 0, 0); } catch {} return real.apply(this, a); }; }
   const put = C.putImageData; C.putImageData = function (...a) { lost = true; return put.apply(this, a); };
+  // How fast small things move, in pixels a second: each thing drawn in a new place belongs to the nearest place of the picture before that is empty now.
+  Object.defineProperty(window, '__atlasPace', { enumerable: false, value: async () => {
+    film = []; await new Promise(r => setTimeout(r, 900)); const l = film, all = []; film = null;
+    for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], gone = [...a.at].filter(([k]) => !b.at.has(k)).map(e => e[1]), came = [...b.at].filter(([k]) => !a.at.has(k)).map(e => e[1]);
+      for (const p of came) { let d = 1e9; for (const q of gone) d = Math.min(d, Math.hypot(p[0] - q[0], p[1] - q[1])); if (d < 40) all.push(d / (b.t - a.t) * 1000); } }
+    return all.length < 40 ? null : Math.round(all.sort((x, y) => x - y)[all.length >> 1]); } });
   Object.defineProperty(window, '__atlasFalls', { enumerable: false, value: () => { try {
     const said = [...document.scripts].map(s => s.textContent).join(' '); if (lost || frames < 10 || !/snow|flake|rain(?!bow)/i.test(said)) return null;
     if (fresh / frames >= 3) return true;

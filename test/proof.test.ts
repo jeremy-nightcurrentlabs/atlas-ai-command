@@ -80,6 +80,14 @@ test('speed, lights in the air and "this and that" are read in the words small m
   const f = r('House at night with falling snow, one file', 'no faults', []), falls = (more: object) => judge(f, trial(view('x', null, more)));
   assert.match(falls({ self: 0.2, falls: false }).facts, /nothing that falls is drawn/); assert.deepEqual([falls({ self: 0.2, falls: false }).ok, falls({ self: 0.2, falls: true }).ok, falls({ self: 0.2 }).ok, falls({}).ok], [false, true, true, false]);
   assert.equal(parseSteps(['click js ' + 'a'.repeat(900)])[0].text.length, 903);
+  // Space that starts and stops: Atlas presses it as the page opens, and after a key. What a model thought of is not asked.
+  const own = ownCheck('Space bar starts and stops the patterns', 'a.html')!, s2 = ready('Space bar starts and stops the patterns', own), space = (a: object, b: object) => judge(s2, trial(view('x', null), view('y', 0, a), view('z', 5), view('w', 0, b)));
+  assert.deepEqual([own.steps, kinds(s2)], [['press Space', 'press 2', 'press Space'], ['toggles']]); assert.deepEqual([space({ moved: 3 }, {}).ok, space({}, { calmer: true }).ok, space({}, {}).ok], [true, true, false]); assert.match(space({}, {}).facts, /"press Space" changed at most a text or a button, neither on the freshly opened page nor after "press 2"/);
+  // The same key twice in a model's check: said, because the second one may undo the first.
+  const both = r('it runs', 'js: on === true', ['press Space', 'press Space']); assert.match(judge(both, trial(view('x', null), view('x', 2), view('x', 2), view('x', null, { said: 'false' }))).facts, /not true\. But "press Space" is done more than once/);
+  // The slider for the speed: how fast the drawn things move. It confirms or says nothing.
+  const sp = spareCheck('Speed slider', 'a.html')!, s3 = ready('Speed slider', sp), pace = (a: string, b: string) => judge(s3, trial(view('x', null), view('x', null, { said: a }), view('x', 0, { said: '"3"' }), view('x', null, { said: b })));
+  assert.equal(pace('60', '180').ok, true); assert.match(pace('60', '180').facts, /moved 60 pixels a second before the speed was changed and 180 after it/); for (const [a, b] of [['60', '61'], ['null', '9'], ['60', 'null']]) assert.deepEqual([pace(a, b).ok, pace(a, b).hint], [false, true]); assert.equal(spareCheck('Colors and speed slider are remembered', 'a.html'), null);
   // lights in the air
   for (const what of ['5 bulbs hang in the air beside the tree', 'No floating lights']) assert.deepEqual(ownCheck(what, 'a.html'), { page: 'a.html', steps: [], expect: ['no lights in the air'] }); assert.equal(ownCheck('Snow floats in the air', 'a.html'), null);
   const p = r('The tree is right', 'no floating bulbs', ['look']), air = (a?: object) => judge(p, trial(view('x', null, a ? { air: a } : {}), view('x', null)));
@@ -161,7 +169,7 @@ test('lights that go on moving after the key that should stop them are named, an
 test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {
   const own = ownCheck('Number keys 1 to 3 switch between light patterns', 'a.html')!; assert.deepEqual(own.steps, ['press 2', 'press 3', 'press 1', 'press 3', 'press 1']);
   assert.deepEqual(ownCheck('Play button plays Jingle Bells with browser sound and lights flash in time with notes', 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['looks changed', 'sound'] }); assert.equal(ownCheck('Stop stops the music and the lights that play along', 'a.html'), null);
-  assert.equal(ownCheck('keys 1 to 5 play notes', 'a.html'), null); assert.equal(ownCheck('Space starts the lights', 'a.html'), null); assert.equal(ownCheck('keys 1 to 5 switch patterns'), null);
+  assert.equal(ownCheck('keys 1 to 5 play notes', 'a.html'), null); assert.equal(ownCheck('Space starts the music', 'a.html'), null); assert.equal(ownCheck('keys 1 to 5 switch patterns'), null);
   const r = ready('keys 1 to 3 switch patterns', own);
   assert.equal(judge(r, trial(view('a'), view('b', 3), view('c', 0, { livelier: true }), view('d', 0), view('c'), view('d', 0, { calmer: true }))).ok, true);
   const v = judge(r, trial(view('a'), view('b', 3), view('c'), view('d', 2), view('c'), view('d', 2))); assert.equal(v.ok, false); assert.equal(v.hint, undefined); assert.match(v.facts, /^"press 3" changed at most a text/);
@@ -321,6 +329,13 @@ test('after a change Atlas runs the checks of the list again by itself, and says
     assert.doesNotMatch(w[1], /has not been tried yet/);
     assert.match(w[2], /Everything is ticked[^]*write your answer now/); assert.ok(j.plan!.every((l: any) => l.done && l.by === 'atlas'));
     assert.equal(b.runs.length, 9, 'and not once more at the end');
+    // a line Atlas confirmed comes back open without a word: it is tried again, not left open
+    b.state.next = [yes, yes, yes, yes]; j = await b.ask(b.write('show.html', '<p>1</p>'), b.plan(line(1)), b.write('show.html', '<p>2</p>'), b.plan({ what: 'key 1 switches the lights', done: false }));
+    assert.ok(j.plan![0].done && j.plan![0].by === 'atlas', JSON.stringify(j.plan));
+    // few steps are left: what was confirmed on older code is tried then, not only when the answer is written
+    b.state.next = [yes, no, yes]; j = await b.ask(b.write('show.html', '<p>1</p>'), b.plan(line(1)), b.write('show.html', '<p>2</p>'), ...Array.from({ length: 36 }, (_, i) => b.use('try_page', { n: i })));
+    const own = j.messages.map((m: any, i: number) => (m.own && /^\[Atlas\] You changed code after these lines were ticked, and they no longer work/.test(m.content) ? i : -1)).filter((i: number) => i >= 0);
+    assert.equal(own.length, 1); assert.ok(j.messages.slice(own[0]).some((m: any) => m.role === 'tool'), 'while tools can still be used');
   } finally { await b.rig.close(); }
 });
 
