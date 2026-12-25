@@ -13,6 +13,7 @@ const keep = list => localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50))
 const WHY = {
   address: 'That is not the address of a PC on a private network. It looks like 100.101.102.103:47800.',
   refused: 'The PC is there, but Atlas does not let people in right now. On the PC, open Atlas and look at People, under “How people reach this rig”.',
+  encrypted: 'This PC encrypts its home network link with its own certificate, and the app cannot open such a link yet. Use the Tailscale link of that PC here, or open this link in the browser of your phone.',
   other: 'Something answers at that address, but it is not Atlas. Look at the link once more.',
 };
 function whySilent(address) {
