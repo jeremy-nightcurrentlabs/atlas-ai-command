@@ -286,3 +286,20 @@ test('tests among the steps count, a fixed value is a fault of the check, and a 
     assert.equal(j.plan![0].by, 'atlas'); assert.equal(b.runs.length, 1);
   } finally { await b.rig.close(); }
 });
+
+test('a check without "done" is run as well, one for a page that is not there yet is kept, and a confirmed line does not vanish', async () => {
+  const b = await bench();
+  try {
+    const line = (n: number) => ({ what: `key ${n} switches the lights`, page: 'show.html', steps: [`press ${n}`], expect: 'looks changed' }), yes = trial(view('a'), view('b', 9)), no = trial(view('a'), view('b'));
+    // sent before the page is there: kept, and run by Atlas as soon as it is written
+    b.state.next = [yes, no, yes];
+    const j = await b.ask(b.plan(line(1), line(2)), b.write('show.html', '<p>1</p>'), b.plan(line(2)));
+    const s = b.said(j), w = j.messages.find((m: any) => m.name === 'write_file').content;
+    assert.match(s[0], /2 open/); assert.match(w, /are ticked: "key 1 [^]*do NOT work yet:\n- "key 2/);
+    assert.match(s[1], /key 2 switches the lights \(Atlas checked it\)/); assert.match(s[1], /key 1 switches the lights \(Atlas checked it\)/, 'left out by the model, kept by Atlas');
+    assert.equal(b.runs.length, 3);
+  } finally { await b.rig.close(); }
+  const r = ready('the slider moves', { page: 'a.html', steps: ['press 2', 'js width'], expect: ['value: 160'] }), end = (said: string) => judge(r, trial(view('x'), view('x', 3), view('x', 0, { said })));
+  assert.equal(end('160').ok, true); assert.equal(end('80').ok, false); assert.match(end('80').facts, /width gave 80, not 160/);
+  assert.throws(() => ready('the slider moves', { page: 'a.html', steps: ['press 2'], expect: ['value: 160'] }), /does not say what has this value/);
+});
