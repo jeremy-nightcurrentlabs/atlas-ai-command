@@ -465,7 +465,10 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
     let covered = await hits(); if (covered) { await run(150); covered = await hits(); } if (covered) seen[0].covered = covered;
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
-    for (const s of steps) { now++; const r = await doStep(s), wait = s.do === 'wait', reads = (s.do === 'js' && pure) || (exact && s.do === 'look'); if (!reads) await settle(wait); seen.push({ ...await look(wait, reads || glance, exact && wait), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
+    for (const s of steps) { now++; const r = await doStep(s), wait = s.do === 'wait', reads = (s.do === 'js' && pure) || (exact && s.do === 'look');
+      // Asking a server, or waiting for it, paints nothing on a page without a canvas. Three looks after each question made trying a small server take 25 seconds.
+      const asks = !!SITE && !seen.at(-1).canvas && (wait || (s.do === 'js' && /\bfetch\s*\(/.test(s.text)));
+      if (!reads) await settle(wait); seen.push({ ...await look(wait, reads || glance || asks, exact && wait), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
   return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
