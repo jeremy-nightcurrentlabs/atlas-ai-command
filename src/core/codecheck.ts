@@ -24,7 +24,7 @@ function asModule(code: string): Fault | null | undefined {
   } finally { process.emitWarning = warn; }
 }
 /** Tags in a script (JSX): a build step reads that, and this cannot. */
-const TAGS = /(?:\breturn|\byield|\bdefault|=>|[=(,?:&|[])(?:\s|\(|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*<(?:[A-Za-z][\w.]*[\s/>]|>)/;
+const TAGS = /(?:\breturn|\byield|\bdefault|=>|[=(,?:&|[])(?:\s|\(|\/\/[^\n]*\n|\/\*(?:[^*]|\*(?!\/))*\*\/)*<(?:[A-Za-z][\w.]*[\s/>]|>)/;
 /** Kinds of types and marks ("@bound") that a build step takes out. */
 const BUILT = /@flow\b|^\s*@[\w.]+(?:\([^\n]*\))?\s*(?:export |class |\w+\(|$)/m;
 /** Marks another program fills in before the page is used. */
