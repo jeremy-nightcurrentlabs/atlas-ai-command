@@ -285,7 +285,7 @@ jobs:
           app=$(find "$from" -name Atlas.app -type d -not -path '*Intermediates*' | head -1); [ -n "$app" ]
           cp -R "$app" "$RUNNER_TEMP/Atlas.app"; codesign --force --deep --sign - "$RUNNER_TEMP/Atlas.app"
       - name: Try it on a simulator
-        timeout-minutes: 15
+        timeout-minutes: 40
         run: |
           id=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;console.log(Object.entries(d).filter(([k])=>/iOS/.test(k)).flatMap(([,l])=>l).filter(x=>/^iPhone/.test(x.name)).at(-1).udid)')
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b

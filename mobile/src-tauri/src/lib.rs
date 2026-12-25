@@ -121,10 +121,17 @@ pub fn run() {
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .on_page_load(|window, page| {
                     let now = window.state::<Now>();
-                    if page.event() == PageLoadEvent::Finished && now.is_on(page.url()) {
-                        if let Some(code) = now.code.lock().unwrap().take() {
-                            let _ = window.eval(format!("window.atlasCode?.({})", serde_json::json!(code)));
-                        }
+                    if !now.is_on(page.url()) {
+                        return;
+                    }
+                    // As soon as the page begins, so that a slow page has the code too; and once more at the end,
+                    // because Android may still show the page before this one at that moment.
+                    let mut code = now.code.lock().unwrap();
+                    if let Some(code) = code.as_deref() {
+                        let _ = window.eval(format!("window.atlasCode?.({})", serde_json::json!(code)));
+                    }
+                    if page.event() == PageLoadEvent::Finished {
+                        *code = None;
                     }
                 })
                 .on_download(|view, event| {
