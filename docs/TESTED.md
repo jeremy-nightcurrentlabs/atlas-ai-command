@@ -1,6 +1,6 @@
 # What has been tried
 
-How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.5. A stand-in is a pretend model, graphics card or service
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.6. A stand-in is a pretend model, graphics card or service
 that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
 
 The website has [a shorter version](https://atlasaicommand.com/tested.html).
@@ -19,6 +19,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Tools with approvals, your own tools, reminders, commands in a workspace | Working |
 | Workspace with files, version history and a live preview | Working |
 | Home assistant: reminders in plain words, searches for things and cars, games | New; tested with stand-ins for the search services and the shops, not yet with real keys |
+| Email: finding, reading and drafting, and sending after your yes | New; tested with a pretend mail server, not yet with a real mailbox |
 | Connectors | Working; signing in with an account is new and tested with a stand-in service only |
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
 | Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
@@ -38,13 +39,14 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | One-file installers for Windows and Linux on x64 and arm64, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers of each kind, without a graphics card |
 | Atlas for Macs with Apple chips and with Intel processors, from macOS 13.3 | New; installed and tried automatically on clean Macs at GitHub, with a tiny model. Nobody has used it on a Mac at home yet |
 | The npm package, started with `npx atlas-ai-command@next` | New; tried automatically on Windows, macOS and Linux at GitHub before it came out, and downloaded from npm and started on one Linux computer |
+| The apt repository, `.rpm`, Flatpak, and files to unpack without installing | New; the files are tried automatically at GitHub before a version comes out |
 | Downloads signed with Microsoft or Apple | Not yet, so both systems warn before the first start |
-| The app for Android | Built; tried automatically on Android 13 and 16 against a pretend Atlas PC, not yet on a real phone. Not in the stores yet |
-| The app for iPhone | Built; tried automatically on a simulated iPhone against a pretend Atlas PC, not yet on a real one. Signing for TestFlight is not tried yet. Not in the App Store yet |
+| The app for Android | Built; signed, and on the releases page. Tried automatically on Android 10, 13 and 16 against a pretend Atlas PC, not yet on a real phone. Not in the stores yet |
+| The app for iPhone | Built; tried automatically on a simulated iPhone against a pretend Atlas PC, not yet on a real one. The file on the releases page is not signed. Not in the App Store yet |
 
 ## How it was tested
 
-- **Automatic tests** (no graphics card needed): for 0.1.0-beta.5, 738 passed on Linux and 744 on a clean Windows computer at GitHub, and
+- **Automatic tests** (no graphics card needed): for 0.1.0-beta.6, 757 passed on Linux and 763 on a clean Windows computer at GitHub, and
   none failed. Some tests are left out on each system, mostly because they need a window or belong to the other system.
   Run them with `npm test`. From the source code on Windows, encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
