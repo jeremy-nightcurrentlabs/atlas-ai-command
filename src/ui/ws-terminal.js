@@ -40,7 +40,7 @@ const CAREFUL = [
 ];
 /** The core's note on a run, said to the owner. Its sentence after a careful command reported a problem is written for a brain. */
 const noteWords = (n, how) => (!n ? '' : /^This command ran with reduced rights/.test(n)
-  ? (how !== 'bubblewrap'
+  ? (how !== 'bubblewrap' && how !== 'flatpak'
     ? 'This ran with reduced rights, so it could not change most files outside this folder.'
     : 'This ran with reduced rights, so it could change files only in this folder.') + ' If it needed more than that, you can give this folder full rights under "How commands run" below.'
   : n);
@@ -51,6 +51,7 @@ export function carefulWords(how) {
   const base = 'With reduced rights, a command can change files only in its workspace folder and in a scratch folder of its own.';
   if (how === 'windows-low') return [base, 'It cannot change your other folders or workspaces, or your Windows settings.', 'It can still read most of your files. So reduced rights stop changes, not reading, and your yes to each command still matters most.'];
   if (how === 'bubblewrap') return [base, 'It cannot change your other folders. Your home folder looks empty to it, so your keys and sign-ins stay out of its reach.'];
+  if (how === 'flatpak') return [base, 'It cannot see your other folders at all, so your keys and sign-ins stay out of its reach.'];
   if (how === 'mac-sandbox') return [base, 'It cannot change your other folders. It can still read your other files.', 'This has not been tried on a Mac yet.'];
   return [base];
 }

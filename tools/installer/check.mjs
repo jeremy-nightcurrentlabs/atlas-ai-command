@@ -1,6 +1,7 @@
 // Tries an installed Atlas the way a new owner would meet it: opens the window, checks every engine, tries a page in the
 // closed room and, with a small model, gets an answer. It uses a data folder of its own, never the owner's.
 //   node tools/installer/check.mjs <program> <new empty folder for results> [model.gguf] [--no-window]
+// ATLAS_CHECK_WINDOW: the program that opens a window, where that is another one (in a Flatpak).
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -8,7 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--')), window = !process.argv.includes('--no-window');
-const [exe, out, model] = args.map(a => path.resolve(a));
+const [exe, out, model] = args.map(a => path.resolve(a)), opens = process.env.ATLAS_CHECK_WINDOW || exe;
 const MAC = process.platform === 'darwin';
 const app = MAC ? path.join(path.dirname(exe), '..', 'Resources', 'app') : path.join(path.dirname(exe), 'resources', 'app'), result = {};
 // As on a new PC: nothing of this project, and no other Node.js, can be reached by name.
@@ -22,13 +23,13 @@ fs.mkdirSync(out, { recursive: true });
 
 if (window) {
   const shot = path.join(out, 'window.png');
-  const p = spawn(exe, [], { env: { ...clean, ATLAS_DATA_DIR: path.join(out, 'data-window'), ATLAS_DESKTOP_SELFTEST: shot }, stdio: 'inherit' });
+  const p = spawn(opens, [], { env: { ...clean, ATLAS_DATA_DIR: path.join(out, 'data-window'), ATLAS_DESKTOP_SELFTEST: shot }, stdio: 'inherit' });
   const code = await new Promise(res => { const t = setTimeout(() => { p.kill(); res('too slow'); }, 90_000); p.on('exit', c => { clearTimeout(t); res(c); }); p.on('error', e => res(e.message)); });
   try { result.window = JSON.parse(fs.readFileSync(path.join(out, 'window.json'), 'utf8')); } catch { fail(`the window did not open (${code})`); }
   need(result.window.ok && result.window.coreStartedByApp && result.window.startupHow === 'app', 'the window did not show the dashboard');
 }
 
-const node = { ...clean, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify([exe]) };
+const node = { ...clean, ELECTRON_RUN_AS_NODE: '1', NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify([opens]) };
 if (WIN) node.PATH += ';' + path.dirname(exe);
 const inside = code => execFileSync(exe, ['--input-type=module', '-e', code], { env: node, cwd: app, timeout: 60_000, encoding: 'utf8' }).trim();
 const lib = f => JSON.stringify(pathToFileURL(path.join(app, 'src', 'core', f)).href);
@@ -45,6 +46,18 @@ result.proof = JSON.parse(inside(`import { makeMarker } from ${lib('proof/marker
   const r = await m.mark({ work: { kind: 'page', content: '<button id="go" onclick="out.textContent=6*7">Go</button><p id="out">0</p>' }, names: [{ name: 'go', is: 'button', means: '' }, { name: 'out', is: 'output', means: '' }], checks: [sees('right', 42), sees('wrong', 43)] });
   console.log(JSON.stringify({ can: true, basics: r.basics.every(b => b.ok), right: r.checks[0].ok, wrong: r.checks[1].ok })); process.exit(0);`));
 need(result.proof.can ? result.proof.basics && result.proof.right && !result.proof.wrong : result.proof.why, 'the test room of Proof does not work');
+
+// Careful commands: where this computer can do them, a command writes in its own folder, sees nothing of the owner's, and can be kept off the network.
+result.careful = JSON.parse(inside(`import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
+  import { canConfine, confine, SCRATCH_DIRS } from ${lib('confine.ts')};
+  const can = canConfine(); if (!can.can || process.platform !== 'linux') { console.log(JSON.stringify(can)); process.exit(0); }
+  const at = fs.mkdtempSync(${JSON.stringify(path.join(out, 'careful-'))}), [workspace, scratch, dataDir] = ['work', 'scratch', 'data'].map(d => { const p = path.join(at, d); fs.mkdirSync(p); return p; });
+  for (const d of SCRATCH_DIRS) fs.mkdirSync(path.join(scratch, d)); fs.writeFileSync(path.join(dataDir, 'secret'), 'x');
+  const run = (line, more = {}) => { const c = confine({ program: '/bin/sh', args: ['-c', line], cwd: workspace, env: { PATH: process.env.PATH, HOME: process.env.HOME, WORD: 'two words' }, workspace, scratch, dataDir, ...more }); const r = spawnSync(c.program, c.args, { cwd: workspace, env: c.env, encoding: 'utf8', timeout: 20000 }); return { code: r.status, out: (r.stdout + r.stderr).trim() }; };
+  const made = run('echo "$WORD" > made && cat made && echo x > "$TMPDIR/t" && echo x > "$HOME/h"; exit 7');
+  console.log(JSON.stringify({ ...can, writes: made.code === 7 && made.out === 'two words' && fs.existsSync(path.join(workspace, 'made')), said: made.out.slice(0, 300), secret: run('cat ../data/secret').code === 0, outside: run('echo x > ../outside').code === 0 && fs.existsSync(path.join(at, 'outside')),
+    alone: run('cat /proc/net/route | wc -l', { noNetwork: true }).out })); process.exit(0);`));
+if (result.careful.can && result.careful.writes !== undefined) need(result.careful.writes && !result.careful.secret && !result.careful.outside && Number(result.careful.alone) <= 1, `careful commands do not hold: ${JSON.stringify(result.careful)}`);
 
 // The program that lends a card to another PC sits beside every text engine, and the one for the processor opens its line.
 // On a Mac Atlas lends nothing (lendProgram in src/core/split.ts), so there is nothing to try there.

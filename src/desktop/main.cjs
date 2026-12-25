@@ -19,8 +19,10 @@ const ROOT = path.join(__dirname, '..', '..');
 // Started by the computer when the owner signs in: everything as normal, but the window stays closed (the tray opens it).
 const HIDDEN = process.argv.includes('--hidden');
 // How to start this same app again. The core writes it into the sign-in start-up list when the owner asks for that.
+// In a Flatpak a window is opened by its start script (src/core/startup.ts says more).
+const FLATPAK = app.isPackaged && process.platform === 'linux' && ROOT.startsWith('/app/') && fs.existsSync('/.flatpak-info');
 const APP_COMMAND = app.isPackaged
-  ? [(process.platform === 'linux' && process.env.APPIMAGE) || process.execPath, '--hidden']
+  ? [(process.platform === 'linux' && process.env.APPIMAGE) || (FLATPAK ? '/app/bin/atlas-ai-command' : process.execPath), '--hidden']
   : [process.execPath, ROOT, '--hidden'];
 // What both ways of starting by itself share with the core and the command-line tool (src/core/startup.ts).
 let startupLib = null;
@@ -159,9 +161,11 @@ async function findOrStartCore() {
     // The core is run by the copy of Node.js that is inside this application.
     // An installed copy on Windows brings Microsoft's C++ libraries, beside the program: the engines and chat encryption find them by this.
     const PATH = [process.env.PATH, ...(app.isPackaged && process.platform === 'win32' ? [path.dirname(process.execPath)] : [])].filter(Boolean).join(path.delimiter);
+    // What a Flatpak puts into a window's program (zypak) has no place in the core and in the commands it runs.
+    const inherited = FLATPAK ? Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'LD_PRELOAD' && k !== 'SBX_USER_NS' && !k.startsWith('ZYPAK_'))) : process.env;
     const child = spawn(process.execPath, [path.join(ROOT, 'src', 'core', 'main.ts')], {
       cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-      env: { ...process.env, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND), ATLAS_DESKTOP: '1' },
+      env: { ...inherited, PATH, ELECTRON_RUN_AS_NODE: '1', ATLAS_DATA_DIR: dir, NODE_NO_WARNINGS: '1', ATLAS_APP_COMMAND: JSON.stringify(APP_COMMAND), ATLAS_DESKTOP: '1' },
     });
     coreChild = child;
     let out = '', err = '';

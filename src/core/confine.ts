@@ -11,6 +11,8 @@
 //     carries the numbers of all workspaces but its own.
 //   - Linux: bubblewrap (bwrap), when installed and allowed: the system is seen read only, the home folder is
 //     empty, the Atlas data folder is hidden, and only the workspace and scratch folders can be changed.
+//     In a Flatpak bubblewrap cannot work, so Flatpak itself is asked for a second, empty box (flatpak-spawn --sandbox):
+//     it holds only the programs of the Flatpak, the workspace, the scratch folder and the tool places of the home folder.
 //   - macOS: sandbox-exec with a profile that refuses changes outside the workspace, the scratch folder and the
 //     usual temporary places, and refuses reading the Atlas data folder. NOT TESTED: there is no Mac here.
 //
@@ -22,9 +24,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inFlatpak } from './startup.ts';
 import type { Store } from './store.ts';
 
-export type How = 'windows-low' | 'bubblewrap' | 'mac-sandbox' | 'none';
+export type How = 'windows-low' | 'bubblewrap' | 'flatpak' | 'mac-sandbox' | 'none';
 export type CarefulMode = 'brains' | 'all' | 'off';
 export type CanInfo = { can: boolean; how: How; why?: string };
 export type Plan = {
@@ -168,6 +171,22 @@ export function bwrapArgs(p: { program: string; args: string[]; cwd: string; wor
   return a;
 }
 
+/** In a Flatpak: what flatpak-spawn is asked for. It starts from nothing, so only what is named here can be seen. */
+export function flatpakArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; home: string; exists?: (p: string) => boolean; noNetwork?: boolean; show?: string }): string[] {
+  const exists = p.exists ?? ((x: string) => fs.existsSync(x)), a = ['--sandbox', '--watch-bus', '--clear-env', `--directory=${p.cwd}`];
+  if (p.noNetwork) a.push('--no-network');
+  if (p.home && p.home !== '/') for (const t of HOME_TOOLS) { const full = path.posix.join(p.home, t); if (exists(full)) a.push(`--sandbox-expose-path-ro=${full}`); }
+  if (p.show && exists(p.show)) a.push(`--sandbox-expose-path-ro=${p.show}`);
+  a.push(`--sandbox-expose-path=${p.scratch}`, `--sandbox-expose-path=${p.workspace}`);
+  return [...a, p.program, ...p.args];
+}
+/**
+ * The new box gets the environment through an open file, never on a command line, which every account can read. bash hands
+ * over what it was given itself. The line to Flatpak ($1) is only for flatpak-spawn: the command gets none.
+ */
+const FLATPAK_LINE = 'bus=$1; shift; exec 9< <(exec env -0); DBUS_SESSION_BUS_ADDRESS=$bus exec flatpak-spawn --env-fd=9 "$@"';
+export const flatpakCall = (args: string[]) => ['-c', FLATPAK_LINE, 'atlas', process.env.DBUS_SESSION_BUS_ADDRESS ?? '', ...args];
+
 const sbString = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 /** macOS: the sandbox profile. Later rules win over earlier ones. UNTESTED: there is no Mac here. */
 export function macProfile(p: { workspace: string; scratch: string; dataDir: string; temp?: string[]; noNetwork?: boolean }): string {
@@ -226,7 +245,7 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
     return { program: launcher, args: [], env: { ...env, ATLAS_LOW_APP: app, ATLAS_LOW_LINE: windowsLine(app, plan.args, plan.verbatim), ...(plan.outside ? { ATLAS_LOW_OUTSIDE: plan.outside, ...gitOwnTls(plan.env) } : {}) }, how,
       note: 'Runs at low integrity level: it can change only this workspace and its scratch folder, and cannot read Atlas\'s own data.' };
   }
-  if (how !== 'bubblewrap' && how !== 'mac-sandbox') throw new Error('Careful commands are not possible on this PC.');
+  if (how !== 'bubblewrap' && how !== 'flatpak' && how !== 'mac-sandbox') throw new Error('Careful commands are not possible on this PC.');
   // Looked up first, so a missing program is said plainly rather than as a failure inside the box.
   const found = findPosixProgram(plan.program, plan.cwd, plan.env);
   if (!found) throw Object.assign(new Error(`The program "${plan.program.slice(0, 80)}" was not found on this PC.`), { code: 'ENOENT' });
@@ -234,6 +253,11 @@ export function confine(plan: Plan, how: How = canConfine().how): Confined {
   if (how === 'bubblewrap') {
     return { program: confineTest.breakStart ? '/nonexistent/bwrap' : 'bwrap', args: bwrapArgs({ ...plan, home: realHome() }), env, how,
       note: `Runs in a bubblewrap box: the system is read only, the home folder is empty, and Atlas's own data is hidden.${plan.noNetwork ? ' It has no network.' : ''}` };
+  }
+  if (how === 'flatpak') {
+    // The home folder there is empty and cannot be written to, so programs get the scratch folder for that.
+    return { program: confineTest.breakStart ? '/nonexistent/bash' : '/bin/bash', args: flatpakCall(flatpakArgs({ ...plan, home: realHome() })), env: { ...env, HOME: plan.scratch }, how,
+      note: `Runs in a box of its own made by Flatpak: only this workspace and its scratch folder are in it.${plan.noNetwork ? ' It has no network.' : ''}` };
   }
   return { program: confineTest.breakStart ? '/nonexistent/sandbox-exec' : '/usr/bin/sandbox-exec', args: ['-p', macProfile(plan), plan.program, ...plan.args], env, how,
     note: `Runs in a macOS sandbox: changes only in the workspace, scratch and temporary folders, and Atlas's own data cannot be read.${plan.noNetwork ? ' It has no network.' : ''}` };
@@ -339,7 +363,7 @@ export function cscPath(): string | null {
 
 /** Whether careful commands can be run on this PC, and how. Checked once (on Linux and macOS with a tiny trial run). */
 /** Can a careful command be kept off the network on this PC? Not on Windows: a program at low integrity can still use it. */
-export const cutsNetwork = (how: How = canConfine().how) => how === 'bubblewrap' || how === 'mac-sandbox';
+export const cutsNetwork = (how: How = canConfine().how) => how === 'bubblewrap' || how === 'flatpak' || how === 'mac-sandbox';
 export function canConfine(): CanInfo {
   if (confineTest.can) return confineTest.can;
   if (cached) return cached;
@@ -355,7 +379,9 @@ function check(): CanInfo {
     if (!cscPath()) return { can: false, how: 'windows-low', why: 'This copy of Windows does not have the program Atlas uses to set up careful commands (the .NET Framework 4 compiler).' };
     return { can: true, how: 'windows-low' };
   }
-  const trialDir = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-careful-check-'));
+  const flatpak = inFlatpak();
+  // In a Flatpak the temporary folder is its own, and nothing in it can be shown to another box.
+  const trialDir = fs.mkdtempSync(path.join(flatpak ? process.env.XDG_CACHE_HOME || os.homedir() : os.tmpdir(), 'atlas-careful-check-'));
   try {
     if (MAC) {
       if (!fs.existsSync('/usr/bin/sandbox-exec')) return { can: false, how: 'mac-sandbox', why: 'This Mac does not have the sandbox program Atlas uses for careful commands.' };
@@ -364,6 +390,11 @@ function check(): CanInfo {
       catch { return { can: false, how: 'mac-sandbox', why: 'The macOS sandbox did not work on this Mac, so careful commands are not possible here.' }; }
     }
     if (process.platform !== 'linux') return { can: false, how: 'none', why: 'Careful commands are not possible on this kind of computer.' };
+    if (flatpak) {
+      const args = flatpakCall(flatpakArgs({ program: '/bin/sh', args: ['-c', 'true'], cwd: trialDir, workspace: trialDir, scratch: trialDir, home: realHome() }));
+      try { execFileSync('/bin/bash', args, { timeout: 20_000, stdio: 'ignore' }); return { can: true, how: 'flatpak' }; }
+      catch { return { can: false, how: 'flatpak', why: 'This version of Flatpak does not give Atlas a second box, so careful commands are not possible here.' }; }
+    }
     if (!onPath('bwrap')) return { can: false, how: 'bubblewrap', why: 'Install the program bubblewrap to turn this on.' };
     const data = path.join(trialDir, 'data'); fs.mkdirSync(data);
     const args = bwrapArgs({ program: '/bin/sh', args: ['-c', 'true'], cwd: trialDir, workspace: trialDir, scratch: trialDir, dataDir: data, home: realHome() });
