@@ -1,0 +1,114 @@
+# Atlas for iPhone and Android
+
+A phone can't run the models Atlas runs, so the app doesn't try. It connects to **your own Atlas PC** and shows the page
+that PC offers to the people you invited: ask, make pictures, get files. There is no server of ours in between.
+
+It is built with [Tauri](https://tauri.app). The desktop app is a different program (Electron) and shares no build with it.
+
+## Using it
+
+1. On the PC: open Atlas, go to **People**, and choose **Through Tailscale** under "How people reach this rig".
+   Tailscale has to be on the phone too.
+2. Make an invitation for yourself, and send the link and the code to the phone.
+3. In the app, paste the message and press **Connect**, then **Join**.
+
+After that the app opens that PC by itself. The arrow at the top left leads to the list of your PCs.
+
+Files a model made for you are saved in **Downloads** on Android, and in the Files app under **Atlas** on an iPhone.
+
+You are a guest there, also on your own PC: the app shows the page for invited people, not your own screens and settings.
+
+## How it is made
+
+| Where | What |
+|---|---|
+| `app/` | The app's own page: the list of PCs, and adding one |
+| `src-tauri/src/address.rs` | Which addresses may be opened: private ones only |
+| `src-tauri/src/look.rs` | Looks whether Atlas answers, to say in words what is wrong |
+| `src-tauri/src/lib.rs` | The window: it stays on the PC you chose |
+| `src-tauri/src/on-pc.js` | Adds the way back to the page of a PC |
+| `android/` | What Android needs beside that |
+| `prepare.mjs` | Makes the Android and iPhone projects new for each build. They are not kept in git |
+| `test/try-app.mjs` | Uses the real app the way a person does |
+
+What keeps it safe:
+
+- It opens addresses of home networks, VPNs and Tailscale, never an address on the internet, and a page can't lead it elsewhere.
+- A page from a PC can't call the app. Only the app's own page may.
+- The sign-in is a cookie on the phone. It is not copied into backups on Android.
+- On plain home Wi-Fi the connection is not encrypted, as with any browser. Tailscale and VPNs encrypt it.
+
+## Building it
+
+You need Node.js 24 and Rust. For Android also a JDK and the Android SDK with an NDK (`ANDROID_HOME`, `NDK_HOME`). For iPhone, a Mac with Xcode 27.
+
+```
+cd mobile
+npm ci
+node prepare.mjs android        # or: node prepare.mjs ios
+npx tauri android build --debug --apk --target aarch64
+```
+
+To try it on a Linux computer, without a phone:
+
+```
+node prepare.mjs icons
+(cd src-tauri && cargo build)
+node test/try-app.mjs linux src-tauri/target/debug/atlas-mobile out/tried
+```
+
+## Signing: what the owner puts in GitHub
+
+`.github/workflows/mobile.yml` builds everything without any of these, but then only test files: an Android app that can be
+tried and not updated, and an iPhone app that no iPhone installs.
+
+Put them in the repository under **Settings → Secrets and variables → Actions → New repository secret**. Never in a file, an
+issue or a chat.
+
+### Android
+
+| Secret | What it is |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | The file with your key, written as text |
+| `ANDROID_KEYSTORE_PASSWORD` | Its password |
+| `ANDROID_KEY_ALIAS` | The name of the key in it: `atlas` below |
+| `ANDROID_KEY_PASSWORD` | Only if the key has a password of its own |
+| `PLAY_SERVICE_ACCOUNT` | Only for Google Play: the JSON key of a service account that may publish the app |
+
+You make the key yourself, once, for free. `keytool` comes with Java. In PowerShell on Windows:
+
+```
+keytool -genkeypair -keystore atlas.keystore -storetype PKCS12 -alias atlas -keyalg RSA -keysize 4096 -validity 10000
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\atlas.keystore")) | Set-Clipboard
+```
+
+The second line puts the text for `ANDROID_KEYSTORE_BASE64` on the clipboard. **Keep the file and its password somewhere safe:**
+without them nobody who has the app can ever get an update.
+
+Google Play needs a developer account. The first version has to be uploaded there by hand (the `.aab` file); later ones go
+to the internal test track by themselves.
+
+### iPhone, iPad and TestFlight
+
+You need the paid Apple Developer Program, but no Mac and no certificate: Apple makes the certificate when the app is signed.
+
+| Secret | Where you find it |
+|---|---|
+| `APPLE_TEAM_ID` | [developer.apple.com/account](https://developer.apple.com/account), Membership details: ten letters and digits |
+| `APPLE_API_KEY_ID` | [App Store Connect](https://appstoreconnect.apple.com/access/integrations/api), Users and Access, Integrations: make a team key with the role **Admin** |
+| `APPLE_API_ISSUER` | On the same page, above the list: the Issuer ID |
+| `APPLE_API_PRIVATE_KEY` | The whole text of the `.p8` file you can download there once |
+
+Before the first upload, make the app in App Store Connect once: **Apps → + → New App**, with the bundle ID
+`com.atlasaicommand.mobile` (register it first under Identifiers in the developer account).
+
+### F-Droid
+
+F-Droid builds the app itself from the source and signs it with its own key, so it needs no secrets. The recipe to hand in is
+[`fdroid/com.atlasaicommand.mobile.yml`](fdroid/com.atlasaicommand.mobile.yml). It has to name a published version whose source has the app in it.
+
+## Sending out a version
+
+The version is the one in the `package.json` of Atlas. Start **Phone apps** by hand under Actions with **publish** on, or call
+it from another workflow. It sends the signed apps to TestFlight and to Google Play's internal test track, only after all trials
+passed, and only where the secrets are there.
