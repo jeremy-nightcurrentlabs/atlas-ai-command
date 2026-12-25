@@ -1,0 +1,38 @@
+<!--{"title":"Atlas on your phone","nav":"Atlas on your phone","head":"Use the AI on your PC from your Android phone or iPhone","description":"Install the Atlas app for Android from F-Droid or as a file, connect it to Atlas on your own PC, and see what is possible on an iPhone today.","lead":"Ask your own PC from your phone, with the Android app or in the browser.","words":"mobile, app, Android, apk, F-Droid, sideload, iPhone, iOS, ipa, TestFlight, Google Play, App Store, remote access, Tailscale","group":"share","order":2}-->
+<p>At the end you can ask the models on your PC from your phone, make pictures and get files. A phone cannot run these models itself, so your PC must be on, with Atlas running.</p>
+<p>{{state:standin}} {{since:0.1.0-beta.6}} The app is new. It was tried on simulated phones, and nobody has used it on a real one yet. You can also do without it: the same page opens in the browser of any phone.</p>
+
+<h2 id="android">Install the app on Android</h2>
+<p>You need Android 8 or newer. The app is not on Google Play, so choose one of two ways.</p>
+<h3 id="f-droid">With F-Droid, which also brings new versions</h3>
+<p>F-Droid is a free app that installs open source apps. Atlas has its own list for it.</p>
+<ol class="steps">
+<li><p>Install F-Droid from <a href="https://f-droid.org">f-droid.org</a>, if you do not have it.</p></li>
+<li><p>On your phone, open <a href="https://atlasaicommand.com/fdroid/repo/">the page of Atlas's list</a> and press its link. Or open the settings of F-Droid, find the repositories, and add this address:</p>
+<pre><code>https://atlasaicommand.com/fdroid/repo?fingerprint=E5CF53B7E9967C8F201041DBEAAB8E15C7FD05E50AD5F8009FDBC6AFBF4030D8</code></pre></li>
+<li><p>Search for Atlas in F-Droid and install it.</p></li>
+</ol>
+<h3 id="file">As a file</h3>
+<ol class="steps">
+<li><p>On your phone, get the file from the <a href="/download.html#phone">download page</a> and open it.</p></li>
+<li><p>Android asks if your browser may install apps. Allow it, and install Atlas. You can take the permission back afterwards.</p></li>
+</ol>
+<p>For a new version, download the new file and open it. Your list of PCs stays.</p>
+
+<h2 id="connect">Connect it to your PC</h2>
+<p>The app opens the page that Atlas has for invited people, so you invite yourself.</p>
+<ol class="steps">
+<li><p>On your PC, <a href="/guides/people.html#door">open the door through Tailscale</a>. Tailscale must be on your phone too.</p></li>
+<li><p><a href="/guides/people.html#invite">Make an invitation</a> for yourself, and send the link and the code to your phone.</p></li>
+<li><p>In the app, paste the whole message and press <b class="ui">Connect</b>. Then press <b class="ui">Join</b>.</p></li>
+</ol>
+<p>From then on the app opens that PC by itself. The arrow at the top left leads to the list of your PCs. Files are saved in your Downloads folder.</p>
+<p>You are a guest there, also on your own PC: you do not see your own screens, settings and files.</p>
+<div class="note"><strong>Home Wi-Fi without Tailscale</strong><p>The app opens a link on your home network too, but not one that you made with <b class="ui">Encrypt the link</b>. Without encryption, somebody on the same network could read along, so Tailscale is the better way.</p></div>
+
+<h2 id="iphone">On an iPhone</h2>
+<p>There is no app for you to install the usual way yet, because Atlas is not in the App Store. Open the link of your invitation in Safari: the page there does the same.</p>
+<p>The <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases">releases page</a> also has an unsigned iPhone file, for people who sign apps themselves. With a free Apple account, such an app runs for 7 days and must then be signed again.</p>
+
+<h2 id="wrong">If it does not connect</h2>
+<p>Check that the PC is on, that Atlas is running and that Tailscale is on at both ends. The app says what it could not reach. More help is under <a href="/guides/people.html#wrong">inviting people</a>.</p>

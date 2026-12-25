@@ -1,4 +1,4 @@
-<!--{"title":"Installing Atlas","nav":"Install Atlas","head":"How to install Atlas on Windows, Mac, Ubuntu and other Linux","description":"Install Atlas AI Command on Windows, a Mac, Ubuntu or another Linux: check the file, get past the first warning, start it, and remove it again.","lead":"One file for Windows, Mac, Ubuntu, Debian, Mint and other Linux.","words":"get rid of Atlas, download, setup, exe, dmg, macOS, Gatekeeper, damaged, quarantine, deb, AppImage, snap, npm, npx, ARM, SmartScreen, Windows protected your PC, SHA-256, hash, checksum, verify, uninstall, remove, requirements, Mint, Debian, source code, git","group":"start","order":1}-->
+<!--{"title":"Installing Atlas","nav":"Install Atlas","head":"How to install Atlas on Windows, Mac, Ubuntu and other Linux","description":"Install Atlas AI Command on Windows, a Mac, Ubuntu or another Linux: check the file, get past the first warning, start it, and remove it again.","lead":"One file for Windows, Mac, Ubuntu, Debian, Mint, Fedora and other Linux.","words":"get rid of Atlas, download, setup, exe, dmg, macOS, Gatekeeper, damaged, quarantine, deb, rpm, Fedora, openSUSE, Flatpak, apt repository, zip, tar.gz, portable, AppImage, snap, npm, npx, ARM, SmartScreen, Windows protected your PC, SHA-256, hash, checksum, verify, uninstall, remove, requirements, Mint, Debian, source code, git","group":"start","order":1}-->
 <p>At the end, Atlas is open on your computer and its setup is ready to start. You need a computer with Windows 10 or 11, macOS 13.3 or newer, or Linux, about 3 GB of free disk space, and an internet connection.</p>
 <p>The <a href="/guides/words.html#engine">engines</a>, which are the programs that run AI models, are already inside the file. The models are not: you choose those in Atlas afterwards.</p>
 <p>{{state:partly}} Each file is tried automatically on a clean computer of its own kind, with Windows, macOS or Ubuntu and without a graphics card. Nobody has used Atlas on a Mac at home yet. Atlas has been used with real NVIDIA cards on Windows 11, but not yet from an installer. See <a href="/tested.html">what has been tested</a>.</p>
@@ -59,6 +59,27 @@
 <p>The last line may be a notice about "Download is performed unsandboxed" and "Permission denied". It is harmless: Atlas is installed.</p>
 <p>Delete an older Atlas file in the same folder first, so that the line finds only the new one. For a computer without a screen, use the same file and read <a href="/guides/server.html">Atlas on a server</a>.</p>
 
+<h3 id="apt">Get it with apt instead</h3>
+<p>With the apt repository, new versions of Atlas come with <code>sudo apt upgrade</code>, like your other updates. It works on Ubuntu 22.04 and Debian 12 or newer. If you installed the <code>.deb</code> before, nothing has to be removed. Paste this into a terminal once:</p>
+<pre><code>sudo curl -fsSL -o /usr/share/keyrings/atlas-ai-command.gpg https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/apt/atlas-ai-command.gpg
+sudo tee /etc/apt/sources.list.d/atlas-ai-command.sources &gt; /dev/null &lt;&lt;'END'
+Types: deb
+URIs: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/
+Suites: apt/
+Architectures: amd64 arm64
+Signed-By: /usr/share/keyrings/atlas-ai-command.gpg
+END
+sudo apt update
+sudo apt install atlas-ai-command</code></pre>
+<p>The first line fetches the key that Atlas's lists are signed with. The next lines tell your system where the lists are.</p>
+
+<h2 id="fedora">Fedora and openSUSE</h2>
+<p>The <code>.rpm</code> file is tried on Fedora before each version comes out, and not on openSUSE. Get it from the <a href="/download.html#fedora">download page</a>, open a terminal in its folder and type this on Fedora:</p>
+<pre><code>sudo dnf install ./Atlas-*.rpm</code></pre>
+<p>On openSUSE, type this. The file has no signature of its own, so the system must be told to take it:</p>
+<pre><code>sudo zypper install --allow-unsigned-rpm ./Atlas-*.rpm</code></pre>
+<p>For a new version, download the new file and install it the same way.</p>
+
 <h2 id="appimage">Another Linux with a screen</h2>
 <p>The AppImage is one file that runs where it is. Nothing is installed.</p>
 <ol class="steps">
@@ -68,10 +89,24 @@
 </ol>
 <p>With an AMD or Intel card, install your system's Vulkan driver too. Atlas reaches those cards through it. The <code>.deb</code> does this for you, and the AppImage cannot.</p>
 
+<h2 id="flatpak">Flatpak</h2>
+<p>The <code>.flatpak</code> file works on any Linux that has Flatpak. Get it from the <a href="/download.html#more">download page</a> and type this in its folder. Flatpak also fetches a large base system from Flathub, once.</p>
+<pre><code>flatpak install --user ./Atlas-*.flatpak
+flatpak run com.atlasaicommand.Atlas</code></pre>
+<p>Atlas then sees your home folder and nothing outside it, and commands run with the programs inside the Flatpak. NVIDIA cards have not been tried in it. If models run slowly there, take another file. Atlas itself is not on Flathub.</p>
+
 <h2 id="snap">The .snap file</h2>
 <p>For Linux systems that use snap, there is a <code>.snap</code> file on the <a href="/download.html">download page</a>. Atlas is not in the Snap Store yet, so the system cannot check who made the file, and it does not update it. Type this in the folder with the download:</p>
 <pre><code>sudo snap install --classic --dangerous ./Atlas-*.snap</code></pre>
 <p>The word <code>dangerous</code> stands for the missing check. A program installed this way has the same rights as one from a <code>.deb</code> file.</p>
+
+<h2 id="unpack">Without installing</h2>
+<p>You can unpack Atlas into any folder and start it there. Get the file from the <a href="/download.html#more">download page</a>.</p>
+<ul>
+<li><strong>Windows:</strong> unpack the <code>.zip</code> file and double-click <code>Atlas AI Command.exe</code> in the folder.</li>
+<li><strong>Linux:</strong> unpack the <code>.tar.gz</code> file and start <code>atlas-ai-command</code> in the folder. On Ubuntu 24.04 and newer take the <code>.deb</code> instead, because Ubuntu does not allow what the window of an unpacked program needs.</li>
+</ul>
+<p>Your models and settings are still in the data folder below, not beside the program.</p>
 
 <h2 id="npm">Start it with npm</h2>
 <p>If you have <a href="https://nodejs.org">Node.js</a> 24 or newer, one line in a terminal fetches Atlas and opens it in your browser. This works on Windows, Mac and Linux:</p>
@@ -93,6 +128,7 @@ atlas-ai-command</code></pre>
 <tr><th scope="row">Installed, Windows</th><td><code>%LOCALAPPDATA%\Atlas AI Command</code><br>Paste this in the address bar of File Explorer.</td></tr>
 <tr><th scope="row">Installed, Mac</th><td><code>~/Library/Application Support/Atlas AI Command</code></td></tr>
 <tr><th scope="row">Installed, Linux</th><td><code>~/.local/share/atlas-ai-command</code></td></tr>
+<tr><th scope="row">Flatpak</th><td><code>~/.var/app/com.atlasaicommand.Atlas</code></td></tr>
 <tr><th scope="row">From the source code, with <code>npm start</code></th><td>A folder named <code>.data</code> inside the project folder</td></tr>
 </tbody></table></div>
 
@@ -115,7 +151,10 @@ npm start</code></pre>
 <li><strong>Snap:</strong> <code>sudo snap remove atlas-ai-command</code></li>
 <li><strong>npm:</strong> <code>npm uninstall -g atlas-ai-command</code></li>
 <li><strong>Ubuntu, Debian, Mint:</strong> <code>sudo apt remove atlas-ai-command</code></li>
+<li><strong>Fedora:</strong> <code>sudo dnf remove atlas-ai-command</code></li>
+<li><strong>Flatpak:</strong> <code>flatpak uninstall com.atlasaicommand.Atlas</code></li>
 <li><strong>AppImage:</strong> delete the file.</li>
+<li><strong>Unpacked:</strong> delete the folder.</li>
 </ul>
 <p>On Linux, first go to <b class="ui">Safety</b>, <b class="ui">Your choices</b> and choose <b class="ui">No, I start it myself</b>, if Atlas started when you signed in.</p>
 <div class="note warn"><strong>Your data stays until you delete it</strong><p>Removing the program keeps your models and settings, so you can install Atlas again later. To get the disk space back, delete the data folder from the table above. This cannot be undone. For a copy from the source code, the data is inside the project folder: deleting that folder deletes your models too.</p></div>
