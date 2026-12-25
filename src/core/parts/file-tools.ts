@@ -9,7 +9,7 @@ import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
 import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Step, type Trial } from '../try-page.ts';
-import { CHECKED_AGAIN } from './plan.ts';
+import { CHECKED_AGAIN, scratch } from './plan.ts';
 import { aiLog } from '../log.ts';
 import { locate, placeholder } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
@@ -146,10 +146,10 @@ function tools(core: Core): ToolDef[] {
     // A script counts only where there is a page it could belong to: beside it, or in the top folder.
     const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
     if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
-    if (!ctx.root && core.jobs.live.get(ctx.jobId ?? '')?.plan?.length) return ' This has not been tried yet. Send the lines this is about with keep_plan now, each with its check: Atlas tries them all at once and tells you what does not work.';
+    if (!ctx.root && !scratch(p, core.jobs.live.get(ctx.jobId ?? '')) && core.jobs.live.get(ctx.jobId ?? '')?.plan?.length) return ' This has not been tried yet. Send the lines this is about with keep_plan now, each with its check: Atlas tries them all at once and tells you what does not work.';
     const job = ctx.root ? undefined : core.jobs.live.get(ctx.jobId ?? ''), asked = job?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
     // Asked for many things, a model that made no list worked 37 rounds without one check.
-    if (job && !job.plan && asked.length >= 250 && !/\n```/.test(asked) && core.tools.offer(ctx, ['keep_plan']).length) return ' This has not been tried yet. Make your list with keep_plan now: one line for each single thing that was asked for, each with "page", "steps" and "expect". Atlas tries them all at once and tells you what does not work, now and after each later change.';
+    if (job && !job.plan && !scratch(p, job) && asked.length >= 250 && !/\n```/.test(asked) && core.tools.offer(ctx, ['keep_plan']).length) return ' This has not been tried yet. Make your list with keep_plan now: one line for each single thing that was asked for, each with "page", "steps" and "expect". Atlas tries them all at once and tells you what does not work, now and after each later change.';
     return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */

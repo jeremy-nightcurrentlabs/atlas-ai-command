@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { scratch } from '../src/core/parts/plan.ts';
 import { makeRig, finished, textCfg, tmpDir, until } from './helpers.ts';
 import { locate, placeholder } from '../src/core/patch.ts';
 import { faultIn } from '../src/core/codecheck.ts';
@@ -238,4 +239,10 @@ test('something added while the model works is read before the answer ends, and 
     assert.throws(() => b.core.jobs.remark(job.id, 'more'), /finished/);
     assert.throws(() => b.core.jobs.remark('nope', 'more'), /finished/);
   } finally { await b.rig.close(); }
+});
+
+test('a page made only to try something with is not taken for the work, unless the person asked for it', () => {
+  for (const p of ['verify.html', 'work/check-dates.html', 'test.html', 'tmp_1.html', 'my-test.html']) assert.equal(scratch(p), true, p);
+  for (const p of ['checkout.html', 'testimonials.html', 'contest.html', 'index.html', 'try/index.html', 'tryouts.html']) assert.equal(scratch(p), false, p);
+  assert.equal(scratch('test.html', { messages: [{ role: 'user', content: 'Make Test.html with a button' }] }), false);
 });

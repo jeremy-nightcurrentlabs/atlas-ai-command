@@ -12,6 +12,7 @@ const live = new Map<Core, Terminal>();
 
 const TAIL = 8000;                // characters of output handed back to a brain
 const ASK_LIMIT = 400;            // the registry shows the owner at most this much of a summary
+const BELOW_LIMIT = 4000;         // a longer command is shown whole below the question, to its last letter; one longer than this is not run
 const RUN = '/api/terminal/runs/([0-9a-f]{12})';
 
 /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
@@ -119,7 +120,7 @@ export const part: Part = {
       /** One exact command in one workspace, for "do not ask again for exactly this". */
       key(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string | null { try { return typeof command === 'string' && command.trim() ? `${findWorkspace(core, workspace, ctx).id}\n${command}${more && `\n${more}`}` : null; } catch { return null; } },
       /** "Work freely here": no question, but only while the command really gets reduced rights. */
-      free(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): boolean { const w = findWorkspace(core, workspace, ctx); return !!w.free && term.rightsNow(w.id, how(ctx)) === 'reduced' && String(command ?? '').length + visible(more).length < ASK_LIMIT; },
+      free(workspace: unknown, command: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT): boolean { const w = findWorkspace(core, workspace, ctx); return !!w.free && term.rightsNow(w.id, how(ctx)) === 'reduced' && String(command ?? '').length + visible(more).length < most; },
       /** A command for a model on another PC: reduced rights keep it from changing things, not from reading them. */
       warn(ctx: ToolCtx): string | null {
         if (!core.guards.strict(ctx)) return null;
@@ -128,22 +129,25 @@ export const part: Part = {
           : `This command can read most of your files, not only the workspace, and it can use the internet, so it could send them anywhere. Windows cannot prevent that for a command. Say yes only if you understand every part of the command and trust the owner of ${ctx.remote}.`;
       },
       /** The question. `args` is the tool call it is about, so that the run can tell whether the rights changed meanwhile. */
-      summary(args: object, workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string {
+      summary(args: object, workspace: unknown, command: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT): string {
         shown.delete(args);
         let name: string, id: string;
         try { ({ name, id } = findWorkspace(core, workspace, ctx)); } catch { return 'Run a command (the workspace could not be found, so this will be refused)'; }
         const rights = term.rightsNow(id, how(ctx)); shown.set(args, rights);
         const text = askText(rights, name, String(command)) + visible(more);
         // The owner must see every character of what would run. A command too long to show is not run at all.
+        if (text.length > ASK_LIMIT && text.length <= most) return `${RIGHTS[rights]} "${name}": a command of ${String(command).length} letters. All of it is shown below.`;
         return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
       },
+      /** All of a long command, for below the question. '' : the question itself says it. */
+      below(workspace: unknown, command: unknown, ctx: ToolCtx): string { try { const { name, id } = findWorkspace(core, workspace, ctx); return askText(term.rightsNow(id, how(ctx)), name, String(command)).length > ASK_LIMIT ? `The whole command:\n\n${String(command)}` : ''; } catch { return ''; } },
       /** Runs it and waits. Answers how it ended and a way to read the end of what it printed. */
-      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = ''): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string }> {
+      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string }> {
         const w = findWorkspace(core, workspace, ctx);
         if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
         // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
         if (shown.has(args) && shown.get(args) !== term.rightsNow(w.id, how(ctx))) throw new Error('The rights this command would get changed while the owner was being asked, so it was not run. Ask again.');
-        if ((askText(term.rightsNow(w.id, how(ctx)), w.name, command) + visible(more)).length > ASK_LIMIT) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
+        if ((askText(term.rightsNow(w.id, how(ctx)), w.name, command) + visible(more)).length > most) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
         if (!Number.isInteger(seconds) || (seconds as number) < 1 || (seconds as number) > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
         const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) });
@@ -172,11 +176,12 @@ export const part: Part = {
       available: () => term.where().some(w => w.allowed),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       trustKey: (args, ctx) => door.key(args.workspace, args.command, ctx),
-      free: (args, ctx) => door.free(args.workspace, args.command, ctx),
+      free: (args, ctx) => door.free(args.workspace, args.command, ctx, '', BELOW_LIMIT),
       warn: (_args, ctx) => door.warn(ctx),
-      summary: (args, ctx) => door.summary(args, args.workspace, args.command, ctx),
+      summary: (args, ctx) => door.summary(args, args.workspace, args.command, ctx, '', BELOW_LIMIT),
+      detail: (args, ctx) => door.below(args.workspace, args.command, ctx),
       async run(args, ctx) {
-        const r = await door.run(args, args.workspace, args.command, args.timeoutSeconds ?? 120, ctx);
+        const r = await door.run(args, args.workspace, args.command, args.timeoutSeconds ?? 120, ctx, '', BELOW_LIMIT);
         return said(r.ended, r.seconds, r.tail(TAIL));
       },
     });

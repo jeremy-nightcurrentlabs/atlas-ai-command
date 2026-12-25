@@ -39,6 +39,10 @@ function still(job: Job, lines: PlanLine[]): string[] {
 /** The list as the model reads it. */
 export const planText = (p: PlanLine[]) => p.map((l, i) => `${i + 1}. [${l.done ? 'x' : ' '}] ${l.what}${l.done && l.by === 'atlas' ? ' (Atlas checked it)' : l.done && l.seen ? ` (seen: ${l.seen})` : ''}`).join('\n');
 
+/** A page the model made only to try something with, such as verify.html. Taken for the work itself, it kept a finished repair of a small library going for ten more minutes: every line of the list was to be proved on it. */
+const SCRATCH = /(?:^|[\\/._-])(?:verify|check|tests?|try|tmp|temp|scratch|debug|probe|smoke)(?:[\d._-][^\\/]*)?\.html?$/i;
+/** Unless the person named it: then it is the work. */
+export const scratch = (p: string, job?: { messages?: { role: string; own?: boolean; content: string }[] }) => SCRATCH.test(p) && !job?.messages?.some(m => m.role === 'user' && !m.own && m.content.toLowerCase().includes(p.split(/[\\/]/).pop()!.toLowerCase()));
 function install(d: PartDeps) {
   const { core } = d, { tools, jobs } = core;
   /** Changes nobody has tried yet, for each answer. */
@@ -74,7 +78,7 @@ function install(d: PartDeps) {
     if (TRIES.has(u.tool)) untried.delete(id);
   });
   // Only what runs or is shown has to be tried. Notes and lists are finished when they are written.
-  jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const id = job.helperOf ?? job.id; if (counted.delete(id)) return; untried.add(id); rev.set(id, (rev.get(id) ?? 0) + 1); } });
+  jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f) && !scratch(f, job))) { const id = job.helperOf ?? job.id; if (counted.delete(id)) return; untried.add(id); rev.set(id, (rev.get(id) ?? 0) + 1); } });
   tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
@@ -97,8 +101,10 @@ function install(d: PartDeps) {
       const old = job.plan ?? [], same = (x: string, y: string) => x.toLowerCase() === y.toLowerCase();
       const says: string[] = [], stale = untried.has(job.id) && canTry(ctx), can = canProve(ctx), now = rev.get(job.id) ?? 0, until = Date.now() + ALL_CHECKS;
       // An answer that changed a web page is asked once, for each line, to let Atlas check it.
-      const ask = can && !!job.touchedAny?.some(f => /\.html?$/i.test(f)), was1 = asked.get(job.id) ?? new Set<string>(), word: string[] = []; asked.set(job.id, was1);
-      const tries = vain.get(job.id) ?? new Map<string, number>(), page = job.touchedAny?.findLast(f => /\.html?$/i.test(f)); vain.set(job.id, tries);
+      const here = (f: string) => { try { return fs.existsSync(core.workspaces.resolve(core.workspaces.get(job.workspaceId!), f)); } catch { return false; } };
+      const page = job.touchedAny?.findLast(f => /\.html?$/i.test(f) && !scratch(f, job) && here(f));
+      const ask = can && !!page, was1 = asked.get(job.id) ?? new Set<string>(), word: string[] = []; asked.set(job.id, was1);
+      const tries = vain.get(job.id) ?? new Map<string, number>(); vain.set(job.id, tries);
       for (const l of rows) if (l.check && !l.check.page && page) l.check.page = page;      // left out: the page that is being made is meant
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const failed = (key: string) => tries.get('failed ' + key) ?? 0;
