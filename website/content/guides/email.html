@@ -1,0 +1,48 @@
+<!--{"title":"Email","nav":"Email","head":"Let a local AI read your email and write drafts","description":"Connect a mailbox to the AI on your own PC. It finds and reads email, sums up conversations and writes drafts. Nothing is sent without your yes.","lead":"Let a model find and read your email, sum it up and write drafts. You send, nobody else.","words":"mail, mailbox, inbox, Gmail, iCloud, Yahoo, Fastmail, Forward Email, Outlook, IMAP, SMTP, app password, draft, reply, summarize, trusted addresses, private AI email assistant","group":"make","order":7}-->
+<p>At the end a model can answer questions about your email and prepare replies for you. You need a <a href="/guides/models.html">model</a> that can use tools, and a mailbox at Gmail, iCloud, Yahoo, Fastmail, Forward Email or another service that works with IMAP, the common way for programs to read email.</p>
+<p>{{state:standin}} {{since:0.1.0-beta.6}} This part is new. It has been tested with a pretend mailbox and not with a real one yet, so start with <b class="ui">Read only</b>. Outlook.com does not work: it only lets programs in through a sign-in that Atlas does not have yet.</p>
+
+<h2 id="connect">Connect a mailbox</h2>
+<p>You need a password that your email service makes for one program, often called an app password. Do not use your usual one.</p>
+<ol class="steps">
+<li><p>Open <b class="ui">Tools</b>, then <b class="ui">Email</b>, and press <b class="ui">Add a mailbox</b>.</p></li>
+<li><p>Type your address. Atlas shows a link to the page where your service makes such a password. Google asks for 2-Step Verification to be on first.</p></li>
+<li><p>Paste that password under <b class="ui">The password for Atlas</b>. For your own domain, choose the service yourself, or <b class="ui">Another one: I type its servers</b>.</p></li>
+<li><p>Leave the box about sending empty for now, and press <b class="ui">Connect</b>. Atlas tries the password before it keeps it.</p></li>
+</ol>
+
+<h2 id="ask">Ask about your email</h2>
+<p>On <b class="ui">Try it</b>, tick <b class="ui">Let Atlas use tools</b> and write what you want, for example:</p>
+<ul>
+<li>"What did the school write this week?"</li>
+<li>"Sum up the conversation about the roof."</li>
+<li>"Answer the last email from Nick. Friday suits me."</li>
+</ul>
+<p>Reading leaves no trace in your mailbox: an unread email stays unread. A model can misread an email or leave something out, so open the email itself when it matters.</p>
+
+<h2 id="drafts">Look at the drafts</h2>
+<p>What a model writes for you is a draft on the <b class="ui">Email</b> screen. Atlas looks it over and names gaps, wrong weekdays, a promised attachment, and prices that nobody mentioned. For each draft you can:</p>
+<ul>
+<li><b class="ui">Change</b> it,</li>
+<li><b class="ui">Put in my mailbox</b>, so that you can send it from your usual email program,</li>
+<li><b class="ui">Send</b> it from Atlas, if you allowed that,</li>
+<li><b class="ui">Delete</b> it.</li>
+</ul>
+
+<h2 id="send">Allow sending</h2>
+<p>Atlas can send only when three locks are open, and no model can open any of them.</p>
+<ol class="steps">
+<li><p>You set the mailbox to <b class="ui">Read and send</b>.</p></li>
+<li><p>You add the address under <b class="ui">Trusted addresses</b>. Email goes to these addresses and to nobody else.</p></li>
+<li><p>You read each email in full and say yes. If it changes after that, it is not sent.</p></li>
+</ol>
+
+<h2 id="private">Where your email goes</h2>
+<p>With a model on your PC, your email stays between your PC and your email service. A model that runs on the internet sees every email it reads.</p>
+<ul>
+<li>Atlas does not store your emails. It keeps drafts until you send or delete them.</li>
+<li>The password is in a private file on your PC, not encrypted. Another program under your account could read it.</li>
+<li>People you invited and chat rooms cannot use your mailbox.</li>
+</ul>
+<div class="note warn"><strong>An email can try to give orders</strong><p>Strangers write emails, and one may tell a model to do something. Atlas marks email as other people's words, and after reading one it asks you before anything goes out or runs. A model can still be fooled, so read what you approve.</p></div>
+<p>To end it, press <b class="ui">Remove</b> beside the mailbox. Atlas forgets the password and the drafts, and the mailbox itself stays as it is. You can also delete the password at your email service.</p>

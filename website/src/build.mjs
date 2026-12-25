@@ -11,7 +11,7 @@ import { header, sharePanel, langPanel, shareEnd, JS_STRINGS } from './top.mjs';
 import { markdown, plain } from './text.mjs';
 import { models } from './models.mjs';
 import { badgeRow } from './badges.mjs';
-import { FILES } from './files.mjs';
+import { FILES, MAYBE } from './files.mjs';
 import { rating, RATING } from './rating.mjs';
 import { LANGS, pageIn, number, wrong, load, save } from './i18n.mjs';
 
@@ -21,7 +21,7 @@ const at = (...p) => { const f = path.join(...p); return /^dist(?:[\\/]|$)/.test
 const SITE = 'https://atlasaicommand.com', REPO = 'https://github.com/jeremy-nightcurrentlabs/atlas-ai-command';
 const read = f => fs.readFileSync(at(f), 'utf8'), esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const release = JSON.parse(read('src/release.json')), problems = [];
-for (const k of Object.keys(FILES)) { release[k + 'Url'] = release[k]?.url ?? release.page; release[k + 'Hash'] = release[k]?.sha256 ?? ''; if (!/^[0-9a-f]{64}$/.test(release[k + 'Hash'])) problems.push(`release.json: no fingerprint for ${k}`); }
+for (const k of Object.keys({ ...FILES, ...MAYBE })) { release[k + 'Url'] = release[k]?.url ?? release.page; release[k + 'Hash'] = release[k]?.sha256 ?? ''; if ((release[k] || FILES[k]) && !/^[0-9a-f]{64}$/.test(release[k + 'Hash'])) problems.push(`release.json: no fingerprint for ${k}`); }
 // The folder is emptied first, so it must not be one with something else in it.
 if ((root + path.sep).startsWith(OUT.replace(/[\\/]$/, '') + path.sep) || (fs.existsSync(OUT) && fs.readdirSync(OUT).length && !fs.existsSync(at('dist/assets')))) throw new Error(`${OUT} is not a folder that this builder made. Choose an empty one.`);
 fs.rmSync(at('dist'), { recursive: true, force: true }); fs.mkdirSync(at('dist'), { recursive: true });
@@ -279,7 +279,7 @@ const about = `# Atlas AI Command
 
 > A free, open source program for Windows, Mac and Linux that runs AI models on your own PC. Made by NightCurrent Labs LLC, under the MIT license. It is a beta: the newest version is ${release.tag.replace(/^v/, '')}, from ${longDay(release.date)}.
 
-The version for Macs is new, and nobody has used it on a Mac at home yet. The phone app is not in the stores yet. ${plain(untold ?? '')}
+The version for Macs is new, and nobody has used it on a Mac at home yet. There is an app for Android that connects to Atlas on a computer. It is not on Google Play, and nobody has tried it on a real phone yet. ${plain(untold ?? '')}
 
 ${[...(untried ?? '').matchAll(/<li>([\s\S]*?)<\/li>/g)].map(m => `- ${plain(m[1])}`).join('\n')}
 
