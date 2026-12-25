@@ -10,7 +10,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { BROKE, judge, ownCheck, ready } from '../proof.ts';
 import { compareTune, tuneSays } from '../tunes.ts';
-import { inAir, oneColor, parseSteps, type Trial } from '../try-page.ts';
+import { NO_SNOW, inAir, oneColor, parseSteps, type Trial } from '../try-page.ts';
 
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
@@ -81,6 +81,7 @@ export function section(s: Seen, most = MOST): string {
   if (t.missing.length) lines.push(`Files the page wanted and did not get: ${t.missing.slice(0, 3).map(m => flat(m, 80)).join(', ')}.`);
   if (t.outside.length) lines.push(`The page wanted these from the internet, which is never loaded there: ${t.outside.slice(0, 2).map(m => flat(m, 80)).join(', ')}.`);
   if (oneColor(t.seen[0]?.air)) lines.push(`${cap(oneColor(t.seen[0].air))}. If several colors are wanted, give each its own from a list, one after the other.`);
+  if (t.seen[0]?.falls === false) lines.push(`${cap(NO_SNOW)}. Look whether the function that draws it is called.`);
   if (inAir(t.seen[0]?.air)) lines.push(`${inAir(t.seen[0].air)}. Work out their places from the same numbers as the roof or the tree they belong to.`);
   const opened = lines.length > 0, bad = s.tried.filter(x => !x.ok), good = s.tried.filter(x => x.ok);
   for (const x of bad) lines.push(`${cap(x.facts)}${x.heard ? '; sound could be heard' : ''}.`);

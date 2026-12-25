@@ -74,6 +74,12 @@ test('speed, lights in the air and "this and that" are read in the words small m
     assert.deepEqual([said('1', '3').ok, said('1', '1.05').ok, said('3', '1').ok], [true, false, false]); assert.match(said('1', '3').facts, /animTime grows by 1 a second before "type 3 in #speed" and by 3 after it/); assert.equal(said('0', '0').hint, true); assert.equal(said('that failed: x', '1').hint, true);
   }
   assert.throws(() => r('Speed slider', 'snow and patterns move faster', ['type 3 in #speed']), /for example "faster: animTime"/); assert.throws(() => r('It gets quicker', 'faster: animTime', ['wait 100']), /what makes it faster/);
+  // the label beside the slider is no proof of speed
+  for (const say of ['text: 2.5×', 'value changed: shown.textContent']) assert.throws(() => r('Speed slider changes how fast everything moves', say, ['type 2.5 in #speed']), /does not prove that anything moves faster/, say);
+  // falling snow: a page without faults does not prove it
+  const f = r('House at night with falling snow, one file', 'no faults', []), falls = (more: object) => judge(f, trial(view('x', null, more)));
+  assert.match(falls({ self: 0.2, falls: false }).facts, /nothing that falls is drawn/); assert.deepEqual([falls({ self: 0.2, falls: false }).ok, falls({ self: 0.2, falls: true }).ok, falls({ self: 0.2 }).ok, falls({}).ok], [false, true, true, false]);
+  assert.equal(parseSteps(['click js ' + 'a'.repeat(900)])[0].text.length, 903);
   // lights in the air
   for (const what of ['5 bulbs hang in the air beside the tree', 'No floating lights']) assert.deepEqual(ownCheck(what, 'a.html'), { page: 'a.html', steps: [], expect: ['no lights in the air'] }); assert.equal(ownCheck('Snow floats in the air', 'a.html'), null);
   const p = r('The tree is right', 'no floating bulbs', ['look']), air = (a?: object) => judge(p, trial(view('x', null, a ? { air: a } : {}), view('x', null)));
