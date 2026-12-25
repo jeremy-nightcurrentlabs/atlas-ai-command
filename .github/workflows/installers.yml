@@ -702,6 +702,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      # Before any key is there.
+      - run: python3 -m venv "$RUNNER_TEMP/fdroid" && "$RUNNER_TEMP/fdroid/bin/pip" install --quiet --require-hashes -r mobile/fdroid/requirements.txt
       - name: The list, signed with the owner's key
         env: { FDROID_KEYSTORE_BASE64: '${{ secrets.FDROID_KEYSTORE_BASE64 }}', FDROID_KEYSTORE_PASSWORD: '${{ secrets.FDROID_KEYSTORE_PASSWORD }}', GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}' }
         run: |
@@ -709,7 +711,7 @@ jobs:
           mkdir apks
           for tag in $(gh release list --limit 50 --json tagName --jq '[.[].tagName | select(startswith("v"))][:3][]'); do gh release download "$tag" --pattern 'Atlas-*-android.apk' --dir apks || echo "$tag has no app"; done
           if [ ! -f "apks/Atlas-$VERSION-android.apk" ]; then echo "::notice::This version has no signed Android app, so the list for F-Droid stays as it is"; exit 0; fi
-          sudo apt-get update -qq && sudo apt-get install -y fdroidserver apksigner > /dev/null
+          PATH="$RUNNER_TEMP/fdroid/bin:$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"; export PATH
           mobile/fdroid/make-list.sh apks list; ls -la list/repo; tar -C list -czf fdroid-repo.tar.gz repo
           gh release view fdroid > /dev/null 2>&1 || gh release create fdroid --prerelease --latest=false --title 'List for F-Droid' \
             --notes 'The list the website shows to the F-Droid app. How to use it: [mobile/README.md](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/mobile/README.md). To install the app by hand, take the newest version from the releases page instead.'
