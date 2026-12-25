@@ -3,6 +3,7 @@ Rules that are often broken:
 - x grows to the right, y grows DOWN. The top left corner is 0, 0.
 - Keep each shape as numbers in one place and use the same numbers for drawing it and for placing things on it. Lights whose positions were guessed apart from the house or the tree end up beside it, in the air.
 - Work in one fixed size (here 800 x 450). SVG scales by `viewBox`; for canvas see how_to "game-loop".
+- A string of lights has several colors, one after the other: `COLORS[i % COLORS.length]`. A light that is off is still seen in its color, only darker.
 - Draw from back to front: sky, ground, house, lights, snow.
 
 ```js

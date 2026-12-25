@@ -60,6 +60,29 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.deepEqual(v.steps.map(s => `${s.do} ${s.text}`), ['press Space', 'js score', 'press 2', 'wait 200', 'js score', 'js score > 0']); assert.equal(v.last, 2);
 });
 
+test('speed, lights in the air and "this and that" are read in the words small models used, and measured', () => {
+  const r = (what: string, expect: string, steps: string[]) => ready(what, checkOf({ page: 'a.html', steps, expect })!), kinds = (x: ReturnType<typeof ready>) => x.wants.map(w => w.kind);
+  // "and", "is" and a remark at the end; what stands in quotes stays as it is
+  const js = (expect: string) => { const w = r('Colors and speed are remembered', expect, ['reload', 'js speed']).wants[0]; return 'js' in w ? w.js : ''; };
+  assert.equal(js("js: speed === 2 and bulbs[0].color === '#ffd24a' after the reload"), "speed === 2 && bulbs[0].color === '#ffd24a'");
+  assert.equal(js("js: bulbs[3].color is 'red and blue' and speedEl.value is 2.5 after the reload"), "bulbs[3].color === 'red and blue' && speedEl.value === 2.5");
+  assert.throws(() => js('js: both are functions (code is present and wired up)'), /not a script expression/);
+  // a speed: the number is read twice, before the slider and after it
+  for (const say of ['faster: animTime', 'animTime advances faster', 'animTime advances about 3x faster at speed 3']) {
+    const s = r('Speed slider changes how fast the lights move', say, ['press Space', 'type 3 in #speed', 'js animTime']); assert.deepEqual(kinds(s), ['rate'], say); assert.deepEqual(s.steps.map(x => x.do), ['press', 'js', 'type', 'js', 'js'], say);
+    const said = (a: string, b: string) => judge(s, trial(view('x', null), view('x'), view('x', null, { said: a }), view('x'), view('x', null, { said: '5' }), view('x', null, { said: b })));
+    assert.deepEqual([said('1', '3').ok, said('1', '1.05').ok, said('3', '1').ok], [true, false, false]); assert.match(said('1', '3').facts, /animTime grows by 1 a second before "type 3 in #speed" and by 3 after it/); assert.equal(said('0', '0').hint, true); assert.equal(said('that failed: x', '1').hint, true);
+  }
+  assert.throws(() => r('Speed slider', 'snow and patterns move faster', ['type 3 in #speed']), /for example "faster: animTime"/); assert.throws(() => r('It gets quicker', 'faster: animTime', ['wait 100']), /what makes it faster/);
+  // lights in the air
+  for (const what of ['5 bulbs hang in the air beside the tree', 'No floating lights']) assert.deepEqual(ownCheck(what, 'a.html'), { page: 'a.html', steps: [], expect: ['no lights in the air'] }); assert.equal(ownCheck('Snow floats in the air', 'a.html'), null);
+  const p = r('The tree is right', 'no floating bulbs', ['look']), air = (a?: object) => judge(p, trial(view('x', null, a ? { air: a } : {}), view('x', null)));
+  assert.deepEqual(kinds(p), ['placed']); assert.equal(air({ of: 40, count: 0, some: [] }).ok, true); assert.match(air({ of: 40, count: 5, some: [[1, 2]] }).facts, /^5 of 40 colored lights hang in the air/); assert.equal(air().hint, true);
+  // thirty bulbs, and all of them red
+  const c = r('At least 30 colored bulbs', 'js: bulbs.length >= 30', []), red = (one?: [string, number]) => judge(c, trial(view('x', null, { air: { of: 40, count: 0, some: [], ...(one ? { one } : {}) } }), view('x', null, { said: 'true' })));
+  assert.equal(red().ok, true); assert.match(red(['red', 40]).facts, /^40 of 40 colored lights have the same color, red/); assert.equal(red(['red', 40]).ok, false);
+});
+
 test('a trial is judged by what was measured, not by what the page says about itself', () => {
   const looks = ready('key 2 switches the lights', { page: 'a.html', steps: ['press 2'], expect: ['looks changed'] });
   let v = judge(looks, trial(view('Pattern 1'), view('Pattern 2'))); assert.equal(v.ok, false); assert.match(v.facts, /after "press 2", ONLY THE TEXT CHANGED/);
