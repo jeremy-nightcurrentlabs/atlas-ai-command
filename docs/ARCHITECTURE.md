@@ -142,6 +142,9 @@ on private network addresses, and only once the owner opened it for people, link
   A refusal carries its kind (`refused`) to the asking PC, which says it in its own words and asks no third PC.
 - **GitHub** (`github.ts`): the owner's repositories, issues and pull requests through GitHub's documented address, for the
   repository a workspace sends to.
+- **Email** (`email.ts`, `mail/`): the owner's mailboxes. `mail/wire.ts` speaks IMAP and SMTP, `mail/message.ts` reads and writes one email,
+  `mail/check.ts` looks a draft over without a model. The rules for sending are in `Email.send()`, the only place an email goes out.
+  `tools/dev/fake-mail.ts` is a stand-in mail service, and `tools/dev/try-email.ts` gives a real model seven email jobs on it.
 - **Local address** (`api.ts`): the routes the screens use, with the sign-in and request checks.
 - **How the screens look** (`parts/screens.ts`, `src/ui/keep.js`): text size, colours, column widths and the like are kept by the core.
   A browser would lose them, because the port, and so the web address, changes at every start. Do not use the browser's own storage.

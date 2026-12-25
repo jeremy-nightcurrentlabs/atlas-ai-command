@@ -20,6 +20,7 @@ const GROUP = {
   Home: 'Look for things to buy and for used cars. Atlas asks first, because the words of the search leave this PC.',
   Everyday: 'Small helpers that only work things out: the time and sums.',
   Pictures: 'Start a picture from a description, drawn by a picture brain on this PC.',
+  Email: 'Find and read your email, and write drafts. An email is only sent after you have read it, to addresses you trust.',
   Web: 'Read one web page you or the brain names. Atlas asks first, because the address leaves this PC.',
   Connectors: 'What the connectors you added can do. Each one is listed on the Connectors tab.',
 };

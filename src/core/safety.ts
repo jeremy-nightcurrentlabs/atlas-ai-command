@@ -77,6 +77,7 @@ const SETTING_WORDS: Record<string, string> = {
   'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
   'door.also': 'Where linked PCs reach this one was changed',
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
+  'email.trusted': 'The list of trusted email addresses was changed',
   'home.caps': 'How many searches a month Atlas may use was changed', 'home.place': 'The place Atlas looks around for cars was changed',
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
@@ -95,6 +96,8 @@ export class Safety {
   pool: (() => { on: boolean; names: string[] }) | null = null;
   /** Set by the core: whether a chat channel is switched on. */
   chat: (() => string) | null = null;
+  /** Set by the email part: the mailboxes in Atlas, and what it may send. */
+  mail: (() => { mailboxes: string[]; sends: boolean; trusted: number }) | null = null;
   /** Set by the core: what else is forgotten when the owner deletes the records. */
   onForget: (() => void) | null = null;
   private d: Deps;
@@ -421,6 +424,8 @@ export class Safety {
       ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',
         detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'The pool is on, and no other PC has been added yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn the pool off at any time.' } as Check] : []),
       ...(this.chat && this.chat() !== 'off' ? [{ id: 'chat', state: 'info', title: 'Atlas answers in your chat rooms', detail: 'Chat through Matrix is on. Answers to people you linked are sent to your chat server, also when work otherwise stays on this PC. In encrypted rooms only the people in the room can read them. Turn it off under People.' } as Check] : []),
+      ...(this.mail?.().mailboxes.length ? [{ id: 'email', state: 'info', title: this.mail().sends ? 'Atlas can read your email, and send to trusted addresses' : 'Atlas can read your email, and cannot send any',
+        detail: `Brains can read ${this.mail().mailboxes.join(' and ')} when you ask them to. ${this.mail().sends ? `An email goes out only after you have read it and said yes, and only to the ${this.mail().trusted === 1 ? 'one address' : `${this.mail().trusted} addresses`} on your list.` : 'Drafts stay in Atlas.'} A brain on the internet sees what it reads. Change this under Tools, Email.` } as Check] : []),
       { id: 'key', state: 'good', title: 'A sign-in key is needed', detail: 'Every screen and every action needs the sign-in key. The desktop app uses it for you.' },
       ...(process.env.ATLAS_SERVICE === '1' ? [{ id: 'service', state: 'info', title: 'Atlas runs as a background service, under its own account', detail: 'It starts with the computer, before anyone signs in. Its account cannot open your own files, only the folders you said yes to, and your account can read only its sign-in key and address. Administrators of this PC can still read and change everything Atlas keeps.' } as Check] : []),
       ...(process.env.ATLAS_SERVICE === '1' ? [{ id: 'folder', state: priv === 'yes' ? 'good' : priv === 'no' ? 'attention' : 'info', title: priv === 'no' ? 'Other accounts on this PC may be able to read Atlas data' : 'Atlas data is private to the Atlas service',

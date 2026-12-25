@@ -1,0 +1,21 @@
+/* Email screen */
+.em-page { display: grid; gap: var(--gap); }
+.em-rows, .em-drafts, .em-notes { list-style: none; margin: 0; padding: 0; }
+.em-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+.em-row .grow { min-width: 200px; }
+.em-address { overflow-wrap: anywhere; }
+.em-trust { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.em-trust input { flex: 1 1 240px; max-width: 420px; }
+.em-drafts { display: grid; gap: 14px; }
+.em-draft { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface-2); }
+.em-draft-head { display: flex; gap: 14px; align-items: flex-start; }
+.em-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 80ch; max-height: 22em; overflow: auto; }
+.em-notes { display: grid; gap: 6px; color: var(--pause); }
+.em-notes li, .em-locked { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.em-locked { color: var(--text-2); }
+.em-notes .ico, .em-locked .ico { flex: none; margin-top: 3px; }
+.em-form { display: grid; gap: 12px; }
+.em-form .field { margin: 0; }
+.em-form textarea { width: 100%; }
+.em-help { margin: 0; }
+dialog.confirm:has(.em-form) { --box-w: 600px; }
