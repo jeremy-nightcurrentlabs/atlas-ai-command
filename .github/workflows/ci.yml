@@ -132,6 +132,11 @@ jobs:
         run: |
           sudo install -d -o "$USER" /srv/atlas
           cp -a . /srv/atlas
+      # The tests of careful commands are left out without a word where those are not possible. Here they have to run.
+      - name: Careful commands are possible here
+        working-directory: /srv/atlas
+        run: |
+          node --input-type=module -e "const c = (await import('/srv/atlas/src/core/confine.ts')).canConfine(); console.log(c); process.exit(c.can ? 0 : 1)"
       - name: Tests
         working-directory: /srv/atlas
         env: { PART: '${{ matrix.part }}' }
