@@ -1,0 +1,68 @@
+# What has been tried
+
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.4. A stand-in is a pretend model, graphics card or service
+that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
+
+The website has [a shorter version](https://atlasaicommand.com/tested.html).
+
+## Part by part
+
+| Part | State |
+| --- | --- |
+| Core service, screens, desktop window and tray icon | Working |
+| Built-in text and picture engines, model list with downloads | Working on NVIDIA cards |
+| AMD, Intel and other cards, on Windows and Linux | Built; tested with stand-ins and a simulated card, not yet on a real AMD or Intel card |
+| Big expert models shared between the card and memory | Working; measured on one PC with an RTX 4080 |
+| Short videos from a description, on this PC | Built and tested with a stand-in engine; not yet run with a real video model |
+| Graphics card decision-maker, jobs that pause and continue, owner switch | Working |
+| First-start guide, Safety screen, PIN | Working |
+| Tools with approvals, your own tools, reminders, commands in a workspace | Working |
+| Workspace with files, version history and a live preview | Working |
+| Home assistant: reminders in plain words, searches for things and cars, games | New; tested with stand-ins for the search services and the shops, not yet with real keys |
+| Connectors | Working; signing in with an account is new and tested with a stand-in service only |
+| People, groups, invitations, the sharing door | Working; not yet tried from a second device |
+| Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
+| Pools of several PCs | Built; not yet tried between two real PCs |
+| Working on your files with a model on another PC | Built; tested with two copies of Atlas and stand-in models on one Windows PC |
+| Safeguards you can lift for a while | Working |
+| Refusing harmful requests from other people | Built; tested with stand-in models, not yet with real models or between real PCs |
+| GitHub: repositories, issues, pull requests | Built; tested against a stand-in, not yet with a real account |
+| Files a model writes, as downloads for invited people | Working; not yet tried from a second device |
+| Helpers in a workspace (builder, looker, checker), and the check of changed code | Working; tried with a real model on one PC, and with stand-ins between two copies of Atlas |
+| The coding agent: a list of what was asked for, project notes (AGENTS.md), adding something while it works, undo for a whole answer | New; an earlier version was tried with a real model, the newest repairs only with stand-ins |
+| The mesh: live queues, automatic choice of model and PC, rankings, node map | Built; tested with stand-in models on one PC, on Windows and Linux; not yet tried between real PCs or with real models |
+| Proof: an agreed list, a sealed exam, tries, a signed card | Built. Measured with real models on small jobs, and tried from a wish to a card with games and a small tool ([results](PROOF.md#what-we-measured)). On 20 new small jobs 16 got a card, and 1 of those 16 was wrong |
+| Linking two PCs with one button, and Shared Model Split | Built; tested between copies of Atlas on one computer, not yet between two real PCs or with two real graphics cards |
+| Signing in with a ChatGPT or Grok plan | Built; tested with stand-ins, not yet with a real account |
+| Public pools and a hosted meeting place | Planned, not built |
+| One-file installers for Windows and Linux, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers without a graphics card |
+| Signed downloads, and a Mac version | Not built yet |
+| A phone app | Not built yet |
+
+## How it was tested
+
+- **Automatic tests** (no graphics card needed): for 0.1.0-beta.4, 646 passed on Linux and 686 on a clean Windows computer at GitHub, and
+  none failed. Some tests are left out on each system, mostly because they need a window or belong to the other system.
+  Run them with `npm test`. From the source code on Windows, encrypted chat needs
+  the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
+- **The installers:** GitHub installs each one on a clean Windows and a clean Ubuntu computer, opens the window, gets an answer from a
+  tiny model, tries `atlas-server`, and on Windows removes Atlas again. Those computers have no graphics card.
+- **Proof and its test room:** the tests pass on Windows 11 and on Linux, and use real pages in the real test room. It was tried on Linux
+  in a folder laid out as the installer does it, not yet in the installed app on Windows. On macOS it has not been tried.
+- **Careful commands:** tried with real commands on Windows 11 (low integrity) and on Linux
+  (bubblewrap), and attacked by an independent reviewer over four rounds, with the holes
+  found fixed. Known limits are listed in [SECURITY.md](../SECURITY.md).
+- **Running as a service:** really installed, checked and removed on Linux (systemd). On
+  Windows the service and its installer are written but have NOT been run for real.
+- **Real models on real cards:** on a Windows 11 laptop with an NVIDIA RTX 4060 (8 GB):
+  text answers, pictures, several jobs taking turns without overfilling the card, pausing a
+  real answer mid-sentence and continuing it, stop, recovery after an engine was killed, and
+  a real model using real tools (a sum, the time, a reminder). On a Windows 11 PC with an NVIDIA RTX 4080 (16 GB): a 37 GB expert
+  model shared between the card and memory, and that model building and trying out web pages in the Workspace with helpers.
+- **AMD, Intel and other cards:** finding and measuring the card was tested with stand-ins. The engine for them answered with tiny test
+  models on a simulated card. No picture or video has been made with it yet, and no real AMD or Intel card has been used.
+- **Tested only with stand-ins on one computer:** the sharing door, Matrix chat, and pools.
+  They have not been tried over a real network, against a real chat server, or between two
+  real PCs.
+- **Not tested:** anything on macOS (including careful commands and the service there); full-size models and real cards on Linux; real AMD
+  or Intel cards; making videos with a real model; cards of other sizes; running for days.
