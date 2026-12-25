@@ -14,7 +14,7 @@ on:
     paths: [.github/workflows/engines.yml, 'tools/engines/**']
 permissions: {}
 concurrency:
-  group: engines-${{ github.ref }}
+  group: engines-${{ github.sha }}
   cancel-in-progress: true
 env:
   LLAMA: b13528
@@ -124,20 +124,19 @@ jobs:
         run: |
           $file = "vulkansdk-windows-X64-$env:VULKAN.exe"
           curl.exe -sSfL --retry 3 -o "$env:RUNNER_TEMP\$file" "https://sdk.lunarg.com/sdk/download/$env:VULKAN/windows/$file"
-          $is = (Get-FileHash "$env:RUNNER_TEMP\$file" -Algorithm SHA256).Hash.ToLower()
-          "The fingerprint is $is"
-          $signer = Get-AuthenticodeSignature "$env:RUNNER_TEMP\$file"
-          "Signed by $($signer.SignerCertificate.Subject): $($signer.Status)"
-          if ($signer.Status -ne 'Valid' -or $signer.SignerCertificate.Subject -notmatch 'LunarG') { throw 'This is not a file of LunarG' }
+          # A new version needs its new fingerprint as well. This one was signed by LunarG, Inc.
+          if ((Get-FileHash "$env:RUNNER_TEMP\$file" -Algorithm SHA256).Hash -ne '81f474711e9042f4cd22b31b2f7a8870db2e428b21586fb43dd80150be97310d') { throw 'This is not the file it should be' }
           $p = Start-Process "$env:RUNNER_TEMP\$file" -ArgumentList '--accept-licenses', '--default-answer', '--confirm-command', 'install', 'com.lunarg.vulkan.arm64' -PassThru -Wait
           if ($p.ExitCode -ne 0) { throw "The Vulkan tools ended with $($p.ExitCode)" }
           "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN" >> $env:GITHUB_ENV
       - name: Build
         env: { FLAGS: "${{ matrix.kind == 'vulkan' && '-DSD_VULKAN=ON' || '-DSD_VULKAN=OFF' }}" }
         run: |
-          $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
+          # Ninja comes with Visual Studio.
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $env:PATH = "C:\Program Files\LLVM\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$env:PATH"
           clang --version; ninja --version
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=atlas/tools/engines/arm64-windows.cmake `
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=$env:GITHUB_WORKSPACE\atlas\tools\engines\arm64-windows.cmake" `
             -DGGML_NATIVE=OFF -DGGML_OPENMP=ON -DGGML_OPENMP_FETCH=ON -DGGML_BACKEND_DL=ON -DSD_BUILD_SHARED_LIBS=ON -DSD_BUILD_SHARED_GGML_LIB=ON `
             -DSD_OPENSSL=OFF -DSD_SERVER_BUILD_FRONTEND=OFF $env:FLAGS
           if ($LASTEXITCODE) { throw 'cmake' }
