@@ -15,6 +15,8 @@ export type EngineBuild = {
 
 const L = 'https://github.com/ggml-org/llama.cpp/releases/download/b13528/';
 const S = 'https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1266-da36a8e/';
+// The ones nobody else publishes, built by .github/workflows/engines.yml from the same versions of the source.
+const OWN = 'https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/engines-1/';
 export const LLAMA_BUILD = 'b13528';
 export const SD_BUILD = 'master-1266-da36a8e';
 
@@ -51,6 +53,8 @@ export const BUILDS: EngineBuild[] = [
     { url: L + 'llama-b13528-bin-ubuntu-vulkan-arm64.tar.gz', sha256: 'bcc3289e56c3e8650b91ea095d4aface7d3afa905fc0748ec071a503dd2e02d7' } ] },
   { engine: 'llama', build: LLAMA_BUILD, backend: 'cpu', platform: 'linux-arm64', exe: 'llama-server', files: [
     { url: L + 'llama-b13528-bin-ubuntu-arm64.tar.gz', sha256: 'bf8de5c416a922892f3aabaeb83298d42ffd8efcec188ec5e6f6e2583298c34f' } ] },
+  { engine: 'llama', build: LLAMA_BUILD, backend: 'cpu', platform: 'darwin-x64', exe: 'llama-server', files: [
+    { url: OWN + 'llama-b13528-bin-macos-x64.tar.gz', sha256: '27bcf8e4190d79ff0a7fb648856578963723898a42a55ded905ebe93749a519e' } ] },
 
   // ---- picture engine (stable-diffusion.cpp sd-server)
   { engine: 'sd', build: SD_BUILD, backend: 'cuda', platform: 'win32-x64', exe: 'sd-server.exe', files: [
@@ -64,8 +68,19 @@ export const BUILDS: EngineBuild[] = [
     { url: S + 'sd-master-da36a8e-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip', sha256: 'b6e36b95c8806613eac304244002d67334df2096a066d770b9606b135a1ea216' } ] },
   { engine: 'sd', build: SD_BUILD, backend: 'cpu', platform: 'linux-x64', exe: 'sd-server', files: [
     { url: S + 'sd-master-da36a8e-bin-Linux-Ubuntu-24.04-x86_64.zip', sha256: '0e3b4078ea75fc76d6cfb315d96a1501c806b3a85601488d9a1207a1afacbcb1' } ] },
+  // The one its makers publish for Apple chips needs macOS 26. This one starts from macOS 13.3.
   { engine: 'sd', build: SD_BUILD, backend: 'metal', platform: 'darwin-arm64', exe: 'sd-server', files: [
-    { url: S + 'sd-master-da36a8e-bin-Darwin-macOS-26.7.3-arm64.zip', sha256: 'eeeede13600ab0d67f2a09e5fceee4331f23d476ac16fe47bf307ad1a5855968' } ] },
+    { url: OWN + 'sd-master-da36a8e-bin-macos-arm64.tar.gz', sha256: 'eb711f3fdc6a7f17cc4ddab08b8fb425dfd82474831b7aca164b673385ec37b0' } ] },
+  { engine: 'sd', build: SD_BUILD, backend: 'cpu', platform: 'darwin-x64', exe: 'sd-server', files: [
+    { url: OWN + 'sd-master-da36a8e-bin-macos-x64.tar.gz', sha256: '1d11b59cf282f7edc2bb27588ed45975af86981b5a60dfcc332a2b630126939a' } ] },
+  { engine: 'sd', build: SD_BUILD, backend: 'vulkan', platform: 'linux-arm64', exe: 'sd-server', files: [
+    { url: OWN + 'sd-master-da36a8e-bin-linux-arm64-vulkan.tar.gz', sha256: '77112904120810427c4080f9a53681bf931b08b0e502520c85eea93e58b96297' } ] },
+  { engine: 'sd', build: SD_BUILD, backend: 'cpu', platform: 'linux-arm64', exe: 'sd-server', files: [
+    { url: OWN + 'sd-master-da36a8e-bin-linux-arm64.tar.gz', sha256: 'c7f8a49c71e3ee4cf247770393ab0b31f5307baf70e943b6afe4f258a206e478' } ] },
+  { engine: 'sd', build: SD_BUILD, backend: 'vulkan', platform: 'win32-arm64', exe: 'sd-server.exe', files: [
+    { url: OWN + 'sd-master-da36a8e-bin-win-vulkan-arm64.zip', sha256: '3dd0927c1df1e2499f7c06d9efc106a7572290daff5959fa5a53ccdc2143992a' } ] },
+  { engine: 'sd', build: SD_BUILD, backend: 'cpu', platform: 'win32-arm64', exe: 'sd-server.exe', files: [
+    { url: OWN + 'sd-master-da36a8e-bin-win-cpu-arm64.zip', sha256: '1fea184d6b055dac89f9da3590152c024c4c28827bd1cc698b3836fa10cd9e69' } ] },
 ];
 
 export function platformKey(): string { return `${process.platform}-${process.arch}`; }
