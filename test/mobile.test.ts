@@ -42,5 +42,5 @@ test('a page from a PC gets no rights in the app, and the apps that are given ou
   assert.doesNotMatch(read('mobile', 'src-tauri', 'Cargo.toml'), /default\s*=\s*\[/);
   const builds = read('.github', 'workflows', 'mobile.yml').split('\n').filter(l => /tauri ios build|android\/build\.sh/.test(l));
   assert.ok(builds.length >= 4);
-  for (const l of builds) if (l.includes('--features trial')) assert.match(l, /--debug .*aarch64-sim/, l);
+  for (const l of builds) if (l.includes('--features trial')) assert.match(l, /--debug .*aarch64-sim.* x86_64\)/, l);
 });

@@ -187,7 +187,7 @@ jobs:
 
   ios:
     name: iPhone
-    runs-on: macos-26
+    runs-on: macos-26-intel   # The Macs with an Apple chip (macos-26) were short on 25 December 2026: jobs waited 15 minutes and were dropped.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,14 +196,14 @@ jobs:
         with: { node-version: 24, package-manager-cache: false }
       - name: Rust and Apple's tools
         run: |
-          rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
           xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
       - run: npm ci && node prepare.mjs ios && node prepare.mjs numbers > numbers.json && cat numbers.json
       - run: npm ci
         working-directory: .
         env: { ATLAS_SKIP_ENGINES: '1' }
       - name: Build for the simulator
-        run: npx tauri ios build --ci --debug --config numbers.json --features trial --target aarch64-sim
+        run: npx tauri ios build --ci --debug --config numbers.json --features trial --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
       - name: Try it on a simulator
         timeout-minutes: 15
         run: |
@@ -274,7 +274,7 @@ jobs:
     name: TestFlight
     needs: [check, ios]
     if: inputs.publish
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
