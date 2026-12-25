@@ -41,7 +41,7 @@ body:
     id: log
     attributes:
       label: The last lines of the log
-      description: "From the folder `logs` inside the [data folder](https://atlasaicommand.com/guides/install.html#data): `core.log` is about Atlas itself, `ai.log` about each request, and the files that start with `engine-` about the models. Read the lines first and take out what is private."
+      description: 'From the folder `logs` inside the [data folder](https://atlasaicommand.com/guides/install.html#data): `core.log` is about Atlas itself, `ai.log` about each request, and the files that start with `engine-` about the models. Read the lines first and take out what is private.'
       render: text
   - type: checkboxes
     id: public

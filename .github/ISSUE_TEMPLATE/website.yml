@@ -1,6 +1,6 @@
 name: Something wrong on the website
 description: A mistake, a step that does not match Atlas, a bad translation or a broken link on atlasaicommand.com.
-title: "Website: "
+title: 'Website: '
 body:
   - type: markdown
     attributes:
