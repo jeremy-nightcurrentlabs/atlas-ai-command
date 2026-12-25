@@ -1,0 +1,52 @@
+name: A problem in Atlas
+description: Something in Atlas does not work, or does something you did not expect.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this report.** Leave out names, folder names, addresses, passwords and keys. Never paste the file named `token`, or a link with `token=` in it.
+
+        The message you see may be explained already: [Fixing problems](https://atlasaicommand.com/guides/fix-problems.html). For a security problem, use the [private way](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/security/advisories/new).
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you pressed, what you expected, and the exact message.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version of Atlas
+      description: It is at the bottom of the Atlas window.
+      placeholder: 0.1.0-beta.4
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows 11, Windows 10, Ubuntu, Debian, Linux Mint, Another Linux]
+    validations: { required: true }
+  - type: dropdown
+    id: from
+    attributes:
+      label: How did you get Atlas?
+      options: [The Setup file for Windows, The .deb package, The AppImage, The source code]
+  - type: input
+    id: card
+    attributes:
+      label: Graphics card and its memory
+      placeholder: NVIDIA GeForce RTX 4060, 8 GB
+  - type: textarea
+    id: log
+    attributes:
+      label: The last lines of the log
+      description: "From the folder `logs` inside the [data folder](https://atlasaicommand.com/guides/install.html#data): `core.log` is about Atlas itself, `ai.log` about each request, and the files that start with `engine-` about the models. Read the lines first and take out what is private."
+      render: text
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you send it
+      options:
+        - label: I have read what I pasted. It has no names, keys or links with tokens in it.
+          required: true

@@ -12,8 +12,10 @@
     search: 'Search', searchSite: 'Search the site', example: 'For example: remove Atlas', results: 'Results', count: 'Results: {count}', countOf: 'Results: {count}. The best {shown} are shown.',
     near: 'No place has all of these words. These come closest.', nothing: 'Nothing found. Try one other word.', noList: 'The search list could not be loaded. The Guides page lists every guide.',
     next: 'The next steps are now shown on this page.',
+    enlarge: 'Enlarge the picture', zoom: 'Full size', before: 'Previous picture', after: 'Next picture', picture: 'Picture {n} of {all}', filter: 'Type or paste the message you see', stays: 'The words stay in this browser.', report: 'Report the problem', send: 'Send this page to my PC',
     writing: 'Writing an answer.', finished: 'The answer is finished.', heldDone: 'Held. The answer was finished, and the card is free.', held: 'Held. Nothing new starts.', finishing: 'Finishing this answer. Nothing new starts.',
     again: 'Loading the model again, then on from the same word.', loading: 'Loading the model for a new answer.', paused: 'Paused. The card is free and the place is kept.', stopped: 'Stopped. This answer is over, and the card is free.',
+    fit: { great: 'Runs well', ok: 'Fits, only just', shared: 'Shares card and memory', mixed: 'Slower, uses memory too', slow: 'Slow, no graphics card', no: 'Too big for this computer' }, fitting: '{fit} of {count} models are not too big.',
   };
   let own = {}; try { own = JSON.parse(document.getElementById('t')?.textContent || '{}') ?? {}; } catch {}
   const t = (text, values = {}) => (Object.hasOwn(own, text) && own[text] || text).replace(/\{(\w+)\}/g, (m, k) => values[k] ?? m);
@@ -88,8 +90,38 @@
       $('.top')?.after(tip);
     }
   }
-  // A picture opens in the colors and the full size of what is shown.
-  document.addEventListener('click', e => { const a = e.target.closest('.shot a'), i = a && $('img', a); if (i?.currentSrc) a.href = i.currentSrc.replace(/-720(\.\w+)$/, '$1'); }, true);
+  // ---- A picture opens on top of the page, in the colors and the full size of what is shown. A press with Ctrl still opens a tab of its own.
+  const shots = $$('.shot a'), big = i => i.currentSrc.replace(/-720(\.\w+)$/, '$1');
+  if (shots.length && globalThis.HTMLDialogElement) {
+    let box, at = 0; const sign = d => { const x = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); x.setAttribute('viewBox', '0 0 24 24'); x.setAttribute('aria-hidden', 'true'); const l = document.createElementNS(x.namespaceURI, 'path'); l.setAttribute('d', d); x.append(l); return x; };
+    const key = (name, text, d, run) => { const b = make('button', { type: 'button', className: name, title: text, ariaLabel: text }, sign(d)); b.addEventListener('click', run); return b; };
+    let pic, told, count, stage, zoomer, sides;
+    const zoom = on => { const now = !stage.classList.contains('zoomed'), to = on ?? now; stage.classList.toggle('zoomed', to); zoomer.ariaPressed = to; if (to) stage.scrollTo((stage.scrollWidth - stage.clientWidth) / 2, 0); };
+    const show = i => {
+      at = (i + shots.length) % shots.length; const img = $('img', shots[at]), cap = $('figcaption', shots[at].closest('.shot'));
+      zoom(false); pic.src = big(img); pic.alt = img.alt; pic.width = img.width; pic.height = img.height; told.textContent = cap?.textContent.trim() || img.alt; count.textContent = shots.length > 1 ? t(T.picture, { n: number(at + 1), all: number(shots.length) }) : '';
+    };
+    const build = () => {
+      pic = make('img', {}); told = make('p', { id: 'viewer-text' }); count = make('p', { className: 'viewer-count', role: 'status' }); stage = make('div', { className: 'viewer-stage' }, pic);
+      zoomer = key('zoom', t(T.zoom), 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM15.5 15.5l5 5M7.5 10.5h6M10.5 7.5v6', () => zoom());
+      const shut = key('shut', t(T.close), 'm5 5 14 14M19 5 5 19', () => box.close()), back = key('back', t(T.before), 'm15 5-7 7 7 7', () => show(at - 1)), on = key('on', t(T.after), 'm9 5 7 7-7 7', () => show(at + 1));
+      sides = shots.length > 1 ? [back, on] : [];
+      box = make('dialog', { className: 'viewer' }, make('div', { className: 'viewer-top' }, count, zoomer, shut), stage, ...sides, told); box.setAttribute('aria-labelledby', 'viewer-text');
+      pic.addEventListener('click', () => zoom());
+      box.addEventListener('click', e => { if (e.target === box || e.target === stage) box.close(); });
+      const turn = root.dir === 'rtl' ? -1 : 1;
+      box.addEventListener('keydown', e => { if (stage.classList.contains('zoomed') || shots.length < 2) return; const by = { ArrowRight: turn, ArrowLeft: -turn }[e.key]; if (by) { e.preventDefault(); show(at + by); } });
+      // A finger that wipes to the side goes to the next picture.
+      let from = null; stage.addEventListener('pointerdown', e => { from = e.pointerType === 'touch' && e.isPrimary ? [e.clientX, e.clientY] : null; });
+      stage.addEventListener('pointerup', e => { if (!from || stage.classList.contains('zoomed') || shots.length < 2) return; const x = e.clientX - from[0], y = e.clientY - from[1]; from = null; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y) * 2) show(at + (x < 0 ? turn : -turn)); });
+      box.addEventListener('close', () => { root.classList.remove('viewing'); shots[at].focus({ preventScroll: false }); });
+      document.body.append(box);
+    };
+    shots.forEach((a, i) => { a.setAttribute('aria-haspopup', 'dialog'); a.title = t(T.enlarge); a.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) { a.href = big($('img', a)); return; }
+      e.preventDefault(); if (!box) build(); show(i); root.classList.add('viewing'); box.showModal(); $('.shut', box).focus();
+    }); });
+  }
 
   // ---- The answer that the address names is opened. All answers are open on paper.
   const reveal = () => {
@@ -99,6 +131,10 @@
   };
   reveal(); addEventListener('hashchange', reveal);
   document.addEventListener('click', e => { if (e.target.closest('a[href*="#"]')) setTimeout(reveal); });
+  // The browser's own search finds only what is unfolded, so its keys unfold everything first. The search itself is left alone.
+  addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (/^[a-z]$/i.test(e.key) ? e.key.toLowerCase() === 'f' : e.code === 'KeyF')) for (const d of $$('details:not(.side,[open])')) d.open = true;
+  }, true);
   let opened = [];
   addEventListener('beforeprint', () => { opened = $$('details:not([open])'); for (const d of opened) d.open = true; });
   addEventListener('afterprint', () => { for (const d of opened) d.open = false; });
@@ -166,6 +202,30 @@
     const most = Math.max(...rated.map(r => r.n)), hits = most * 2 < words.length || !most ? [] : rated.filter(r => r.n === most).sort((a, b) => b.sum - a.sum || a.x.t.length - b.x.t.length).map(r => r.x);
     return { hits, near: most < words.length };
   };
+  // ---- The box above the answers of "Fixing problems". It leaves the answers that have the words, in any order, by the same rules as the search.
+  const answers = /\/fix-problems(\.html)?$/.test(location.pathname) ? $$('.prose>details') : [];
+  if (answers.length) {
+    const all = answers.map(e => ({ e, t: '', u: '#', in: [[plain($('summary', e).textContent), 10], [plain(e.textContent), 1]] }));
+    // A group is a heading and what follows it. The one about reporting always stays.
+    const groups = []; for (const e of $('.prose').children) if (e.matches('h2')) groups.push([e]); else if (e.matches('.page-end')) break; else groups.at(-1)?.push(e);
+    const input = make('input', { type: 'search', id: 'filter', autocomplete: 'off', spellcheck: false }), told = make('p', { className: 'search-say', role: 'status' }), report = make('a', { href: '#report', textContent: t(T.report) });
+    const beside = matchMedia('(min-width:80em)'), run = () => {
+      const on = /[\p{L}\p{N}]/u.test(input.value), r = on ? find(all, input.value) : { hits: all }, fit = new Set(r.hits.map(x => x.e));
+      for (const e of answers) e.hidden = !fit.has(e);
+      for (const g of groups) if (g[0].id !== 'report') for (const e of g) if (!answers.includes(e)) e.hidden = on && !g.some(x => fit.has(x));
+      // Only where that list stands beside the text. Above it, the box would jump while somebody types.
+      for (const a of $$('.toc a')) a.parentElement.hidden = beside.matches && !!document.getElementById(a.hash.slice(1))?.hidden;
+      told.replaceChildren(...!on ? [t(T.stays)] : !fit.size ? [t(T.nothing), ' ', report] : [[r.near && t(T.near), t(T.count, { count: number(fit.size) })].filter(Boolean).join(' ')]);
+    };
+    const clear = () => { input.value = ''; run(); };
+    input.addEventListener('input', run); input.addEventListener('keydown', e => { if (e.key === 'Escape' && input.value) { e.preventDefault(); clear(); } });
+    // A link to an answer that is hidden shows everything again.
+    const shown = hash => { let e; try { e = document.getElementById(decodeURIComponent(hash.slice(1))); } catch {} if (e?.closest('.prose [hidden]')) clear(); };
+    document.addEventListener('click', e => { const a = e.target.closest('main a[href^="#"]'); if (a) shown(a.hash); }, true);
+    addEventListener('hashchange', () => { shown(location.hash); reveal(); });
+    groups[0][0].before(make('div', { className: 'search filter' }, make('label', { htmlFor: 'filter', textContent: t(T.filter) }), input, told)); run();
+  }
+
   const searcher = (id, most, done) => {
     const box = make('div', { className: 'found', id, role: 'listbox', ariaLabel: t(T.results) }), told = make('p', { className: 'search-say', role: 'status' });
     const input = make('input', { type: 'search', ariaLabel: t(T.searchSite), placeholder: t(T.example), autocomplete: 'off', spellcheck: false, enterKeyHint: 'go', role: 'combobox', ariaExpanded: 'false', ariaAutoComplete: 'list' });
@@ -244,6 +304,12 @@
   // ---- Hints for this computer. Only what the browser says about its system is used, and nothing leaves the page.
   const ua = navigator.userAgent, phone = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   const sys = phone ? 'phone' : /Macintosh/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'win' : /Linux/.test(ua) ? 'linux' : '';
+  // An address is easier to send to the PC than to type there.
+  for (const e of $$('[data-for="phone"]')) {
+    const b = make('button', { type: 'button', className: 'btn', textContent: t(T.send) }), url = $('link[rel=canonical]')?.href ?? location.href;
+    const link = async () => { b.textContent = await copy(url, e); say(b.textContent); setTimeout(() => { b.textContent = t(T.send); }, 2000); };
+    b.addEventListener('click', () => { navigator.share ? navigator.share({ title: document.title, url }).catch(x => { if (x.name !== 'AbortError') link(); }) : link(); }); e.append(b);
+  }
   const hint = k => { for (const e of $$(`[data-for="${k}"]`)) e.hidden = false; }, mine = $(`[data-system="${sys}"] .yours`);
   if (sys) hint(sys); if (mine) mine.hidden = false;
   if ((sys === 'win' || sys === 'linux') && $('[data-for="arm"]')) (async () => {
@@ -274,5 +340,31 @@
     };
     for (const k of keys) k.addEventListener('click', () => go(k.dataset.to));
     draw(T.writing); if (!calm) timer = setTimeout(tick, 900);
+  }
+
+  // ---- Which models fit your PC? Atlas's own answers for each choice are in the page. Here they are only looked up.
+  const choose = $('#models-choose');
+  if (choose) {
+    const all = $$('.models tr[data-at]'), { card, memory, kind, fits } = choose.elements, told = $('[role=status]', choose), first = [card, memory, kind].map(s => [s, s.value]);
+    const cards = choose.dataset.cards.split(' '), memories = choose.dataset.memory.split(' ');
+    const fill = () => {
+      const i = cards.indexOf(card.value) * memories.length + memories.indexOf(memory.value); let count = 0, fit = 0;
+      for (const row of all) {
+        const [word, ...sizes] = row.dataset.answers.split(';')[row.dataset.at.split(' ')[i]].split('|'), says = $('[class*="fit-"]', row), mine = kind.value === 'all' || row.dataset.kind === kind.value;
+        says.className = `state fit-${word}`; says.textContent = t(T.fit[word]);
+        $$('[data-size]', row).forEach((e, n) => { e.textContent = gb(parseFloat(sizes[n])); });
+        row.hidden = !mine || (fits.checked && word === 'no'); if (mine && !row.closest('details')) { count++; if (word !== 'no') fit++; }
+      }
+      told.textContent = t(T.fitting, { fit: number(fit), count: number(count) });
+    };
+    // The choice is kept behind the # of the address, which a browser never sends.
+    const fromAddress = () => {
+      const q = new URLSearchParams(location.hash.slice(1));
+      for (const [s, start] of first) s.value = [...s.options].some(o => o.value === q.get(s.name)) ? q.get(s.name) : start;
+      fits.checked = q.get('fits') === '1'; fill();
+    };
+    choose.addEventListener('submit', e => e.preventDefault());
+    choose.addEventListener('change', () => { history.replaceState(null, '', `${location.pathname}#card=${card.value}&memory=${memory.value}&kind=${kind.value}${fits.checked ? '&fits=1' : ''}`); fill(); });
+    fromAddress(); addEventListener('hashchange', () => { if (location.hash.includes('=')) fromAddress(); });
   }
 }

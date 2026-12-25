@@ -7,8 +7,11 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { newer } from './version.mjs';
 import { schema } from './schema.mjs';
-import { header, sharePanel, langPanel, JS_STRINGS } from './top.mjs';
+import { header, sharePanel, langPanel, shareEnd, JS_STRINGS } from './top.mjs';
 import { markdown, plain } from './text.mjs';
+import { models } from './models.mjs';
+import { badgeRow } from './badges.mjs';
+import { LANGS, pageIn, number, wrong, load, save } from './i18n.mjs';
 
 const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.resolve(arg('--out') ?? path.join(root, 'dist'));
@@ -47,11 +50,19 @@ const guides = GROUPS.flatMap(([g]) => pages.filter(p => p.url.startsWith('/guid
 const bare = s => s.replace(/<span class="(?:state|since)[\s\S]*?<\/span>/g, '');
 const slug = s => plain(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/`(.+?)`/g, '<code>$1</code>').replace(/\[(.+?)\]\((https:.+?)\)/g, '<a href="$2">$1</a>');
-const changes = () => read('src/CHANGELOG.md').split(/^## /m).slice(1).map(s => {
-  const [head, ...rest] = s.split('\n'), [v, date] = [head.replace(/\s*\(.*/, ''), /\((.*)\)/.exec(head)?.[1]];
-  const items = rest.join('\n').split(/^- /m).slice(1).map(x => `<li>${inline(x.trim().replace(/\n\s*/g, ' '))}</li>`).join('');
-  return v === 'Next' ? `<h2 id="next">Coming next</h2><p>Finished, and not in a download yet.</p><ul>${items}</ul>` : `<h2 id="v${v.replace(/\W/g, '-')}">${v}</h2><p>${date ? `<time datetime="${date}">${longDay(date)}</time>` : ''} <span data-unreleased="${v}"${newer(v, release.tag) ? '' : ' hidden'}>Not on the releases page yet.</span></p><ul>${items}</ul>`;
-}).join('\n');
+// The newest version that can be downloaded stands open. The older ones, and what is not in a download yet, are folded in and keep their addresses.
+const changes = () => {
+  const all = read('src/CHANGELOG.md').split(/^## /m).slice(1).map(s => {
+    const [head, ...rest] = s.split('\n'), [v, date] = [head.replace(/\s*\(.*/, ''), /\((.*)\)/.exec(head)?.[1]];
+    const items = rest.join('\n').split(/^- /m).slice(1).map(x => `<li>${inline(x.trim().replace(/\n\s*/g, ' '))}</li>`).join('');
+    return { v, id: `v${v.replace(/\W/g, '-')}`, day: date ? `<time datetime="${date}">${longDay(date)}</time>` : '', list: `<ul>${items}</ul>` };
+  });
+  const next = all.find(x => x.v === 'Next'), waiting = all.filter(x => x !== next && newer(x.v, release.tag)), [newest, ...older] = all.filter(x => x !== next && !waiting.includes(x));
+  const fold = (x, more = '') => `<details id="${x.id}"><summary>${x.v}${x.day && `, ${x.day}`}</summary>${more}${x.list}</details>`;
+  return [newest && `<h2 id="${newest.id}">${newest.v}</h2><p>${newest.day}</p>${newest.list}`,
+    older.length && `<h2 id="older">Older versions</h2><p>Press a version to see what it brought.</p>${older.map(x => fold(x)).join('')}`,
+    (next || waiting.length) && `<h2 id="coming">Coming next</h2>${waiting.map(x => fold(x, `<p><span data-unreleased="${x.v}">Not on the releases page yet.</span></p>`)).join('')}${next ? `<details id="next"><summary>Finished, not in a download yet</summary>${next.list}</details>` : ''}`].filter(Boolean).join('\n');
+};
 
 // When was each page last changed? Taken from git. The oldest commit of a shortened copy names every file, so it does not count.
 const changed = new Map();
@@ -66,7 +77,7 @@ const longDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { da
 function fill(p) {
   let first = true, s = p.body
     .replace(/\{\{state:(\w+)\}\}/g, (_, k) => { const x = STATE[k]; if (!x) { problems.push(`${p.url}: unknown state ${k}`); return ''; } return `<span class="state ${x[0]}" title="${x[2]}">${x[1]}</span>`; })
-    .replace(/\{\{since:([\w.-]+)\}\}/g, (_, v) => `<span class="since" data-since="${v}"${newer(v, release.tag) ? '' : ' hidden'}>Comes with ${v.replace('0.1.0-beta.', 'beta ')}</span>`)
+    .replace(/\{\{since:([\w.-]+)\}\}/g, (_, v) => `<span class="since" data-since="${v}"${newer(v, release.tag) ? '' : ' hidden'}>Comes with <bdi data-n>${v.replace('0.1.0-beta.', 'beta ')}</bdi></span>`)
     .replace(/\{\{shot:([\w-]+)\|([^|}]+)(?:\|([^}]+))?\}\}/g, (_, n, alt, cap) => {
       for (const t of ['night', 'day']) if (!fs.existsSync(at(`assets/shots/${n}-${t}.webp`))) problems.push(`${p.url}: no picture ${n}-${t}.webp`);
       const size = SIZES[n] ?? [1360, 850];
@@ -77,6 +88,8 @@ function fill(p) {
     })
     .replace(/\{\{release\.(\w+)\}\}/g, (_, k) => esc(k === 'tag' ? release.tag.replace(/^v/, '') : k === 'date' ? longDay(release.date) : release[k]))
     .replace('{{changelog}}', changes)
+    .replace('{{badges}}', () => badgeRow({ day: longDay, problem: x => problems.push(x) }))
+    .replace(/\{\{models\.(\w+)\}\}/g, (_, part) => models(part))
     .replace('{{guides}}', () => GROUPS.map(([g, name]) => `<section><h2 id="${g}">${name}</h2><ul class="guide-list">${guides.filter(x => x.group === g).map(x => `<li><a href="${x.url}">${esc(x.nav ?? x.title)}</a><p>${esc(x.lead ?? x.description)}</p></li>`).join('')}</ul></section>`).join(''))
     .replace(/<pre>/g, '<pre tabindex="0">')
     // On a phone each cell of a table stands on a line of its own, with the name of its column.
@@ -89,6 +102,8 @@ function fill(p) {
 }
 const SIZES = fs.existsSync(at('src/sizes.json')) ? JSON.parse(read('src/sizes.json')) : {};
 
+// Michroma, the font of the headings, has none of these letters. site.css gives these languages another one.
+const PLAIN = new Set(['ar', 'he', 'ja', 'ko', 'ru', 'th', 'uk', 'vi', 'zh']);
 const NAV = [['/features.html', 'Features'], ['/guides/index.html', 'Guides'], ['/safety.html', 'Safety'], ['/tested.html', 'What is tested'], ['/faq.html', 'Questions']];
 const logo = `<a class="logo" href="/index.html" aria-label="Atlas AI Command, front page"><picture><source srcset="/assets/brand/logo-full-day.svg" media="(prefers-color-scheme: light)" data-day><img src="/assets/brand/logo-full.svg" alt="Atlas AI Command" width="160" height="38"></picture></a>`;
 
@@ -118,11 +133,20 @@ function guideShell(p, body) {
   return `<div class="wrap docs"><details class="side" open><summary>All guides</summary><nav aria-label="Guides">${list}</nav></details>
 <article class="prose"><nav class="crumbs" aria-label="Where you are"><ol><li><a href="/guides/index.html">Guides</a></li><li><a href="/guides/index.html#${p.group}">${GROUPS.find(([g]) => g === p.group)[1]}</a></li><li aria-current="page">${esc(p.nav ?? p.title)}</li></ol></nav><h1>${esc(p.title)}</h1><p class="lead">${esc(p.lead ?? p.description)}</p>${toc.length ? onPage(toc) : ''}
 ${body}
-<p class="page-end">${dayOf(p) ? `Last changed <time datetime="${dayOf(p)}">${longDay(dayOf(p))}</time>. ` : ''}<a href="${REPO}/issues/new?title=${encodeURIComponent('Website: ' + p.title)}">Something wrong on this page? Tell us on GitHub</a></p>
-<nav class="pager" aria-label="Next and previous guide">${prev ? `<a href="${prev.url}"><span>Before this</span>${esc(prev.nav ?? prev.title)}</a>` : '<i></i>'}${next ? `<a href="${next.url}"><span>Next</span>${esc(next.nav ?? next.title)}</a>` : ''}</nav></article></div>`;
+<p class="page-end">${dayOf(p) ? `Last changed <time datetime="${dayOf(p)}">${longDay(dayOf(p))}</time>. ` : ''}<a href="${REPO}/issues/new?template=website.yml&amp;title=${encodeURIComponent('Website: ' + p.title)}&amp;page=${encodeURIComponent(full(p.url))}">Something wrong on this page? Tell us on GitHub</a></p>
+<nav class="pager" aria-label="Next and previous guide">${prev ? `<a href="${prev.url}"><div>Before this</div>${esc(prev.nav ?? prev.title)}</a>` : '<i></i>'}${next ? `<a href="${next.url}"><div>Next</div>${esc(next.nav ?? next.title)}</a>` : ''}</nav></article></div>`;
 }
 
-function render(p) {
+// ---- Other languages. See src/i18n.mjs. The changelog changes every day and the page for a lost address stands for every folder, so both stay English.
+const ENGLISH = new Set(['/changelog.html', '/404.html']), english = {}, lack = {}; let listing = true;
+const tongues = LANGS.map(l => ({ ...l, words: l.code === 'en' ? null : load(l.code), up: l.code === 'en' ? '' : '/' + l.code }));
+for (const l of tongues) l.t = l.code === 'en' ? s => { if (listing && s) english[number(s)] = s; return null; } : s => { const t = l.words?.[number(s)]; if (t && !wrong(s, t)) return t; (lack[l.code] ??= new Set()).add(s); return null; };
+const inOthers = p => !ENGLISH.has(p.url), offered = () => tongues.filter(l => l.code === 'en' || l.words);
+const linksIn = (h, l) => l.up ? h.replace(/<a (?![^>]*\shreflang=)[^>]*>/g, a => a.replace(/(\shref=")(\/[^"#]*\.html)/, (m, x, u) => ENGLISH.has(u) || !out.has(u) ? m : x + l.up + u)) : h;
+const NOTE = '<span>An AI model translated this page from English. If the two differ, <a href="{en}" hreflang="en">the English page</a> counts.</span>';
+
+function render(p, l = tongues[0]) {
+  const t = s => l.t(s) ?? s;
   let body = fill(p);
   if (guides.includes(p)) body = guideShell(p, body);
   else if (p.layout !== 'wide') {
@@ -130,53 +154,68 @@ function render(p) {
     const toc = contents(body), only = toc.length < 6 || body.includes('class="jump"') ? ' wide-only' : '';
     body = `<div class="wrap"><article class="prose page"><h1>${esc(p.title)}</h1><p class="lead">${esc(p.lead ?? p.description)}</p>${toc.length > 2 ? onPage(toc, only) : ''}${body}</article></div>`;
   }
-  const lost = p.url === '/404.html', hidden = lost || p.noindex, guide = guides.includes(p), canon = SITE + p.url.replace(/index\.html$/, '');
-  const name = p.head ?? p.title, title = p.title_ = name.includes('Atlas AI Command') || `${name} | Atlas AI Command`.length > 60 ? name : `${name} | Atlas AI Command`;
+  const lost = p.url === '/404.html', hidden = lost || p.noindex, guide = guides.includes(p), own = l.up + p.url, canon = SITE + own.replace(/index\.html$/, '');
+  body = pageIn(body, l.t, l.tag); if (l.up) body = linksIn(body, l);
+  const about = t(p.description), langs = inOthers(p) ? offered().map(x => ({ code: x.tag, name: x.name, dir: x.dir, href: x.up + p.url })) : [];
+  const name = t(p.head ?? p.title), title = name.includes('Atlas AI Command') || `${name} | Atlas AI Command`.length > 60 ? name : `${name} | Atlas AI Command`; if (!l.up) p.title_ = title;
   const card = p.og ?? (guide || p.url === '/guides/index.html' ? 'guides' : null), picture = card ? `/assets/og/${card}.png` : '/assets/og.png';
   if (!fs.existsSync(at('.' + picture))) problems.push(`${p.url}: no picture ${picture}`);
   const here = u => p.url === u || (u === '/guides/index.html' && p.url.startsWith('/guides/')) ? ' aria-current="page"' : '';
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${l.tag}"${l.dir === 'rtl' ? ' dir="rtl"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
 <title>${esc(title)}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="${esc(p.description)}">
+<meta name="description" content="${esc(about)}">
 <meta name="robots" content="${hidden ? 'noindex, follow' : 'index, follow, max-image-preview:large, max-snippet:-1'}">
 <meta name="referrer" content="strict-origin-when-cross-origin"><meta name="color-scheme" content="light dark">
 ${lost ? '' : `<link rel="canonical" href="${canon}">
-`}<meta property="og:type" content="${guide ? 'article' : 'website'}"><meta property="og:locale" content="en_US"><meta property="og:site_name" content="Atlas AI Command"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(p.description)}">${lost ? '' : `<meta property="og:url" content="${canon}">`}<meta property="og:image" content="${SITE}${picture}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(CARDS[card] ?? CARDS.other)}">
+`}${hidden || langs.length < 2 ? '' : langs.map(x => `<link rel="alternate" hreflang="${x.code}" href="${SITE}${x.href.replace(/index\.html$/, '')}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${full(p.url)}">
+`}<meta property="og:type" content="${guide ? 'article' : 'website'}"><meta property="og:locale" content="${l.og}"><meta property="og:site_name" content="Atlas AI Command"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}">${lost ? '' : `<meta property="og:url" content="${canon}">`}<meta property="og:image" content="${SITE}${picture}"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(t(CARDS[card] ?? CARDS.other))}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#060a15" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#ebe4d4" media="(prefers-color-scheme: light)">
 <script>${EARLY}</script>
 <link rel="icon" href="/assets/brand/favicon.ico" sizes="32x32"><link rel="icon" href="/assets/brand/app-icon-small.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png">
-<link rel="preload" href="/assets/fonts/Michroma-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/assets/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+${PLAIN.has(l.code) ? '' : '<link rel="preload" href="/assets/fonts/Michroma-latin.woff2" as="font" type="font/woff2" crossorigin>'}<link rel="preload" href="/assets/fonts/Inter-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/site.css?v=${mark('assets/site.css')}">
 <script src="/assets/site.js?v=${mark('assets/site.js')}" defer></script>
-${hidden ? '' : `<link rel="alternate" type="text/markdown" title="This page as plain text" href="${p.url.replace(/\.html$/, '.md')}">
+${hidden || l.up ? '' : `<link rel="alternate" type="text/markdown" title="This page as plain text" href="${p.url.replace(/\.html$/, '.md')}">
 `}<link rel="alternate" type="application/atom+xml" title="New versions of Atlas AI Command" href="/feed.xml">
-${hidden ? '' : `<script type="application/ld+json">${schema({ page: p, SITE, REPO, canon, release, group: GROUPS.find(([g]) => g === p.group)?.[1], changed: dayOf(p), guide, html: body, picture: SITE + picture, title })}</script>
+${hidden ? '' : `<script type="application/ld+json">${schema({ page: { ...p, title: t(p.title), description: about, ...(p.nav ? { nav: t(p.nav) } : {}) }, t, lang: l.up ? l.tag : 'en-US', up: l.up, SITE, REPO, canon, release, group: t(GROUPS.find(([g]) => g === p.group)?.[1] ?? ''), changed: dayOf(p), guide, html: body, picture: SITE + picture, title })}</script>
 `}</head>
-<body data-release="${esc(release.tag)}" data-up="${lost ? '/' : '../'.repeat(p.url.split('/').length - 2)}">
+<body data-release="${esc(release.tag)}" data-up="${lost ? '/' : '../'.repeat(own.split('/').length - 2)}"${l.up ? ` data-search="${l.up}/search.json"` : ''}>
+${l.up ? `<script type="application/json" id="t">${JSON.stringify(Object.fromEntries(JS_STRINGS.map(s => [s, t(s)]))).replace(/</g, '\\u003c')}</script>` : (JS_STRINGS.forEach(t), '')}
 <a class="skip" href="#main">Skip to the text</a>
-${header({ nav: NAV, logo, here, langs: [] })}${sharePanel({ title: name, url: hidden ? SITE + '/' : canon, description: p.description })}
-<main id="main">${body}</main>
+${header({ nav: NAV, logo, here, langs })}${sharePanel({ title: name, url: hidden ? SITE + l.up + '/' : canon, description: about })}${langs.length > 1 ? langPanel({ langs, current: l.tag, translated: l.up ? NOTE.replace('{en}', p.url) : 'The other languages were translated by an AI model.' }) : ''}
+<main id="main">\0</main>
+${lost ? '' : shareEnd()}
 <footer><div class="wrap"><div class="foot-brand">${logo.replace('<img ', '<img loading="lazy" ')}<p>Free and open source under the MIT license. In beta.</p><a class="gh" href="${REPO}">${GITHUB}Atlas on GitHub</a></div>
 <nav aria-label="More pages">${FOOT.map(([h, l]) => `<div><h2>${h}</h2><ul>${l.map(([u, n]) => `<li><a href="${u}"${here(u)}>${n}</a></li>`).join('')}</ul></div>`).join('')}</nav>
-<p class="small">© 2026 NightCurrent Labs LLC. Atlas AI Command is an independent project and is not affiliated with the projects or companies named on this site. The pictures show made-up people, PCs and projects. This site has no cookies and no trackers, and its <a href="/privacy.html">privacy page</a> says what GitHub sees.</p></div></footer>
+<p class="small">© 2026 NightCurrent Labs LLC. Atlas AI Command is an independent project and is not affiliated with the projects or companies named on this site. The pictures show made-up people, PCs and projects. This site has no cookies and no trackers, and its <a href="/privacy.html">privacy page</a> says what GitHub sees.${l.up ? ' ' + NOTE.replace('{en}', p.url) : ''}</p></div></footer>
 </body>
 </html>`;
   // Every address is made relative, so that the site works at the top of a domain, in a folder, and in a preview. The 404 page can be shown anywhere, so it keeps full addresses.
-  const up = '../'.repeat(p.url.split('/').length - 2);
-  return lost ? html : html.replace(/(\s(?:href|src))="\/(?!\/)/g, `$1="${up}`).replace(/\ssrcset="([^"]+)"/g, (_, l) => ` srcset="${l.replace(/(^|,\s*)\//g, `$1${up}`)}"`);
+  const up = '../'.repeat(own.split('/').length - 2), cut = html.indexOf('<body');
+  const all = (html.slice(0, cut) + linksIn(pageIn(html.slice(cut), l.t, l.tag), l).replace('\0', () => body)).replace(/<(code|b class="ui")/g, '<$1 translate="no"');
+  return lost ? all : all.replace(/(\s(?:href|src))="\/(?!\/)/g, `$1="${up}`).replace(/\ssrcset="([^"]+)"/g, (_, l) => ` srcset="${l.replace(/(^|,\s*)\//g, `$1${up}`)}"`);
 }
 
-const out = new Map(pages.map(p => [p.url, render(p)]));
-for (const [u, h] of out) { fs.mkdirSync(path.dirname(at('dist' + u)), { recursive: true }); fs.writeFileSync(at('dist' + u), h); }
-const listed = pages.filter(p => p.url !== '/404.html' && !p.noindex), full = u => SITE + u.replace(/index\.html$/, ''), main = h => /<main[^>]*>([\s\S]*)<\/main>/.exec(h)[1];
+// A quiet "#" behind each heading that has an address. The sign itself is in the style, so it is in no text. It is added only when a
+// page is written: "On this page", the search, the plain text copies, the structured data and the translations never see it.
+// Heading and link are both named by the words alone, or a screen reader would say them twice.
+const signs = h => h.replace(/<(h[23]) id="([^"]+)"([^>]*)>([\s\S]*?)<\/\1>/g, '<$1 id="$2"$3 aria-labelledby="$2-h"><span id="$2-h">$4</span><a class="sign" href="#$2" aria-labelledby="$2-h"></a></$1>');
+const full = u => SITE + u.replace(/index\.html$/, '');
+const out = new Map(pages.map(p => [p.url, '']));
+for (const p of pages) { listing = inOthers(p); out.set(p.url, render(p)); if (p.words) tongues[0].t(p.words); }
+listing = false;
+for (const l of offered().slice(1)) for (const p of pages.filter(inOthers)) out.set(l.up + p.url, render(p, l));
+if (OUT === path.join(root, 'dist')) save('en', english);
+for (const [u, h] of out) { fs.mkdirSync(path.dirname(at('dist' + u)), { recursive: true }); fs.writeFileSync(at('dist' + u), signs(h)); }
+const listed = pages.filter(p => p.url !== '/404.html' && !p.noindex), main = h => /<main[^>]*>([\s\S]*)<\/main>/.exec(h)[1];
 const put = (f, s) => { fs.mkdirSync(path.dirname(at('dist/' + f)), { recursive: true }); fs.writeFileSync(at('dist/' + f), s); };
-put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${listed.map(p => `<url><loc>${full(p.url)}</loc>${dayOf(p) ? `<lastmod>${dayOf(p)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
+put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${offered().flatMap(l => listed.filter(p => !l.up || inOthers(p)).map(p => ({ ...p, u: l.up + p.url }))).map(p => `<url><loc>${full(p.u)}</loc>${dayOf(p) ? `<lastmod>${dayOf(p)}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
 put('robots.txt', `User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`);
 
 // Every page as plain text, a short list of them for AI assistants, and all of them in one file. See https://llmstxt.org
@@ -214,17 +253,17 @@ put('feed.xml', `<?xml version="1.0" encoding="utf-8"?>\n<feed xmlns="http://www
 put('.well-known/security.txt', `Contact: ${REPO}/security/advisories/new\nExpires: ${new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10)}T00:00:00Z\nPolicy: ${REPO}/blob/main/SECURITY.md\nPreferred-Languages: en\nCanonical: ${SITE}/.well-known/security.txt\n`);
 
 // What the search looks through: pages, their sections, single answers and words.
-const short = t => t.length > 130 ? t.slice(0, 130).replace(/\s+\S*$/, '') + ' …' : t, found = [];
+const short = t => t.length > 130 ? t.slice(0, 130).replace(/\s+\S*$/, '') + ' …' : t;
 // The first words are shown. The other words of the text are only searched, each one once.
-const part = (t, html) => { const all = plain(html), d = short(all), seen = new Set((t + ' ' + d).toLowerCase().split(/[^\p{L}\p{N}]+/u)); return { d, x: [...new Set(all.toLowerCase().split(/[^\p{L}\p{N}]+/u))].filter(w => w.length > 1 && !seen.has(w)).join(' ') || undefined }; };
-for (const p of listed) {
-  const h = main(out.get(p.url)).replace(/<nav[\s\S]*?<\/nav>/g, ''), name = p.nav ?? p.title;
-  found.push({ t: p.url === '/index.html' ? 'Atlas AI Command' : p.title, u: p.url, p: '', k: p.words ?? '', d: p.lead ?? p.description });
+const part = (t, html) => { const all = plain(html), d = short(all), seen = new Set((t + ' ' + d).toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u)); return { d, x: [...new Set(all.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u))].filter(w => w.length > 1 && !seen.has(w)).join(' ') || undefined }; };
+for (const l of offered()) { const found = [], t = s => l.t(s) ?? s; for (const p of listed) {
+  const u = !l.up || inOthers(p) ? l.up + p.url : p.url, h = main(out.get(u)).replace(/<nav[\s\S]*?<\/nav>/g, ''), name = t(p.nav ?? p.title);
+  found.push({ t: p.url === '/index.html' ? 'Atlas AI Command' : t(p.title), u, p: '', k: p.words ? t(p.words) : '', d: plain(t(p.lead ?? p.description)) });
   if (p.url === '/index.html') continue;
-  for (const [, , id, t, rest] of h.matchAll(/<(h2|h3|dt) id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>((?:(?!<(?:h[23]|dt|details)[ >])[\s\S])*)/g)) found.push({ t: plain(bare(t)), u: `${p.url}#${id}`, p: name, ...part(plain(t), rest) });
-  for (const [, id, t, a] of h.matchAll(/<details id="([^"]+)"[^>]*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) found.push({ t: plain(bare(t)), u: `${p.url}#${id}`, p: name, ...part(plain(t), a) });
+  for (const [, , id, t, rest] of h.matchAll(/<(h2|h3|dt) id="([^"]+)"[^>]*>([\s\S]*?)<\/\1>((?:(?!<(?:h[23]|dt|details)[ >])[\s\S])*)/g)) found.push({ t: plain(bare(t)), u: `${u}#${id}`, p: name, ...part(plain(t), rest) });
+  for (const [, id, t, a] of h.matchAll(/<details id="([^"]+)"[^>]*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/g)) found.push({ t: plain(bare(t)), u: `${u}#${id}`, p: name, ...part(plain(t), a) });
 }
-put('search.json', JSON.stringify(found));
+put(`${l.up}/search.json`.slice(1), JSON.stringify(found)); }
 
 // Checks: links, anchors, pictures, headings and words.
 const ids = new Map([...out].map(([u, h]) => { const l = [...h.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]); for (const x of new Set(l)) if (l.filter(y => y === x).length > 1) problems.push(`${u}: the id "${x}" is there twice`); return [u, new Set(l)]; }));
@@ -240,6 +279,7 @@ for (const [u, h] of out) {
   if (/<[^>]+\s(?:style|on[a-z]+)="/.test(h)) problems.push(`${u}: a style="" or on…="" attribute, which the policy blocks: ${/<[^>]+\s(?:style|on[a-z]+)="[^"]*"/.exec(h)[0].slice(-60)}`);
   for (const _ of main.matchAll(/<th(?![^>]*scope=)(?:\s[^>]*)?>/g)) problems.push(`${u}: a table heading has no scope`);
   if ((main.match(/<h1/g) ?? []).length !== 1) problems.push(`${u}: must have exactly one h1`);
+  if (tongues.some(l => l.up && u.startsWith(l.up + '/'))) continue;
   if (/—|–/.test(main) && u !== '/changelog.html') problems.push(`${u}: a long dash: ${/.{0,30}[—–].{0,20}/.exec(main)[0]}`);
 }
 const titles = new Map(), texts = new Map();
@@ -252,5 +292,6 @@ for (const p of listed) {
   if (p.url.startsWith('/guides/') && p.url !== '/guides/index.html' && !guides.includes(p)) problems.push(`${p.url}: a guide without a group is in no list`);
 }
 for (const x of problems) console.log('PROBLEM ' + x);
+for (const l of offered().slice(1)) { const n = lack[l.code]?.size ?? 0; if (n) console.log(`${l.name}: ${n} of ${Object.keys(english).length} pieces are still in English`); }
 console.log(`${out.size} pages, ${problems.length} problems`);
 if (problems.length && process.argv.includes('--strict')) process.exit(1);
