@@ -25,6 +25,8 @@
 // The library is loaded only when the Matrix channel starts, so Atlas runs without it when the
 // channel is off or when the add-on is missing for this kind of computer.
 import fs from 'node:fs';
+import { APP_VERSION } from '../app.ts';
+import { kindOf } from '../updates.ts';
 
 /** Sends one request to the homeserver's client API (path starts after "/_matrix/client/v3") and returns the parsed answer. */
 export type MatrixHttp = (method: string, path: string, body?: unknown) => Promise<any>;
@@ -37,6 +39,8 @@ async function load(): Promise<Lib> {
   catch (e) {
     // Windows says this when the file is there but the Microsoft runtime it is built on is not.
     if (process.platform === 'win32' && /specified module could not be found/i.test((e as Error).message)) throw new Error('Encrypted chat needs the Microsoft Visual C++ runtime, which is missing on this computer. Install it from https://aka.ms/vc14/vc_redist.x64.exe, start Atlas again, then turn chat on.');
+    // Newer versions of npm do not let a package fetch its own program unless they are told to.
+    if (kindOf() === 'npm') throw new Error(`The encryption part for chat is missing on this computer, because npm did not fetch it. Close Atlas, type this line in a terminal and start Atlas again with atlas-ai-command: npm install -g atlas-ai-command@${APP_VERSION} --allow-scripts=@matrix-org/matrix-sdk-crypto-nodejs`);
     throw new Error('The encryption part for chat is missing on this computer. Install Atlas again, then turn chat on.');
   }
   return lib;

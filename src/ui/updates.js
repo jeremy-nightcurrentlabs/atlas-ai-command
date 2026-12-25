@@ -60,6 +60,7 @@ const HOW = {
 };
 const HAND = {
   source: 'This copy runs from the source code. To update it, close Atlas, then type this in its folder: git pull && npm install',
+  npm: 'This copy came from npm. Close Atlas with Ctrl+C in the terminal it runs in, then type this line there:',
   service: 'Atlas runs as a background service here, so it cannot replace itself. An administrator installs the new version by hand.',
   other: 'This copy of Atlas cannot replace itself. Download the new version from the releases page and install it over this one.',
 };
@@ -93,7 +94,7 @@ async function open(look = false) {
         can && v.megabytes ? h('p', { text: v.ready ? `Atlas closes and opens again by itself. Running work keeps its place, and your models, chats and settings stay. ${HOW[v.kind]}` : 'You can keep working while it downloads. Nothing is installed until you press Install.' }) : null,
         !can && !server ? h('p', { text: HAND[v.kind] || HAND.other }) : null,
         (can || server) && !v.megabytes ? h('p', { text: 'There is no file for this computer in it.' }) : null,
-        v.line ? [h('p', { text: server ? 'It is downloaded. Stop Atlas with Ctrl+C, type this line on that computer, then start atlas-server again:' : 'You can also install it yourself. Close Atlas, then type this in a terminal:' }), h('pre', { class: 'update-cmd', tabindex: '0', text: v.line })] : null,
+        v.line ? [v.kind === 'npm' ? null : h('p', { text: server ? 'It is downloaded. Stop Atlas with Ctrl+C, type this line on that computer, then start atlas-server again:' : 'You can also install it yourself. Close Atlas, then type this in a terminal:' }), h('pre', { class: 'update-cmd', tabindex: '0', text: v.line })] : null,
       ] : null,
       full && !v.doing ? h('label', { class: 'update-daily' }, h('input', { type: 'checkbox', checked: full.daily === true, 'data-key': 'update-daily', onchange: e => send('/daily', { body: { on: e.target.checked } }) }),
         h('span', {}, 'Look for a new version once a day', h('span', { class: 'hint', text: 'Atlas asks GitHub which versions there are. Nothing about you or your work is sent.' }))) : null,
