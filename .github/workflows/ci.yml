@@ -9,10 +9,11 @@ on:
     branches: [main]
 permissions:
   contents: read
-# A newer version of a pull request stops the older run. On main every change is checked to the end.
+# A newer version of a pull request stops the older run. On main a run always ends, and of the changes that came in
+# meanwhile the newest is checked next, so that other work on GitHub does not have to wait.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
