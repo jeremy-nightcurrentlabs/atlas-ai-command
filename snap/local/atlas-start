@@ -1,0 +1,29 @@
+#!/bin/sh
+# Starts what is in the snap. The programs of Atlas use the system's own libraries, because those fit its graphics driver.
+# A computer without a desktop often lacks some of them. Those, and only those, are taken from the snap: a folder of the
+# owner points to them. So the programs Atlas starts for the owner (git, Python) keep using what the system has.
+app=$SNAP/app
+missing() { ldd "$app/atlas-ai-command" "$SNAP/usr/bin/bwrap" "$app"/resources/app/engines/*-cpu/*.so "$app"/resources/app/engines/*-cpu/*/*.so "$app"/resources/app/engines/*-vulkan/*.so "$app"/resources/app/engines/*-vulkan/*/*.so 2>&1 | grep 'not found' | sed 's/^[[:space:]]*//; s/ => not found$//' | sort -u; }
+want=$(missing)
+if [ -n "$want" ]; then
+  own=$(ls -d "$SNAP"/usr/lib/*-linux-gnu) dir=${SNAP_USER_COMMON:-$HOME/snap/atlas-ai-command/common}/libraries
+  # Afresh for each version: the snap lies in another folder then.
+  [ "$(cat "$dir/for" 2>/dev/null)" = "$own" ] || { rm -rf "$dir"; mkdir -p "$dir" && printf %s "$own" > "$dir/for"; }
+  export LD_LIBRARY_PATH="$dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  # What was missing can miss something in turn.
+  before=; want=$(missing)
+  while [ -n "$want" ] && [ "$want" != "$before" ]; do
+    before=$want
+    for n in $want; do
+      case $n in */*) continue;; libnss3.so) more="libsoftokn3.so libfreebl3.so libfreeblpriv3.so libnssckbi.so libnssdbm3.so";; *) more=;; esac   # these are looked for by libnss3.so itself, later
+      for l in $n $more; do [ ! -e "$own/$l" ] || ln -sfn "$own/$l" "$dir/$l"; done
+    done
+    want=$(missing)
+  done
+  [ -z "$want" ] || printf 'This system lacks something Atlas needs:\n%s\n' "$(echo "$want" | head -5)" >&2
+fi
+# Without any letters to draw, pages stay empty.
+[ -e /etc/fonts/fonts.conf ] || export FONTCONFIG_FILE="${FONTCONFIG_FILE:-$SNAP/bin/fonts.conf}"
+# bubblewrap, for careful commands. The system's own one comes first.
+export PATH="$PATH:$SNAP/usr/bin"
+exec "$@"

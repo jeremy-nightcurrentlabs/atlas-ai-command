@@ -34,7 +34,7 @@ class Room {
     this.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-room-'));
     // Only what a program needs to start. Above all not ELECTRON_RUN_AS_NODE (it must be Electron), not ELECTRON_DISABLE_SANDBOX, and no keys.
     const env: Record<string, string> = { ATLAS_ROOM_DIR: this.dir };
-    for (const k of ['PATH', 'Path', 'LANG', 'SystemRoot', 'SYSTEMROOT', 'windir', 'SystemDrive', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'NUMBER_OF_PROCESSORS', 'LD_LIBRARY_PATH']) if (process.env[k] !== undefined) env[k] = process.env[k]!;
+    for (const k of ['PATH', 'Path', 'LANG', 'SystemRoot', 'SYSTEMROOT', 'windir', 'SystemDrive', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'NUMBER_OF_PROCESSORS', 'LD_LIBRARY_PATH', 'FONTCONFIG_FILE']) if (process.env[k] !== undefined) env[k] = process.env[k]!;
     if (process.platform === 'linux') Object.assign(env, { HOME: this.dir, XDG_CONFIG_HOME: this.dir, XDG_CACHE_HOME: this.dir, XDG_DATA_HOME: this.dir, DBUS_SESSION_BUS_ADDRESS: 'disabled:' });
     else if (process.env.HOME) env.HOME = process.env.HOME;
     // On Linux without any screen: the same way everywhere, so it also works on a machine that has none.

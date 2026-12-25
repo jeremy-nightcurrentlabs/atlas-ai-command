@@ -1,0 +1,122 @@
+# The snap of Atlas: the same files as the .deb, in the shape snapd wants. Nothing is built here.
+#   cp dist/Atlas-<version>-<amd64 or arm64>.deb snap/local/atlas.deb && snapcraft pack
+# Once for each processor, on a computer with that processor.
+#
+# Why "classic": Atlas runs the owner's own programs (git, Python, compilers) in the owner's own folders, and puts careful
+# commands and pages in boxes of its own (bubblewrap, and the sandbox of Chromium). A strict snap allows none of these.
+# docs/RELEASES-LINUX.md says more, and what the Snap Store asks for before it takes a classic snap.
+name: atlas-ai-command
+title: Atlas AI Command
+adopt-info: atlas
+summary: Run AI models on your own computer
+description: |
+  Atlas AI Command runs AI models on your own computer, shares the graphics card fairly between them, and keeps you in
+  control of what they may do.
+
+  Everything it needs is inside: the window, and the engines for NVIDIA, AMD, Intel and for a computer without a
+  graphics card. For a computer without a screen there is "atlas-ai-command.server", used from a browser on another one.
+license: MIT
+website: https://atlasaicommand.com
+contact: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues
+issues: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues
+source-code: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command
+base: core24
+grade: stable
+confinement: classic
+# Opens much faster than the usual kind, for a somewhat larger file.
+compression: lzo
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  atlas-ai-command:
+    command: app/atlas-ai-command
+    command-chain: [bin/atlas-start]
+    desktop: usr/share/applications/atlas-ai-command.desktop
+  server:
+    command: app/atlas-server
+    command-chain: [bin/atlas-start]
+
+lint:
+  ignore:
+    # The programs use the system's own libraries, so that they fit its graphics driver (snap/local/atlas-start).
+    - classic
+    - library
+    - unused-library
+
+parts:
+  atlas:
+    plugin: nil
+    source: snap/local
+    # What the .deb asks the system for. Used only where some of it is missing (snap/local/atlas-start).
+    stage-packages:
+      - bubblewrap
+      - fonts-dejavu-core
+      - libasound2t64
+      - libatk-bridge2.0-0t64
+      - libatk1.0-0t64
+      - libatspi2.0-0t64
+      - libcups2t64
+      - libgbm1
+      - libgomp1
+      - libgtk-3-0t64
+      - libnotify4
+      - libnss3
+      - libsecret-1-0
+      - libvulkan1
+      - libxss1
+      - libxtst6
+      # What those need in turn and core24 has too. snapcraft leaves such packages out unless they are named, and Atlas does
+      # not look in core24 for them.
+      - libbrotli1
+      - libbsd0
+      - libcap2
+      - libdbus-1-3
+      - libexpat1
+      - libffi8
+      - libglib2.0-0t64
+      - libgmp10
+      - libgnutls30t64
+      - libgssapi-krb5-2
+      - libhogweed6t64
+      - libidn2-0
+      - libk5crypto3
+      - libkeyutils1
+      - libkrb5-3
+      - libkrb5support0
+      - libmd0
+      - libnettle8t64
+      - libp11-kit0
+      - libpcre2-8-0
+      - libselinux1
+      - libtasn1-6
+      - libunistring5
+    override-build: |
+      set -eu
+      here=$PWD
+      [ "$(dpkg-deb -f "$here/atlas.deb" Package)" = atlas-ai-command ]
+      [ "$(dpkg-deb -f "$here/atlas.deb" Architecture)" = "$CRAFT_ARCH_BUILD_FOR" ] || { echo "snap/local/atlas.deb is for another processor" >&2; exit 1; }
+      dpkg-deb -x "$here/atlas.deb" "$CRAFT_PART_BUILD/deb"
+      cd "$CRAFT_PART_BUILD/deb"
+      mv "opt/Atlas AI Command" "$CRAFT_PART_INSTALL/app"
+      install -D -m 755 "$here/atlas-start" "$CRAFT_PART_INSTALL/bin/atlas-start"
+      install -m 644 "$here/fonts.conf" "$CRAFT_PART_INSTALL/bin/fonts.conf"
+      mkdir -p "$CRAFT_PART_INSTALL/usr/share/applications"
+      # snapcraft puts the snap's own way of starting in Exec.
+      sed -e 's|^Exec=.*|Exec=atlas-ai-command %U|' -e 's|^Icon=.*|Icon=usr/share/icons/hicolor/512x512/apps/atlas-ai-command.png|' usr/share/applications/atlas-ai-command.desktop > "$CRAFT_PART_INSTALL/usr/share/applications/atlas-ai-command.desktop"
+      install -D -m 644 -t "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps" usr/share/icons/hicolor/512x512/apps/atlas-ai-command.png
+      # The version as Atlas writes it itself: 0.1.0-beta.2, and not 0.1.0~beta.2.
+      craftctl set version="$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$CRAFT_PART_INSTALL/app/resources/app/package.json")"
+    prime:
+      - app
+      - bin
+      - usr/bin/bwrap
+      - usr/lib/*/lib*.so*
+      # Graphics drivers: the system's own ones are used.
+      - -usr/lib/*/libLLVM*
+      - -usr/lib/*/libgallium*
+      - usr/share/fonts/truetype/dejavu
+      - usr/share/applications/atlas-ai-command.desktop
+      - usr/share/icons/hicolor/512x512/apps/atlas-ai-command.png

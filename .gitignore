@@ -28,3 +28,10 @@ evidence/tmp/
 
 # output of real-card proof runs (carries this PC's details)
 /evidence/stage1/
+
+# what the snap is made from, and what snapcraft makes (docs/RELEASES-LINUX.md)
+/snap/local/*.deb
+/parts/
+/stage/
+/prime/
+*.snap
