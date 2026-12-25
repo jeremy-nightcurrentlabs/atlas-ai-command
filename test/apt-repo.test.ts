@@ -15,7 +15,8 @@ import { control, make, packages, release } from '../tools/installer/apt-repo.ts
 
 const V = '0.1.0-beta.9', SCRIPT = path.join(ROOT, 'tools', 'installer', 'apt-repo.ts');
 const has = (cmd: string) => !spawnSync(cmd, ['--version'], { stdio: 'ignore' }).error;
-const GPG = has('gpg') ? false : 'gpg is not on this computer', APT = GPG || (process.platform === 'linux' && has('apt-get') && has('dpkg-deb') ? false : 'apt is not on this computer');
+// The lists are made on Linux only. The gpg that comes with git for Windows cannot use a folder written as C:\...
+const GPG = process.platform === 'linux' && has('gpg') ? false : 'only on Linux, with gpg', APT = GPG || (process.platform === 'linux' && has('apt-get') && has('dpkg-deb') ? false : 'apt is not on this computer');
 
 const tar = (files: Record<string, string>) => Buffer.concat([...Object.entries(files).map(([n, t]) => {
   const h = Buffer.alloc(512); h.write(n); h.write('0000644\0', 100); h.write('0000000\0', 108); h.write('0000000\0', 116); h.write(Buffer.byteLength(t).toString(8).padStart(11, '0') + '\0', 124); h.write('00000000000\0', 136); h.write('        ', 148); h.write('0', 156); h.write('ustar\x0000', 257);
