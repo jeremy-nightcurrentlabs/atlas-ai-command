@@ -5,10 +5,23 @@ Every beta has its own number, its own tag in git and its own downloads on the
 version, and the exact copy of the code it was built from, at the bottom of its window.
 
 Finished changes are written under "Next" when they reach `main`, in one plain line each. How a version is made:
-`tools/installer/new-version.ts`.
+[docs/RELEASING.md](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/RELEASING.md).
 
 ## Next
 
+- **Long repairs keep the page in mind:** in long work the coding agent filled its memory with remains of old steps and lost the page it had just read, so it read it again and again and changed it from memory. Old steps are now one short line each, and the page stays.
+- A change is also found when the model used 3 spaces where the file has 2.
+
+## 0.1.0-beta.5 (2026-12-25)
+
+- **Use Atlas in other programs on your PC:** the Connectors screen can connect your mail program, or any program that takes an "OpenAI-compatible" address, to your own models. Each program gets its own key, and what it sends stays on this PC.
+- **Atlas for Macs:** one file for Apple chips and one for Intel processors, from macOS 13.3. It is not signed with Apple yet, so the first start needs a yes under System Settings, Privacy & Security. Nobody has used it on a real Mac at home yet.
+- **Atlas for arm64:** Windows on Snapdragon, and Linux, each with engines for NVIDIA, for other cards and for the processor.
+- **Atlas on npm:** `npx atlas-ai-command@next` starts it on a computer with Node.js 24.
+- Every file is now tried on its own kind of computer before a version comes out. If one check fails, nothing comes out.
+- **Atlas has a phone app:** it connects an Android phone or an iPhone to your own Atlas PC, to ask, make pictures and save files. It is not in the stores yet.
+- **The link for people can be encrypted on a home network:** when you invite someone, press "Encrypt the link". Their browser warns the first time that it does not know your PC, which is expected.
+- The red warning about browsers is only there when you invited a person. It no longer shows when you only linked PCs, which are always encrypted.
 - **The coding agent wastes less of your time:** a round of hidden thinking that runs away is stopped and asked again without it, and trying a page is faster, because steps that only read a value no longer compare pictures.
 - **Twinkling stars and snow no longer count as a change:** Atlas ticked number keys that did nothing, because stars had moved meanwhile.
 - When a test step written by the model has a mistake in it, Atlas names the mistake instead of saying that the page does not work.
@@ -24,6 +37,20 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - A click on a lamp only counts when something changes where it was clicked, and the coding agent can reload a page to see whether it kept its settings.
 - A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
 - The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
+- **Atlas can tell one running light pattern from another:** on a page where all lights move, working number keys were called dead. It now compares how each spot looks on average over two seconds, and says so when it cannot tell.
+- **A check with a remark behind it is understood:** the coding agent often writes "value changed: speed is 1 before and 2.5 after". Atlas refused such checks, so working things stayed open and repairs ran out of steps.
+- **The coding agent may take up to 100 steps** instead of 40, as long as its list has open lines and it really changes something.
+- When the lights go on moving after the key that should stop them, Atlas says so.
+- When the coding agent reads the same unchanged lines again and again, Atlas tells it to make the change or go on.
+- Atlas checks a well known tune by its notes also when the list has a line of its own for that.
+- **Lights stay on the tree:** the sheet for drawing a scene now shows how lights sit on a tree as well as on a roof, and Atlas names the sheets that fit a request and tells the coding agent their most important rules straight away.
+- **The coding agent keeps checking to the end:** after a few failed repairs Atlas stopped running the checks of its list, so the model worked on without knowing what works. The checks now go on after every change, and old copies of a page no longer fill the model's memory.
+- **Less waiting when you are away:** when nobody answers a question of the coding agent, its next questions wait 1 minute instead of 5, until you answer one.
+- Lights that stand still after Play no longer count as lights that follow the music.
+- After each small change Atlas looks at the page within a few seconds and compares the tune too. Before, a long look could end without a word.
+- In a longer repair the coding agent is asked for its list right after the first change.
+- **Careful commands work on Linux computers that have Docker:** there Atlas said that this system does not allow them.
+- A script with dozens of small comments in a row no longer makes Atlas stand still while it looks for mistakes.
 
 ## 0.1.0-beta.4 (2026-12-24)
 

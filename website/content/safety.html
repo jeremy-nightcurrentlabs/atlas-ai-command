@@ -57,7 +57,7 @@
 <tr><th scope="row">A person you invited</th><td data-l="They see">Their own requests, answers and pictures, their place in line, and the models their group may use</td><td data-l="They do not see">Your files, your settings, your work, or each other's</td></tr>
 <tr><th scope="row">A PC you linked</th><td data-l="They see">Your owner switch, the length of your line, your graphics card, the models it may use, and the kind and state of work under way</td><td data-l="They do not see">The words of your work, who asked, or your files, unless you let its models work on them</td></tr>
 </tbody></table></div>
-<p>The line between two linked PCs is encrypted by Atlas on any network. The page for invited people is not: a private network such as Tailscale encrypts it for you, and on plain home Wi-Fi somebody on that network could read along. See <a href="/guides/people.html">inviting people</a>.</p>
+<p>The line between two linked PCs is encrypted by Atlas on any network. The page for invited people is encrypted by a private network such as Tailscale. On plain home Wi-Fi somebody on that network could read along, until you press <b class="ui">Encrypt the link</b>. See <a href="/guides/people.html">inviting people</a>.</p>
 
 <h2 id="commands">What can a command from a model do?</h2>
 <p>A command from a model runs with reduced rights: it can change files in its own folder, and not your Documents or Desktop. This matters because something a model read could trick it into asking for a harmful command. How far it goes depends on your system.</p>
@@ -69,7 +69,7 @@
 <tr><th scope="row">Can use the internet</th><td data-l="Windows">Yes</td><td data-l="Linux">Yes, but not for a model on another PC</td></tr>
 <tr><th scope="row">Tried on</th><td data-l="Windows">Windows 11</td><td data-l="Linux">Debian 13, inside Windows</td></tr>
 </tbody></table></div>
-<p>On Linux this needs a small program called bubblewrap. The <code>.deb</code> brings it, and the AppImage does not. Without it, commands run with full rights, and the Commands panel on the Workspace screen says so. The version for Macs has never been tried.</p>
+<p>On Linux this needs a small program called bubblewrap. The <code>.deb</code> brings it, and the AppImage does not. Without it, commands run with full rights, and the Commands panel on the Workspace screen says so. On a Mac nobody has tried the reduced rights yet, and they stop less there.</p>
 
 <h2 id="programs">Are the pages a model makes safe to open?</h2>
 <p>Inside Atlas, a page made by a model runs closed off. The live preview, the page tester and the test room of Proof each do this: the page cannot reach your other files, your settings or your home network. The preview and Proof have no internet either.</p>

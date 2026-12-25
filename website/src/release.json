@@ -1,29 +1,71 @@
 {
-  "tag": "v0.1.0-beta.4",
-  "date": "2026-12-24",
-  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.4",
+  "tag": "v0.1.0-beta.5",
+  "date": "2026-12-25",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.5",
   "exe": {
-    "name": "Atlas-Setup-0.1.0-beta.4.exe",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-Setup-0.1.0-beta.4.exe",
-    "size": 934678423,
-    "sha256": "dcfb6a3b77fe39ae6afd0ae40a8d6084fe3f7d49ad6c7603c0f602594ae97d95"
+    "name": "Atlas-Setup-0.1.0-beta.5.exe",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-Setup-0.1.0-beta.5.exe",
+    "size": 934537495,
+    "sha256": "d85cdd83663c7f794d50510e6e1ceee422f0b50cbde4e69c929d6e6fb40ee2eb"
+  },
+  "exearm": {
+    "name": "Atlas-Setup-0.1.0-beta.5-arm64.exe",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-Setup-0.1.0-beta.5-arm64.exe",
+    "size": 622630850,
+    "sha256": "4d071d90046a4b22c8b0b47c6438ecd1fbef0e8d67ec4102fa859712a1596c1f"
+  },
+  "macarm": {
+    "name": "Atlas-0.1.0-beta.5-mac-arm64.dmg",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-mac-arm64.dmg",
+    "size": 163504713,
+    "sha256": "4011bbfdff681112204b5460e5696034be0ad861dd5ac6320fedb1ca41276839"
+  },
+  "macintel": {
+    "name": "Atlas-0.1.0-beta.5-mac-x64.dmg",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-mac-x64.dmg",
+    "size": 162612304,
+    "sha256": "8a748abc535f1b1a6f126497df997dabcdc52fcd6490995e8d43cd29826603da"
   },
   "deb": {
-    "name": "Atlas-0.1.0-beta.4-amd64.deb",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-0.1.0-beta.4-amd64.deb",
-    "size": 1113675424,
-    "sha256": "8987a62108909c6a3082e78b2006c5d9e2d96eefd3ad7ec30b96ddce359289cb"
+    "name": "Atlas-0.1.0-beta.5-amd64.deb",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-amd64.deb",
+    "size": 1113722152,
+    "sha256": "01e4de5a430ce9c1eff7727c87dd79f2496d55cb352a9dedbeb91654a425e20d"
+  },
+  "debarm": {
+    "name": "Atlas-0.1.0-beta.5-arm64.deb",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-arm64.deb",
+    "size": 1028979878,
+    "sha256": "8136e3bc755c507cf2665917c248d9034b9a967abd8da3b0517ec451fa4f8ff8"
   },
   "appimage": {
-    "name": "Atlas-0.1.0-beta.4-x86_64.AppImage",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-0.1.0-beta.4-x86_64.AppImage",
-    "size": 1026673112,
-    "sha256": "482e44e3b58c16afe8abf66303913b620cf939afaebe42aaea574397ea441690"
+    "name": "Atlas-0.1.0-beta.5-x86_64.AppImage",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-x86_64.AppImage",
+    "size": 1026718169,
+    "sha256": "9796e10c5b7d89e6dd2a15549456dd3cca753ff48800af46b94cf94763db0bcf"
+  },
+  "appimagearm": {
+    "name": "Atlas-0.1.0-beta.5-arm64.AppImage",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-arm64.AppImage",
+    "size": 975451177,
+    "sha256": "a09b7491b7b9a8cb396a8889462724597ee3323a2f0c0a67cab9d4d1b85b7c65"
+  },
+  "snap": {
+    "name": "Atlas-0.1.0-beta.5-amd64.snap",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-amd64.snap",
+    "size": 1177665536,
+    "sha256": "cc8189a79300a082e28ac043f1b5d44d83f86f4e573a5cf1645e078f2e337515"
+  },
+  "snaparm": {
+    "name": "Atlas-0.1.0-beta.5-arm64.snap",
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-arm64.snap",
+    "size": 1075036160,
+    "sha256": "5ff781faee2b8fecfd967cccf0a1303ccbb65624684cca5743707b438981bb1c"
   },
   "sums": {
     "name": "SHA256SUMS.txt",
-    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/SHA256SUMS.txt",
-    "size": 291,
-    "sha256": "4977946076979d682cf7e89fd5fae43d92ad841d2b19a18ba62e06da3c7a9fbd"
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/SHA256SUMS.txt",
+    "size": 975,
+    "sha256": "e34d5577a8228c7b99284e5087df4f48073b4e91ab14d2cf273f94eb0716e171"
   }
 }

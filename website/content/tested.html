@@ -15,7 +15,7 @@
 <tr><th scope="row">NVIDIA on Windows</th><td>Tried on the two cards above. Other sizes have not been tried.</td></tr>
 <tr><th scope="row">NVIDIA on Linux</th><td>Not tried on a real card.</td></tr>
 <tr><th scope="row">AMD, Intel Arc and others</th><td>The engine answered with tiny test models on a simulated card. No real card, no picture and no video yet.</td></tr>
-<tr><th scope="row">No card</th><td>A tiny model answers on clean Windows and Ubuntu computers each time installers are made.</td></tr>
+<tr><th scope="row">No card</th><td>A tiny model answers on clean Windows, Mac and Ubuntu computers each time installers are made.</td></tr>
 </tbody></table></div>
 
 <h2 id="standins">What has only met stand-ins?</h2>
@@ -34,9 +34,10 @@
 </ul>
 
 <h2 id="not-at-all">What has nobody tried yet?</h2>
-<p>Nobody has run Atlas on a Mac, or a full-size model on Linux. The full list:</p>
+<p>Nobody has used Atlas on a Mac at home, or run a full-size model on Linux. The full list:</p>
 <ul>
-<li>Anything on a Mac</li>
+<li>A full-size model on a Mac, and everyday use there</li>
+<li>A full-size model on a computer with an ARM processor</li>
 <li>Full-size models and real graphics cards on Linux</li>
 <li>Real models on Windows 10. Both PCs above have Windows 11</li>
 <li>The background service on Windows. On Linux it was really installed, used and removed</li>
@@ -47,7 +48,7 @@
 
 <h2 id="automatic">What do the automatic tests cover?</h2>
 <p>Atlas comes with several hundred tests that need no graphics card. Just before the first installers were made, all 492 passed on Windows 11. On Linux 462 of 505 passed and none failed. The other 43 were left out, mostly because they need a window or belong to another system.</p>
-<p>When a new version is made, GitHub installs it on a clean Windows and a clean Ubuntu computer. There it opens the window, gets an answer from a tiny model, tries <code>atlas-server</code>, and on Windows removes Atlas again. Those computers have no graphics card.</p>
+<p>When a new version is made, GitHub installs it on clean computers with Windows, macOS and Ubuntu, each with an Intel processor and with an ARM or Apple one. There it opens the window, gets an answer from a tiny model, tries <code>atlas-server</code>, and on Windows removes Atlas again. Those computers have no graphics card.</p>
 <p>Reduced rights for commands were tried with real commands on Windows 11 and Linux. A reviewer attacked them over four rounds, and the holes that were found are fixed. What is still open is on the <a href="/safety.html#commands">safety page</a>.</p>
 
 <h2 id="proof">How often is a Proof card wrong?</h2>
