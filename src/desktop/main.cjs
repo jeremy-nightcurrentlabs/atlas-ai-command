@@ -405,10 +405,12 @@ if (!app.requestSingleInstanceLock()) {
   app.setName(APP_NAME);
   if (process.platform === 'win32') app.setAppUserModelId('com.atlas-ai-command.app');
   app.on('second-instance', showWindow);
+  app.on('activate', () => { if (core) showWindow(); });     // Mac: a click on the icon in the Dock
   app.on('window-all-closed', () => { /* keep running in the tray */ });
   app.on('before-quit', e => { if (!quitting) { e.preventDefault(); quit(); } });
   app.whenReady().then(async () => {
-    Menu.setApplicationMenu(null);   // no built-in menu: no developer tools or reload shortcuts in the window
+    // No built-in menu: no developer tools or reload shortcuts in the window. A Mac needs these three, or copy and paste have no keys.
+    Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
     try {
       core = await findOrStartCore();
     } catch (e) {

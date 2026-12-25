@@ -14,9 +14,10 @@ jobs:
     # As on a PC: the temporary folder has its full name, not a short one (RUNNER~1), and the tests are started from the
     # plain command prompt. PowerShell 7 would hand its own modules to the Windows PowerShell that Atlas uses.
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
       - name: A temporary folder on the drive with the most room
         shell: pwsh
         run: |

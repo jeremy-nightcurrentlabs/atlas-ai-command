@@ -4,8 +4,3 @@ rules:
     ignore:
       # It starts after the installers, but only ever builds what is on main, never code from a pull request.
       - website.yml
-  unpinned-uses:
-    ignore:
-      # Being rewritten with every action pinned. Take these two out once that is on main.
-      - installers.yml
-      - tests-windows.yml

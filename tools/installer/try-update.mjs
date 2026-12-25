@@ -30,6 +30,8 @@ try {
   spawn(exe, [], { env: LINUX ? { ...process.env, ATLAS_DATA_DIR: data } : process.env, detached: true, stdio: 'ignore' }).unref();
   const first = await until('Atlas starts', 90, async () => (await call('/api/state')).app.version === OLD && JSON.parse(read('runtime.json')).pid);
   const v = await call('/api/updates/look', true);
+  // The first version for a new kind of computer has nothing before it to find.
+  if (v.found && !v.megabytes && process.arch === 'arm64') { console.log(`SKIPPED: ${v.found} has no file for this computer yet`); process.exit(0); }
   if (!v.found || !v.megabytes) throw new Error('No newer version was found: ' + JSON.stringify(v));
   console.log(`Installed as "${v.kind}". Found ${v.found}, ${v.megabytes} MB`);
   await call('/api/updates/download', true);

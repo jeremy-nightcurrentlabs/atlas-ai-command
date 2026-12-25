@@ -169,11 +169,11 @@ export function engineLock(): Record<string, Record<string, string>> {
   try { return JSON.parse(fs.readFileSync(LOCK_FILE, 'utf8')); } catch { return {}; }
 }
 /** For maintainers: write the fingerprints of one freshly installed, fingerprint-checked build into the lock. */
-export async function lockEngineFiles(dir: string): Promise<number> {
+export async function lockEngineFiles(dir: string, platform = `${process.platform}-${process.arch}`): Promise<number> {
   const lock = engineLock();
   const rec: Record<string, string> = {};
   for (const f of listFiles(dir).sort()) rec[f] = await sha256File(path.join(dir, f));
-  lock[`${process.platform}-${process.arch}/${path.basename(dir)}`] = rec;
+  lock[`${platform}/${path.basename(dir)}`] = rec;
   fs.writeFileSync(LOCK_FILE, JSON.stringify(Object.fromEntries(Object.entries(lock).sort()), null, 1) + '\n');
   return Object.keys(rec).length;
 }

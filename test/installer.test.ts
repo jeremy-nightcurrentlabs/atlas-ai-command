@@ -9,7 +9,7 @@ import { ROOT, tmpDir } from './helpers.ts';
 import { greeting } from '../src/core/greeting.ts';
 import { APP_VERSION, newer } from '../src/core/app.ts';
 import { besides } from '../src/core/engines/supervisor.ts';
-import { part, problems } from '../tools/installer/new-version.ts';
+import { lines, next, part, problems } from '../tools/installer/new-version.ts';
 import { SIGN_IN, signInCommand } from '../src/core/startup.ts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -32,17 +32,36 @@ test('a beta is published only with a new number, the same everywhere, and with 
   assert.ok(part(read('CHANGELOG.md'), APP_VERSION), 'the version in use has its notes');
 });
 
+test('the next number follows the rules of semver, and betas end in the version they were for', () => {
+  const after = (v: string) => ['beta', 'patch', 'minor', 'major'].map(k => next(v, k));
+  assert.deepEqual(after('0.1.0-beta.4'), ['0.1.0-beta.5', '0.1.0', '0.1.0', '1.0.0']);
+  assert.deepEqual(after('0.1.0'), ['0.1.1-beta.1', '0.1.1', '0.2.0', '1.0.0']);
+  assert.deepEqual(after('1.2.3-beta.9'), ['1.2.3-beta.10', '1.2.3', '1.3.0', '2.0.0']);
+  assert.deepEqual(after('2.0.0-beta.1'), ['2.0.0-beta.2', '2.0.0', '2.0.0', '2.0.0']);
+  for (const v of ['0.1.0-beta.4', '0.1.0', '1.2.3-beta.9', '2.0.0-beta.1']) for (const n of after(v)) assert.ok(newer(n!, v), `${n} is newer than ${v}`);
+  assert.equal(next('0.1.0', 'other'), null); assert.equal(next('x', 'beta'), null);
+  assert.equal(lines(['A door opens', 'Merge branch \'x\'', 'A door opens.', '', 'Version 0.1.0-beta.4', 'It closes again']), '- A door opens.\n- It closes again.');
+});
+
 test('every engine goes in, and an installer without one is refused', () => {
-  const dir = tmpDir('installer'), file = path.join(ROOT, 'tools', 'installer', 'config.cjs'), require = createRequire(import.meta.url);
-  const load = () => { delete require.cache[file]; process.env.ATLAS_ENGINES_FROM = dir; try { return require(file); } finally { delete process.env.ATLAS_ENGINES_FROM; } };
+  const dir = tmpDir('installer'), file = path.join(ROOT, 'tools', 'installer', 'config.cjs'), require = createRequire(import.meta.url), argv = process.argv;
+  const load = (...args: string[]) => {
+    delete require.cache[file]; process.env.ATLAS_ENGINES_FROM = dir; process.argv = [...argv.slice(0, 2), ...args];
+    try { return require(file); } finally { delete process.env.ATLAS_ENGINES_FROM; process.argv = argv; }
+  };
   const add = (n: string) => { fs.mkdirSync(path.join(dir, n)); fs.writeFileSync(path.join(dir, n, '.installed'), '{}'); };
   add('llama-b1-cuda'); add('llama-b1-cpu'); add('sd-1-cuda');
-  assert.throws(load, /vulkan text engine is not in/);
+  assert.throws(() => load('--linux', '--x64'), /vulkan text engine is not in/);
+  assert.throws(() => load('--mac', '--arm64'), /metal text engine is not in/);
   add('llama-b1-vulkan');
-  const c = load();
+  const c = load('--linux', '--x64');
   assert.deepEqual(c.extraResources.map((r: any) => r.to).sort(), ['app/engines/llama-b1-cpu', 'app/engines/llama-b1-cuda', 'app/engines/llama-b1-vulkan', 'app/engines/sd-1-cuda']);
-  for (const d of fs.readdirSync(path.join(ROOT, 'tools'), { withFileTypes: true })) if (d.isDirectory() && !['dev', 'installer', 'proof'].includes(d.name)) assert.ok(c.files.includes(`tools/${d.name}/**/*`), `tools/${d.name} goes in too`);
+  for (const d of fs.readdirSync(path.join(ROOT, 'tools'), { withFileTypes: true })) if (d.isDirectory() && !['dev', 'engines', 'installer', 'proof'].includes(d.name)) assert.ok(c.files.includes(`tools/${d.name}/**/*`), `tools/${d.name} goes in too`);
   assert.equal(c.asar, false); assert.equal(c.nsis.deleteAppDataOnUninstall, false);
+  // The update button of every Atlas out there looks for these names.
+  assert.equal(load('--win', '--x64').nsis.artifactName, 'Atlas-Setup-${version}.${ext}'); assert.equal(load('--win', '--arm64').nsis.artifactName, 'Atlas-Setup-${version}-arm64.${ext}');
+  assert.equal(c.deb.artifactName, 'Atlas-${version}-${arch}.${ext}'); assert.equal(c.appImage.artifactName, 'Atlas-${version}-${arch}.${ext}');
+  assert.equal(load('--mac', '--x64').mac.identity, '-', 'without a certificate the app is signed by nobody');
 });
 
 test('removing Atlas on Windows takes away the same sign-in entry that Atlas makes', () => {

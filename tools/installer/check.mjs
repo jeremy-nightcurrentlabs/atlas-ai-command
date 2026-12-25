@@ -9,7 +9,8 @@ import { pathToFileURL } from 'node:url';
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--')), window = !process.argv.includes('--no-window');
 const [exe, out, model] = args.map(a => path.resolve(a));
-const app = path.join(path.dirname(exe), 'resources', 'app'), result = {};
+const MAC = process.platform === 'darwin';
+const app = MAC ? path.join(path.dirname(exe), '..', 'Resources', 'app') : path.join(path.dirname(exe), 'resources', 'app'), result = {};
 // As on a new PC: nothing of this project, and no other Node.js, can be reached by name.
 const WIN = process.platform === 'win32', sys = process.env.SystemRoot ?? 'C:\\Windows';
 const clean = { ...process.env, PATH: WIN ? `${sys}\\System32;${sys};${sys}\\System32\\WindowsPowerShell\\v1.0` : '/usr/bin:/bin' };
@@ -46,9 +47,9 @@ need(result.proof.can ? result.proof.basics && result.proof.right && !result.pro
 
 // The program that lends a card to another PC sits beside every text engine, and the one for the processor opens its line.
 const lenders = fs.globSync(`engines/llama-*/**/ggml-rpc-server${WIN ? '.exe' : ''}`, { cwd: app }).map(f => path.join(app, f));
-for (const kind of ['cuda', 'vulkan', 'cpu']) need(lenders.some(f => f.includes('-' + kind) && fs.existsSync(path.join(path.dirname(f), WIN ? 'llama-server.exe' : 'llama-server'))), `the ${kind} engine cannot lend its card`);
+for (const kind of MAC ? [process.arch === 'arm64' ? 'metal' : 'cpu'] : ['cuda', 'vulkan', 'cpu']) need(lenders.some(f => f.includes('-' + kind) && fs.existsSync(path.join(path.dirname(f), WIN ? 'llama-server.exe' : 'llama-server'))), `the ${kind} engine cannot lend its card`);
 {
-  const file = lenders.find(f => f.includes('-cpu')), port = 47000 + process.pid % 700;
+  const file = lenders.find(f => f.includes('-cpu')) ?? lenders[0], port = 47000 + process.pid % 700;
   const p = spawn(file, ['-H', '127.0.0.1', '-p', String(port)], { cwd: path.dirname(file), env: node, stdio: 'ignore' }); p.on('error', () => {});
   const open = () => new Promise(res => { const c = net.connect(port, '127.0.0.1', () => { c.destroy(); res(true); }); c.on('error', () => res(false)); });
   result.lender = false;

@@ -11,6 +11,7 @@
 //   server    a .deb without a window: Atlas downloads it, and the owner types one line
 //   npm       started with npx, or installed with npm: the owner types one line
 //   snap      snapd puts new versions in place by itself; Atlas only says so
+//   mac       the owner downloads the new .dmg from the releases page
 //   source, service, other: Atlas says that there is a newer version, and where
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,7 @@ export const PAGE = `https://github.com/${REPO}/releases`;
 export const DEB_SCRIPT = '/usr/lib/atlas-ai-command/install-update';
 const DAY = 86_400_000;
 
-export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'npm' | 'snap' | 'source' | 'service' | 'other';
+export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'npm' | 'snap' | 'mac' | 'source' | 'service' | 'other';
 export type Release = { version: string; notes: string; page: string; file: { name: string; url: string; bytes: number; sha256: string } | null };
 export type ToDesktop = (m: { do: 'restart' } | { do: 'setup'; file: string }) => void;
 export type UpdatesView = { version: string; kind: Kind; found: string | null; megabytes: number; page: string; ready: boolean; doing: string | null; percent: number | null; problem: string | null; line: string | null; lookedAt: number | null };
@@ -36,9 +37,10 @@ export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: s
   const root = o.root ?? PROGRAM_DIR, env = o.env ?? process.env, platform = o.platform ?? process.platform;
   if (inServiceMode(env)) return 'service';
   if (/[\\/]node_modules[\\/]atlas-ai-command$/.test(root)) return 'npm';
+  if (platform === 'darwin' && root.endsWith('.app/Contents/Resources/app')) return 'mac';
   if (!/[\\/]resources[\\/]app$/.test(root)) return 'source';
   if (platform === 'linux' && SNAP.test(root)) return 'snap';
-  if ((o.arch ?? process.arch) !== 'x64') return 'other';
+  if (!['x64', 'arm64'].includes(o.arch ?? process.arch)) return 'other';
   if (platform === 'win32') return o.desktop ? 'setup' : 'other';
   if (platform !== 'linux') return 'other';
   // Both are set by the AppImage itself. They count only when this program really lies in it, and not when it was started from another one.
@@ -47,10 +49,16 @@ export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: s
   return 'other';
 }
 
-const fileName = (kind: Kind, v: string) => kind === 'deb' || kind === 'server' ? `Atlas-${v}-amd64.deb` : kind === 'appimage' ? `Atlas-${v}-x86_64.AppImage` : kind === 'setup' ? `Atlas-Setup-${v}.exe` : '';
+/** The names of the files, as tools/installer/config.cjs makes them. Every Atlas out there looks for these, so they never change. */
+const fileName = (kind: Kind, v: string, arch: string) => {
+  const arm = arch === 'arm64';
+  if (kind === 'deb' || kind === 'server') return `Atlas-${v}-${arm ? 'arm64' : 'amd64'}.deb`;
+  if (kind === 'appimage') return `Atlas-${v}-${arm ? 'arm64' : 'x86_64'}.AppImage`;
+  return kind === 'setup' ? `Atlas-Setup-${v}${arm ? '-arm64' : ''}.exe` : '';
+};
 
 /** The newest release that is newer than this version. Someone on a finished version is not offered a beta. */
-export function pick(list: unknown, mine: string, kind: Kind, page = PAGE): Release | null {
+export function pick(list: unknown, mine: string, kind: Kind, page = PAGE, arch: string = process.arch): Release | null {
   if (!Array.isArray(list)) throw new Error('GitHub gave an answer Atlas does not understand.');
   let best: any = null, v = '';
   for (const r of list) {
@@ -59,7 +67,7 @@ export function pick(list: unknown, mine: string, kind: Kind, page = PAGE): Rele
     best = r; v = n;
   }
   if (!best) return null;
-  const name = fileName(kind, v), a = name && Array.isArray(best.assets) ? best.assets.find((x: any) => x?.name === name) : null;
+  const name = fileName(kind, v, arch), a = name && Array.isArray(best.assets) ? best.assets.find((x: any) => x?.name === name) : null;
   const sha256 = /^sha256:([0-9a-f]{64})$/.exec(a?.digest ?? '')?.[1];
   // The address is put together here and not taken from the answer.
   const file = a && sha256 && Number.isSafeInteger(a.size) && a.size > 0 && a.size < 8e9 ? { name, url: `${page}/download/v${v}/${name}`, bytes: a.size, sha256 } : null;
