@@ -15,6 +15,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **An app's clock stands still while Atlas looks at it:** a game or a stopwatch used to run on while pictures were taken, so right programs failed their checks. A wait is now exactly as long as it says, and trying an ordinary page takes seconds less.
 - **Fewer false alarms:** Atlas understands checks such as "revenue $21,252.15, 72 orders", "an empty task is not added" and "there is a text box", reads long pages to the end, replaces the text of a field instead of typing behind it, and says what a value really was when it is not the expected one.
 - **Less waiting:** the coding agent sends only the lines of its list that change, and trying a small server takes a few seconds instead of half a minute.
+- **Longer commands:** a brain's command of up to 4,000 letters can run. You see all of it below the question; before, everything over 400 letters was refused.
 - **Atlas speaks 25 languages:** every screen, the menu beside the clock and the page for people you invite are now translated into 24 more languages, the same as the website. Atlas starts in the language of your computer. Choose another one at the top of every screen, or on the first page of the setup. Arabic and Hebrew run from right to left.
 
 ## 0.1.0-beta.6 (2026-12-25)

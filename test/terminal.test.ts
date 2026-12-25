@@ -300,8 +300,11 @@ test('a brain\'s command is shown to the owner first, runs after a yes and is re
     assert.match(slow.text, /longer than 1 seconds/);
     assert.equal((await tools.call({ id: '7', name: 'run_command', args: { workspace: w.id, command, timeoutSeconds: 601 } }, owner())).ok, false);
 
-    // A command too long to show the owner whole is not run, even where asking is turned off.
-    const long = `${command} ${'x'.repeat(400)}`;
+    // A long command is shown whole below the question, to its last letter. One too long for that is not run, even where asking is turned off.
+    const some = { workspace: w.id, command: `${command} ${'x'.repeat(400)}THE-END` };
+    assert.match(def.summary!(some, owner()), /a command of \d+ letters\. All of it is shown below/); assert.ok(def.detail!(some, owner()).endsWith('THE-END')); assert.equal(def.detail!({ workspace: w.id, command }, owner()), '');
+    assert.equal((await tools.call({ id: '7b', name: 'run_command', args: some }, owner())).ok, true);
+    const long = `${command} ${'x'.repeat(4000)}`;
     assert.match(def.summary!({ workspace: w.id, command: long }, owner()), /too long to show in full/);
     const before = (await call('/api/terminal')).body.runs.length;
     const tooLong = await tools.call({ id: '8', name: 'run_command', args: { workspace: w.id, command: long } }, owner());
