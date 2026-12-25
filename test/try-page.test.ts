@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { makeRig, tmpDir } from './helpers.ts';
-import { judge, ready, type Ready, spareCheck } from '../src/core/proof.ts';
-import { parseSteps, report, roomCommand, tryPage, type Trial } from '../src/core/try-page.ts';
+import { judge, ready } from '../src/core/proof.ts';
+import { parseSteps, report, roomCommand, tryPage } from '../src/core/try-page.ts';
 
 const room = roomCommand();
 const canTry = !!room && (process.platform !== 'linux' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY);
@@ -236,43 +236,9 @@ test('a click on a place counts when something changes there, a script can say w
   assert.match(none.said, /Not done: "js gone" gave no place on the page[^]*gone is not defined/);
 });
 
-test('snow that is worked out and never drawn is noticed, however a page draws it', { skip }, async () => {
-  // Stars that twinkle in their places, and snow that each page draws in its own way. Only the first two forget it.
-  const scene = (draw: string, more = '') => `<!doctype html><body style="margin:0"><canvas id=c width=800 height=500></canvas>${more}<script>const c = document.getElementById('c').getContext('2d'), stars = Array.from({ length: 40 }, (_, i) => [i * 19, i * 37 % 200]), snow = Array.from({ length: 60 }, (_, i) => ({ x: i * 13, y: i * 8 })), flake = document.createElement('canvas'); flake.width = flake.height = 8; flake.getContext('2d').fillRect(0, 0, 8, 8); const P = new Path2D('M0 0h4v4z');
-    function frame(t) { c.fillStyle = '#012'; c.fillRect(0, 0, 800, 500); c.fillStyle = '#fff'; stars.forEach(([x, y], i) => { c.globalAlpha = 0.5 + 0.5 * Math.sin(t / 300 + i); c.fillRect(x, y, 2, 2); }); c.globalAlpha = 1; for (const f of snow) { f.y = (f.y + 0.6) % 500; ${draw} } requestAnimationFrame(frame); } requestAnimationFrame(frame);</script>`;
-  const open = async (html: string) => { const t = await tryPage({ start: 'a.html', steps: [], signal: signal(), command, read: page(html) }); assert.deepEqual(t.faults, []); return { falls: t.seen[0].falls, said: report('a.html', [], t) }; };
-  const [none, one, ...fine] = await Promise.all([scene(''), scene('').replace('requestAnimationFrame(frame); }', 'c.fillRect(t / 9 % 800, 300, 9, 9); requestAnimationFrame(frame); }'), scene('c.beginPath(); c.arc(f.x, f.y, 2, 0, 7); c.fill();'), scene('c.save(); c.translate(f.x, f.y); c.fill(P); c.restore();'), scene('c.drawImage(flake, f.x, f.y);'), scene("c.fillText('*', f.x, f.y);")].map(open));
-  assert.deepEqual([none.falls, one.falls, ...fine.map(f => f.falls)], [false, false, true, true, true, true]); assert.match(none.said, /\nThe page speaks of snow or rain in its script, but nothing that falls is drawn/); assert.doesNotMatch(fine[0].said, /nothing that falls/);
-  // How fast it falls is measured as well: a slider that works, and one that only has a label.
-  const faster = await Promise.all(['* speed', ''].map(async k => { const c = ready('Speed slider', spareCheck('Speed slider', 'a.html')!); return judge(c, await tryPage({ start: 'a.html', steps: c.steps, signal: signal(), command, read: page(scene('c.beginPath(); c.arc(f.x, f.y, 2, 0, 7); c.fill();', '<input type=range id=speed min=1 max=3 value=1 oninput="speed = +value"><script>var speed = 1</script>').replace('f.y + 0.6', 'f.y + 0.6 ' + k)) })); }));
-  assert.deepEqual(faster.map(f => f.ok), [true, false], JSON.stringify(faster)); assert.equal(faster[1].hint, true);
-  // Flakes that are elements of the page, and a page without snow: nothing is said.
-  const [html, other] = await Promise.all([scene('', '<i class=snowflake>*</i>'), scene('').replaceAll('snow', 'dust').replaceAll('flake', 'speck')].map(open)); assert.deepEqual([html.falls, other.falls], [undefined, undefined]);
-});
-
-test('lights that hang in the air beside the tree are counted, and what cannot be followed is not judged', { skip }, async () => {
-  // A house, a tree of one triangle, snow that falls, stars, a thin wire. lights: where they hang. more: what else the page draws.
-  const scene = (lights: number[][], more = '') => `<!doctype html><body style="margin:0"><canvas id=c width=1000 height=600></canvas><script>const c = document.getElementById('c').getContext('2d'), lights = ${JSON.stringify(lights)}, snow = Array.from({ length: 60 }, (_, i) => [i * 16, i * 9]);
-    function draw() { c.fillStyle = '#012'; c.fillRect(0, 0, 1000, 600); c.fillStyle = '#fff'; c.fillRect(0, 520, 1000, 80); c.fillStyle = '#743'; c.fillRect(100, 300, 300, 220); c.beginPath(); c.moveTo(80, 300); c.lineTo(250, 180); c.lineTo(420, 300); c.closePath(); c.fill();
-      c.save(); c.translate(700, 200); c.fillStyle = '#163'; c.beginPath(); c.moveTo(0, 0); c.lineTo(120, 320); c.lineTo(-120, 320); c.fill(); c.restore(); ${more}
-      c.strokeStyle = '#333'; c.lineWidth = 1; c.beginPath(); lights.forEach(([x, y]) => c.lineTo(x, y)); c.stroke();
-      lights.forEach(([x, y], i) => { const g = c.createRadialGradient(x, y, 0, x, y, 20); g.addColorStop(0, 'red'); g.addColorStop(1, 'transparent'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 20, 0, 7); c.fill(); c.fillStyle = ['#ff0000', '#00ff00', 'rgb(20, 80, 255)'][i % 3]; c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill(); });
-      for (const s of snow) { s[1] = (s[1] + 2) % 600; c.fillStyle = '#ff4444'; c.beginPath(); c.arc(s[0], s[1], 3, 0, 7); c.fill(); } requestAnimationFrame(draw); } draw();</script>`;
-  const open = async (html: string) => { const t = await tryPage({ start: 'a.html', steps: [], signal: signal(), command, read: page(html) }); assert.deepEqual(t.faults, []); return { t, air: t.seen[0].air, said: report('a.html', [], t) }; };
-  const roof = Array.from({ length: 11 }, (_, i) => [90 + i * 32, 300 - 120 + Math.abs(i - 5) * 24 - 4]), tree = [[700, 260], [690, 340], [730, 400], [640, 480]], beside = [[600, 260], [810, 300], [580, 400], [860, 420]];
-  const [bad, good, unknown, once] = await Promise.all([open(scene([...roof, ...tree, ...beside])), open(scene([...roof, ...tree])), open(scene([...roof, ...beside], "c.fill(new Path2D('M500 100h400v400h-400z'));")), open(scene([...roof, ...beside]).replace('requestAnimationFrame(draw);', ''))]);
-  assert.deepEqual(bad.air, { of: 19, count: 4, some: beside }); assert.match(bad.said, /\n4 of 19 colored lights hang in the air, beside everything else that is drawn, for example at 600,260 and 810,300 and 580,400 and 860,420 /);
-  assert.deepEqual(good.air, { of: 15, count: 0, some: [] }); assert.doesNotMatch(good.said, /in the air/); assert.equal(unknown.air, undefined); assert.equal(once.air?.some.filter(p => beside.some(b => b.join() === p.join())).length, 4);
-  // All in one color is said; white ones between them are a color too, and a light that changes its color has several.
-  const paint = (colors: string) => scene([...roof, ...tree]).replace("['#ff0000', '#00ff00', 'rgb(20, 80, 255)'][i % 3]", colors);
-  const [red, mixed, turns] = await Promise.all([open(paint("'#ff3b3b'")), open(paint("i % 3 ? '#ff3b3b' : '#ffffff'")), open(paint("'hsl(' + (performance.now() / 5) % 360 + ',100%,50%)'"))]);
-  assert.deepEqual(red.air?.one, ['red', 15]); assert.match(red.said, /\n15 of 15 colored lights have the same color, red\./); assert.deepEqual([mixed.air?.one, turns.air?.one, good.air?.one], [undefined, undefined, undefined]);
+test('how fast a number of the page grows is measured before and after a slider', { skip }, async () => {
   // How fast a number of the page grows is measured there, before and after the slider.
   const slider = await (async () => { const c = ready('Speed slider changes how fast it moves', { page: 'a.html', steps: ['type 3 in #speed'], expect: ['faster: animTime'] }), body = '<!doctype html><input id=speed type=range min=0.5 max=3 step=0.5 value=1><script>let animTime = 0, last = performance.now(); setInterval(() => { const n = performance.now(); animTime += (n - last) / 1000 * SPEED; last = n; }, 16)</script>';
     return Promise.all(['document.getElementById("speed").value', '1'].map(async s => judge(c, await tryPage({ start: 'a.html', steps: c.steps, signal: signal(), command, read: page(body.replace('SPEED', s)) })))); })();
   assert.equal(slider[0].ok, true, slider[0].facts); assert.match(slider[0].facts, /animTime grows by (?:1|0\.9|1\.0)\d* a second/); assert.equal(slider[1].ok, false, slider[1].facts);
-  // The line about it is not ticked by counting them, and other lines are not held up by it.
-  const line = (what: string, steps: string[] = []) => ready(what, { page: 'a.html', steps, expect: ['js: lights.length >= 15'] }), told = (r: Ready, t: Trial) => judge(r, { ...t, seen: [...t.seen, ...r.steps.map(() => ({ ...t.seen[0], air: undefined, said: 'true' }))] });
-  const no = told(line('At least 15 colored bulbs along the roof and a tree'), bad.t); assert.equal(no.ok, false); assert.match(no.facts, /^4 of 19 colored lights hang in the air/);
-  assert.equal(told(line('At least 15 colored bulbs along the roof and a tree'), good.t).ok, true); assert.equal(told(line('There are at least 15 bulbs'), bad.t).ok, true);
 });

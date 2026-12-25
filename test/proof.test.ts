@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, tmpDir, textCfg, finished, sleep } from './helpers.ts';
-import { checkOf, judge, ownCheck, ready, spareCheck } from '../src/core/proof.ts';
+import { checkOf, judge, ownCheck, ready } from '../src/core/proof.ts';
 import { parseSteps, report, roomCommand, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
@@ -60,7 +60,7 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.deepEqual(v.steps.map(s => `${s.do} ${s.text}`), ['press Space', 'js score', 'press 2', 'wait 200', 'js score', 'js score > 0']); assert.equal(v.last, 2);
 });
 
-test('speed, lights in the air and "this and that" are read in the words small models used, and measured', () => {
+test('speed and "this and that" are read in the words small models used, and measured', () => {
   const r = (what: string, expect: string, steps: string[]) => ready(what, checkOf({ page: 'a.html', steps, expect })!), kinds = (x: ReturnType<typeof ready>) => x.wants.map(w => w.kind);
   // "and", "is" and a remark at the end; what stands in quotes stays as it is
   const js = (expect: string) => { const w = r('Colors and speed are remembered', expect, ['reload', 'js speed']).wants[0]; return 'js' in w ? w.js : ''; };
@@ -76,25 +76,15 @@ test('speed, lights in the air and "this and that" are read in the words small m
   assert.throws(() => r('Speed slider', 'snow and patterns move faster', ['type 3 in #speed']), /for example "faster: animTime"/); assert.throws(() => r('It gets quicker', 'faster: animTime', ['wait 100']), /what makes it faster/);
   // the label beside the slider is no proof of speed
   for (const say of ['text: 2.5×', 'value changed: shown.textContent']) assert.throws(() => r('Speed slider changes how fast everything moves', say, ['type 2.5 in #speed']), /does not prove that anything moves faster/, say);
-  // falling snow: a page without faults does not prove it
-  const f = r('House at night with falling snow, one file', 'no faults', []), falls = (more: object) => judge(f, trial(view('x', null, more)));
-  assert.match(falls({ self: 0.2, falls: false }).facts, /nothing that falls is drawn/); assert.deepEqual([falls({ self: 0.2, falls: false }).ok, falls({ self: 0.2, falls: true }).ok, falls({ self: 0.2 }).ok, falls({}).ok], [false, true, true, false]);
   assert.equal(parseSteps(['click js ' + 'a'.repeat(900)])[0].text.length, 903);
-  // Space that starts and stops: Atlas presses it as the page opens, and after a key. What a model thought of is not asked.
-  const own = ownCheck('Space bar starts and stops the patterns', 'a.html')!, s2 = ready('Space bar starts and stops the patterns', own), space = (a: object, b: object) => judge(s2, trial(view('x', null), view('y', 0, a), view('z', 5), view('w', 0, b)));
-  assert.deepEqual([own.steps, kinds(s2)], [['press Space', 'press 2', 'press Space'], ['toggles']]); assert.deepEqual([space({ moved: 3 }, {}).ok, space({}, { calmer: true }).ok, space({}, {}).ok], [true, true, false]); assert.match(space({}, {}).facts, /"press Space" changed at most a text or a button, neither on the freshly opened page nor after "press 2"/);
   // The same key twice in a model's check: said, because the second one may undo the first.
   const both = r('it runs', 'js: on === true', ['press Space', 'press Space']); assert.match(judge(both, trial(view('x', null), view('x', 2), view('x', 2), view('x', null, { said: 'false' }))).facts, /not true\. But "press Space" is done more than once/);
-  // The slider for the speed: how fast the drawn things move. It confirms or says nothing.
-  const sp = spareCheck('Speed slider', 'a.html')!, s3 = ready('Speed slider', sp), pace = (a: string, b: string) => judge(s3, trial(view('x', null), view('x', null, { said: a }), view('x', 0, { said: '"3"' }), view('x', null, { said: b })));
-  assert.equal(pace('60', '180').ok, true); assert.match(pace('60', '180').facts, /moved 60 pixels a second before the speed was changed and 180 after it/); for (const [a, b] of [['60', '61'], ['null', '9'], ['60', 'null']]) assert.deepEqual([pace(a, b).ok, pace(a, b).hint], [false, true]); assert.equal(spareCheck('Colors and speed slider are remembered', 'a.html'), null);
-  // lights in the air
-  for (const what of ['5 bulbs hang in the air beside the tree', 'No floating lights']) assert.deepEqual(ownCheck(what, 'a.html'), { page: 'a.html', steps: [], expect: ['no lights in the air'] }); assert.equal(ownCheck('Snow floats in the air', 'a.html'), null);
-  const p = r('The tree is right', 'no floating bulbs', ['look']), air = (a?: object) => judge(p, trial(view('x', null, a ? { air: a } : {}), view('x', null)));
-  assert.deepEqual(kinds(p), ['placed']); assert.equal(air({ of: 40, count: 0, some: [] }).ok, true); assert.match(air({ of: 40, count: 5, some: [[1, 2]] }).facts, /^5 of 40 colored lights hang in the air/); assert.equal(air().hint, true);
-  // thirty bulbs, and all of them red
-  const c = r('At least 30 colored bulbs', 'js: bulbs.length >= 30', []), red = (one?: [string, number]) => judge(c, trial(view('x', null, { air: { of: 40, count: 0, some: [], ...(one ? { one } : {}) } }), view('x', null, { said: 'true' })));
-  assert.equal(red().ok, true); assert.match(red(['red', 40]).facts, /^40 of 40 colored lights have the same color, red/); assert.equal(red(['red', 40]).ok, false);
+});
+
+test('a line that is about words is proved by words that change, a line about colors is not, and a canvas needs more', () => {
+  const says = (what: string, more: object = {}) => judge(ready(what, { page: 'a.html', steps: ['click Add'], expect: ['looks changed'] }), trial(view('Total 0', null, more), view('Total 5', 0, more)));
+  const v = says('Adding an expense updates the total'); assert.equal(v.ok, true); assert.match(v.facts, /after "click Add", the text of the page changed/);
+  assert.equal(says('Add changes the colors of the row').ok, false); assert.equal(says('Adding a ship starts the game', { canvas: 1 }).ok, false);
 });
 
 test('a trial is judged by what was measured, not by what the page says about itself', () => {
@@ -160,15 +150,13 @@ test('a remark behind a check does not make it unreadable: what is meant stands 
   const kept = ready('the color is remembered', { page: 'a.html', steps: ['click js [b.x, b.y]', 'reload'], expect: ['value changed: b.color'] }); assert.deepEqual(kept.wants[0], { kind: 'changed', js: 'b.color', at: [0, 3] });
 });
 
-test('lights that go on moving after the key that should stop them are named, and the notes of a tune are checked by the tune', () => {
-  const r = ready('Space starts and stops the lights', { page: 'a.html', steps: ['press Space'], expect: ['looks changed'] }), v = judge(r, trial(view('a', null, { self: 2 }), view('b')));
-  assert.deepEqual([v.ok, v.hint], [false, true]); assert.match(v.facts, /moves after "press Space" as much as before/);
+test('the notes of a tune are checked by the tune', () => {
   assert.deepEqual(ownCheck("The tune's notes are the correct Jingle Bells notes", 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['sound'] }); assert.equal(ownCheck('the right notes stand on the list', 'a.html'), null);
 });
 
 test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {
   const own = ownCheck('Number keys 1 to 3 switch between light patterns', 'a.html')!; assert.deepEqual(own.steps, ['press 2', 'press 3', 'press 1', 'press 3', 'press 1']);
-  assert.deepEqual(ownCheck('Play button plays Jingle Bells with browser sound and lights flash in time with notes', 'a.html'), { page: 'a.html', steps: ['click Play'], expect: ['looks changed', 'sound'] }); assert.equal(ownCheck('Stop stops the music and the lights that play along', 'a.html'), null);
+  assert.equal(ownCheck('Stop stops the music and the lights that play along', 'a.html'), null);
   assert.equal(ownCheck('keys 1 to 5 play notes', 'a.html'), null); assert.equal(ownCheck('Space starts the music', 'a.html'), null); assert.equal(ownCheck('keys 1 to 5 switch patterns'), null);
   const r = ready('keys 1 to 3 switch patterns', own);
   assert.equal(judge(r, trial(view('a'), view('b', 3), view('c', 0, { livelier: true }), view('d', 0), view('c'), view('d', 0, { calmer: true }))).ok, true);
@@ -344,7 +332,6 @@ test('tests among the steps count, a fixed value is a fault of the check, and a 
   const r = ready('settings are remembered', { ...page, steps: ['press 2', 'reload', 'js: speed === 2'], expect: ['no faults'] }), end = (said: string) => judge(r, trial(view('x'), view('x', 3), view('x'), view('x', 0, { said })));
   assert.equal(r.steps.length, 3); assert.equal(end('true').ok, true); assert.equal(end('false').ok, false);
   assert.throws(() => ready('the speed slider works', { ...page, steps: ['press 2'], expect: ['value changed: 2'] }), /wrong in the check, not on the page/);
-  assert.ok(spareCheck('The space bar starts and stops the light patterns', 'a.html')); assert.equal(spareCheck('Space stops the music', 'a.html'), null);
   assert.match(report('a.html', parseSteps(['js "bulbs.length"']), trial(view('x'), view('x', null, { said: '"bulbs.length"' }))), /only the text you wrote: nothing was run/);
   const b = await bench();
   try {
@@ -373,8 +360,8 @@ test('a check without "done" is run as well, one for a page that is not there ye
 });
 
 test('lights that stand still after Play do not follow the music', () => {
-  const what = 'Play button plays Jingle Bells and the lights flash in time with the notes', r = ready(what, ownCheck(what, 'a.html')!), sound = { heard: true, now: 1, later: 5, notes: [] };
-  const v = judge(r, trial(view('x'), view('y', 0, { calmer: true, sound }))); assert.equal(v.ok, false); assert.match(v.facts, /the lights stand still/);
+  const what = 'Play button plays Jingle Bells and the lights flash in time with the notes', r = ready(what, { page: 'a.html', steps: ['click Play'], expect: ['looks changed', 'sound'] }), sound = { heard: true, now: 1, later: 5, notes: [] };
+  const v = judge(r, trial(view('x'), view('y', 0, { calmer: true, sound }))); assert.equal(v.ok, false); assert.match(v.facts, /what moved or flashed before stands still/);
   assert.equal(judge(r, trial(view('x'), view('y', 0, { livelier: true, sound }))).ok, true);
   assert.equal(judge(ready('Space stops the lights', { page: 'a.html', steps: ['press Space'], expect: ['looks changed'] }), trial(view('x'), view('y', 0, { calmer: true }))).ok, true);
 });
