@@ -1,0 +1,45 @@
+<!--{"title":"Which local AI app should I choose?","nav":"Choose a local AI app","head":"Which local AI app? Ollama, LM Studio, Jan, ComfyUI, Atlas","description":"Atlas, Ollama, LM Studio, Jan, Open WebUI and ComfyUI side by side: what each is made for, its license and systems, and when not to take Atlas.","group":"compare","order":3,"words":"Ollama vs LM Studio, Jan vs LM Studio, Open WebUI alternative, ComfyUI alternative, compare, local LLM app, Atlas alternative, Mac, open source"}-->
+<p>The local AI app to choose depends on the job. LM Studio and Jan are for chatting in a window, Ollama for running models for other programs, Open WebUI for many users, ComfyUI for pictures and video. Atlas is for text, pictures and sharing in one program, on Windows or Linux, and it is a beta.</p>
+<p>We make Atlas, so read this with care. We looked up the facts about the others on December 25, 2026, in their own documents and repositories. We did not test those programs against each other. They change quickly, so follow the links before you decide.</p>
+
+<h2 id="table">How do the local AI apps compare?</h2>
+<div class="table"><table class="stack"><thead><tr><th scope="col">App</th><th scope="col">Made for</th><th scope="col">Systems</th><th scope="col">License</th></tr></thead><tbody>
+<tr><th scope="row"><a href="https://github.com/ollama/ollama">Ollama</a></th><td data-l="Made for">Running models from a terminal and for other programs</td><td data-l="Systems">Windows, Mac, Linux</td><td data-l="License">MIT, open source</td></tr>
+<tr><th scope="row"><a href="https://lmstudio.ai/docs/app/system-requirements">LM Studio</a></th><td data-l="Made for">Finding, trying and chatting with models in a window</td><td data-l="Systems">Windows, Mac with Apple chip, Linux. Also ARM on Windows and Linux</td><td data-l="License"><a href="https://lmstudio.ai/app-terms">Its own terms</a>, source not open. <a href="https://lmstudio.ai/blog/free-for-work">Free at home and at work</a></td></tr>
+<tr><th scope="row"><a href="https://github.com/janhq/jan">Jan</a></th><td data-l="Made for">A chat app for local and online models</td><td data-l="Systems">Windows, Mac, Linux</td><td data-l="License">Apache 2.0, open source</td></tr>
+<tr><th scope="row"><a href="https://github.com/open-webui/open-webui">Open WebUI</a></th><td data-l="Made for">One web page to AI for a home, a team or a company</td><td data-l="Systems">Windows, Mac, Linux, or a server with Docker</td><td data-l="License"><a href="https://github.com/open-webui/open-webui/blob/main/LICENSE">Its own license</a>. The source is public, and its name and logo must stay above 50 users</td></tr>
+<tr><th scope="row"><a href="https://github.com/Comfy-Org/ComfyUI">ComfyUI</a></th><td data-l="Made for">Pictures, video, sound and 3D, built from blocks you connect</td><td data-l="Systems">Windows, Mac, Linux</td><td data-l="License">GPL 3, open source</td></tr>
+<tr><th scope="row"><a href="/features.html">Atlas</a></th><td data-l="Made for">Text, pictures and work on files in one program, shared with people and PCs</td><td data-l="Systems">Windows and Linux, Intel or AMD processors only</td><td data-l="License">MIT, open source</td></tr>
+</tbody></table></div>
+
+<h2 id="others">When should I choose another app than Atlas?</h2>
+<p>In these cases one of the others serves you better today:</p>
+<ul>
+<li><strong>You have a Mac.</strong> Atlas has no Mac version. The other five do.</li>
+<li><strong>You write programs that need a model.</strong> Take Ollama. It gives other programs one address to ask, and has ready connections for <a href="https://github.com/ollama/ollama#readme">many coding tools</a>.</li>
+<li><strong>You want to chat with PDF or Word files.</strong> Take <a href="https://lmstudio.ai/docs/app/offline">LM Studio</a> or <a href="https://docs.jan.ai/desktop/file-upload">Jan</a>. Both read documents on your own machine. Atlas reads neither kind.</li>
+<li><strong>You have many users.</strong> Take Open WebUI. It has <a href="https://docs.openwebui.com/features/authentication-access/rbac/">roles, groups and fine permissions</a>, and can use the sign-in of a company. Atlas has simple groups for family and friends.</li>
+<li><strong>You are serious about pictures or video.</strong> Take ComfyUI. It lets you control each step and supports far more picture models. In Atlas you describe a picture and get it, and only one picture model has been tried by us.</li>
+<li><strong>You have an AMD or Intel card.</strong> Atlas has an engine for them that nobody has tried on a real card. Ollama and Jan both name such cards in their documents.</li>
+</ul>
+
+<h2 id="atlas">What speaks for Atlas, and what does it lack?</h2>
+<p>Atlas suits you if you want one program with one line of work. It sees how much room the graphics card has, lets text and pictures take turns on it, and frees it with one button when you want to play a game.</p>
+<p>It lacks more than a finished program should:</p>
+<ul>
+<li>It is a <strong>beta</strong>, and has not been run for days without a restart.</li>
+<li>The download is <strong>not signed</strong>, so Windows warns you about it.</li>
+<li>Real models ran on <strong>two NVIDIA cards</strong> only, both with Windows 11.</li>
+<li>Sharing with people, linking PCs and chat rooms were <strong>tested with stand-ins</strong>, and not between real devices.</li>
+<li>There is <strong>no version for a Mac or an ARM processor</strong>, and no phone app.</li>
+</ul>
+<p>The complete list is on <a href="/tested.html">What is tested</a>.</p>
+
+<h2 id="first">Which local AI app is best for a beginner?</h2>
+<p>If you only want to chat, start with LM Studio or Jan: both open as an ordinary window and help you download a model. Take Jan if open source matters to you. For pictures as well, look at Atlas, or at ComfyUI if you enjoy building things.</p>
+<p>Whichever you take, the model matters more than the app for the quality of an answer. The size of your graphics memory decides that: <a href="/models.html">which models fit your PC?</a></p>
+
+<h2 id="more-questions">More questions</h2>
+<details><summary>Can I use several of these together?</summary><p>Yes. Open WebUI is often used in front of Ollama. Atlas can use models that Ollama downloaded, and can send work to a model server that already runs on your PC, such as the ones in Ollama, LM Studio and Jan. Two programs that each load a model fight for the same graphics memory, so close the one you do not need.</p></details>
+<details><summary>Do these apps keep everything on my PC?</summary><p>With a local model they can. Ollama, Jan, Open WebUI and ComfyUI can also use online models, and then your words go to that service. Look for a word such as "cloud" beside the name of the model.</p></details>
+<details><summary>Do I have to pay for any of them?</summary><p>Not to run models on your own PC. Several of the makers also sell online services or plans for companies. What remains is <a href="/answers/local-ai-cost.html">electricity and hardware</a>.</p></details>

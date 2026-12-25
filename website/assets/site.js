@@ -1,6 +1,8 @@
 // The website works without this file. It adds: the menu on a phone, the colors button, sharing, search, Copy buttons,
 // hints for this computer, the newest version, and the imitation of the switch.
-{
+// It starts right after the page is drawn, as a piece of work of its own, so that a phone shows the page and answers a finger sooner.
+// Nothing that it adds moves the page: the script in the head and the style have made room.
+const start = () => {
   // Every text that this file writes. The same list is JS_STRINGS in src/top.mjs. A page in another language has a block
   // <script type="application/json" id="t"> that maps the English text to its own.
   const T = {
@@ -45,8 +47,8 @@
   const side = $('.side'), small = matchMedia('(max-width:56.25em)');
   // A tablet that is turned gets the list that its new width needs.
   if (side) small.addEventListener('change', () => { side.open = !small.matches; });
-  if (side && small.matches) side.open = false;
-  else if (side) { const a = $('[aria-current]', side); if (a && a.offsetTop > side.clientHeight * .7) side.scrollTop = a.offsetTop - side.clientHeight / 2; }
+  // On a narrow screen the script in the head has closed it already, before the page was drawn.
+  if (side && !small.matches) { const a = $('[aria-current]', side); if (a && a.offsetTop > side.clientHeight * .7) side.scrollTop = a.offsetTop - side.clientHeight / 2; }
   // "On this page" marks the part that is being read.
   const toc = $$('.toc a').map(a => [a, document.getElementById(decodeURIComponent(a.hash.slice(1)))]).filter(x => x[1]);
   if (toc.length) {
@@ -55,7 +57,8 @@
       due = false; const at = scrollY > 0 && scrollY + innerHeight >= root.scrollHeight - 4 ? toc.length - 1 : toc.findLastIndex(([, h]) => h.getBoundingClientRect().top < innerHeight * .3);
       toc.forEach(([a], i) => { i === at ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); });
     };
-    addEventListener('scroll', () => { if (!due) { due = true; requestAnimationFrame(spot); } }, { passive: true }); spot();
+    addEventListener('scroll', () => { if (!due) { due = true; requestAnimationFrame(spot); } }, { passive: true });
+    requestAnimationFrame(() => setTimeout(spot));
   }
 
   // ---- Colors: as on this device, light or dark. The script in the head sets data-theme before the page is drawn.
@@ -157,7 +160,8 @@
     });
     return b;
   };
-  for (const pre of $$('pre')) { const box = make('div', { className: 'code' }), first = pre.textContent.trim().split('\n')[0]; pre.replaceWith(box); box.append(pre, copier(pre, t(T.copyText, { text: first.length > 50 ? first.slice(0, 50) + '…' : first }))); }
+  // The style keeps the room for the button free until it is there.
+  for (const pre of $$('.code>pre')) { const first = pre.textContent.trim().split('\n')[0]; pre.after(copier(pre, t(T.copyText, { text: first.length > 50 ? first.slice(0, 50) + '…' : first }))); }
   for (const c of $$('.hash')) c.after(copier(c, c.dataset.hash ? t(T.copyFileHash, { file: c.dataset.hash }) : t(T.copyHash)));
 
   // ---- The Share panel. The other places in it are plain links.
@@ -231,7 +235,7 @@
     const shown = hash => { let e; try { e = document.getElementById(decodeURIComponent(hash.slice(1))); } catch {} if (e?.closest('.prose [hidden]')) clear(); };
     document.addEventListener('click', e => { const a = e.target.closest('main a[href^="#"]'); if (a) shown(a.hash); }, true);
     addEventListener('hashchange', () => { shown(location.hash); reveal(); });
-    groups[0][0].before(make('div', { className: 'search filter' }, make('label', { htmlFor: 'filter', textContent: t(T.filter) }), input, told)); run();
+    $('.filter').append(make('label', { htmlFor: 'filter', textContent: t(T.filter) }), input, told); run();
   }
 
   const searcher = (id, most, done) => {
@@ -285,8 +289,10 @@
   const REPO = 'jeremy-nightcurrentlabs/atlas-ai-command', DOWNLOADS = `https://github.com/${REPO}/releases/download/`, built = document.body.dataset.release;
   const parts = v => v.replace(/^v/, '').split(/[.-]/).map(x => (/^\d+$/.test(x) ? +x : x === 'beta' ? -1 : 0));
   const newer = (a, b) => { const x = parts(a), y = parts(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] ?? 0) - (y[i] ?? 0); if (d) return d > 0; } return false; };
+  // The files with arm64 in their name are for other computers.
+  const fits = (name, end) => name.endsWith(end) && !/arm64/.test(name);
   const show = r => {
-    const file = end => r.files.find(x => x.name.endsWith(end));
+    const file = end => r.files.find(x => fits(x.name, end));
     for (const e of $$('[data-since]')) e.hidden = !newer(e.dataset.since, r.tag);
     for (const e of $$('[data-unreleased]')) e.hidden = !newer(e.dataset.unreleased, r.tag);
     for (const e of $$('[data-version]')) e.textContent = r.tag.replace(/^v/, '');
@@ -301,17 +307,21 @@
     try {
       const a = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(6000) });
       if (!a.ok) return;
-      const x = (await a.json()).filter(v => !v.draft && /^v[\d.]+(-beta\.\d+)?$/.test(v.tag_name) && ['.exe', '.deb', '.AppImage'].every(end => v.assets.some(f => f.name.endsWith(end)))).reduce((m, v) => (!m || newer(v.tag_name, m.tag_name) ? v : m), null);
+      const x = (await a.json()).filter(v => !v.draft && /^v[\d.]+(-beta\.\d+)?$/.test(v.tag_name) && ['.exe', '.deb', '.AppImage'].every(end => v.assets.some(f => fits(f.name, end)))).reduce((m, v) => (!m || newer(v.tag_name, m.tag_name) ? v : m), null);
       if (!x || newer(built, x.tag_name)) return;
       const r = { tag: x.tag_name, date: x.published_at, files: x.assets.filter(f => f.browser_download_url.startsWith(DOWNLOADS)).map(f => ({ name: f.name, url: f.browser_download_url, size: +f.size, digest: f.digest })) };
       show(r); try { sessionStorage.setItem(KEPT, JSON.stringify({ at: Date.now(), r })); } catch {}
     } catch {}
   };
-  if ($('[data-since],[data-version],[data-unreleased],[data-hash]')) newest();
+  // GitHub is asked at the first sign of a person. A program that only looks at the page needs no newer number.
+  if ($('[data-since],[data-version],[data-unreleased],[data-hash]')) {
+    const signs = ['pointermove', 'pointerdown', 'keydown', 'scroll'], first = () => { for (const s of signs) removeEventListener(s, first); newest(); };
+    for (const s of signs) addEventListener(s, first, { passive: true });
+  }
 
   // ---- Hints for this computer. Only what the browser says about its system is used, and nothing leaves the page.
-  const ua = navigator.userAgent, phone = navigator.userAgentData?.mobile || /Android|iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
-  const sys = phone ? 'phone' : /Macintosh/.test(ua) ? 'mac' : /Windows/.test(ua) ? 'win' : /Linux/.test(ua) ? 'linux' : '';
+  // The script in the head finds the system before the page is drawn, and the style shows the right hint at once.
+  const sys = root.dataset.sys;
   // An address is easier to send to the PC than to type there.
   for (const e of $$('[data-for="phone"]')) {
     const b = make('button', { type: 'button', className: 'btn', textContent: t(T.send) }), url = $('link[rel=canonical]')?.href ?? location.href;
@@ -322,7 +332,7 @@
   if (sys) hint(sys); if (mine) mine.hidden = false;
   if ((sys === 'win' || sys === 'linux') && $('[data-for="arm"]')) (async () => {
     const h = await navigator.userAgentData?.getHighEntropyValues?.(['architecture']).catch(() => null);
-    if (h?.architecture === 'arm' || /aarch64|arm64/i.test(ua)) { hint('arm'); if (mine) mine.hidden = true; }
+    if (h?.architecture === 'arm' || /aarch64|arm64/i.test(navigator.userAgent)) { hint('arm'); root.dataset.sys = 'arm'; if (mine) mine.hidden = true; }
   })();
   for (const a of $$('[data-file]')) a.addEventListener('click', () => { const next = $(`[data-after="${a.dataset.file}"]`); if (next?.hidden) { next.hidden = false; say(t(T.next)); } });
 
@@ -332,9 +342,9 @@
     // Chinese, Japanese and Thai have no spaces between the words, so the browser finds them.
     const story = $('.words', panel).dataset.text, TEXT = SOLID.test(story) && globalThis.Intl?.Segmenter ? [...new Intl.Segmenter(LANG, { granularity: 'word' }).segment(story)].map(x => x.segment) : story.split(/(?<= )/);
     const words = $('.words', panel), status = $('.status', panel), use = $('.use', panel), free = $('.free', panel), keys = $$('button', panel);
-    const LEN = use.getTotalLength(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const LEN = 100, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let n = 14, state = 'open', loaded = true, timer = 0, last = false;
-    use.style.strokeDasharray = LEN;
+    use.setAttribute('pathLength', LEN); use.style.strokeDasharray = LEN;
     const dial = () => { use.style.strokeDashoffset = LEN * (loaded ? .32 : 1); free.textContent = loaded ? gb(5.1) : gb(16, 0); };
     const draw = text => { words.textContent = TEXT.slice(0, n).join('').trimEnd() + (n < TEXT.length && state !== 'stop' ? ' ▍' : ''); if (text) status.textContent = t(text); dial(); for (const k of keys) k.setAttribute('aria-pressed', k.dataset.to === state); };
     const tick = () => {
@@ -377,4 +387,5 @@
     choose.addEventListener('change', () => { history.replaceState(null, '', `${location.pathname}#card=${card.value}&memory=${memory.value}&kind=${kind.value}${fits.checked ? '&fits=1' : ''}`); fill(); });
     fromAddress(); addEventListener('hashchange', () => { if (location.hash.includes('=')) fromAddress(); });
   }
-}
+};
+if (document.hidden) start(); else requestAnimationFrame(() => setTimeout(start));

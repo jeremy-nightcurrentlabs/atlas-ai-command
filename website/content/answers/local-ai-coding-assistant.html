@@ -1,0 +1,53 @@
+<!--{"title":"Can a local AI coding assistant work in a folder on my PC?","nav":"A coding helper on your PC","head":"Local AI coding assistant, free and on your own PC","description":"Yes. A model on your own graphics card can read and change files in one folder and show the page live. From 8 GB for small jobs, more for larger ones.","group":"use","order":2,"words":"offline coding agent, AI that edits files, code without the cloud, vibe coding locally, private code assistant, no subscription, build a website with local AI"}-->
+<p>Yes, a local AI coding assistant can read and change the files of one folder on your PC, without sending your code to a company. You need a model that can use tools. A graphics card with 8 GB runs one for small pages and scripts, and 16 GB or more leaves room for models that manage longer work.</p>
+<p>Two parts work together. The model decides what to write. A program around it opens files, saves changes and runs tests, within the limits you set. The model alone can only show you code to copy.</p>
+
+<h2 id="model">Which coding model fits my graphics card?</h2>
+<p>Take the largest one that fits with room to spare, because a model that spills out of the card gets slow. These are examples from Atlas's list of 20 December 2026, counted with nothing else on the card:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Graphics memory</th><th scope="col">Example</th><th scope="col">Download</th><th scope="col">Atlas's note</th></tr></thead><tbody>
+<tr><th scope="row">6 GB</th><td>Qwen2.5 Coder 7B Instruct</td><td>3.5 GB</td><td>Runs well</td></tr>
+<tr><th scope="row">8 GB</th><td>Qwen3.5 9B</td><td>5.2 GB</td><td>Runs well</td></tr>
+<tr><th scope="row">12 GB</th><td>gemma 4 12B it</td><td>6.7 GB</td><td>Runs well</td></tr>
+<tr><th scope="row">16 GB</th><td>Qwen3 Coder 30B A3B Instruct</td><td>13.7 GB</td><td>Fits, only just</td></tr>
+<tr><th scope="row">24 GB</th><td>Qwen3 Coder 30B A3B Instruct, a finer version</td><td>17.3 GB</td><td>Runs well</td></tr>
+</tbody></table></div>
+<p>The table says what fits. It does not say how well each one writes code, and we have not compared them. Some models can also be <a href="/guides/models.html#bigger">shared between the card and ordinary memory</a>.</p>
+
+<h2 id="steps">How do I let an AI change files in one folder?</h2>
+<p>In Atlas this happens on the <b class="ui">Workspace</b> screen. Start with an empty folder, so that nothing can be lost.</p>
+<ol class="steps">
+<li><p>Open <b class="ui">Workspace</b>, press <b class="ui">Add a folder</b>, and make an empty one with <b class="ui">New folder</b>.</p></li>
+<li><p>Choose <b class="ui">Atlas may make changes, and asks first</b>, then press <b class="ui">Choose this folder</b>.</p></li>
+<li><p>In <b class="ui">Ask Atlas</b>, tick <b class="ui">Let Atlas use tools</b>. Without the tick no file changes.</p></li>
+<li><p>Type a small, complete wish and press <b class="ui">Send</b>. For example: <em>Make index.html, a page that turns miles into kilometers. One field, one button, and a clear message when the field is empty.</em></p></li>
+<li><p>Atlas shows the whole file before it is written. Read it, then press <b class="ui">Yes</b>.</p></li>
+<li><p>Open the page from the file list. It runs beside your files and refreshes when a file changes.</p></li>
+</ol>
+<p>Then try the page: an empty field, a word in place of a number, a very large number. Tell the model exactly what you did and what you saw. The <a href="/guides/workspace.html">workspace guide</a> shows how to click a part of the page and talk about it, and how to take an answer's changes back.</p>
+
+<h2 id="good">What is a local coding model good at?</h2>
+<p>It does best with work that is small, that you can describe in a few sentences and that you can check by using it.</p>
+<p><strong>Good first jobs:</strong></p>
+<ul>
+<li>A page, a small tool or a simple game in one file</li>
+<li>Explaining a file somebody else wrote</li>
+<li>Changing colors, words and layout</li>
+<li>Writing tests for a function you know well</li>
+</ul>
+<p><strong>Expect trouble with:</strong></p>
+<ul>
+<li>A change that touches many files of a large project</li>
+<li>Anything with passwords, payments or data of other people</li>
+<li>A library that is newer than the model</li>
+<li>A wish with ten parts in one message</li>
+</ul>
+<p>Three habits help more than a clever question. Ask for one thing at a time. Keep the rules of the project in a file named <code>AGENTS.md</code>, which Atlas gives to every model. Save a version before each larger step.</p>
+
+<h2 id="stays">Does my code stay on my PC?</h2>
+<p>With a model on your own PC, the model sends your code nowhere. Two things can still reach the internet: a command that you allow, such as one that installs a package, and a tool such as GitHub that you connect. Atlas asks before it runs a command unless you let it work freely in that folder. Files that usually hold passwords, such as <code>.env</code>, are kept from the model's file tools.</p>
+
+<h2 id="tried">What has been tried, and what has not? {{state:partly}}</h2>
+<p>A 37 GB model built and tried out web pages in the Workspace on a Windows 11 PC with a 16 GB RTX 4080. It was shared between the card and ordinary memory and wrote 88 tokens a second. A token is a piece of a word. That was one model on one PC, and a smaller one on a smaller card will do less. AMD and Intel cards have not been tried. <a href="/tested.html#real">What ran on which PC</a></p>
+<details><summary>Do I have to know how to code?</summary><p>Not for a small page that you can judge by using it. For anything other people rely on, somebody who can read the code should look at it.</p></details>
+<details><summary>Does it work inside the editor I already use?</summary><p>Atlas has a workspace of its own and no add-on for other editors. Both can have the same folder open. Save your file in the editor before you ask the model to change it.</p></details>
+<details><summary>How can I tell whether the finished page really works?</summary><p>Try the edges yourself, or let the work pass an exam first: <a href="/answers/check-ai-code-before-done.html">how to make an AI prove that its work passes</a>.</p></details>

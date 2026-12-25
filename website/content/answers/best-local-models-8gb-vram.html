@@ -1,0 +1,47 @@
+<!--{"title":"Which AI models run on an 8 GB graphics card?","nav":"Models for 8 GB of VRAM","head":"Best local AI models for 8 GB VRAM: what really fits","description":"An 8 GB graphics card holds text models of up to about 9 billion parameters, and several picture models. See the sizes that fit and those that just miss.","group":"hardware","order":1,"words":"8GB VRAM, RTX 4060, RTX 3070, RTX 2080, 8 GB GPU, LLM for 8GB, 9B, 8B, 7B, Q4, what can I run, small graphics card, video card"}-->
+<p>An 8 GB graphics card runs text models of up to about 9 billion parameters when they are compressed to around 5 or 6 GB. In Atlas's list from {{models.date}}, 19 of 37 text models run well on such a card, and four of nine picture models do. A 12 billion model just misses.</p>
+<p>These are sums for a card that nothing else is using. They say what fits. Which model answers best is a different question, and this page does not rank them.</p>
+
+<h2 id="which">Which AI models fit in 8 GB of VRAM?</h2>
+<p>These are the larger ones that Atlas marks <b class="ui">Runs well</b> or <b class="ui">Fits, only just</b> on an 8 GB card. "Needs" is the graphics memory for the model, a conversation of about 8,000 tokens and some room to work in. A <a href="/guides/words.html#token">token</a> is a piece of a word.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Model</th><th scope="col">For</th><th scope="col">Download</th><th scope="col">Needs</th><th scope="col">Verdict</th></tr></thead><tbody>
+<tr><th scope="row"><code class="plain">Qwen3.5 9B</code></th><td>Text, reads pictures</td><td>5.2 GB</td><td>6.3 GB</td><td>Runs well</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 VL 8B Instruct</code></th><td>Text, reads pictures</td><td>5.4 GB</td><td>6.5 GB</td><td>Runs well</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 8B</code></th><td>Text</td><td>5.4 GB</td><td>6.6 GB</td><td>Runs well</td></tr>
+<tr><th scope="row"><code class="plain">Qwen2.5 Coder 7B Instruct</code></th><td>Text, made for code</td><td>5.1 GB</td><td>6.2 GB</td><td>Runs well</td></tr>
+<tr><th scope="row"><code class="plain">gemma 4 E4B it</code></th><td>Text, reads pictures</td><td>5.7 GB</td><td>6.8 GB</td><td>Fits, only just</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3.5 4B</code></th><td>Text, reads pictures</td><td>4.5 GB</td><td>5.5 GB</td><td>Runs well</td></tr>
+<tr><th scope="row"><code class="plain">Z-Image Turbo</code></th><td>Making pictures</td><td>6.2 GB</td><td>5.8 GB</td><td>Runs well</td></tr>
+<tr><th scope="row"><code class="plain">FLUX.2 Klein 4B</code></th><td>Making pictures</td><td>5.8 GB</td><td>6.1 GB</td><td>Runs well</td></tr>
+</tbody></table></div>
+<p>A picture model can need less than its download, because its files take turns on the card. The <a href="/models.html">table of all models</a> has the rest, with their licenses, and you can set it to your own memory.</p>
+
+<h2 id="misses">Which models are just too big for 8 GB?</h2>
+<p>Two well-known sizes fall just outside. <code class="plain">gemma 4 12B it</code> needs 7.9 GB, and a card with 8 GB cannot give all of it away: Atlas keeps about 0.3 GB free. <code class="plain">Qwen3 14B</code> needs 9.7 GB in the smallest file on the list.</p>
+<p>Both can still run partly from ordinary memory, noticeably slower. The page about <a href="/answers/model-too-big-for-vram.html">models bigger than the card</a> says when that is worth it.</p>
+
+<h2 id="other-programs">Do I really have 8 GB free?</h2>
+<p>Usually not. The desktop, a browser and games use the same memory. This is what Atlas would say about the same three models as other programs take more of the card:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Other programs hold</th><th scope="col">Qwen3.5 9B</th><th scope="col">Qwen3 8B</th><th scope="col">Qwen3.5 4B</th></tr></thead><tbody>
+<tr><th scope="row">Nothing</th><td>Runs well</td><td>Runs well</td><td>Runs well</td></tr>
+<tr><th scope="row">1 GB</th><td>Fits, only just</td><td>Runs well, in a smaller file</td><td>Runs well</td></tr>
+<tr><th scope="row">2 GB</th><td>Fits, only just</td><td>Slower, uses memory too</td><td>Runs well, in a smaller file</td></tr>
+</tbody></table></div>
+<p>So a 4B model is the relaxed choice if you keep a lot open. In the lines with "Fits, only just", the part of the 9B model that reads pictures waits in ordinary memory, and pictures take longer.</p>
+
+<h2 id="smaller-file">Why does the same model come in several sizes?</h2>
+<p>Model files are compressed, which is called quantizing. Names such as Q8, Q4 and Q3 say roughly how many bits are kept for each number. The makers of llama.cpp, the engine that Atlas uses for text, list <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">one 8B model at 7.95 GB as Q8 and 4.58 GB as Q4_K_M</a>. They add that compressing may cost some accuracy.</p>
+<p>On 8 GB this is a real choice. For <code class="plain">Qwen3.5 9B</code>, Atlas suggests a Q3 file of 5.2 GB because it leaves room to spare. The Q4_K_M file of 6.1 GB fits only just. In the <b class="ui">Detailed</b> view, each model on the <b class="ui">Models</b> tab has a list of all its files with a verdict for each.</p>
+
+<h2 id="try">How do I try one?</h2>
+<ol class="steps">
+<li><p><a href="/guides/install.html">Install Atlas</a>, press <b class="ui">Brains</b>, then the tab <b class="ui">Models</b>.</p></li>
+<li><p>Under <b class="ui">Good choices for this computer</b>, press <b class="ui">Download</b> beside a model marked <b class="ui">Runs well</b>.</p></li>
+<li><p>When it says "Ready. It is in your brains.", press <b class="ui">Try it</b>.</p></li>
+</ol>
+
+<h2 id="tried">What has been tried on a real 8 GB card?</h2>
+<p>{{state:partly}} Atlas ran text answers and <code class="plain">Z-Image Turbo</code> on an NVIDIA RTX 4060 laptop card with 8 GB. A picture of 1024 by 1024 points took about 25 seconds. The other picture models and all video models have not been run on a real card by this project, and most text models in the table have not been timed. See <a href="/tested.html">what is tested</a>.</p>
+<details><summary>Can an 8 GB card write text and make pictures at the same time?</summary><p>Not with the models in the table: a text model of 6 GB and a picture model of 6 GB do not fit together. They take turns. Atlas unloads one and loads the other by itself.</p></details>
+<details><summary>Can an 8 GB card make videos?</summary><p>One video model in the list, <code class="plain">Wan 2.1 1.3B</code>, fits only just: it needs 6.8 GB. Nobody on this project has run it on a real card yet.</p></details>
+<details><summary>Does the generation of the card matter?</summary><p>For what fits, only the memory counts. How fast it answers depends on the card. All cards with 8 GB get the same verdicts from Atlas, but only one NVIDIA card with 8 GB has been tried.</p></details>

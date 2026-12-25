@@ -1,0 +1,49 @@
+<!--{"title":"How do I run a model that is too big for my graphics memory?","nav":"Model too big for the card","head":"AI model too big for your VRAM? Three ways to run it","description":"Take a more compressed file, pick a model of experts that shares card and memory well, or accept a slow split. What each way needs and what it costs.","group":"hardware","order":4,"words":"not enough VRAM, out of memory, offload, CPU offload, RAM, MoE, mixture of experts, quantization, Q4, GPU layers, split, 27B on 8GB, 35B on 16GB, bigger than VRAM"}-->
+<p>To run a model that is too big for your graphics memory, first look for a smaller file of it. If none fits, let the card and ordinary memory share the work. Models of experts, with names like 35B A3B, keep much of their speed that way: a 37 GB one wrote 88 tokens a second on a 16 GB card. Others get much slower.</p>
+
+<h2 id="order">What should I try first?</h2>
+<ol>
+<li><strong>Free the card.</strong> A game or browser may hold the memory that is missing.</li>
+<li><strong>A smaller file of the same model.</strong> It costs some accuracy and no speed.</li>
+<li><strong>A model of experts, shared.</strong> It needs plenty of ordinary memory.</li>
+<li><strong>A smaller model.</strong> One that fits is usually nicer to use than a big one that crawls.</li>
+<li><strong>Any other model, shared.</strong> It works, slowly.</li>
+</ol>
+
+<h2 id="smaller-file">Does a smaller file make the model fit?</h2>
+<p>Often, but not always. Publishers offer most models in several degrees of compression. This is one model, <code class="plain">Qwen3 14B</code>, from Atlas's list of {{models.date}}. The percentage is the part that would lie on the card.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">File</th><th scope="col">8 GB card</th><th scope="col">12 GB card</th><th scope="col">16 GB card</th></tr></thead><tbody>
+<tr><th scope="row">Q8, 14.6 GB</th><td>46%</td><td>70%</td><td>94%</td></tr>
+<tr><th scope="row">Q6, 11.3 GB</th><td>59%</td><td>90%</td><td>Runs well</td></tr>
+<tr><th scope="row">Q5, 9.8 GB</th><td>67%</td><td>Fits, only just</td><td>Runs well</td></tr>
+<tr><th scope="row">Q4, 8.4 GB</th><td>78%</td><td>Runs well</td><td>Runs well</td></tr>
+</tbody></table></div>
+<p>So on 12 GB the smaller file solves it, and on 8 GB none does. Compressing <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">may introduce some accuracy loss</a>, says llama.cpp, the engine that Atlas uses for text. To see every file with its verdict, switch Atlas to the <b class="ui">Detailed</b> view and open the list of files on the model's card.</p>
+
+<h2 id="why-slow">Why is a model slow when it does not fit in VRAM?</h2>
+<p>An ordinary model needs all of its parts for every word. The part that lies in ordinary memory is worked on far more slowly, and every word has to pass through it. The fast card then spends its time waiting.</p>
+<p>A model of experts is built differently. It holds many specialized parts and uses a few for each word. The parts that every word needs go on the card, and most experts can wait in ordinary memory. A <a href="https://huggingface.co/blog/Doctor-Shotgun/llamacpp-moe-offload-guide">guide on Hugging Face</a> explains this way of dividing in detail.</p>
+
+<h2 id="which">Which big models share well?</h2>
+<p>These are marked <b class="ui">Shares card and memory</b> in Atlas on a PC with an 8 GB card and 32 GB of ordinary memory:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Model</th><th scope="col">Download</th><th scope="col">Whole on a card</th><th scope="col">Ordinary memory when shared</th></tr></thead><tbody>
+<tr><th scope="row"><code class="plain">gemma 4 26B A4B it</code></th><td>14.6 GB</td><td>16.3 GB</td><td>About 14 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 Coder 30B A3B Instruct</code></th><td>17.3 GB</td><td>19.4 GB</td><td>About 18 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3.6 35B A3B</code></th><td>19.7 GB</td><td>21.9 GB</td><td>About 18 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen4 35B A3B</code></th><td>35.6 GB</td><td>24.9 GB</td><td>About 20 GB, and 13 GB stay on the disk</td></tr>
+</tbody></table></div>
+<p>Sizes count 1 GB as 1,024 MB, and include the part that reads pictures. With the same card and only 16 GB of ordinary memory, Atlas calls all four too big. The ordinary memory is the limit here, more than the card. For your own PC, use the <a href="/models.html">table of all models</a>.</p>
+
+<h2 id="turn-on">How do I turn on sharing in Atlas?</h2>
+<ol class="steps">
+<li><p>Press <b class="ui">Brains</b>, then the tab <b class="ui">Models</b>.</p></li>
+<li><p>Under <b class="ui">How should models run?</b>, choose <b class="ui">Graphics card and memory together</b>.</p></li>
+<li><p>Download a model marked <b class="ui">Shares card and memory</b>. Close other big programs before you ask it something.</p></li>
+</ol>
+<p>Atlas measures the free memory at each load and works out the division itself. If a load fails, it tries two more careful ways. Picture and video models cannot be shared like this: they have to fit on the card.</p>
+
+<h2 id="tried">What was measured, and what not?</h2>
+<p>{{state:real}} The 88 tokens a second come from <code class="plain">Qwen4 35B A3B</code> on one Windows PC with an RTX 4080 and 32 GB of ordinary memory. Nobody timed the same model there without this split, so the figure is a working speed and no gain. Sharing on an 8 GB or 12 GB card has not been measured. <a href="/papers.html#experts">How the split works</a></p>
+<details><summary>What if it says "needs ordinary memory as well as the graphics card"?</summary><p>The setting is still <b class="ui">Graphics card only</b>. Change it as described above, or take a model that fits.</p></details>
+<details><summary>Can the disk replace missing memory?</summary><p>Only for special parts, such as the large lookup table in Qwen4 35B A3B, of which few rows are read at a time. If a PC runs out of memory and has to move a model to and from the disk, it gets very slow.</p></details>
+<details><summary>Can a second PC help?</summary><p>Yes, in principle. <a href="/guides/shared-model-split.html">Shared Model Split</a> spreads a model over the cards of linked PCs. It gives room and costs speed, and has not been tried with two real cards yet.</p></details>

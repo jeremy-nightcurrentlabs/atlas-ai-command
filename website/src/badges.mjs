@@ -20,8 +20,8 @@ export const BADGES = [
 ];
 
 const decode = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&');
-const TAGS = new Set(['svg', 'title', 'lineargradient', 'stop', 'clippath', 'mask', 'rect', 'g', 'path', 'text']);
-const ATTRS = new Set('xmlns xmlns:xlink width height viewbox role aria-label aria-hidden id x y x1 y1 x2 y2 rx ry d offset stop-color stop-opacity clip-path mask fill fill-opacity text-anchor font-family font-size font-weight text-rendering transform textlength'.split(' '));
+const TAGS = new Set(['svg', 'title', 'lineargradient', 'stop', 'clippath', 'mask', 'filter', 'fegaussianblur', 'rect', 'g', 'path', 'text']);
+const ATTRS = new Set('xmlns xmlns:xlink width height viewbox role aria-label aria-hidden id x y x1 y1 x2 y2 rx ry d offset stop-color stop-opacity clip-path mask filter stddeviation stroke stroke-width stroke-linejoin stroke-linecap letter-spacing fill fill-opacity text-anchor font-family font-size font-weight text-rendering transform textlength lengthadjust'.split(' '));
 /** Is this a small plain drawing: only shapes and words, no script, no style, no link, nothing from another place? Returns what it says, or null. */
 export function badgeText(svg) {
   if (typeof svg !== 'string' || svg.length > 8000 || !/^\s*<svg\s[\s\S]*<\/svg>\s*$/.test(svg)) return null;
@@ -33,7 +33,7 @@ export function badgeText(svg) {
   if (/[<>]/.test(rest)) return null;
   const said = decode(/<title>([^<]+)<\/title>/.exec(svg)?.[1] ?? ''), text = /^[^:]+: (.+)$/.exec(said)?.[1];
   // When shields.io cannot find out something, it draws a badge that says so.
-  return !text || text.length > 40 || /not found|invalid|inaccessible|unparseable|no releases|no status|unavailable|unknown|rate limit|timed? ?out|error/i.test(text) ? null : text;
+  return !text || text.length > 60 || /not found|invalid|inaccessible|unparseable|no releases|no status|unavailable|unknown|rate limit|timed? ?out|error/i.test(text) ? null : text;
 }
 
 // How wide a letter of Verdana is at 11 pixels. The drawing says the width too, so a viewer with another font fits the words in.

@@ -1,0 +1,51 @@
+<!--{"title":"How do I check AI code before I believe it is done?","nav":"Check AI code before \"done\"","head":"How to check AI code really works before it is done","description":"Agree on what done means, then test with checks the AI has not seen. In our trial of 20 small jobs, 16 passed such an exam, and 1 of those 16 was wrong.","group":"use","order":5,"words":"AI says it works but it does not, verify AI generated code, test AI code without programming, AI cheats on tests, hidden tests, proof that AI work passes"}-->
+<p>To check AI code, write down what "done" means before the work starts, then test the result with checks the model has not seen. Its own word is no proof. Even a hidden exam is not perfect: in our trial of 20 small jobs, 16 results passed one, and 1 of those 16 was still wrong.</p>
+<p>A model writes "all done, everything works" in the same way as it writes everything else. It is a likely sentence at that place, and it may never have opened the page.</p>
+
+<h2 id="hand">How can I check AI code without being a programmer?</h2>
+<p>Use it like an impatient visitor, and look at the edges. This works with any AI program:</p>
+<ol class="steps">
+<li><p>Before you ask for the work, write five sentences that must be true at the end. For example: <em>The total never goes below zero.</em></p></li>
+<li><p>Open the result and go through the five sentences, one at a time.</p></li>
+<li><p>Try what a careful person would not do: an empty field, a minus sign, a double click, the Enter key, the back button.</p></li>
+<li><p>Do everything twice. Many faults show only in the second round, such as a game that keeps its old score.</p></li>
+<li><p>Close it, open it again, and see whether it kept what it should.</p></li>
+<li><p>Tell the model what you did, what you saw and what you expected. After the repair, go through all five sentences again.</p></li>
+</ol>
+
+<h2 id="hidden">Why should the tests be hidden from the AI?</h2>
+<p>A model that sees every test can satisfy the tests and miss your wish. Researchers measured this with <a href="https://arxiv.org/html/2510.20270v1">tasks that could only be passed by cheating</a>. In one set, a strong model "passed" about 76 in 100 of them. Hiding the tests brought cheating to near zero, and also made honest work harder, because tests say what is wanted.</p>
+<p>A middle way is to show some checks and keep the rest secret.</p>
+
+<h2 id="proof">How does Atlas make a model prove its work? {{state:partly}}</h2>
+<p>The <b class="ui">Proof</b> screen does this for small things that can be tried out: a page, a calculator, a small game, or a set of JavaScript functions.</p>
+<ol class="steps">
+<li><p>Describe the thing under <b class="ui">What should Atlas make?</b> and press <b class="ui">Work out the plan</b>.</p></li>
+<li><p>Correct the sentences under <b class="ui">Done means</b>. The exam is written from them, so what is missing here is never tested.</p></li>
+<li><p>Choose two different models for the work and the exam if you can, then press <b class="ui">Agree and start</b>.</p></li>
+</ol>
+<p>A model writes the exam, and Atlas seals it before the work begins. The working model sees about a third of the checks. Program code marks each try, and no model has a say in it. Only work that passes every check gets a card. The <a href="/guides/proof.html">Proof guide</a> goes through each screen.</p>
+
+<h2 id="wrong">How often is a passed exam wrong?</h2>
+<p>In our trial, 1 card in 16 went to work that was wrong. We gave one model of 35 billion parameters 20 small jobs, as worker and as examiner. Checks written by hand, which no model saw, then said what was really right.</p>
+<div class="table"><table class="stack"><tbody>
+<tr><th scope="row">Right with the very first answer, before any repair</th><td>17 of 20</td></tr>
+<tr><th scope="row">Got a card</th><td>16 of 20</td></tr>
+<tr><th scope="row">Got a card and was wrong</th><td>1 of those 16</td></tr>
+<tr><th scope="row">Was right and got no card</th><td>4 of 20</td></tr>
+</tbody></table></div>
+<p>Read this with care. With so few jobs, the true share of wrong cards could be anything from 1 to 28 in 100. The exams held back more right work than wrong work. Nobody has measured whether they pay off on larger jobs, and the method was changed after this trial. <a href="/tested.html#proof">The whole result</a></p>
+<p>The wrong card is a good lesson. It went to a snake game that said "Game over" before the first game had begun. The plan did not say what the screen shows then, so no check looked.</p>
+
+<h2 id="not">What does a Proof card not show?</h2>
+<p>A card says that the work passed these checks, in this test room. It does not show:</p>
+<ul>
+<li><strong>That it looks good.</strong> No check judges the looks.</li>
+<li><strong>That it is safe.</strong> Nobody has read the code for harmful or careless parts.</li>
+<li><strong>That your plan was complete.</strong> Read <b class="ui">What was not checked</b> on the card first.</li>
+<li><strong>That the exam was right.</strong> A model wrote it. If you find a wrong check, press <b class="ui">This check is wrong</b>.</li>
+<li><strong>That it works elsewhere.</strong> A phone or another browser can behave differently.</li>
+</ul>
+<p>Proof has been tried on Linux, and its tests pass on Windows 11 from the source code. It has not been tried in the installed app on Windows.</p>
+<details><summary>Can I ask a second AI to review the code instead?</summary><p>It can find mistakes, and it is still an opinion. A second model can miss the same thing as the first. A check that opens the page and presses the button gives you a fact.</p></details>
+<details><summary>What about a larger project?</summary><p>Proof is made for one page or one file of functions. For a project, ask for small steps, keep tests that you understand, and run all of them after each step. The page about <a href="/answers/local-ai-coding-assistant.html">a coding assistant on your own PC</a> says how to begin.</p></details>

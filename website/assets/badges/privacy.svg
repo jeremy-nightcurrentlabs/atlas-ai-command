@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="191" height="20" viewBox="0 0 191 20" role="img" aria-label="Privacy Ratings: Atlas AI Command is graded B, 89 out of 100">
+<title>Privacy Ratings: Atlas AI Command is graded B, 89 out of 100</title>
+<linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="191" height="20" rx="3"/></clipPath>
+<g clip-path="url(#r)"><rect width="115" height="20" fill="#0b6e66"/><rect x="115" width="76" height="20" fill="#3f6e1c"/><rect width="191" height="20" fill="url(#s)"/></g>
+<g transform="translate(5 3) scale(0.4375)" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M16 6l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V9z"/><path d="M12.2 16.2l2.6 2.6 5-5.2"/></g>
+<g fill="#fff" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" font-size="11">
+<text x="24" y="15" fill="#010101" fill-opacity=".3" textLength="85" lengthAdjust="spacingAndGlyphs">Privacy Ratings</text>
+<text x="24" y="14" textLength="85" lengthAdjust="spacingAndGlyphs">Privacy Ratings</text>
+<text x="121" y="15" fill="#010101" fill-opacity=".3" font-weight="bold" textLength="64" lengthAdjust="spacingAndGlyphs">B · 89/100</text>
+<text x="121" y="14" font-weight="bold" textLength="64" lengthAdjust="spacingAndGlyphs">B · 89/100</text>
+</g>
+</svg>

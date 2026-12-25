@@ -1,0 +1,51 @@
+<!--{"title":"Can I run local AI on an AMD Radeon or Intel Arc card?","nav":"AMD and Intel Arc cards","head":"Local AI on AMD Radeon and Intel Arc, through Vulkan","description":"Yes: engines such as llama.cpp reach AMD and Intel cards through Vulkan on Windows and Linux. Which driver you need, speeds others measured, and the gaps.","group":"hardware","order":5,"words":"AMD GPU, Radeon RX 6600, RX 7600, RX 7900 XTX, RX 9070 XT, Intel Arc A770, B580, Vulkan, ROCm, CUDA alternative, without NVIDIA, Ubuntu, Mesa, video card"}-->
+<p>Yes, local AI runs on AMD Radeon and Intel Arc cards. Vulkan, a common way for programs to use a graphics card, works on both under Windows and Linux. Atlas has an engine for it, but Atlas has never run on a real AMD or Intel card, only on a simulated one. {{state:standin}} Expect surprises.</p>
+
+<h2 id="speed">How fast is AI on AMD and Intel cards?</h2>
+<p>Fast enough to chat with, going by other people's tests. Atlas's text engine is llama.cpp, and its project <a href="https://github.com/ggml-org/llama.cpp/discussions/10879">collects Vulkan results</a> that people send in, all with the same 7B model of 3.56 GB. These are from a copy of that page of October 28, 2026:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Card</th><th scope="col">Tokens written a second</th></tr></thead><tbody>
+<tr><th scope="row">AMD Radeon RX 7900 XTX</th><td>183</td></tr>
+<tr><th scope="row">AMD Radeon RX 9070 XT</th><td>137</td></tr>
+<tr><th scope="row">AMD Radeon RX 7600</th><td>58</td></tr>
+<tr><th scope="row">AMD Radeon RX 6600</th><td>51</td></tr>
+<tr><th scope="row">Intel Arc B580</th><td>70</td></tr>
+<tr><th scope="row">Intel Arc A770</th><td>53</td></tr>
+</tbody></table></div>
+<p>A <a href="/guides/words.html#token">token</a> is a piece of a word. These are single reports with different drivers and dates, made without Atlas. Take them as a sign that the way works, and not as a ranking of cards. Larger models are slower.</p>
+
+<h2 id="vulkan">Do I need ROCm or CUDA?</h2>
+<p>Not for Vulkan. CUDA is NVIDIA's own way to its cards. ROCm is AMD's, and llama.cpp has <a href="https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md">a separate build for it</a>, as it has one for Intel. Atlas comes with neither of those two. It uses the Vulkan build for every card that is not from NVIDIA, for text, pictures and videos.</p>
+
+<h2 id="driver">Which driver do I need?</h2>
+<p>You need the normal, current driver, with its Vulkan part.</p>
+<ul>
+<li><strong>Windows:</strong> install the newest driver from AMD or Intel. It brings Vulkan.</li>
+<li><strong>Ubuntu, Debian and Mint, with the <code>.deb</code> file:</strong> the install line on the <a href="/guides/install.html">install guide</a> brings what is needed.</li>
+<li><strong>Linux with the AppImage:</strong> install your system's Vulkan driver yourself. On Ubuntu:</li>
+</ul>
+<pre><code>sudo apt install libvulkan1 mesa-vulkan-drivers</code></pre>
+<p>On Linux your account must also be allowed to use the card. If it is not, Atlas says so and shows the command.</p>
+
+<h2 id="fits">Which models fit on a Radeon or Arc card?</h2>
+<p>The same ones as on any card with that much memory. Atlas does the same sums for all makers: the <a href="/models.html">table of models</a> lets you choose 6 to 24 GB. There are pages for <a href="/answers/best-local-models-8gb-vram.html">8 GB</a> and for <a href="/answers/local-ai-16gb-vram.html">12 and 16 GB</a>.</p>
+<p>What differs is how well Atlas can measure the card:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Card and system</th><th scope="col">Graphics memory in use</th></tr></thead><tbody>
+<tr><th scope="row">AMD or Intel card, Windows</th><td>Read from Windows</td></tr>
+<tr><th scope="row">AMD card, Linux</th><td>Read from the AMD driver</td></tr>
+<tr><th scope="row">Intel card, Linux</th><td>An estimate from the engine. Atlas is careful and keeps one model loaded at a time</td></tr>
+<tr><th scope="row">Graphics inside the processor</th><td>An estimate, because they borrow ordinary memory</td></tr>
+</tbody></table></div>
+<p>Windows also does not tell the temperature of many AMD and Intel cards. Without a reading, Atlas cannot pause by itself when the card gets hot. The guide says <a href="/guides/dashboard.html#heat">how to show it</a>.</p>
+
+<h2 id="check">How do I see that the card is used?</h2>
+<ol class="steps">
+<li><p>Open Atlas and look at the <b class="ui">Dashboard</b>. It names the card and shows its memory.</p></li>
+<li><p>Download a small model marked <b class="ui">Runs well</b> on the <b class="ui">Models</b> tab, and ask it something.</p></li>
+<li><p>Look at the Dashboard again. The graphics memory in use should have grown by about the size of the model.</p></li>
+</ol>
+<p>If it says "The graphics card cannot be used yet, so models run on the processor", the rest of the message names what is missing. <a href="/guides/fix-problems.html#card">More about cards that are not used</a></p>
+
+<h2 id="untried">What has nobody tried yet?</h2>
+<p>Finding and measuring these cards was tested with stand-ins, and the engine answered with tiny models on a simulated card. No picture or video has been made this way. If your work depends on the card, do not count on Atlas yet. If you like to try things, <a href="/tested.html#help">a report from a real card</a> helps a lot, whether it worked or not.</p>
+<details><summary>Do older AMD and Intel cards work?</summary><p>Only if their driver offers Vulkan to the engine. Atlas asks the engine first. If the card is not offered, models run on the processor and Atlas says so.</p></details>
+<details><summary>Which card is used when a PC has two?</summary><p>If one is from NVIDIA with a working driver, Atlas uses that. Otherwise a separate card comes before graphics built into the processor.</p></details>

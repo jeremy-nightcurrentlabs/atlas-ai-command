@@ -1,0 +1,52 @@
+<!--{"title":"What is a GGUF file, and how do I open one?","nav":"Open a GGUF file","head":"How to open a GGUF file on Windows and Linux","description":"A GGUF file is an AI model in one file. You run it with a program such as Atlas instead of opening it: add its full path, then ask it a question.","group":"use","order":3,"words":".gguf extension, run gguf locally, gguf viewer, Q4_K_M meaning, quantization, which gguf to download, gguf not loading, 00001-of"}-->
+<p>To open a GGUF file, you load it in a program that runs AI models. A double-click does nothing useful, because the file is a model: billions of numbers, with a description of how to use them. Your PC needs free memory of about the size of the file plus a tenth, and about 0.7 GB more.</p>
+<p>The format was made for running models with <a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">GGML and programs built on it</a>. Its idea is that one file holds everything needed to load the model.</p>
+
+<h2 id="name">What do the letters in the file name mean?</h2>
+<p>The name tells you the model, its size and how strongly it was compressed. Take <code>Qwen3-8B-Q4_K_M.gguf</code>:</p>
+<ul>
+<li><code>Qwen3</code> is the model.</li>
+<li><code>8B</code> says that it has about 8 billion numbers. More usually means that it knows more and needs more memory.</li>
+<li><code>Q4_K_M</code> is the compression. The number after Q is roughly how many bits are kept for each number.</li>
+<li><code>00001-of-00003</code>, if it is there, means the model was cut into three files. You need all of them.</li>
+</ul>
+<p>Compression makes a file smaller and can cost some accuracy. The makers of llama.cpp, the engine that Atlas uses for text, <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">measured one model with 8 billion numbers</a>. The last column is our sum, with the rule from the top of this page:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Ending</th><th scope="col">Size of the file</th><th scope="col">Memory to plan for</th></tr></thead><tbody>
+<tr><th scope="row">Q3_K_M</th><td>3.7 GB</td><td>About 4.7 GB</td></tr>
+<tr><th scope="row">Q4_K_M</th><td>4.6 GB</td><td>About 5.6 GB</td></tr>
+<tr><th scope="row">Q6_K</th><td>6.1 GB</td><td>About 7.3 GB</td></tr>
+<tr><th scope="row">Q8_0</th><td>8.0 GB</td><td>About 9.3 GB</td></tr>
+<tr><th scope="row">F16, not compressed this way</th><td>15.0 GB</td><td>About 16.9 GB</td></tr>
+</tbody></table></div>
+<p>If several files of one model are offered, <code>Q4_K_M</code> is the usual middle way. Take a larger one if it still fits on your graphics card. A long conversation needs more memory than this.</p>
+
+<h2 id="run">How do I run a GGUF file on Windows or Linux?</h2>
+<p>With Atlas you type where the file is, and it stays where it is. Nothing is copied.</p>
+<ol class="steps">
+<li><p><a href="/guides/install.html">Install Atlas</a> and open <b class="ui">Brains</b>. Under <b class="ui">Add a brain</b>, choose <b class="ui">A model file on this PC</b>.</p></li>
+<li><p>Leave <b class="ui">What kind of model</b> on <b class="ui">A text model (one model file)</b>.</p></li>
+<li><p>Under <b class="ui">Where the model file is</b>, type the full path. On Windows that looks like <code>C:\Models\my-model.gguf</code>, on Linux like <code>/home/you/models/my-model.gguf</code>.</p></li>
+<li><p>Give it a name if you like, and press <b class="ui">Add this brain</b>. Atlas reads the start of the file and refuses one that is no model.</p></li>
+<li><p>Open <b class="ui">Try it</b>, pick it under <b class="ui">Answered by</b>, and ask something. The first answer waits while the file loads.</p></li>
+</ol>
+<p>A GGUF file can also be a picture model. Those need two more files, a text encoder and a finisher called VAE: see <a href="/guides/models.html#own">using a model you already have</a>.</p>
+
+<h2 id="wrong">Why does my GGUF file not load?</h2>
+<p>Most often the path is written differently, the download is not whole, or the model is too big.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What Atlas says</th><th scope="col">What to do</th></tr></thead><tbody>
+<tr><th scope="row">Choose a model file on this PC, with its full path</th><td>Remove quotation marks around the path. Windows adds them with "Copy as path". On Linux, write <code>/home/you</code> in place of <code>~</code>. A path on a network share is refused.</td></tr>
+<tr><th scope="row">That is not a model file Atlas can read: the file does not start the way a model file does</th><td>You probably saved a web page, or another kind of file with this name. Download it again.</td></tr>
+<tr><th scope="row">That is not a model file Atlas can read: the file is damaged</th><td>The download stopped early. Compare its size with the one on the website.</td></tr>
+<tr><th scope="row">The model file was not found</th><td>It was moved or renamed. Remove the brain and add it with the new path.</td></tr>
+</tbody></table></div>
+<p>On Linux you can look at the first four letters yourself. This prints <code>GGUF</code> for a real one:</p>
+<pre><code>head -c 4 my-model.gguf</code></pre>
+
+<h2 id="safe">Is a GGUF file safe to download?</h2>
+<p>A GGUF file holds numbers and descriptions, and is not a program that starts by itself. A file made on purpose can still attack a fault in the program that reads it. One such fault in llama.cpp was <a href="https://github.com/ggml-org/llama.cpp/security/advisories/GHSA-vgg9-87g3-85w8">published and fixed in July 2025</a>. So take files from publishers you know, and keep the program that runs them up to date.</p>
+<p>You can look inside before you download: Hugging Face, where many of these files are, <a href="https://huggingface.co/docs/hub/gguf">shows the description and the parts of a GGUF file</a> on its website.</p>
+
+<h2 id="untried">What have we not tried?</h2>
+<p>Atlas has run GGUF models on two Windows 11 PCs with NVIDIA cards. On Linux only tiny ones have run. The models in Atlas's own list are all in one file, and we have not tried adding one that was cut into several. <a href="/tested.html">What is tested</a></p>
+<details><summary>Can I read or change what is inside?</summary><p>You can read the description, such as the name, the license and the longest text it can take. The numbers mean nothing to a person. Changing how a model answers takes other tools, and usually the original model.</p></details>
+<details><summary>Can I delete the GGUF file after adding it?</summary><p>No. Atlas reads the file each time it loads the model. If you remove the brain in Atlas, a file that you added yourself stays on your disk.</p></details>

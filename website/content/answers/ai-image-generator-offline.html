@@ -1,0 +1,49 @@
+<!--{"title":"Can I run an AI image generator offline on my own PC?","nav":"Make AI pictures offline","head":"Free AI image generator, offline on your own PC","description":"Yes, for free and without an account. You need a graphics card with about 8 GB of memory and a download of about 6 GB. After that it works offline.","group":"use","order":1,"words":"AI art without internet, text to image locally, no sign up picture generator, no watermark, private AI pictures, VRAM for image generation"}-->
+<p>Yes, an AI image generator can run offline on your own PC, for free and without signing up. A graphics card with 8 GB of memory is a good start. You download a picture model once, about 6 GB for one that suits such a card. After that your descriptions and pictures stay on your PC.</p>
+<p>A picture model is a file, or a small set of files, that has learned to turn words into pictures. The internet is needed to fetch it, and not to use it.</p>
+
+<h2 id="card">Which graphics card do I need to make AI pictures?</h2>
+<p>With 8 GB of graphics memory you have a choice of models, and with 6 GB hardly any. This is what Atlas's own list, dated 20 December 2026, offers when nothing else uses the card:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Graphics memory</th><th scope="col">A model that fits</th><th scope="col">Download</th><th scope="col">Atlas's note</th></tr></thead><tbody>
+<tr><th scope="row">6 GB</th><td>FLUX.2 Klein 4B, not tried by us</td><td>5.1 GB</td><td>Fits, only just</td></tr>
+<tr><th scope="row">8 GB</th><td>Z-Image Turbo</td><td>6.2 GB</td><td>Runs well</td></tr>
+<tr><th scope="row">12 GB</th><td>Z-Image Turbo, a finer version</td><td>8.8 GB</td><td>Runs well</td></tr>
+<tr><th scope="row">16 GB</th><td>Krea 2 Turbo, not tried by us</td><td>12.4 GB</td><td>Runs well</td></tr>
+</tbody></table></div>
+<p>The makers of Z-Image Turbo <a href="https://huggingface.co/Tongyi-MAI/Z-Image-Turbo">name 16 GB for the original</a>. Smaller cards can use compressed versions, and those are what Atlas downloads. The <a href="/models.html">table of all models</a> lets you choose your own memory.</p>
+<p>Without a graphics card the processor draws. That works, and one picture can take many minutes.</p>
+
+<h2 id="steps">How do I make a picture without the internet? {{state:real}}</h2>
+<p>With Atlas you need the internet for the first two steps only.</p>
+<ol class="steps">
+<li><p><a href="/guides/install.html">Install Atlas</a> on Windows or Linux. It is one file of about 1 GB, and it asks for no account.</p></li>
+<li><p>Press <b class="ui">Brains</b>, then <b class="ui">Models</b>. Under <b class="ui">Making pictures</b>, press <b class="ui">Download</b> below a model marked <b class="ui">Runs well</b>. Wait until it says that it is in your brains.</p></li>
+<li><p>Turn off Wi-Fi or pull out the network cable, if you want to see for yourself that nothing is needed from outside.</p></li>
+<li><p>Open <b class="ui">Try it</b>. Under <b class="ui">Describe the picture</b>, type what you want to see and press <b class="ui">Make the picture</b>.</p></li>
+<li><p>Press <b class="ui">Keep this picture</b> if you like it. Atlas deletes its own copy of the others after 7 days, unless you choose another time.</p></li>
+</ol>
+<p>Atlas's list notes about 25 seconds for a picture of 1024 by 1024 points with Z-Image Turbo on a card with 8 GB. The first one takes longer, because the model has to load. Sizes, seeds and the same picture again are in the <a href="/guides/ask-and-pictures.html#picture">guide to making pictures</a>.</p>
+
+<h2 id="free">Is it really free, also for business?</h2>
+<p>The programs and the models in the table cost nothing to download, and each model has a license that says what you may do. This matters most when you sell something:</p>
+<ul>
+<li><strong>Z-Image Turbo and FLUX.2 Klein 4B</strong> are under the Apache 2.0 license, which allows business use.</li>
+<li><strong>Krea 2 Turbo</strong> is free for personal use, and for a business that earns less than 1 million dollars a year.</li>
+<li><strong>Some others</strong> are for research or personal use only. Atlas writes such limits on the model's card.</li>
+</ul>
+<p>Read the license on the model's own page before you use pictures for work. You pay for electricity, and there is no number of pictures after which you have to pay or wait.</p>
+
+<h2 id="online">What is worse than with an online service?</h2>
+<p>You give up some ease, and perhaps some quality, for privacy and for having no limit.</p>
+<ul>
+<li><strong>Your card sets the limit.</strong> An online service can use a model far larger than a home card holds.</li>
+<li><strong>Words and hands go wrong.</strong> Look closely at writing in a picture, at fingers and at small faces before you use it.</li>
+<li><strong>The card is busy.</strong> A game or a video program at the same time takes memory away. Close it first, or the picture may fail or crawl.</li>
+<li><strong>It starts from words.</strong> The picture box in Atlas takes a description. It has no button to change a photo you already have.</li>
+</ul>
+
+<h2 id="untried">What has nobody tried yet?</h2>
+<p>We have made pictures on NVIDIA cards under Windows 11, with Z-Image Turbo only. The other eight picture models in the list are set up as their makers advise and have not been run by us. Pictures on an AMD or Intel card have not been tried either. <a href="/tested.html#cards">Which cards have been tried</a></p>
+<details><summary>Do the pictures have a watermark?</summary><p>Atlas puts no visible mark on a picture. If you publish one, it is fair to say that an AI model made it, and some places require that.</p></details>
+<details><summary>Can the same model also answer questions?</summary><p>No. A model that draws cannot chat, and a model that writes cannot draw. You can have one of each. If both do not fit on the card together, Atlas lets them take turns.</p></details>
+<details><summary>Why does the same description give another picture each time?</summary><p>Each picture starts from a random number, called a seed. Use the same seed, words, size and model to get the same picture back.</p></details>

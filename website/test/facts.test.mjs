@@ -15,6 +15,8 @@ const pages = under(path.join(root, 'content'), /\.html$/), code = decode(under(
 const ELSEWHERE = new Set([
   'More info', 'Run anyway', // The warning of Windows before a program that is not signed
   'Windows Security', 'App & browser control', // Settings of Windows
+  'Performance', 'GPU', 'Dedicated GPU memory', // Task Manager of Windows
+  'Additional Drivers', 'Apply changes', 'Driver Manager', 'Apply Changes', // The driver programs of Ubuntu and Linux Mint
   'Report a vulnerability', // A button of GitHub
   'Share', // A button of Tailscale
 ]);

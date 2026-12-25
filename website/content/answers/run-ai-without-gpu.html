@@ -1,0 +1,48 @@
+<!--{"title":"Can I run AI on a PC without a graphics card?","nav":"AI without a graphics card","head":"Run AI without a GPU: what a normal PC can do","description":"Yes. Small text models run on the processor, slowly. How much memory they need, what speed to expect, and why pictures take minutes without a card.","group":"hardware","order":3,"words":"no GPU, CPU only, no graphics card, no video card, integrated graphics, built-in graphics, laptop, old PC, 8 GB RAM, 16 GB RAM, office PC, mini PC, small models"}-->
+<p>Yes, you can run AI without a graphics card. Small text models work on the processor of an ordinary PC, only slowly. With 16 GB of memory, 24 of the 37 text models in Atlas's list from {{models.date}} can run, and with 8 GB, 15 can. Pictures take many minutes, and videos are not offered.</p>
+
+<h2 id="speed">How fast is AI on a processor alone?</h2>
+<p>Expect ten or more tokens a second from a very small model, and only a few from a larger one. The site It's FOSS <a href="https://itsfoss.com/testing-local-llms-without-gpu">timed eight models</a> in May 2026 on a laptop with an Intel i5 processor and about 12 GB of memory, without using a graphics card and without Atlas:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Size of the model</th><th scope="col">Tokens a second</th><th scope="col">An answer of 400 tokens</th></tr></thead><tbody>
+<tr><th scope="row">0.6B</th><td>34 to 36</td><td>About 12 seconds</td></tr>
+<tr><th scope="row">1B</th><td>About 19</td><td>About 20 seconds</td></tr>
+<tr><th scope="row">E2B</th><td>About 10</td><td>About 40 seconds</td></tr>
+<tr><th scope="row">3.8B</th><td>About 7</td><td>About 1 minute</td></tr>
+<tr><th scope="row">8B</th><td>About 3</td><td>More than 2 minutes</td></tr>
+</tbody></table></div>
+<p>A <a href="/guides/words.html#token">token</a> is a piece of a word. The last column is our own division, and leaves out the time to read your question. A long text to read first adds to the wait. Your processor and memory will give other numbers.</p>
+
+<h2 id="memory">How much memory does AI need without a GPU?</h2>
+<p>Atlas counts the model file, about a tenth on top, and 1 GB to work in. All of that may take at most 70 percent of the memory of the PC, so that Windows or Linux and your other programs have room. This gives:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Model</th><th scope="col">Download</th><th scope="col">Smallest PC memory</th></tr></thead><tbody>
+<tr><th scope="row"><code class="plain">Qwen3.5 0.8B</code></th><td>0.6 GB</td><td>8 GB</td></tr>
+<tr><th scope="row"><code class="plain">gemma 3 1b it</code></th><td>0.9 GB</td><td>8 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3.5 2B</code></th><td>1.8 GB</td><td>8 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 4B</code></th><td>2.3 GB</td><td>8 GB</td></tr>
+<tr><th scope="row"><code class="plain">gemma 4 E2B it</code></th><td>4.0 GB</td><td>8 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 8B</code></th><td>4.7 GB</td><td>16 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 14B</code></th><td>8.4 GB</td><td>16 GB</td></tr>
+<tr><th scope="row"><code class="plain">gemma 4 26B A4B it</code></th><td>14.6 GB</td><td>32 GB</td></tr>
+</tbody></table></div>
+<p>We looked at PCs with 8, 16 and 32 GB. That a model fits does not make it pleasant: without a card, Atlas suggests only models with a file of up to about 3.3 GB. Choose <b class="ui">None</b> as the graphics memory in the <a href="/models.html">table of all models</a> to see the others.</p>
+
+<h2 id="built-in">What about graphics built into the processor?</h2>
+<p>Many PCs without a card have graphics inside the processor. Atlas tries to use them, and then the note on a model says <b class="ui">Runs, but not fast</b>. They borrow ordinary memory, so they give no extra room. {{state:standin}} Nobody has tried this on a real AMD or Intel chip yet. If Atlas cannot use them, the processor does the work.</p>
+
+<h2 id="good-for">What is a small model good for?</h2>
+<p>Short jobs where you can see at once whether the result is right suit it best: rewording a message, summing up a page you paste in, making a list, explaining a term. Small models know less and make more mistakes than large ones, so do not rely on one for facts.</p>
+<p>With tools off, your text stays on the PC, as with any model that runs there. A graphics card makes no difference to that.</p>
+
+<h2 id="start">How do I start?</h2>
+<ol class="steps">
+<li><p><a href="/guides/install.html">Install Atlas</a>. The setup looks at the PC and says if it found no graphics card.</p></li>
+<li><p>Take a model from <b class="ui">Small and quick</b> on the <b class="ui">Models</b> tab. Its note says <b class="ui">Slow, no graphics card</b>, which is expected.</p></li>
+<li><p>Close big programs, press <b class="ui">Download</b>, then <b class="ui">Try it</b>, and ask something short.</p></li>
+</ol>
+<p>If there is a card in the PC and Atlas does not see it, look at <a href="/guides/fix-problems.html#card">what to do when the card is not used</a>.</p>
+
+<h2 id="tried">What has been tried?</h2>
+<p>{{state:partly}} Each time installers are made, a tiny model answers on clean Windows and Ubuntu computers without a graphics card. We have not timed larger models on a processor, which is why the speeds above come from somebody else.</p>
+<details><summary>Can I make pictures without a graphics card?</summary><p>Yes, with patience. With 16 GB of memory, seven of the nine picture models in the list can run on the processor, and one picture can take many minutes.</p></details>
+<details><summary>Does more memory make it faster?</summary><p>It lets a bigger model fit, and a bigger model is slower. More memory helps speed only if the PC was running out of it before.</p></details>
+<details><summary>Can I use a PC with a graphics card from my laptop?</summary><p>Atlas is made for that too: a PC with a card can answer for <a href="/guides/people.html">people you invite</a>, in their browser, or for <a href="/guides/link-pcs.html">another PC you link</a>. Neither has been tried between real devices yet.</p></details>

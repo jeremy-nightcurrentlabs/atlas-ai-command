@@ -1,0 +1,49 @@
+<!--{"title":"How do I run AI locally on Windows 11 or 10?","nav":"Run AI on Windows","head":"How to run AI locally on Windows 11 or 10, no commands","description":"Install one program, download a model of about 3 to 6 GB, and ask. With a graphics card of 6 GB or more it is quick, and you never open a command line.","group":"begin","order":1,"words":"local AI Windows, run LLM on Windows PC, AI on my own PC, offline chatbot Windows 11, Windows 10, without command line, no terminal, no PowerShell, no Docker, S mode, Copilot+ PC"}-->
+<p>To run AI locally on Windows 11 or 10, install a program that comes with its engine, let it download a model, and type a question. You need no command line. A good model for everyday chat is a download of about 5 GB and fits on a graphics card with 8 GB. Smaller ones run without a card, slowly.</p>
+
+<h2 id="pc">Can my Windows PC run AI locally?</h2>
+<p>Most 64-bit PCs can run a small model, and the memory on the graphics card decides how large a model runs quickly. Windows shows you what you have:</p>
+<ol class="steps">
+<li><p>Press Ctrl, Shift and Esc together. Task Manager opens.</p></li>
+<li><p>Go to <b class="ui">Performance</b> and choose <b class="ui">Memory</b>. The number at the top is your ordinary memory.</p></li>
+<li><p>Choose <b class="ui">GPU</b>. If there are two, look at both, because many laptops have a small one in the processor as well. Read <b class="ui">Dedicated GPU memory</b>.</p></li>
+</ol>
+<p>Go by the dedicated number. Shared memory is <a href="https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/">ordinary memory that the card may borrow</a>, and it is much slower for this.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Dedicated memory</th><th scope="col">A text model that suits it</th><th scope="col">Download</th></tr></thead><tbody>
+<tr><th scope="row">No graphics card</th><td data-l="A text model that suits it">Qwen3.5 2B or 4B, slowly</td><td data-l="Download">1.8 to 3.2 GB</td></tr>
+<tr><th scope="row">6 GB</th><td data-l="A text model that suits it">Qwen3.5 4B</td><td data-l="Download">3.2 GB</td></tr>
+<tr><th scope="row">8 GB</th><td data-l="A text model that suits it">Qwen3.5 9B</td><td data-l="Download">5.2 GB</td></tr>
+<tr><th scope="row">12 GB</th><td data-l="A text model that suits it">gemma 4 12B or Qwen3 14B</td><td data-l="Download">6.7 to 8.4 GB</td></tr>
+</tbody></table></div>
+<p>These are the sums Atlas does for its own list, on a PC with 16 GB of ordinary memory where nothing else uses the card. The <a href="/models.html">table of models</a> does the same for other sizes.</p>
+
+<h2 id="steps">How do I set it up without the command line?</h2>
+<p>With Atlas it takes one file and a short setup. {{state:partly}} Real models ran on two Windows 11 PCs with NVIDIA cards.</p>
+<ol class="steps">
+<li><p>Get the Windows file from the <a href="/download.html#windows">download page</a>. It is about 1 GB, with the engines inside.</p></li>
+<li><p>Double-click it. Windows will probably warn you, because the beta is not signed yet. Press <b class="ui">More info</b>, then <b class="ui">Run anyway</b>. You can <a href="/guides/install.html#check">check the file</a> before that.</p></li>
+<li><p>The setup opens by itself. On the page for your first brain, press <b class="ui">Download it</b>. Atlas has measured your PC and suggests a model that fits.</p></li>
+<li><p>Finish the setup, open <b class="ui">Try it</b>, type a question and press <b class="ui">Send</b>.</p></li>
+</ol>
+<p>The first answer waits while the model loads. After that the words appear one by one. The guide to your <a href="/guides/first-steps.html">first steps</a> goes on from here, up to your first picture.</p>
+
+<h2 id="windows-10">Does it work on Windows 10 too?</h2>
+<p>Yes, Atlas installs on Windows 10 with a 64-bit Intel or AMD processor. Nobody has tried it there with a full-size model yet: both PCs in our tests have Windows 11.</p>
+<p>Think about the system itself as well. Microsoft ended support for Windows 10 on October 14, 2025. It <a href="https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/windows-10-support-has-ended-on-october-14-2025">keeps working, without security updates</a>, unless the PC is in the program for extended ones. A model that runs at home does not make an old system safer.</p>
+
+<h2 id="stops">What can stop it on Windows?</h2>
+<p>Four things about the PC itself can get in the way:</p>
+<ul>
+<li><strong>S mode.</strong> Some new laptops run <a href="https://support.microsoft.com/en-us/windows/experience/platform-variants/windows-10-and-windows-11-in-s-mode-faq">only apps from the Microsoft Store</a>. Leaving S mode is free, and you cannot go back.</li>
+<li><strong>Smart App Control.</strong> On some Windows 11 PCs it blocks programs that are not signed, with no button to go on. Atlas <a href="/guides/fix-problems.html#smart-app-control">cannot be installed while it is on</a>.</li>
+<li><strong>An ARM processor.</strong> Look under Settings, System, About. If the system type says ARM, you need a program made for it. Atlas has no such version yet.</li>
+<li><strong>An old graphics driver.</strong> If answers crawl on a PC with a good card, install the current driver from the maker of the card and restart.</li>
+</ul>
+
+<h2 id="untried">What has nobody tried yet?</h2>
+<p>On Windows, Atlas has met cards with 8 and 16 GB from NVIDIA. No real AMD or Intel card has run it. Other sizes, and full-size models on Windows 10, are untried too. The page about <a href="/tested.html">what is tested</a> has the full list.</p>
+
+<h2 id="questions">Other questions about AI on a Windows PC</h2>
+<details><summary>Do I need Docker, Python or WSL to run AI on Windows?</summary><p>No, as long as the program brings its own engine. Some projects for developers ask for these. Atlas needs none of them.</p></details>
+<details><summary>Do I need administrator rights?</summary><p>Not for Atlas. It installs for your own account only. A new graphics driver usually does need an administrator.</p></details>
+<details><summary>Does a local model slow down my PC?</summary><p>While it answers, yes: it uses the graphics card or the processor fully. A loaded model also holds memory. Atlas lets go of a model that nobody has used for five minutes, and <b class="ui">Pause</b> does it at once.</p></details>

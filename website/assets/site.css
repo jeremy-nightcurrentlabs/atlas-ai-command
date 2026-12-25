@@ -10,8 +10,10 @@
 @font-face{font-family:"JetBrains Mono";src:url(fonts/JetBrainsMono-latin.woff2) format("woff2");font-display:swap}
 /* Stand-ins with the measurements of our faces, so that the text does not jump when a font arrives. */
 @font-face{font-family:"Michroma Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");size-adjust:139.4%;ascent-override:83%;descent-override:19.1%;line-gap-override:0%}
-@font-face{font-family:"Inter Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");size-adjust:104.5%;ascent-override:92.7%;descent-override:23.1%;line-gap-override:0%}
+@font-face{font-family:"Inter Stand-in";src:local("Arial Bold"),local("Arial-BoldMT"),local("Liberation Sans Bold"),local("Roboto Bold"),local("Roboto-Bold"),local("Arial"),local("Roboto");font-weight:550 900;size-adjust:99.3%;ascent-override:97.6%;descent-override:24.3%;line-gap-override:0%}
+@font-face{font-family:"Inter Stand-in";src:local("Arial"),local("Liberation Sans"),local("Roboto");font-weight:100 549;size-adjust:104%;ascent-override:93.1%;descent-override:23.2%;line-gap-override:0%}
 @font-face{font-family:"Mono Stand-in";src:local("Consolas");size-adjust:109.1%;ascent-override:93.5%;descent-override:27.5%;line-gap-override:0%}
+@font-face{font-family:"Mono Stand-in 2";src:local("Menlo"),local("Menlo Regular"),local("DejaVu Sans Mono"),local("Liberation Mono"),local("Roboto Mono"),local("Droid Sans Mono"),local("Courier New");ascent-override:102%;descent-override:30%;line-gap-override:0%}
 
 :root{color-scheme:light dark;
 --bg:light-dark(#f3eee2,#080d1a);--bar:light-dark(#ebe4d4,#060a15);--surface:light-dark(#fbf8f0,#0d1426);--raised:light-dark(#ebe4d3,#19243f);--inset:light-dark(#ece5d5,#050914);
@@ -19,7 +21,7 @@
 --brass:light-dark(#7d580c,#d8b46a);--fill:light-dark(#9c731a,#d8b46a);--star:light-dark(#1f3f7a,#bcd0f0);
 --btn:light-dark(#0e1a33,#d8b46a);--btn-hi:light-dark(#1c2c50,#ebcf92);--btn-ink:light-dark(#fbf8f0,#171104);
 --go:light-dark(#0a6e46,#3dd598);--pause:light-dark(#a04506,#ff8f40);--finish:light-dark(#4a40a8,#9da5ff);--stop:light-dark(#a81846,#f4587c);--on:light-dark(#fffdf7,#06101f);
---text:Inter,"Inter Stand-in","Segoe UI",system-ui,sans-serif;--display:Michroma,"Michroma Stand-in",Bahnschrift,sans-serif;--mono:"JetBrains Mono","Mono Stand-in","Cascadia Mono",Menlo,ui-monospace,monospace;
+--text:Inter,"Inter Stand-in","Segoe UI",system-ui,sans-serif;--display:Michroma,"Michroma Stand-in",Bahnschrift,sans-serif;--mono:"JetBrains Mono","Mono Stand-in","Mono Stand-in 2","Cascadia Mono",Menlo,ui-monospace,monospace;
 --caps:400;--tight:-.018em;
 --wide:79.5rem;--side:max(16px,min(4vw,40px))}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -101,7 +103,8 @@ h1+.lead{margin-top:16px}.more{font-weight:600}
 .mastodon label{display:block;margin-bottom:6px;font-size:.9375rem;color:var(--ink2)}.pop .fine{font-size:.875rem;line-height:1.5;color:var(--ink3)}
 ::placeholder{color:var(--ink3);opacity:1}
 :root:not(.js) .js-only{display:none}
-.tip{background:var(--raised);border-bottom:1px solid var(--line);font-size:.9688rem}.tip .wrap{display:flex;align-items:center;justify-content:center;gap:8px 16px;padding-block:4px}.tip .btn{min-height:44px;padding:4px 12px;border-color:transparent;font-size:.9375rem}.tip a{font-weight:600}
+/* The line stands at the foot of the window, so nothing on the page moves when it comes. */
+.tip{position:fixed;inset-inline:0;bottom:0;z-index:4;background:var(--raised);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);font-size:.9688rem}html:has(.tip){scroll-padding-bottom:5rem}body:has(>.tip){padding-bottom:4rem}.tip .wrap{display:flex;align-items:center;justify-content:center;gap:8px 16px;padding-block:4px}.tip .btn{min-height:44px;padding:4px 12px;border-color:transparent;font-size:.9375rem}.tip a{font-weight:600}
 
 /* The foot of every page */
 footer{background:var(--bar);border-top:1px solid var(--line);margin-top:clamp(56px,8vw,112px);padding-block:56px 32px;color:var(--ink2)}
@@ -178,7 +181,7 @@ details:target{box-shadow:-10px 0 0 var(--bg),-14px 0 0 var(--fill)}tr:target{ba
 .band{padding-block:clamp(56px,6.5vw,104px)}.band+.band{border-top:1px solid var(--line)}.band .lead{margin-top:14px}.wrap>.band+.band{border-top:0}.band.alt{background:var(--bar)}.band.alt,.top{--raised:light-dark(#dcd3bd,#19243f)}.band.flush,.flush{padding-bottom:0}.band.alt .flow{--bg:var(--bar)}
 .hero{position:relative;overflow:clip;padding-block:clamp(36px,4.6vw,76px)}.hero .wrap{position:relative;display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:clamp(32px,5vw,76px);align-items:center}
 .hero>.wrap+.wrap{display:block}.hero .facts{margin-top:clamp(32px,4vw,60px)}
-.hero h1{font-size:clamp(min(1.625rem,11vw),.1rem + 3.1vw,2.75rem)}.hero .lead{margin-top:22px;max-width:33em}.hero .actions{margin-top:30px}.hero .fine{margin-top:20px;font-size:.9688rem;color:var(--ink3);max-width:36em}
+.hero h1{font-size:clamp(min(1.625rem,11vw),.1rem + 3.1vw,2.75rem)}.hero .lead{margin-top:22px;max-width:33em}.hero .actions{margin-top:30px}.hero .fine{margin-top:20px;font-size:.96rem;color:var(--ink3);max-width:36em}
 .sky{position:absolute;inset:0;width:100%;height:100%;color:var(--fill);opacity:.26;pointer-events:none;mask:linear-gradient(90deg,#0004,#0004 40%,#000 62%)}
 .panel{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,2vw,26px);box-shadow:0 16px 40px light-dark(#3c30141f,#0007)}
 .panel .dial{display:block;width:min(100%,290px);margin:0 auto -14px}.dial-num{font:500 38px var(--mono)}.dial-cap{font:15px var(--text)}
@@ -201,7 +204,11 @@ details:target{box-shadow:-10px 0 0 var(--bg),-14px 0 0 var(--fill)}tr:target{ba
 
 /* The box that leaves only the answers with some words, and the button in the hint for phones */
 .prose .filter{margin-top:28px;padding:16px 18px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.filter label{font-weight:650}.filter .search-say{min-height:0}
-.callout .btn{display:flex;margin-top:14px;min-height:44px;font-size:1rem}
+/* site.js fills the box. Its room is there from the start, so that the answers do not move. */
+.prose .filter{min-height:9.75rem}:root:not(.js) .filter{display:none}.filter:empty{visibility:hidden}
+.callout .btn{display:flex;margin-top:14px;min-height:44px;font-size:1rem}[data-for=phone]:not(:has(.btn))::after{content:"";display:block;height:44px;margin-top:14px}
+/* The script in the head names the system. The hints for it are there from the start, and not only when site.js has run. */
+@media screen{:root[data-sys=phone] [data-for=phone],:root[data-sys=mac] [data-for=mac],:root[data-sys=win] [data-system=win] .yours,:root[data-sys=linux] [data-system=linux] .yours{display:block!important}}
 
 /* Search: a dialog on every page, and the page search.html */
 .search-box{position:fixed;inset-block:12vh auto;inset-inline:0;margin:0 auto;width:min(42rem,calc(100vw - 24px));max-width:none;max-height:76vh;padding:18px;border:1px solid var(--line2);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 24px 60px #0008}
@@ -210,6 +217,8 @@ details:target{box-shadow:-10px 0 0 var(--bg),-14px 0 0 var(--fill)}tr:target{ba
 .search input{flex:1;min-height:50px;padding:10px 14px;border:1px solid var(--line2);border-radius:6px;background:light-dark(#fffdf8,#050914);font-size:1.125rem}
 .search input::-webkit-search-cancel-button{display:none}
 .search-say{color:var(--ink3);font-size:.9375rem;min-height:1.6em}
+/* Until site.js puts its own box here, the form takes the same room. */
+.js #search>label{position:absolute;clip-path:inset(50%)}.js #search>.btn{visibility:hidden;height:1.5rem;min-height:0;padding:0;border:0}
 .found{overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start}.found:empty{display:none}
 .found a{display:block;padding:12px 14px;border-top:1px solid var(--line);color:var(--ink2);text-decoration:none;font-size:.9688rem;line-height:1.45;scroll-margin:8px}
 .found b{display:block;color:var(--ink);font-size:1.0625rem;font-weight:650}.found small{color:var(--brass);font-size:.875rem}
@@ -252,7 +261,7 @@ details:target{box-shadow:-10px 0 0 var(--bg),-14px 0 0 var(--fill)}tr:target{ba
 footer .wrap{grid-template-columns:minmax(0,1fr)}
 .feature{grid-template-columns:minmax(0,1fr)}.feature .tags{flex-direction:row;flex-wrap:wrap;justify-content:flex-start}}
 @media(max-width:56.25em),(pointer:coarse){.logo,footer li a,.toc a,.side a,.crumbs a,.pager a,.guide-list a{min-height:44px;display:flex;align-items:center}.pager a{flex-direction:column;align-items:flex-start;justify-content:center}.pager a:last-child{align-items:flex-end}.guide-list p{margin-top:0}.copy{min-height:44px}}
-@media(max-width:37.5em){.code{display:flex;flex-direction:column}.code>.copy{position:static;align-self:flex-end;order:-1;margin-bottom:6px}pre{padding-inline-end:18px}.prose .toc ul{columns:1}footer nav{grid-template-columns:repeat(2,minmax(min-content,1fr))}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:37.5em){.code{display:flex;flex-direction:column}.code>.copy{position:static;align-self:flex-end;order:-1;margin-bottom:6px}.js .code:not(:has(>.copy))::before{content:"";order:-1;height:50px}pre{padding-inline-end:18px}.prose .toc ul{columns:1}footer nav{grid-template-columns:repeat(2,minmax(min-content,1fr))}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}
 .actions .btn{flex:1 1 auto}.figures div{padding-inline-end:12px}.figures dt{line-height:1.4}
 .key tr{display:block;padding-block:12px;border-bottom:1px solid var(--line)}.key :is(th,td){display:block;border:0;padding:0}.key td{margin-top:6px}.facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr))}.shot a{border-radius:9px}.shot img{border-radius:5px}
 .stack thead{display:none}.stack tr{display:block;padding-block:14px;border-bottom:1px solid var(--line)}.stack td,.stack tbody th{display:block;border:0;padding:3px 0}.stack td[data-l]::before{content:attr(data-l);display:block;font-size:.875rem;color:var(--ink3)}
@@ -286,13 +295,19 @@ details::details-content{content-visibility:visible;block-size:auto}details,.sho
 @media(prefers-reduced-motion:no-preference){.viewer[open] img{animation:viewer .18s ease-out}@keyframes viewer{from{opacity:0;transform:scale(.97)}}}
 @media print{.share-end,.viewer{display:none!important}}
 
+/* The foot is measured only when it comes near. Not for the parts above it: links to a place would then stop at the wrong height. */
+@media screen{footer{content-visibility:auto;contain-intrinsic-size:auto 900px}}
+
+/* The rating on Privacy Ratings. The badge is shown as they draw it. */
+.rating{border-bottom:1px solid var(--line);padding-block:clamp(40px,4.5vw,72px)}.rating .split{align-items:center}.rating-side{display:grid;justify-items:center;gap:12px}.rating-card{display:block;width:min(440px,100%);border-radius:14px}.rating-card img{display:block;width:100%;height:auto}.rating-row{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}.rating-row .rating-card{width:min(340px,100%)}.rated{display:inline-block;margin-top:16px;padding-block:12px}.rated img{display:block}.own>*{background:var(--raised);font-weight:650}
+
 /* Which models fit your PC? */
 .js .no-js{display:none}code.plain{font:inherit;background:none;padding:0;overflow-wrap:break-word}
 .models>*+*{margin-top:18px}.models h2{margin-top:56px}.models h2+*{margin-top:14px}.models>:is(p,ul){max-width:46em}.models ul{padding-inline-start:1.4em}.models li+li{margin-top:8px}.models li::marker{color:var(--brass)}
 .choose{display:flex;flex-wrap:wrap;align-items:end;gap:14px 20px;padding:16px 20px;background:var(--surface);border:1px solid var(--line);border-radius:8px}
 .choose label:not(.tick){display:grid;gap:6px;flex:1 1 11rem;max-width:16rem;font-size:.9375rem;color:var(--ink2)}
 .choose select{width:100%;min-height:48px;padding:8px 12px;border:1px solid var(--line2);border-radius:6px;background-color:light-dark(#fffdf8,#050914);color:var(--ink);font:600 1.0625rem/1.3 var(--text)}
-.choose .tick{display:flex;align-items:center;gap:10px;min-height:48px}.choose input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--fill)}.choose p{flex-basis:100%;color:var(--ink2);font-size:1rem}
+.choose .tick{display:flex;align-items:center;gap:10px;min-height:48px}.choose input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--fill)}.choose p{flex-basis:100%;min-height:1.6em;color:var(--ink2);font-size:1rem}
 .models tbody th .state,.models td:last-child .state{margin-inline-start:4px}.models .state{white-space:normal;border-radius:14px}:root:root .models thead th{hyphens:manual}.models td{color:var(--ink2)}.models [data-size]{white-space:nowrap}
 .fit-great{color:var(--go)}.fit-ok{color:var(--star)}.fit-shared,.fit-mixed,.fit-slow{color:var(--pause)}.fit-no{color:var(--ink3);border-style:dashed}
 @media(max-width:37.5em){.choose label:not(.tick){flex-basis:100%;max-width:none}.models .stack tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}.models .stack :is(th,td:nth-child(2)){grid-column:1/-1}.models .stack td:nth-child(2)::before{content:none}}

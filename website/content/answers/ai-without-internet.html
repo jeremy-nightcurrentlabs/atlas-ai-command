@@ -1,0 +1,48 @@
+<!--{"title":"Can AI work without the internet?","nav":"AI without internet","head":"Can AI work without internet? What runs offline","description":"Yes, if the model is a file on your own computer. Asking, writing and drawing then work offline. Web searches, news and online AI services do not.","group":"begin","order":3,"words":"offline AI, AI offline, no wifi, airplane mode, travel, cabin, power cut, air gapped, offline chatbot, does ChatGPT work offline, AI that works without internet connection"}-->
+<p>Yes, AI can work without the internet, if the model is a file on your own computer. You need a connection once, to download a program and a model, which is often 2 to 6 GB. After that, asking, writing, translating and drawing work offline. What stops is everything that looks things up, and every online service.</p>
+
+<h2 id="works">What works offline, and what does not?</h2>
+<p>Work that needs only the model and your own files goes on. Work that needs somebody else's computer stops. With Atlas that looks like this:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What you want to do</th><th scope="col">Without internet</th></tr></thead><tbody>
+<tr><th scope="row">Ask, write, sum up or translate text</th><td>Works, with a text model on your PC</td></tr>
+<tr><th scope="row">Make a picture</th><td>Works, with a picture model on your PC</td></tr>
+<tr><th scope="row">Work on text files or code in a folder</th><td>Works. Fetching new packages or sending to GitHub does not</td></tr>
+<tr><th scope="row">Set reminders</th><td>Works, while Atlas is running</td></tr>
+<tr><th scope="row">Today's news, prices, weather</th><td>Does not work. The model cannot look them up</td></tr>
+<tr><th scope="row">Read a web page, search for things, use connectors</th><td>Does not work</td></tr>
+<tr><th scope="row">Use an online model, such as your ChatGPT plan</th><td>Does not work. That model runs on the company's computers</td></tr>
+<tr><th scope="row">Get another model or a new version</th><td>Does not work until you are connected again</td></tr>
+</tbody></table></div>
+
+<h2 id="know">How does an offline AI know anything?</h2>
+<p>It learned before you downloaded it, and it stays at that point. A model does not keep a copy of the internet. It keeps patterns from the text it was trained on, packed into one file.</p>
+<ul>
+<li><strong>It is strong at language:</strong> rewording a letter, explaining an idea, making a list, finding a mistake in a text you paste.</li>
+<li><strong>It is weak at rare facts:</strong> names, dates, opening hours, doses. A small model makes these up more easily, and it sounds just as sure.</li>
+<li><strong>It does not know what is new.</strong> Anything after its training is missing, and it may not tell you.</li>
+</ul>
+<p>You can get around part of this. Save the pages, maps and manuals you will need as text, and paste the right passage in with your question. Do not use a model as your only source in an emergency.</p>
+
+<h2 id="prepare">How do I get ready before I go offline?</h2>
+<p>Do it at home, on a good connection, and test it there.</p>
+<ol class="steps">
+<li><p><a href="/guides/install.html">Install Atlas</a> and let the setup download the model it suggests.</p></li>
+<li><p>For a laptop without a graphics card, add a small one as well: <b class="ui">Brains</b>, <b class="ui">Models</b>, then <b class="ui">Small and quick</b>. Qwen3.5 2B is a download of about 1.8 GB there. It runs on the processor, slowly.</p></li>
+<li><p>If you want pictures, get a picture model too. The smallest are about 5 GB. Without a graphics card, one picture takes many minutes.</p></li>
+<li><p>Wait until Atlas says "Ready. It is in your brains." It has then compared the file with its fingerprint.</p></li>
+<li><p>Turn on airplane mode, quit Atlas from the icon near the clock, and start it again. Open <b class="ui">Try it</b> and ask something with each model.</p></li>
+</ol>
+<p>Do not skip the last step. If you get an answer in airplane mode, you will get one in a cabin too.</p>
+<p>Take the charger. Writing an answer keeps the processor or the graphics card busy, and that empties a battery sooner than reading does.</p>
+
+<h2 id="private">Does offline also mean private?</h2>
+<p>While the connection is off, nothing you type can leave the computer. That makes airplane mode the simplest test of what a program says about itself: if it still answers, the model really is on your PC.</p>
+<p>Once you are connected again, the settings decide. Atlas starts with <b class="ui">This PC only</b>, so your questions go to no model elsewhere. A few things have a switch of their own, such as downloads and web pages. They are listed in the guide to <a href="/guides/privacy-settings.html#own-switch">privacy settings</a>.</p>
+
+<h2 id="tried">What has been tried?</h2>
+<p>{{state:partly}} Text and pictures were made on the PC itself, with real models on Windows 11. We have no report yet from somebody who used Atlas for days without a connection. If that is your plan, test everything you will need before you leave.</p>
+
+<h2 id="questions">Other questions about AI without a connection</h2>
+<details><summary>Can I move a model to a PC that never goes online?</summary><p>Yes. A text model is one file that ends in <code>.gguf</code>. Carry it over on a USB drive with the installer, then add it under <b class="ui">Brains</b>, <b class="ui">Add a brain</b>, <b class="ui">A model file on this PC</b>. On Ubuntu, the installer may also want packages from the internet.</p></details>
+<details><summary>Do I have to go online now and then to keep it working?</summary><p>No. Atlas has no account and no license to renew. A model file does not run out.</p></details>
+<details><summary>Can offline AI translate?</summary><p>Yes, if the model learned both languages. The page of a model usually names them: <a href="https://huggingface.co/Qwen/Qwen3.5-9B">that of Qwen3.5 9B</a> speaks of 201 languages and dialects. Expect better results in the big ones, and have a native speaker look at anything important.</p></details>

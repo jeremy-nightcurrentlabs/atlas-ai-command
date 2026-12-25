@@ -1,0 +1,50 @@
+<!--{"title":"What does it cost to run AI on your own PC?","nav":"What local AI costs","head":"Local AI cost: electricity, graphics card and disk space","description":"About $0.64 a month for the graphics card at one hour a day, by a sum you can redo with your own numbers. Plus disk space, idle time and perhaps a card.","group":"compare","order":1,"words":"power consumption, watt, kWh, electric bill, monthly cost, subscription, is local AI cheaper, break even, price of running an LLM at home"}-->
+<p>Running local AI costs electricity, disk space and perhaps a graphics card. The programs and many models are free. A 115 watt card working one hour a day uses 3.45 kWh in 30 days, about $0.64 at the average U.S. home price of 18.64 cents. The rest of the PC comes on top.</p>
+
+<h2 id="formula">How do I work out the electricity?</h2>
+<p>Multiply the watts by the hours, divide by 1,000, and multiply by what you pay for one kilowatt-hour (kWh):</p>
+<p><strong>watts × hours a day × 30 ÷ 1,000 × price of one kWh = cost a month</strong></p>
+<p>The numbers in the example come from here, looked up on December 25, 2026:</p>
+<ul>
+<li><strong>115 watts</strong> is the <a href="https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4060-4060ti/">total graphics power NVIDIA states for an RTX 4060</a>, a card with 8 GB.</li>
+<li><strong>320 watts</strong> is the same figure for an <a href="https://www.nvidia.com/en-us/geforce/graphics-cards/40-series/rtx-4080-family/">RTX 4080</a>, a card with 16 GB.</li>
+<li><strong>18.64 cents</strong> is the <a href="https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a">average price for U.S. homes in October 2026</a>, a preliminary figure of the Energy Information Administration. States differ a lot: 12.78 cents in Utah and 49.68 in Hawaii.</li>
+</ul>
+<div class="table"><table class="stack"><thead><tr><th scope="col">The card works</th><th scope="col">115 watt card, 30 days</th><th scope="col">320 watt card, 30 days</th></tr></thead><tbody>
+<tr><th scope="row">1 hour a day</th><td data-l="115 watt card, 30 days">$0.64</td><td data-l="320 watt card, 30 days">$1.79</td></tr>
+<tr><th scope="row">2 hours a day</th><td data-l="115 watt card, 30 days">$1.29</td><td data-l="320 watt card, 30 days">$3.58</td></tr>
+<tr><th scope="row">8 hours a day</th><td data-l="115 watt card, 30 days">$5.14</td><td data-l="320 watt card, 30 days">$14.32</td></tr>
+</tbody></table></div>
+<p>This is the card alone at full power. The processor, the fans and the screen add to it, and a plug-in power meter shows the real total. Count only the time a model is writing or drawing: while you read the answer, the card has little to do.</p>
+
+<h2 id="answer">What does one answer cost?</h2>
+<p>Usually a small part of a cent. In <a href="/tested.html#real">our longest test</a> a model wrote 114,066 tokens, which are pieces of words, at 88 a second on an RTX 4080. That took under 22 minutes. Even at the full 320 watts, the card used 0.115 kWh: about 2 cents for the whole run.</p>
+<p>A slower PC can cost more for the same answer, because it works for longer.</p>
+
+<h2 id="idle">What does it cost to leave the PC on?</h2>
+<p>For light use, waiting costs more than answering. Every 10 watts that run day and night add up to 7.2 kWh in 30 days, or $1.34 at the price above. Measure your PC while it does nothing, and multiply.</p>
+<p>So let it sleep if only you use it. If <a href="/answers/share-local-ai-with-family.html">your family uses it too</a>, or it should answer at any hour, count the full day.</p>
+
+<h2 id="once">What do I pay once?</h2>
+<ul>
+<li><strong>A graphics card, if yours is too small.</strong> See <a href="/models.html">what already fits your PC</a> first. A small text model runs without a card, slowly. Prices of cards change too often to print one here.</li>
+<li><strong>Disk space.</strong> A small text model takes about 3 GB, a picture model 5 GB or more, a large text model over 30 GB. Atlas itself needs about 3 GB. Three or four models can fill 50 GB.</li>
+<li><strong>Your time.</strong> Installing, choosing a model and trying it out takes longer than opening an account.</li>
+</ul>
+
+<h2 id="plan">Is local AI cheaper than a monthly plan?</h2>
+<p>It is if you already own a card that is good enough. If you have to buy one, it takes a while. Divide the price of the card by what you save each month:</p>
+<p><strong>price of the card ÷ (price of the plan − electricity a month) = months until it has paid for itself</strong></p>
+<p>If the plan costs less than the electricity, it never does. The two also differ in kind:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What matters</th><th scope="col">Your own PC</th><th scope="col">A monthly plan</th></tr></thead><tbody>
+<tr><th scope="row">What you pay for</th><td data-l="Your own PC">Hours of work, and the card once</td><td data-l="A monthly plan">Each month, used or not</td></tr>
+<tr><th scope="row">Using it more</th><td data-l="Your own PC">Costs a little electricity. The speed of your PC is the limit</td><td data-l="A monthly plan">Costs nothing more, up to the limit of the plan</td></tr>
+<tr><th scope="row">Stopping</th><td data-l="Your own PC">You keep the card, and can sell it</td><td data-l="A monthly plan">You cancel and owe nothing more</td></tr>
+<tr><th scope="row">What you get</th><td data-l="Your own PC">Models that fit your card</td><td data-l="A monthly plan">Larger models than a home PC holds</td></tr>
+</tbody></table></div>
+<p>The last row matters most. A lower cost is no gain if the answers are not good enough for you. <a href="/right-for-me.html#compare">How the two differ in quality, speed and privacy</a> is on a page of its own.</p>
+
+<h2 id="more-questions">More questions</h2>
+<details><summary>Does Atlas show how much electricity it used?</summary><p>No. It counts requests, tokens and the time the models worked. Take the hours from there and use the sum above. Its <a href="/guides/dashboard.html#usage">usage screen</a> has them.</p></details>
+<details><summary>Does a bigger model use more electricity?</summary><p>Mostly through time. A card has a highest power, and a bigger model keeps it busy for longer to write the same words.</p></details>
+<details><summary>Are there hidden costs?</summary><p>With models on your own PC, no. Some programs also offer online models or searches that cost money. Atlas has those switched off at the start.</p></details>

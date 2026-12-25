@@ -1,0 +1,53 @@
+<!--{"title":"How do I make an AI agent ask before deleting files?","nav":"Make an AI ask before deleting","head":"Make an AI agent ask before deleting your files","description":"Give it one folder, make deleting and commands wait for your yes, and keep a copy elsewhere. What approvals and undo save you from, and what they do not.","group":"use","order":4,"words":"AI deleted my files, agent permissions, approval prompt, human in the loop, undo AI changes, stop AI running commands, is it safe to give AI access to my files"}-->
+<p>To make an AI agent ask before deleting, use a program that holds every deletion and every command until you press yes, and give the agent one project folder only. Then keep a copy of that folder somewhere it cannot reach. A line in your request, such as "never delete anything", is a wish and holds nothing back.</p>
+<p>An agent is a model that can use tools: it opens files, changes them and starts programs. The rule has to sit in the program that runs the tools, because a model can forget what you wrote or be misled by something it reads.</p>
+
+<h2 id="limits">Which limits matter most?</h2>
+<p>Three limits do most of the work: fewer tools, fewer rights and less freedom to act alone. OWASP, a foundation for software security, names <a href="https://genai.owasp.org/llm2026/llm032026-excessive-agency/">too much of each as the root of damage by agents</a>. It advises that a person approves actions with a high impact, and that small ones which are easy to reverse may go through.</p>
+<p>So sort what an agent does by how you would get it back:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What it wants to do</th><th scope="col">Can you get it back?</th><th scope="col">What Atlas does at the start</th></tr></thead><tbody>
+<tr><th scope="row">Read a file in the folder</th><td>Nothing is changed</td><td>Allows it, but not for files that usually hold passwords</td></tr>
+<tr><th scope="row">Change or delete a file with a file tool</th><td>Yes, from a kept copy</td><td>Asks each time</td></tr>
+<tr><th scope="row">Run a command</th><td>Often not</td><td>Commands are off in each folder. Once you allow them, it asks each time</td></tr>
+<tr><th scope="row">Send something out</th><td>Never</td><td>Asks first</td></tr>
+</tbody></table></div>
+
+<h2 id="set">How do I set this up in Atlas?</h2>
+<p>Asking is on from the start. What you choose is the folder and the level. {{state:works}}</p>
+<ol class="steps">
+<li><p>Copy the project to another disk or a USB stick first.</p></li>
+<li><p>Open <b class="ui">Workspace</b> and press <b class="ui">Add a folder</b>. Choose the project's own folder. Atlas refuses whole drives and system folders.</p></li>
+<li><p>Choose <b class="ui">Atlas may make changes, and asks first</b>. For questions about files only, <b class="ui">Atlas may look only</b> is safer still.</p></li>
+<li><p>Practice once: put a file you do not need in the folder, tick <b class="ui">Let Atlas use tools</b>, and ask the model to delete it.</p></li>
+<li><p>A box says <b class="ui">Atlas wants to do this</b>, with the name of the file. Press <b class="ui">No</b>, and see that the file is still there.</p></li>
+</ol>
+<p>No answer within five minutes counts as no. If you say no, the same question does not come back during that answer.</p>
+
+<h2 id="without">When does it delete without asking?</h2>
+<p>There are three cases, and two of them are your choice.</p>
+<ul>
+<li><strong>A file it made itself in the same answer.</strong> A model may remove its own fresh file without a question, for example after a test.</li>
+<li><strong>You chose <b class="ui">Atlas may work freely in this folder</b>.</strong> Then files are changed and deleted, and commands run, with no question each time.</li>
+<li><strong>You set <b class="ui">Delete a file</b> to <b class="ui">Allow</b>, or turned off the safeguard that asks.</strong> The tick box <b class="ui">Yes to writing files for the rest of this answer</b> does not go that far: deleting still asks.</li>
+</ul>
+
+<h2 id="back">How do I get a deleted file back?</h2>
+<p>If a file tool of Atlas deleted it, there are two ways:</p>
+<ul>
+<li><b class="ui">Undo these changes</b>, under the answer, puts back every file that answer touched. It works until you close Atlas.</li>
+<li><b class="ui">Kept versions</b>, under the file list, still has the copy later. Press <b class="ui">Put back</b>.</li>
+</ul>
+<p>If a <em>command</em> deleted it, Atlas has no copy. Then your own copy or a version saved with git is the way back. The kept copies are also on the same PC, so they do not help when the disk fails.</p>
+
+<h2 id="cannot">What can approvals not protect me from?</h2>
+<p>An approval is only as good as your reading of it. These gaps stay:</p>
+<ul>
+<li><strong>A yes out of habit.</strong> It is easy to stop reading when many questions come in a row. Smaller jobs with fewer questions are safer than one long one.</li>
+<li><strong>A command you do not understand.</strong> A short line can delete a whole folder. If you cannot say what it does, press <b class="ui">No</b> and ask the model for another way.</li>
+<li><strong>Words that mislead the model.</strong> A web page or a file can hold instructions meant for it. Judge by what the box shows, and not by the reason the model gives.</li>
+<li><strong>Reading.</strong> On Windows, a command you allowed can read most of your files and use the internet, even with reduced rights. <a href="/safety.html#commands">What a command can do on each system</a></li>
+<li><strong>Wrong content.</strong> A file can be there and have nonsense in it. No question warns you about that.</li>
+</ul>
+<p>Reduced rights were tried with real commands on Windows 11 and on Linux. All nine limits, and how to turn one off for a short time, are in the <a href="/guides/safeguards.html">guide to safeguards</a>.</p>
+<details><summary>Is it enough to tell the AI not to delete anything?</summary><p>No. A model may follow it many times, and nothing stops it the one time it does not. Use a rule in the program as well.</p></details>
+<details><summary>Should I let an AI into my Documents folder?</summary><p>Better not. Copy the few files it needs into a new folder and add that one. A mistake then costs you a copy.</p></details>

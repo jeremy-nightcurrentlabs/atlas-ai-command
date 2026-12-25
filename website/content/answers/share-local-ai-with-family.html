@@ -1,0 +1,48 @@
+<!--{"title":"Can my family use the AI on my PC from their phones?","nav":"Share your AI with family","head":"Share local AI with family, without opening router ports","description":"Yes. A private network such as Tailscale links their phones to your PC, so nothing is opened on your router. What each person needs, and what they can reach.","group":"share","order":1,"words":"remote access, home AI server, phone, relatives, kids, port forwarding, VPN, Tailscale, multiple users, several people, away from home"}-->
+<p>Yes, your family can use local AI on your PC from a phone or another computer, and you do not have to open router ports. Put your PC and their devices in one private network, such as Tailscale, and let them open a page in their browser. Only your PC needs an AI program and a model.</p>
+
+<h2 id="how">How can they reach my PC without open router ports?</h2>
+<p>There are three common ways. The first is the safe choice, the second is for a home where you trust everyone, and the third is a bad idea.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Way</th><th scope="col">Works away from home</th><th scope="col">Who could get in</th></tr></thead><tbody>
+<tr><th scope="row">A private network (VPN), such as Tailscale</th><td data-l="Works away from home">Yes</td><td data-l="Who could get in">Only devices you let in. The line is encrypted</td></tr>
+<tr><th scope="row">Your home Wi-Fi alone</th><td data-l="Works away from home">No</td><td data-l="Who could get in">Anyone on that Wi-Fi can try, and may be able to read along if the page is not encrypted</td></tr>
+<tr><th scope="row">A port opened on the router</th><td data-l="Works away from home">Yes</td><td data-l="Who could get in">Anyone on the internet can try. Do not do this with an AI program</td></tr>
+</tbody></table></div>
+<p>Tailscale's free plan is for <a href="https://tailscale.com/pricing">up to six users and for non-commercial use</a>. People outside your account can get one single computer from you: with a share, they reach <a href="https://tailscale.com/docs/features/sharing">that machine and nothing else in your network</a>. Both were looked up in December 2026.</p>
+<div class="note"><strong>You share a computer, not one program</strong><p>Tailscale does not know which program you meant. If another program on that PC also answers on the network, such as a shared folder, your family may reach it too. Turn off what they should not see, or limit it in Tailscale's access rules.</p></div>
+
+<h2 id="need">What does each person need?</h2>
+<ul>
+<li><strong>You:</strong> a PC that is on and awake, an AI program that can give other people a page of their own, and a model that fits your card. <a href="/models.html">Which models fit?</a></li>
+<li><strong>Each of them:</strong> a phone or computer with a browser, and the Tailscale app with an account of their own.</li>
+<li><strong>All of you:</strong> trust. The model runs on your PC, so whoever runs that PC could find a way to see what is asked.</li>
+</ul>
+
+<h2 id="atlas">How do I share it with Atlas?</h2>
+<p>{{state:standin}} Atlas has a small page for guests, with a chat box and nothing of yours on it. It was tested on one computer, and nobody has opened it from a real phone yet. In short:</p>
+<ol class="steps">
+<li><p>Install Tailscale on your PC and share that PC with each person.</p></li>
+<li><p>In Atlas, open <b class="ui">People</b>. Choose <b class="ui">Through Tailscale</b>, then <b class="ui">Yes, open it through Tailscale</b>.</p></li>
+<li><p>Under <b class="ui">Invite someone</b>, type a name and press <b class="ui">Make the invitation</b>. Send the link and the code.</p></li>
+<li><p>They open the link, type the code once and press <b class="ui">Join</b>. A code is good for one device, so a phone and a laptop need two.</p></li>
+</ol>
+<p>The <a href="/guides/people.html">guide to inviting people</a> has every step, and help when the link does not open.</p>
+{{shot:people|The People screen in Atlas, where you choose how other people reach this computer}}
+
+<h2 id="many">What happens when several people ask at once?</h2>
+<p>One graphics card has to serve everyone, so requests wait in a line. In Atlas your own work goes first, and guests come after it. Each person starts with up to 100 requests a day, and you can change that number for a group.</p>
+<p>Plan for these before you promise it to the whole family:</p>
+<ul>
+<li><strong>Choose one model for all.</strong> When two people use two models that do not fit on the card together, one has to be unloaded for the other, and everybody waits for the loading.</li>
+<li><strong>Pictures hold up the line.</strong> A picture keeps the card busy for longer than a short answer. You can switch pictures off for a group.</li>
+<li><strong>A sleeping PC answers nobody.</strong> Change the sleep setting in Windows or Linux, and count what <a href="/answers/local-ai-cost.html">a PC that stays on costs</a>.</li>
+<li><strong>Games come first, if you like.</strong> Press <b class="ui">Pause</b> and the card is yours. Your guests wait until you press <b class="ui">Open</b>.</li>
+</ul>
+
+<h2 id="children">Is it fit for children?</h2>
+<p>Do not count on it. No model is safe for children just because it runs at home. Atlas checks what guests ask and refuses several kinds of requests, but it has no mode for children and does not catch everything. So far that check was only tested with stand-in models. <a href="/guides/safeguards.html#others">What other people may ask</a></p>
+
+<h2 id="more-questions">More questions</h2>
+<details><summary>Can they use it when they are not at home?</summary><p>Yes, with a private network such as Tailscale switched on at both ends, and your PC on. With home Wi-Fi alone it stops working once they leave the house.</p></details>
+<details><summary>Can I stop one person without stopping the others?</summary><p>Yes. In Atlas, press <b class="ui">Pause</b> or <b class="ui">Remove</b> beside their name under <b class="ui">People</b>. It works at once. You can also end the share in Tailscale, which cuts off that person's way to your PC.</p></details>
+<details><summary>Could they write from a chat app instead?</summary><p>Yes, through Matrix. That needs more setting up, and has not been tried with a real server. See <a href="/answers/local-ai-matrix-bot.html">your own AI in a chat app</a>.</p></details>
