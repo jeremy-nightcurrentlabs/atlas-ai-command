@@ -54,6 +54,15 @@ jobs:
           fi
           case "$v" in *-*) beta=true ;; *) beta=false ;; esac
           { echo "version=$v"; echo "publish=$PUBLISH"; echo "beta=$beta"; echo "before=$before"; } | tee -a "$GITHUB_OUTPUT"
+      # Better now than after an hour of building.
+      - name: Is there a way to npm?
+        if: github.ref == 'refs/heads/main'
+        env: { TOKEN: '${{ secrets.NPM_TOKEN }}' }
+        run: |
+          if npm view atlas-ai-command version > /dev/null 2>&1; then echo "The package is there. GitHub publishes it without a token."; exit 0; fi
+          if [ -z "$TOKEN" ]; then echo "::notice::NPM_TOKEN is not set, and the first version needs it, so nothing goes to npm. See docs/RELEASING.md"; exit 0; fi
+          npm config set //registry.npmjs.org/:_authToken "$TOKEN"
+          if npm whoami > /dev/null; then echo "::notice::NPM_TOKEN is there, and npm accepts it"; else echo "::error::npm does not accept NPM_TOKEN. Make a new one: docs/RELEASING.md"; exit 1; fi
 
   checks:
     name: Checks
