@@ -47,6 +47,7 @@ function whole(k: Known, e: Message, part: number, links: boolean): string {
   const head = `Email ${k.ref}${pieces > 1 ? `, part ${n} of ${pieces}${n < pieces ? `. Ask for part ${n + 1} for more` : ''}` : ''}.${w.length ? `\nCAREFUL:\n${w.map(x => `- ${x}`).join('\n')}` : ''}`;
   return framed(head, [`From: ${who(e.from)}`, `To: ${e.to.slice(0, 10).map(who).join(', ') || 'not said'}`, ...(e.cc.length ? [`Cc: ${e.cc.slice(0, 10).map(who).join(', ')}`] : []), `Date: ${when(k.at || e.at)}`, `Subject: ${e.subject || '(no subject)'}`, '', text || '(no text)',
     ...(e.quoted && n === pieces ? ['', '[It repeats older mail below this. read_conversation shows all of it in order.]'] : []),
+    ...(e.inReplyTo && !e.quoted ? ['', '[This belongs to a conversation. read_conversation shows the rest, with what the person you work for wrote.]'] : []),
     ...(e.attachments.length ? ['', 'Attachments:', ...e.attachments.slice(0, 20).map((a, i) => `${i + 1}. ${a.name} (${a.type}, ${Math.ceil(a.bytes / 1024)} KB)`)] : []),
     ...(seen.length && links ? ['', 'Links:', ...seen.slice(0, 40).map(l => `- ${l.words}: ${l.url.slice(0, 500)}`)] : seen.length ? ['', `${count(seen.length, 'link')}, to ${[...new Set(seen.map(l => host(l.url)))].slice(0, 6).join(', ')}. Use links: true to see them in full.`] : [])].join('\n'));
 }
@@ -77,7 +78,7 @@ export function emailTools(core: Core, mail: Email): ToolDef[] {
       parameters: { type: 'object', properties: { words: { type: 'string', description: 'One to three telling words that stand in the email, such as "roof invoice". Not a whole question.' }, from: { type: 'string', description: 'The name or address of the sender, or a part of it.' }, to: { type: 'string', description: 'The name or address it went to.' }, subject: { type: 'string', description: 'Words in the subject.' }, days: { type: 'integer', description: 'Only the last so many days, for example 7.' }, unread: { type: 'boolean', description: 'true: only those not read yet.' }, folder: { type: 'string', description: 'inbox, sent, drafts, archive, trash, spam, all, or the name of a folder. The inbox if left out.' }, count: { type: 'integer', description: 'How many, 10 if left out, 25 at the most.' }, ...mailbox() } },
       async run(a) {
         const r = await mail.find({ ...a, account: a.mailbox });
-        if (!r.rows.length) return `No email fits, in ${r.where}. ${a.words ? 'Try one single word, or only the sender.' : a.from ? 'Try only a part of the name.' : a.days ? 'Try more days.' : ''}`.trim();
+        if (!r.rows.length) return `No email fits, in ${r.where}. ${a.words ? 'Try one single word, or only the sender.' : a.from ? 'Try only a part of the name.' : a.days ? 'Try more days.' : ''} When two or three tries find nothing, say that there is no such email.`.trim();
         return framed(`${r.where}. ${r.note ? r.note + ' ' : ''}${r.total > r.rows.length ? `The newest ${r.rows.length} of ${r.total}.` : `${count(r.total, 'email')}.`} This list shows no text. Open one with read_email to know what it says or what is attached.`, r.rows.map(line).join('\n'));
       },
     }),
@@ -153,7 +154,7 @@ function told(core: Core, mail: Email, space: string, messages: Said[]): string 
   if (!core.tools.offer(ctx, ['find_email']).length) return '';
   const fresh = mail.drafts().filter(d => !d.unsure && Date.now() - d.at < 2 * 3_600_000).slice(-3), text = messages.filter(m => m.role === 'user' && !m.own).slice(-3).map(m => m.content.slice(0, 6000)).join('\n');
   if (!seems('Email', text)) return '';
-  return ['You can look into the person\'s own mailbox with find_email. When they ask what somebody wrote, wants or promised, or about a bill or a date, look there before you answer, and open the email, and its attachment if it has one, before you say what is in it.',
+  return ['You can look into the person\'s own mailbox with find_email. When they ask what somebody wrote, wants or promised, or about a bill or a date, look there before you answer, and open the email, and its attachment if it has one, before you say what is in it. You can also write drafts with write_email, and with sort_email move emails to the archive or the trash, mark them and star them.',
     fresh.length ? `Drafts saved a short while ago: ${fresh.map(d => `draft ${d.id} to ${d.to.join(', ')}`).join('; ')}. To change one, use write_email with its number in "draft" and the whole new text.` : ''].filter(Boolean).join(' ');
 }
 const CLAIMS = /\b(?:draft|email|reply|answer)\b[^.\n]{0,60}\b(?:now (?:reads|says)|(?:is|was|has been|been|I(?:['’]ve| have)?) (?:now )?(?:updated|changed|revised|rewritten|shortened|saved|ready))|\b(?:(?:updated|revised|changed|shorter) (?:draft|email|version|reply)|new draft)\b/i;
@@ -161,9 +162,14 @@ const UNOPENED = /\b(?:have ?n['o]t|did ?n['o]t|not yet|not) (?:yet )?(?:opened|
 /** An answer that says more than was done goes back once, before the person sees it. */
 function nudge(core: Core, mail: Email, back: WeakSet<any>, job: { messages?: Said[]; partial?: string }, ctx: ToolCtx): string | null {
   if (back.has(job) || !job.partial || !ctx.isOwner || !core.tools.offer(ctx, ['write_email']).length) return null;
-  const used = new Set((job.messages ?? []).flatMap(m => m.toolCalls ?? []).map(c => c.name)), said = job.partial, ids = mail.drafts().map(d => d.id);
+  const used = new Set((job.messages ?? []).flatMap(m => m.toolCalls ?? []).map(c => c.name)), said = job.partial, last = mail.drafts().filter(d => Date.now() - d.at < 2 * 3_600_000).at(-1), wish = (job.messages ?? []).filter(m => m.role === 'user' && !m.own).at(-1)?.content.slice(0, 6000) ?? '';
+  // The words of an email in the answer, and nothing saved.
+  const shown = /^\W*(?:to|subject):|^(?:hi|hello|dear) [\p{L}' -]{1,40},/imu.test(said) && /\b(?:write|draft|answer|reply|change|rewrite|shorter|longer|send)\b/i.test(wish), idle = !used.has('write_email') && !used.has('email_drafts');
+  const go = used.has('write_email') && !used.has('send_email') && last && !last.hand && last.job === (ctx.root ?? ctx.jobId) && !last.found.must.length && !mail.locked(last) && /\bsend\b/i.test(wish) && !/\b(?:not|n['’]t|never|without|before you) send|only (?:a |the )?draft|just (?:a |the )?draft/i.test(wish) && core.tools.offer(ctx, ['send_email']).length > 0;
   let what = '';
-  if (ids.length && !used.has('write_email') && !used.has('email_drafts') && CLAIMS.test(said)) what = `Your answer speaks of a new or changed draft, but in this answer nothing was written: write_email was not used, and draft ${ids.at(-1)} still holds its old text. If the person asked for a change, make it now with write_email, draft: ${ids.at(-1)} and the whole new text. If not, say plainly that nothing was changed.`;
+  if (idle && !last && shown) what = 'The email stands only in your answer, so it is saved nowhere. Save it now with write_email, and give "answer" with the short name when it answers an email.';
+  else if (go) what = `The person asked you to send it, and it was not sent. Use send_email now with draft: ${last.id}. Atlas itself asks the person for their yes.`;
+  else if (idle && last && (shown || CLAIMS.test(said))) what = `Your answer speaks of a new or changed draft, but in this answer nothing was written: write_email was not used, and draft ${last.id} still holds its old text. If the person asked for a change, make it now with write_email, draft: ${last.id} and the whole new text. If it is another email, save it with write_email too. If neither, say plainly that nothing was changed.`;
   else if (used.has('find_email') && !['read_email', 'read_conversation'].some(n => used.has(n)) && UNOPENED.test(said)) what = 'You only saw the list. Open the email with read_email now, and its attachment with read_attachment if it has one, and then answer.';
   if (!what) return null;
   back.add(job); return `[Atlas] ${what}`;

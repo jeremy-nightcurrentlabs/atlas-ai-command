@@ -219,6 +219,12 @@ test('drafts: a second try mends the first one, a draft the owner changed is lef
     assert.match(w.told('dashboard', [user]), /draft \d+ to nick@friends\.example/); assert.equal(w.told('dashboard', [{ role: 'user', content: 'What is two plus two?' }]), ''); assert.equal(w.told('telegram', [user]), '');
     const j = job('Draft 1 now reads: Tuesday.'); assert.match(w.nudge(j, s.ctx()), /nothing was written[\s\S]*write_email, draft: \d+/); assert.equal(w.nudge(j, s.ctx()), null, 'only once');
     assert.equal(w.nudge(job('Draft 1 now reads: Tuesday.', 'write_email'), s.ctx()), null); assert.equal(w.nudge(job('You have three emails.', 'find_email'), s.ctx()), null);
+    assert.match(w.nudge(job('Hi Nick,\n\nTuesday at 9 works.\n\nRosa'), s.ctx()), /still holds its old text/, 'the new words stand only in the answer');
+    const ask = (content: string, ...used: string[]) => ({ partial: 'I will now send it.', messages: [{ role: 'user', content }, { role: 'assistant', content: '', toolCalls: used.map(name => ({ name })) }] }), ctx = { ...s.ctx(), jobId: 'answer-1' };
+    await s.rig.core.parts.email.write({ to: NICK, subject: 'Key', text: 'Hi Nick,\n\nHere.\n\nRosa' }, '', { job: 'answer-1' });
+    assert.match(w.nudge(ask('Write to Nick and send it', 'write_email'), ctx), /not sent\. Use send_email now with draft: \d+/);
+    for (const j2 of [ask('Write to Nick, but do not send it', 'write_email'), ask('Write to Nick, only a draft', 'write_email'), ask('Write to Nick and send it', 'write_email', 'send_email')]) assert.equal(w.nudge(j2, ctx), null);
+    assert.equal(w.nudge(ask('Write to Nick and send it', 'write_email'), { ...ctx, jobId: 'answer-2' }), null, 'only for a draft of this answer');
     assert.match(w.nudge(job('I found the invoice, but it does not specify the total.', 'find_email'), s.ctx()), /Open the email/);
   } finally { await s.close(); }
 });
