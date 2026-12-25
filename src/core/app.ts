@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const APP_NAME = 'Atlas AI Command';
-export const APP_VERSION = '0.1.0-beta.4';
+export const APP_VERSION = '0.1.0-beta.5';
 
 export const NUMBER = /^\d+\.\d+\.\d+(-beta\.\d+)?$/;
 /** Is a newer than b? A beta comes before the version it leads to. */
