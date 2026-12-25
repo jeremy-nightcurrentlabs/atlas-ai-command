@@ -137,6 +137,10 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           $env:PATH = "C:\Program Files\LLVM\bin;$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$env:PATH"
           clang --version; ninja --version
+          # As a library of its own it would name none of its parts to others when Clang builds it. So it goes into the one that uses it.
+          $webm = 'thirdparty\libwebm\CMakeLists.txt'; $text = Get-Content -Raw $webm
+          if (!$text.Contains('add_library(webm ${')) { throw 'libwebm is built in another way now' }
+          Set-Content $webm $text.Replace('add_library(webm ${', 'add_library(webm STATIC ${')
           # Beside the library for this computer lies the one for arm64. CMake would take the first.
           $more = @()
           if ($env:VULKAN_SDK) {
