@@ -112,6 +112,32 @@ function doorSentence() {
   return 'The door is not open yet. See why below.';
 }
 
+// ---- people in a browser on a home network: not encrypted until the owner turns it on
+
+const FIRST_TIME = 'The first time, the browser warns that it does not know this PC. That is expected: choose Advanced (Show Details on an iPhone or Mac), then go on to the page.';
+async function setEncrypt(on, btn) {
+  if (on) {
+    if (!(await confirmBox('Encrypt the link for people in a browser?', ['Someone listening on your network can then no longer read what is asked and answered.', 'The first time, their browser warns that it does not know this PC. That is expected: it knows companies, not home computers. They choose to go on, and the link works. Some browsers ask again now and then.', 'People who already joined stay signed in and see the same warning. The Atlas phone app cannot open an encrypted home network link yet: use Tailscale for it.'], 'Encrypt the link', false))) return;
+  } else if (!(await confirmBox('Stop encrypting the link?', ['Anyone on the same network could then read what people ask in a browser, and what is answered. PCs you linked stay encrypted.', 'People who joined over the encrypted link need a new invitation.'], 'Stop encrypting', true))) return;
+  return setDoor({ encrypt: on }, btn, on ? 'Saved: the link is encrypted. Send people the new link, which starts with https.' : 'Saved: the link is no longer encrypted.');
+}
+const encryptBtn = where => {
+  const b = h('button', { type: 'button', class: 'btn small', 'data-key': where + '-encrypt' }, icon('lock', 15), h('span', { text: 'Encrypt the link' }));
+  b.addEventListener('click', () => setEncrypt(true, b));
+  return b;
+};
+const plainWarning = where => h('div', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('div', {},
+  h('span', {}, h('strong', { text: 'People in a browser are not encrypted here. ' }), 'Anyone on your network could read what they ask and what is answered. PCs you linked are not affected.'),
+  h('div', {}, encryptBtn(where))));
+function encryptedNote() {
+  const off = h('button', { type: 'button', class: 'btn small', 'data-key': 'door-encrypt-off' }, h('span', { text: 'Stop encrypting' }));
+  off.addEventListener('click', () => setEncrypt(false, off));
+  return h('div', { class: 'people-encrypted' },
+    h('p', { class: 'note' }, icon('lock', 18), h('span', {}, h('strong', { text: 'People in a browser are encrypted here too. ' }), FIRST_TIME)),
+    h('p', { class: 'row-sub detail-only' }, 'To check that it is really this PC, compare the SHA-256 fingerprint the browser shows for the certificate: ', h('span', { class: 'mono people-print', text: door.fingerprint })),
+    off);
+}
+
 function steps(title, list, key, open) {
   return h('details', { class: 'people-steps', 'data-key': key, open: open ? '' : null },
     h('summary', {}, h('span', { text: title }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show the steps' }), h('span', { class: 'opened', text: 'Hide the steps' }))),
@@ -146,8 +172,8 @@ function renderDoor() {
       if (!a) return;
       const plain = a.kind === 'home';
       if (!(await confirmBox('Open the door on this network?', [plain
-        ? 'This is a plain home network. Other PCs in your pool are encrypted by Atlas itself. A person who opens the link in a browser is not, so anyone on that network could read what they ask and what is answered. Use it only at home, with people you trust.'
-        : 'Atlas will answer on this address, for invited people only. Your VPN encrypts the connection.', 'You can close the door again at any time.'], 'Yes, open it here', plain))) return;
+        ? 'This is a home network. PCs you link are always encrypted by Atlas itself. When you invite a person, Atlas offers to encrypt their browser too.'
+        : 'Atlas will answer on this address, for invited people only. Your VPN encrypts the connection.', 'You can close the door again at any time.'], 'Yes, open it here', false))) return;
       setDoor({ mode: 'address', address: a.address }, go, 'Saved: the door opens on the address you chose.');
     });
     addressPart = h('div', { class: 'people-address-part' },
@@ -160,8 +186,9 @@ function renderDoor() {
   if (mode !== 'off' && door.open) {
     now = h('div', { class: 'people-open' },
       h('div', { class: 'row wrap' }, h('span', { class: 'pill go' }, icon('check', 14), 'The door is open'), h('span', { class: 'row-sub', text: 'This is the link to send to the people you invite.' })),
-      h('div', { class: 'people-link' }, h('span', { class: 'mono', id: 'door-link', text: door.link }), copyBtn(door.link, 'The link', 'door-copy')),
-      !door.encrypted ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', {}, h('strong', { text: 'People in a browser are not encrypted here. ' }), 'Anyone on the same network could read what they ask and what is answered. Other PCs in your pool are encrypted by Atlas itself. Use it only at home with people you trust, or choose Tailscale.')) : null);
+      h('div', { class: 'people-link' }, h('span', { class: 'mono', id: 'door-link', text: door.webLink }), copyBtn(door.webLink, 'The link', 'door-copy')),
+      // Linked PCs are always encrypted. The warning is for people in a browser, so it is here only once somebody uses one.
+      !door.encrypted ? (door.guests ? plainWarning('door') : null) : door.plainNetwork ? encryptedNote() : null);
   } else if (mode !== 'off') {
     now = h('p', { class: 'note warn', role: 'status' }, icon('warn', 18), h('span', {}, h('strong', { text: 'The door is not open. ' }), door.problem || 'Atlas keeps trying, and opens it as soon as it can.'));
   }
@@ -341,13 +368,15 @@ function renderInvite() {
 
   let made = null;
   if (fresh) {
+    const link = fresh.pc ? door.link : door.webLink;      // another PC takes the link that starts with http, and encrypts by itself
     made = h('div', { class: 'people-fresh', role: 'status' },
       h('p', { class: 'people-fresh-title' }, icon('check', 18), h('span', { text: `The invitation for ${fresh.name} is ready` })),
       h('p', { class: 'strong', text: fresh.pc ? 'Give the owner of that PC the link and this code. They type both on their Pool tab. The code works once.' : 'Send them the link and this code. The code works once.' }),
       h('div', { class: 'people-code-row' }, h('span', { class: 'people-code mono', tabindex: '-1', id: 'inv-code', text: fresh.code }), copyBtn(fresh.code, 'The code', 'inv-copy-code')),
       door.open
-        ? h('div', { class: 'people-link' }, h('span', { class: 'mono', text: door.link }), copyBtn(door.link, 'The link', 'inv-copy-link'))
+        ? h('div', { class: 'people-link' }, h('span', { class: 'mono', text: link }), copyBtn(link, 'The link', 'inv-copy-link'))
         : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'There is no link yet, because the door is closed. Open it above, under "How do people reach this computer?", then send them the link shown there.' })),
+      fresh.pc || !door.open ? null : !door.encrypted ? plainWarning('inv') : door.plainNetwork ? h('p', { class: 'row-sub', text: 'Tell them: ' + FIRST_TIME }) : null,
       h('p', { class: 'row-sub', text: `Atlas does not keep the code, so it cannot be shown again. It works until ${when(fresh.expiresAt)}. If it gets lost, cancel the invitation and make a new one.` }),
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', 'data-key': 'inv-done', onclick: () => { fresh = null; renderInvite(); } }, h('span', { text: 'I have sent it' }))));
   }

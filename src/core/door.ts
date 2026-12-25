@@ -12,9 +12,10 @@
 //       'ear': where a PC that is not linked yet may ask to be (link.ts). It can do nothing else there.
 //   - Everyone signs in with their own key, made when they accept a one-time invitation.
 //   - Another PC in a pool always speaks to the door over a sealed line that Atlas encrypts itself
-//     (sealed.ts), on any network. A person's browser cannot do that: for people in a browser,
-//     Tailscale (and most VPNs) encrypt everything between devices, which is why it is the
-//     recommended way. On plain home Wi-Fi what a browser sends is not encrypted.
+//     (sealed.ts), on any network. A person's browser cannot do that. Tailscale (and most VPNs) encrypt
+//     everything between devices, which is why it is the recommended way. On a plain home network the
+//     owner can turn on https with a certificate Atlas makes itself (door-cert.ts): plain requests of a
+//     browser are then led there and get nothing else. Otherwise what a browser sends there is not encrypted.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -30,7 +31,8 @@ import { APP_NAME } from './app.ts';
 import { modelLabel, runsOnInternet } from './brains/types.ts';
 import { log } from './log.ts';
 import { wordsForGuest } from './parts/handed.ts';
-import { isSealed, takeSealed } from './sealed.ts';
+import { isEncrypted, isSealed, takeSealed } from './sealed.ts';
+import { doorCert, type DoorCert } from './door-cert.ts';
 
 export type DoorMode = 'off' | 'tailscale' | 'address';
 export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'vpn' | 'home'; words: string;
@@ -66,7 +68,7 @@ export function privateAddresses(nets: NodeJS.Dict<os.NetworkInterfaceInfo[]> = 
     if (isTailscale(a.address, name)) out.push({ address: a.address, name, kind: 'tailscale', words: 'Tailscale: private and encrypted between your devices and the people you share with' });
     else if (isPrivate(a.address) && /wireguard|^wg\d|zerotier|^zt|^tun\d|^tap\d|^utun|vpn|hamachi|nebula|netbird/i.test(name)) out.push({ address: a.address, name, kind: 'vpn', words: 'A VPN connection on this PC' });
     else if (isPrivate(a.address) && isInside(name)) out.push({ address: a.address, name, kind: 'home', inside: true, words: 'A network inside this PC only, for virtual machines: other PCs cannot reach it' });
-    else if (isPrivate(a.address)) out.push({ address: a.address, name, kind: 'home', words: 'Your home network (other PCs in your pool are encrypted by Atlas; people in a browser are not, so use it only on a network you trust)' });
+    else if (isPrivate(a.address)) out.push({ address: a.address, name, kind: 'home', words: 'Your home network. PCs you link are always encrypted by Atlas. When you invite a person, Atlas offers to encrypt their browser too' });
   }
   const rank = { tailscale: 0, vpn: 1, home: 2 };
   return out.sort((x, y) => Number(!!x.inside) - Number(!!y.inside) || rank[x.kind] - rank[y.kind]);
@@ -77,7 +79,9 @@ type Hit = { n: number; at: number };
 export type Level = 'full' | 'pcs' | 'ear';
 const WIDTH: Record<Level, number> = { ear: 0, pcs: 1, full: 2 };
 /** One address the door answers on. Every request knows the one it came in through. */
-export type Opening = { address: string; port: number; level: Level; server: http.Server; drop: () => void };
+export type Opening = { address: string; port: number; level: Level; server: http.Server; drop: () => void;
+  /** The certificate for browsers, where the owner turned encryption on for them. */
+  cert: DoorCert | null };
 const SETTLE_MS = 10 * 60_000;      // how long an address stays open for a PC that has said yes but has not come yet
 
 export class Door extends EventEmitter {
@@ -120,7 +124,8 @@ export class Door extends EventEmitter {
     const want = this.core.store.getSetting('door.address', '');
     return all.some(a => a.address === want) ? { address: want } : { why: 'The network address you chose is not there right now. It may have changed: choose again.' };
   }
-  async set(b: { mode?: unknown; address?: unknown; port?: unknown }) {
+  async set(b: { mode?: unknown; address?: unknown; port?: unknown; encrypt?: unknown }) {
+    if (b.encrypt !== undefined && typeof b.encrypt !== 'boolean') throw new DoorError(400, 'Yes or no is needed');
     if (b.port !== undefined) { if (!Number.isInteger(b.port) || (b.port as number) < 1024 || (b.port as number) > 65535) throw new DoorError(400, 'The port is a whole number from 1024 to 65535'); this.core.store.setSetting('door.port', b.port); }
     if (b.mode !== undefined) {
       if (b.mode !== 'off' && b.mode !== 'tailscale' && b.mode !== 'address') throw new DoorError(400, 'Choose off, Tailscale, or another private network');
@@ -131,16 +136,28 @@ export class Door extends EventEmitter {
       }
       this.core.store.setSetting('door.mode', b.mode);
     }
+    if (b.encrypt !== undefined) this.core.store.setSetting('door.encrypt', b.encrypt);
     await this.apply();
     return this.status();
   }
-  /** The door for people, as the owner chose it. pcs: where linked PCs may come in besides. asking: whether PCs that are not linked may ask. */
+  /** Only a plain home network needs it: Tailscale and VPNs encrypt by themselves. An address nothing is known about counts as plain. */
+  private certFor(address: string, nets: NetAddress[]): DoorCert | null {
+    if (this.core.store.getSetting('door.encrypt', false) !== true || (nets.find(a => a.address === address)?.kind ?? 'home') !== 'home') return null;
+    return doorCert(path.join(this.core.paths.root, 'door-cert.json'), address);
+  }
+  /**
+   * The door for people, as the owner chose it. link: how other PCs name this one, always http. webLink: what a person opens.
+   * encrypt: https for browsers is turned on (it is used on a home network only). guests, invited: whether there are people, not PCs, who use it or may. pcs: where linked PCs may come in besides.
+   * asking: whether PCs that are not linked may ask.
+   */
   status() {
-    const m = this.mode(), all = [...this.openings.values()], main = all.find(o => o.level === 'full'), nets = this.nets();
-    return { mode: m, port: this.port(), open: !!main, address: main?.address ?? '', link: main ? this.linkAt(main.address) : '', problem: m === 'off' ? '' : this.problem,
+    const m = this.mode(), all = [...this.openings.values()], main = all.find(o => o.level === 'full'), nets = this.nets(), { people } = this.core;
+    const kind = nets.find(a => a.address === main?.address)?.kind ?? 'home';
+    return { mode: m, port: this.port(), open: !!main, address: main?.address ?? '', link: main ? this.linkAt(main.address) : '', webLink: main ? `${main.cert ? 'https' : 'http'}://${main.address}:${main.port}/` : '', problem: m === 'off' ? '' : this.problem,
       pcs: all.filter(o => o.level === 'pcs').map(o => o.address), asking: all.length > 0 && this.ear(),
       addresses: nets, tailscale: nets.some(a => a.kind === 'tailscale'),
-      encrypted: !!main && nets.find(a => a.address === main.address)?.kind !== 'home' };
+      encrypted: !!main && (kind !== 'home' || !!main.cert), encrypt: this.core.store.getSetting('door.encrypt', false) === true, plainNetwork: !!main && kind === 'home', fingerprint: main?.cert?.fingerprint ?? '',
+      guests: people.list().some(p => p.role !== 'owner' && !p.pc), invited: people.invites().some(i => !i.pc) };
   }
   linkAt(address: string) { return `http://${address}:${this.port()}/`; }
   /** Does this PC answer on that address, for at least this much? */
@@ -200,28 +217,36 @@ export class Door extends EventEmitter {
     if (this.ear()) for (const a of nets) if (!a.inside) want.set(a.address, 'ear');
     for (const a of this.forPcs()) if (nets.some(n => n.address === a)) want.set(a, 'pcs');
     const { address, why } = this.wanted();
-    if (address) want.set(address, 'full');
     this.problem = why ?? '';
+    let cert: DoorCert | null = null;
+    // Without the certificate the owner asked for, the door for people stays shut. It never falls back to plain by itself.
+    if (address) try { cert = this.certFor(address, nets); want.set(address, 'full'); } catch (e) { this.problem = 'The key for encryption could not be saved on this PC, so the door for people stays closed. Is the disk full?'; log('door', 'no certificate: ' + (e as Error).message); }
     // An address that may offer more than before just does. One that must offer less is closed first, with every line it has.
     for (const o of [...this.openings.values()]) { const w = want.get(o.address); if (!w || o.port !== port || WIDTH[w] < WIDTH[o.level]) await this.close(o); else o.level = w; }
+    for (const o of this.openings.values()) this.certify(o, o.level === 'full' ? cert : null);
     for (const [a, level] of want) {
       if (this.openings.has(a)) continue;
-      const words = await this.listen(a, port, level);
+      const words = await this.listen(a, port, level, level === 'full' ? cert : null);
       if (words && level === 'full') this.problem = words;
     }
     if (this.shape() !== before) log('door', 'changed', { open: [...this.openings.values()].map(o => `${o.address} ${o.level}`).join(', ') || 'nothing', port });
     if (this.shape() !== before || this.problem !== had) this.emit('change');
   }
-  private shape() { return [...this.openings.values()].map(o => `${o.address}:${o.port} ${o.level}`).sort().join(); }
+  /** Between plain and encrypted, pages that are open begin anew. Lines of linked PCs are left alone. */
+  private certify(o: Opening, cert: DoorCert | null) {
+    if ((o.cert === null) !== (cert === null)) for (const [res, s] of this.streams) if (s.at === o) { res.end(); this.streams.delete(res); }
+    o.cert = cert;
+  }
+  private shape() { return [...this.openings.values()].map(o => `${o.address}:${o.port} ${o.level}${o.cert ? ' https' : ''}`).sort().join(); }
   /** Starts answering on one address. Says what went wrong, if anything did. */
-  private async listen(address: string, port: number, level: Level): Promise<string> {
+  private async listen(address: string, port: number, level: Level, cert: DoorCert | null): Promise<string> {
     const server = http.createServer((req, res) => { void this.handle(req, res, at); });
     server.headersTimeout = 15_000; server.requestTimeout = 60_000; server.maxHeadersCount = 60;
     // The one request that becomes an open line: a PC that borrows this card (split.ts).
     server.on('upgrade', (req, sock, head) => { sock.on('error', () => sock.destroy()); if (!this.splitLine(req, sock, head, at)) sock.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); });
     // Other PCs in a pool come over a sealed line, on the same port. Its secret is one only they and this PC hold.
-    const drop = takeSealed(server, id => (at.level === 'ear' ? null : this.core.people.lineSecret(id)));
-    const at: Opening = { address, port, level, server, drop };
+    const drop = takeSealed(server, id => (at.level === 'ear' ? null : this.core.people.lineSecret(id)), () => at.cert);
+    const at: Opening = { address, port, level, server, drop, cert };
     try { await new Promise<void>((ok, no) => { server.once('error', no); server.listen(port, address, () => ok()); }); }
     catch (e) { return (e as any).code === 'EADDRINUSE' ? `Another program is already using port ${port}. Choose a different port.` : `The door could not open on ${address}.`; }
     server.on('error', () => { /* one connection that failed is not the end of the door */ });
@@ -238,7 +263,8 @@ export class Door extends EventEmitter {
       ...(withText ? { text: job.partial, tokensIn: job.tokensIn, tokensOut: job.tokensOut, ...(job.theirTools ? { toolCalls: job.handBack, handWhy: job.handWhy } : {}), vote: job.vote ?? null } : {}) };
   }
   private keyOf(req: http.IncomingMessage): string | undefined {
-    return /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)atlas_member=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
+    const cookie = req.headers.cookie ?? '';
+    return /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? /(?:^|;\s*)__Host-atlas_member=([\w-]+)/.exec(cookie)?.[1] ?? /(?:^|;\s*)atlas_member=([\w-]+)/.exec(cookie)?.[1];
   }
   private who(req: http.IncomingMessage): Person | null {
     const p = this.core.people.byKey(this.keyOf(req));
@@ -280,13 +306,17 @@ export class Door extends EventEmitter {
   private lines = new Map<import('node:stream').Duplex, Opening>();   // lines to a lent card, and the address each came in through
 
   private async handle(req: http.IncomingMessage, res: http.ServerResponse, at: Opening) {
-    const json = (status: number, data: unknown, more: Record<string, string> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
+    const json = (status: number, data: unknown, more: Record<string, string | string[]> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
     try {
       const own = `${at.address}:${at.port}`;
       // The address in the request must be the door's own: a web page elsewhere cannot aim a browser at it under another name.
       if (req.headers.host !== own) throw new DoorError(403, 'This address is not right');
+      const web = isEncrypted(req) && !isSealed(req), here = `${web ? 'https' : 'http'}://${own}`;      // a browser on https
       const origin = req.headers.origin;
-      if (origin && origin !== `http://${own}`) throw new DoorError(403, 'Not allowed from another site');
+      if (origin && origin !== here) throw new DoorError(403, 'Not allowed from another site');
+      // On https the sign-in is kept under a name that browsers never send in plain, and that a plain page cannot set.
+      const cookie = (name: string, key: string) => `${name}=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${key ? 180 * 86_400 : 0}`;
+      const cookies = (key: string) => (web ? [cookie('__Host-atlas_member', key) + '; Secure', cookie('atlas_member', '')] : [cookie('atlas_member', key)]);
       const url = new URL(req.url ?? '/', `http://${own}`);
       const p = url.pathname; const method = req.method ?? 'GET';
       // A link in an email or a chat may open the pages (they hold nothing private). Everything else must come from the door's own pages.
@@ -302,6 +332,14 @@ export class Door extends EventEmitter {
       // Nothing else is offered on an address that is not the one for people, except to linked PCs over their sealed line.
       if (at.level !== 'full' && (at.level === 'ear' || !isSealed(req))) throw new DoorError(403, 'This address is only for PCs that are linked');
 
+      // Where browsers are encrypted, a plain request is only led to the encrypted page. Not for good: the owner may turn it off again.
+      if (at.cert && !isEncrypted(req)) {
+        if (p === '/api/hello' && method === 'GET') return json(200, { app: APP_NAME, signedIn: false, encrypted: true });
+        if (method !== 'GET' || p.startsWith('/api/')) throw new DoorError(403, `This page is encrypted now. Open https://${own}/ instead.`);
+        res.writeHead(302, { ...HEADERS, Location: `https://${own}/` });
+        return void res.end();
+      }
+
       // ----- pages (the same for everyone; they hold nothing private)
       if (!p.startsWith('/api/')) {
         if (method !== 'GET') throw new DoorError(405, 'Not allowed');
@@ -313,7 +351,10 @@ export class Door extends EventEmitter {
       }
 
       // ----- joining with an invitation
-      if (p === '/api/hello' && method === 'GET') { const known = !!this.who(req); return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known }); }   // the PC's name is for people who were let in
+      if (p === '/api/hello' && method === 'GET') { const known = !!this.who(req);
+        // Someone who joined before encryption was on brings the old cookie once. It is swapped for one that is never sent in plain.
+        const old = web && known && !/(?:^|;\s*)__Host-atlas_member=/.test(req.headers.cookie ?? '') && !req.headers.authorization ? cookies(this.keyOf(req)!) : null;
+        return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known }, old ? { 'Set-Cookie': old } : {}); }   // the PC's name is for people who were let in
       if (p === '/api/join' && method === 'POST') {
         const b = await this.body(req);
         if (at.level !== 'full' && b.pool !== true) throw new DoorError(403, 'This address is only for PCs that are linked');
@@ -326,7 +367,7 @@ export class Door extends EventEmitter {
         // This PC may be let in there already, from an earlier link: then there is nothing to join.
         const already = mutual && await this.core.pool.standing(b.back.link) === 'good';
         if (mutual && !already) void this.core.pool.addBack(person.name, b.back, from);
-        return json(200, { name: person.name, key, ...(b.back ? { both: mutual, ...(already ? { already } : {}) } : {}) }, { 'Set-Cookie': `atlas_member=${key}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${180 * 86_400}` });
+        return json(200, { name: person.name, key, ...(b.back ? { both: mutual, ...(already ? { already } : {}) } : {}) }, { 'Set-Cookie': cookies(key) });
       }
 
       // ----- everything else needs the person's own key
@@ -437,7 +478,7 @@ export class Door extends EventEmitter {
       if (p === '/api/sign-out' && method === 'POST') {
         // Signing out really ends it: the key this device used is thrown away here, not only forgotten by the browser.
         people.dropKey(this.keyOf(req));
-        return json(200, { ok: true }, { 'Set-Cookie': 'atlas_member=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0' });
+        return json(200, { ok: true }, { 'Set-Cookie': cookies('') });
       }
       throw new DoorError(404, 'No such address');
     } catch (e) {
@@ -456,7 +497,7 @@ export const DOOR_HELP = {
   ],
   other: [
     'If you and the people you are sharing with are already on the same VPN or the same home network, choose "Another private network" and pick the address they can reach.',
-    'Other PCs in your pool are always encrypted by Atlas itself, on any network. A person who opens the link in a browser is not: a VPN encrypts that for you, and on plain home Wi-Fi anyone on that network could read it, so use that only at home with people you trust.',
+    'Other PCs in your pool are always encrypted by Atlas itself, on any network. For a person who opens the link in a browser, a VPN does that. On a home network Atlas can do it: when you invite someone, press "Encrypt the link".',
     'Never forward this port on your router to the internet. Atlas will not listen on a public address.',
   ],
 };
