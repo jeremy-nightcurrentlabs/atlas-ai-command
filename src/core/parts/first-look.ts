@@ -8,7 +8,8 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
-import { judge, ownCheck, ready } from '../proof.ts';
+import { BROKE, judge, ownCheck, ready } from '../proof.ts';
+import { compareTune, tuneSays } from '../tunes.ts';
 import { parseSteps, type Trial } from '../try-page.ts';
 
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
@@ -176,10 +177,13 @@ function install(d: PartDeps) {
         if (ctx.signal.aborted) return null;
         if (left() < limit / 5) { if (did) seen.late.push(did); return null; }
         trials++;
-        try { return { r, t: (await pages.trial(w, page, r.steps, ctx, false, left(), true)).trial as Trial }; } catch { if (did && !ctx.signal.aborted && left() < 500) seen.late.push(did); return null; }
+        try { return { r, t: (await pages.trial(w, page, r.steps, ctx, false, left(), after ? true : 'whole')).trial as Trial }; } catch { if (did && !ctx.signal.aborted && left() < 500) seen.late.push(did); return null; }
       };
       const hint = (f: string) => f.replace(/^the check could not be carried out: /, '').replace(/\. Either the page lacks this[\s\S]*$/, '');
-      const one = async (did: string, steps: string[], each = false) => { const g = await go(did, steps, each); if (!g) return; const v = judge(g.r, g.t); seen.tried.push({ did, ok: v.ok, facts: hint(v.facts), heard: g.t.seen.slice(1).some(x => x.sound?.heard) }); };
+      const one = async (did: string, steps: string[], each = false) => { const g = await go(did, steps, each); if (!g) return; const v = judge(g.r, g.t);
+        // A tune with wrong notes is something to repair, although it can be heard.
+        const c = compareTune(g.t.seen.at(-1)?.sound?.notes ?? []), off = !!c && c.wrong.length > 2;
+        seen.tried.push({ did, ok: v.ok && !off, facts: [v.ok && off ? `${did} changed what one sees` : hint(v.facts), off ? tuneSays(c) : ''].filter(Boolean).join('. '), heard: g.t.seen.slice(1).some(x => x.sound?.heard) }); };
       const keys = keysOf(words), range = keys.range, order = range ? Array.from({ length: range.to - range.from + 1 }, (_, i) => range.from + i) : [];
       // The first key comes last, because the page may open with its pattern (see ownCheck).
       const presses = range ? ownCheck(range.what, page)?.steps ?? [...order.slice(1), range.from].map(k => `press ${k}`) : [], name = range ? `keys ${range.from} to ${range.to}` : '';
@@ -206,6 +210,8 @@ function install(d: PartDeps) {
       if (sp?.then && alone && !alone.ok) alone.facts += `. ${sp.then}`;
       const first = (x: Tried) => (x.did === name ? 0 : x.did === 'press Space' ? 1 : /arrow/i.test(x.did) ? 2 : 3);
       seen.tried.sort((a, b) => first(a) - first(b));
+      // Broken before anything could be pressed: that is one fault, said once.
+      if (seen.tried.some(x => x.facts.startsWith(BROKE)) && seen.open.faults.length) seen.tried = seen.tried.filter(x => !x.facts.startsWith(BROKE));
       about(job.id).bad = seen.open.stuck !== undefined || seen.open.faults.length > 0 || seen.tried.some(x => !x.ok);
       return text = section(seen, most);
     } catch { return ''; } finally {

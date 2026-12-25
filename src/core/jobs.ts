@@ -127,6 +127,8 @@ type Deps = {
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
   /** What a model is told about the workspace, in at most about so many letters. It may take a while (parts/first-look.ts): doing tells the person what goes on, and nothing ends it. */
+  /** Said when a file of the workspace is too long to be written anew in the room that is left. */
+  long?: (job: Job, room: number) => string;
   brief?: (job: Job, ctx: ToolCtx, share: number, doing: (title?: string) => void) => string | Promise<string>;
   guards?: Guards;
   /** What this PC refuses to make, and the text brain here that judges what the quick rules cannot. */
@@ -617,9 +619,10 @@ export class Jobs extends EventEmitter {
             const told = this.shown.into(seeing, eyes, mostMine);
             if (told.blind) note(job.noEyes ? 'the model could not take your picture, so it went by your words' : 'this model cannot see pictures, so it went by your words');
             if (told.gone) note('a picture you sent was no longer there, so the model went by your words');
-            const sent = !job.partial && (few || last || job.wordless) ? [...told.messages, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : told.messages;
+            let sent = !job.partial && (few || last || job.wordless) ? [...told.messages, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : told.messages;
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
             // Only this one request is ended when its thinking runs away.
+            if (known && job.workspaceId && !job.partial && specs.some(s => s.name === 'write_file')) { const long = this.d.long?.(job, known - weightAll(sent) - (sight?.length ?? 0) * SIGHT_TOKENS - told.shown * SHOWN_TOKENS - tokens(JSON.stringify(specs))); if (long) sent = [...sent, { role: 'user' as const, own: true, content: long }]; }
             const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && specs.length > 0 && !plain; let thought = 0;
             const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });

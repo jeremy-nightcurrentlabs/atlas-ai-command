@@ -89,7 +89,7 @@ function tools(core: Core): ToolDef[] {
   // The checks of a list are many and short: some of them run side by side.
   const SIDE = 3; let beside = 0; const waiting: (() => void)[] = [];
   /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
-  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, side = false): Promise<{ start: string; trial: Trial }> {
+  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended */ side: boolean | 'whole' = false): Promise<{ start: string; trial: Trial }> {
     const read = (f: string) => {
       notPrivate(w.id, f, ctx);
       const full = ws.resolve(ws.get(w.id), f);
@@ -99,7 +99,7 @@ function tools(core: Core): ToolDef[] {
     };
     const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
     read(start);
-    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest });
+    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true });
     if (side) {
       while (beside >= SIDE) await new Promise<void>(r => waiting.push(r));
       beside++; try { return { start, trial: await go() }; } finally { beside--; waiting.shift()?.(); }
@@ -107,6 +107,16 @@ function tools(core: Core): ToolDef[] {
     const turn = trying.then(go);
     trying = turn.catch(() => {});
     return { start, trial: await turn };
+  },
+  /** Said before a round in which a file that is there would not fit into the answer: a model wrote one anew for two minutes, ran out of room, and nothing was kept. */
+  long(job: { workspaceId?: string; touchedAny?: string[] }, room: number): string {
+    let most = 0, name = '';
+    try {
+      const w = ws.get(job.workspaceId!), top = fs.readdirSync(w.path, { withFileTypes: true }).filter(e => e.isFile()).slice(0, 200).map(e => e.name);
+      for (const f of new Set([...(job.touchedAny ?? []), ...top])) if (/\.(?:html?|css|m?[jt]sx?|py)$/i.test(f)) { try { const n = fs.statSync(ws.resolve(w, f)).size; if (n > most && n < 200_000) { most = n; name = f; } } catch { /* gone, or not to be read */ } }
+    } catch { return ''; }
+    const needs = Math.round(most / 3.2);
+    return needs > 1500 && needs > room * 0.8 ? `[Atlas] ${name.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 120)} is about ${needs} tokens long, and there is room for about ${Math.max(0, Math.floor(room / 100) * 100)} in this answer. Written anew with write_file it would be cut off and lost. Change it with edit_file, one part at a time.` : '';
   } };
   // For each answer still going on: the files it made itself, and how often it tried its pages.
   const mine = new Map<string, { made: Set<string>; trials: number; same: number }>();

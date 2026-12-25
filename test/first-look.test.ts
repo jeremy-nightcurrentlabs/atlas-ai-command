@@ -1,5 +1,6 @@
 // Atlas looks first: asked to repair a page, it tries the page itself before the model's first round and tells the model what
 // it measured. The last test opens real pages and is skipped where no window can be opened.
+import { TUNES } from '../src/core/tunes.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -94,6 +95,11 @@ test('before the first round the model is told what Atlas measured, the person s
     // the same on a page where all of it works: one line
     b.state.answer = s => (s.length ? trial(view('a', null), ...s.map(() => view('b', 4))) : answers(s));
     const fine = await b.ask(LIGHTS); assert.doesNotMatch(fine, /\n/); assert.match(fine, /It opened without faults, and each of these changed what one sees: keys 1 to 5; press Space; click "Play"; click "Faster"\./);
+    // a tune that can be heard but has wrong notes is something to repair
+    const sung = TUNES[0].parts.map(p => p.notes).join(' ').replace(/\|/g, ' ').split(/\s+/).map((x, i) => (i % 8 === 3 ? 'A4' : x.split(':')[0]));
+    b.state.answer = s => (s[0] === 'click Play' ? trial(view('a', null), view('b', 4, { sound: { heard: true, now: 1, later: 9, notes: sung } })) : s.length ? trial(view('a', null), ...s.map(() => view('b', 4))) : answers(s));
+    assert.match(await b.ask(LIGHTS), /- Click "Play" changed what one sees\. Compared with Jingle Bells, \d of 51 notes are wrong: note 4 is A4 and should be E4[^\n]*how_to "tune-jingle-bells"/);
+    b.state.answer = s => (s.length ? trial(view('a', null), ...s.map(() => view('b', 4))) : answers(s));
     // the file that is open on the screen is the page, and what stands in it is not read as the request
     fs.writeFileSync(path.join(b.dir, 'other.html'), '<p>x</p>'); let n = b.runs.length;
     assert.match(await b.ask('It does not work.\n\nThis is the file other.html:\n\n```html\n<p>keys 1 to 5 and the space bar in lights.html</p>\n```\n\nIf you change the file, change it in the workspace with your file tools.'), /^Atlas tried other\.html[^]*click "Play"; click "Faster"/); assert.equal(b.runs.length, n + 3, 'the page as it opens and its two buttons');
@@ -188,5 +194,14 @@ test('on real pages: keys that change only a label until Space is pressed are to
     fs.writeFileSync(path.join(b.dir, 'lights.html'), SHOW(true));
     const fine = await b.ask(LIGHTS);
     assert.doesNotMatch(fine, /\n/); assert.match(fine, /It opened without faults, and each of these changed what one sees: keys 1 to 5; press Space \(sound could be heard\); click "Play" \(sound could be heard\)\./);
+  } finally { await b.rig.close(); }
+});
+
+test('a file too long to be written anew in the room that is left is named before the round', async () => {
+  const b = await bench(true);
+  try {
+    fs.writeFileSync(path.join(b.dir, 'lights.html'), '<p>' + 'x'.repeat(20_000)); const fileLong = b.core.parts.pages.long;
+    assert.match(fileLong({ workspaceId: b.ws }, 6000), /lights\.html is about 6251 tokens long, and there is room for about 6000[^]*edit_file/);
+    assert.equal(fileLong({ workspaceId: b.ws }, 20_000), ''); assert.equal(fileLong({ workspaceId: 'gone' }, 10), '');
   } finally { await b.rig.close(); }
 });

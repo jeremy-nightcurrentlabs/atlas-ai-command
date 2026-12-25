@@ -51,3 +51,46 @@ export function tuneSheet(t: Tune): string {
     ...(t.also ? [`// ${t.also.words}`, `const VERSE = '${t.also.notes}';`] : []), `// playTune(TUNE, ${t.bpm});`, '```',
     `\nTo check: the first notes must be ${first}.`].join('\n');
 }
+
+const STEP: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+/** "F#4" as a number, one for each key of a piano. null: not a note. */
+const pitch = (n: string) => { const m = /^([A-G])(#|b)?(\d)/.exec(n); return m ? STEP[m[1]] + (m[2] === '#' ? 1 : m[2] ? -1 : 0) + 12 * Number(m[3]) : null; };
+const written = (s: string) => s.replace(/\|/g, ' ').split(/\s+/).filter(Boolean).map(n => n.split(':')[0]);
+export type Compared = { tune: Tune; same: number; of: number; wrong: { at: number; plays: string; is: string }[] };
+/** What a page played, held against the tunes above, in whatever key and octave. null: it is like none of them, or too short to say.
+ *  A tune may be played in part or more than once, so only what was played is compared. */
+export function compareTune(played: string[]): Compared | null {
+  const got = played.map(n => ({ name: n.split(' ')[0], p: pitch(n) })).filter((n): n is { name: string; p: number } => n.p !== null).slice(0, 80);
+  if (got.length < 10) return null;
+  let best: Compared | null = null;
+  for (const tune of TUNES) {
+    const parts = tune.parts.map(p => written(p.notes)), whole = parts.flat(), verse = tune.also ? written(tune.also.notes) : [];
+    const starts = [whole, ...parts.map((_, i) => parts.slice(i).flat()), ...(verse.length ? [[...verse, ...whole]] : [])];
+    for (const start of starts) {
+      const want: string[] = []; while (want.length < got.length + 12) want.push(...(want.length ? whole : start));
+      const w = want.map(n => pitch(n)!), shifts = new Map<number, number>();
+      for (let i = 0; i < Math.min(12, got.length); i++) { const d = got[i].p - w[i]; shifts.set(d, (shifts.get(d) ?? 0) + 1); }
+      for (const [shift] of [...shifts].sort((a, b) => b[1] - a[1]).slice(0, 2)) {
+        // The fewest notes that were changed, left out or put in, with the end of the tune left free.
+        const n = got.length, m = w.length, cost = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, k) => (i ? (k ? 0 : i) : k)));
+        for (let i = 1; i <= n; i++) for (let k = 1; k <= m; k++) cost[i][k] = Math.min(cost[i - 1][k - 1] + (got[i - 1].p - w[k - 1] === shift ? 0 : 1), cost[i - 1][k] + 1, cost[i][k - 1] + 1);
+        let k = cost[n].indexOf(Math.min(...cost[n])), i = n; const faults = cost[n][k]; if (best && n - faults <= best.same) continue;
+        const wrong: Compared['wrong'] = [], here = (k: number) => { const p = w[k] + shift; return `${['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][((p % 12) + 12) % 12]}${Math.floor(p / 12)}`; };
+        while (i > 0 || k > 0) {
+          const hit = i > 0 && k > 0 && got[i - 1].p - w[k - 1] === shift;
+          if (i > 0 && k > 0 && cost[i][k] === cost[i - 1][k - 1] + (hit ? 0 : 1)) { if (!hit) wrong.unshift({ at: i, plays: got[i - 1].name, is: here(k - 1) }); i--; k--; }
+          else if (i > 0 && cost[i][k] === cost[i - 1][k] + 1) { wrong.unshift({ at: i, plays: got[i - 1].name, is: '' }); i--; }
+          else { wrong.unshift({ at: i + 1, plays: '', is: here(k - 1) }); k--; }
+        }
+        best = { tune, same: n - faults, of: n, wrong };
+      }
+    }
+  }
+  return best && best.same >= best.of * 0.6 ? best : null;
+}
+/** The comparison in words. */
+export function tuneSays(c: Compared): string {
+  if (!c.wrong.length) return `They are the notes of ${c.tune.title}: all ${c.of} agree.`;
+  const some = c.wrong.slice(0, 3).map(w => (w.plays && w.is ? `note ${w.at} is ${w.plays} and should be ${w.is}` : w.plays ? `note ${w.at} (${w.plays}) is one too many` : `before note ${w.at} the note ${w.is} is missing`));
+  return `Compared with ${c.tune.title}, ${c.wrong.length} of ${c.of} notes are wrong: ${some.join('; ')}${c.wrong.length > 3 ? '; and more' : ''}. how_to "tune-${c.tune.name}" has the right notes: copy them exactly`;
+}
