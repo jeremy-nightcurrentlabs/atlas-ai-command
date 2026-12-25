@@ -49,7 +49,7 @@ const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').repl
 const changes = () => read('src/CHANGELOG.md').split(/^## /m).slice(1).map(s => {
   const [head, ...rest] = s.split('\n'), [v, date] = [head.replace(/\s*\(.*/, ''), /\((.*)\)/.exec(head)?.[1]];
   const items = rest.join('\n').split(/^- /m).slice(1).map(x => `<li>${inline(x.trim().replace(/\n\s*/g, ' '))}</li>`).join('');
-  return v === 'Next' ? `<h2 id="next">Coming next</h2><p>Finished, and not in a download yet.</p><ul>${items}</ul>` : `<h2 id="v${v.replace(/\W/g, '-')}">${v}</h2><p>${date ?? ''} <span data-unreleased="${v}"${newer(v, release.tag) ? '' : ' hidden'}>Not on the releases page yet.</span></p><ul>${items}</ul>`;
+  return v === 'Next' ? `<h2 id="next">Coming next</h2><p>Finished, and not in a download yet.</p><ul>${items}</ul>` : `<h2 id="v${v.replace(/\W/g, '-')}">${v}</h2><p>${date ? `<time datetime="${date}">${longDay(date)}</time>` : ''} <span data-unreleased="${v}"${newer(v, release.tag) ? '' : ' hidden'}>Not on the releases page yet.</span></p><ul>${items}</ul>`;
 }).join('\n');
 
 // When was each page last changed? Taken from git. The oldest commit of a shortened copy names every file, so it does not count.
