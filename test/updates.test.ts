@@ -69,7 +69,8 @@ test('Atlas knows how it was installed', () => {
   const image = { APPIMAGE: '/home/you/Atlas.AppImage', APPDIR: '/tmp/.mount_x' };
   assert.equal(kindOf({ ...on, root: '/tmp/.mount_x/resources/app', env: image, desktop: true }), 'appimage');
   assert.equal(kindOf({ ...on, root, env: image, desktop: true }), 'deb', 'started from another AppImage');
-  assert.equal(kindOf({ ...on, root: 'C:\\x\\resources\\app', platform: 'win32', desktop: true }), 'setup');
+  assert.equal(kindOf({ ...on, root: 'C:\\x\\resources\\app', platform: 'win32', desktop: true, bySetup: true }), 'setup');
+  assert.equal(kindOf({ ...on, root: 'C:\\x\\resources\\app', platform: 'win32', desktop: true, bySetup: false }), 'other', 'only unpacked, so there is no Setup to run over it');
   assert.equal(kindOf({ ...on, root: '/home/you/atlas-ai-command', desktop: true }), 'source');
   for (const at of ['/snap', '/var/lib/snapd/snap']) for (const desktop of [true, false]) assert.equal(kindOf({ ...on, arch: 'arm64', root: `${at}/atlas-ai-command/x1/app/resources/app`, desktop }), 'snap');
   assert.equal(kindOf({ ...on, arch: 'arm64', root, desktop: true }), 'deb'); assert.equal(kindOf({ ...on, arch: 'riscv64', root, desktop: true }), 'other');

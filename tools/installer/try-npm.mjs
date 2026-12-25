@@ -38,6 +38,11 @@ try {
   need(put.code === 0 && fs.existsSync(at), 'npm installs it', put.out + put.err);
   need(!fs.lstatSync(at).isSymbolicLink(), 'as real files');
 
+  // The same with pnpm, which puts its files in other places.
+  const other = path.join(dir, 'other'); fs.mkdirSync(other);
+  const dlx = npm(['exec', '--yes', '--package=pnpm@12.30.1', '--', 'pnpm', 'dlx', path.join(home, 'atlas.tgz'), '--version'], other);
+  need(dlx.code === 0 && dlx.out.split(/\r?\n/).includes(VERSION), 'pnpm dlx starts it', dlx.out + dlx.err);
+
   // The command npm made, by its name. On Windows that is a .cmd file, which only a command window can start.
   const named = WIN ? run('node_modules\\.bin\\atlas-ai-command.cmd', ['--version'], home, true) : run('./node_modules/.bin/atlas-ai-command', ['--version'], home);
   need(named.code === 0 && named.out.trim() === VERSION, `--version says ${VERSION}`, named.out + named.err);

@@ -113,6 +113,22 @@ jobs:
         env: { ARCH: '${{ matrix.arch }}', ATLAS_VC: '${{ github.workspace }}\vc' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'windows-${{ matrix.arch }}', path: 'dist/*.exe', if-no-files-found: error, compression-level: 0, retention-days: 3 }
+      # The same files without Setup: unpack them anywhere, also on a stick. The Setup file puts NVIDIA's big files in two places
+      # by itself (nsis.nsh). Here they are in both already.
+      - name: The same, to unpack anywhere
+        shell: pwsh
+        env: { ARCH: '${{ matrix.arch }}' }
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version; $from = if ($env:ARCH -eq 'arm64') { 'dist\win-arm64-unpacked' } else { 'dist\win-unpacked' }
+          $text = Get-ChildItem "$from\resources\app\engines\llama-*-cuda" -Directory; $picture = Get-ChildItem "$from\resources\app\engines\sd-*-cuda" -Directory
+          if ($text -and $picture) { foreach ($f in 'cublas64_12.dll', 'cublasLt64_12.dll', 'cudart64_12.dll') { if (!(Test-Path "$picture\$f")) { New-Item -ItemType HardLink -Path "$picture\$f" -Target "$text\$f" | Out-Null } } }
+          Rename-Item $from 'Atlas AI Command'; New-Item -ItemType Directory more | Out-Null; Set-Location dist
+          7z a -tzip -mx=5 -bso0 -bsp0 "..\more\Atlas-$v-windows-$env:ARCH.zip" 'Atlas AI Command'
+          if ($LASTEXITCODE -ne 0) { throw 'It could not be packed' }
+          $size = (Get-Item "..\more\*.zip").Length; "{0:N0} MB" -f ($size / 1MB)
+          if ($size -ge 2GB) { throw 'GitHub takes no file of 2 GiB or more on a release page' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'more-windows-${{ matrix.arch }}', path: 'more/*.zip', if-no-files-found: error, compression-level: 0, retention-days: 3 }
 
   linux:
     name: Build for Linux (${{ matrix.arch }})
@@ -139,6 +155,66 @@ jobs:
         env: { ARCH: '${{ matrix.arch }}' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'linux-${{ matrix.arch }}', path: "dist/*.deb\ndist/*.AppImage", if-no-files-found: error, compression-level: 0, retention-days: 3 }
+
+  # From the same files as the .deb: an .rpm for Fedora and openSUSE, and a .tar.gz to unpack anywhere. Tried where they are made.
+  linux-more:
+    name: Other files for Linux (${{ matrix.arch }})
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions: { contents: read }
+    env: { ARCH: '${{ matrix.arch }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'linux-${{ matrix.arch }}', path: setup }
+      - run: npm ci
+        env: { ATLAS_SKIP_ENGINES: '1' }
+      - name: Make them
+        run: |
+          df -h . | tail -1; sudo apt-get update -qq && sudo apt-get install -y rpm > /dev/null
+          v=$(node -p 'require("./package.json").version'); rm setup/*.AppImage; mkdir more; dpkg-deb -x setup/*.deb deb
+          tar -C deb/opt --owner=0 --group=0 --transform "s|^Atlas AI Command|Atlas-$v|" -czf "more/Atlas-$v-linux-$ARCH.tar.gz" 'Atlas AI Command'
+          ATLAS_ENGINES_FROM="$PWD/deb/opt/Atlas AI Command/resources/app/engines" npx --yes "$BUILDER" --linux rpm "--$ARCH" --prepackaged "$PWD/deb/opt/Atlas AI Command" --config tools/installer/config.cjs --publish never
+          mv dist/*.rpm more/; rm -rf deb dist; ls -la more; rpm -qp --requires more/*.rpm; df -h . | tail -1
+      - name: Unpacked in a folder, with and without a screen
+        run: |
+          curl -sfL --retry 3 -o small.gguf "$MODEL"
+          # Only what the .deb asks the system for stays behind. Ubuntu lets no unpacked program make the boxes of Chromium by itself.
+          sudo apt-get install -y ./setup/*.deb xvfb > /dev/null && sudo dpkg --purge atlas-ai-command > /dev/null && rm -r setup && [ ! -e "/opt/Atlas AI Command" ]
+          sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir 'un packed' && tar -C 'un packed' -xzf more/*.tar.gz; at=$(ls -d "$PWD/un packed"/Atlas-*)
+          xvfb-run -a node tools/installer/check.mjs "$at/atlas-ai-command" tried/unpacked small.gguf
+          ATLAS_DATA_DIR=$PWD/server-data timeout 15 "$at/atlas-server" > said.txt || true
+          cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
+          rm -rf 'un packed' tried/unpacked/data-*
+      - name: The .rpm, on Fedora
+        run: |
+          cat > on-fedora.sh <<'END'
+          set -eu
+          dnf install -y -q ./more/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth util-linux > /dev/null
+          useradd tester; mkdir -p tried/fedora; chown -R tester tried/fedora
+          atlas='/opt/Atlas AI Command/atlas-ai-command'
+          runuser -u tester -- env ELECTRON_RUN_AS_NODE=1 xvfb-run -a "$atlas" tools/installer/check.mjs "$atlas" tried/fedora small.gguf
+          runuser -u tester -- env ATLAS_DATA_DIR=/tmp/server-data timeout 15 atlas-server > said.txt || true
+          cat said.txt; grep -q 'ssh -L 4777:127.0.0.1:4777' said.txt
+          dnf remove -y -q atlas-ai-command > /dev/null; [ ! -e "$atlas" ]
+          END
+          docker run --rm --privileged --shm-size=1g -v "$PWD:/work" -w /work fedora:43 sh on-fedora.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'tried-more-linux-${{ matrix.arch }}', path: "tried/*/*.png\ntried/*/*.json", retention-days: 7, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'more-linux-${{ matrix.arch }}', path: 'more/*', if-no-files-found: error, compression-level: 0, retention-days: 3 }
 
   mac:
     name: Build for Mac (${{ matrix.arch }})
@@ -280,6 +356,38 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: { name: 'tried-windows-${{ matrix.arch }}', path: "tried/*.png\ntried/*.json", retention-days: 7, if-no-files-found: ignore }
+
+  try-windows-zip:
+    name: Try unpacked on Windows (${{ matrix.arch }})
+    needs: windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, os: windows-2025 }
+          - { arch: arm64, os: windows-11-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: 'more-windows-${{ matrix.arch }}', path: more }
+      - name: Unpack it in a folder with a space in its name, and try it
+        shell: pwsh
+        run: |
+          curl.exe -sfL --retry 3 -o small.gguf $env:MODEL
+          New-Item -ItemType Directory 'un packed' | Out-Null
+          tar.exe -xf (Get-ChildItem more\*.zip).FullName -C 'un packed'
+          if ($LASTEXITCODE -ne 0) { throw 'It could not be unpacked' }
+          foreach ($f in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'msvcp140_codecvt_ids.dll', 'vcomp140.dll') { if (!(Test-Path "un packed\Atlas AI Command\$f")) { throw "$f is not in it" } }
+          node tools/installer/check.mjs "un packed\Atlas AI Command\Atlas AI Command.exe" tried small.gguf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'tried-unpacked-windows-${{ matrix.arch }}', path: "tried/*.png\ntried/*.json", retention-days: 7, if-no-files-found: ignore }
 
   try-linux:
     name: Try on Linux (${{ matrix.arch }})
@@ -452,7 +560,7 @@ jobs:
   # After everything else, because its last step sends the signed apps to TestFlight and to the testers on Google Play.
   phones:
     name: Phone apps
-    needs: [version, checks, tests-windows, try-windows, try-linux, try-mac, snap, try-npm]
+    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, try-npm]
     permissions: { contents: read }
     uses: ./.github/workflows/mobile.yml
     with: { publish: "${{ needs.version.outputs.publish == 'true' }}" }
@@ -469,16 +577,18 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, checks, tests-windows, try-windows, try-linux, try-mac, snap, try-npm, phones]
+    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, try-npm, phones]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions: { contents: write, id-token: write, attestations: write }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, package-manager-cache: false }
+      - name: Room for all files
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL; df -h . | tail -1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: got }
       - name: Every file is there, once
@@ -486,10 +596,14 @@ jobs:
         run: |
           mkdir out
           for f in "windows-x64/Atlas-Setup-$VERSION.exe" "windows-arm64/Atlas-Setup-$VERSION-arm64.exe" "linux-x64/Atlas-$VERSION-amd64.deb" "linux-arm64/Atlas-$VERSION-arm64.deb" \
-            "linux-x64/Atlas-$VERSION-x86_64.AppImage" "linux-arm64/Atlas-$VERSION-arm64.AppImage" "mac-arm64/Atlas-$VERSION-mac-arm64.dmg" "mac-x64/Atlas-$VERSION-mac-x64.dmg"; do mv "got/$f" out/; done
+            "linux-x64/Atlas-$VERSION-x86_64.AppImage" "linux-arm64/Atlas-$VERSION-arm64.AppImage" "mac-arm64/Atlas-$VERSION-mac-arm64.dmg" "mac-x64/Atlas-$VERSION-mac-x64.dmg" \
+            "more-windows-x64/Atlas-$VERSION-windows-x64.zip" "more-windows-arm64/Atlas-$VERSION-windows-arm64.zip" "more-linux-x64/Atlas-$VERSION-linux-x64.tar.gz" "more-linux-arm64/Atlas-$VERSION-linux-arm64.tar.gz" \
+            "more-linux-x64/Atlas-$VERSION-x86_64.rpm" "more-linux-arm64/Atlas-$VERSION-aarch64.rpm"; do mv "got/$f" out/; done
           mv got/snap-x64/*.snap "out/Atlas-$VERSION-amd64.snap"; mv got/snap-arm64/*.snap "out/Atlas-$VERSION-arm64.snap"
-          # Only apps signed with the owner's key. Whoever installs a test file could never update it.
+          # Android: only the app signed with the owner's key. Whoever installs a test file could never update it.
+          # iPhone: without Apple's signature the file is still of use, to people who sign it with their own Apple account. Its name says so.
           for f in "android/Atlas-$VERSION-android.apk" "ios/Atlas-$VERSION-ios.ipa"; do if [ -f "got/$f" ]; then mv "got/$f" out/; else echo "Not signed, so left out: $f"; fi; done
+          if [ ! -f "out/Atlas-$VERSION-ios.ipa" ]; then mv "got/ios/Atlas-$VERSION-ios-unsigned.ipa" out/; fi
           (cd out && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           node tools/installer/new-version.ts --notes > notes.md
       - name: A signed note from GitHub about where and from what each file was built
@@ -568,6 +682,30 @@ jobs:
           apt-cache policy atlas-ai-command | tee policy.txt
           grep -qF "Candidate: ${VERSION/-/\~}" policy.txt
           cd "$RUNNER_TEMP" && apt-get download atlas-ai-command && ls -la ./*.deb
+
+  # The owner's own list for the F-Droid app: the newest signed Android apps. It lies on a page of its own on GitHub, and the
+  # website (website.yml), which starts when this workflow ends, shows it at atlasaicommand.com/fdroid/repo.
+  fdroid:
+    name: List for F-Droid
+    needs: [version, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: The list, signed with the owner's key
+        env: { FDROID_KEYSTORE_BASE64: '${{ secrets.FDROID_KEYSTORE_BASE64 }}', FDROID_KEYSTORE_PASSWORD: '${{ secrets.FDROID_KEYSTORE_PASSWORD }}', GH_TOKEN: '${{ github.token }}', VERSION: '${{ needs.version.outputs.version }}' }
+        run: |
+          if [ -z "$FDROID_KEYSTORE_BASE64" ]; then echo "::notice::FDROID_KEYSTORE_BASE64 is not set, so there is no list for F-Droid. See mobile/README.md"; exit 0; fi
+          mkdir apks
+          for tag in $(gh release list --limit 50 --json tagName --jq '[.[].tagName | select(startswith("v"))][:3][]'); do gh release download "$tag" --pattern 'Atlas-*-android.apk' --dir apks || echo "$tag has no app"; done
+          if [ ! -f "apks/Atlas-$VERSION-android.apk" ]; then echo "::notice::This version has no signed Android app, so the list for F-Droid stays as it is"; exit 0; fi
+          sudo apt-get update -qq && sudo apt-get install -y fdroidserver apksigner > /dev/null
+          mobile/fdroid/make-list.sh apks list; ls -la list/repo; tar -C list -czf fdroid-repo.tar.gz repo
+          gh release view fdroid > /dev/null 2>&1 || gh release create fdroid --prerelease --latest=false --title 'List for F-Droid' \
+            --notes 'The list the website shows to the F-Droid app. How to use it: [mobile/README.md](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/mobile/README.md). To install the app by hand, take the newest version from the releases page instead.'
+          gh release upload fdroid --clobber fdroid-repo.tar.gz
 
   snap-store:
     name: Snap Store (${{ matrix.arch }})

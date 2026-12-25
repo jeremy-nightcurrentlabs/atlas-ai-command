@@ -33,7 +33,7 @@ export type ToDesktop = (m: { do: 'restart' } | { do: 'setup'; file: string }) =
 export type UpdatesView = { version: string; kind: Kind; found: string | null; megabytes: number; page: string; ready: boolean; doing: string | null; percent: number | null; problem: string | null; line: string | null; lookedAt: number | null };
 
 /** How this copy was installed. */
-export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean } = {}): Kind {
+export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: string; arch?: string; desktop?: boolean; byDpkg?: boolean; bySetup?: boolean } = {}): Kind {
   const root = o.root ?? PROGRAM_DIR, env = o.env ?? process.env, platform = o.platform ?? process.platform;
   if (inServiceMode(env)) return 'service';
   if (/[\\/]node_modules[\\/]atlas-ai-command$/.test(root)) return 'npm';
@@ -41,7 +41,8 @@ export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: s
   if (!/[\\/]resources[\\/]app$/.test(root)) return 'source';
   if (platform === 'linux' && SNAP.test(root)) return 'snap';
   if (!['x64', 'arm64'].includes(o.arch ?? process.arch)) return 'other';
-  if (platform === 'win32') return o.desktop ? 'setup' : 'other';
+  // The Setup file leaves a program for removing Atlas beside it. A copy that was only unpacked has none, and replaces nothing by itself.
+  if (platform === 'win32') return o.desktop && (o.bySetup ?? fs.existsSync(path.join(root, '..', '..', 'Uninstall Atlas AI Command.exe'))) ? 'setup' : 'other';
   if (platform !== 'linux') return 'other';
   // Both are set by the AppImage itself. They count only when this program really lies in it, and not when it was started from another one.
   if (env.APPIMAGE && env.APPDIR && root.startsWith(path.posix.resolve(env.APPDIR) + '/')) return o.desktop ? 'appimage' : 'other';
@@ -76,8 +77,8 @@ export function pick(list: unknown, mine: string, kind: Kind, page = PAGE, arch:
   return { version: v, notes: notes.trim().slice(0, 12_000), page: `${page}/tag/v${v}`, file };
 }
 
-/** What to type for a version from npm: the way this copy was started. A beta has the name "next" there. */
-export const npmLine = (v: string, root = PROGRAM_DIR) => `${/[\\/]_npx[\\/]/.test(root) ? 'npx' : 'npm install -g'} atlas-ai-command@${v.includes('-beta.') ? 'next' : 'latest'}`;
+/** What to type for a version from npm: the way this copy was started, with npm or with pnpm. A beta has the name "next" there. */
+export const npmLine = (v: string, root = PROGRAM_DIR) => `${/[\\/]_npx[\\/]/.test(root) ? 'npx' : /[\\/]dlx[\\/].*[\\/]\.pnpm[\\/]/.test(root) ? 'pnpm dlx' : /[\\/]\.pnpm[\\/]/.test(root) ? 'pnpm add -g' : 'npm install -g'} atlas-ai-command@${v.includes('-beta.') ? 'next' : 'latest'}`;
 
 /** One word for a shell, for a line the owner copies. */
 export const shellWord = (s: string) => /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
