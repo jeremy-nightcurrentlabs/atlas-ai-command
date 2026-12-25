@@ -369,8 +369,8 @@ async function trial({ start, steps, site, pictures, halt }) {
       } else {
         let at;
         if (/^js\s/.test(s.text)) {
-          const r = await ask(`(() => { const p = (${s.text.slice(3)}\n); return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
-          at = r.result?.value; if (r.exceptionDetails || !(at?.x >= 0 && at.y >= 0)) return { said: `"${s.text.slice(0, 100)}" gave no place on the page, so nothing was clicked. It must give [x, y] or a thing with x and y${r.exceptionDetails ? `. It failed: ${String(r.exceptionDetails.exception?.description ?? '').split('\n')[0].slice(0, 160)}` : ''}` };
+          const r = await ask(`(() => { let p = (${s.text.slice(3)}\n); if (typeof p === 'function') p = p(); return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
+          at = r.result?.value; if (r.exceptionDetails || !(Number.isFinite(at?.x) && Number.isFinite(at.y) && at.x >= 0 && at.y >= 0)) return { said: `"${s.text.slice(0, 100)}" gave no place on the page, so nothing was clicked. It must give [x, y] or a thing with x and y${r.exceptionDetails ? `. It failed: ${String(r.exceptionDetails.exception?.description ?? '').split('\n')[0].slice(0, 160)}` : ''}` };
         } else at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
         if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
         loose = !!at.loose; if (s.x !== undefined || /^js\s/.test(s.text)) spot = at;

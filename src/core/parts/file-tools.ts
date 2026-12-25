@@ -9,6 +9,7 @@ import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
 import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Step, type Trial } from '../try-page.ts';
+import { CHECKED_AGAIN } from './plan.ts';
 import { aiLog } from '../log.ts';
 import { locate, placeholder } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
@@ -143,7 +144,7 @@ function tools(core: Core): ToolDef[] {
   /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
   const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx, whole = false) => {
     const fault = await faultIn(p, now);
-    if (!fault) { const seen = await core.parts.firstLook?.after(ctx, p, whole); return nowTry(w, p, ctx) + (seen ? `\n\n${seen}` : ''); }
+    if (!fault) { const seen = await core.parts.firstLook?.after(ctx, p, whole); return (seen?.includes(CHECKED_AGAIN) ? '' : nowTry(w, p, ctx)) + (seen ? `\n\n${seen}` : ''); }
     aiLog(ctx.jobId ?? '--------', 'wrote code that cannot be read', { kind: path.extname(p).slice(0, 8) });
     // The reason can name something in the file. A model on another PC may not have been allowed to read it.
     return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;

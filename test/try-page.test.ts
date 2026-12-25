@@ -228,8 +228,9 @@ test('a click on a place counts when something changes there, a script can say w
     c.onclick = e => { if (Math.hypot(e.clientX - bulb.x, e.clientY - bulb.y) < 12) { n++; localStorage.n = n; } };
     function f() { x.fillStyle = '#013'; x.fillRect(0, 0, 900, 600); x.fillStyle = ['red', 'lime'][n % 2]; x.beginPath(); x.arc(300, 200, 7, 0, 7); x.fill(); requestAnimationFrame(f); } f();</script>`;
   const go = async (...steps: string[]) => { const s = parseSteps(steps), t = await tryPage({ start: 'a.html', steps: s, signal: signal(), command, read: page(html) }); return { t, said: report('a.html', s, t) }; };
-  const [hit, miss, none] = await Promise.all([go('click js bulb', 'reload', 'js n'), go('click 500,300'), go('click js gone')]);
+  const [hit, miss, none] = await Promise.all([go('click js bulb', 'reload', 'js n'), go('click 500,300'), go('click js gone')]), odd = await go('click js () => bulb', 'click js [bulb.x]');
   assert.equal(hit.t.seen[1].near, true); assert.ok(hit.t.seen[1].moved); assert.equal(hit.t.seen[3].said, '1', 'it is remembered');
   assert.equal(miss.t.seen[1].near, false); assert.match(miss.said, /Nothing changed at the place that was clicked/);
+  assert.equal(odd.t.seen[1].near, true); assert.match(odd.said, /STEP 2: [^\n]*gave no place on the page/);
   assert.match(none.said, /Not done: "js gone" gave no place on the page[^]*gone is not defined/);
 });

@@ -135,6 +135,15 @@ function install(d: PartDeps) {
    *  the model reads the result with the answer of its tool: asked to do this itself, a small model did not. '' : nothing to say. */
   async function after(ctx: ToolCtx, page: string, whole: boolean): Promise<string> {
     const job = ctx.jobId && !ctx.root ? jobs.live.get(ctx.jobId) as Job | undefined : undefined;
+    if (!job?.workspaceId || !/\.html?$/i.test(page) || !job.plan || more(job, page) || tools.wouldAsk('try_page', ctx)) return named(ctx, page, whole);
+    const l = about(job.id), list = async () => await core.parts.plan?.again?.(job, ctx, page) ?? '';
+    // A small change to a page that worked: the checks of the list say more than pressing everything once more.
+    if (!whole && !l.bad && !l.broke) { const s = await list(); if (s) return s; }
+    const n = l.n, said = await named(ctx, page, whole); if (l.bad || l.broke) return said;      // first what the person named has to react at all
+    return [said, whole || l.n > n ? await list() : ''].filter(Boolean).join('\n\n');
+  }
+  async function named(ctx: ToolCtx, page: string, whole: boolean): Promise<string> {
+    const job = ctx.jobId && !ctx.root ? jobs.live.get(ctx.jobId) as Job | undefined : undefined;
     if (!job?.workspaceId || !core.parts.pages?.room || ctx.remote || !/\.html?$/i.test(page) || tools.wouldAsk('try_page', ctx)) return '';
     const l = about(job.id); const full = l.n < MOST_AFTER && (whole || l.bad);
     const last = job.messages?.findLast(m => m.role === 'user' && !m.own)?.content, { words } = asked(typeof last === 'string' ? last : ''), k = keysOf(words);

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, tmpDir, textCfg, finished, sleep } from './helpers.ts';
-import { checkOf, judge, ownCheck, ready } from '../src/core/proof.ts';
+import { checkOf, judge, ownCheck, ready, spareCheck } from '../src/core/proof.ts';
 import { parseSteps, report, roomCommand, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
@@ -253,5 +253,36 @@ test('when Atlas confirmed the whole list itself, no checker goes over it again'
     assert.equal(b.core.parts.plan.settled({ ...j, id: 'other' }), false, 'it was another version of the code');
     b.state.next = [yes, yes, no];
     j = await b.ask(b.write('show.html', '<p>2</p>'), b.plan(line(1), line(2), line(3)), checker); assert.doesNotMatch(said(j), /No checker was started/);
+  } finally { await b.rig.close(); }
+});
+
+test('after a change Atlas runs the checks of the list again by itself, and says when everything is done', async () => {
+  const b = await bench();
+  try {
+    const line = (n: number) => ({ what: `key ${n} switches the lights`, done: true, page: 'show.html', steps: [`press ${n}`], expect: 'looks changed' }), yes = trial(view('a'), view('b', 9)), no = trial(view('a'), view('b'));
+    const wrote = (j: any) => j.messages.filter((m: any) => m.role === 'tool' && m.name === 'write_file').map((m: any) => m.content as string);
+    b.state.next = [no, no, no, yes, no, yes, yes, yes, yes];
+    let j = await b.ask(b.write('show.html', '<p>1</p>'), b.plan(line(1), line(2), line(3)), b.write('show.html', '<p>2</p>'), b.write('show.html', '<p>3</p>'));
+    let w = wrote(j);
+    assert.match(w[1], /Atlas ran the checks of your list again[^]*These work, and are ticked: "key 1 [^]*"key 3 [^]*These do NOT work yet:\n- "key 2 switches the lights": after "press 2", ONLY THE TEXT CHANGED/, w[1]);
+    assert.doesNotMatch(w[1], /has not been tried yet/);
+    assert.match(w[2], /Everything is ticked[^]*write your answer now/); assert.ok(j.plan!.every((l: any) => l.done && l.by === 'atlas'));
+    assert.equal(b.runs.length, 9, 'and not once more at the end');
+  } finally { await b.rig.close(); }
+});
+
+test('tests among the steps count, a fixed value is a fault of the check, and a line confirmed on this code stays confirmed', async () => {
+  const page = { page: 'a.html' };
+  const r = ready('settings are remembered', { ...page, steps: ['press 2', 'reload', 'js: speed === 2'], expect: ['no faults'] }), end = (said: string) => judge(r, trial(view('x'), view('x', 3), view('x'), view('x', 0, { said })));
+  assert.equal(r.steps.length, 3); assert.equal(end('true').ok, true); assert.equal(end('false').ok, false);
+  assert.throws(() => ready('the speed slider works', { ...page, steps: ['press 2'], expect: ['value changed: 2'] }), /wrong in the check, not on the page/);
+  assert.ok(spareCheck('The space bar starts and stops the light patterns', 'a.html')); assert.equal(spareCheck('Space stops the music', 'a.html'), null);
+  assert.match(report('a.html', parseSteps(['js "bulbs.length"']), trial(view('x'), view('x', null, { said: '"bulbs.length"' }))), /only the text you wrote: nothing was run/);
+  const b = await bench();
+  try {
+    const line = { what: 'key 2 switches the lights', done: true, page: 'show.html', steps: ['press 2'], expect: 'looks changed' }, other = { what: 'the lights are pretty', done: false };
+    b.state.next = [trial(view('a'), view('b', 9))];
+    const j = await b.ask(b.write('show.html', '<p>1</p>'), b.plan(line, other), b.plan({ ...line, expect: 'it is nice' }, other));
+    assert.equal(j.plan![0].by, 'atlas'); assert.equal(b.runs.length, 1);
   } finally { await b.rig.close(); }
 });
