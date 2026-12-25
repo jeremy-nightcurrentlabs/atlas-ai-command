@@ -52,6 +52,9 @@ export function ownCheck(what: string, page?: string): Check | null {
   return { page, steps: [...keys.slice(1), from, ...(keys.length > 2 ? [keys[2], from] : [])].map(k => `press ${k}`), expect: ['each step looks changed'] };
 }
 
+/** For a line without a check, when Atlas goes through the list by itself: what the space bar does can be tried without a model. */
+export const spareCheck = (what: string, page: string): Check | null => (LOOKS.test(about(what)) && !SOUND.test(about(what)) && /\bspace(?: ?bar| key)?\b[^.]*\b(?:start|stop|paus)\w*/i.test(what) ? { page, steps: ['press Space'], expect: ['looks changed'] } : null);
+
 /** "js: a > 1, the page shows the scene": the remark goes, when what stands before it can be read and the whole cannot. Only read here, never run. */
 function code(js: string): string {
   const reads = (c: string) => { try { new Script(`(${c}\n)`); return true; } catch { return false; } };
@@ -66,7 +69,7 @@ const compares = (js: string) => /[^=!<>]\s*(?:>=?|<=?|[=!]==?)\s*[^=<>]/.test(j
 function want(e: string): Want {
   if (/^each step\b/i.test(e)) return { kind: 'each' };
   let m = /^text\s*[:=]\s*(["']?)([\s\S]+?)\1$/i.exec(e); if (m) { const cut = m[2].replace(/\s+(?:after|when|while)\s+(?:the |a |an |each |every )?(?:first|second|third|last|press|click|step|play|stop|key|space)[\s\S]*$/i, ''); if (cut && cut !== m[2]) return { kind: 'text', words: cut, once: true }; return { kind: 'text', words: /^("[^"]+"|“[^”]+”)/.exec(m[2])?.[1].slice(1, -1) ?? (m[2].replace(/\s+(?:is |are )?(?:shown|visible|displayed|appears?|next to|beside)\b[\s\S]*$/i, '') || m[2]) }; }
-  m = /^(?:value|js)?\s*chang\w*\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) { const js = script(code(m[1].trim())); return { kind: compares(js) ? 'true' : 'changed', js }; }
+  m = /^(?:value|js)?\s*chang\w*\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m && /^(?:-?[\d.]+|true|false|(['"`])(?:(?!\1)[^])*\1)$/.test(m[1].trim())) throw new Error(`"${e.slice(0, 60)}" is wrong in the check, not on the page: ${m[1].trim().slice(0, 40)} is a fixed value and can never change. Name what holds the value, for example "value changed: speed".`); if (m) { const js = script(code(m[1].trim())); return { kind: compares(js) ? 'true' : 'changed', js }; }
   m = /^(?:js|true|value)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'true', js: /^(?:both |all )?(?:true|1|!0)\b/.test(m[1].trim()) ? code(m[1].trim()) : script(code(m[1].trim())) };
   if (/\bno (?:\w+ )?(?:faults?|errors?)\b/i.test(e)) return { kind: 'clean' };
   if (/\b(sound|music|audio)\b.*\b(end|stop|gone|off|over|silen)\w*|\b(silen\w*|quiet|no (sound|music))\b/i.test(e)) return { kind: 'ended' };
@@ -99,6 +102,8 @@ export function ready(line: string, check: Check): Ready {
     else if (has('looks') && !(ALIVE.test(what) && what.trim().split(/\s+/).length <= 5) && asks.length) wants = asks;      // the rest of the check decides
     else if (has('looks') && !(ALIVE.test(what) && what.trim().split(/\s+/).length <= 5)) throw new Error('nothing is done in "steps", so nothing can look changed, and Atlas cannot judge whether a picture is right. Send this line without "page", "steps" and "expect", and say in "seen" what you saw in the picture of try_page.');
   }
+  // The tests stand among the steps ("js: running === false"), and "expect" says only "no faults": they are what must be true.
+  if (wants.every(w => w.kind === 'clean')) for (const [i, s] of steps.entries()) if (s.do === 'js' && !acts(s) && compares(s.text)) wants.push({ kind: 'true', js: s.text, at: [i] });
   if (wants.every(w => w.kind === 'clean') && !/\b(?:file|internet|offline|errors?|faults?|loads?|opens?)\b/i.test(line)) throw new Error(`that a page reports no fault does not prove this line. Say in "expect" also what must be true: ${FORMS}.`);
   // Too weak to prove the line: the label is exactly what was right while the lights stood still. So Atlas looks at the page as well. How many lights there are can be counted.
   if (LOOKS.test(what) && CHANGES.test(what) && !has('looks') && !has('each')) {
@@ -121,7 +126,7 @@ export function ready(line: string, check: Check): Ready {
       // "js: true" is true on every page. What was meant is the answer of the last script among the steps.
       const i = out.findLastIndex((s, i) => s.do === 'js' && !wants.some(o => 'at' in o && o.at?.includes(i))); if (i < 0) throw new Error('"js: true" is always true. Give in "expect" the script expression itself, for example "js: score > 0".');
       w.js = out[i].text; w.at = [i];
-    } else if (w.kind === 'true') { out.push(js(w.js)); w.at = [out.length - 1]; }
+    } else if (w.kind === 'true' && !w.at) { out.push(js(w.js)); w.at = [out.length - 1]; }
   }
   const tune = SOUND.test(what) || has('sound') ? TUNES.find(t => low(what).replace(/[^a-z ]/g, '').includes(low(t.title.replace(/ \(.*$/, '')).replace(/[^a-z ]/g, '')))?.name : undefined;
   return { check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), ...(/\bclick\w*\s+(?:on\s+)?(?:a|an|any|each|every|one|single|the)\s+(?:\w+\s+)?(?:bulb|lamp|light)\b/i.test(what) ? { there: true } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };

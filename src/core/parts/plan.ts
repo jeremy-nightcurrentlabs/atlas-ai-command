@@ -8,11 +8,15 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
-import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
+import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, spareCheck, type Check, type Verdict } from '../proof.ts';
 
+/** Begins what is said when Atlas ran the checks of the list by itself after a change. */
+export const CHECKED_AGAIN = 'Atlas ran the checks of your list again';
 const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
 // How many checks of one line may be unreadable. By its third list a model had learned to write good ones, and with a limit of two nobody read them.
 const MOST_VAIN = 4;
+// How often the checks are run again after a change without the model asking: each time takes some seconds.
+const MOST_AGAIN = 5;
 // One check may take this long, and all checks of one go together that long: a page caught in a loop must not hold up the answer.
 const ONE_CHECK = 40_000, ALL_CHECKS = 120_000;
 const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
@@ -35,7 +39,9 @@ export const planText = (p: PlanLine[]) => p.map((l, i) => `${i + 1}. [${l.done 
 function install(d: PartDeps) {
   const { core } = d, { tools, jobs } = core;
   /** Changes nobody has tried yet, for each answer. */
-  const untried = new Set<string>(), back = new Map<string, number>();
+  const untried = new Set<string>(), back = new Map<string, number>(), redone = new Map<string, number>();
+  /** A change is announced only when the tool has ended. Checks that ran before that belong to the changed code already. */
+  const counted = new Set<string>();
   // How often code changed in each answer, so that a check is known to be older than the code; and the lines a model was asked once to give a check for.
   const rev = new Map<string, number>(), asked = new Map<string, Set<string>>();
   /** How often a check of a line could not be carried out. After MOST_VAIN times the line goes by the model's word, so that nobody is kept busy with a check that never works. */
@@ -65,8 +71,8 @@ function install(d: PartDeps) {
     if (TRIES.has(u.tool)) untried.delete(id);
   });
   // Only what runs or is shown has to be tried. Notes and lists are finished when they are written.
-  jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const id = job.helperOf ?? job.id; untried.add(id); rev.set(id, (rev.get(id) ?? 0) + 1); } });
-  tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); });
+  jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const id = job.helperOf ?? job.id; if (counted.delete(id)) return; untried.add(id); rev.set(id, (rev.get(id) ?? 0) + 1); } });
+  tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
   const LET = 'You need not try each line yourself first: send the whole list in one go, each line with its check, and Atlas tries them all at once. ';
@@ -106,6 +112,8 @@ function install(d: PartDeps) {
           const v = results[i]!;
           if (v.ok) { next.push({ what: l.what, done: true, seen: v.facts, by: 'atlas', check, rev: now }); continue; }
           if (!v.cannot) {
+            // It was confirmed on this very code, and only the new check cannot be read.
+            if (v.hint && was?.done && was.by === 'atlas' && was.rev === now) { next.push(was); continue; }
             if (v.hint) tries.set(key, (tries.get(key) ?? 0) + 1);
             const n = tries.get(key) ?? 0;
             if (v.hint && n > 1) { says.push(`"${l.what}" was not checked: ${v.facts}. ${n >= MOST_VAIN ? 'Atlas does not check this line any more. If' : 'Repair the check, or, if'} you tried it and it works, send the line without "page", "steps" and "expect", and say in "seen" what you did and what you saw.`); next.push(open); }
@@ -157,6 +165,27 @@ function install(d: PartDeps) {
     tell(job);
     return broke;
   }
+  /** The page was changed: the checks the model gave earlier are run by Atlas itself, so that the list need not be sent again for it. A model that repaired everything wrote its own tries for minutes instead, and ran out of time with one line ticked. '' : nothing to say. */
+  async function again(job: Job, ctx: ToolCtx, page: string): Promise<string> {
+    const checks = new Map((job.plan ?? []).flatMap(l => { const c = l.done && l.by !== 'atlas' ? null : ownCheck(l.what, l.check?.page || page) ?? l.check ?? spareCheck(l.what, page); return c ? [[l, c] as const] : []; }));
+    const now = (rev.get(job.id) ?? 0) + 1, due = [...checks.keys()], n = redone.get(job.id) ?? 0;
+    if (due.length < 2 || n >= MOST_AGAIN || job.helperOf || ctx.remote || !canProve(ctx)) return '';
+    redone.set(job.id, n + 1);
+    const until = Date.now() + ALL_CHECKS, bad: string[] = [], good: string[] = [];
+    let all; try { all = await Promise.all(due.map(l => prove(job, ctx, l.what, checks.get(l)!, until, true))); } catch { return ''; }      // stopped
+    rev.set(job.id, now); counted.add(job.id);
+    for (const [i, l] of due.entries()) {
+      const v = all[i];
+      if (v.ok) { Object.assign(l, { done: true, by: 'atlas', rev: now, seen: v.facts, check: checks.get(l) }); delete l.failed; good.push(`"${l.what}"`); }
+      else if (v.cannot || v.late || v.hint) continue;      // it says nothing about the page, and a line keeps what it had
+      else { l.done = false; l.failed = v.facts; delete l.seen; delete l.by; delete l.rev; bad.push(`- "${l.what}": ${v.facts}`); }
+    }
+    if (!good.length && !bad.length) return '';
+    tell(job);
+    const open = job.plan!.filter(l => !l.done && !bad.some(b => b.startsWith(`- "${l.what}"`)));
+    untried.delete(job.id);
+    return `${CHECKED_AGAIN}, each on a freshly opened page.${good.length ? ` These work, and are ticked: ${good.join(', ')}.` : ''}${bad.length ? `\nThese do NOT work yet:\n${bad.join('\n')}` : ''}${open.length ? `\nStill open, send a check for them with keep_plan: ${open.map(l => `"${l.what}"`).join(', ')}.` : ''}${!bad.length && !open.length ? '\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}`;
+  }
   const current = (job: Job) => { const now = rev.get(job.id) ?? 0; return !!job.plan?.every(l => !l.done || (l.by === 'atlas' && l.rev === now)); };
   const nudge = async (job: Job, ctx: ToolCtx): Promise<string | null> => {
     if (job.helperOf || !job.workspaceId || !tools.offer(ctx, ['keep_plan']).length) return null;
@@ -184,7 +213,7 @@ function install(d: PartDeps) {
   };
   /** Everything is ticked, and most of it by Atlas's own checks of the code as it is now: a checker would only try the same things once more, for minutes. */
   const settled = (job: Job): boolean => { const p = job.plan ?? [], now = rev.get(job.id) ?? 0, mine = p.filter(l => l.by === 'atlas' && l.rev === now).length; return p.every(l => l.done && (l.by !== 'atlas' || l.rev === now)) && mine >= 3 && mine * 2 >= p.length; };
-  core.parts.plan = { nudge, begin, settled, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
+  core.parts.plan = { nudge, begin, settled, again, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
 }
 
 export const part: Part = { name: 'plan', install };
