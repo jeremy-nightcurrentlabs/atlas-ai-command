@@ -88,6 +88,16 @@ test('drafts: small slips are put right, and the mistakes of small models are fo
   for (const [t, re] of [['Hi Nick,\nI can pay $900.\nRosa', /\$900/], ['Hi Nick,\nSee https://made.example/up\nRosa', /made\.example/], ['Hi Nick,\nAt 4:15 pm then.\nRosa', /4:15 pm/], ['Hi Bob,\nFine.\nRosa', /greets "bob"/]] as [string, RegExp][]) assert.match(see(t).look.join(' '), re, t);
 });
 
+test('drafts: a missing name is put in, and words the person never said are pointed out', () => {
+  assert.equal(tidyDraft('Hi Sam,\n\nI cannot come.\n\nBest regards,', 'Rosa Lind'), 'Hi Sam,\n\nI cannot come.\n\nBest regards,\nRosa Lind');
+  for (const t of ['Hi Sam,\n\nI cannot come.\n\nBest,\nRosa', 'Hi Sam,\n\nI cannot come. Thanks']) assert.equal(tidyDraft(t, 'Rosa Lind'), t);
+  const look = (text: string, known: string) => checkDraft({ subject: 'Re: x', text, to: [NICK] }, { me: 'Rosa Lind', known }).look.join(' ');
+  assert.match(look('Hi Sam,\n\nI cannot come on Thursday. Apologies for the short notice.\n\nRosa', 'tell sam: I cannot come to the meeting on Thursday'), /did not say this: "Apologies for the short notice/);
+  assert.match(look('Monday is fine. I will help you carry everything upstairs.\n\nRosa', 'Monday is fine'), /did not say this: "I will help/);
+  assert.equal(look('I will bring two apple cakes on Monday.\n\nRosa', 'tell her I bring two apple cakes on Monday'), '');
+  assert.equal(look('I am sorry, I cannot come.\n\nRosa', 'say sorry, I cannot come'), '');
+});
+
 test('a mailbox is tried before it is kept, and its password shows nowhere', { skip }, async () => {
   const s = await setup({ send: false });
   try {
