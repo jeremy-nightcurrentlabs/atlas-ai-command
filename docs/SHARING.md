@@ -57,9 +57,12 @@ reach. Atlas lists only the private addresses this PC really has.
 
 Things to know:
 
-- For a person in a browser, Atlas does not encrypt this connection by itself. A VPN encrypts it
-  for you. On plain home Wi-Fi it is not encrypted, so use that only at home with people you trust. The Safety screen
-  shows a note while the door is open on a network like that.
+- A VPN encrypts the connection for you. On a plain home network a person's browser is not encrypted until
+  you turn it on: Atlas offers **Encrypt the link** as soon as you invite someone. PCs you link are always encrypted.
+- With **Encrypt the link** on, the link starts with `https`. The first time, and now and then after that, the browser
+  warns that it does not know this PC. That is expected. Choose **Advanced** (on an iPhone or Mac **Show Details**), then go
+  on to the page. People who had joined before stay signed in. If you turn it off again, they need a new invitation.
+- The Atlas phone app cannot open an encrypted home network link yet. Use Tailscale for it.
 - If the address changes (many home networks hand out a new one now and then), the door closes
   and Atlas asks you to choose again.
 - **Never forward the port on your router to the internet.** If you want people to reach you

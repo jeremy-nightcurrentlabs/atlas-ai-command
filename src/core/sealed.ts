@@ -9,9 +9,9 @@
 //   - Whoever does not hold the code or the key can neither read the line nor stand in for the other
 //     PC: the handshake fails for them. A fresh key agreement is made for every connection
 //     (ECDHE), so a secret that leaks later does not open what was said earlier.
-//   - The door takes sealed and plain connections on the same port. A browser of an invited person
-//     still speaks plain http: a browser cannot do this without a certificate it trusts, so for
-//     people in a browser Tailscale or a VPN stays the way to keep the line private.
+//   - The door takes sealed and plain connections on the same port. A browser cannot hold such a secret.
+//     It speaks plain http, or https with the certificate Atlas made for it (door-cert.ts) where the owner
+//     turned that on. Such a line is encrypted, but it proves nothing about who calls: it never counts as sealed.
 import http from 'node:http';
 import net from 'node:net';
 import tls from 'node:tls';
@@ -21,6 +21,8 @@ import { Readable } from 'node:stream';
 /** Only ciphers that agree a fresh key for each connection and check every piece. */
 const CIPHERS = 'ECDHE-PSK-CHACHA20-POLY1305:ECDHE-PSK-AES256-GCM-SHA384';
 const TLS = { ciphers: CIPHERS, minVersion: 'TLSv1.2' as const, maxVersion: 'TLSv1.2' as const };
+/** For browsers, where there is a certificate. The ciphers of linked PCs stay first. */
+const WITH_CERT = { ciphers: `${CIPHERS}:TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-ECDSA-AES128-GCM-SHA256`, minVersion: 'TLSv1.2' as const, maxVersion: 'TLSv1.3' as const };
 const FIRST_MS = 15_000;          // how long a new connection may take to say anything, and a handshake to finish
 
 export type Seal = { identity: string; psk: Buffer };
@@ -34,14 +36,18 @@ export function sealOf(print: string): Seal { return { identity: mac(print, 'atl
 /** The same, made by the side that holds the code or the key itself. */
 export const sealFromKey = (key: string) => sealOf(sha(key));
 export const sealFromCode = (code: string) => sealOf(sha(tidyCode(code)));
-/** Did this request arrive over a sealed line? */
-export const isSealed = (req: http.IncomingMessage) => (req.socket as tls.TLSSocket).encrypted === true;
+/** Lines whose caller proved to hold the secret. Written down once the handshake is done, before anything is read from it. */
+const proven = new WeakSet<object>();
+/** Did this request arrive over a sealed line? A browser on https did not. */
+export const isSealed = (req: http.IncomingMessage) => proven.has(req.socket);
+/** Did this request arrive encrypted, as a browser on https or over a sealed line? */
+export const isEncrypted = (req: http.IncomingMessage) => (req.socket as tls.TLSSocket).encrypted === true;
 
 /**
  * Makes an http server take sealed connections as well as plain ones, on the same port. `secret` finds the
- * secret for the name a caller gives, or null. Returns what ends the connections that have not said anything yet.
+ * secret for the name a caller gives, or null. `cert` gives the certificate for browsers, where https is offered. Returns what ends the connections that have not said anything yet.
  */
-export function takeSealed(server: http.Server, secret: (identity: string) => Buffer | null): () => void {
+export function takeSealed(server: http.Server, secret: (identity: string) => Buffer | null, cert: () => { key: string; cert: string } | null = () => null): () => void {
   const plain = server.listeners('connection') as ((s: net.Socket) => void)[];
   server.removeAllListeners('connection');
   const waiting = new Set<net.Socket>();
@@ -57,9 +63,10 @@ export function takeSealed(server: http.Server, secret: (identity: string) => Bu
       sock.unshift(first);
       // A TLS connection begins with the byte 22; a plain http request begins with a letter.
       if (first[0] !== 0x16) { for (const l of plain) l.call(server, sock); return; }
-      const sealed = new tls.TLSSocket(sock, { isServer: true, ...TLS, pskCallback: (_s: unknown, identity: string) => (typeof identity === 'string' && /^[0-9a-f]{32}$/.test(identity) ? secret(identity) : null) } as tls.TLSSocketOptions);
+      const own = cert();
+      const sealed = new tls.TLSSocket(sock, { isServer: true, ...(own ? { ...WITH_CERT, key: own.key, cert: own.cert } : TLS), pskCallback: (_s: unknown, identity: string) => (typeof identity === 'string' && /^[0-9a-f]{32}$/.test(identity) ? secret(identity) : null) } as tls.TLSSocketOptions);
       const slow = setTimeout(() => sealed.destroy(), FIRST_MS);
-      sealed.once('secure', () => clearTimeout(slow)); sealed.once('close', () => clearTimeout(slow));
+      sealed.once('secure', () => { clearTimeout(slow); if (/-PSK-/.test(sealed.getCipher()?.name ?? '')) proven.add(sealed); }); sealed.once('close', () => clearTimeout(slow));
       sealed.on('error', () => { clearTimeout(slow); sealed.destroy(); });      // a wrong secret: the line simply ends
       for (const l of plain) l.call(server, sealed as unknown as net.Socket);
     });

@@ -21,6 +21,9 @@
 .people-link .mono { flex: 1; min-width: 0; font: 500 16px/1.4 var(--font-mono); color: var(--text); overflow-wrap: anywhere; user-select: all; }
 .people-open .note, #people-door > .note { margin: 0; max-width: 90ch; }
 #people-door > .note { margin-top: 14px; }
+.people-encrypted { display: grid; gap: 8px; justify-items: start; max-width: 90ch; }
+.people-encrypted p { margin: 0; }
+.people-print { overflow-wrap: anywhere; user-select: all; }
 .people-help { margin-top: 14px; display: grid; gap: 6px; }
 .people-steps { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); }
 .people-steps summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 4px 14px; cursor: pointer; font-weight: 650; font-size: 15.5px; list-style: none; }

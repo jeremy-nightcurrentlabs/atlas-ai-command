@@ -73,7 +73,7 @@ const SETTING_WORDS: Record<string, string> = {
   'safety.gitRemote': 'Sending and fetching project versions was turned on or off', 'safety.connectors': 'Connectors were turned on or off', 'others.allowed': 'Requests from other people were turned on or off',
   'models.runMode': 'How models run (graphics card only, or shared with the processor) was changed', 'governor.marginMb': 'The spare room kept on the graphics card was changed', 'governor.idleUnloadMs': 'How soon idle models are unloaded was changed',
   'tools.policy': 'A tool was set to ask, allow or off', 'tools.enabled': 'Tools were turned on or off', 'tools.trusted': 'The list of things Atlas may do without asking was changed', 'ownTools': 'Your own tools were changed', 'terminal.workspaces': 'Where commands may be run was changed',
-  'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'github.signIn': 'How Atlas signs in to GitHub was changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.address': 'The network address for other people was changed',
+  'workspaces': 'Your workspaces were changed', 'connectors': 'Your connectors were changed', 'github.signIn': 'How Atlas signs in to GitHub was changed', 'door.mode': 'How other people reach this PC was changed', 'door.port': 'The port for other people was changed', 'door.encrypt': 'Encryption for people in a browser was turned on or off', 'door.address': 'The network address for other people was changed',
   'pool.on': 'Sharing work with other PCs (the pool) was turned on or off', 'pool.auto': 'Sending your own requests to a free PC in your pool was turned on or off', 'pool.members': 'Passing on requests from people you invited to a PC in your pool was turned on or off',
   'door.also': 'Where linked PCs reach this one was changed',
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
@@ -90,7 +90,7 @@ export function plainChange(what: string): string | null {
 
 export class Safety {
   /** Set by the core: how the door for invited people stands. */
-  door: (() => { open: boolean; encrypted: boolean; link: string; pcs: string[]; asking: boolean }) | null = null;
+  door: (() => { open: boolean; encrypted: boolean; webLink: string; guests: boolean; invited: boolean; pcs: string[]; asking: boolean }) | null = null;
   /** Set by the core: whether the pool is on, and the PCs in it. */
   pool: (() => { on: boolean; names: string[] }) | null = null;
   /** Set by the core: whether a chat channel is switched on. */
@@ -384,6 +384,14 @@ export class Safety {
     return out;
   }
 
+  /** Only a person's browser can be without encryption: linked PCs never are. So it asks for attention only where there are people. */
+  private doorCheck(d: ReturnType<NonNullable<Safety['door']>>): Check {
+    const at = `The door for other people is open at ${d.webLink}`;
+    if (d.encrypted) return { id: 'door', state: 'info', title: 'People you invited can reach Atlas', detail: `${at} on your private network, and the connection is encrypted. They can only send their own requests. Close it under People.` };
+    if (d.guests || d.invited) return { id: 'door', state: 'attention', title: 'People you invited can reach Atlas', detail: `${at} on your home network, and their browsers are not encrypted. Press "Encrypt the link" under People, or switch to Tailscale there.` };
+    return { id: 'door', state: 'info', title: 'People can reach Atlas once you invite them', detail: `${at} on your home network. You have invited nobody yet. PCs you linked are encrypted by Atlas itself. Close it under People.` };
+  }
+
   async view(ticket?: string) {
     const s = this.d.store;
     const allowed = this.reach();
@@ -407,7 +415,7 @@ export class Safety {
     const checks: Check[] = [
       { id: 'local', state: local ? 'good' : 'attention', title: local ? (this.door?.().open || this.door?.().pcs.length || this.door?.().asking ? 'Your own screens stay on this PC' : 'Only this PC can reach Atlas') : 'Atlas may be reachable from other computers',
         detail: local ? 'The screens answer on this PC only. Nothing on your network or the internet can open them.' : 'Atlas is not listening on this PC only. Quit Atlas and start it again.' },
-      ...(this.door?.().open ? [{ id: 'door', state: this.door().encrypted ? 'info' : 'attention', title: 'People you invited can reach Atlas', detail: this.door().encrypted ? `The door for other people is open at ${this.door().link} on your private network. They can only send their own requests. Close it under People.` : `The door for other people is open at ${this.door().link} on a network that is not encrypted. Use this only on a network you trust, or switch to Tailscale under People.` } as Check] : []),
+      ...(this.door?.().open ? [this.doorCheck(this.door())] : []),
       ...(this.door?.().pcs.length ? [{ id: 'linked', state: 'info', title: 'PCs you linked can reach Atlas', detail: `They come in at ${this.door().pcs.join(' and ')}, over a line that Atlas encrypts. Nobody else is let in there. Remove a PC under People to end that.` } as Check] : []),
       ...(this.door?.().asking ? [{ id: 'asking', state: 'info', title: 'Other PCs can ask to be linked right now', detail: 'You pressed "Link another PC". For ten minutes other PCs on your network can see the name of this PC and ask. Nothing is linked without your Accept.' } as Check] : []),
       ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',

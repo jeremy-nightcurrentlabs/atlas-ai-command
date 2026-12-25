@@ -76,7 +76,7 @@ on private network addresses, and only once the owner opened it for people, link
   with a `GROK_HOME` of its own; it gets the tools of the request over MCP on 127.0.0.1. A round ends when it asks for tools, and it waits while `jobs.ts` uses
   them. `ownSignIn` in `brains/types.ts` marks a brain that is for the owner alone. Tests use `test/openai-service.ts` and `tools/dev/fake-grok.mjs`.
 - **People and the door** (`people.ts`, `door.ts`): who was invited, what their group may use, and the small second
-  address they reach this PC through. See [SHARING.md](SHARING.md). The door can answer on several addresses, each with a level:
+  address they reach this PC through. See [SHARING.md](SHARING.md). On a home network it can speak https to browsers, with a certificate from `door-cert.ts`. The door can answer on several addresses, each with a level:
   `full` for people, `pcs` for linked PCs over their sealed line, `ear` for the question whether two PCs may be linked.
 - **Files handed over** (`handed.ts`): files a model wrote for the person it answered, held in memory for an hour and
   offered as downloads on the page for invited people and in Try it.
