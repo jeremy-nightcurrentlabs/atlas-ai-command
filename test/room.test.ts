@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpDir, makeRig, finished, textCfg } from './helpers.ts';
-import { answerRoom, choose, makeRoom, MORE, open, tokens } from '../src/core/toolbox.ts';
+import { answerRoom, choose, LEFT, makeRoom, MORE, open, tokens } from '../src/core/toolbox.ts';
 import { Compactor, weight } from '../src/core/compact.ts';
 
 const mk = (name: string, title: string, group: string, len = 700): any => ({ name, title, group, risk: 'look', description: `${title}. ` + 'd'.repeat(len), parameters: { type: 'object', properties: {} }, run: async () => '' });
@@ -55,6 +55,10 @@ test('long answers of tools are shortened for the model, older ones first, and w
   // the file changed in between: the newer reading is kept. Written anew: neither is.
   const edited = (name: string) => [...work.slice(0, 5), ...use('e', name, { path: 'a.html' }, 'Changed a.html'), ...work.slice(5)];
   assert.deepEqual(left(8000, edited('edit_file')), ['all', 'twice', 'cut', 'all', 'all', 'all', 'cut']); assert.deepEqual(left(4000, edited('write_file')).slice(0, 4), ['old', 'twice', 'cut', 'all']);
+  // a page written a while ago stands in the file: it is not carried along, and its answer and its path stay
+  const big = [{ role: 'user' as const, content: 'q' }, ...use('w', 'write_file', { path: 'a.html', content: 'c'.repeat(20_000) }, 'Created a.html'), ...use('m', 'edit_file', { path: 'a.html', find: 'f'.repeat(100), replace: 'r'.repeat(6000) }, 'Changed a.html'), ...use('t', 'try_page', {}, 't'.repeat(3000))], before = JSON.stringify(big), less = makeRoom(big, 4000);
+  assert.equal(JSON.stringify(big), before); const written: any = less[1].toolCalls![0].args; assert.equal(written.path, 'a.html'); assert.ok(written.content.length < 400 && written.content.includes(LEFT)); assert.equal(less[3].toolCalls![0].args.replace, 'r'.repeat(6000), 'only as much as is needed'); assert.equal(less[6].content.length, 3000);
+  assert.equal(makeRoom(big.slice(0, 3), 1000)[1].toolCalls![0].args.content.length, 20_000, 'what was written just now stays');
   assert.equal(answerRoom(8192), 2457); assert.equal(answerRoom(8192, 100), 100);
 });
 

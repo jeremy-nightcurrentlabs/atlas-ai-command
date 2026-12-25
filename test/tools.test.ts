@@ -123,7 +123,13 @@ test('a question nobody answers runs out, and Pause while waiting keeps the job 
   try {
     (quick.core.tools as any).d.askTimeoutMs = 300;
     const t = await finished(quick.core, quick.core.jobs.submitText({ brainId: quick.text2, messages: ask('use change_it {"text":"x"}'), tools: true }).id);
-    assert.equal(t.partial, 'done: The owner did not approve that, so it was not done.');
+    assert.match(t.partial, /^done: Nobody was there to say yes or no, so it was not done/);
+    // Somebody who was away for one question is most likely away for the next: that one waits a fifth as long, until one is answered.
+    (quick.core.tools as any).d.askTimeoutMs = 2000;
+    const ctx = { userId: 'owner', isOwner: true, jobId: 'one', space: 'chat', signal: new AbortController().signal }, use = async (text: string) => { const began = Date.now(), r = await quick.core.tools.call({ id: 'c', name: 'change_it', args: { text } }, ctx); return { text: r.text, ms: Date.now() - began }; };
+    const first = await use('a'), second = await use('b'); assert.ok(first.ms >= 1900 && second.ms < 1500, `${first.ms} and ${second.ms} ms`);
+    const no = use('c'); await until(() => quick.core.tools.approvals().length === 1); quick.core.tools.answer(quick.core.tools.approvals()[0].id, false); assert.match((await no).text, /The owner did not approve/);
+    assert.ok((await use('d')).ms >= 1900, 'somebody is there again');
   } finally { await quick.close(); }
 });
 
