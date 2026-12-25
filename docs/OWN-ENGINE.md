@@ -47,7 +47,7 @@ identical).
 
 ### Checking an engine against the contract
 
-```
+```text
 npm run engine-check -- <program> [arguments, with {port} where the port goes]
 ```
 

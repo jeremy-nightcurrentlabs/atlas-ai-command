@@ -42,7 +42,7 @@ What keeps it safe:
 
 You need Node.js 24 and Rust. For Android also a JDK and the Android SDK with an NDK (`ANDROID_HOME`, `NDK_HOME`). For iPhone, a Mac with Xcode 27.
 
-```
+```sh
 cd mobile
 npm ci
 node prepare.mjs android        # or: node prepare.mjs ios
@@ -51,7 +51,7 @@ npx tauri android build --debug --apk --target aarch64
 
 To try it on a Linux computer, without a phone:
 
-```
+```sh
 node prepare.mjs icons
 (cd src-tauri && cargo build)
 node test/try-app.mjs linux src-tauri/target/debug/atlas-mobile out/tried
@@ -77,7 +77,7 @@ issue or a chat.
 
 You make the key yourself, once, for free. `keytool` comes with Java. In PowerShell on Windows:
 
-```
+```sh
 keytool -genkeypair -keystore atlas.keystore -storetype PKCS12 -alias atlas -keyalg RSA -keysize 4096 -validity 10000
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\atlas.keystore")) | Set-Clipboard
 ```

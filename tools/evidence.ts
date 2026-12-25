@@ -11,7 +11,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { startCore, type Core } from '../src/core/core.ts';
 import { defaultDataDir } from '../src/core/paths.ts';
 import { ollamaLoaded } from '../src/core/brains/adapters.ts';
-import { setupBrains, NAMES } from './dev/setup-brains.ts';
+import { setupBrains } from './dev/setup-brains.ts';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);

@@ -22,7 +22,7 @@ Windows will probably say **"Windows protected your PC"**, because this beta is 
 
 ## Linux with a screen
 
-```
+```sh
 sudo apt install ./Atlas-*.deb
 ```
 
@@ -32,7 +32,7 @@ At the end it may say "Notice: Download is performed unsandboxed as root ... Per
 
 ## Linux server, without a screen
 
-```
+```sh
 sudo apt install ./Atlas-*.deb
 atlas-server
 ```

@@ -18,7 +18,7 @@ whether a small text model answers.
 
 You need Node.js 24 or newer and git.
 
-```
+```sh
 git clone https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git
 cd atlas-ai-command
 npm install
@@ -27,6 +27,14 @@ npm test
 
 `npm test` needs no graphics card and no model: it uses stand-in engines and a pretend card.
 It must pass before and after your change.
+
+It runs the linters first. On their own they are `npm run lint`, or one of its three parts:
+
+- `npm run lint:code`: xo, for the code, the JSON files, the pages and the styles. What it looks for is in `xo.config.js`.
+- `npm run lint:format`: Prettier. Files from before it was used here are listed in `.prettierignore`.
+- `npm run lint:md`: remark, for every Markdown file, with the links between them.
+
+GitHub runs all of it again for every change (`.github/workflows/ci.yml`), and also searches for passwords and keys.
 
 To see the screens without loading a real model: `node tools/dev/demo.ts` starts Atlas with
 pretend engines and prints the address to open. `node tools/dev/demo-mesh.ts` does the same with four linked PCs.

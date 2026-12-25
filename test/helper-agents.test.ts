@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { makeRig, finished, until, sleep, textCfg, type Rig } from './helpers.ts';
+import { makeRig, finished, until, sleep, textCfg } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
 import { verdictOf, wantsFrom } from '../src/core/parts/helpers.ts';
 

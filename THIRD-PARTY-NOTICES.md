@@ -6,8 +6,8 @@ Atlas AI Command is MIT licensed (see `LICENSE`). It uses the following work by 
 
 | What | Used for | Licence | Source |
 |---|---|---|---|
-| llama.cpp (`llama-server`) | Running text models | MIT | https://github.com/ggml-org/llama.cpp |
-| stable-diffusion.cpp (`sd-server`) | Running picture and video models | MIT | https://github.com/leejet/stable-diffusion.cpp |
+| llama.cpp (`llama-server`) | Running text models | MIT | <https://github.com/ggml-org/llama.cpp> |
+| stable-diffusion.cpp (`sd-server`) | Running picture and video models | MIT | <https://github.com/leejet/stable-diffusion.cpp> |
 
 `npm install` fetches one exact published build of each for your kind of computer into the
 `engines` folder and refuses it unless its SHA-256 fingerprint matches the one written in
@@ -52,8 +52,8 @@ any model maker. Their names are used only to say what Atlas works with.
 
 | What | Used for | Licence | Source |
 |---|---|---|---|
-| matrix-sdk-crypto for Node.js (`@matrix-org/matrix-sdk-crypto-nodejs` 0.8.0) | End-to-end encryption of messages when Atlas is reached through a Matrix room | Apache-2.0 | https://github.com/matrix-org/matrix-rust-sdk-crypto-nodejs |
-| https-proxy-agent, agent-base, node-downloader-helper | Used only by that package's own install step, which fetches its prebuilt library for your kind of computer from the Matrix project's release page | MIT | https://www.npmjs.com |
+| matrix-sdk-crypto for Node.js (`@matrix-org/matrix-sdk-crypto-nodejs` 0.8.0) | End-to-end encryption of messages when Atlas is reached through a Matrix room | Apache-2.0 | <https://github.com/matrix-org/matrix-rust-sdk-crypto-nodejs> |
+| https-proxy-agent, agent-base, node-downloader-helper | Used only by that package's own install step, which fetches its prebuilt library for your kind of computer from the Matrix project's release page | MIT | <https://www.npmjs.com> |
 
 This is the one package the core uses that is not built into Node.js. It is loaded only when the
 owner turns the Matrix channel on. Copyright The Matrix.org Foundation C.I.C.; its licence text is

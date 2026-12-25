@@ -26,7 +26,7 @@ A visitor who is not technical understands what Atlas AI Command does, trusts wh
 
 Every page is an HTML fragment that starts with a JSON header in a comment:
 
-```
+```html
 <!--{"title":"Inviting people","nav":"Invite people","head":"How to invite family and friends to your Atlas","description":"One or two plain sentences, 120 to 160 characters.","group":"share","order":1}-->
 ```
 

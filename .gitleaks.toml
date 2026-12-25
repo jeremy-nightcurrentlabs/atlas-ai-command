@@ -1,0 +1,7 @@
+# The search for passwords and keys (gitleaks), with all its usual rules.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Fingerprints of the engine files, which look like keys"
+paths = ['''^src/core/engines/engines\.lock\.json$''']

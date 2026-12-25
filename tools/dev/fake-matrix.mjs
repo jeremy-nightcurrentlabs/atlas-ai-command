@@ -27,7 +27,6 @@ export async function startFakeMatrix(o = {}) {
   let broken = { left: 0, match: null };
 
   const push = e => { e.pos = stream.length + 1; stream.push(e); const w = waiters; waiters = []; for (const f of w) f(); return e; };
-  const membersOf = (room, how = 'join') => [...room.state.values()].filter(e => e.type === 'm.room.member' && e.content.membership === how).map(e => e.state_key);
   const membership = (room, userId) => room.state.get('m.room.member|' + userId)?.content.membership;
 
   function addEvent(roomId, sender, type, content, stateKey) {
