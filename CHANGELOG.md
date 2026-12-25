@@ -9,6 +9,9 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Long repairs keep the page in mind:** in long work the coding agent filled its memory with remains of old steps and lost the page it had just read, so it read it again and again and changed it from memory. Old steps are now one short line each, and the page stays.
+- A change is also found when the model used 3 spaces where the file has 2.
+
 ## 0.1.0-beta.5 (2026-12-25)
 
 - **Use Atlas in other programs on your PC:** the Connectors screen can connect your mail program, or any program that takes an "OpenAI-compatible" address, to your own models. Each program gets its own key, and what it sends stays on this PC.

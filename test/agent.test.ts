@@ -11,6 +11,13 @@ import { briefOf } from '../src/core/brief.ts';
 
 const edit = (text: string, find: string, put: string) => { const r = locate(text, find, put); return 'from' in r ? text.slice(0, r.from) + r.put + text.slice(r.to) : r; };
 
+test('a piece copied with another width for each depth is found, and the new text gets the widths of the file', () => {
+  const file = 'const A = [\n  1,\n    2,\n];\nend();\n';
+  assert.equal(edit(file, 'const A = [\n   1,\n      2,', 'const A = [\n   7,\n      8,\n        9,'), 'const A = [\n  7,\n    8,\n      9,\n];\nend();\n');
+  // Two depths in one, or one in two: then the spaces mean something, and nothing is changed.
+  for (const find of ['const A = [\n   1,\n   2,', 'const A = [\n    1,\n  2,']) assert.equal(typeof edit(file, find, 'x'), 'object', find);
+});
+
 test('an edit finds its place in spite of line numbers and other spaces, and never guesses between two', () => {
   const code = 'function a() {\n    let score = 0;\n    return score;\n}\nfunction b() {\n    return 1;\n}\n';
   assert.equal(edit(code, 'return 1;', 'return 2;'), code.replace('return 1;', 'return 2;'));
