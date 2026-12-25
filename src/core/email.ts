@@ -48,6 +48,8 @@ export class Email {
   private refs = new Map<string, Known>(); private byKey = new Map<string, string>(); private n = 0;
   /** Addresses that stand in emails a brain was shown. */
   private met = new Set<string>();
+  /** The short names in the last list, for a model that copies something else out of it. */
+  private listed: string[] = [];
   private lines = new Map<string, { imap: Imap; folders: Folder[]; timer?: NodeJS.Timeout }>(); private turn = new Map<string, Promise<unknown>>();
   private sending = new Set<number>();
   changed: () => void = () => {};
@@ -153,7 +155,7 @@ export class Email {
   private comes(a: string, asked: string) { return this.met.has(a) || this.trusted().includes(a) || this.accounts().some(x => x.address === a) || asked.toLowerCase().includes(a) || this.drafts().some(d => d.hand && d.to.includes(a)); }
   ref(v: unknown): Known {
     const r = this.refs.get(String(v ?? '').trim().toLowerCase().replace(/^#?(\d)/, 'm$1'));
-    if (!r) throw new MailError(404, `There is no email called "${String(v).slice(0, 40)}". Use find_email first, and then the short name at the start of a line.`);
+    if (!r) throw new MailError(404, `There is no email called "${String(v).slice(0, 40)}". ${this.listed.length ? `The names in the last list are ${this.listed.slice(0, 25).join(', ')}. Use one of these.` : 'Use find_email first, and then the short name at the start of a line.'}`);
     return r;
   }
   private row(a: Account, folder: string, validity: number, f: Found): Row {
@@ -185,6 +187,7 @@ export class Email {
       const wide = all.find(x => x.use === 'all') ?? all.find(x => x.use === 'archive');
       if (!got.uids.length && !t(q.folder) && wide && (base.length || words.length) && q.unread !== true) { at = wide; got = await look(wide); if (got.uids.length) got.note = `Not in the inbox. Found in "${wide.name}". ${got.note}`.trim(); }
       const rows = (await i.heads(got.uids.slice(-most))).map(x => this.row(a, at.path, i.validity, x)).sort((x, y) => y.at - x.at);
+      this.listed = rows.map(r => r.ref);
       return { rows, total: got.uids.length, where: `${a.address}, ${at.name}`, note: got.note };
     });
   }
