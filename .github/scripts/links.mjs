@@ -11,6 +11,8 @@ for (const f of fs.readdirSync(dist, { recursive: true }).map(String).filter(f =
     const u = raw.replace(/&amp;/g, '&').replace(/#.*/, '');
     // A form for a new report needs somebody who is signed in.
     if (u.startsWith(OWN) || /^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/new/.test(u)) continue;
+    // The share links open a page to write on, and each names a page of this website. There are thousands of them.
+    if (/[?&#]/.test(u) && u.includes(encodeURIComponent(OWN))) continue;
     if (!where.has(u)) where.set(u, new Set());
     where.get(u).add(f);
   }
