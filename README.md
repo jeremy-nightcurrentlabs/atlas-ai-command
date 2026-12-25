@@ -15,6 +15,7 @@
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/website.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/website.yml?branch=main&amp;label=website&amp;labelColor=0d1426" alt="Website"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/ci.yml?branch=main&amp;label=checks&amp;labelColor=0d1426" alt="Automatic checks"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/codeql.yml?branch=main&amp;label=security%20search&amp;labelColor=0d1426" alt="Security search with CodeQL"></a>
+  <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/website-quality.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/website-quality.yml?branch=main&amp;label=lighthouse&amp;labelColor=0d1426" alt="Lighthouse tests of the website"></a>
   <a href="#install"><img src="https://img.shields.io/badge/runs_on-Windows_%7C_Linux-b08422?labelColor=0d1426" alt="Windows and Linux"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/jeremy-nightcurrentlabs/atlas-ai-command?label=license&amp;labelColor=0d1426&amp;color=b08422" alt="MIT license"></a>
 </p>
