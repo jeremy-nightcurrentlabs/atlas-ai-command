@@ -70,9 +70,15 @@ jobs:
       - name: What the window says, when it did not open
         if: failure()
         run: |
-          mkdir -p tried
-          ATLAS_DATA_DIR=$PWD/why ATLAS_DESKTOP_SELFTEST=$PWD/tried/why.png timeout 60 xvfb-run -a dbus-run-session -- flatpak run --env=ZYPAK_DEBUG=1 --env=ELECTRON_ENABLE_LOGGING=1 "$ID" 2>&1 | tail -200 || true
-          cat tried/why.json || true
+          mkdir -p tried; sudo apt-get install -y x11-utils > /dev/null
+          echo '--- the core alone'; ATLAS_DATA_DIR=$PWD/why-core timeout 40 dbus-run-session -- flatpak run --command=atlas-server "$ID" 2>&1 | grep -v 'dbus-daemon\|portal' || true
+          echo '--- a second box'; dbus-run-session -- flatpak run --command=sh "$ID" -c 'time timeout 30 flatpak-spawn --sandbox --watch-bus --clear-env --directory=/ /bin/sh -c "echo there"; mkdir -p "$XDG_CACHE_HOME/x"; time timeout 30 flatpak-spawn --sandbox --watch-bus --clear-env "--sandbox-expose-path=$XDG_CACHE_HOME/x" "--directory=$XDG_CACHE_HOME/x" /bin/sh -c "echo a > b; ls -la; env"' 2>&1 | grep -v 'dbus-daemon\|portal' || true
+          echo '--- the window'
+          cat > window.sh <<'END'
+          flatpak run --env=ELECTRON_ENABLE_LOGGING=1 "$ID" & sleep 45; xwininfo -root -tree | grep -v 'has no name'; flatpak ps; ps -ef | grep '[a]pp/atlas' | cut -c1-200; flatpak kill "$ID"
+          END
+          ATLAS_DATA_DIR=$PWD/why ATLAS_DESKTOP_SELFTEST=$PWD/tried/why.png timeout 90 xvfb-run -a dbus-run-session -- bash window.sh 2>&1 | grep -v 'dbus-daemon\|portal' || true
+          cat tried/why.json || true; ls -la why why/logs || true; tail -50 why/logs/* || true
       - name: The file for the owner
         run: |
           mkdir out; case $ARCH in x64) name=x86_64 ;; *) name=aarch64 ;; esac
