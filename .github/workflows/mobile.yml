@@ -198,6 +198,16 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal && rustup default stable && rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
           xcodebuild -version; xcrun --sdk iphoneos --show-sdk-version
+      - name: The tool that makes the Xcode project
+        # Without this Tauri asks Homebrew for it, and on an Intel Mac Homebrew builds it from source, which takes far too long.
+        # The second tool only reads the log of a phone on a cable, so an empty stand-in is enough.
+        run: |
+          to="$RUNNER_TEMP/tools"; mkdir -p "$to/more"; cd "$to"
+          curl -sSfL --retry 5 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          echo '85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b  xcodegen.zip' | shasum -a 256 -c
+          unzip -q xcodegen.zip; printf '#!/bin/sh\n' > more/idevicesyslog; chmod +x more/idevicesyslog
+          xcodegen/bin/xcodegen --version; pod --version
+          echo "$to/xcodegen/bin" >> "$GITHUB_PATH"; echo "$to/more" >> "$GITHUB_PATH"
       - run: npm ci && node prepare.mjs ios && node prepare.mjs numbers > numbers.json && cat numbers.json
       - run: npm ci
         working-directory: .
