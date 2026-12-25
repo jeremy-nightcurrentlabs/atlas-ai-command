@@ -45,7 +45,7 @@ Atlas comes out without any of these. Each one adds a part. The values go in the
 
 1. Make an account on [npmjs.com](https://www.npmjs.com/signup), with two-factor sign-in.
 2. For the first version: make a [granular access token](https://docs.npmjs.com/creating-and-viewing-access-tokens) for all packages, with "Read and write" and "Bypass two-factor authentication", that ends after 7 days. Save it as the secret `NPM_TOKEN`.
-3. After the first version, GitHub can publish without any token. Do this shortly before the next version, because npm forgets it when it is not used within 2 days. On npm, open the settings of `atlas-ai-command` and add a "Trusted publisher" for GitHub Actions: user `jeremy-nightcurrentlabs`, repository `atlas-ai-command`, workflow `installers.yml`, and allow `npm publish`. On GitHub, add the variable `NPM_TRUSTED` with the value `true`, and delete `NPM_TOKEN`.
+3. After the first version, GitHub can publish without any token. Do this shortly before the next version, because npm forgets it when it is not used within 2 days. On npm, open the settings of `atlas-ai-command` and add a "Trusted publisher" for GitHub Actions: user `jeremy-nightcurrentlabs`, repository `atlas-ai-command`, workflow `installers.yml`, and allow `npm publish`. Then delete the secret `NPM_TOKEN` on GitHub: it is not needed any more.
 
 npm plans to stop direct publishing with such tokens in January 2027, so do step 3 before then.
 

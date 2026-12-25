@@ -473,10 +473,11 @@ jobs:
           gh release create "v$VERSION" out/* --draft --target "$GITHUB_SHA" --prerelease="$BETA" --title "Atlas AI Command $VERSION" --notes-file notes.md
       # Before the page is shown: from then on the update screen of a copy from npm tells its owner to fetch this version there.
       - name: npm
-        env: { TOKEN: '${{ secrets.NPM_TOKEN }}', TRUSTED: '${{ vars.NPM_TRUSTED }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
+        env: { TOKEN: '${{ secrets.NPM_TOKEN }}', VERSION: '${{ needs.version.outputs.version }}', BETA: '${{ needs.version.outputs.beta }}' }
         run: |
+          # npm first asks GitHub who this is ("trusted publishing") and needs no token then. The token is for the first version.
           if [ -n "$TOKEN" ]; then npm config set //registry.npmjs.org/:_authToken "$TOKEN"
-          elif [ "$TRUSTED" != true ]; then echo "::notice::NPM_TOKEN is not set, so nothing goes to npm. See docs/RELEASING.md"; exit 0; fi
+          elif ! npm view atlas-ai-command version > /dev/null 2>&1; then echo "::notice::NPM_TOKEN is not set, and the first version needs it, so nothing goes to npm. See docs/RELEASING.md"; exit 0; fi
           if npm view "atlas-ai-command@$VERSION" version 2> /dev/null | grep -q .; then echo "It is there already"; exit 0; fi
           if [ "$BETA" = true ]; then tag=next; else tag=latest; fi
           npm publish "./got/npm/atlas-ai-command-$VERSION.tgz" --provenance --access public --tag "$tag"
