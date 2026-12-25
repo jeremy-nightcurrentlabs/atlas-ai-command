@@ -74,11 +74,21 @@ try {
   const again = run(process.execPath, [bin, '--no-open', '--data-dir', data], home);
   need(again.code === 0 && /running on this computer already/.test(again.out) && again.out.includes(url), 'started twice, it shows the one that runs', again.out + again.err);
 
-  // Windows has no Ctrl+C that one program can send another. There the start program is ended, and the core must notice and stop.
   program.kill(WIN ? 'SIGKILL' : 'SIGINT');
   await Promise.race([gone, sleep(30_000)]);
-  for (let i = 0; i < 80 && fs.existsSync(path.join(data, 'core.lock')); i++) await sleep(250);
-  need(!fs.existsSync(path.join(data, 'core.lock')) && !fs.existsSync(path.join(data, 'runtime.json')), 'it stops cleanly', out);
+  if (WIN) {
+    // Windows has no Ctrl+C that one program can send another. The start program is ended here, and Windows ends the core with it.
+    // What is left behind must not keep Atlas from starting again.
+    for (let i = 0; i < 80 && await fetch(url).then(() => true, () => false); i++) await sleep(250);
+    program = spawn(process.execPath, [bin, '--no-open', '--port', String(port), '--data-dir', data], { cwd: home, env, stdio: 'ignore', windowsHide: true });
+    let up = false; for (let i = 0; i < 160 && !up; i++) { await sleep(250); up = await fetch(url).then(() => true, () => false); }
+    need(up, 'ended the hard way, it starts again');
+    const ended = new Promise(r => program.on('exit', r)); program.kill('SIGKILL'); await ended;
+    for (let i = 0; i < 80 && await fetch(url).then(() => true, () => false); i++) await sleep(250);
+  } else {
+    for (let i = 0; i < 80 && fs.existsSync(path.join(data, 'core.lock')); i++) await sleep(250);
+    need(!fs.existsSync(path.join(data, 'core.lock')) && !fs.existsSync(path.join(data, 'runtime.json')), 'it stops cleanly', out);
+  }
   need(await fetch(url).then(() => false, () => true), 'and nothing answers any more');
 
   const crypt = run(process.execPath, ['-e', "console.log(typeof require('@matrix-org/matrix-sdk-crypto-nodejs').OlmMachine)"], at);
