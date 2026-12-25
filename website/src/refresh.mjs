@@ -1,8 +1,9 @@
-// Fetches the newest release and Atlas's own changelog, then builds the site. Run it after each new version of Atlas:   node src/refresh.mjs
+// Fetches the newest release, Atlas's own changelog and the badges, then builds the site. Run it after each new version of Atlas:   node src/refresh.mjs
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { newer } from './version.mjs';
+import { fetchBadges } from './badges.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), repo = 'jeremy-nightcurrentlabs/atlas-ai-command';
 // GITHUB_TOKEN is not needed. GitHub answers more often in an hour with one.
 const headers = { 'User-Agent': 'atlas-website', ...(process.env.GITHUB_TOKEN ? { Authorization: 'Bearer ' + process.env.GITHUB_TOKEN } : {}) };
@@ -17,4 +18,5 @@ const asset = end => { const a = r.assets.find(x => x.name.endsWith(end)); retur
 fs.writeFileSync(path.join(here, 'release.json'), JSON.stringify({ tag: r.tag_name, date: r.published_at.slice(0, 10), page: r.html_url, ...Object.fromEntries(Object.entries(FILES).map(([k, end]) => [k, asset(end)])) }, null, 2) + '\n');
 fs.writeFileSync(path.join(here, 'CHANGELOG.md'), await (await get(`https://raw.githubusercontent.com/${repo}/main/CHANGELOG.md`)).text());
 console.log('Newest release: ' + r.tag_name);
+await fetchBadges();
 await import('./build.mjs');

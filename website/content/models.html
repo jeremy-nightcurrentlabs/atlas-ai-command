@@ -1,0 +1,30 @@
+<!--{"title":"Which models fit your PC?","head":"AI models for 6, 8, 12, 16 or 24 GB of graphics memory","description":"Choose your graphics memory and ordinary memory, and see which AI models in Atlas's list run well, only just fit, or are too big for your PC.","layout":"wide","words":"VRAM, RAM, GPU, fit, calculator, requirements, model list, LLM, Qwen, gemma, FLUX, Wan, Z-Image, which model, 6 GB, 8 GB, 12 GB, 16 GB, 24 GB, no graphics card, license"}-->
+<div class="wrap pad models"><h1>Which models fit your PC?</h1>
+<p class="lead">Choose the memory of your PC. The table shows what Atlas would say about each model in its list.</p>
+<p>This is a sum, not a promise: Atlas measures your own PC and gives its own answer there. What you choose here stays in the address of this page and is never sent.</p>
+
+<h2 id="list">The models in Atlas's list</h2>
+{{models.choose}}
+{{models.table}}
+<details id="abliterated"><summary>Abliterated models</summary>
+<p>These are text models whose built-in refusals were taken out. Atlas hides them until you ask for them, and never recommends them. Atlas has not tested them.</p>
+{{models.abliterated}}
+</details>
+
+<h2 id="read">How to read the table</h2>
+<p>The verdict in the second column has the same words as the <b class="ui">Models</b> tab in Atlas. The guide says <a href="/guides/models.html#fit">what each one means</a>.</p>
+<ul>
+<li><strong>Download</strong> is the size Atlas would choose for this PC. Many models come in several sizes, so it can change with your choice.</li>
+<li><strong>Graphics memory</strong> is what that download needs when all of it runs on the card.</li>
+<li><strong>Shares card and memory</strong> and <strong>Slower, uses memory too</strong> are for models bigger than the card. They run only after you choose <b class="ui">Graphics card and memory together</b> in Atlas.</li>
+<li><strong>License</strong> is what the publisher states. "Its own" means terms of its own. Read them on the model's page before you use it for work.</li>
+</ul>
+
+<h2 id="limits">What the table cannot tell you</h2>
+<ul>
+<li><strong>Your other programs count too.</strong> The table assumes that nothing else uses the graphics card. A browser or a game takes some of it.</li>
+<li><strong>AMD and Intel cards are untried.</strong> Atlas uses the same sums for them, but nobody has tried it on a real one yet. Graphics built into the processor get other answers, because they share ordinary memory.</li>
+<li><strong>"Not tried by us" comes from Atlas's list.</strong> A model without that label was not always tried by us either. See <a href="/tested.html">what is tested</a>.</li>
+<li><strong>The list changes.</strong> This one came with Atlas and is from {{models.date}}. <b class="ui">Look for new models</b> on the <b class="ui">Models</b> tab fetches a newer one.</li>
+</ul>
+</div>

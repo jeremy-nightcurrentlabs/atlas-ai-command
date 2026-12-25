@@ -1,0 +1,26 @@
+name: Something wrong on the website
+description: A mistake, a step that does not match Atlas, a bad translation or a broken link on atlasaicommand.com.
+title: "Website: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Everyone can read this report.** Leave out names, addresses, passwords and keys, and any link with `token=` in it.
+  - type: input
+    id: page
+    attributes:
+      label: Address of the page
+      placeholder: https://atlasaicommand.com/guides/install.html
+    validations: { required: true }
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong?
+      description: Copy the words that are wrong, and say what is right if you know it. For a step in a guide, say what you saw in Atlas instead.
+    validations: { required: true }
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      description: Only if the page looks or works wrong.
+      placeholder: Firefox on an Android phone
