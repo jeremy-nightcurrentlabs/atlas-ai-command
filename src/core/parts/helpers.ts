@@ -10,7 +10,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
-import type { Core } from '../core.ts';
 import type { HelperRole, HelperView, Job } from '../jobs.ts';
 import type { ToolCall, ToolCtx } from '../tools/types.ts';
 import { plainPath } from '../tools/registry.ts';

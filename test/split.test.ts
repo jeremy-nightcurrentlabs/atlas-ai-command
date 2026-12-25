@@ -123,7 +123,7 @@ test('the owner of the lent card comes first: at the next quiet moment it goes b
 });
 
 test('a PC that goes silent, is removed, or loses the yes gets no more of the card', async () => {
-  const { a, b, l, close } = await pair(); const who = guest(b);
+  const { b, l, close } = await pair(); const who = guest(b);
   const post = (what: string, body: unknown) => sealedFetch(l.url + 'api/split/' + what, { method: 'POST', seal: sealFromKey(l.key), headers: { Authorization: 'Bearer ' + l.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json() as any }));
   const borrow = () => post('borrow', { mb: 3000, build: LLAMA_BUILD });
   const open = (loan: string) => sealedLine(l.url + 'api/split/line', { kind: 'atlas-split', seal: sealFromKey(l.key), headers: { Authorization: 'Bearer ' + l.key, 'X-Atlas-Loan': loan } });

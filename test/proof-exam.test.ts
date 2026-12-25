@@ -4,12 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { makeRig, sleep, tmpDir, until } from './helpers.ts';
 import { freePort } from '../src/core/engines/supervisor.ts';
-import { canonical, cleanExam, cleanPlan, examPrompt, mendPrompt, planPrompt, print, readExam, readPlan, readWork, agreed, secondPrompt, settlePrompt, settled, skeleton, workPrompt } from '../src/core/proof/exam.ts';
-import { EXAM, attempt, makeExam, makePlan, openCount, openOf, runProof, secretOf } from '../src/core/proof/run.ts';
+import { canonical, cleanExam, examPrompt, mendPrompt, planPrompt, print, readExam, readPlan, readWork, agreed, secondPrompt, settlePrompt, settled, skeleton, workPrompt } from '../src/core/proof/exam.ts';
+import { EXAM, attempt, makeExam, makePlan, openCount, runProof } from '../src/core/proof/run.ts';
 import { makeCard, ownSigner, readProofFile, recheck, verifyCard } from '../src/core/proof/card.ts';
 import type { Ask, Check, Exam, Marker, MarkRequest, Plan, Report, Work } from '../src/core/proof/types.ts';
 

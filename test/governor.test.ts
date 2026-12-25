@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Governor, type Grant } from '../src/core/governor.ts';
 import { BuiltinTextBrain, OllamaBrain } from '../src/core/brains/adapters.ts';
 import type { Brain } from '../src/core/brains/types.ts';
-import { FakeGpu, PretendSupervisor, sleep, until } from './helpers.ts';
+import { FakeGpu, PretendSupervisor, sleep } from './helpers.ts';
 
 function setup(totalMb = 8000, opts = {}) {
   const gpu = new FakeGpu(totalMb);

@@ -12,6 +12,11 @@
     "prestart": "node tools/before-start.mjs",
     "start": "electron .",
     "core": "node src/core/main.ts",
+    "lint": "npm run lint:code && npm run lint:format && npm run lint:md",
+    "lint:code": "xo",
+    "lint:format": "prettier --check .",
+    "lint:md": "remark . --quiet --frail",
+    "pretest": "npm run lint",
     "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
     "engines": "node tools/setup-engines.ts",
     "evidence": "node tools/evidence.ts",
@@ -23,7 +28,15 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "electron": "^45.8.2"
+    "electron": "^45.8.2",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "remark-cli": "12.0.1",
+    "remark-gfm": "4.0.1",
+    "remark-preset-lint-consistent": "6.0.1",
+    "remark-preset-lint-recommended": "7.0.1",
+    "remark-validate-links": "13.1.0",
+    "xo": "5.0.1"
   },
   "author": "NightCurrent Labs LLC",
   "homepage": "https://atlasaicommand.com",

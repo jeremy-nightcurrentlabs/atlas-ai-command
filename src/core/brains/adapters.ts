@@ -1,7 +1,6 @@
 // One adapter per kind of brain.
 import { pieces } from '../pace.ts';
 import { engineAuth } from '../engines/key.ts';
-import fs from 'node:fs';
 import path from 'node:path';
 import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx, VideoRequest } from './types.ts';
 import { ctxMb, fileMb } from '../context.ts';
