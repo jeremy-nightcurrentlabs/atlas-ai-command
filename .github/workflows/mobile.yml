@@ -213,13 +213,14 @@ jobs:
         working-directory: .
         env: { ATLAS_SKIP_ENGINES: '1' }
       - name: Build for the simulator
-        run: npx tauri ios build --ci --debug --config numbers.json --features trial --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
+        run: npx tauri ios build --ci --debug --no-sign --config numbers.json --features trial --target "$([ "$(uname -m)" = arm64 ] && echo aarch64-sim || echo x86_64)"
       - name: Try it on a simulator
         timeout-minutes: 15
         run: |
           id=$(xcrun simctl list devices available -j | node -e 'const d=JSON.parse(require("fs").readFileSync(0)).devices;console.log(Object.entries(d).filter(([k])=>/iOS/.test(k)).flatMap(([,l])=>l).filter(x=>/^iPhone/.test(x.name)).at(-1).udid)')
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b
-          xcrun simctl install booted "$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1)"
+          app=$(find src-tauri/gen/apple/build -name '*.app' -type d | head -1); codesign --force --sign - "$app"
+          xcrun simctl install booted "$app"
           node test/try-app.mjs ios out/tried
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

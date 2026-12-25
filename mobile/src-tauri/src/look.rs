@@ -9,14 +9,18 @@ const PATIENCE: Duration = Duration::from_secs(6);
 /// APP_NAME in src/core/app.ts.
 const NAME: &str = "Atlas AI Command";
 
-/// "atlas", or why not: "address", "silent", "refused", "other".
+/// "atlas", or why not: "address", "silent", "refused", "other", or "encrypted": Atlas, but only for browsers that accept
+/// its own certificate, which the web view of a phone does not.
 pub fn look(pc: &str) -> &'static str {
     let Some((ip, port)) = address::exact(pc) else {
         return "address";
     };
     match ask(SocketAddr::from((ip, port)), pc) {
-        Ok(answer) if is_atlas(&answer) => "atlas",
-        Ok(_) => "other",
+        Ok(answer) => match hello(&answer) {
+            Some(hello) if hello["encrypted"] == true => "encrypted",
+            Some(_) => "atlas",
+            None => "other",
+        },
         Err(e) if e.kind() == ErrorKind::ConnectionRefused => "refused",
         Err(_) => "silent",
     }
@@ -32,16 +36,13 @@ fn ask(at: SocketAddr, host: &str) -> std::io::Result<Vec<u8>> {
     Ok(answer)
 }
 
-fn is_atlas(answer: &[u8]) -> bool {
+/// What Atlas says about itself, if it is Atlas.
+fn hello(answer: &[u8]) -> Option<serde_json::Value> {
     let text = String::from_utf8_lossy(answer);
-    let Some((head, body)) = text.split_once("\r\n\r\n") else {
-        return false;
-    };
+    let (head, body) = text.split_once("\r\n\r\n")?;
     // The body may come in pieces, each with its length on a line before it.
-    let Some(json) = body.find('{').and_then(|a| body.rfind('}').map(|b| &body[a..=b])) else {
-        return false;
-    };
-    head.starts_with("HTTP/1.1 200") && serde_json::from_str::<serde_json::Value>(json).is_ok_and(|v| v["app"] == NAME)
+    let json = body.get(body.find('{')?..=body.rfind('}')?)?;
+    serde_json::from_str::<serde_json::Value>(json).ok().filter(|v| head.starts_with("HTTP/1.1 200") && v["app"] == NAME)
 }
 
 #[cfg(test)]
@@ -50,13 +51,16 @@ mod tests {
 
     #[test]
     fn knows_atlas_from_something_else() {
-        assert!(is_atlas(
+        assert!(hello(
             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2e\r\n{\"app\":\"Atlas AI Command\",\"signedIn\":false}\r\n0\r\n\r\n"
-        ));
-        assert!(!is_atlas(b"HTTP/1.1 200 OK\r\n\r\n{\"app\":\"Printer\"}"));
-        assert!(!is_atlas(b"HTTP/1.1 403 Forbidden\r\n\r\n{\"app\":\"Atlas AI Command\"}"));
-        assert!(!is_atlas(b"HTTP/1.1 200 OK\r\n\r\n<html>"));
-        assert!(!is_atlas(b""));
+        )
+        .is_some_and(|v| v["encrypted"].is_null()));
+        assert!(hello(b"HTTP/1.1 200 OK\r\n\r\n{\"app\":\"Atlas AI Command\",\"signedIn\":false,\"encrypted\":true}")
+            .is_some_and(|v| v["encrypted"] == true));
+        assert!(hello(b"HTTP/1.1 200 OK\r\n\r\n{\"app\":\"Printer\"}").is_none());
+        assert!(hello(b"HTTP/1.1 403 Forbidden\r\n\r\n{\"app\":\"Atlas AI Command\"}").is_none());
+        assert!(hello(b"HTTP/1.1 200 OK\r\n\r\n<html>").is_none());
+        assert!(hello(b"").is_none());
     }
 
     #[test]
