@@ -1,4 +1,5 @@
-<!--{"title":"Proof: work that has to pass an exam","nav":"Proof","description":"Agree once on what done means. Atlas then keeps trying until a try passes an exam that was sealed before the work began.","group":"make","order":3}-->
+<!--{"title":"Proof: work that has to pass an exam","nav":"Proof","head":"Atlas Proof: an AI's work must pass a sealed exam","description":"Agree once on what done means. Atlas then lets an AI model try until its work passes an exam that was sealed before the work began.","lead":"Agree once on what done means. Atlas then keeps trying until a try passes an exam that was sealed before the work began.","words":"test, exam, verify AI work, AI makes mistakes, small game, calculator, tool in one page, JavaScript, trust, checks, sealed, signed card","group":"make","order":3}-->
+<p>At the end you have a small game, a calculator or another tool in one page, with a card that says what was checked. You need the desktop app and a text <a href="/guides/models.html">model</a>, better two different ones, and time: our trials took from 5 to 28 minutes each.</p>
 <p>A model can say "done" about work that does not work. With Proof you agree first on what done means. A model writes an exam from that list, and Atlas locks it before the work starts. Then a model tries, as often as you allow, and you get the first try that passes everything. It was measured with real models on small jobs. {{state:partly}} {{since:0.1.0-beta.2}}</p>
 <div class="note"><strong>A pass is not a guarantee</strong><p>It shows that the work passed these checks. A model wrote the exam and can be wrong, and what nobody thought of was not checked. In a test with 20 small jobs, 16 got a card, and 1 of those 16 was wrong.</p></div>
 
@@ -7,6 +8,7 @@
 <p>It opens every try in a closed test room, a hidden browser without internet or access to your files. The test room comes with the desktop app. If your PC cannot run it, the Proof screen says so and nothing starts. It has been tried on Linux, and its tests pass on Windows 11, but Proof has not yet been tried in the installed app on Windows.</p>
 
 <h2 id="ask">1. Ask</h2>
+<p>Describe what you want made, and Atlas turns it into a list you can check.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Proof</b>. Under <b class="ui">What should Atlas make?</b>, describe it in a few sentences, or press one of the examples.</p></li>
 <li><p>Press <b class="ui">Work out the plan</b>. Nothing is made yet.</p></li>
@@ -15,7 +17,7 @@
 
 <h2 id="agree">2. Agree on what done means</h2>
 <p>This is the step that matters most, because the exam is written from this list alone.</p>
-{{shot:make-proof-plan|The Agree step of Proof: five sentences that say when a game about falling apples is done, who does the work, who writes the exam, and how long Atlas may try|Every sentence can be changed, added or removed.}}
+{{shot:make-proof-plan|The Agree step: five sentences say when an apple game is done, who does the work, who writes the exam, and for how long|Every sentence can be changed, added or removed.}}
 <ol class="steps">
 <li><p>Read each sentence under <b class="ui">Done means</b>. Change what is wrong, press <b class="ui">Add something</b> for what is missing, and <b class="ui">Remove</b> what you do not want.</p></li>
 <li><p>Choose <b class="ui">Who does the work</b> and <b class="ui">Who writes the secret exam</b>. Take two different models if you can. One model alone can make the same mistake in both.</p></li>
@@ -27,10 +29,11 @@
 <p>First the exam is written and sealed. Sealed means that Atlas records a fingerprint, a short code worked out from the exam, so a change would show. The model that does the work sees about a third of the checks. The rest stay secret from it, and from you until the end.</p>
 <p>{{since:0.1.0-beta.4}} Before it is sealed, Atlas makes sample answers and lets them take the exam. A check that they all fail is looked at once more. This takes a few minutes longer. A wrong check can still slip through.</p>
 <p>Each try gets a mark with three bars: the basics, the open checks and the secret checks. You can close the window. Atlas goes on while the PC is on, and your own questions go first. <b class="ui">Stop</b> ends it.</p>
-<p>In our trials with small games and tools, one job took from 5 to 28 minutes on one PC with one graphics card. Yours can take longer.</p>
+<p>The 5 to 28 minutes of our trials were small games and tools on one PC with one graphics card. Yours can take longer.</p>
 
 <h2 id="card">4. Read the card</h2>
-{{shot:make-proof-card|A proof card for a game about falling apples: passed 14 of 14 checks, a picture from the test room, the list of what was checked and what was not checked|The card says what was checked, and also what was not.}}
+{{shot:make-proof-card|A proof card for an apple game: 14 of 14 checks passed, a picture of it, what was checked and what was not|The card says what was checked, and also what was not.}}
+<p>The card shows which checks the work passed, and what nobody looked at.</p>
 <ul>
 <li>Read <b class="ui">What was not checked</b> first. It always includes how the work looks.</li>
 <li>Atlas then breaks copies of the finished work in small ways and counts how many the exam notices. A low number means the exam did not look closely.</li>
@@ -53,4 +56,4 @@
 
 <h2 id="kept">What is kept</h2>
 <p>What you ask here and what is made stay in a folder on your PC until you press <b class="ui">Delete</b>. How the method works step by step, with all measurements, is in <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/docs/PROOF.md">the Proof paper on GitHub</a>.</p>
-<details><summary>It never got as far as an exam</summary><p>The model could not write enough usable checks. Try a larger model for the exam, or ask for something smaller with clearer rules. In the test with 20 jobs this happened 3 times.</p></details>
+<details id="no-exam"><summary>It never got as far as an exam</summary><p>The model could not write enough usable checks. Try a larger model for the exam, or ask for something smaller with clearer rules. In the test with 20 jobs this happened 3 times.</p></details>

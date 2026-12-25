@@ -1,13 +1,14 @@
-<!--{"title":"Your first steps","nav":"First steps","description":"Go through the setup, ask your first question, make your first picture, and learn the one switch that stops everything.","group":"start","order":2}-->
+<!--{"title":"Your first steps","nav":"First steps","head":"First steps with Atlas: set up and run an AI on your own PC","description":"Set up Atlas AI Command, download your first AI model, ask a question, make a picture, and learn the one switch that gives your graphics card back.","lead":"From the first window to an answer and a picture, made on your own PC.","words":"getting started, beginner, tutorial, setup wizard, first model, ask AI, make a picture, pause, how to use","group":"start","order":2}-->
+<p>At the end you have asked a question, made a picture, and stopped both with one switch. You need Atlas <a href="/guides/install.html">installed</a>, and an internet connection for the first model. The download takes the longest. The setup itself takes a few minutes.</p>
 <p>{{state:real}} Answers, pictures and the switch were used with real models on NVIDIA cards under Windows.</p>
-<p>You need Atlas <a href="/guides/install.html">installed</a> and an internet connection for the first model. The download takes the longest. The rest is a few minutes.</p>
+
 
 <h2 id="setup">Go through the setup</h2>
-<p>The setup opens by itself the first time. Every page can be skipped, and nothing you choose is final. Press <b class="ui">Start</b>, then <b class="ui">Next</b> on each page.</p>
+<p>The setup has nine short pages and opens by itself the first time. You can skip every page, and nothing you choose is final. Press <b class="ui">Start</b>, then <b class="ui">Next</b> on each page.</p>
 <ol class="steps">
 <li><p><strong>Welcome.</strong> Pick night or day colors and a text size that is easy to read.</p></li>
 <li><p><strong>Your computer.</strong> Atlas shows your graphics card, memory and free disk space. Leave <b class="ui">Graphics card only</b> as it is. The guide on <a href="/guides/models.html#bigger">models bigger than your card</a> explains the other choice.</p></li>
-<li><p><strong>Your first brain.</strong> A brain is an AI model: a large file that has learned to answer or draw. Atlas recommends one that fits your computer. Press <b class="ui">Download it</b>. You can go on with the setup while it downloads.</p></li>
+<li><p><strong>Your first brain.</strong> A <a href="/guides/words.html#brain">brain</a> is an AI <a href="/guides/words.html#model">model</a>: a large file that has learned to answer or draw. Atlas recommends one that fits your computer. Press <b class="ui">Download it</b>. You can go on with the setup while it downloads.</p></li>
 <li><p><strong>Safety.</strong> Atlas starts at <b class="ui">This PC only</b>, so what you ask stays on this computer. You can also set a PIN, which stops other people in the house from changing settings.</p></li>
 <li><p><strong>Making pictures.</strong> A second download, for a model that draws. You can add it later.</p></li>
 <li><p><strong>A folder to work in, other services, people and chat.</strong> All of this can wait. Press <b class="ui">Skip for now</b>.</p></li>
@@ -17,18 +18,20 @@
 <p>If you leave early, a line at the top offers <b class="ui">Continue setup</b>. To go through it again, press <b class="ui">Run setup again</b> at the bottom of any screen.</p>
 
 <h2 id="ask">Ask your first question</h2>
+<p>You ask on the <b class="ui">Try it</b> screen, in a box like the one of a chat app.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Try it</b> in the menu. If the model is still downloading, the <b class="ui">Models</b> tab of the <b class="ui">Brains</b> screen shows how far it is.</p></li>
 <li><p>Under <b class="ui">Ask a question</b>, leave <b class="ui">Answered by</b> on <b class="ui">Automatic (Atlas chooses)</b>.</p></li>
 <li><p>Type a question and press <b class="ui">Send</b>.</p></li>
 </ol>
-<p>The first answer waits while the model loads into the graphics card, and Atlas says "Loading the model". After that the words appear one by one. The next question starts faster, because the model stays loaded for five minutes.</p>
+<p>The first answer waits while the model loads into the graphics card, and Atlas says "Loading the model". After that the words appear one by one. The next question starts faster, because the model stays loaded until nobody has used it for five minutes.</p>
 <p>Ask a second question in the same conversation and the model still knows the first. Press <b class="ui">New conversation</b> to start from nothing.</p>
 <div class="note"><strong>Models make mistakes</strong><p>A model can say something wrong and sound sure of it. Check anything that matters: health, money, law, and facts you will repeat.</p></div>
 
 <h2 id="picture">Make your first picture</h2>
+<p>A picture needs a model of its own, because a model that writes cannot draw. The smallest ones are a download of about 5 GB.</p>
 <ol class="steps">
-<li><p>You need a picture model. If you skipped it in the setup, press <b class="ui">Brains</b>, then <b class="ui">Models</b>, and look under <b class="ui">Making pictures</b>.</p></li>
+<li><p>If you skipped the picture model in the setup, press <b class="ui">Brains</b>, then <b class="ui">Models</b>, and look under <b class="ui">Making pictures</b>.</p></li>
 <li><p>On <b class="ui">Try it</b>, find <b class="ui">Make a picture</b>. Describe what you want to see, for example "A lighthouse at dusk, oil painting".</p></li>
 <li><p>Press <b class="ui">Make the picture</b>. Atlas shows the steps as it draws.</p></li>
 <li><p>Press <b class="ui">Keep this picture</b> if you like it. Atlas deletes its own copy after 7 days, unless you choose another time.</p></li>
@@ -36,7 +39,7 @@
 <p><a href="/guides/ask-and-pictures.html">Asking and making pictures</a> has more: saving, sizes, and getting the same picture again.</p>
 
 <h2 id="switch">Learn the switch</h2>
-<p>AI work takes over the graphics card. When you want it back, for a game for example, one switch frees it. Try it now, so you know how it feels:</p>
+<p>One switch stops all AI work and gives the graphics card back, for a game for example. Try it now, so you know how it feels:</p>
 <ol class="steps">
 <li><p>Ask for something long, such as "Write a story of 500 words about a lighthouse".</p></li>
 <li><p>While it writes, open the <b class="ui">Dashboard</b> and press <b class="ui">Pause</b>. The words stop and the graphics memory is free again.</p></li>
@@ -49,5 +52,6 @@
 <li>A better or faster model: <a href="/guides/models.html">choosing models</a>.</li>
 <li>Let a model build something in a folder: <a href="/guides/workspace.html">the Workspace</a>.</li>
 <li>Let your family use it: <a href="/guides/people.html">inviting people</a>.</li>
+<li>A word you do not know: <a href="/guides/words.html">words used in Atlas</a>.</li>
 <li>Something did not work: <a href="/guides/fix-problems.html">fixing problems</a>.</li>
 </ul>

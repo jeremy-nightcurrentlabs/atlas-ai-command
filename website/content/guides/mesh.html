@@ -1,8 +1,9 @@
-<!--{"title":"Sharing work between PCs","nav":"The mesh","description":"Leave the choice to Atlas: it picks a model and a PC for each request, says why, and shows it all on a map.","group":"share","order":3}-->
-<p>{{state:standin}}</p>
-<p>Your linked PCs form a mesh. Atlas can choose for each request which model on which PC should do it. This guide starts where <a href="/guides/link-pcs.html">Linking your PCs</a> ends. The mesh has been tested with stand-in models on one computer, not yet with real models or between real PCs.</p>
+<!--{"title":"Sharing work between PCs","nav":"The mesh","head":"One AI mesh from several PCs: who does what, and why","description":"Atlas picks the best AI model and the freest PC for each request, says why, and shows your linked PCs, their queues and models on a live map.","lead":"Leave the choice to Atlas: it picks a model and a PC for each request, says why, and shows it all on a map.","words":"load balancing, automatic, routing, distribute, cluster, queue, network map, ranking, stars, votes, remote coding, laptop, code on another PC","group":"share","order":3}-->
+<p>After this guide your requests go to a free PC by themselves, and you can read why. You need two or more <a href="/guides/link-pcs.html">linked PCs</a>.</p>
+<p>{{state:standin}} Your linked PCs form a <a href="/guides/words.html#mesh">mesh</a>. Atlas can choose for each request which model on which PC should do it. The mesh has been tested with stand-in models on one computer, not yet with real models or between real PCs.</p>
 
 <h2 id="automatic">Let Atlas choose</h2>
+<p>Tick one box, leave the brain on <b class="ui">Automatic (Atlas chooses)</b>, and each request goes where it is best done.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">People</b>, <b class="ui">Pool</b>. Under <b class="ui">What may go to other PCs</b>, tick <b class="ui">Send my requests to a free PC by themselves when this PC is busy</b>. Without this, Automatic chooses only among the models on this PC.</p><p>A request that uses tools or a workspace goes only to a PC whose models <a href="#coding">may work on your files</a>.</p></li>
 <li><p>On <b class="ui">Try it</b>, leave the brain on <b class="ui">Automatic (Atlas chooses)</b> and ask.</p></li>
@@ -19,12 +20,13 @@
 <p>Automatic never picks a brain on the internet. If you want one PC used only when you pick it by hand, take the tick away at <b class="ui">Work may go to this PC by itself</b> on the <b class="ui">Pool</b> tab.</p>
 
 <h2 id="map">Read the map</h2>
+<p>The map shows every linked PC, how busy it is and what waits there.</p>
 {{shot:mesh|The Mesh screen: four linked PCs on a map, each with how busy it is and how many requests wait}}
 <p>Each circle is a PC, with how busy it was in the last ten minutes. Press one to see its models, its queue and its graphics card. <b class="ui">Open in its own window</b> keeps the map beside your other work.</p>
 <p>A line marked <b class="ui">Live</b> is a PC that tells its news as it happens. <b class="ui">Older Atlas</b> is asked now and then instead. <b class="ui">Not answering</b> gets no work.</p>
 
 <h2 id="votes">Teach it with thumbs and stars</h2>
-<p>Each model starts with a mark worked out from its size and what it was made for. Press <b class="ui">Good</b> or <b class="ui">Not good</b> under an answer, and the mark moves for that kind of work only.</p>
+<p>Your votes change which model Atlas picks next time. Each model starts with a mark worked out from its size and what it was made for. Press <b class="ui">Good</b> or <b class="ui">Not good</b> under an answer, and the mark moves for that kind of work only.</p>
 <p>Your own stars count more. Give them on the <b class="ui">Mesh</b> screen under <b class="ui">Model rankings</b>, after choosing a kind of work such as <b class="ui">Writing code</b>.</p>
 {{shot:share-rankings|The model rankings on the Mesh screen: four models with a mark, votes and five stars each, for everyday questions}}
 
@@ -34,12 +36,12 @@
 <p>A request that runs on another PC is different: its owner could see that one in full.</p>
 
 <h2 id="switch">Whose work goes first</h2>
-<p>Every PC stays in charge of itself. Its owner's requests go first, and its owner can pause it.</p>
+<p>The owner of a PC always goes first there. Every PC stays in charge of itself, and its owner can pause it.</p>
 <p>When you press <b class="ui">Pause</b> on your own PC, work that Atlas sent away by itself comes back into your line, and starts again from the beginning later. A request on a model you picked yourself on another PC is left to finish there.</p>
 <p>If a PC fails, Atlas starts the request again from the beginning, there or somewhere else. A request that reached you from another PC is never passed on to a third.</p>
 
 <h2 id="coding">Code on your PC with a model on another one</h2>
-<p>Say the big graphics card is in one PC and your project is on a laptop. The model thinks there. Your own Atlas reads and writes the files and runs the commands here.</p>
+<p>A model on a strong PC can work on the files of a weak one. Say the big graphics card is in one PC and your project is on a laptop. The model thinks there. Your own Atlas reads and writes the files and runs the commands here.</p>
 <ol class="steps">
 <li><p>On the PC with the project, open <b class="ui">People</b>, <b class="ui">Pool</b>. Find the other PC and the question <b class="ui">May models on this PC work on your files?</b></p></li>
 <li><p>Choose <b class="ui">For a while</b> (15 minutes, 1 hour or 8 hours) or <b class="ui">Always</b>.</p></li>
@@ -47,5 +49,5 @@
 <li><p>Say what you want. Atlas asks you once in each answer before the model reads, and before each change and each command.</p></li>
 </ol>
 <div class="note warn"><strong>What leaves your PC</strong><p>The model can ask for any file in the open folder, and its owner could see it. Files that usually hold passwords or keys are kept back. A password inside an ordinary file is not noticed.</p></div>
-<p>If Atlas says <b class="ui">Not possible yet</b>, the other PC has not answered, runs an older Atlas, or lends no model that can use tools. The rest is as in <a href="/guides/workspace.html">Working on a project</a>.</p>
+<p>If Atlas says <b class="ui">Not possible yet</b>, the other PC has not answered, runs an older Atlas, or lends no model that can use tools. The rest is as in <a href="/guides/workspace.html">the workspace guide</a>.</p>
 <p>Is a model too big for every one of your PCs? See <a href="/guides/shared-model-split.html">Shared Model Split</a>.</p>

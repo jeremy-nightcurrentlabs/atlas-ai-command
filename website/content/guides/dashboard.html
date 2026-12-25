@@ -1,27 +1,28 @@
-<!--{"title":"The Dashboard and the owner switch","nav":"Dashboard and switch","description":"Pause or stop everything with one switch, see what fills your graphics card, set temperature limits, and check who used Atlas.","group":"care","order":1}-->
+<!--{"title":"The Dashboard and the owner switch","nav":"Dashboard and switch","head":"Pause AI and free your graphics card: the Atlas Dashboard","description":"Pause or stop all AI work with one switch, see what fills your graphics card, set temperature limits, and check who used Atlas and how much.","lead":"What Atlas is doing, how much room is left, how warm it gets, and the switch that stops it all.","words":"pause, stop, free VRAM, GPU memory, video card, gaming, temperature, overheating, heat, fan, unload model, usage, activity, history, Libre Hardware Monitor","group":"care","order":1}-->
+<p>After this guide you can stop Atlas in one press, read its first screen, and set the temperature at which it stops by itself. You need Atlas <a href="/guides/install.html">installed</a>, and a <a href="/guides/models.html">model</a> to try the switch with.</p>
 <p>{{state:real}} Pausing, continuing and stopping were tried with real models on an NVIDIA card.</p>
-<p>The Dashboard is the first screen of Atlas. It answers three questions: what is Atlas doing, how much room is left, and is anything getting too hot.</p>
+
 
 <h2 id="switch">The owner switch</h2>
-<p>The switch has four positions. It always works without a PIN. The top right corner of every screen shows its position, and pressing it there brings you to the Dashboard.</p>
-<div class="table"><table class="stack"><thead><tr><th>Press</th><th>What happens</th><th>Good for</th></tr></thead><tbody>
+<p>The switch has four positions, and it always works without a PIN. <b class="ui">Open</b> is the normal one. The top right corner of every screen shows its position, and pressing it there brings you to the Dashboard.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Press</th><th scope="col">What happens</th><th scope="col">Good for</th></tr></thead><tbody>
 <tr><th scope="row">Open</th><td>Atlas works normally. Paused work goes on first, then whatever is waiting.</td><td>Every day</td></tr>
 <tr><th scope="row">Pause</th><td>Running work stops now and keeps its place. The models leave the graphics card.</td><td>Playing a game</td></tr>
 <tr><th scope="row">Finish, then hold</th><td>Running work is finished first. New work waits. Then the models leave the card.</td><td>Closing up for the night</td></tr>
 <tr><th scope="row">Stop</th><td>All running and paused work ends now and is lost. Atlas asks if you are sure.</td><td>Something you do not want to go on</td></tr>
 </tbody></table></div>
 <p>After a pause, an answer goes on from the word where it stopped. A picture or video starts again from the beginning. The picture uses the same seed, the number it was made from.</p>
-{{shot:start-paused|The Dashboard with the owner switch on Paused. It says that one answer was paused, one model was stopped, and how much graphics memory is free now|After Pause, Atlas measures the card and says how much memory came free.}}
+{{shot:start-paused|The Dashboard on Paused: one answer was paused, one model was stopped, and how much graphics memory is free now|After Pause, Atlas measures the card and says how much memory came free.}}
 <p>New questions can still be sent while Atlas is paused or held. They wait in line until you press <b class="ui">Open</b>. The switch also keeps its position when you quit Atlas or restart the computer.</p>
 <p>The icon near the clock has the same four choices in its menu. The sign on the icon shows the position.</p>
 <p>The switch is about this computer. An answer that a model on another PC is writing for you is not cut off by <b class="ui">Pause</b>, if you picked that model yourself.</p>
 
 <h2 id="views">Simple and Detailed</h2>
-<p>At the top of every screen you choose the <b class="ui">View</b>. <b class="ui">Simple</b> shows what you need. <b class="ui">Detailed</b> adds figures, logs and settings that most people rarely want. Beside it are five text sizes, and night, day or automatic colors.</p>
+<p><b class="ui">View</b>, at the top of every screen, decides how much you see. <b class="ui">Simple</b> shows what you need. <b class="ui">Detailed</b> adds figures, logs and settings that most people rarely want. Beside it are five text sizes, and night, day or automatic colors.</p>
 <p>Some things in this guide are only in the Detailed view. It says so where that is the case.</p>
 
 <h2 id="memory">Room for brains</h2>
-<p>A model must be in the memory of the graphics card to work fast. The dial shows how full that memory is. In the Detailed view it splits the number into <b class="ui">Atlas models</b>, <b class="ui">Other programs</b> and <b class="ui">Free</b>.</p>
+<p>The dial shows how full the <a href="/guides/words.html#graphics-memory">memory of your graphics card</a> is. A model must be in it to work fast. In the Detailed view it splits the number into <b class="ui">Atlas models</b>, <b class="ui">Other programs</b> and <b class="ui">Free</b>.</p>
 <p>Atlas makes room by itself. Models that fit together stay loaded together. Models that do not fit take turns, and the one used longest ago leaves first.</p>
 <ul>
 <li>Press <b class="ui">Unload</b> beside a model to take it off the card now. Atlas loads it again when it is needed.</li>
@@ -34,8 +35,8 @@
 <p>In the Detailed view, <b class="ui">Recent decisions</b> tells in plain sentences what Atlas did: which model it loaded, what it unloaded, and why. Look there first when something seems odd.</p>
 
 <h2 id="heat">Temperatures</h2>
-<p>AI work makes a graphics card and a processor warm. Atlas looks at both every two seconds. It warns you at the first level, and pauses its own models at the second.</p>
-<div class="table"><table class="stack"><thead><tr><th>Part</th><th>Warns at</th><th>Pauses at</th></tr></thead><tbody>
+<p>Atlas looks at the warmth of the graphics card and the processor every two seconds. It warns you at one level, and pauses its own models at a higher one. These are the levels until you set others:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Part</th><th scope="col">Warns at</th><th scope="col">Pauses at</th></tr></thead><tbody>
 <tr><th scope="row">Graphics card</th><td>78 °C</td><td>83 °C</td></tr>
 <tr><th scope="row">Processor</th><td>88 °C</td><td>97 °C</td></tr>
 <tr><th scope="row">AMD Ryzen, Threadripper and EPYC processors</th><td>97 °C</td><td>100 °C</td></tr>
@@ -59,6 +60,6 @@
 <p>Only counts and times are kept here. What was asked and answered is not.</p>
 
 <h2 id="usage">Usage</h2>
-<p>The <b class="ui">Usage</b> tab beside it adds this up. Choose <b class="ui">By person</b>, <b class="ui">By brain</b> or <b class="ui">By computer</b>, and the last 24 hours, 7 days or 30 days. A job is one question answered, or one picture or video made.</p>
+<p>The <b class="ui">Usage</b> tab beside it adds up who used Atlas, and how much. Choose <b class="ui">By person</b>, <b class="ui">By brain</b> or <b class="ui">By computer</b>, and the last 24 hours, 7 days or 30 days. A job is one question answered, or one picture or video made.</p>
 {{shot:usage|The Usage tab: a chart of jobs per day and a table that adds up jobs, pictures and running time for each person}}
 <p>To delete these records, press <b class="ui">Safety</b>, <b class="ui">Clean up</b>, <b class="ui">Delete activity records</b>. Activity and Usage then start again from empty. <a href="/guides/privacy-settings.html">Privacy settings</a> covers the rest of that screen.</p>

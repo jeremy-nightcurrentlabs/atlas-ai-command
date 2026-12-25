@@ -1,9 +1,9 @@
-<!--{"title":"Inviting people","nav":"Invite people","description":"Let family and friends use your Atlas from their own phone or computer, with limits you choose.","group":"share","order":1}-->
-<p>{{state:standin}}</p>
-<p>Someone you invite gets a small web page with a chat box. They ask, your PC answers, and your own work still goes first. Sharing is off until you open it. So far it has been tested on one computer only, not from a second device over a real network.</p>
+<!--{"title":"Inviting people","nav":"Invite people","head":"Share your PC's AI with family and friends","description":"Let family and friends use the AI models on your PC from their own phone or computer, with a one-time code and limits you choose. No open router ports.","lead":"Let family and friends use your Atlas from their own phone or computer, with limits you choose.","words":"invite, guest, family, friend, phone, remote access, Tailscale, VPN, port 47800, daily limit, group, code, invitation, share GPU, Wi-Fi","group":"share","order":1}-->
+<p>At the end someone you trust can ask your PC questions from their phone. You need Atlas with at least one <a href="/guides/models.html">model</a>, and Tailscale, a free program for a private network, on both devices.</p>
+<p>{{state:standin}} Your guest gets a small web page with a chat box. They ask, your PC answers, and your own work still goes first. Sharing is off until you open it. So far it has been tested on one computer only, not from a second device over a real network.</p>
 
 <h2 id="see">What they get, and what they never see</h2>
-<p>Your guest can:</p>
+<p>A guest gets answers and pictures, and nothing else of your PC. Your guest can:</p>
 <ul>
 <li>ask any brain their group allows (a brain is a model that can answer or draw),</li>
 <li>make pictures, if their group allows it,</li>
@@ -11,9 +11,10 @@
 <li>stop their own request.</li>
 </ul>
 <p>Your guest cannot see your settings, your files, or what you and other guests ask. They cannot change anything on your PC, and videos are for you only.</p>
-{{shot:share-member|The page of an invited person: an answer with the buttons Good and Not good, a list to choose the brain, a message box, and the words 99 of 100 left today|The page an invited person sees. The answer here is a made-up example.}}
+{{shot:share-member|The page of a guest: an answer with the buttons Good and Not good, a message box, and the words 99 of 100 left today|The page an invited person sees. The answer here is a made-up example.}}
 
 <div class="note"><strong>If you also link PCs</strong><p>If you turn on <b class="ui">Requests from people I invited may be passed on too</b> on the Pool tab, what a guest writes can reach another PC, and its owner could see it. This is off at the start.</p></div>
+
 <h2 id="door">Open the door</h2>
 <p>Your own screens always stay on your PC. For guests, Atlas opens a second, much smaller address, which it calls the door. The best way to reach it is Tailscale: a private, encrypted network between devices, free for personal use. Nothing has to be opened on your router.</p>
 <ol class="steps">
@@ -23,11 +24,12 @@
 <li><p>Under <b class="ui">How do people reach this computer?</b>, choose <b class="ui">Through Tailscale</b> and press <b class="ui">Yes, open it through Tailscale</b>.</p></li>
 <li><p>You now see <b class="ui">The door is open</b>, and a link. That link is what your guests open.</p></li>
 </ol>
-{{shot:people|The People screen: the question whether to take requests from other people, and three ways people can reach this computer}}
+{{shot:people|The People screen: whether to take requests from other people, and three ways they can reach this computer}}
 <p>If you already share a VPN or a home network with your guests, choose <b class="ui">Another private network</b> instead. Pick the address they can reach and press <b class="ui">Open the door on this address</b>.</p>
 <div class="note warn"><strong>Plain home Wi-Fi is not encrypted here</strong><p>Without Tailscale or a VPN, anyone on the same network could read what a guest asks and what is answered. Use it only at home, with people you trust. Never forward the port of Atlas on your router to the internet.</p></div>
 
 <h2 id="invite">Invite someone</h2>
+<p>You make a code that works once, and send it with the link.</p>
 <ol class="steps">
 <li><p>On <b class="ui">People</b>, find <b class="ui">Invite someone</b>. Type a name, choose their group, and say for how many days the code should work, from 1 to 30.</p></li>
 <li><p>Press <b class="ui">Make the invitation</b>. Atlas shows a code and the link.</p></li>
@@ -49,7 +51,7 @@
 <p>A brain that uses the internet with your key is not shared unless you turn that on for that one brain, on the <b class="ui">Brains</b> screen. Check the terms of the service first.</p>
 
 <h2 id="manage">Pause, sign out or remove someone</h2>
-<p>Each person in the list has these buttons. They work at once.</p>
+<p>You can stop one person or everyone, and it works at once. Each person in the list has these buttons:</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Button</th><th scope="col">What it does</th></tr></thead><tbody>
 <tr><th scope="row"><b class="ui">Pause</b></th><td>Their page stops working and asks for a code. After you press <b class="ui">Resume</b>, they open the page again and need no new code.</td></tr>
 <tr><th scope="row"><b class="ui">Change group</b></th><td>Gives them the limits of another group.</td></tr>
@@ -59,8 +61,9 @@
 <p>To stop everyone at once, choose <b class="ui">No, only me</b> at the top. To close the address itself, choose <b class="ui">They cannot</b>.</p>
 
 <h2 id="wrong">If something goes wrong</h2>
-<details><summary>Atlas says that the door is not open</summary><p>With Tailscale, start Tailscale on this PC. The door then opens by itself. With another network, your address may have changed: choose it again in the list. If another program uses the port, switch to <b class="ui">Detailed</b> at the top of the screen and save another number under <b class="ui">Port</b>. The link changes with it.</p></details>
-<details><summary>The link does not open for my guest</summary><p>Check that your PC is on and Atlas is running, that Tailscale is on at both ends, and that your guest accepted the share. The link must be typed in full, with <code>http://</code> and the number after the colon. If the firewall of your PC is in the way, allow Atlas there for private networks.</p></details>
-<details><summary>The code is not accepted</summary><p>It may have been used already, or its days are over. Make a new invitation. After five wrong codes, Atlas makes that device wait before it can try again.</p></details>
-<details><summary>My guest reads that the owner is not taking requests</summary><p>Choose <b class="ui">Yes, from people I invited</b> at the top of <b class="ui">People</b>. If the page says that you have paused Atlas, set the <a href="/guides/dashboard.html">owner switch</a> back to <b class="ui">Open</b>. Waiting requests then start.</p></details>
-<p>Guests can also write from a chat app: see <a href="/guides/chat-rooms.html">Chat rooms</a>. To share work with another PC that runs Atlas, read <a href="/guides/link-pcs.html">Linking your PCs</a>.</p>
+<details id="door-closed"><summary>Atlas says that the door is not open</summary><p>With Tailscale, start Tailscale on this PC. The door then opens by itself. With another network, your address may have changed: choose it again in the list. If another program uses the port, switch to <b class="ui">Detailed</b> at the top of the screen and save another number under <b class="ui">Port</b>. It starts at 47800, and can be from 1024 to 65535. The link changes with it.</p></details>
+<details id="link-does-not-open"><summary>The link does not open for my guest</summary><p>Check that your PC is on and Atlas is running, that Tailscale is on at both ends, and that your guest accepted the share. The link must be typed in full, with <code>http://</code> and the number after the colon. If the firewall of your PC is in the way, allow Atlas there for private networks.</p></details>
+<details id="code"><summary>"That invitation code is not right, or it has run out."</summary><p>It may have been used already, or its days are over. Make a new invitation. After five wrong codes the device reads "Too many wrong codes" and has to wait, first half a minute and then longer each time, up to 15 minutes.</p></details>
+<details id="daily-limit"><summary>"You have reached today's limit"</summary><p>Your guest has used up the requests of the day, 100 at the start. It begins again tomorrow. To allow more, press <b class="ui">Change</b> beside the group.</p></details>
+<details id="not-taking"><summary>"The owner is not taking requests from others right now."</summary><p>Choose <b class="ui">Yes, from people I invited</b> at the top of <b class="ui">People</b>. If the page says that you have paused Atlas, set the <a href="/guides/dashboard.html">owner switch</a> back to <b class="ui">Open</b>. Waiting requests then start.</p></details>
+<p>Guests can also write from a chat app: see <a href="/guides/chat-rooms.html">Chat rooms</a>. To share work with another PC that runs Atlas, read <a href="/guides/link-pcs.html">Linking your PCs</a>. The words "door", "group" and others are in <a href="/guides/words.html">Words used in Atlas</a>.</p>

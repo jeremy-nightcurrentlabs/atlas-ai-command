@@ -1,7 +1,10 @@
 # Builds the website in website/ and puts it on GitHub Pages: after a change to it, and after the installers of a new version were made.
+# For a pull request it only builds and tests.
 name: Website
 on:
   workflow_dispatch:
+  pull_request:
+    paths: [website/**, CHANGELOG.md, .github/workflows/website.yml]
   push:
     branches: [main]
     paths: [website/**, CHANGELOG.md, .github/workflows/website.yml]
@@ -11,29 +14,40 @@ on:
     branches: [main]
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency: website
+concurrency: website-${{ github.event.pull_request.number || 'main' }}
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    steps:
+      # The whole history, because the pages say when they were last changed.
+      - uses: actions/checkout@v7
+        with: { ref: "${{ github.event_name == 'pull_request' && github.ref || 'main' }}", fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Get the newest release and changelog
+        if: github.event_name != 'pull_request'
+        working-directory: website
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: node src/refresh.mjs
+      - name: Build and test
+        working-directory: website
+        run: |
+          node src/build.mjs --strict
+          node --test test/*.test.mjs
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with: { path: website/dist, include-hidden-files: true }
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { pages: write, id-token: write }
     environment:
       name: github-pages
       url: ${{ steps.put.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-        with: { ref: main }
-      - uses: actions/setup-node@v7
-        with: { node-version: 24 }
-      - name: Get the newest release and changelog, and build
-        working-directory: website
-        env: { GITHUB_TOKEN: '${{ github.token }}' }
-        run: |
-          node src/refresh.mjs
-          node src/build.mjs --strict
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with: { path: website/dist }
       - id: put
         uses: actions/deploy-pages@v5

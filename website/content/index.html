@@ -1,53 +1,65 @@
-<!--{"title":"Your own AI, on your own computer","description":"Atlas AI Command runs AI models on your own Windows or Linux PC: ask questions, make pictures, hand a model a whole project, and share the work between your PCs. Free and open source.","layout":"wide"}-->
+<!--{"title":"Your own AI, on your own computer","head":"Atlas AI Command: run AI models on your own PC","description":"Atlas AI Command is a free, open source program for Windows and Linux that runs AI models on your own PC. Ask questions, make pictures, work on projects.","layout":"wide","og":"home","words":"local AI, offline, home PC, LLM, private assistant"}-->
 <section class="hero">
 <svg class="sky" viewBox="0 0 1440 760" preserveAspectRatio="xMidYMin slice" fill="none" stroke="currentColor" aria-hidden="true"><g stroke-width="1.2"><circle cx="1040" cy="900" r="560"/><circle cx="1040" cy="900" r="700"/><circle cx="1040" cy="900" r="850" stroke-dasharray="2 14" stroke-width="6"/><circle cx="1040" cy="900" r="1010"/></g><g fill="currentColor" stroke="none"><circle cx="642" cy="506" r="5"/><circle cx="1535" cy="405" r="7"/><circle cx="548" cy="402" r="3"/><circle cx="1040" cy="50" r="4"/><circle cx="300" cy="215" r="3"/></g></svg>
 <div class="wrap">
 <div><h1>Your own AI, on&nbsp;your own computer</h1>
-<p class="lead">Atlas AI Command runs AI models on your PC. Ask questions, make pictures, or hand a model a whole project. You always keep the switch.</p>
+<p class="lead">Atlas AI Command is a free, open source program for Windows and Linux that runs AI models on your own PC. Ask questions, make pictures, or hand a model a whole project. You always keep the switch.</p>
 <div class="actions"><a class="btn primary" href="/download.html">Download the beta</a><a class="btn" href="/guides/first-steps.html">See how it works</a></div>
-<p class="fine">Free and open source, for Windows and Linux. Version <span data-version>{{release.tag}}</span> is a beta: some parts may break.</p></div>
-<figure class="panel" id="switch" style="margin:0">
-<svg class="dial" viewBox="0 0 300 206" role="img" aria-label="A dial of the graphics card's memory"><path d="M40.6 189.8A116 116 0 1 1 259.4 189.8" fill="none" stroke="var(--raised)" stroke-width="20"/><path class="use" d="M40.6 189.8A116 116 0 1 1 259.4 189.8" fill="none" stroke="var(--fill)" stroke-width="20"/><text class="free" x="150" y="146" text-anchor="middle" fill="var(--ink)" style="font:500 38px var(--mono)">5.1 GB</text><text x="150" y="172" text-anchor="middle" fill="var(--ink2)" style="font:15px Inter,sans-serif">free on the card</text></svg>
+<p class="fine">Needs a 64-bit Intel or AMD computer with Windows 10, Windows 11 or Linux. An NVIDIA graphics card with 6 GB or more is recommended. <a href="#need">What you need</a></p>
+<p class="fine">Version <span data-version>{{release.tag}}</span> is a beta: some parts may break.</p></div>
+<figure class="panel" id="switch">
+<svg class="dial" viewBox="0 0 300 206" role="img" aria-label="A dial of the graphics card's memory"><path d="M40.6 189.8A116 116 0 1 1 259.4 189.8" fill="none" stroke="var(--raised)" stroke-width="20"/><path class="use" d="M40.6 189.8A116 116 0 1 1 259.4 189.8" fill="none" stroke="var(--fill)" stroke-width="20"/><text class="free dial-num" x="150" y="146" text-anchor="middle" fill="var(--ink)">5.1 GB</text><text class="dial-cap" x="150" y="172" text-anchor="middle" fill="var(--ink2)">free on the card</text></svg>
 <p class="status">Writing an answer.</p>
 <p class="words" data-text="A lighthouse keeper once found that the light had learned to talk. It asked small things at first: what the ships carried, and why the gulls were angry. By winter it asked about the keeper, who had not been asked anything in years, and they talked until the fog lifted and the first boat came home.">A lighthouse keeper once found that the light had learned to talk. It asked small things at first: what the ships carried, and why the gulls were angry.</p>
-<div class="keys" role="group" aria-label="Owner switch"><button type="button" data-to="open" aria-pressed="true" style="--c:var(--go)"><i aria-hidden="true">▶</i>Open</button><button type="button" data-to="pause" aria-pressed="false" style="--c:var(--pause)"><i aria-hidden="true">❚❚</i>Pause</button><button type="button" data-to="finish" aria-pressed="false" style="--c:var(--finish)"><i aria-hidden="true">▶❚</i>Finish</button><button type="button" data-to="stop" aria-pressed="false" style="--c:var(--stop)"><i aria-hidden="true">■</i>Stop</button></div>
+<div class="keys" role="group" aria-label="Owner switch"><button type="button" class="k-open" data-to="open" aria-pressed="true"><i aria-hidden="true">▶</i>Open</button><button type="button" class="k-pause" data-to="pause" aria-pressed="false"><i aria-hidden="true">❚❚</i>Pause</button><button type="button" class="k-finish" data-to="finish" aria-pressed="false"><i aria-hidden="true">▶❚</i>Finish</button><button type="button" class="k-stop" data-to="stop" aria-pressed="false"><i aria-hidden="true">■</i>Stop</button></div>
 <figcaption>Try the switch. Press Pause, then Open: the answer carries on from the same word. This is an imitation of the real one in Atlas.</figcaption>
-</figure></div></section>
+</figure></div>
+<div class="wrap"><ul class="facts"><li><a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/main/LICENSE">Free, MIT license</a></li><li><a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command">Source code on GitHub</a></li><li><a href="/faq.html#account">No account with us</a></li><li><a href="/safety.html#leaves">No statistics sent to its makers</a></li><li><a href="/tested.html">A list of what is untried</a></li></ul></div></section>
 
-<section class="band alt"><div class="wrap split"><div><h2>Hand a model a whole project</h2>
-<p class="lead">Open a folder and say what you want.</p>
+<section class="band alt"><div class="wrap"><h2>What can I do with it?</h2>
+<p class="lead">With a model on your own PC, Atlas answers questions, draws pictures and works on files. With tools off, what you ask stays on that PC.</p>
+<div class="cols">
+<div><h3>Ask questions</h3><p>Type a question and read the answer as it is written. Leave the choice of a model to Atlas, or pick one. <a href="/guides/ask-and-pictures.html#question">Asking a question</a></p></div>
+<div><h3>Make pictures and short videos</h3><p>Describe what you want to see. Pictures have been made on a real card. Videos have not been tried with a real model yet. <a href="/guides/ask-and-pictures.html#picture">Making a picture</a></p></div>
+<div><h3>Find a model that fits your PC</h3><p>Atlas looks at your computer, says how well each model fits, and downloads the one you pick. The list it comes with has 66. <a href="/guides/models.html">Choosing models</a></p></div>
+<div><h3>Share with family and friends</h3><p>Invite someone with a one-time code. They wait their turn behind your own work and never see your files. <a href="/guides/people.html">Inviting people</a></p></div>
+<div><h3>Plan your day at home</h3><p>Write reminders in plain words, look for things at your price, and play games with the family. <a href="/guides/home-assistant.html">Using Home</a></p></div>
+<div><h3>Stay in charge</h3><p>Nine safeguards hold a model back. You can lift one for a while, after Atlas tells you the risk. <a href="/guides/safeguards.html">Safeguards</a></p></div>
+</div><p class="more mt-l"><a href="/features.html">See every feature</a></p></div></section>
+
+<section class="band"><div class="wrap split"><div><h2>Hand a model a whole project</h2>
+<p class="lead">In the Workspace you open a folder and say what you want, and a model on your PC changes the files.</p>
 <ul><li>The model keeps a list of what you asked for, and ticks a line only after saying what it saw.</li><li>It opens the page it made and uses it like a person would. A second helper checks the work.</li><li>You watch the result in a live preview. One button takes back the changes an answer made with Atlas's file tools.</li></ul>
 <p class="more"><a href="/guides/workspace.html">Working on a project</a></p></div>
-{{shot:workspace|The Workspace in Atlas: files on the left, a live preview of a garden planner in the middle, and the finished list of what was asked for on the right}}</div></section>
+{{shot:workspace|The Workspace: files on the left, a garden planner page in the middle, two finished requests on the right}}</div></section>
 
-<section class="band"><div class="wrap split flip"><div><h2>Let your PCs share the work</h2>
-<p class="lead">Link the PCs you trust and leave the choice to Atlas.</p>
-<ul><li>It picks a model for each request across all of them, spreads the load, and says why.</li><li>The PCs talk straight to each other. There is no server in the middle.</li><li>A live map shows every PC and its queue.</li></ul>
+<section class="band alt"><div class="wrap split flip"><div><h2>Let your PCs share the work</h2>
+<p class="lead">Two or more PCs with Atlas can use each other's models. Link the ones you trust and leave the choice to Atlas.</p>
+<ul><li>It picks a model for each request across all of them, spreads the load, and says why.</li><li>The PCs talk straight to each other over an encrypted line. There is no server in the middle.</li><li>A live map shows every PC and its queue.</li></ul>
 <p>{{state:standin}}</p>
 <p class="more"><a href="/guides/link-pcs.html">Linking your PCs</a></p></div>
-{{shot:mesh|The Mesh screen in Atlas: a map of four linked PCs with how busy each one is}}</div></section>
+{{shot:mesh|The Mesh screen: a map of four linked PCs, how busy each one is and how many requests wait}}</div></section>
 
-<section class="band alt" style="--bg:var(--bar)"><div class="wrap"><h2>Work that has to pass an exam first</h2>
-<p class="lead">Atlas Proof is for small things that can be tried out, such as a game, a calculator or a set of functions.</p>
+<section class="band"><div class="wrap"><h2>Work that has to pass an exam first</h2>
+<p class="lead">Atlas Proof hands over a piece of work only after it passed an exam that was sealed before the work began. It is for small things that can be tried out, such as a game, a calculator or a set of functions.</p>
 <ol class="flow"><li><h3>You agree on "done"</h3><p>Say what you want. Atlas writes down what finished means, and you can change it.</p></li><li><h3>The exam is sealed</h3><p>A model writes checks from your list. Most stay secret, and they are fixed before the work begins.</p></li><li><h3>Atlas keeps trying</h3><p>Each try is opened in a closed test room, until one passes everything or your time is over.</p></li><li><h3>You get a signed card</h3><p>It says what was checked, and what was not.</p></li></ol>
-<dl class="figures"><div><dt>new small jobs in our test</dt><dd>20</dd></div><div><dt>of them got a card</dt><dd>16</dd></div><div><dt>of those cards was wrong</dt><dd>1</dd></div></dl>
-<p style="margin-top:28px">So a card is strong evidence and not a guarantee. <a href="/guides/proof.html">How to use Proof</a></p></div></section>
-
-<section class="band"><div class="wrap"><h2>More of what is inside</h2>
-<div class="cols">
-<div><h3>Models that fit your PC</h3><p>Atlas looks at your computer, says how well each model fits, and downloads the one you pick. <a href="/guides/models.html">Choosing models</a></p></div>
-<div><h3>Pictures and short videos</h3><p>Describe what you want to see. Pictures work today; videos have not been tried with a real model yet. <a href="/guides/ask-and-pictures.html">Asking and making</a></p></div>
-<div><h3>Family and friends</h3><p>Invite someone with a one-time code. They wait their turn behind your own work and never see your files. <a href="/guides/people.html">Inviting people</a></p></div>
-<div><h3>Safeguards you control</h3><p>Atlas asks before a model does something that matters. You can lift a safeguard for a while, after it tells you the risk. <a href="/guides/safeguards.html">Safeguards</a></p></div>
-<div><h3>A home assistant {{since:0.1.0-beta.4}}</h3><p>Reminders in plain words, searches for things at your price, and games for the family. <a href="/guides/home-assistant.html">Using Home</a></p></div>
-<div><h3>GitHub and other services</h3><p>Send and get projects, work with issues and pull requests, and link other services one at a time. <a href="/guides/connectors.html">Connecting services</a></p></div>
-</div><p class="more" style="margin-top:40px"><a href="/features.html">See every feature</a></p></div></section>
+<dl class="figures"><div><dt>small jobs in our test</dt><dd>20</dd></div><div><dt>of them got a card</dt><dd>16</dd></div><div><dt>of those cards was wrong</dt><dd>1</dd></div></dl>
+<p class="mt-m">So a card is strong evidence and not a guarantee. <a href="/tested.html#proof">Where these numbers come from</a> · <a href="/guides/proof.html">How to use Proof</a></p></div></section>
 
 <section class="band alt"><div class="wrap"><h2>What has been tried, and what has not</h2>
-<p class="lead">Atlas is a beta, and we would rather tell you now than have you find out.</p>
-<div class="cols"><div><h3>Used with real models</h3><ul><li>Text, pictures and the coding workspace on Windows 11 with two NVIDIA cards, an RTX 4060 laptop and an RTX 4080</li><li>A 37 GB model on the 16 GB RTX 4080, at 88 tokens a second</li><li>Pausing a real answer and carrying on</li></ul></div>
-<div><h3>Not tried for real yet</h3><ul><li>AMD and Intel graphics cards</li><li>Sharing between two real PCs, and one model split across two cards</li><li>Videos with a real model</li><li>Signing in with a real ChatGPT or Grok account</li></ul></div></div>
-<p class="more" style="margin-top:36px"><a href="/tested.html">The full list</a></p></div></section>
+<p class="lead">Atlas has run with real models on two Windows 11 PCs with NVIDIA cards. Several other parts have only met stand-ins, which are pretend models, cards or services.</p>
+<div class="cols"><div><h3>Used with real models</h3><ul><li>Text, pictures and the coding workspace on Windows 11 with two NVIDIA cards, an RTX 4060 laptop and an RTX 4080</li><li>A 37 GB model on the 16 GB RTX 4080, at 88 tokens a second. <a href="/tested.html#real">How it was measured</a></li><li>Pausing a real answer and carrying on</li></ul></div>
+<div><h3>Not tried for real yet</h3><p>Atlas has never run on a real AMD or Intel graphics card, and real models have run on only two NVIDIA cards, with 8 and 16 GB. Also untried:</p><ul><li>Sharing between two real PCs, one model split across two cards, and guests on a second device</li><li>Making videos, with any of the four video models in the list</li><li>Signing in with a real ChatGPT or Grok account</li></ul></div></div>
+<p class="more mt-l"><a href="/tested.html">The full list</a></p></div></section>
 
-<section class="band"><div class="wrap split" style="align-items:start"><div><h2>Start with one file</h2><p class="lead">The engines are inside. You pick a model in Atlas.</p><div class="actions" style="margin-top:28px"><a class="btn primary" href="/download.html">Download the beta</a></div></div>
-<div class="table"><table class="stack"><tbody><tr><th scope="row">Computer</th><td>Windows 10 or 11, or 64-bit Linux. No Mac version yet.</td></tr><tr><th scope="row">Graphics card</th><td>NVIDIA with 6 GB or more is what we have tried. AMD, Intel Arc and other Vulkan cards are supported but untried. Without a card, small text models run slowly.</td></tr><tr><th scope="row">Disk space</th><td>About 3 GB for Atlas, plus your models. A small text model is about 3 GB.</td></tr></tbody></table></div></div></section>
+<section class="band"><div class="wrap split start"><div><h2>Questions people ask first</h2><p class="lead">Short answers here, and longer ones on their own page.</p><p class="more"><a href="/faq.html">All questions</a></p></div>
+<div>
+<details><summary>What does Atlas cost?</summary><p>Nothing. Atlas is free and open source, and so are the engines inside it. You pay for your electricity, and for outside services only if you choose to use them.</p></details>
+<details><summary>Does Atlas send my words anywhere?</summary><p>With a model on your own PC and tools off, no. Your words leave the PC only when you use something that is elsewhere, such as an online AI service, a linked PC, a search or a connector. <a href="/safety.html#leaves">Who receives what</a></p></details>
+<details><summary>Do I need to know about AI or programming?</summary><p>No. The setup suggests a model that fits your PC, downloads it and lets you ask something. <a href="/guides/first-steps.html">First steps</a></p></details>
+<details><summary>Does it work without a graphics card?</summary><p>Yes, slowly. Small text models run on the processor, a picture takes many minutes, and videos are not offered.</p></details>
+<details><summary>Why does Windows warn me about the download?</summary><p>Because the file is not signed yet, which means that no company has confirmed who made it. If you got it from this site, press <b class="ui">More info</b>, then <b class="ui">Run anyway</b>. You can <a href="/guides/install.html#check">check the file first</a>.</p></details>
+</div></div></section>
+
+<section class="band alt"><div class="wrap split start"><div><h2 id="need">What do I need?</h2><p class="lead">A 64-bit Intel or AMD computer with Windows 10, Windows 11 or Linux, and about 3 GB of disk space plus your models.</p><p>You download one file, with the engines inside. You pick a model in Atlas.</p><div class="actions mt-m"><a class="btn primary" href="/download.html">Download the beta</a><a class="btn" href="/right-for-me.html">Is it right for me?</a></div></div>
+<div class="table"><table class="stack"><tbody><tr><th scope="row">Computer</th><td>Windows 10 or 11, or 64-bit Linux. No Mac or ARM version yet.</td></tr><tr><th scope="row">Graphics card</th><td>NVIDIA with 6 GB or more is recommended. We have tried cards with 8 and 16 GB. AMD, Intel Arc and other Vulkan cards are supported but untried. Without a card, small text models run slowly.</td></tr><tr><th scope="row">Disk space</th><td>About 3 GB for Atlas, plus your models. A small text model is about 3 GB.</td></tr><tr><th scope="row">Internet</th><td>To download Atlas and a model. After that Atlas can work without it.</td></tr></tbody></table></div></div></section>

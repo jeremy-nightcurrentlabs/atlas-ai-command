@@ -27,8 +27,10 @@ A visitor who is not technical understands what Atlas AI Command does, trusts wh
 Every page is an HTML fragment that starts with a JSON header in a comment:
 
 ```
-<!--{"title":"Inviting people","nav":"Invite people","description":"One plain sentence, under 160 characters.","group":"share","order":1}-->
+<!--{"title":"Inviting people","nav":"Invite people","head":"How to invite family and friends to your Atlas","description":"One or two plain sentences, 120 to 160 characters.","group":"share","order":1}-->
 ```
+
+More keys: `head` is the title in the browser and in search results (at most 60 characters, with the words people search for), `lead` is the first sentence on the page when it differs from the description, `words` are extra words for the search, `og` picks a sharing picture from `assets/og/`, `noindex` keeps a page out of search engines. A description has 120 to 160 characters. The build checks all of this.
 
 `group` (start, make, share, care) and `order` are for guides only. The builder adds the h1, the lead (the description, or `"lead"` if given), the list of guides, "On this page" and the links to the next guide. So **do not write an h1**. Start with one or two sentences or go straight to the first section.
 
@@ -41,7 +43,8 @@ Every page is an HTML fragment that starts with a JSON header in a comment:
 - New in a version: `{{since:0.1.0-beta.3}}`. It shows "Comes with beta 3" and disappears by itself once that version is on the releases page. Beta 3 has: linking PCs with one button, updating inside Atlas, ChatGPT and Grok sign-in, Shared Model Split. The Home screen (assistant, searches, games) is on main only: `{{since:0.1.0-beta.4}}`. Beta 2 brought Proof, "Point at it", pictures in a request. **Do not write "coming soon" in words**, the label does that.
 - Never write a fixed version number for the download. Link to `/download.html`.
 - Pictures: `{{shot:name|Alt text that says what is on it|Optional caption}}`. Ready: dashboard, dashboard-busy, setup, try, proof, brains, models, people, tools, connectors, usage, safety, safeguards, home, home-searches, home-games, mesh, pool, workspace. Take a new one when a guide needs it (for example a filled-in form or the question that asks for approval). One or two a guide.
-- No inline styles, scripts or new CSS.
+- No inline styles, scripts or new CSS. The security policy of the site blocks them. Every answer in a `<details>` gets an address of its own from its question; give it an `id` when others link to it.
+- The first sentence of a section answers its heading by itself, so that it can be quoted.
 
 ## The features page
 

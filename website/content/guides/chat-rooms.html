@@ -1,13 +1,15 @@
-<!--{"title":"Chat rooms with Matrix","nav":"Chat rooms","description":"Write to Atlas from a chat app on your phone, alone or in a room with family and friends.","group":"share","order":5}-->
-<p>{{state:standin}}</p>
-<p>Matrix is an open chat network. You use it with an app such as Element. Once Atlas has an account there, you write to it like to a person, and your PC answers. This was tested against a stand-in for a chat server, not yet on a real one.</p>
+<!--{"title":"Chat rooms with Matrix","nav":"Chat rooms","head":"Use your own AI from your phone with Matrix or Element","description":"Write to the AI on your own PC from a chat app on your phone. Set up an account for Atlas on Matrix, link your name, and use it in encrypted rooms.","lead":"Write to Atlas from a chat app on your phone, alone or in a room with family and friends.","words":"phone app, mobile, iPhone, Android, chat bot, Matrix, Element, homeserver, matrix.json, end-to-end encryption, E2EE, Discord, Telegram, WhatsApp, group chat, bot commands","group":"share","order":5}-->
+<p>At the end you can ask your PC something from your phone. You need Atlas with a <a href="/guides/models.html">model</a>, a chat app for Matrix such as Element, an account there for yourself, and a second, new account for Atlas.</p>
+<p>{{state:standin}} Matrix is an open chat network. Once Atlas has an account there, you write to it like to a person, and your PC answers. This was tested against a stand-in for a chat server, not yet on a real one.</p>
 <p>Atlas answers only people you have added, and their <a href="/guides/people.html#limits">group limits</a> count here too.</p>
 
 <h2 id="before">Before you start</h2>
+<p>Two things to know first: Atlas needs its own account, and a yes to a command never comes from a chat.</p>
 <div class="note warn"><strong>Give Atlas an account of its own</strong><p>Never use an account that you, another person or another program already uses. Two programs signed in as the same encrypted device damage its encryption, and that cannot be repaired. Never send a password in a chat.</p></div>
 <p>Messages in encrypted rooms are encrypted from end to end. Atlas does not check yet which devices are really yours. Whoever controls your chat server or your account could add a device and read along or write as you. That is why nobody can allow a command by chat.</p>
 
 <h2 id="setup">Set it up</h2>
+<p>You make an account for Atlas, write its details in one small file, and turn chat on.</p>
 <ol class="steps">
 <li><p>In your chat app, make a new account for Atlas, for example with the name <code>atlas</code> and a long password. Then sign out of it there. From now on only Atlas uses it.</p></li>
 <li><p>In Atlas, choose <b class="ui">Detailed</b> at the top of the screen, then open <b class="ui">People</b>, <b class="ui">Chat</b>. Under <b class="ui">Where the sign-in details go</b> you see the place of a file called <code>matrix.json</code>.</p></li>
@@ -21,7 +23,7 @@
 <li><p>On the <b class="ui">People</b> tab, press <b class="ui">Link a chat name</b> beside your own name and type your Matrix name, such as <code>@you:example.org</code>. Do the same for each guest. Someone who is not in the list yet needs an <a href="/guides/people.html#invite">invitation</a> first.</p></li>
 <li><p>In your chat app, make a room, invite Atlas's account and write "hello".</p></li>
 </ol>
-{{shot:share-chat|The Chat tab: Matrix is off, and a choice of which brain answers in chat}}
+{{shot:share-chat|The Chat tab: Matrix is off, and a list to choose which brain answers in chat}}
 <p>After signing in, the file holds a key in place of the password. Do not copy it or send it to anyone. Leave the folder <code>matrix-crypto</code> beside it alone: it holds the encryption keys.</p>
 
 <h2 id="talk">Talk to Atlas</h2>
@@ -36,7 +38,7 @@
 <tr><th scope="row"><code>.stop</code></th><td>Stops your own request from this room</td></tr>
 <tr><th scope="row"><code>.new</code></th><td>Forgets the conversation and starts fresh</td></tr>
 </tbody></table></div>
-<p>Reminders, searches and games also work here. {{since:0.1.0-beta.4}} Send <code>.help remind</code>, <code>.help find</code> or <code>.help trivia</code>, or read <a href="/guides/home-assistant.html">Using Home</a>.</p>
+<p>Reminders, searches and games also work here. {{since:0.1.0-beta.4}} Send <code>.help remind</code>, <code>.help find</code> or <code>.help trivia</code>, or read <a href="/guides/home-assistant.html">the home assistant</a>.</p>
 
 <h2 id="owner">Commands for the owner only</h2>
 <p><code>.pause</code> stops the work, keeps its place and frees the graphics card. <code>.resume</code> carries on.</p>
@@ -47,12 +49,12 @@
 <p>Choose <b class="ui">Off</b> to leave the chat server. Messages sent while chat is off, or while Atlas is closed, are not answered later.</p>
 
 <h2 id="wrong">If something goes wrong</h2>
-<details><summary>I cannot choose "On"</summary><p>The file is not in place yet. Compare its name and folder with what the <b class="ui">Chat</b> tab shows. On Windows, check that it is not really called <code>matrix.json.txt</code>.</p></details>
-<details><summary>The file could not be read</summary><p>A quote mark or a comma is missing. Compare it with the example above. The address must start with <code>https://</code>.</p></details>
-<details><summary>The chat server did not accept the name and password</summary><p>Check the three details in the file, then turn Matrix on again.</p></details>
-<details><summary>The sign-in belongs to another program, or is no longer accepted</summary><p>Turn Matrix off. In <code>matrix.json</code>, remove the lines <code>accessToken</code> and <code>deviceId</code>, and add the <code>password</code> line for Atlas's own account. Turn Matrix on, and Atlas makes a new sign-in. It cannot read older messages with it.</p></details>
-<details><summary>The chat server cannot be reached</summary><p>Atlas keeps trying by itself. Check your internet connection and the server's address.</p></details>
-<details><summary>Encrypted rooms cannot be used</summary><p>On Windows, Atlas may say that the Microsoft Visual C++ runtime is missing, and where to get it. Install that and start Atlas again. Otherwise, install Atlas again.</p></details>
-<details><summary>Atlas does not join a room, or says "I do not know you yet"</summary><p>Link the person's Matrix name on the <b class="ui">People</b> tab, then invite Atlas again. If you listed rooms, add this one to the list.</p></details>
-<details><summary>Atlas stays silent in a shared room</summary><p>Mention its name in your message, or start with a command.</p></details>
-<details><summary>My app says that Atlas is not verified</summary><p>That is expected, because Atlas does not do that step. Messages in encrypted rooms are still encrypted.</p></details>
+<details id="cannot-turn-on"><summary>I cannot choose "On"</summary><p>The file is not in place yet. Compare its name and folder with what the <b class="ui">Chat</b> tab shows. On Windows, check that it is not really called <code>matrix.json.txt</code>.</p></details>
+<details id="file"><summary>"The file matrix.json could not be read."</summary><p>A quote mark or a comma is missing. Compare it with the example above. The address must start with <code>https://</code>.</p></details>
+<details id="password"><summary>"The chat server did not accept that name and password."</summary><p>Check the three details in the file, then turn Matrix on again.</p></details>
+<details id="other-program"><summary>"This sign-in belongs to a device that already does encryption for another program" or "The chat server no longer accepts Atlas's sign-in"</summary><p>Turn Matrix off. In <code>matrix.json</code>, remove the lines <code>accessToken</code> and <code>deviceId</code>, and add the <code>password</code> line for Atlas's own account. Turn Matrix on, and Atlas makes a new sign-in. It cannot read older messages with it.</p></details>
+<details id="no-server"><summary>"The chat server cannot be reached right now. Atlas keeps trying."</summary><p>Check your internet connection and the server's address.</p></details>
+<details id="no-encryption"><summary>"Encrypted rooms cannot be used"</summary><p>On Windows, Atlas may say that the Microsoft Visual C++ runtime is missing, and where to get it. Install that and start Atlas again. Otherwise, install Atlas again.</p></details>
+<details id="unknown"><summary>Atlas does not join a room, or says "I do not know you yet"</summary><p>Link the person's Matrix name on the <b class="ui">People</b> tab, then invite Atlas again. If you listed rooms, add this one to the list.</p></details>
+<details id="silent"><summary>Atlas stays silent in a shared room</summary><p>Mention its name in your message, or start with a command.</p></details>
+<details id="not-verified"><summary>My app says that Atlas is not verified</summary><p>That is expected, because Atlas does not do that step. Messages in encrypted rooms are still encrypted.</p></details>

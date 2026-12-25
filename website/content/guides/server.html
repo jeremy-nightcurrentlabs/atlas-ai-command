@@ -1,12 +1,14 @@
-<!--{"title":"Atlas on a server, or always on","nav":"Server and always on","description":"Start Atlas when you sign in, run it on a Linux server without a screen, or set it up as a background service.","group":"care","order":5}-->
+<!--{"title":"Atlas on a server, or always on","nav":"Server and always on","head":"Run Atlas on a Linux server, or start it with your PC","description":"Start Atlas when you sign in, run it on a Linux server without a screen and open it over SSH, or set it up as a systemd or Windows service.","lead":"Start Atlas when you sign in, run it on a Linux server without a screen, or set it up as a background service.","words":"headless, Ubuntu Server, SSH, tunnel, systemd, daemon, autostart, startup, boot, always on, port 4777, atlas-server, home server, homelab, NAS, Docker, service, render group","group":"care","order":5}-->
+<p>At the end Atlas runs without you starting it, on your PC or on a computer in another room. For the first way you need only Atlas <a href="/guides/install.html">installed</a>. For a server you need to be able to type commands in a terminal.</p>
 <p>{{state:partly}} <code>atlas-server</code> is tried automatically on a clean Ubuntu computer without a graphics card. No real graphics card has been used with Atlas on Linux yet.</p>
-<div class="table"><table class="stack"><thead><tr><th>What you want</th><th>Use</th></tr></thead><tbody>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What you want</th><th scope="col">Use</th></tr></thead><tbody>
 <tr><th scope="row">Atlas is ready after I sign in to my PC</th><td><a href="#sign-in">Start when I sign in</a>. This is right for most people.</td></tr>
 <tr><th scope="row">Atlas on a Linux computer without a screen</th><td><a href="#atlas-server"><code>atlas-server</code></a></td></tr>
 <tr><th scope="row">Atlas runs before anyone signs in, apart from my own files</th><td><a href="#service">The background service</a>, for people who know their way around a terminal</td></tr>
 </tbody></table></div>
 
 <h2 id="sign-in">Start when I sign in</h2>
+<p>One choice on the Safety screen makes Atlas start with your computer.</p>
 <ol class="steps">
 <li><p>Press <b class="ui">Safety</b>, then <b class="ui">Your choices</b>.</p></li>
 <li><p>Under <b class="ui">Start Atlas with this computer?</b>, choose <b class="ui">Yes, when I sign in</b>.</p></li>
@@ -15,11 +17,11 @@
 <p>To undo it, choose <b class="ui">No, I start it myself</b>. On Windows you can also switch it off in Task Manager, under Startup apps.</p>
 
 <h2 id="atlas-server">Atlas on a Linux server</h2>
-<p>You need a server with Ubuntu, Debian or another system that takes <code>.deb</code> files, and an account that can reach it with SSH and use <code>sudo</code>. SSH is the usual way to type commands on another computer.</p>
+<p>You install the same <code>.deb</code> file, start <code>atlas-server</code>, and use Atlas in the browser of your own computer. You need a server with Ubuntu, Debian or another system that takes <code>.deb</code> files, and an account that can reach it with SSH and use <code>sudo</code>. SSH is the usual way to type commands on another computer.</p>
 <ol class="steps">
 <li><p>On the <a href="/download.html">download page</a>, copy the address of the <code>.deb</code> file. On the server, type this with that address between the quotes:</p>
 <pre><code>curl -fLO "paste the address here"
-sudo apt install ./Atlas-*.deb</code></pre></li>
+sudo apt install ./Atlas-*.deb</code></pre><p>The <a href="/guides/install.html#check">install guide</a> shows how to check the file first.</p></li>
 <li><p>Start Atlas, as your ordinary user and without <code>sudo</code>:</p>
 <pre><code>atlas-server</code></pre>
 <p>It prints what to do next. Leave it running.</p></li>
@@ -44,7 +46,7 @@ vulkaninfo --summary | grep deviceName</code></pre>
 
 <h2 id="boot">Keep atlas-server running</h2>
 <p>{{state:partly}} The commands follow the longer guide above. Nobody has reported trying them on a real server yet.</p>
-<p>Started by hand, <code>atlas-server</code> ends when you close its terminal. To start it with the computer, first stop it with Ctrl+C. Then paste this whole block on the server:</p>
+<p>systemd, the part of Linux that starts programs, can start Atlas with the computer. Started by hand, <code>atlas-server</code> ends when you close its terminal. To change that, first stop it with Ctrl+C. Then paste this whole block on the server:</p>
 <pre><code>mkdir -p ~/.config/systemd/user
 cat &gt; ~/.config/systemd/user/atlas.service &lt;&lt;'END'
 [Unit]
@@ -63,7 +65,7 @@ systemctl --user enable --now atlas</code></pre>
 <p>Check on it with <code>systemctl --user status atlas</code>, and stop it with <code>systemctl --user stop atlas</code>.</p>
 
 <h2 id="update">Update a server {{since:0.1.0-beta.3}}</h2>
-<p>From beta 1 or 2, install the new <code>.deb</code> by hand.</p>
+<p>Atlas downloads and checks the new version, and you type one line to install it. From beta 1 or 2, install the new <code>.deb</code> by hand.</p>
 <ol class="steps">
 <li><p>In Atlas, press <b class="ui">Look for a new version</b> at the bottom of a screen, then <b class="ui">Download</b>.</p></li>
 <li><p>Atlas shows a line that starts with <code>sudo apt install</code>. Stop Atlas on the server, and type that line there.</p></li>
@@ -71,8 +73,8 @@ systemctl --user enable --now atlas</code></pre>
 </ol>
 
 <h2 id="service">The background service</h2>
-<p>{{state:partly}} Really installed, checked and removed on Linux. On Windows it is written, but nobody has run it for real.</p>
-<p>The service starts with the computer and runs under an account of its own. That account cannot open your private files. On Linux, keep folders you share with it outside your home folder, for example in <code>/srv/atlas-work</code>. When you add a folder as a workspace, the Atlas window asks you first whether the service may use it.</p>
+<p>The service starts with the computer, before anyone signs in, and runs under an account of its own. That account cannot open your private files. On Linux, keep folders you share with it outside your home folder, for example in <code>/srv/atlas-work</code>. When you add a folder as a workspace, the Atlas window asks you first whether the service may use it.</p>
+<p>{{state:partly}} It was really installed, checked and removed on Linux. On Windows it is written, but nobody has run it for real.</p>
 <p>It needs <a href="/guides/install.html#source">a copy from the source code</a>, in a folder that only you or an administrator can change. On Linux the service must also be able to read it, so use a place such as <code>/opt/atlas-ai-command</code> and not a private home folder. The setup checks this and refuses if somebody else could change it. In that folder:</p>
 <p><strong>Linux</strong>, in a terminal:</p>
 <pre><code>sudo env "PATH=$PATH" npm run service -- install</code></pre>

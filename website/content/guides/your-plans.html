@@ -1,9 +1,10 @@
-<!--{"title":"Using your ChatGPT or Grok plan","nav":"ChatGPT and Grok plans","description":"Add your own ChatGPT or Grok subscription to Atlas as a brain, without an API key.","group":"share","order":6}-->
-<p>{{state:standin}} {{since:0.1.0-beta.3}}</p>
-<p>If you pay for ChatGPT or Grok, you can use that plan in Atlas next to the models on your own PC. Atlas charges nothing for it. Signing in was tested with stand-ins for OpenAI and xAI, and not yet with a real account. OpenAI and xAI decide which plans may be used this way.</p>
+<!--{"title":"Using your ChatGPT or Grok plan","nav":"ChatGPT and Grok plans","head":"Use your ChatGPT or Grok plan in Atlas without an API key","description":"Sign in with your own ChatGPT or Grok subscription and use it in Atlas beside the models on your PC, without an API key. What is sent, and to whom.","lead":"Add your own ChatGPT or Grok subscription to Atlas as a brain, without an API key.","words":"OpenAI, xAI, GPT, ChatGPT Plus, ChatGPT Pro, SuperGrok, X Premium, Grok Build, subscription, API key, sign in, usage limit, online model, cloud","group":"share","order":6}-->
+<p>At the end your plan is a <a href="/guides/words.html#brain">brain</a> in Atlas, next to the models on your own PC. You need a ChatGPT or Grok plan that you pay for, and an internet connection. Atlas charges nothing for it.</p>
+<p>{{state:standin}} {{since:0.1.0-beta.3}} Signing in was tested with stand-ins for OpenAI and xAI, and not yet with a real account. OpenAI and xAI decide which plans may be used this way.</p>
 <div class="note warn"><strong>This work leaves your PC</strong><p>What you ask such a brain, and the parts of your files it reads for that, go to OpenAI or xAI. Models on your own PC do not do that.</p></div>
 
 <h2 id="internet">Allow the internet first</h2>
+<p>Atlas starts with online services blocked, so you allow them once.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Safety</b>, <b class="ui">Your choices</b>.</p></li>
 <li><p>Under <b class="ui">Where may Atlas send your work?</b>, choose <b class="ui">Internet services too</b> and press <b class="ui">Yes, allow internet services</b>.</p></li>
@@ -11,9 +12,10 @@
 <p>You can change this back at any time. The brain then stops working until you allow it again.</p>
 
 <h2 id="chatgpt">Add your ChatGPT plan</h2>
+<p>You sign in on OpenAI's own page, and then choose a model.</p>
 <ol class="steps">
 <li><p>Open <b class="ui">Brains</b>. Under <b class="ui">Add a brain</b>, choose <b class="ui">Your ChatGPT plan</b>.</p></li>
-<li><p>Press <b class="ui">Continue with ChatGPT</b>. OpenAI's own page opens in your browser. Sign in there. Atlas never sees your password.</p></li>
+<li><p>Press <b class="ui">Continue with ChatGPT</b>. OpenAI's own page opens in your browser. Sign in there within ten minutes. Atlas never sees your password.</p></li>
 <li><p>Come back to Atlas. It shows <b class="ui">Signed in</b> and the models of your plan. Choose one, and a name if you like.</p></li>
 <li><p>Read what is sent. Tick <b class="ui">Yes, my work may be sent to OpenAI when I choose this brain</b> and press <b class="ui">Add this brain</b>.</p></li>
 </ol>
@@ -41,9 +43,9 @@
 <p>The ChatGPT sign-in is kept in a file only your account on this PC can read. It is not encrypted there. For Grok, xAI's program keeps the sign-in, and Atlas does not read it.</p>
 
 <h2 id="wrong">If something goes wrong</h2>
-<details><summary>No sign-in page opened</summary><p>Press <b class="ui">Open the sign-in page</b> in Atlas. To start over, press <b class="ui">Cancel</b> and try again.</p></details>
-<details><summary>"Your safety setting does not allow that yet"</summary><p>Follow <a href="#internet">Allow the internet first</a>, then press <b class="ui">Look again</b>.</p></details>
-<details><summary>OpenAI did not allow Atlas to use the plan</summary><p>Sign in again and allow it on OpenAI's page. If it still says no, ask OpenAI: it depends on your plan, your workspace and your country.</p></details>
-<details><summary>"Usage limit reached"</summary><p>You have used up what your plan allows for now. Look at your use in ChatGPT, or pick a model on your own PC.</p></details>
-<details><summary>Your sign-in has ended</summary><p>Sign in again on the <b class="ui">Brains</b> screen. The brain you added stays in your list.</p></details>
-<details><summary>Grok Build did not answer</summary><p>Type <code>grok update</code> in a terminal, then press <b class="ui">Look again</b>.</p></details>
+<details id="no-page"><summary>No sign-in page opened</summary><p>Press <b class="ui">Open the sign-in page</b> in Atlas. To start over, press <b class="ui">Cancel</b> and try again.</p></details>
+<details id="not-allowed"><summary>"Your safety setting does not allow that yet"</summary><p>Follow <a href="#internet">Allow the internet first</a>, then press <b class="ui">Look again</b>.</p></details>
+<details id="plan-refused"><summary>"OpenAI does not allow the use of this plan here."</summary><p>Sign in again and allow it on OpenAI's page. If it still says no, ask OpenAI: it depends on your plan, your workspace and your country.</p></details>
+<details id="limit"><summary>"Usage limit reached" or "The limit of your Grok plan is reached"</summary><p>You have used up what your plan allows for now. Look at your use on the page of the service, or pick a model on your own PC.</p></details>
+<details id="ended"><summary>"Your ChatGPT sign-in has ended."</summary><p>Sign in again on the <b class="ui">Brains</b> screen. The brain you added stays in your list.</p></details>
+<details id="grok-silent"><summary>Grok Build did not answer</summary><p>Type <code>grok update</code> in a terminal, then press <b class="ui">Look again</b>.</p></details>
