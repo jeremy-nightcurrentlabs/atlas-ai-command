@@ -38,7 +38,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | One-file installers for Windows and Linux, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers without a graphics card |
 | Signed downloads, and a Mac version | Not built yet |
 | The app for Android | Built; tried automatically on Android 13 and 16 against a pretend Atlas PC, not yet on a real phone. Not in the stores yet |
-| The app for iPhone | Being built; not tried yet |
+| The app for iPhone | Built; tried automatically on a simulated iPhone against a pretend Atlas PC, not yet on a real one. Signing for TestFlight is not tried yet. Not in the App Store yet |
 
 ## How it was tested
 
