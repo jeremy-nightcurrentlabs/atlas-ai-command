@@ -38,7 +38,6 @@
 "8736254705":"Newest release",
 "6afb9b0926":"Website checks",
 "b3c4293d7a":"Installer checks",
-"d5fdc1af02":"Downloads",
 "0e8a36bee9":"As of [[#date]]. The badges have the look of shields.io, but they are files of this website, so nothing is loaded from there. Each one leads to its page on GitHub.",
 "fd03e1c2b4":"What this site says about Atlas is checked against the program itself. When a document and the code differ, the code wins. These are the rules:",
 "275cebe512":"<1>Steps are walked through first.</1> Each step in a guide was seen in a running copy of Atlas with pretend models, or read in the code of the screen.",
