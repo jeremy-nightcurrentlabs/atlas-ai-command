@@ -148,7 +148,7 @@ jobs:
       matrix:
         include:
           - { arch: x64, os: macos-15-intel }
-          - { arch: arm64, os: macos-15 }
+          - { arch: arm64, os: macos-26 } # macos-15 for Apple chips is often not free
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     permissions: { contents: read }
@@ -342,7 +342,7 @@ jobs:
       matrix:
         include:
           - { arch: x64, os: macos-15-intel }
-          - { arch: arm64, os: macos-15 }
+          - { arch: arm64, os: macos-26 } # macos-15 for Apple chips is often not free
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions: { contents: read }
