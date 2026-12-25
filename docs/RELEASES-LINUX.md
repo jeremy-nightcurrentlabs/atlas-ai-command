@@ -1,6 +1,6 @@
-# Installing on Linux with apt or as a snap
+# Installing on Linux: apt, snap, Flatpak, rpm
 
-The [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases) has a `.deb` and an AppImage. There are two more ways, and both use that same `.deb`:
+The [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases) has a `.deb`, an `.rpm`, an AppImage, a Flatpak and a `.tar.gz`. [Flatpak](#flatpak), [Fedora and openSUSE](#fedora-and-opensuse) and [unpacking it yourself](#without-installing) are further down. With apt and snap new versions come by themselves, and both use that same `.deb`:
 
 | | apt repository | snap |
 | --- | --- | --- |
@@ -75,6 +75,45 @@ Two things to know about the classic snap: some systems, such as Ubuntu Core, do
 - **Data** is in `~/.local/share/atlas-ai-command`, as with the `.deb`. That is on purpose. snapd copies the snap's own data folder (`SNAP_USER_DATA`) at every update, and models can be hundreds of gigabytes. Removing the snap leaves your data. The snap and the `.deb` can be exchanged, but do not run both at once.
 - **Libraries.** Atlas uses the system's own, because they fit the graphics driver. Where some are missing, as on a server, `snap/local/atlas-start` points to just those in the snap, from `~/snap/atlas-ai-command/common/libraries`.
 - **Updates** are made by snapd. Atlas can tell that it runs from a snap, and shows the line for updating now instead of a Download button.
+
+## Flatpak
+
+Download the `.flatpak` file for your processor from the releases page. Then, in the folder it is in:
+
+```sh
+flatpak install --user ./Atlas-*.flatpak
+flatpak run com.atlasaicommand.Atlas
+```
+
+Flatpak fetches the base system the file needs from Flathub, once. It is large, because git, Python and compilers are in it.
+
+- **What it may do:** use the graphics card, the network and your home folder. Atlas cannot see folders outside your home folder.
+- **Commands** run inside the Flatpak: they have the programs that are in it, not those of your system. A command a brain asks for sees only its own workspace folder.
+- **NVIDIA cards** have not been tried in the Flatpak. When you have one and models run slowly, take another file.
+- **Data** is in `~/.var/app/com.atlasaicommand.Atlas`, apart from that of a `.deb` or a snap.
+- **New versions:** Atlas tells you when there is one. Download the new file and install it the same way.
+- **Without a screen:** `flatpak run --command=atlas-server com.atlasaicommand.Atlas`.
+- **To remove it:** `flatpak uninstall com.atlasaicommand.Atlas`. Your data stays, unless you add `--delete-data`.
+
+It is not on Flathub.
+
+## Fedora and openSUSE
+
+```sh
+sudo dnf install ./Atlas-*.rpm        # Fedora
+sudo zypper install --allow-unsigned-rpm ./Atlas-*.rpm        # openSUSE
+```
+
+The file is tried on Fedora before each version comes out, not on openSUSE. `atlas-server` is in it too. For a new version, download the new file and install it the same way.
+
+## Without installing
+
+```sh
+tar -xzf Atlas-*-linux-x64.tar.gz
+./Atlas-*/atlas-ai-command        # or ./Atlas-*/atlas-server
+```
+
+The system must have the libraries that a desktop has. On Ubuntu 24.04 and newer take the `.deb`: Ubuntu does not let an unpacked program make the sandbox its window needs.
 
 ## For the owner: the apt repository
 

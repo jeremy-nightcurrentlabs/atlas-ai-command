@@ -104,8 +104,23 @@ Before the first upload, make the app in App Store Connect once: **Apps → + �
 
 ### F-Droid
 
-F-Droid builds the app itself from the source and signs it with its own key, so it needs no secrets. The recipe to hand in is
-[`fdroid/com.atlasaicommand.mobile.yml`](fdroid/com.atlasaicommand.mobile.yml). It has to name a published version whose source has the app in it.
+Nothing in the Android app comes from Google. Every build is looked through for that with F-Droid's own scanner. There are two ways to F-Droid.
+
+**Our own list.** Every release puts the signed app on it, and the website carries it. In the F-Droid app, people add this address under
+**Settings → Repositories**: `https://atlasaicommand.com/fdroid/repo`. The list is signed with a key of its own:
+
+| Secret | What it is |
+|---|---|
+| `FDROID_KEYSTORE_BASE64` | The file with the key for the list, written as text. Made like the Android key above, with the name `atlas-fdroid` |
+| `FDROID_KEYSTORE_PASSWORD` | Its password |
+
+Without these secrets, or without a signed Android app, there is no list.
+
+**The list of F-Droid itself.** F-Droid builds the app from the source and signs it with its own key, so it needs no secrets. The recipe to
+hand in is [`fdroid/com.atlasaicommand.mobile.yml`](fdroid/com.atlasaicommand.mobile.yml). **F-Droid recipe** under Actions builds it
+the way F-Droid does.
+
+An app from the one place cannot be updated from the other, because the keys differ. Remove the app first, then install it from the other place.
 
 ## Sending out a version
 

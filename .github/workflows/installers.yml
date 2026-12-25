@@ -523,6 +523,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'snap-${{ matrix.arch }}', path: '${{ steps.build.outputs.snap }}', if-no-files-found: error, compression-level: 0, retention-days: 3 }
 
+  flatpak:
+    name: Flatpak
+    needs: linux
+    permissions: { contents: read }
+    uses: ./.github/workflows/flatpak.yml
+    with: { built: true }
+
   npm:
     name: npm package
     needs: version
@@ -560,7 +567,7 @@ jobs:
   # After everything else, because its last step sends the signed apps to TestFlight and to the testers on Google Play.
   phones:
     name: Phone apps
-    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, try-npm]
+    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, flatpak, try-npm]
     permissions: { contents: read }
     uses: ./.github/workflows/mobile.yml
     with: { publish: "${{ needs.version.outputs.publish == 'true' }}" }
@@ -577,7 +584,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, try-npm, phones]
+    needs: [version, checks, tests-windows, try-windows, try-windows-zip, try-linux, linux-more, try-mac, snap, flatpak, try-npm, phones]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -598,7 +605,8 @@ jobs:
           for f in "windows-x64/Atlas-Setup-$VERSION.exe" "windows-arm64/Atlas-Setup-$VERSION-arm64.exe" "linux-x64/Atlas-$VERSION-amd64.deb" "linux-arm64/Atlas-$VERSION-arm64.deb" \
             "linux-x64/Atlas-$VERSION-x86_64.AppImage" "linux-arm64/Atlas-$VERSION-arm64.AppImage" "mac-arm64/Atlas-$VERSION-mac-arm64.dmg" "mac-x64/Atlas-$VERSION-mac-x64.dmg" \
             "more-windows-x64/Atlas-$VERSION-windows-x64.zip" "more-windows-arm64/Atlas-$VERSION-windows-arm64.zip" "more-linux-x64/Atlas-$VERSION-linux-x64.tar.gz" "more-linux-arm64/Atlas-$VERSION-linux-arm64.tar.gz" \
-            "more-linux-x64/Atlas-$VERSION-x86_64.rpm" "more-linux-arm64/Atlas-$VERSION-aarch64.rpm"; do mv "got/$f" out/; done
+            "more-linux-x64/Atlas-$VERSION-x86_64.rpm" "more-linux-arm64/Atlas-$VERSION-aarch64.rpm" \
+            "flatpak-x64/Atlas-$VERSION-x86_64.flatpak" "flatpak-arm64/Atlas-$VERSION-aarch64.flatpak"; do mv "got/$f" out/; done
           mv got/snap-x64/*.snap "out/Atlas-$VERSION-amd64.snap"; mv got/snap-arm64/*.snap "out/Atlas-$VERSION-arm64.snap"
           # Android: only the app signed with the owner's key. Whoever installs a test file could never update it.
           # iPhone: without Apple's signature the file is still of use, to people who sign it with their own Apple account. Its name says so.

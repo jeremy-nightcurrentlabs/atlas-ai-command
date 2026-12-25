@@ -13,7 +13,7 @@ npm install -g atlas-ai-command
 atlas-ai-command
 ```
 
-For the newest beta, write `atlas-ai-command@next` in either line.
+For the newest beta, write `atlas-ai-command@next` in either line. With pnpm: `pnpm dlx atlas-ai-command`, or `pnpm add -g atlas-ai-command`.
 
 ## What you need
 
