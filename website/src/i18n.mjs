@@ -83,7 +83,7 @@ export function pageIn(html, translate, lang) {
     if (p.tag === 'code' || p.tag === 'kbd' || /\sclass="ui"/.test(p.at)) return [tidy(inside()).trim(), all];
   }
 }
-const sizeIn = (s, lang) => { const m = /^([\d.]+) GB$/.exec(s.trim()); return m ? new Intl.NumberFormat(lang, { style: 'unit', unit: 'gigabyte', minimumFractionDigits: 1 }).format(+m[1]) : s; };
+const sizeIn = (s, lang) => { const m = /^([\d.]+) GB$/.exec(s.trim()); return m ? new Intl.NumberFormat(lang, { style: 'unit', unit: 'gigabyte', minimumFractionDigits: 1 }).format(+m[1]).replace(/^GB\u200F(.+)$/, '$1 GB') : s; };
 const tie = s => s.replace(/&(?!(?:amp|lt|gt|quot|nbsp);)/g, '&amp;');
 
 /** What is wrong with a translation, or nothing. */
