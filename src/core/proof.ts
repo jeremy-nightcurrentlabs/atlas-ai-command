@@ -9,7 +9,7 @@ import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial } from './try-pa
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true'; js: string; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
-export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean };
+export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean; /** lights that go with music: that they stand still now is the opposite */ along?: boolean };
 /** hint: the check itself could not be carried out, so it says nothing about the page. */
 export type Verdict = { ok: boolean; facts: string; hint?: boolean };
 
@@ -59,7 +59,7 @@ export const spareCheck = (what: string, page: string): Check | null => (LOOKS.t
 function code(js: string): string {
   const reads = (c: string) => { try { new Script(`(${c}\n)`); return true; } catch { return false; } };
   if (reads(js)) return js;
-  for (let i = js.length; (i = Math.max(js.lastIndexOf(',', i - 1), js.lastIndexOf(';', i - 1))) > 0;) if (reads(js.slice(0, i))) return js.slice(0, i).trim();
+  for (let i = js.length; (i = Math.max(js.lastIndexOf(',', i - 1), js.lastIndexOf(';', i - 1))) > 0;) if (reads(js.slice(0, i))) { if (/^[,;\s]*(?:and\s+)?then\b/i.test(js.slice(i))) throw new Error(`"${js.slice(0, 80)}" asks for two things one after the other. Put the first among the steps, as "js: ...", and only the last into "expect".`); return js.slice(0, i).trim(); }
   return js;
 }
 /** Can this be a script at all? "the colour index changed from 0" is a remark. */
@@ -72,6 +72,7 @@ function want(e: string): Want {
   m = /^(?:value|js)?\s*chang\w*\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m && /^(?:-?[\d.]+|true|false|(['"`])(?:(?!\1)[^])*\1)$/.test(m[1].trim())) throw new Error(`"${e.slice(0, 60)}" is wrong in the check, not on the page: ${m[1].trim().slice(0, 40)} is a fixed value and can never change. Name what holds the value, for example "value changed: speed".`); if (m) { const js = script(code(m[1].trim())); return { kind: compares(js) ? 'true' : 'changed', js }; }
   // "value: 160" after a step "js width": that is what the step has to answer.
   m = /^value\s*[:=]+\s*(?:is\s+)?(-?\d[\d.]*|(['"])(?:(?!\2)[^])*\2)$/i.exec(e.trim()); if (m) return { kind: 'true', js: m[1], is: m[2] ? JSON.stringify(m[1].slice(1, -1)) : String(Number(m[1])) };
+  m = /^(?:js|true|value)\s*[:=]\s*(\[[\s\S]*\])$/i.exec(e.trim()); if (m) { try { return { kind: 'true', js: m[1], is: JSON.stringify(JSON.parse(m[1])) }; } catch { /* a script that makes a list */ } }
   m = /^(?:js|true|value)\s*[:=]\s*([\s\S]+)$/i.exec(e); if (m) return { kind: 'true', js: /^(?:both |all )?(?:true|1|!0)\b/.test(m[1].trim()) ? code(m[1].trim()) : script(code(m[1].trim())) };
   if (/\bno (?:\w+ )?(?:faults?|errors?)\b/i.test(e)) return { kind: 'clean' };
   if (/\b(sound|music|audio)\b.*\b(end|stop|gone|off|over|silen)\w*|\b(silen\w*|quiet|no (sound|music))\b/i.test(e)) return { kind: 'ended' };
@@ -98,11 +99,13 @@ export function ready(line: string, check: Check): Ready {
   const acts = (s: Step) => s.do !== 'wait' && s.do !== 'look' && s.do !== 'reload' && (s.do !== 'js' || /\bclick\s*\(|dispatchEvent|\.(?:value|checked)\s*=[^=]/.test(s.text));
   const last = steps.findLastIndex(acts), stops = (s: Step) => s.do !== 'js' && ENDS.test(s.text);
   const mark = !ENDS.test(what) && last > 0 && stops(steps[last]) ? steps.findLastIndex((s, i) => i < last && acts(s) && !stops(s)) : last;
+  // "House at night with falling snow": whether it falls can be measured.
+  const alone = ALIVE.test(what) && (what.trim().split(/\s+/).length <= (/\bfall(?:s|ing)\b/i.test(what) ? 6 : 5));
   if (last < 0) {
     if (has('sound') || has('ended') || has('each') || DOES.test(what)) { if (wants.some(w => w.kind !== 'text' && w.kind !== 'true') || DOES.test(what)) throw new Error('give in "steps" what the person does, for example ["press 2"]. Without a step nothing can change.'); }
     // Nobody does anything: only what goes on by itself can be measured, not whether a picture is right.
-    else if (has('looks') && !(ALIVE.test(what) && what.trim().split(/\s+/).length <= 5) && asks.length) wants = asks;      // the rest of the check decides
-    else if (has('looks') && !(ALIVE.test(what) && what.trim().split(/\s+/).length <= 5)) throw new Error('nothing is done in "steps", so nothing can look changed, and Atlas cannot judge whether a picture is right. Send this line without "page", "steps" and "expect", and say in "seen" what you saw in the picture of try_page.');
+    else if (has('looks') && !alone && asks.length) wants = asks;      // the rest of the check decides
+    else if (has('looks') && !alone) throw new Error('nothing is done in "steps", so nothing can look changed, and Atlas cannot judge whether a picture is right. Send this line without "page", "steps" and "expect", and say in "seen" what you saw in the picture of try_page.');
   }
   // The tests stand among the steps ("js: running === false"), and "expect" says only "no faults": they are what must be true.
   if (wants.every(w => w.kind === 'clean')) for (const [i, s] of steps.entries()) if (s.do === 'js' && !acts(s) && compares(s.text)) wants.push({ kind: 'true', js: s.text, at: [i] });
@@ -134,7 +137,7 @@ export function ready(line: string, check: Check): Ready {
     } else if (w.kind === 'true' && !w.at) { out.push(js(w.js)); w.at = [out.length - 1]; }
   }
   const tune = SOUND.test(what) || has('sound') ? TUNES.find(t => low(what).replace(/[^a-z ]/g, '').includes(low(t.title.replace(/ \(.*$/, '')).replace(/[^a-z ]/g, '')))?.name : undefined;
-  return { check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), ...(/\bclick\w*\s+(?:on\s+)?(?:a|an|any|each|every|one|single|the)\s+(?:\w+\s+)?(?:bulb|lamp|light)\b/i.test(what) ? { there: true } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
+  return { check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), ...(/\bclick\w*\s+(?:on\s+)?(?:a|an|any|each|every|one|single|the)\s+(?:\w+\s+)?(?:bulb|lamp|light)\b/i.test(what) ? { there: true } : {}), ...(LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) ? { along: true } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
 }
 
 /** Begins what is said about a page that never got as far as the steps. */
@@ -164,8 +167,9 @@ export function judge(r: Ready, t: Trial): Verdict {
       const busy = moves > BUSY;
       if (dead.length && busy && alive.size) good.push(`${[...alive].map(n => `"${n}"`).join(', ')} changed what one sees, on a freshly opened page. Whether ${dead.join(', ')} did could not be told, because the page moves all the time`);
       else if (dead.length) bad.push(`${dead.join(', ')} changed at most a text or a button, and nothing else one can see, on a freshly opened page with nothing else pressed before`); else good.push(`each of ${all.size} steps changed what one sees, on a freshly opened page`);
-    } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(real)), button = after.some(v => v.only && v.moved), live = after.some(v => v.livelier), still = after.some(v => v.calmer);
+    } else if (w.kind === 'looks') { const did = mark >= 0 ? `"${words(steps[mark])}"` : 'opening', after = seen.slice(mark + 1, mark < last ? last + 1 : undefined), m = Math.max(...after.map(real)), button = after.some(v => v.only && v.moved), live = after.some(v => v.livelier), still = !r.along && after.some(v => v.calmer);
       if (m || live || still) good.push(still && !m && !live ? `after ${did}, something that moved or flashed before stands still` : m ? `after ${did}, ${m}% of the page besides the text looked different` : `after ${did}, something moves or flashes that did not before`);
+      else if (r.along && after.some(v => v.calmer)) bad.push(`after ${did}, the lights stand still: what moved or flashed before does not any more`);
       else if (after.some(small)) bad.push(`after ${did}, only ${Math.max(...after.map(v => v.moved ?? 0))}% of the page looked different, no more than what moves there by itself`);
       else bad.push(`after ${did}, ${button ? 'ONLY A BUTTON OR SLIDER LOOKED DIFFERENT: nothing else on the page changed' : seen[mark + 1].text === seen[mark]?.text ? 'nothing changed at all' : 'ONLY THE TEXT CHANGED: nothing else on the page looked different'}${moves > BUSY ? REST : ''}`); }
     else if (w.kind === 'sound') { const after = seen.slice(mark + 1); if (after.some(v => v.sound?.heard)) good.push(`after ${did}, sound could be heard`); else bad.push(`after ${did}, nothing could be heard${end.sound?.held ? ' (the page has not started its sound: a browser allows that only after a key or a click)' : ''}`); }
@@ -192,6 +196,8 @@ export function judge(r: Ready, t: Trial): Verdict {
   const spot = last >= 0 && (atPlace(steps[last]) || steps[last].do === 'js');
   if (bad.length === 1 && bad[0].endsWith(REST) && spot && r.wants.some(w => w.kind === 'changed')) return { ok: true, facts: `${good.join('; ')}. Whether one sees it could not be measured, because the page moves all the time`.slice(0, 600) };
   if (bad.length === 1 && bad[0].endsWith(REST) && r.wants.some(w => w.kind === 'true' || w.kind === 'changed')) return { ok: false, hint: true, facts: `${good.join('; ')}. But whether it can be seen could not be told, because the page moves all the time`.slice(0, 600) };
+  // One key on a page where all lights run: nothing was seen, and nothing can be said. The line about all keys is another matter: there the others show that a change can be seen.
+  if (bad.length === 1 && bad[0].endsWith(REST)) return { ok: false, hint: true, facts: `${good.length ? good.join('; ') + '. But whether' : 'whether'} ${did} changed what one sees could not be told, because the page moves all the time. Let the check also name a value, for example "value changed: pattern"`.slice(0, 600) };
   // Bulbs that vanish because the drawing stopped look changed as well: a page that breaks proves nothing. What a page only writes to its log is no break.
   const broke = t.faults.filter(f => !f.text.startsWith('console.'));
   if (!bad.length && broke.length) bad.push(`${good.join('; ').slice(0, 250)}, BUT the page broke ${broke[0].step ? `at "${words(steps[broke[0].step - 1])}"` : 'while it was opening'}`);

@@ -58,7 +58,7 @@ export function parseSteps(list: unknown): Step[] {
 }
 
 /** Opens the page, does the steps and says what happened. `args`: extra start words, for the tests. */
-export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: Site; signal: AbortSignal; command?: string[] | null; pictures?: boolean; /** do no steps on a page that breaks while it opens */ halt?: boolean; longest?: number }): Promise<Trial> {
+export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: Site; signal: AbortSignal; command?: string[] | null; pictures?: boolean; /** do no steps on a page that breaks while it opens */ halt?: boolean; /** compare no pictures: only words, sound and faults, in a fraction of the time */ glance?: boolean; longest?: number }): Promise<Trial> {
   const cmd = o.command === undefined ? roomCommand() : o.command;
   if (!cmd) return Promise.reject(new Error('Pages cannot be tried here, because the window of Atlas is not installed on this PC.'));
   if (o.signal.aborted) return Promise.reject(new Error('Stopped.'));
@@ -97,7 +97,7 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
       } else if (m.type === 'done') end(null, m as Trial);
       else if (m.type === 'failed') end(new Error(o.site ? `The page could not be opened: ${String(m.why ?? '').replace(/^Error: /, '').slice(0, 200)}` : 'The page could not be opened in the closed room.'));
     });
-    child.send({ type: 'open', start: o.start, steps: o.steps, site: o.site, pictures: !!o.pictures, halt: !!o.halt }, e => { if (e) end(new Error('The closed room for trying pages could not be started.')); });
+    child.send({ type: 'open', start: o.start, steps: o.steps, site: o.site, pictures: !!o.pictures, halt: !!o.halt, glance: !!o.glance }, e => { if (e) end(new Error('The closed room for trying pages could not be started.')); });
   });
 }
 

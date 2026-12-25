@@ -18,7 +18,7 @@ const MOST_VAIN = 4;
 // How often the checks are run again after a change without the model asking: each time takes some seconds.
 const MOST_AGAIN = 8;
 // One check may take this long, and all checks of one go together that long: a page caught in a loop must not hold up the answer.
-const ONE_CHECK = 40_000, ALL_CHECKS = 120_000;
+const ONE_CHECK = 50_000, ALL_CHECKS = 120_000;
 const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php|vue|svelte|sh|ps1)$/i;
 const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -107,7 +107,7 @@ function install(d: PartDeps) {
         // A line that once had a check keeps it: only Atlas's result confirms such a line, also when the model leaves the check out later.
         const key = l.what.toLowerCase(), check = checkFor(l, was);
         // A check that comes without "done" is run all the same: 24 of them were passed over in silence, and the model got no further. One for a page that is not there yet is kept for later.
-        if (l.check && results[i]?.late) open.check = l.check;
+        if (l.check && results[i]?.late && usable(l.what, l.check)) open.check = l.check;
         if (!l.done && (!l.check || !check || (results[i]?.late && !isThere(check.page, ctx)))) { next.push(was?.done && was.by === 'atlas' && was.rev === now ? was : open); continue; }
         if (check) {
           if (holds(was, check)) { next.push(was!); continue; }
@@ -190,6 +190,7 @@ function install(d: PartDeps) {
     untried.delete(job.id);
     return `${CHECKED_AGAIN}, each on a freshly opened page.${good.length ? ` These work, and are ticked: ${good.join(', ')}.` : ''}${bad.length ? `\nThese do NOT work yet:\n${bad.join('\n')}` : ''}${open.length ? `\nStill open, send a check for them with keep_plan: ${open.map(l => `"${l.what}"`).join(', ')}.` : ''}${!bad.length && !open.length ? '\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}`;
   }
+  const usable = (what: string, check: Check) => { try { ready(what, check); return true; } catch { return false; } };
   const current = (job: Job) => { const now = rev.get(job.id) ?? 0; return !!job.plan?.every(l => !l.done || (l.by === 'atlas' && l.rev === now)); };
   const nudge = async (job: Job, ctx: ToolCtx): Promise<string | null> => {
     if (job.helperOf || !job.workspaceId || !tools.offer(ctx, ['keep_plan']).length) return null;

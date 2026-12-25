@@ -197,7 +197,7 @@ function onlyReads(js) {
   return !/[`\/]|\+\+|--|\b(?:new|delete|function|await|yield|import|throw|while|for)\b|\]\s*\(|\)\s*\(/.test(code) && !/(?<![=!<>])=(?![=>])/.test(code) && [...code.matchAll(/([\w$]+)\s*\(/g)].every(m => HARMLESS.has(m[1]) || m[1] === 'return' || m[1] === 'typeof');
 }
 
-async function trial({ start, steps, site, pictures, halt }) {
+async function trial({ start, steps, site, pictures, halt, glance }) {
   const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
   const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
   let now = 0;                                                    // the step being done; 0 while the page opens
@@ -268,12 +268,20 @@ async function trial({ start, steps, site, pictures, halt }) {
   };
   /** How much of the page looks different, in percent, leaving out where text stands or stood. Given several looks before or
    *  after, only what differs between all of them counts: a snowflake is seldom twice in one place, a lamp is. */
-  const differs = (before, after, marks) => {
+  const differs = (before, after, marks, much = 36) => {
     const pairs = before.flatMap(a => after.map(b => [a, b]));
     const skip = new Uint8Array(PW * PH); let n = 0, of = 0;
     for (const [x, y, w, h] of marks) for (let r = Math.max(0, Math.floor(y * PH) - 1); r <= Math.min(PH - 1, Math.ceil((y + h) * PH) + 1); r++) for (let c = Math.max(0, Math.floor(x * PW) - 1); c <= Math.min(PW - 1, Math.ceil((x + w) * PW) + 1); c++) skip[r * PW + c] = 1;
-    for (let p = 0; p < PW * PH; p++) { if (skip[p]) continue; of++; const i = p * 4; if (pairs.every(([a, b]) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 36)) n++; }
+    for (let p = 0; p < PW * PH; p++) { if (skip[p]) continue; of++; const i = p * 4; if (pairs.every(([a, b]) => Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > much)) n++; }
     return of ? n / of * 100 : 0;
+  };
+  // Where all lights run or twinkle, any two moments differ, and a new pattern does not stand out in them. What each place looks like
+  // on average over two seconds does tell one pattern from another. usual: that average before the step, usualSelf: how much two of them differ by themselves.
+  let usual = null, usualSelf = 0; const BUSY = 0.3;
+  const average = async () => {
+    const sum = new Float32Array(PW * PH * 4); let n = 0;
+    for (const end = Date.now() + 2000; Date.now() < end || n < 8; n++) { if (n > 40) break; let b; try { b = (await soon(wc.capturePage(), 2000)).resize({ width: PW, height: PH }).toBitmap(); } catch { return null; } if (b.length !== sum.length) return null; for (let i = 0; i < b.length; i++) sum[i] += b[i]; await sleep(70); }
+    for (let i = 0; i < sum.length; i++) sum[i] /= n; return sum;
   };
   /** glance: only the words and the sound, without comparing pictures. */
   const look = async (quiet = false, glance = false) => {
@@ -281,13 +289,18 @@ async function trial({ start, steps, site, pictures, halt }) {
     const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part), held = (v.controls ?? []).map(part); delete v.marks; delete v.labels; delete v.controls;
     const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); const wide0 = v.wide, high0 = v.high; delete v.wide; delete v.high;
     if (glance) return { ...v, moved: null, ...await heard() };
-    const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)], most = [...near, ...controls, ...held]; let now, moved = null, only = false, livelier = false, stirs = 0; const looks = [];
+    const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)], most = [...near, ...controls, ...held]; let now, moved = null, only = false, seenAverage = false, livelier = false, stirs = 0; const looks = [];
     // "Nothing changed" is said only after three looks over about a second: a lamp that flashes may be dark at the first.
     for (let tries = 0; tries < 3; tries++) {
       if (tries) await sleep(180);
       if (!(now = await calm())) break;
       looks.push(now.out);
       // What passes by or flashes is measured on its own: more of it than before counts as a change too.
+      // Tried after the first look, because it tells more there than two more looks do.
+      if (!quiet && !tries && usual && noise > BUSY) {
+        const a = await average(), d = a ? differs([usual], [a], near, 60) : 0; seenAverage = true; usual = a;
+        if (d > Math.max(0.3, usualSelf * 1.8)) { moved = Math.round(d * 100) / 100; break; }
+      }
       stirs = Math.max(stirs, ...now.all.map(p => differs([now.out], [p], [...at, ...held])));
       if (quiet) { if (tries) break; continue; }
       if (!was.length) break;
@@ -310,6 +323,7 @@ async function trial({ start, steps, site, pictures, halt }) {
       calmer = true;
       for (let i = 0; i < 5 && calmer; i++) { await sleep(150); const c = await calm(); if (!c || Math.max(...looks.map(l => differs([l], [c.out], near))) * 4 >= ran) calmer = false; }
     }
+    if (!quiet && !seenAverage) usual = null;
     // Right where it was clicked: did something change there, and does that place not change by itself?
     let near1;
     if (spot && !quiet && was.length > 1 && looks.length) {
@@ -362,6 +376,7 @@ async function trial({ start, steps, site, pictures, halt }) {
     for (let i = 0; i < s.times; i++) {
       if (s.do === 'press' || s.do === 'hold') {
         const k = key(s.text); if (!k) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space or a single letter.` };
+        if (!i && !usual && noise > BUSY) usual = await average();
         if (!i && pulse === null && noise > 0.1) { const l = []; for (let n = 0; n < 2; n++) { const c = await calm(); if (c) l.push(c.out); } if (l.length > 1) { was = l; pulse = beat(l); } }     // do the lights run at this moment?
         await soon(cdp('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k }));
         if (s.do === 'hold') { const end = Date.now() + s.ms; while (Date.now() < end) { await sleep(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
@@ -387,11 +402,12 @@ async function trial({ start, steps, site, pictures, halt }) {
   try {
     const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
-    await sleep(700); await hits(); await look(true); await look(true); seen.push(await look(true));     // several times: what moves by itself is learned first
+    await sleep(700); await hits(); if (!glance) { await look(true); await look(true); } seen.push(await look(true, glance));     // several times: what moves by itself is learned first
+    if (!glance && noise > BUSY && steps.some(s => s.do === 'press' || s.do === 'click')) { usual = await average(); const b = await average(), c = usual && b ? await average() : null; if (c) { usualSelf = Math.max(differs([usual], [b], marks, 60), differs([b], [c], marks, 60), differs([usual], [c], marks, 60)); usual = c; } else usual = null; }
     const covered = await hits(); if (covered) seen[0].covered = covered;
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
-    for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
+    for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads || glance), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
   return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
