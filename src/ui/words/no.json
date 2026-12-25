@@ -1362,6 +1362,8 @@
   "Looking at the mesh...": "Ser på meshet...",
   "Only this PC": "Bare denne PC-en",
   "{1} in your mesh": "{1} i meshet ditt",
+  "{1} PC": "{1} PC",
+  "{1} PCs": "{1} PC-er",
   "{1} of {2} other answering": "{1} av {2} annen svarer",
   "{1} of {2} others answering": "{1} av {2} andre svarer",
   "nothing running": "ingenting kjører",

@@ -76,6 +76,12 @@ a { color: var(--brass); }
 .nav a[aria-current="page"]::after { transform: scaleX(1); }
 .nav a:focus-visible { outline-offset: -4px; }
 .nav .short { display: none; }
+:root:not(.le720) {
+  .nav.tight a { padding: 0 9px; }
+  .nav.tight a::after { inset-inline-start: 9px; inset-inline-end: 9px; }
+  .nav.tight a .ico { display: none; }
+  .nav-wrap:has(.tight) { margin-inline-start: -9px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+}
 
 .topbar-end { grid-row: 1; grid-column: 2; justify-self: end; display: flex; align-items: center; gap: 10px; }
 
@@ -107,9 +113,10 @@ a { color: var(--brass); }
 .topsign .short { display: none; }
 
 /* ---- the look strip: view, text size, colours. Words on every choice. ---- */
-.look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+.look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
 .look-group { display: flex; align-items: center; gap: 9px; }
 .look-group.push { margin-inline-start: auto; }
+.look .lang-picker { field-sizing: content; }
 .look-label { font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .look-summary { display: none; }
 .tabs, .seg-buttons { display: inline-flex; padding: 3px; gap: 2px; border-radius: 8px; background: var(--inset); border: 1px solid var(--line-2); }
@@ -719,6 +726,7 @@ body.offline .bar > span, body.offline .dial-seg { transition: none; }
   .nav a::after { bottom: auto; top: -1px; inset-inline-start: 18%; inset-inline-end: 18%; }
   .nav .long { display: none; }
   .nav .short { display: inline; }
+  &:not([lang="en"]) .nav a > span { max-width: 100%; padding: 0 1px; font-size: .92em; line-height: 1.12; text-align: center; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
   .lamp { padding: 6px 10px; }
   .topsign { padding: 0 9px; gap: 6px; min-height: 44px; font-size: 14px; }
   .topbar:has(.topsign.attention:not([hidden])):has(#padlock:not([hidden])) .brand-words { display: none; }
@@ -863,7 +871,7 @@ dialog.confirm .pic-dialog .row { margin-top: 0; }
 
 /* ---- from right to left (Arabic, Hebrew) ---- */
 /* The rules above speak of start and end, so they turn by themselves. Drawings, scales, code and addresses do not turn. */
-[dir="rtl"] :is(svg, .switch-dial, .dial, .heat-bar, .heat-scale, .mesh-map, pre, code, .ws-code, .ws-term-out, input[type="url"], input[type="email"], input[type="password"], input[type="number"]) { direction: ltr; }
+[dir="rtl"] :is(svg, .switch-dial, .dial, .heat-bar, .heat-scale, .mesh-stage, pre, code, .ws-code, .ws-term-out, input[type="url"], input[type="email"], input[type="password"], input[type="number"]) { direction: ltr; }
 [dir="rtl"] :is(input[type="url"], input[type="email"], input[type="password"], input[type="number"]) { text-align: right; }
 [dir="rtl"] .ico.turns { transform: scaleX(-1); }
 /* Names, and words of people and models, stand in their own direction. */

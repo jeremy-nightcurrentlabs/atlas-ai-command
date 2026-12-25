@@ -4,7 +4,7 @@
 .heat-row > .heat-top, .heat-row > .heat-bar { width: 100%; }
 .heat-row + .heat-row { border-top: 1px solid var(--line); padding-top: 14px; }
 .heat-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.heat-num { margin-inline-start: auto; font: 600 24px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
+.heat-num { margin-inline-start: auto; font: 600 24px/1 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; direction: ltr; unicode-bidi: isolate; }
 .heat-row[data-level="none"] .heat-num { color: var(--text-3); }
 .heat-row[data-level="warm"] .heat-num { color: var(--pause); }
 .heat-row[data-level="hot"] .heat-num { color: var(--stop); }

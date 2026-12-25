@@ -1362,6 +1362,8 @@
   "Looking at the mesh...": "A Mesh megtekintése...",
   "Only this PC": "Csak ez a gép",
   "{1} in your mesh": "{1} a Meshben",
+  "{1} PC": "{1} gép",
+  "{1} PCs": "{1} gép",
   "{1} of {2} other answering": "{2} másik gépből {1} válaszol",
   "{1} of {2} others answering": "{2} másik gépből {1} válaszol",
   "nothing running": "semmi nem fut",
