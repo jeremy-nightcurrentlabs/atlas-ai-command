@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases"><img src="https://img.shields.io/github/v/release/jeremy-nightcurrentlabs/atlas-ai-command?include_prereleases&amp;filter=v*&amp;sort=semver&amp;label=version&amp;labelColor=0d1426&amp;color=b08422" alt="Newest version"></a>
+  <a href="https://www.npmjs.com/package/atlas-ai-command"><img src="https://img.shields.io/npm/v/atlas-ai-command/next?label=npm&amp;labelColor=0d1426&amp;color=b08422" alt="Newest version on npm"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/installers.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/installers.yml?branch=main&amp;label=installers&amp;labelColor=0d1426" alt="Installers"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/website.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/website.yml?branch=main&amp;label=website&amp;labelColor=0d1426" alt="Website"></a>
   <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/jeremy-nightcurrentlabs/atlas-ai-command/ci.yml?branch=main&amp;label=checks&amp;labelColor=0d1426" alt="Automatic checks"></a>
@@ -64,6 +65,16 @@ Download one file from the [releases page](https://github.com/jeremy-nightcurren
 Not sure on Linux? Type `uname -m`: `x86_64` means amd64, and `aarch64` means arm64. There are `.snap` files too ([how to use them](docs/RELEASES-LINUX.md)).
 
 `SHA256SUMS.txt` on the same page holds the fingerprint of each file, if you want to check your download. From beta 3 on, "Look for a new version" at the bottom of Atlas brings you the next one, and your models, chats and settings stay.
+
+### With npm
+
+If you have [Node.js](https://nodejs.org) 24 or newer, one line starts Atlas in your browser, without installing the app:
+
+```sh
+npx atlas-ai-command@next
+```
+
+Atlas downloads the engine for your computer when you use your first model. Ready-made engines come this way for Windows and Linux on x64 and for Macs with an Apple chip. Trying out web pages that a model made, and the test room of Proof, need the app with its own window. The [npm page](https://www.npmjs.com/package/atlas-ai-command) has the options.
 
 ### The first start on a Mac
 

@@ -37,6 +37,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Public pools and a hosted meeting place | Planned, not built |
 | One-file installers for Windows and Linux on x64 and arm64, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers of each kind, without a graphics card |
 | Atlas for Macs with Apple chips and with Intel processors, from macOS 13.3 | New; installed and tried automatically on clean Macs at GitHub, with a tiny model. Nobody has used it on a Mac at home yet |
+| The npm package, started with `npx atlas-ai-command@next` | New; tried automatically on Windows, macOS and Linux at GitHub before it came out, and downloaded from npm and started on one Linux computer |
 | Downloads signed with Microsoft or Apple | Not yet, so both systems warn before the first start |
 | The app for Android | Built; tried automatically on Android 13 and 16 against a pretend Atlas PC, not yet on a real phone. Not in the stores yet |
 | The app for iPhone | Built; tried automatically on a simulated iPhone against a pretend Atlas PC, not yet on a real one. Signing for TestFlight is not tried yet. Not in the App Store yet |
