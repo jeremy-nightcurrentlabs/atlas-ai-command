@@ -107,7 +107,8 @@ Before the first upload, make the app in App Store Connect once: **Apps → + �
 Nothing in the Android app comes from Google. Every build is looked through for that with F-Droid's own scanner. There are two ways to F-Droid.
 
 **Our own list.** Every release puts the signed app on it, and the website carries it. In the F-Droid app, people add this address under
-**Settings → Repositories**: `https://atlasaicommand.com/fdroid/repo`. The list is signed with a key of its own:
+**Settings → Repositories**: `https://atlasaicommand.com/fdroid/repo?fingerprint=E5CF53B7E9967C8F201041DBEAAB8E15C7FD05E50AD5F8009FDBC6AFBF4030D8`. The part after the
+question mark lets F-Droid check that the list is really ours. The list is signed with a key of its own:
 
 | Secret | What it is |
 |---|---|
