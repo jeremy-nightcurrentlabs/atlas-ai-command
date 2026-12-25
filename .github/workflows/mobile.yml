@@ -97,7 +97,7 @@ jobs:
             echo "SIGNED=yes" >> "$GITHUB_ENV"
           else
             # A key for this one run. The app can be installed to try it, but never updated.
-            KEYSTORE_PASSWORD=$(openssl rand -hex 24); ALIAS=test; KEY_PASSWORD=$KEYSTORE_PASSWORD
+            KEYSTORE_PASSWORD=$(openssl rand -hex 24); ALIAS='test'; KEY_PASSWORD=$KEYSTORE_PASSWORD
             echo "::add-mask::$KEYSTORE_PASSWORD"
             ATLAS_WORD=$KEYSTORE_PASSWORD keytool -genkeypair -keystore "$file" -storetype PKCS12 -alias test -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Atlas test' -storepass:env ATLAS_WORD
             echo "SIGNED=no" >> "$GITHUB_ENV"
@@ -116,7 +116,7 @@ jobs:
           "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/aapt2" dump badging "$apk" | tee badging.txt | grep -E "^package|dkVersion|native-code|uses-permission"
           grep -q "versionName='$v'" badging.txt
-          ! grep -q 'application-debuggable' badging.txt
+          if grep -q 'application-debuggable' badging.txt; then echo '::error::This app is open to a debugger'; exit 1; fi
           if [ "$SIGNED" = yes ]; then cp "$apk" "out/files/Atlas-$v-android.apk"; cp "$aab" "out/files/Atlas-$v-android.aab"
           else cp "$apk" "out/files/Atlas-$v-android-test.apk"; fi
           ls -la out/files
@@ -168,7 +168,7 @@ jobs:
 
   ios:
     name: iPhone
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -220,7 +220,7 @@ jobs:
         run: |
           mkdir look && unzip -q out/files/*.ipa -d look; plist=$(ls look/Payload/*.app/Info.plist)
           for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion NSLocalNetworkUsageDescription ITSAppUsesNonExemptEncryption UIFileSharingEnabled NSAppTransportSecurity:NSAllowsArbitraryLoadsInWebContent; do echo "$k: $(/usr/libexec/PlistBuddy -c "Print :$k" "$plist")"; done
-          ! grep -rq ATLAS_TRIAL look/Payload
+          if grep -rq ATLAS_TRIAL look/Payload; then echo '::error::The trial line is in the app that is given out'; exit 1; fi
           ls -la out/files
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: ios, path: mobile/out/files/*, if-no-files-found: error, compression-level: 0, retention-days: 7 }
@@ -255,7 +255,7 @@ jobs:
     name: TestFlight
     needs: [check, ios]
     if: inputs.publish
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
