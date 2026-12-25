@@ -20,6 +20,7 @@ fs.mkdirSync(pictures, { recursive: true });
 
 const DONE = Symbol('nothing more to try'), OLDEST = 85;   // the same number as in app/old.js
 async function until(what, look, ms = 30_000) {
+  if (kind === 'ios') ms *= 5;             // a simulator on a busy Mac at GitHub can be very slow
   const end = Date.now() + ms; let last;
   while (Date.now() < end) { try { last = await look(); if (last) return last; } catch (e) { last = e.message; } await sleep(200); }
   throw new Error(`Waited in vain for: ${what}. Last: ${JSON.stringify(last)}`);
@@ -87,7 +88,7 @@ async function ios() {
     const came = once(server, 'connection');
     if (kind === 'ios') execFileSync('xcrun', ['simctl', 'launch', 'booted', APP], { env: { ...process.env, SIMCTL_CHILD_ATLAS_TRIAL: port } });
     else child = spawn(program, { stdio: 'inherit', env: { ...process.env, ATLAS_TRIAL: port } });
-    [line] = await Promise.race([came, sleep(90_000, null, { ref: false }).then(() => { throw new Error('the app did not start'); })]);
+    [line] = await Promise.race([came, sleep(400_000, null, { ref: false }).then(() => { throw new Error('the app did not start'); })]);
     answers = readline.createInterface({ input: line })[Symbol.asyncIterator]();
   };
   const now = async js => { line.write(JSON.stringify(js) + '\n'); const { value, done } = await answers.next(); if (done) throw new Error('the app has ended'); const v = JSON.parse(value); return v ? JSON.parse(v) : undefined; };

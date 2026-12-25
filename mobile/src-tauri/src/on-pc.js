@@ -19,7 +19,10 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 
   // The code that came with the link, so that nobody has to type it.
-  window.atlasCode = code => { const box = document.getElementById('code'); if (box && !box.value) box.value = code; };
+  window.atlasCode = code => {
+    const fill = () => { const box = document.getElementById('code'); if (box && !box.value) box.value = code; };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
+  };
 
   let gone;
   window.atlasSay = words => {
