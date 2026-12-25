@@ -4,12 +4,12 @@
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
 import { TUNES, compareTune, tuneSays } from './tunes.ts';
-import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
+import { BUSY, atPlace, inAir, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'true'; js: string; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
-export type Ready = { check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean; /** lights that go with music: that they stand still now is the opposite */ along?: boolean; /** "Space starts and stops the lights" */ halts?: boolean };
+export type Ready = { /** the line itself */ what: string; check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a bulb changes its color": the change has to be where it was clicked */ there?: boolean; /** lights that go with music: that they stand still now is the opposite */ along?: boolean; /** "Space starts and stops the lights" */ halts?: boolean };
 /** hint: the check itself could not be carried out, so it says nothing about the page. */
 export type Verdict = { ok: boolean; facts: string; hint?: boolean };
 
@@ -155,9 +155,11 @@ export function ready(line: string, check: Check): Ready {
     } else if (w.kind === 'true' && !w.at) { out.push(js(w.js)); w.at = [out.length - 1]; }
   }
   const tune = SOUND.test(what) || has('sound') ? tuneOf(what) : undefined;
-  return { check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), ...(/\bclick\w*\s+(?:on\s+)?(?:a|an|any|each|every|one|single|the)\s+(?:\w+\s+)?(?:bulb|lamp|light)\b/i.test(what) ? { there: true } : {}), ...(LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) ? { along: true } : {}), ...(LOOKS.test(what) && !SOUND.test(what) && /\b(?:start|stop|paus)\w*/i.test(what) ? { halts: true } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
+  return { what: line, check, steps: out, wants, last: last < 0 ? last : at, mark: near, ...(tune ? { tune } : {}), ...(/\bclick\w*\s+(?:on\s+)?(?:a|an|any|each|every|one|single|the)\s+(?:\w+\s+)?(?:bulb|lamp|light)\b/i.test(what) ? { there: true } : {}), ...(LOOKS.test(what) && SOUND.test(what) && !ENDS.test(what) ? { along: true } : {}), ...(LOOKS.test(what) && !SOUND.test(what) && /\b(?:start|stop|paus)\w*/i.test(what) ? { halts: true } : {}), strict: LOOKS.test(what) && (/\b(lights?|lamps?|bulbs?|patterns?)\b/i.test(what) || !/\b(buttons?|tabs?|menus?|sliders?|checkbox\w*|selected|highlight\w*)\b/i.test(what)) };
 }
 
+/** A line about lights that belong on something. */
+const PLACED = /\b(?:lights?|lamps?|bulbs?)\b[\s\S]*\b(?:roof|tree|windows?|house)\b/i;
 /** Begins what is said about a page that never got as far as the steps. */
 export const BROKE = 'the page broke while it was opening';
 const REST = ' (the page moves all the time, so a small change can be missed)';
@@ -201,6 +203,8 @@ export function judge(r: Ready, t: Trial): Verdict {
       else if (a === b) bad.push(`${name} was ${a.slice(0, 60)} ${last < 0 ? 'when the page had opened' : `before ${did}`} and the same at the end`); else good.push(`${name} went from ${a.slice(0, 40)} to ${b.slice(0, 40)}`); }
     else { const a = seen[w.at![0] + 1].said ?? ''; if (/^that failed/.test(a)) wrong.push(`${w.js.slice(0, 60)} could not be read: ${a.slice(0, 120)}`); else if (w.is !== undefined) (a === w.is ? good : bad).push(`${w.js.slice(0, 60)} gave ${a.slice(0, 60)}${a === w.is ? '' : `, not ${w.is.slice(0, 60)}`}`); else if (a === 'true') good.push(`${w.js.slice(0, 60)} is true`); else bad.push(`${w.js.slice(0, 60)} gave ${a.slice(0, 120)}, not true`); }
   }
+  // "Bulbs along the roof and on a tree" was ticked because there were 30 of them, with a row in the air beside the tree.
+  if (last < 0 && PLACED.test(r.what) && inAir(seen[0].air)) bad.push(inAir(seen[0].air));
   // Something can be heard, but is it the tune? A note or two may be somebody's own arrangement.
   const played = r.tune ? compareTune(seen.reduce((n, v) => ((v.sound?.notes?.length ?? 0) > n.length ? v.sound!.notes : n), [] as string[])) : null;
   if (played && played.tune.name === r.tune) { if (played.wrong.length > 2) bad.push(tuneSays(played)); else if (!played.wrong.length) good.push(`the ${played.of} notes are those of ${played.tune.title}`); }

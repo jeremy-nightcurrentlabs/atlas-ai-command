@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { makeRig, tmpDir } from './helpers.ts';
-import { parseSteps, report, roomCommand, tryPage } from '../src/core/try-page.ts';
+import { judge, ready, type Ready } from '../src/core/proof.ts';
+import { parseSteps, report, roomCommand, tryPage, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
 const canTry = !!room && (process.platform !== 'linux' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY);
@@ -233,4 +234,23 @@ test('a click on a place counts when something changes there, a script can say w
   assert.equal(miss.t.seen[1].near, false); assert.match(miss.said, /Nothing changed at the place that was clicked/);
   assert.equal(odd.t.seen[1].near, true); assert.match(odd.said, /STEP 2: [^\n]*gave no place on the page/);
   assert.match(none.said, /Not done: "js gone" gave no place on the page[^]*gone is not defined/);
+});
+
+test('lights that hang in the air beside the tree are counted, and what cannot be followed is not judged', { skip }, async () => {
+  // A house, a tree of one triangle, snow that falls, stars, a thin wire. lights: where they hang. more: what else the page draws.
+  const scene = (lights: number[][], more = '') => `<!doctype html><body style="margin:0"><canvas id=c width=1000 height=600></canvas><script>const c = document.getElementById('c').getContext('2d'), lights = ${JSON.stringify(lights)}, snow = Array.from({ length: 60 }, (_, i) => [i * 16, i * 9]);
+    function draw() { c.fillStyle = '#012'; c.fillRect(0, 0, 1000, 600); c.fillStyle = '#fff'; c.fillRect(0, 520, 1000, 80); c.fillStyle = '#743'; c.fillRect(100, 300, 300, 220); c.beginPath(); c.moveTo(80, 300); c.lineTo(250, 180); c.lineTo(420, 300); c.closePath(); c.fill();
+      c.save(); c.translate(700, 200); c.fillStyle = '#163'; c.beginPath(); c.moveTo(0, 0); c.lineTo(120, 320); c.lineTo(-120, 320); c.fill(); c.restore(); ${more}
+      c.strokeStyle = '#333'; c.lineWidth = 1; c.beginPath(); lights.forEach(([x, y]) => c.lineTo(x, y)); c.stroke();
+      lights.forEach(([x, y], i) => { const g = c.createRadialGradient(x, y, 0, x, y, 20); g.addColorStop(0, 'red'); g.addColorStop(1, 'transparent'); c.fillStyle = g; c.beginPath(); c.arc(x, y, 20, 0, 7); c.fill(); c.fillStyle = ['#ff0000', '#00ff00', 'rgb(20, 80, 255)'][i % 3]; c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill(); });
+      for (const s of snow) { s[1] = (s[1] + 2) % 600; c.fillStyle = '#ff4444'; c.beginPath(); c.arc(s[0], s[1], 3, 0, 7); c.fill(); } requestAnimationFrame(draw); } draw();</script>`;
+  const open = async (html: string) => { const t = await tryPage({ start: 'a.html', steps: [], signal: signal(), command, read: page(html) }); assert.deepEqual(t.faults, []); return { t, air: t.seen[0].air, said: report('a.html', [], t) }; };
+  const roof = Array.from({ length: 11 }, (_, i) => [90 + i * 32, 300 - 120 + Math.abs(i - 5) * 24 - 4]), tree = [[700, 260], [690, 340], [730, 400], [640, 480]], beside = [[600, 260], [810, 300], [580, 400], [860, 420]];
+  const [bad, good, unknown, once] = await Promise.all([open(scene([...roof, ...tree, ...beside])), open(scene([...roof, ...tree])), open(scene([...roof, ...beside], "c.fill(new Path2D('M500 100h400v400h-400z'));")), open(scene([...roof, ...beside]).replace('requestAnimationFrame(draw);', ''))]);
+  assert.deepEqual(bad.air, { of: 19, count: 4, some: beside }); assert.match(bad.said, /\n4 of 19 colored lights hang in the air, beside everything else that is drawn, for example at 600,260 and 810,300 and 580,400 and 860,420 /);
+  assert.deepEqual(good.air, { of: 15, count: 0, some: [] }); assert.doesNotMatch(good.said, /in the air/); assert.equal(unknown.air, undefined); assert.equal(once.air?.some.filter(p => beside.some(b => b.join() === p.join())).length, 4);
+  // The line about it is not ticked by counting them, and other lines are not held up by it.
+  const line = (what: string, steps: string[] = []) => ready(what, { page: 'a.html', steps, expect: ['js: lights.length >= 15'] }), told = (r: Ready, t: Trial) => judge(r, { ...t, seen: [...t.seen, ...r.steps.map(() => ({ ...t.seen[0], air: undefined, said: 'true' }))] });
+  const no = told(line('At least 15 colored bulbs along the roof and a tree'), bad.t); assert.equal(no.ok, false); assert.match(no.facts, /^4 of 19 colored lights hang in the air/);
+  assert.equal(told(line('At least 15 colored bulbs along the roof and a tree'), good.t).ok, true); assert.equal(told(line('There are at least 15 bulbs'), bad.t).ok, true);
 });

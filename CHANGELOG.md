@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Lights that hang in the air are found:** Atlas measures whether the lights a page draws sit on the roof, the tree or the windows, tells the coding agent which ones do not, and does not tick the line until they do.
 - **Long repairs keep the page in mind:** in long work the coding agent filled its memory with remains of old steps and lost the page it had just read, so it read it again and again and changed it from memory. Old steps are now one short line each, and the page stays.
 - A change is also found when the model used 3 spaces where the file has 2.
 - **Email:** connect your mailbox under Tools, Email. A brain can then find and read your email, sum up a conversation, and write drafts.

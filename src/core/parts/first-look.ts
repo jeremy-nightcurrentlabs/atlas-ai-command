@@ -10,7 +10,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { BROKE, judge, ownCheck, ready } from '../proof.ts';
 import { compareTune, tuneSays } from '../tunes.ts';
-import { parseSteps, type Trial } from '../try-page.ts';
+import { inAir, parseSteps, type Trial } from '../try-page.ts';
 
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
@@ -80,6 +80,7 @@ export function section(s: Seen, most = MOST): string {
   if (count) lines.push(`While it opened, the page reported ${count} fault${count === 1 ? '' : 's'}: ${t.faults.slice(0, 2).map(f => flat(f.text, 160)).join('; ')}.`);
   if (t.missing.length) lines.push(`Files the page wanted and did not get: ${t.missing.slice(0, 3).map(m => flat(m, 80)).join(', ')}.`);
   if (t.outside.length) lines.push(`The page wanted these from the internet, which is never loaded there: ${t.outside.slice(0, 2).map(m => flat(m, 80)).join(', ')}.`);
+  if (inAir(t.seen[0]?.air)) lines.push(`${inAir(t.seen[0].air)}. Work out their places from the same numbers as the roof or the tree they belong to.`);
   const opened = lines.length > 0, bad = s.tried.filter(x => !x.ok), good = s.tried.filter(x => x.ok);
   for (const x of bad) lines.push(`${cap(x.facts)}${x.heard ? '; sound could be heard' : ''}.`);
   const names = good.map(x => x.did + (x.heard ? ' (sound could be heard)' : '')).join('; ');
@@ -87,7 +88,7 @@ export function section(s: Seen, most = MOST): string {
   const where = `Atlas tried ${s.page} ${s.after ? 'as it is now' : 'before you began'}, each time on a freshly opened page with nothing pressed before, in the closed room where try_page tries pages`;
   // Nothing stands out: one line that says what was tried, so that the model does not try the same again first.
   if (!opened && !bad.length) return `${where}. It opened without faults${names ? `, and each of these changed what one sees: ${names}. That something changed does not prove that it is right` : ''}. ${left.join(' ')}${left.length ? ' ' : ''}Nothing else was tried.`.slice(0, most);
-  if (!opened) lines.unshift('It opened without faults.');
+  if (!count && !t.missing.length && !t.outside.length) lines.unshift('It opened without faults.');
   if (names) lines.push(`Each of these changed what one sees: ${names}.`);
   lines.push(...left);
   const head = `${where}. This was measured, not guessed:`, tail = s.after ? 'Repair what did nothing or reported a fault before anything else. Nothing else was tried.' : 'Begin with what did nothing or reported a fault. That something changed does not prove that it is right. Nothing else was tried.';
