@@ -4,3 +4,5 @@ rules:
     ignore:
       # It starts after the installers, but only ever builds what is on main, never code from a pull request.
       - website.yml
+      # It starts after the installers too, and only asks GitHub to start their jobs again. It fetches no code and no file.
+      - wait-for-computer.yml
