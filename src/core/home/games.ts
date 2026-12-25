@@ -16,7 +16,6 @@ export type Write = (a: Asking, userId: string, signal: AbortSignal) => Promise<
 
 const bad = (m: string) => new HomeError(400, m);
 const LETTER = ['A', 'B', 'C', 'D'];
-const LEVELS = ['easy', 'medium', 'hard'];
 const IDLE = 6 * 3_600_000;
 const POINTS: Record<string, number> = { easy: 5, medium: 10, hard: 15 };
 const THEMES = ['kitchen gadget', 'board game', 'power tool', 'camping gear', 'headphones', 'coffee maker', 'toy', 'desk lamp', 'backpack', 'garden tool', 'pet supplies', 'smart home gadget'];

@@ -236,9 +236,9 @@ for (const [u, h] of out) {
     else if (t.hash && ids.has(f) && !ids.get(f).has(t.hash.slice(1))) problems.push(`${u}: no such place ${href}`);
   }
   const main = /<main[\s\S]*<\/main>/.exec(h)[0];
-  for (const m of main.matchAll(/<img (?![^>]*alt=)[^>]*>/g)) problems.push(`${u}: a picture has no alt text`);
+  for (const _ of main.matchAll(/<img (?![^>]*alt=)[^>]*>/g)) problems.push(`${u}: a picture has no alt text`);
   if (/<[^>]+\s(?:style|on[a-z]+)="/.test(h)) problems.push(`${u}: a style="" or on…="" attribute, which the policy blocks: ${/<[^>]+\s(?:style|on[a-z]+)="[^"]*"/.exec(h)[0].slice(-60)}`);
-  for (const m of main.matchAll(/<th(?![^>]*scope=)(?:\s[^>]*)?>/g)) problems.push(`${u}: a table heading has no scope`);
+  for (const _ of main.matchAll(/<th(?![^>]*scope=)(?:\s[^>]*)?>/g)) problems.push(`${u}: a table heading has no scope`);
   if ((main.match(/<h1/g) ?? []).length !== 1) problems.push(`${u}: must have exactly one h1`);
   if (/—|–/.test(main) && u !== '/changelog.html') problems.push(`${u}: a long dash: ${/.{0,30}[—–].{0,20}/.exec(main)[0]}`);
 }

@@ -1,5 +1,5 @@
 // Atlas AI Command screens: live connection to the core, navigation, the look of the screens, and the footer.
-import { h, swap, api, conn, isUnlocked, onLockChange, lockNow, askPin, toast, notice, who, when } from './util.js';
+import { h, swap, api, conn, isUnlocked, onLockChange, lockNow, askPin, toast, notice, when } from './util.js';
 import { icon, mark, wordmark } from './icons.js';
 import * as dashboard from './dashboard.js';
 import * as tryIt from './try.js';

@@ -159,7 +159,8 @@ test('a PC that floods with news, or opens and closes its line over and over, is
   try {
     await sleep(1500); assert.ok(opened >= 2 && opened <= 8, 'opened ' + opened + ' times');
     mode = 'noise'; opened = 0; const t0 = process.cpuUsage(); await sleep(2000); assert.ok(opened <= 4, 'noise: opened ' + opened); assert.ok(process.cpuUsage(t0).user < 1_600_000);
-    mode = 'flood'; news = 0; opened = 0; await sleep(2500); assert.ok(news <= 70 * Math.max(1, opened) && opened <= 6, `${news} pieces of news over ${opened} lines`);
+    // The line that is still open from before floods as well, and is not among the opened ones.
+    mode = 'flood'; news = 0; opened = 0; await sleep(2500); assert.ok(news <= 70 * (opened + 1) && opened <= 6, `${news} pieces of news over ${opened} lines`);
   } finally { l.stop(); srv.closeAllConnections(); srv.close(); }
 });
 

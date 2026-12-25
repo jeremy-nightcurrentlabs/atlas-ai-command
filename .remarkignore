@@ -1,0 +1,5 @@
+# Made by a program from the pages of the website.
+website/dist/
+# The apps for phones: what Tauri makes.
+mobile/src-tauri/gen/
+mobile/src-tauri/target/

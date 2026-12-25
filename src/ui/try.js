@@ -1,5 +1,5 @@
 // Try it: a chat box and a picture maker, talking to the brains through the core.
-import { h, swap, api, act, toast, dur, num, cap, plainReason, stepText, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { h, swap, api, act, toast, dur, num, cap, plainReason, stepText, stepBar, nameNode, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { toolLine, usedLine, toolNow } from './approvals.js';
 import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';

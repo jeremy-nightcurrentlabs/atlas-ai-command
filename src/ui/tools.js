@@ -1,5 +1,5 @@
 // Tools: what a brain may do for you while it answers, and your say over each tool.
-import { h, swap, api, act, toast, confirmBox, who, when, dur, plural } from './util.js';
+import { h, swap, api, act, toast, confirmBox, when, dur, plural } from './util.js';
 import { chromiumBlock } from './chromium.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
@@ -24,7 +24,6 @@ const GROUP = {
   Connectors: 'What the connectors you added can do. Each one is listed on the Connectors tab.',
 };
 const POLICY = [['ask', 'Ask first'], ['allow', 'Allow'], ['off', 'Off']];
-const POLICY_WORD = { ask: 'asks first', allow: 'allowed without asking', off: 'off' };
 
 /** The first sentence of a description written for a brain: enough for a person to know what the tool is. */
 const firstSentence = t => { const m = /^(.*?[.!?])(\s|$)/.exec(String(t || '')); const s = (m ? m[1] : String(t || '')).trim(); return s.length > 180 ? s.slice(0, 177) + '...' : s; };

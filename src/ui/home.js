@@ -1,6 +1,6 @@
 // Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games.
 // Everything here can also be asked from a chat app; the core does the work either way.
-import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, when, who } from './util.js';
+import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, who } from './util.js';
 import { icon } from './icons.js';
 import { follow, keepNodes } from './follow.js';
 

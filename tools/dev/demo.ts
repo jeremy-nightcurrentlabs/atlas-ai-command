@@ -2,7 +2,7 @@
 // the screens without loading any real model.   node tools/dev/demo.ts [port]
 import fs from 'node:fs';
 import os from 'node:os';
-import { makeRig, tmpDir } from '../../test/helpers.ts';
+import { tmpDir } from '../../test/helpers.ts';
 import { startCore } from '../../src/core/core.ts';
 import { FakeGpu, MeteredSupervisor, textCfg, picCfg } from '../../test/helpers.ts';
 

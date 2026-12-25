@@ -1,0 +1,4 @@
+# False alarms in earlier versions. Only a value that was made up belongs here: a real one has to be replaced where it is used.
+
+# the test gives a wrong key on purpose
+9c76162839a3d0ee994f400b5b12b49bf6eeee1c:test/connectors.test.ts:generic-api-key:76

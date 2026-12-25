@@ -110,10 +110,6 @@ async function knowsKey(url, token) {
   } catch { return false; }
 }
 
-async function alive(url) {
-  try { const r = await fetch(url + '/api/state', { signal: AbortSignal.timeout(1500) }); return r.status === 401 || r.ok; } catch { return false; }
-}
-
 // When this PC runs Atlas as a background service (set up with "npm run service -- install"), the window
 // attaches to it and never starts a core of its own. The service's marker file is believed only if no
 // ordinary account could have put it there (src/core/startup.ts, readMarker).
