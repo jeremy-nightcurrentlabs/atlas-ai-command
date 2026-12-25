@@ -1,6 +1,6 @@
 # What has been tried
 
-How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.4. A stand-in is a pretend model, graphics card or service
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.5. A stand-in is a pretend model, graphics card or service
 that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
 
 The website has [a shorter version](https://atlasaicommand.com/tested.html).
@@ -35,19 +35,21 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Linking two PCs with one button, and Shared Model Split | Built; tested between copies of Atlas on one computer, not yet between two real PCs or with two real graphics cards |
 | Signing in with a ChatGPT or Grok plan | Built; tested with stand-ins, not yet with a real account |
 | Public pools and a hosted meeting place | Planned, not built |
-| One-file installers for Windows and Linux, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers without a graphics card |
-| Signed downloads, and a Mac version | Not built yet |
+| One-file installers for Windows and Linux on x64 and arm64, `atlas-server`, and updates inside Atlas | In beta; tried automatically on clean Windows and Ubuntu computers of each kind, without a graphics card |
+| Atlas for Macs with Apple chips and with Intel processors, from macOS 13.3 | New; installed and tried automatically on clean Macs at GitHub, with a tiny model. Nobody has used it on a Mac at home yet |
+| Downloads signed with Microsoft or Apple | Not yet, so both systems warn before the first start |
 | The app for Android | Built; tried automatically on Android 13 and 16 against a pretend Atlas PC, not yet on a real phone. Not in the stores yet |
 | The app for iPhone | Built; tried automatically on a simulated iPhone against a pretend Atlas PC, not yet on a real one. Signing for TestFlight is not tried yet. Not in the App Store yet |
 
 ## How it was tested
 
-- **Automatic tests** (no graphics card needed): for 0.1.0-beta.4, 646 passed on Linux and 686 on a clean Windows computer at GitHub, and
+- **Automatic tests** (no graphics card needed): for 0.1.0-beta.5, 738 passed on Linux and 744 on a clean Windows computer at GitHub, and
   none failed. Some tests are left out on each system, mostly because they need a window or belong to the other system.
   Run them with `npm test`. From the source code on Windows, encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
-- **The installers:** GitHub installs each one on a clean Windows and a clean Ubuntu computer, opens the window, gets an answer from a
-  tiny model, tries `atlas-server`, and on Windows removes Atlas again. Those computers have no graphics card.
+- **The installers:** GitHub installs each one on a clean computer of its own kind (Windows, Ubuntu and macOS, each on x64 and arm64), opens
+  the window, gets an answer from a tiny model and tries `atlas-server`. On Windows it also removes Atlas again. Those computers have no
+  graphics card of their own.
 - **Proof and its test room:** the tests pass on Windows 11 and on Linux, and use real pages in the real test room. It was tried on Linux
   in a folder laid out as the installer does it, not yet in the installed app on Windows. On macOS it has not been tried.
 - **Careful commands:** tried with real commands on Windows 11 (low integrity) and on Linux
@@ -65,5 +67,5 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 - **Tested only with stand-ins on one computer:** the sharing door, Matrix chat, and pools.
   They have not been tried over a real network, against a real chat server, or between two
   real PCs.
-- **Not tested:** anything on macOS (including careful commands and the service there); full-size models and real cards on Linux; real AMD
+- **Not tested:** careful commands, the background service and full-size models on macOS, and any Mac at home; full-size models and real cards on Linux; real AMD
   or Intel cards; making videos with a real model; cards of other sizes; running for days.
