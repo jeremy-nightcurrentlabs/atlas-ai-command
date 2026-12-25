@@ -59,6 +59,7 @@ const HOW = {
   appimage: 'The new version takes the place of the file you started Atlas with.',
 };
 const HAND = {
+  snap: 'This copy came as a snap, and your system updates it by itself, mostly within a day. To do it now, close Atlas, then type this in a terminal: sudo snap refresh atlas-ai-command. If you installed it from a file, install the new file the same way.',
   source: 'This copy runs from the source code. To update it, close Atlas, then type this in its folder: git pull && npm install',
   service: 'Atlas runs as a background service here, so it cannot replace itself. An administrator installs the new version by hand.',
   other: 'This copy of Atlas cannot replace itself. Download the new version from the releases page and install it over this one.',
