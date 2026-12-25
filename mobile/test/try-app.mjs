@@ -71,7 +71,8 @@ async function android() {
       return j.result.result.value;
     },
     picture: async name => fs.writeFileSync(path.join(pictures, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 })),
-    again: async () => { stop(); await sleep(1000); await start(); },
+    // The way a person does it: first the home screen, then the app is swiped away.
+    again: async () => { adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(2000); stop(); await sleep(1000); await start(); },
     end: async () => { stop(); },
   };
 }

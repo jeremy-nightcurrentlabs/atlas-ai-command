@@ -51,6 +51,12 @@ class MainActivity : TauriActivity() {
     paint(newConfig)
   }
 
+  /** Android keeps the sign-in in memory for a while. Written now, it is still there when the app is swiped away. */
+  override fun onPause() {
+    CookieManager.getInstance().flush()
+    super.onPause()
+  }
+
   /** Behind the system bars: the colour of the page, Night or Day. */
   private fun paint(config: Configuration) {
     val night = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
