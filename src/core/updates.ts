@@ -9,6 +9,7 @@
 //   appimage  the new file takes the place of the old one
 //   setup     Windows: the window closes, and the Setup file does the rest
 //   server    a .deb without a window: Atlas downloads it, and the owner types one line
+//   snap      snapd puts new versions in place by itself; Atlas only says so
 //   source, service, other: Atlas says that there is a newer version, and where
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,14 +18,14 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { APP_VERSION, NUMBER, newer } from './app.ts';
 import { sha256File } from './engines/fetch.ts';
-import { PROGRAM_DIR, inServiceMode } from './startup.ts';
+import { PROGRAM_DIR, SNAP, inServiceMode } from './startup.ts';
 
 const REPO = 'jeremy-nightcurrentlabs/atlas-ai-command';
 export const PAGE = `https://github.com/${REPO}/releases`;
 export const DEB_SCRIPT = '/usr/lib/atlas-ai-command/install-update';
 const DAY = 86_400_000;
 
-export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'source' | 'service' | 'other';
+export type Kind = 'deb' | 'appimage' | 'setup' | 'server' | 'snap' | 'source' | 'service' | 'other';
 export type Release = { version: string; notes: string; page: string; file: { name: string; url: string; bytes: number; sha256: string } | null };
 export type ToDesktop = (m: { do: 'restart' } | { do: 'setup'; file: string }) => void;
 export type UpdatesView = { version: string; kind: Kind; found: string | null; megabytes: number; page: string; ready: boolean; doing: string | null; percent: number | null; problem: string | null; line: string | null; lookedAt: number | null };
@@ -34,6 +35,7 @@ export function kindOf(o: { root?: string; env?: NodeJS.ProcessEnv; platform?: s
   const root = o.root ?? PROGRAM_DIR, env = o.env ?? process.env, platform = o.platform ?? process.platform;
   if (inServiceMode(env)) return 'service';
   if (!/[\\/]resources[\\/]app$/.test(root)) return 'source';
+  if (platform === 'linux' && SNAP.test(root)) return 'snap';
   if ((o.arch ?? process.arch) !== 'x64') return 'other';
   if (platform === 'win32') return o.desktop ? 'setup' : 'other';
   if (platform !== 'linux') return 'other';

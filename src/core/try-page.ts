@@ -65,7 +65,7 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-try-'));
   // The room gets no settings of Atlas and no keys: only what a program needs to start.
   const env: Record<string, string> = { ATLAS_TRY_DIR: dir, ...(o.site ? { ATLAS_TRY_SITE: o.site.kind } : {}) };
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|LANG)$/i.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && /^(PATH|PATHEXT|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|TEMP|TMP|TMPDIR|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|PROGRAMDATA|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS|LANG|LD_LIBRARY_PATH|FONTCONFIG_FILE)$/i.test(k)) env[k] = v;
   return new Promise<Trial>((resolve, reject) => {
     // A Linux computer without a screen: the browser draws in memory only, and is told how big a screen would be.
     const args = process.platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY ? [...cmd.slice(1), '--ozone-platform=headless', '--ozone-override-screen-size=1280,1024'] : cmd.slice(1);
