@@ -41,7 +41,7 @@ export type NetAddress = { address: string; name: string; kind: 'tailscale' | 'v
 class DoorError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
 const PAGES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'ui', 'member');
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), payment=()', 'Cache-Control': 'no-store' };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
@@ -344,8 +344,9 @@ export class Door extends EventEmitter {
       if (!p.startsWith('/api/')) {
         if (method !== 'GET') throw new DoorError(405, 'Not allowed');
         const name = p === '/' ? 'index.html' : p.slice(1);
-        const file = path.join(PAGES, name);
-        if (!/^[\w.-]+$/.test(name) || !file.startsWith(PAGES + path.sep) || !TYPES[path.extname(file)] || !fs.existsSync(file)) throw new DoorError(404, 'Not found');
+        // The page speaks the visitor's language with the same few lines of code as the owner's screens.
+        const file = name === 'words.js' ? path.join(PAGES, '..', name) : path.join(PAGES, name);
+        if (!/^[\w.-]+$/.test(name) || (name !== 'words.js' && !file.startsWith(PAGES + path.sep)) || !TYPES[path.extname(file)] || !fs.existsSync(file)) throw new DoorError(404, 'Not found');
         res.writeHead(200, { ...HEADERS, 'Content-Type': TYPES[path.extname(file)], 'Content-Security-Policy': CSP });
         return void res.end(fs.readFileSync(file));
       }

@@ -2,6 +2,7 @@
 // list, and downloads with their progress. Nothing is fetched from the internet by this file:
 // it only asks the core, and the core only goes out when the owner presses Download or Refresh.
 import { h, swap, api, act, toast, bytes, gb, plural, confirmBox } from './util.js';
+import { locale } from './words.js';
 import { icon } from './icons.js';
 
 let root, live, cat = null, error = '';
@@ -387,7 +388,7 @@ function renderAll() {
 
 function renderFresh() {
   const at = cat.updatedAt ? new Date(cat.updatedAt) : null;
-  const date = at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : 'not known';
+  const date = at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' }) : 'not known';
   const busy = refreshing || cat.refreshing;
   const b = h('button', { type: 'button', class: 'btn', disabled: !cat.canFetch || busy, 'data-key': 'refresh' }, icon('refresh', 16), h('span', { text: 'Look for new models' }));
   b.addEventListener('click', async () => {

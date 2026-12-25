@@ -725,8 +725,8 @@ body.offline .bar > span, body.offline .dial-seg { transition: none; }
   main { padding: 12px 12px 124px; }
   .look { display: block; padding-bottom: 8px; }
   .look-summary { display: flex; align-items: center; gap: 8px; min-height: 44px; width: 100%; cursor: pointer; font: 600 15px/1.3 var(--font-body); color: var(--text-2); background: none; border: 0; padding: 0; text-align: left; }
-  .look-summary::after { content: "Show"; margin-left: auto; color: var(--brass); }
-  .look.open .look-summary::after { content: "Hide"; }
+  .look-summary::after { content: var(--word-show, "Show"); margin-left: auto; color: var(--brass); }
+  .look.open .look-summary::after { content: var(--word-hide, "Hide"); }
   .look:not(.open) .look-group { display: none; }
   .look-group { display: grid; gap: 5px; margin: 6px 0 10px; }
   .look .seg-buttons { display: flex; }

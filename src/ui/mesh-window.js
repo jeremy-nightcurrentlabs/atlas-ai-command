@@ -1,6 +1,7 @@
 // The Mesh screen in a window of its own: a live connection to the core and nothing else.
 import { conn } from './util.js';
 import * as mesh from './mesh.js';
+import { startWords } from './words.js';
 
 const handlers = {};
 const live = {
@@ -26,6 +27,7 @@ function connect() {
   es.addEventListener('mesh', e => { lastHeard = Date.now(); live.emit('mesh', JSON.parse(e.data)); });
 }
 
+await startWords({ choice: window.atlasKeep.get('atlas-lang') || 'auto' });
 mesh.init(document.getElementById('screen-mesh'), live, { windowed: true });
 mesh.show();
 connect();

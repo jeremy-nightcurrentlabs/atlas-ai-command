@@ -1,5 +1,6 @@
 // Usage: who and what used the machine, over time, with totals.
 import { h, s, swap, api, num, dur, nameNode, TOKENS_HINT } from './util.js';
+import { locale } from './words.js';
 
 let root, chartEl, tableEl, tabsEl, rangeEl, rigNote;
 let by = 'user', days = 7, data = null, error = '', drawnAt = 0;
@@ -69,7 +70,7 @@ function buckets(unit, nDays) {
   } else {
     for (let i = nDays - 1; i >= 0; i--) {
       const d = new Date(now); d.setDate(now.getDate() - i);
-      const label = nDays <= 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+      const label = nDays <= 7 ? d.toLocaleDateString(locale(), { weekday: 'short' }) : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
       out.push({ key: dayKey(d), label, show: nDays <= 7 || i % 5 === 0 || i === 0 });
     }
   }
@@ -79,7 +80,7 @@ function buckets(unit, nDays) {
 function labelFor(key, unit, nDays) {
   if (unit === 'hour') return key.slice(11, 16);
   const d = new Date(key + 'T12:00:00');
-  return nDays <= 7 ? d.toLocaleDateString([], { weekday: 'short' }) : d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  return nDays <= 7 ? d.toLocaleDateString(locale(), { weekday: 'short' }) : d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 function render() {

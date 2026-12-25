@@ -41,7 +41,7 @@
 
   <section id="room" hidden>
     <div class="status" id="status" role="status"></div>
-    <div class="talk" id="talk" aria-live="polite"></div>
+    <div class="talk" id="talk" data-empty="Ask a question below, ask for a file such as a small web page, or describe a picture you would like." aria-live="polite"></div>
     <form id="ask" class="ask">
       <div class="row">
         <label class="small" for="brain">Answered by</label>
@@ -60,5 +60,6 @@
   </section>
 </main>
 <script src="member.js"></script>
+<script type="module" src="member-words.js"></script>
 </body>
 </html>
