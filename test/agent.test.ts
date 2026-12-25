@@ -195,6 +195,9 @@ test('the list: no tick without having seen it, none over an untried change, and
     j = await b.ask([b.use('try_page', {}), tick, 'report'].join(' then ')); assert.match(b.said(j)[1], /changed nothing on the page that one can see: STEP 1: press "3"\. If a line/); assert.doesNotMatch(b.said(j)[1], /STEP 2/);
     // the same line in other words takes the place of the old one
     j = await b.ask([plan({ what: 'keys 1 to 5 switch patterns' }, { what: 'song' }), plan({ what: 'Keys 1 to 5 switch the light patterns' }, { what: 'song' }), 'report'].join(' then ')); assert.equal(j.plan!.length, 2);
+    // only the line that changes is sent: the others stay, in their order
+    j = await b.ask([plan({ what: 'a title', done: true, seen: 'there' }, { what: 'the footer' }, { what: 'some music' }), plan({ what: 'the footer', done: true, seen: 'below' }), 'report'].join(' then '));
+    assert.deepEqual(j.plan!.map((l: any) => [l.what, l.done]), [['a title', true], ['the footer', true], ['some music', false]]);
     // notes need no trial, and a line does not vanish in silence
     j = await b.ask([plan({ what: 'notes' }, { what: 'song' }), b.use('write_file', { path: 'n.md', content: 'x' }), plan({ what: 'notes', done: true, seen: 'read it again' }, { what: 'other', done: true, seen: 'yes' }), 'report'].join(' then '));
     assert.match(b.said(j)[0], /Check the result itself, not a message/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" is still open, so it stays/);
