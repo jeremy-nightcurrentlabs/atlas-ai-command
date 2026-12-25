@@ -31,8 +31,8 @@ const ARROW = /\b(?:arrow keys|arrows)\b|\b(left|right|up|down) arrow\b|\barrow 
 const RISKY = /\b(?:delete|remove|erase|clear|reset|send|submit|download|export|print|share)\b/i;
 /** Nothing runs yet on a freshly opened page, so that these do nothing there says nothing. */
 const ENDS = /\b(?:stop|pause|mute|unmute|quiet)\b/i;
-// "The lights": what proof.ts needs to hear so that a button that only looks pressed does not count as a change.
-const STRICT = 'the lights';
+// What proof.ts needs to hear: where the request is about looks, neither a text that changes nor a button that only looks pressed counts as a change. On any other page a changed text is one.
+const lineOf = (words: string) => (/\b(?:colou?rs?|patterns?|animat\w*|flash\w*|lights?|draw\w*|canvas)\b/i.test(words) ? 'the lights' : 'the page');
 const flat = (v: unknown, n: number) => String(v ?? '').replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** The person's own words, without the file the screen sends along (src/ui/workspace.js), and the file that is open there. */
@@ -178,17 +178,17 @@ function install(d: PartDeps) {
   }
 
   async function tryNamed(job: Job, ctx: ToolCtx, page: string, words: string, limit: number, most: number, after: boolean): Promise<string> {
-    let text = '', trials = 0; const began = Date.now(), until = began + limit, left = () => until - Date.now();
+    let text = '', trials = 0; const line = lineOf(words), began = Date.now(), until = began + limit, left = () => until - Date.now();
     try {
       const pages = core.parts.pages, w = pages.find(undefined, ctx);
       const seen: Seen = { page, after, open: null as unknown as Trial, tried: [], risky: [], ends: [], late: [] };
       /** One trial on a freshly opened page. null: there was no time for it, or it could not be done. */
       const go = async (did: string, steps: string[], each = false) => {
-        let r; try { r = ready(STRICT, { page, steps, expect: [each ? 'each step looks changed' : 'looks changed'] }); } catch { return null; }      // more steps than a check may have
+        let r; try { r = ready(line, { page, steps, expect: [each ? 'each step looks changed' : 'looks changed'] }); } catch { return null; }      // more steps than a check may have
         if (ctx.signal.aborted) return null;
         if (left() < limit / 5) { if (did) seen.late.push(did); return null; }
         trials++;
-        try { return { r, t: (await pages.trial(w, page, r.steps, ctx, false, left(), after ? true : 'whole')).trial as Trial }; } catch { if (did && !ctx.signal.aborted && left() < 500) seen.late.push(did); return null; }
+        try { return { r, t: (await pages.trial(w, page, r.steps, ctx, false, left(), after ? true : 'whole', true)).trial as Trial }; } catch { if (did && !ctx.signal.aborted && left() < 500) seen.late.push(did); return null; }
       };
       const hint = (f: string) => f.replace(/^the check could not be carried out: /, '').replace(/\. Either the page lacks this[\s\S]*$/, '');
       const one = async (did: string, steps: string[], each = false) => { const g = await go(did, steps, each); if (!g) return; const v = judge(g.r, g.t);
@@ -206,8 +206,8 @@ function install(d: PartDeps) {
         const g = await go('press Space', ['press Space', ...(presses.length < 10 ? presses : [])], true); if (!g) return;
         const whole = g.t.stuck === undefined && g.t.seen.length >= g.r.steps.length + 1, cut = (from: number, n: number): Trial => ({ ...g.t, seen: g.t.seen.slice(from, from + n + 1), faults: g.t.faults.filter(f => f.step > from && f.step <= from + n).map(f => ({ ...f, step: f.step - from })) });
         if (!whole) { const v = judge(g.r, g.t); return void seen.tried.push({ did: 'press Space', ok: false, facts: hint(v.facts) }); }
-        const v = judge(ready(STRICT, { page, steps: ['press Space'], expect: ['looks changed'] }), cut(0, 1));
-        const after = g.r.steps.length > 1 ? judge(ready(STRICT, { page, steps: presses, expect: ['each step looks changed'] }), cut(1, presses.length)) : null;
+        const v = judge(ready(line, { page, steps: ['press Space'], expect: ['looks changed'] }), cut(0, 1));
+        const after = g.r.steps.length > 1 ? judge(ready(line, { page, steps: presses, expect: ['each step looks changed'] }), cut(1, presses.length)) : null;
         seen.tried.push({ did: 'press Space', ok: v.ok, facts: hint(v.facts), heard: !!g.t.seen[1].sound?.heard, ...(after ? { then: after.ok ? `With Space pressed first, each of the ${name} changed what one sees` : `With Space pressed first: ${hint(after.facts).replace(/, on a freshly opened page.*$/, '')}` } : {}) });
       })());
       if (keys.arrows.length) work.push(one(keys.arrows.length > 1 ? 'the arrow keys' : `press ${keys.arrows[0]}`, keys.arrows.map(a => `press ${a}`), keys.arrows.length > 1));

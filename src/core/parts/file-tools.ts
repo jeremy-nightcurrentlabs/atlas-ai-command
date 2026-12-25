@@ -93,7 +93,7 @@ function tools(core: Core): ToolDef[] {
   // The checks of a list are many and short: some of them run side by side.
   const SIDE = 3; let beside = 0; const waiting: (() => void)[] = [];
   /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
-  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended. 'glance': without comparing pictures */ side: boolean | 'whole' | 'glance' = false): Promise<{ start: string; trial: Trial }> {
+  const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended. 'glance': without comparing pictures */ side: boolean | 'whole' | 'glance' = false, looks?: boolean): Promise<{ start: string; trial: Trial }> {
     const read = (f: string) => {
       notPrivate(w.id, f, ctx);
       const full = ws.resolve(ws.get(w.id), f);
@@ -103,7 +103,7 @@ function tools(core: Core): ToolDef[] {
     };
     const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
     read(start);
-    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true || side === 'glance', glance: side === 'glance' });
+    const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true || side === 'glance', glance: side === 'glance', ...(looks === undefined ? {} : { looks }) });
     if (side) {
       while (beside >= SIDE) await new Promise<void>(r => waiting.push(r));
       beside++; try { return { start, trial: await go() }; } finally { beside--; waiting.shift()?.(); }
@@ -269,7 +269,7 @@ function tools(core: Core): ToolDef[] {
 
     look({
       name: 'try_page', title: 'Try out a web page',
-      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows, whether anything besides the text changed, what can be heard, and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Every call opens the page anew with nothing saved, so make the entries you need in the same call. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello in #name" (or in the field with that label; a date as 2026-12-31), "wait 500" (milliseconds), "look" (a picture of the page at that moment, for models that can see; without it you get one of the end), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself).',
+      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows, whether anything besides the text changed, what can be heard, and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Every call opens the page anew with nothing saved, so make the entries you need in the same call. Steps: "press ArrowLeft x3" (or Enter, Space, a letter), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "type hello in #name" (or in the field with that label; a date as 2026-12-31), "wait 500" (milliseconds; the clock of the page stands still between the steps, so it moves on by exactly this, and by 300 with a press or a click), "look" (a picture of the page at that moment, for models that can see; without it you get one of the end), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself).',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The page, for example "game.html".' },
         steps: { type: 'array', items: { type: 'string' }, description: `What to do on the page, in order, up to ${MOST_STEPS}. For example ["click New game", "press ArrowLeft", "js score"]. "click js [ball.x, ball.y]" clicks where a script says something is, and "reload" opens the page again with what it saved. Leave out to only open it.` } } },
       available: ctx => !!room && anyWorkspace() && !ctx.remote,

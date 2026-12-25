@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { compareTune, tuneSays } from './tunes.ts';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look' | 'reload'; text: string; times: number; ms: number; x?: number; y?: number };
-type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** after a click on a place: whether something changed right there. Missing when that place changes by itself */ near?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
+type View = { text: string; more?: boolean; /** the words of a long page, for the checks: a model gets only the beginning */ all?: string; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** after a click on a place: whether something changed right there. Missing when that place changes by itself */ near?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
 /** One or two may be meant, such as a star. '' : nothing to say. */
 type Covered = { of: number; count: number; some: [string, string][]; over?: { what: string; things: number } };
 /** How much of a page moves by itself, in percent, before a small change can be missed. Falling snow alone stays under 0.1. */
@@ -60,7 +60,7 @@ export function parseSteps(list: unknown): Step[] {
 }
 
 /** Opens the page, does the steps and says what happened. `args`: extra start words, for the tests. */
-export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: Site; signal: AbortSignal; command?: string[] | null; pictures?: boolean; /** do no steps on a page that breaks while it opens */ halt?: boolean; /** compare no pictures: only words, sound and faults, in a fraction of the time */ glance?: boolean; longest?: number }): Promise<Trial> {
+export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: Site; signal: AbortSignal; command?: string[] | null; pictures?: boolean; /** do no steps on a page that breaks while it opens */ halt?: boolean; /** compare no pictures: only words, sound and faults, in a fraction of the time */ glance?: boolean; /** whether something looks different matters more than how much time passes in the page. Left out: unless a step waits or reads a value */ looks?: boolean; longest?: number }): Promise<Trial> {
   const cmd = o.command === undefined ? roomCommand() : o.command;
   if (!cmd) return Promise.reject(new Error('Pages cannot be tried here, because the window of Atlas is not installed on this PC.'));
   if (o.signal.aborted) return Promise.reject(new Error('Stopped.'));
@@ -99,7 +99,7 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
       } else if (m.type === 'done') end(null, m as Trial);
       else if (m.type === 'failed') end(new Error(o.site ? `The page could not be opened: ${String(m.why ?? '').replace(/^Error: /, '').slice(0, 200)}` : 'The page could not be opened in the closed room.'));
     });
-    child.send({ type: 'open', start: o.start, steps: o.steps, site: o.site, pictures: !!o.pictures, halt: !!o.halt, glance: !!o.glance }, e => { if (e) end(new Error('The closed room for trying pages could not be started.')); });
+    child.send({ type: 'open', start: o.start, steps: o.steps, site: o.site, pictures: !!o.pictures, halt: !!o.halt, glance: !!o.glance, looks: o.looks ?? !o.steps.some(s => s.do === 'wait' || s.do === 'js') }, e => { if (e) end(new Error('The closed room for trying pages could not be started.')); });
   });
 }
 

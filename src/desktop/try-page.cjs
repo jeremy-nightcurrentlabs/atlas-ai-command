@@ -52,7 +52,7 @@ const FIRST = `(() => { const say = (k, t) => { try { atlasTrySays(JSON.stringif
   AN.disconnect = function (...a) { const r = disconnect.apply(this, a); try { if (a[0] === this.context.destination && out.has(this.context)) disconnect.call(this, ear(this.context)); } catch {} return r; };
   const set = AudioParam.prototype.setValueAtTime; AudioParam.prototype.setValueAtTime = function (v, t) { if (!firsts.has(this)) firsts.set(this, v); return set.call(this, v, t); };
   for (const K of ['AudioScheduledSourceNode', 'AudioBufferSourceNode']) { const P = window[K]?.prototype; if (!P) continue;
-    if (Object.hasOwn(P, 'start')) { const start = P.start; P.start = function (when = 0, ...a) { const r = start.call(this, when, ...a); try { if (live(this.context) && S.length < 5000) { const at = Math.max(when, this.context.currentTime), n = { node: this, c: this.context, at, end: this.buffer && !this.loop ? at + (a[1] ?? this.buffer.duration) / (this.playbackRate.value || 1) : Infinity, hz: this.frequency ? firsts.get(this.frequency) ?? this.frequency.value : 0 }; S.push(n); this.addEventListener('ended', () => { n.end = Math.min(n.end, n.c.currentTime); }); } } catch {} return r; }; }
+    if (Object.hasOwn(P, 'start')) { const start = P.start; P.start = function (when = 0, ...a) { window.__atlasClock?.tie(); const r = start.call(this, when, ...a); try { if (live(this.context) && S.length < 5000) { const at = Math.max(when, this.context.currentTime), n = { node: this, c: this.context, at, end: this.buffer && !this.loop ? at + (a[1] ?? this.buffer.duration) / (this.playbackRate.value || 1) : Infinity, hz: this.frequency ? firsts.get(this.frequency) ?? this.frequency.value : 0 }; S.push(n); this.addEventListener('ended', () => { n.end = Math.min(n.end, n.c.currentTime); }); } } catch {} return r; }; }
     if (Object.hasOwn(P, 'stop')) { const stop = P.stop; P.stop = function (when = 0) { const r = stop.call(this, when); try { const n = S.findLast(n => n.node === this); if (n) { const e = Math.max(when, this.context.currentTime); n.plan ??= e; if (n.end > this.context.currentTime) n.end = e; } } catch {} return r; }; } }
   const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'], name = hz => { const m = Math.round(12 * Math.log2(hz / 440)) + 69; return m > 0 && m < 128 ? names[m % 12] + (Math.floor(m / 12) - 1) : '?'; };
   Object.defineProperty(window, '__atlasSound', { enumerable: false, value: () => {
@@ -65,11 +65,40 @@ const FIRST = `(() => { const say = (k, t) => { try { atlasTrySays(JSON.stringif
     return { heard: peak > 0.001 || media > 0, now: groups(real.filter(n => n.at <= t(n) && n.end > t(n))).length, later: groups(real.filter(n => n.at > t(n))).length, held: [...out.keys()].some(c => c.state === 'suspended'),
       notes: groups(S.filter(n => n.hz)).slice(0, 120).map(n => name(n.hz) + (n.plan > n.at && n.plan - n.at < 60 ? ' ' + (Math.round((n.plan - n.at) * 100) / 100) + 's' : '')) }; } }); })()`;
 
+// The page's clock. While Atlas looks, a game went on: "press ArrowUp, wait 1000" had passed three seconds in it, a right check failed, and
+// a model repaired what worked for half an hour. So the page's time stands still while it is looked at, and runs exactly as long as a step says.
+// Timers, drawing, dates and the moving parts of a style sheet all go by it. Once sound was started it runs like any clock, because sound cannot wait.
+const CLOCK = `(() => { if (window.top !== window) return; const P = Performance.prototype, real = P.now, D = Date, raf = window.requestAnimationFrame.bind(window), set = window.setTimeout.bind(window), clear = window.clearTimeout.bind(window);
+  const birth = D.now() - real.call(performance); let gone = 0, since = real.call(performance), going = true, until = Infinity, done = null, frames = 0, ids = 1, wake = null, asked = false, tied = false; const timers = new Map(), draws = new Map(), slow = new Map();
+  const now = () => { const t = gone + real.call(performance) - since; return !going ? gone : tied ? t : Math.min(until, t); };
+  P.now = function () { return now(); };
+  window.Date = new Proxy(D, { construct: (t, a, n) => Reflect.construct(t, a.length ? a : [birth + now()], n), apply: () => new D(birth + now()).toString(), get: (t, k) => (k === 'now' ? () => Math.floor(birth + now()) : Reflect.get(t, k)) });
+  const next = () => { let n = null; for (const t of timers.values()) if (!n || t.due < n.due || (t.due === n.due && t.id < n.id)) n = t; return n; };
+  const plan = () => { clear(wake); wake = null; if (!going) return; const n = next(); if (n) wake = set(tick, Math.max(0, n.due - now())); };
+  const tick = () => { if (!going) return; const n = next(); if (n && n.due <= now()) { if (n.every === null) timers.delete(n.id); else n.due = Math.max(n.due + Math.max(4, n.every), now() - 1000); plan(); if (typeof n.f === 'function') n.f.apply(window, n.args); else (0, eval)(String(n.f)); } else plan(); };
+  const add = (f, ms, every, args) => { const id = ids++; ms = Math.max(0, Number(ms) || 0); timers.set(id, { id, f, args, due: now() + ms, every: every ? ms : null }); plan(); return id; }, drop = id => { timers.delete(Number(id)); };
+  window.setTimeout = (f, ms, ...a) => add(f, ms, false, a); window.setInterval = (f, ms, ...a) => add(f, ms, true, a); window.clearTimeout = drop; window.clearInterval = drop;
+  const frame = () => { asked = false; if (!going) return; frames++; const l = [...draws]; draws.clear(); const t = now(); for (const [, f] of l) queueMicrotask(() => { f(t); }); queueMicrotask(end); };
+  const draw = () => { if (!asked && going) { asked = true; raf(frame); } };
+  window.requestAnimationFrame = f => { const id = ids++; draws.set(id, f); draw(); return id; }; window.cancelAnimationFrame = id => { draws.delete(id); };
+  // What a style sheet moves.
+  const moves = () => document.getAnimations?.().filter(a => a.playState === 'running') ?? [];
+  const still = () => { for (const a of moves()) if (a.playbackRate) { slow.set(a, a.playbackRate); a.playbackRate = 0; } }, again = () => { for (const [a, r] of slow) try { a.playbackRate = r; } catch {} slow.clear(); };
+  const stop = () => { gone = now(); going = false; clear(wake); still(); }, go = () => { if (going) return; since = real.call(performance); going = true; again(); plan(); if (draws.size) draw(); };
+  // It ends when the time is up and what was due in it is done, with at least two pictures drawn.
+  const end = () => { if (!done) return; if (now() < until || frames < 2 || next()?.due <= until) return void (draws.size ? draw() : set(() => { if (done && going) { frames++; try { tick(); } finally { end(); } } }, Math.max(1, Math.min(16, until - now())))); const d = done; done = null; if (!tied) stop(); until = Infinity; d(); };
+  const self = { stop: () => { if (!tied) stop(); }, go, tie: () => { if (tied) return; gone = now(); since = real.call(performance); tied = true; go(); }, real: () => real.call(performance), run: ms => new Promise(ok => { go(); gone = now(); since = real.call(performance); until = gone + ms; frames = 0; done = ok; draw(); end(); }),
+    /** Nothing is on its way: the page looks the same until somebody does something. soon: how long until the last thing that comes once and within ms. */
+    idle: () => !tied && !draws.size && !timers.size && !moves().length && !slow.size && !document.querySelector('video,marquee,iframe,embed,object'),
+    soon: ms => { const t = gone; if (tied || draws.size) return 0; let last = 0; for (const n of timers.values()) if (n.every !== null) return 0; else if (n.due - t <= ms) last = Math.max(last, n.due - t); return last; },
+    drawn: () => new Promise(ok => raf(() => raf(ok))) };
+  Object.defineProperty(window, '__atlasClock', { enumerable: false, value: self }); })()`;
+
 // Can what is there to be clicked really be hit? A bulb that sits behind another looks fine in a picture, and nobody notices.
 // It is asked twice, about a second apart, and once more right after when something was found. Only what lies under the same thing
 // each time, in the same place, counts: a snowflake passing by does not, nor one that happens to be back where it was. A false alarm sends a model off to repair what works, so whatever is in doubt is left out.
 const HITS = `(() => {
-  const heard = new WeakMap(), KINDS = ['click', 'pointerdown', 'mousedown'], { addEventListener } = EventTarget.prototype; const past = [];
+  const clock = () => (window.__atlasClock ? window.__atlasClock.real() : performance.now()), heard = new WeakMap(), KINDS = ['click', 'pointerdown', 'mousedown'], { addEventListener } = EventTarget.prototype; const past = [];
   EventTarget.prototype.addEventListener = function (k, f, ...a) { try { if (f && KINDS.includes(k) && this instanceof Element) { if (!heard.has(this)) heard.set(this, new Set()); heard.get(this).add(f); } } catch {} return addEventListener.call(this, k, f, ...a); };
   const does = e => [...(heard.get(e) ?? []), ...KINDS.map(k => e['on' + k]).filter(Boolean), ...(e.getAttribute('onclick') ? [e.getAttribute('onclick')] : [])];
   const kind = e => e.localName + (e.classList[0] ? '.' + e.classList[0] : '');
@@ -80,15 +109,15 @@ const HITS = `(() => {
   const blank = e => !e.checkVisibility({ opacityProperty: true }) || e.localName === 'canvas' || (!e.textContent.trim() && [e, ...[...e.querySelectorAll('*')].slice(0, 30)].every(x => { if (/^(img|video|canvas|input|select|textarea|use|image|iframe)$/.test(x.localName)) return false; const s = getComputedStyle(x);
     return x instanceof SVGElement ? x.localName === 'g' || x.localName === 'svg' || ((clear(s.fill) || s.fillOpacity === '0') && (clear(s.stroke) || s.strokeOpacity === '0')) : clear(s.backgroundColor) && s.backgroundImage === 'none' && s.boxShadow === 'none' && !parseFloat(s.borderTopWidth); }));
   const measure = ms => {
-    const until = performance.now() + ms, all = document.querySelectorAll('body *'), page = innerWidth * innerHeight, acts = new Map(), under = new Map(); let of = 0;
+    const until = clock() + ms, all = document.querySelectorAll('body *'), page = innerWidth * innerHeight, acts = new Map(), under = new Map(); let of = 0;
     if (all.length > 6000) return null;
     const box = e => e.getBoundingClientRect(), area = e => { const r = box(e); return r.width * r.height; }, mid = e => { const r = box(e); return [r.left + r.width / 2, r.top + r.height / 2]; };
     // What can be clicked, and how that is known: by its nature, by a listener of its own, or only by the hand the mouse turns into.
-    for (const e of all) { if (performance.now() > until) return 'late';
+    for (const e of all) { if (clock() > until) return 'late';
       if (e.matches('button,a[href],[role=button],input,select,textarea,label,summary')) { if (!e.disabled && e.type !== 'hidden') acts.set(e, 'nature'); }
       else if (does(e).length) acts.set(e, 'listens'); else if (getComputedStyle(e).cursor === 'pointer' && getComputedStyle(e.parentElement).cursor !== 'pointer') acts.set(e, 'hand'); }
     const above = (e, ok) => { for (let p = e.parentElement; p; p = p.parentElement) if (acts.has(p) && ok(p)) return p; return null; };
-    for (const [e, how] of acts) { if (performance.now() > until) return 'late';
+    for (const [e, how] of acts) { if (clock() > until) return 'late';
       const r = box(e), [x, y] = mid(e), size = r.width * r.height;
       if (r.width < 2 || r.height < 2 || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       if (how !== 'nature' && size > page / 4) continue;                                        // a whole board that listens for its squares
@@ -137,7 +166,7 @@ const LOOK = `(() => {
   let text = rows.map(r => { let s = ''; for (const b of r.l.sort((a, b) => a.x - b.x)) { const at = Math.max(0, Math.round(b.x / unit)); s = s ? s + ' '.repeat(Math.max(1, at - s.length)) + b.s : ' '.repeat(at) + b.s; } return s; }).join('\\n');
   const lead = Math.min(...text.split('\\n').map(l => l.length - l.trimStart().length)); if (lead > 0 && isFinite(lead)) text = text.split('\\n').map(l => l.slice(lead)).join('\\n');
   const buttons = [...document.querySelectorAll('button,a[href],[role=button],input[type=button],input[type=submit]')].filter(seen).map(e => (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim().slice(0, 40)).filter(Boolean);
-  return { labels, controls, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
+  return { labels, controls, marks: marks.slice(0, 1500), wide: innerWidth, high: innerHeight, text: text.slice(0, 2500), more: text.length > 2500, ...(text.length > 2500 ? { all: root.innerText.slice(0, 30000) } : {}), buttons: [...new Set(buttons)].slice(0, 25), canvas: document.querySelectorAll('canvas').length, modules: !!document.querySelector('script[type=module][src]') };
 })()`;
 
 // "type Ada in #name": the field that is meant, by selector, label, placeholder or name. It gets the focus, so the words go there.
@@ -197,7 +226,7 @@ function onlyReads(js) {
   return !/[`\/]|\+\+|--|\b(?:new|delete|function|await|yield|import|throw|while|for)\b|\]\s*\(|\)\s*\(/.test(code) && !/(?<![=!<>])=(?![=>])/.test(code) && [...code.matchAll(/([\w$]+)\s*\(/g)].every(m => HARMLESS.has(m[1]) || m[1] === 'return' || m[1] === 'typeof');
 }
 
-async function trial({ start, steps, site, pictures, halt, glance }) {
+async function trial({ start, steps, site, pictures, halt, glance, looks: compare }) {
   const faults = [], outside = new Set(), missing = new Set(), boxes = []; let dead = '';
   const fault = t => { t = t.replaceAll(HOME, '').replace(/\s+/g, ' ').trim().slice(0, 400); const was = faults.find(f => f.text === t); if (was) was.times++; else if (faults.length < MOST_SAID) faults.push({ text: t, times: 1, step: now }); };
   let now = 0;                                                    // the step being done; 0 while the page opens
@@ -242,13 +271,20 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
   });
   await Promise.all([cdp('Page.enable'), cdp('Runtime.enable')]);
   await cdp('Runtime.addBinding', { name: 'atlasTrySays' });
+  if (!SITE) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
   if (SITE !== 'web') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HITS });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
 
+  // exact: no more of the page's time passes than the steps say. Else more pictures are compared, which tells better whether something changed where everything moves.
+  const exact = !SITE && !compare, ACT = 300, FRAME = 40;
   // A page caught in an endless loop never answers: every question to it has a time limit.
   const soon = (p, ms = ONE_STEP) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('stuck')), ms); })]).finally(() => clearTimeout(t)); };
   const ask = async (expression, more = {}) => { const r = await soon(cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true, ...more })); return r; };
+  const clock = async (what, ms = 0) => { try { const r = await soon(cdp('Runtime.evaluate', { expression: `window.__atlasClock?.${what}`, returnByValue: true, awaitPromise: true }), ONE_STEP + ms); if (r.exceptionDetails) throw new Error('gone'); return r.result?.value; } catch (e) { if (e.message === 'stuck') throw e; await sleep(ms || 50); return undefined; } };
+  /** Lets this much of the page's time pass. */
+  const run = ms => (SITE ? sleep(ms) : clock(`run(${ms})`, ms));
+  const idle = async () => !SITE && await clock('idle()') === true;
   // was: the last two calm looks. noise: how much two looks differ by themselves; lasting: the same for what stays changed.
   // pulse: how much differed between the newest looks, without what passes by: lights that run or blink. null: there was only one look.
   let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0, pulse = null, spot = null;
@@ -259,9 +295,12 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
   // How the page looks, without what only passes by: of several moments the middle value of every point. Falling snow is gone
   // from it, a lamp that has another color is not.
   const PW = 440, PH = 320, MOMENTS = 5;
-  const calm = async () => {
-    const all = []; for (let i = 0; i < MOMENTS; i++) { if (i) await sleep(60); try { all.push((await soon(wc.capturePage(), 2000)).resize({ width: PW, height: PH }).toBitmap()); } catch { return null; } }
+  const shot = async () => { if (!SITE) await soon(clock('drawn()'), 1000).catch(() => {}); return (await soon(wc.capturePage(), 2000)).resize({ width: PW, height: PH }).toBitmap(); };
+  /** once: this very moment. Where nothing is on its way, one moment is like the next. */
+  const calm = async (once = false) => {
+    const many = once || await idle() ? 1 : MOMENTS, all = []; for (let i = 0; i < many; i++) { if (i) await run(exact ? FRAME : 60); try { all.push(await shot()); } catch { return null; } }
     if (all.some(b => b.length !== PW * PH * 4)) return null;
+    if (many === 1) return { out: all[0], all };
     const out = new Uint8Array(PW * PH * 4), v = new Array(MOMENTS);
     for (let i = 0; i < out.length; i++) { if (i % 4 === 3) continue; for (let k = 0; k < MOMENTS; k++) v[k] = all[k][i]; v.sort((a, b) => a - b); out[i] = v[MOMENTS >> 1]; }
     return { out, all };
@@ -280,41 +319,42 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
   let usual = null, usualSelf = 0; const BUSY = 0.3;
   const average = async () => {
     const sum = new Float32Array(PW * PH * 4); let n = 0;
-    for (const end = Date.now() + 2000; Date.now() < end || n < 8; n++) { if (n > 40) break; let b; try { b = (await soon(wc.capturePage(), 2000)).resize({ width: PW, height: PH }).toBitmap(); } catch { return null; } if (b.length !== sum.length) return null; for (let i = 0; i < b.length; i++) sum[i] += b[i]; await sleep(70); }
+    for (let passed = 0; passed < 2000 || n < 8; n++) { if (n > 40) break; const from = Date.now(); let b; try { b = await shot(); } catch { return null; } if (b.length !== sum.length) return null; for (let i = 0; i < b.length; i++) sum[i] += b[i]; const took = Date.now() - from; await run(SITE ? 70 : 70 + took); passed += 70 + took; }
     for (let i = 0; i < sum.length; i++) sum[i] /= n; return sum;
   };
+  const same0 = c => c?.all.length === 1;
   /** glance: only the words and the sound, without comparing pictures. */
-  const look = async (quiet = false, glance = false) => {
-    const v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0, marks: [] };
+  const look = async (quiet = false, glance = false, once = false) => {
+    const first = exact && !glance ? await calm(once) : null, v = (await ask(SITE === 'web' ? LOOK.replaceAll('2500', '6000') : LOOK)).result?.value ?? { text: '', buttons: [], canvas: 0, marks: [] };
     const part = ([x, y, w, h, s]) => [x / v.wide, y / v.high, w / v.wide, h / v.high, s], at = (v.marks ?? []).map(part), tags = (v.labels ?? []).map(part), held = (v.controls ?? []).map(part); delete v.marks; delete v.labels; delete v.controls;
     const other = (l, k) => l.filter(a => !k.some(b => a[4] === b[4])); const wide0 = v.wide, high0 = v.high; delete v.wide; delete v.high;
     if (glance) return { ...v, moved: null, ...await heard() };
     const near = [...marks, ...at, ...other(tags, labels), ...other(labels, tags)], most = [...near, ...controls, ...held]; let now, moved = null, only = false, seenAverage = false, livelier = false, stirs = 0; const looks = [];
     // "Nothing changed" is said only after three looks over about a second: a lamp that flashes may be dark at the first.
     for (let tries = 0; tries < 3; tries++) {
-      if (tries) await sleep(180);
-      if (!(now = await calm())) break;
+      if (tries) await run(180);
+      if (!(now = tries ? await calm() : first ?? await calm())) break;
       looks.push(now.out);
       // What passes by or flashes is measured on its own: more of it than before counts as a change too.
       // Tried after the first look, because it tells more there than two more looks do.
-      if (!quiet && !tries && usual && noise > BUSY) {
+      if (!exact && !quiet && !tries && usual && noise > BUSY) {
         const old = usual, a = await average(), d = a ? differs([old], [a], near, 60) : 0; seenAverage = true; usual = a;
         // A pattern that takes four seconds to come round differs from itself by as much: only what is still there at the next average counts.
         if (d > Math.max(0.3, usualSelf * 1.8)) { const b = usual = await average(), drift = b ? differs([a], [b], near, 60) : d; if (b && d > drift * 1.8 && differs([old], [b], near, 60) > drift * 1.8) { moved = Math.round(d * 100) / 100; break; } }
       }
       stirs = Math.max(stirs, ...now.all.map(p => differs([now.out], [p], [...at, ...held])));
-      if (quiet) { if (tries) break; continue; }
+      const same = now.all.length === 1; if (quiet) { if (tries || same || exact) break; continue; }
       if (!was.length) break;
       // A change is much more than the page does by itself, or it is small and still there at the next look.
       const here = async marks => {
         const m = differs(was.slice(-1), [now.out], marks); if (m > Math.max(0.006, noise * 2.5)) return m;
-        if (m <= 0.006) return 0;
-        if (looks.length < 2) { await sleep(150); const c = await calm(); if (c) looks.push(c.out); }
+        if (m <= 0.006 || exact) return 0;
+        if (looks.length < 2) { await run(150); const c = await calm(); if (c) looks.push(c.out); }
         const l = differs(was, looks.slice(-2), marks); return looks.length > 1 && l > Math.max(0.006, lasting * 2.5) ? l : 0;
       };
       moved = await here(most); only = !moved && (moved = await here(near)) > 0;
       moved = moved ? Math.max(0.01, Math.round(moved * 100) / 100) : 0;
-      livelier = stirs > Math.max(0.02, stir * 2.5); if ((moved && !only) || livelier) break;
+      livelier = stirs > Math.max(0.02, stir * 2.5); if ((moved && !only) || livelier || same || exact) break;
     }
     // A pattern that flashed and now stands still can look the same at that moment: that the flashing is gone is a change too.
     let calmer = !quiet && was.length > 0 && looks.length > 2 && !moved && !livelier && stir > Math.max(0.02, stirs * 2.5);
@@ -322,7 +362,7 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
     const ran = pulse; pulse = beat(looks);
     if (!calmer && !quiet && ran > 0.1 && looks.length > 2 && (!moved || only) && pulse * 4 < ran) {
       calmer = true;
-      for (let i = 0; i < 5 && calmer; i++) { await sleep(150); const c = await calm(); if (!c || Math.max(...looks.map(l => differs([l], [c.out], near))) * 4 >= ran) calmer = false; }
+      for (let i = 0; i < 5 && calmer; i++) { await run(150); const c = await calm(); if (!c || Math.max(...looks.map(l => differs([l], [c.out], near))) * 4 >= ran) calmer = false; }
     }
     if (!quiet && !seenAverage) usual = null;
     // Right where it was clicked: did something change there, and does that place not change by itself?
@@ -332,8 +372,8 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
       if (here(was[0], was[1]) < 3) { near1 = here(was.at(-1), looks.at(-1)) >= 4; if (near1 && !moved) moved = 0.01; }
     }
     spot = null;
-    if (quiet) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
-    if (looks.length) { was = [...was, ...looks].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
+    if (quiet && !once) { if (was.length) for (const l of looks) noise = Math.max(noise, differs(was.slice(-1), [l], near)); if (was.length > 1 && looks.length > 1) lasting = Math.max(lasting, differs(was, looks, near)); }
+    if (looks.length) { was = [...was, ...looks, ...(same0(now) ? looks.slice(-1) : [])].slice(-2); stir = quiet ? Math.max(stir, stirs) : stirs; } marks = at; labels = tags; controls = held;
     const self = quiet ? Math.round(noise * 100) / 100 : 0;
     return { ...v, moved: quiet ? null : moved, ...(self ? { self } : {}), ...(only && moved ? { only } : {}), ...(livelier ? { livelier } : {}), ...(calmer ? { calmer } : {}), ...(near1 !== undefined ? { near: near1 } : {}), ...await heard() };
   };
@@ -343,13 +383,16 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
   // On a busy PC the short time for it may run out before anything is known: then it is asked again with more time, or a covered bulb would go unnamed.
   const hits = async () => { if (SITE === 'web') return null; try { for (const ms of [30, 90, 250]) { const v = (await soon(cdp('Runtime.evaluate', { expression: `window.__atlasHits?.(${ms}) ?? null`, returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; if (v !== 'late') return v; await sleep(50); } } catch { /* only an extra */ } return null; };
 
-  let loose = false;
+  let loose = false, pure = false;
   async function doStep(s) {
     loose = false;
     if (s.do === 'look') return void await keep();
-    if (s.do === 'wait') return void await sleep(s.ms);
-    if (s.do === 'reload') { await soon(new Promise(ok => { wc.once('did-finish-load', ok); wc.reload(); }), 12000); return void await sleep(500); }
-    if (s.do === 'js') { let r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false });
+    if (s.do === 'wait') return void await run(s.ms);
+    if (s.do === 'reload') { await soon(new Promise(ok => { wc.once('did-finish-load', ok); wc.reload(); }), 12000); return void await run(500); }
+    if (s.do === 'js') { let r = null; pure = onlyReads(s.text);
+      // Chromium itself can say whether a script changes anything: it stops one that would, before it does. "rows().length" only reads, so no time passes for it.
+      if (exact && !pure) { r = await ask(s.text, { timeout: 500, replMode: true, returnByValue: false, throwOnSideEffect: true }); pure = !r.exceptionDetails && r.result?.subtype !== 'promise'; }
+      if (!pure || !r) { if (!pure && !SITE) await clock('go()'); r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false }); }
       // An answer that comes later (a promise) is waited for, but not for ever: that is slow, not stuck.
       const id = r.result?.objectId;
       if (id && !r.exceptionDetails) {
@@ -378,38 +421,42 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
     for (let i = 0; i < s.times; i++) {
       if (s.do === 'press' || s.do === 'hold') {
         const k = key(s.text); if (!k) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space or a single letter.` };
-        if (!i && !usual && noise > BUSY) usual = await average();
-        if (!i && pulse === null && noise > 0.1) { const l = []; for (let n = 0; n < 2; n++) { const c = await calm(); if (c) l.push(c.out); } if (l.length > 1) { was = l; pulse = beat(l); } }     // do the lights run at this moment?
+        if (!exact && !i && !usual && noise > BUSY) usual = await average();
+        if (!exact && !i && pulse === null && noise > 0.1) { const l = []; for (let n = 0; n < 2; n++) { const c = await calm(); if (c) l.push(c.out); } if (l.length > 1) { was = l; pulse = beat(l); } }     // do the lights run at this moment?
         await soon(cdp('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k }));
-        if (s.do === 'hold') { const end = Date.now() + s.ms; while (Date.now() < end) { await sleep(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
+        // A game that looks in every picture which keys are down sees nothing of a key that is up again at once.
+        if (s.do === 'press' && !SITE) await run(FRAME);
+        if (s.do === 'hold') { for (const end = Date.now() + s.ms, t = { at: 0 }; SITE ? Date.now() < end : t.at < s.ms; t.at += 40) { await run(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
         await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined }));
       } else {
         let at;
         if (/^js\s/.test(s.text)) {
-          const r = await ask(`(() => { let p = (${s.text.slice(3)}\n); if (typeof p === 'function') p = p(); return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
+          const r = await ask(`(() => { let p = (${s.text.slice(3)}\n); if (typeof p === 'function') p = p(); if (p instanceof Element) { p.scrollIntoView({ block: 'center', inline: 'center' }); const r = p.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, own: true }; } return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
           at = r.result?.value; if (r.exceptionDetails || !(Number.isFinite(at?.x) && Number.isFinite(at.y) && at.x >= 0 && at.y >= 0)) return { said: `"${s.text.slice(0, 100)}" gave no place on the page, so nothing was clicked. It must give [x, y] or a thing with x and y${r.exceptionDetails ? `. It failed: ${String(r.exceptionDetails.exception?.description ?? '').split('\n')[0].slice(0, 160)}` : ''}` };
         } else at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
         if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
-        loose = !!at.loose; if (s.x !== undefined || /^js\s/.test(s.text)) spot = at;
+        loose = !!at.loose; if (s.x !== undefined || (/^js\s/.test(s.text) && !at.own)) spot = at;
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
-        if (!i) { await sleep(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(); if (c) l.push(c.out); } if (l.length) was = l; if (l.length > 1) pulse = beat(l); }     // a button that only lights up under the mouse has done nothing yet
+        if (!i) { if (!exact) await run(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(exact); if (c) l.push(c.out); if (exact || c?.all.length === 1) { if (c) l.push(c.out); break; } } if (l.length) was = l; if (l.length > 1) pulse = beat(l); }     // a button that only lights up under the mouse has done nothing yet
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
       }
-      if (s.times > 1) await sleep(Math.max(40, Math.min(250, 6000 / s.times)));
+      if (s.times > 1) await run(Math.max(40, Math.min(250, 6000 / s.times)));
     }
   }
 
+  // What a step set in motion gets a moment. Something that comes once and soon, such as a search that waits until nobody types any more, is waited for.
+  const settle = async wait => { if (SITE) return sleep(SETTLE); if (exact && wait) return; await run(exact ? ACT - 4 * FRAME : SETTLE); const more = wait ? 0 : await clock('soon(600)'); if (more > 0) await run(more + 5); };
   const seen = []; let stuck = -1;
   try {
     const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
-    await sleep(700); await hits(); if (!glance) { await look(true); await look(true); } seen.push(await look(true, glance));     // several times: what moves by itself is learned first
-    if (!glance && noise > BUSY && steps.some(s => s.do === 'press' || s.do === 'click')) { usual = await average(); const b = await average(), c = usual && b ? await average() : null; if (c) { usualSelf = Math.max(differs([usual], [b], marks, 60), differs([b], [c], marks, 60), differs([usual], [c], marks, 60)); usual = c; } else usual = null; }
-    let covered = await hits(); if (covered) { await sleep(150); covered = await hits(); } if (covered) seen[0].covered = covered;
+    await run(700); await hits(); if (!glance && !await idle()) { if (!exact) await look(true); await look(true); } seen.push(await look(true, glance));     // several times: what moves by itself is learned first
+    if (!exact && !glance && noise > BUSY && steps.some(s => s.do === 'press' || s.do === 'click')) { usual = await average(); const b = await average(), c = usual && b ? await average() : null; if (c) { usualSelf = Math.max(differs([usual], [b], marks, 60), differs([b], [c], marks, 60), differs([usual], [c], marks, 60)); usual = c; } else usual = null; }
+    let covered = await hits(); if (covered) { await run(150); covered = await hits(); } if (covered) seen[0].covered = covered;
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
-    for (const s of steps) { now++; const r = await doStep(s), reads = s.do === 'js' && onlyReads(s.text); if (!reads) await sleep(SETTLE); seen.push({ ...await look(s.do === 'wait', reads || glance), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
+    for (const s of steps) { now++; const r = await doStep(s), wait = s.do === 'wait', reads = (s.do === 'js' && pure) || (exact && s.do === 'look'); if (!reads) await settle(wait); seen.push({ ...await look(wait, reads || glance, exact && wait), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
     if (!wants && !dead) await keep();
   } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
   return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };

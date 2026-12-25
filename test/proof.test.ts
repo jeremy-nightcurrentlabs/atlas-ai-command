@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, tmpDir, textCfg, finished, sleep } from './helpers.ts';
-import { checkOf, judge, ownCheck, ready } from '../src/core/proof.ts';
+import { sides, checkOf, judge, ownCheck, ready } from '../src/core/proof.ts';
 import { parseSteps, report, roomCommand, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
@@ -26,7 +26,7 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.deepEqual(r('it works', ['The lights look different', 'music can be heard', 'the sound has ended', 'Text: "Hi"', 'value changed: n', 'js: n > 1']).wants.map(w => w.kind), ['looks', 'sound', 'ended', 'text', 'changed', 'true']);
   assert.throws(() => r('x', []), /say in "expect"/); assert.throws(() => r('x', ['it is nice']), /not something Atlas can measure/);
   assert.throws(() => ready('x', { page: 'a.js', steps: [], expect: ['sound'] }), /give "page"/); assert.throws(() => r('x', ['looks changed'], ['fly away']), /A step starts with/);
-  assert.throws(() => r('key 2 works', ['looks changed'], ['wait 500']), /Without a step nothing can change/); assert.throws(() => r('x', ['sound'], Array(17).fill('press 1')), /at most 16 steps/);
+  assert.throws(() => r('key 2 works', ['looks changed'], ['wait 500']), /Without a step nothing can change/); assert.throws(() => r('x', ['sound'], Array(31).fill('press 1')), /at most 30 steps/);
   // a label is too weak for a line about lights: Atlas looks at the page as well. A number of lights can be counted.
   assert.deepEqual(r('keys 1 to 5 switch the light patterns', ['text: Pattern 2']).wants.map(w => w.kind), ['text', 'looks']); assert.deepEqual(r('keys 1 to 5 switch patterns', ['value changed: pattern']).wants.map(w => w.kind), ['changed', 'looks']);
   assert.throws(() => r('keys 1 to 5 switch the light patterns', ['text: Pattern 2'], []), /give in "steps" what the person does/);
@@ -45,7 +45,7 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.throws(() => r('House at night scene', ['looks changed'], ['wait 500']), /cannot judge whether a picture is right/);
   const file = r('One file lights.html, no internet needed', ['no faults'], ['wait 500']); assert.equal(judge(file, trial(still, still)).ok, true); assert.equal(judge(file, { ...trial(still, still), outside: ['https://x.example/a.js'] }).ok, false);
   assert.throws(() => r('House at night scene with falling snow', ['looks changed'], ['wait 500']), /cannot judge/);
-  assert.deepEqual(r('At least 30 colored bulbs', ['looks changed', 'js: bulbs.length >= 30, dots on the roof'], ['wait 500']).wants, [{ kind: 'true', js: 'bulbs.length >= 30', at: [1] }]);
+  assert.deepEqual(r('At least 30 colored bulbs', ['looks changed', 'js: bulbs.length >= 30, dots on the roof'], ['wait 500']).wants, [{ kind: 'true', js: 'bulbs.length >= 30', at: [1], left: 2 }]);
   // "js: true" is true on every page: the answer of the last script counts
   const t = r('the colors are saved', ['js: both true — all saved'], ['js a === 1', 'wait 100']); assert.equal(t.steps.length, 2); assert.equal(judge(t, trial(still, { ...still, said: 'false' }, still)).ok, false); assert.equal(judge(t, trial(still, { ...still, said: 'true' }, still)).ok, true);
   assert.throws(() => r('the colors are saved', ['js: true'], ['wait 100']), /always true/);
@@ -57,7 +57,7 @@ test('a check is read in the easy forms a small model writes, and one too weak t
   assert.throws(() => r('Stop stops the music', ['looks changed']), /"sound ended"/); assert.throws(() => r('Space plays the tune', ['text: playing']), /Put "sound"/);
   // a value is read just before the last thing the person does, and again at the end
   const v = r('the score counts', ['value changed: score', 'js: score > 0'], ['press Space', 'press 2', 'wait 200']);
-  assert.deepEqual(v.steps.map(s => `${s.do} ${s.text}`), ['press Space', 'js score', 'press 2', 'wait 200', 'js score', 'js score > 0']); assert.equal(v.last, 2);
+  assert.deepEqual(v.steps.map(s => `${s.do} ${s.text}`), ['press Space', 'js score', 'press 2', 'wait 200', 'js score', 'js score > 0', 'js score']); assert.equal(v.last, 2);
 });
 
 test('speed and "this and that" are read in the words small models used, and measured', () => {
@@ -109,8 +109,28 @@ test('a trial is judged by what was measured, not by what the page says about it
   assert.match(judge(stop, trial(view('a'), view('a'), view('Stopped'))).facts, /no sound was heard before the last step/);
   assert.match(judge(stop, trial(view('a'), view('a', 0, sound(true, 1)), view('a', 0, { ...sound(true, 1), said: 'nothing on the page is called "Stop", so nothing was clicked' }))).facts, /could not be carried out: "click Stop" could not be done/);
   const val = ready('the score counts', { page: 'a.html', steps: ['press 2'], expect: ['value changed: score', 'text: Score', 'js: score > 0'] });
-  v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 1'), view('Score 1', 0, { said: '1' }), view('Score 1', 0, { said: 'true' }))); assert.equal(v.ok, true); assert.match(v.facts, /score went from 0 to 1/);
-  v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0', 0, { said: 'false' }))); assert.match(v.facts, /score was 0 before "press 2" and the same at the end; score > 0 gave false/);
+  v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 1'), view('Score 1', 0, { said: '1' }), view('Score 1', 0, { said: 'true' }), view('Score 1', 0, { said: '1' }))); assert.equal(v.ok, true); assert.match(v.facts, /score went from 0 to 1/);
+  v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0', 0, { said: 'false' }), view('Score 0', 0, { said: '0' }))); assert.match(v.facts, /score was 0 before "press 2" and the same at the end; score > 0 is not true: it was 0/);
+});
+
+test('checks of ordinary apps: words in several places, what is there, what must not happen, and readings in their order', () => {
+  const r = (what: string, expect: string | string[], steps: string[] = []) => ready(what, checkOf({ page: 'a.html', steps, expect } as any)!), one = (what: string, expect: string, v: any) => judge(r(what, expect), trial(v));
+  // three numbers in three places, and one that stands far below
+  const sums = view('Revenue\n$21,252.15\nOrders\n72', null); assert.equal(one('the totals are right', 'text: Revenue $21,252.15, 72', sums).ok, true); assert.match(one('the totals are right', 'text: $21,252.15, 73', sums).facts, /does not show "73" at the end/);
+  assert.equal(one('the last row is there', 'text: Total due 88', view('Row 1', null, { more: true, all: 'Row 1\nTotal due 88' })).ok, true); assert.equal(one('the empty list says so', 'text: Nothing here, add one', view('Nothing yet', null)).ok, false);
+  // what is there needs no step, what somebody does needs one
+  assert.equal(r('There is a text box and an Add button', "js: !!document.querySelector('input')").wants.length, 1); assert.equal(r('A Start button', 'text: Start').wants.length, 1); assert.throws(() => r('Clicking Add adds the task', 'text: Milk'), /give in "steps"/);
+  assert.equal(r('Choosing Open shows only open tasks', 'value changed: rows().length', ['click Open']).wants[0].kind, 'changed');
+  // nothing may happen
+  const empty = r('An empty task is not added', 'value stays: tasks.length', ['click Add']), said = (x: typeof empty, a: string, b: string) => judge(x, trial(view('x'), view('x', 0, { said: a }), view('x'), view('x', 0, { said: b })));
+  assert.equal(empty.wants[0].kind, 'stays'); assert.equal(said(empty, '2', '2').ok, true); assert.match(said(empty, '2', '3').facts, /went from 2 to 3/); assert.equal(said(empty, '2', '3').hint, undefined);
+  const wrong = said(r('An empty task is not added', 'value changed: tasks.length', ['click Add']), '2', '2'); assert.equal(wrong.hint, true); assert.match(wrong.facts, /write "value stays: tasks\.length"/);
+  // two tests of one value belong to its two readings
+  const two = r('the filter works', ['js: n() === 1', 'js: n() === 2'], ['click Open', 'js n()', 'click Done', 'js n()']); assert.equal(two.steps.length, 4);
+  const at = (a: string, b: string) => judge(two, trial(view('x'), view('y'), view('y', 0, { said: a }), view('z'), view('z', 0, { said: b }))); assert.equal(at('1', '2').ok, true); assert.match(at('1', '5').facts, /n\(\) gave 5, not 2/);
+  // what it was instead
+  assert.match(judge(r('the sum', 'js: sum() === 4'), trial(view('x'), view('x', 0, { said: 'false' }), view('x', 0, { said: '5' }))).facts, /sum\(\) === 4 is not true: it was 5/);
+  assert.deepEqual([sides('a === "b == c"')?.right, sides('a && b === 1'), sides('l.filter(x => x === 1)')], ['"b == c"', null, null]);
 });
 
 test('a page that breaks proves nothing, and what it only writes to its log is no break', () => {
