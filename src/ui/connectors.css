@@ -49,6 +49,13 @@
 .cn-honest .ico { margin-top: 3px; flex: none; }
 #cn-own { margin-top: 22px; }
 #cn-own .panel-head { flex-wrap: wrap; }
+#cn-apps { margin-top: 22px; }
+.cn-app-list { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 8px; }
+.cn-app-list li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); }
+.cn-app-fill { display: grid; gap: 10px; margin: 14px 0; }
+.cn-app-fill .cn-app-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.cn-app-fill .cn-app-line > span:first-child { flex: 0 0 90px; font-weight: 650; }
+.cn-app-fill code { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; user-select: all; }
 .cn-ownform { display: grid; gap: 12px; max-width: 640px; }
 .cn-ownform .field { margin: 0; }
 .cn-refused:empty { display: none; }

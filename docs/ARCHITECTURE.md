@@ -71,6 +71,9 @@ on private network addresses, and only once the owner opened it for people, link
   Context Protocol. A trusted list ships with Atlas; nothing connects until the owner adds it.
   Services that want an account are signed in to in the owner's own browser (`connector-signin.ts`: OAuth 2.1 with
   PKCE, as the protocol's 2026-07-28 text describes it).
+- **Programs on this PC** (`parts/apps.ts`, `src/ui/apps.js`): an address on 127.0.0.1 with `GET /v1/models` and `POST /v1/chat/completions`, for programs
+  that speak the OpenAI-compatible way. It listens only while a program is connected. The program's tools travel the way those of a linked PC do (`hands.ts`):
+  described to the model, never used here. `here` on a request keeps it away from the pool.
 - **The owner's own plans** (`brains/chatgpt.ts`, `brains/grok.ts`, `parts/plans.ts`, `src/ui/plans.js`): ChatGPT through OpenAI's sign-in for open-source programs
   (the browser, a door on 127.0.0.1, passes that are renewed once for all requests) and its Responses API. Grok through Grok Build, started as `grok agent stdio`
   with a `GROK_HOME` of its own; it gets the tools of the request over MCP on 127.0.0.1. A round ends when it asks for tools, and it waits while `jobs.ts` uses

@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Use Atlas in other programs on your PC:** the Connectors screen can connect your mail program, or any program that takes an "OpenAI-compatible" address, to your own models. Each program gets its own key, and what it sends stays on this PC.
 - **Atlas for Macs:** one file for Apple chips and one for Intel processors.
 - **Atlas for arm64:** Windows on Snapdragon, and Linux, each with engines for NVIDIA, for other cards and for the processor.
 - Every file is now tried on its own kind of computer before a version comes out. If one check fails, nothing comes out.

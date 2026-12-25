@@ -104,7 +104,7 @@ export type Job = {
 
 export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; later?: boolean; check?: boolean; after?: unknown;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -244,6 +244,7 @@ export class Jobs extends EventEmitter {
       if (!stay && mesh && !brain.pool && (brain.managed || brain.usesLocalGpu)) job.auto = true;
     }
     if (a.theirTools) job.theirTools = a.theirTools;
+    if (a.here) job.awayTried = true;                        // asked for on this PC only: the pool is never asked
     job.useTools = a.theirTools ? false : a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
     job.workspaceId = typeof a.workspaceId === 'string' && /^[0-9a-f]{12}$/.test(a.workspaceId) ? a.workspaceId : undefined;
     try { return this.begin(job); } catch (e) { this.shown.end(job.id); throw e; }
@@ -956,7 +957,7 @@ export class Jobs extends EventEmitter {
   private story(job: Job): string {
     const bits: string[] = [];
     if (job.ranOn) bits.push('ran on ' + job.ranOn);
-    if (job.handBack) bits.push('a step of work on the PC that asked');
+    if (job.handBack) bits.push(job.space === 'app' ? 'a step of work of the program that asked' : 'a step of work on the PC that asked');
     if (job.toolSteps) bits.push(`used tools in ${job.toolSteps} step${job.toolSteps > 1 ? 's' : ''}`);
     if (job.pauses) bits.push(`paused ${job.pauses} time${job.pauses > 1 ? 's' : ''}`);
     if (job.pauses && job.kind === 'text' && job.restarts < job.pauses) bits.push('continued where it stopped');
