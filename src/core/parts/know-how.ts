@@ -2,7 +2,7 @@
 // told their names in a few words, so that it knows when to look. See knowhow.ts for where the sheets come from.
 import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { sheetsFor, findSheet, listSheets, plainName, OWN } from '../knowhow.ts';
+import { sheetsFor, findSheet, fitting, listSheets, plainName, OWN } from '../knowhow.ts';
 
 function install(d: PartDeps) {
   const { core } = d, { tools } = core;
@@ -23,11 +23,11 @@ function install(d: PartDeps) {
     },
   });
   /** What a model is told at the start of work in a workspace. Nothing where the tool is not offered or would be asked about. share: the letters it may take. */
-  const told = (workspaceId: string, ctx: ToolCtx, share = 6000): string => {
+  const told = (workspaceId: string, ctx: ToolCtx, share = 6000, request = ''): string => {
     if (tools.wouldAsk('how_to', ctx)) return '';
-    const all = sheetsFor(core.workspaces, workspaceId);
-    if (share < 3000) return `Know-how sheets with tested code and correct facts. Read one with how_to before you write such code: ${listSheets(all, true)}.`.slice(0, Math.max(500, share));
-    return `Know-how sheets with tested code and correct facts. Before you write code for one of these, read its sheet with how_to, for example how_to {"name":"play-tune"}. Your memory of such details is often wrong.\n${listSheets(all)}`;
+    const all = sheetsFor(core.workspaces, workspaceId), fits = fitting(all, request), first = fits.length ? `\nThese fit this request, so read them before you write the code: ${fits.join(', ')}.` : '';
+    if (share < 3000) return `Know-how sheets with tested code and correct facts. Read one with how_to before you write such code: ${listSheets(all, true)}.`.slice(0, Math.max(500, share)) + first;
+    return `Know-how sheets with tested code and correct facts. Before you write code for one of these, read its sheet with how_to, for example how_to {"name":"play-tune"}. Your memory of such details is often wrong.\n${listSheets(all)}${first}`;
   };
   core.parts.knowHow = { told };
 }

@@ -7,7 +7,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
-import { builtIn, findSheet, listSheets, sheetsFor } from '../src/core/knowhow.ts';
+import { builtIn, fitting, findSheet, listSheets, sheetsFor } from '../src/core/knowhow.ts';
 import { TUNES } from '../src/core/tunes.ts';
 import { faultIn } from '../src/core/codecheck.ts';
 
@@ -152,6 +152,13 @@ test('controls: keys act once a press, work at once, do not scroll, and a button
   assert.deepEqual(did, [2, 5, 'jump']); p.byId.get('left').fire('pointerdown'); assert.equal(p.run("axis('ArrowLeft', 'ArrowRight')"), -1);
 });
 
+test('the sheets that fit a request are named with it, and none for a request about something else', () => {
+  const all = builtIn(), fits = (s: string) => fitting(all, s);
+  const show = fits('Build a Christmas light show in one file with falling snow and colored bulbs along the roof, windows and a tree. Number keys switch patterns. Add a Play button for "Jingle Bells" with the browser\'s own sound, lights flashing in time to the notes, and remember my colors and speed when I reopen the page.');
+  for (const n of ['draw-scene', 'play-tune', 'tune-jingle-bells']) assert.ok(show.includes(n), `${n} is missing in ${show.join()}`);
+  assert.deepEqual(fits('Why is my printer slow?'), []); assert.deepEqual(fits('Write a letter to the bank'), []); assert.ok(fits('a Python script that reads a CSV file and adds up one column').includes('python-csv'));
+});
+
 test('things placed along a roof lie exactly on it, evenly, on canvas and in SVG', () => {
   const p = page(); p.run(blocks('draw-scene', 'js')[0]);
   const lights: number[][] = JSON.parse(p.run('JSON.stringify(lights)')), roof: number[][] = JSON.parse(p.run('JSON.stringify(roofLine)'));
@@ -162,6 +169,10 @@ test('things placed along a roof lie exactly on it, evenly, on canvas and in SVG
   assert.deepEqual(JSON.parse(p.run('JSON.stringify([pointsAlong([[0, 0], [10, 0]], 1), pointsAlong([[0, 0], [10, 0], [10, 10]], 5), pointsAlong([[0, 0], [0, 0]], 2)])')), [[[5, 0]], [[0, 0], [5, 0], [10, 0], [10, 5], [10, 10]], [[0, 0], [0, 0]]]);
   p.run('drawHouse(document.getElementById("c").getContext("2d")); drawLights(document.getElementById("c").getContext("2d"), i => i % 2 === 0)');
   assert.deepEqual(p.drawn.find(d => d[0] === 'fillRect'), ['fillRect', 250, 250, 300, 170]); assert.equal(p.drawn.filter(d => d[0] === 'arc').length, 15);
+  // Each light on the tree lies inside one of its tiers, with its whole size.
+  const tree = JSON.parse(p.run('JSON.stringify([tree, treeLights(6, 7), treeLights(1, 1)])')); assert.equal(tree[1].length, 42);
+  for (const [x, y] of [...tree[1], ...tree[2]]) assert.ok(tree[0].tiers.some((t: any) => y >= t.top && y <= t.bottom && Math.abs(x - tree[0].x) <= t.half * (y - t.top) / (t.bottom - t.top) - 5.9), `${x}, ${y} hangs in the air`);
+  p.run('drawTree(document.getElementById("c").getContext("2d"))');
   const svg = p.el('svg'); p.ctx.svg = svg; assert.equal(p.run('svgScene(svg).length'), 15);
   assert.deepEqual(svg.children.map((c: any) => c.tag).slice(0, 3), ['rect', 'polygon', 'circle']); assert.equal(svg.children[1].attrs.points, roof.map(r => r.join(',')).join(' ')); assert.equal(Number(svg.children[2].attrs.cy), roof[0][1] + 6);
 });
