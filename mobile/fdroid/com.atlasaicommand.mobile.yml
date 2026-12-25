@@ -2,6 +2,7 @@
 # .github/workflows/fdroid.yml tries it with F-Droid's own program, on the system F-Droid builds with.
 # A later version is one more part under "Builds": its name, its commit, and what `node mobile/prepare.mjs numbers` says.
 Categories:
+  - AI Chat
   - Internet
 License: MIT
 AuthorName: NightCurrent Labs LLC
