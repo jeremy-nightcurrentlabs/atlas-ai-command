@@ -13,7 +13,7 @@ export function schema({ page, SITE, REPO, canon, release, group, changed, guide
     description: t('A free, open source program for Windows and Linux that runs AI models on your own PC.'), applicationCategory: 'UtilitiesApplication', operatingSystem: 'Windows 10, Windows 11, Linux (64-bit)', processorRequirements: 'x86-64',
     softwareVersion: release.tag.replace(/^v/, ''), releaseNotes: SITE + '/changelog.html', dateModified: release.date, downloadUrl: SITE + '/download.html', isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     license: REPO + '/blob/main/LICENSE', screenshot: ['dashboard', 'workspace', 'mesh'].map(n => `${SITE}/assets/shots/${n}-night.webp`), softwareHelp: { '@type': 'CreativeWork', url: SITE + '/guides/' }, publisher: id(ORG), author: id(ORG) });
-  const kind = { '/about.html': 'AboutPage', '/faq.html': 'FAQPage', '/guides/index.html': 'CollectionPage' }[page.url] ?? 'WebPage';
+  const kind = { '/about.html': 'AboutPage', '/faq.html': 'FAQPage', '/guides/index.html': 'CollectionPage', '/answers/index.html': 'CollectionPage' }[page.url] ?? 'WebPage';
   const node = { '@type': kind, '@id': canon + '#page', url: canon, name: title, description: page.description, inLanguage: lang, isPartOf: id(WEB), about: id(APP), publisher: id(ORG), primaryImageOfPage: { '@type': 'ImageObject', url: picture, width: 1200, height: 630 }, ...(changed ? { dateModified: changed } : {}) };
   const out = [org, web, app, node];
   // The front page repeats a few of these questions. Google wants each one marked on one page only.
@@ -22,7 +22,7 @@ export function schema({ page, SITE, REPO, canon, release, group, changed, guide
   const terms = [...html.matchAll(/<dt id="([^"]+)">([\s\S]*?)<\/dt>\s*<dd>([\s\S]*?)<\/dd>/g)];
   if (page.url.endsWith('/words.html') && terms.length) out.push({ '@type': 'DefinedTermSet', '@id': canon + '#terms', name: page.title, url: canon, hasDefinedTerm: terms.map(([, i, t, d]) => ({ '@type': 'DefinedTerm', name: plain(t), description: plain(d), url: `${canon}#${i}`, inDefinedTermSet: id(canon + '#terms') })) });
   if (!front) {
-    const steps = [['Atlas AI Command', SITE + up + '/'], ...(guide ? [[t('Guides'), at('/guides/index.html')], [group, at('/guides/index.html') + '#' + page.group]] : []), [page.nav ?? page.title, canon]];
+    const steps = [['Atlas AI Command', SITE + up + '/'], ...(page.url.startsWith('/answers/') && !page.url.endsWith('/index.html') ? [[t('Answers'), at('/answers/index.html')]] : guide ? [[t('Guides'), at('/guides/index.html')], [group, at('/guides/index.html') + '#' + page.group]] : []), [page.nav ?? page.title, canon]];
     node.breadcrumb = id(canon + '#path'); out.push({ '@type': 'BreadcrumbList', '@id': canon + '#path', itemListElement: steps.map(([name, item], i) => ({ '@type': 'ListItem', position: i + 1, name, item })) });
   }
   return JSON.stringify({ '@context': 'https://schema.org', '@graph': out }).replace(/</g, '\\u003c');

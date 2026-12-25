@@ -1,0 +1,49 @@
+<!--{"title":"How do I set up a home AI server on Ubuntu without a screen?","nav":"AI server on Ubuntu","head":"Headless home AI server on Ubuntu Server, over SSH","description":"Install one .deb on Ubuntu Server, start atlas-server, and open it in the browser of your own computer through SSH. No screen and no open port needed.","group":"begin","order":5,"words":"home AI server, headless, Ubuntu Server LLM, self hosted AI, homelab, SSH tunnel, port forwarding, old PC, old laptop, always on, remote access, NVIDIA driver server, Debian server"}-->
+<p>A headless home AI server on Ubuntu needs three things: Ubuntu Server on a 64-bit PC, a program that runs the model there, and an SSH line that brings its page to your own computer. With 16 GB of memory and no graphics card, small models run slowly. A card with 8 GB allows better ones.</p>
+<p>{{state:partly}} The server part of Atlas is tried automatically on a clean Ubuntu computer with a tiny model. No real graphics card has been used with Atlas on Linux yet.</p>
+
+<h2 id="hardware">Which old PC is good enough for a home AI server?</h2>
+<p>Any PC with a 64-bit Intel or AMD processor will do for a start. A Raspberry Pi will not: Atlas has no version for ARM processors. What you can expect, by Atlas's own sums:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">The server has</th><th scope="col">A model for it</th><th scope="col">What it is like</th></tr></thead><tbody>
+<tr><th scope="row">16 GB of memory, no card</th><td data-l="A model for it">Qwen3.5 2B or 4B</td><td data-l="What it is like">Slow. Fine for a short text you can wait for</td></tr>
+<tr><th scope="row">A card with 8 GB</th><td data-l="A model for it">Qwen3.5 9B</td><td data-l="What it is like">All of it fits on the card</td></tr>
+<tr><th scope="row">A card with 12 GB</th><td data-l="A model for it">Qwen3 14B</td><td data-l="What it is like">All of it fits on the card</td></tr>
+<tr><th scope="row">A card with 8 GB or more, and 32 GB of memory</th><td data-l="A model for it">Qwen3.6 35B A3B, 19.7 GB</td><td data-l="What it is like">Shares card and memory, once you allow that</td></tr>
+</tbody></table></div>
+<p>A server without a desktop has one advantage: no browser and no game takes part of the graphics memory. For other sizes, see <a href="/models.html">which models fit</a>.</p>
+
+<h2 id="driver">How do I install the graphics driver without a screen?</h2>
+<p>For an NVIDIA card, Ubuntu has a command that finds the driver by itself. With <code>--gpgpu</code> it takes the kind that <a href="https://ubuntu.com/server/docs/how-to/graphics/install-nvidia-drivers/index.html">Ubuntu recommends for servers and computing</a>:</p>
+<pre><code>sudo ubuntu-drivers list --gpgpu
+sudo ubuntu-drivers install --gpgpu
+sudo reboot</code></pre>
+<p>Then add the tools that belong to it, because Atlas asks one of them, <code>nvidia-smi</code>, about the card. Put the number from <code>cat /proc/driver/nvidia/version</code>, up to the first point, in place of 535:</p>
+<pre><code>sudo apt install nvidia-utils-535-server
+nvidia-smi</code></pre>
+<p>The last command should show your card. If it does not, Atlas cannot use its engine for NVIDIA.</p>
+<p>For AMD and Intel, the <code>.deb</code> of Atlas brings the driver. Your account also has to be <a href="/guides/server.html#card">allowed to use the card</a>.</p>
+
+<h2 id="start">How do I start it and open it from my own computer?</h2>
+<p>The server does the work, and your browser shows the page.</p>
+<ol class="steps">
+<li><p><strong>On the server,</strong> fetch the <code>.deb</code> with the address from the <a href="/download.html#debian">download page</a>, install it, and start it without <code>sudo</code>:</p>
+<pre><code>curl -fLO "paste the address here"
+sudo apt install ./Atlas-*.deb
+atlas-server</code></pre></li>
+<li><p><strong>On your own computer,</strong> type the SSH line it printed, with your own names, and leave it open:</p>
+<pre><code>ssh -L 4777:127.0.0.1:4777 yourname@your-server</code></pre>
+<p>Current versions of <a href="https://learn.microsoft.com/en-us/windows/terminal/tutorials/ssh">Windows 10 and 11 have SSH built in</a>, so this works in a Windows terminal too.</p></li>
+<li><p><strong>In your browser,</strong> open the address it printed. The setup measures the server, and models are downloaded to the server.</p></li>
+</ol>
+<p>To let it start with the computer, follow <a href="/guides/server.html#boot">keep atlas-server running</a>.</p>
+
+<h2 id="why-ssh">Why SSH, and not simply an open port?</h2>
+<p>Because whoever reaches the page with its key controls the program. The <code>-L</code> in the line makes port 4777 on your computer lead to port 4777 on the server, inside the encrypted SSH connection. Atlas itself listens only on the server's own address, 127.0.0.1, which no other computer can reach.</p>
+<div class="note warn"><strong>Do not forward port 4777 on your router</strong><p>The address that <code>atlas-server</code> prints has your sign-in key in it. Keep it out of chats and screenshots. For family, make <a href="/guides/people.html">invitations</a>, which open a smaller page with limits.</p></div>
+
+<h2 id="wrong">What goes wrong on a server without a screen?</h2>
+<details id="lid"><summary>The old laptop sleeps when I close the lid</summary><p>That is what Ubuntu does at the start: the setting <a href="https://manpages.ubuntu.com/manpages/noble/man5/logind.conf.5.html">HandleLidSwitch</a> is on suspend. These lines change it to ignore. Restart afterwards, and give a closed laptop room for air.</p><pre><code>sudo mkdir -p /etc/systemd/logind.conf.d
+printf '[Login]\nHandleLidSwitch=ignore\n' | sudo tee /etc/systemd/logind.conf.d/lid.conf</code></pre></details>
+<details id="closed"><summary>The page stops when I close a terminal</summary><p>If it was the SSH line on your computer, only your view is gone. Type the line again. If it was the terminal in which you started <code>atlas-server</code>, Atlas itself has ended. Set it up to start with the computer.</p></details>
+<details id="two"><summary>The SSH line says that the address is already in use</summary><p>Port 4777 on your own computer is taken, perhaps by an Atlas that runs there too. Start the server's Atlas with <code>ATLAS_PORT=5777 atlas-server</code> and use 5777 on both sides of the SSH line.</p></details>
+<details id="paths"><summary>Atlas does not find a file that is on my own computer</summary><p>Atlas sees the disk of the server. A path you type for a model or a workspace is a path there. Copy the file over first, for example with <code>scp</code>.</p></details>

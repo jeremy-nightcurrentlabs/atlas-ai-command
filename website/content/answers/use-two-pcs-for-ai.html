@@ -1,0 +1,41 @@
+<!--{"title":"Can I use two PCs together for AI?","nav":"Use two PCs for AI","head":"Use two PCs for AI: share the work or split one model","description":"Yes, in two ways: send each request to the freer PC, which saves waiting, or split one big model over both graphics cards, which gives room and costs speed.","group":"share","order":2,"words":"combine two GPUs, two computers, distributed inference, cluster, pool VRAM, multi GPU over network, llama.cpp RPC, load balancing, second PC, old gaming PC"}-->
+<p>Yes, you can use two PCs for AI, in two ways. Each request can go whole to the PC that is freer, which shortens the wait. Or one model too big for either PC is split across both graphics cards: 16 GB and 8 GB together hold a model that needs about 20 GB, but it answers more slowly.</p>
+
+<h2 id="which">Should I share the work or split one model?</h2>
+<p>Share the work if your models already fit on one card. Split a model only if it fits on neither PC.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Question</th><th scope="col">Each request to one PC</th><th scope="col">One model over two PCs</th></tr></thead><tbody>
+<tr><th scope="row">What you gain</th><td data-l="Each request to one PC">Less waiting when several requests come at once</td><td data-l="One model over two PCs">Room for a bigger model</td></tr>
+<tr><th scope="row">Is one answer faster?</th><td data-l="Each request to one PC">Only if the other PC is faster or free sooner</td><td data-l="One model over two PCs">No. It is slower than on one card with enough room</td></tr>
+<tr><th scope="row">What crosses the network</th><td data-l="Each request to one PC">Your question and the answer. Wi-Fi is enough</td><td data-l="One model over two PCs">Numbers for every word, back and forth. Use a cable</td></tr>
+<tr><th scope="row">When one PC goes off</th><td data-l="Each request to one PC">The other one carries on alone</td><td data-l="One model over two PCs">The model no longer fits</td></tr>
+<tr><th scope="row">Where the model file is</th><td data-l="Each request to one PC">On each PC that should use it</td><td data-l="One model over two PCs">On one PC. The other is sent its part</td></tr>
+</tbody></table></div>
+
+<h2 id="slower">Why is a split model slower and not twice as fast?</h2>
+<p>A model works through its layers in order. If the first layers are on one PC and the rest on the other, the second card waits while the first one works, and then the first waits for the second. This happens again for every word. You add up the memory of two cards, and not their speed.</p>
+<p>The open source engine llama.cpp can do this today, and Atlas uses that engine. By default it <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/rpc/README.md">divides a model in proportion to the free memory of each card</a>. The same page calls this part a proof of concept, fragile and insecure, and says never to run it on an open network. Take that seriously: use it only between PCs you control, in a network you trust.</p>
+
+<h2 id="first">Try this before you split a model</h2>
+<p>Two easier things often solve the same problem on one PC:</p>
+<ul>
+<li><strong>Use ordinary memory as well.</strong> Models of experts use only a small part of themselves for each word, so they can live partly outside the card. On a PC with a 16 GB card, a 37 GB model wrote <a href="/tested.html#real">88 tokens a second</a> this way.</li>
+<li><strong>Take a smaller version.</strong> Most models come in several sizes. <a href="/models.html">See which one fits</a> each of your two cards.</li>
+</ul>
+<p>If both PCs belong to you and one stands unused, there is a third way: move its card. Two cards in one PC have no network between them. Check the space, the power supply and the slots first.</p>
+
+<h2 id="atlas">How does Atlas use two PCs?</h2>
+<p>{{state:standin}} Atlas can do both. The sharing was tested with pretend models between copies of Atlas on one computer, and the split with the real engine on processors. Nobody has run either on two real PCs with two graphics cards yet, so we cannot give you a speed.</p>
+<ol class="steps">
+<li><p>Install the same version of Atlas on both PCs. Press <b class="ui">Link another PC</b> on each, compare the six-digit number and press <b class="ui">Accept</b>. <a href="/guides/link-pcs.html">Linking, step by step</a></p></li>
+<li><p>To share the work, open <b class="ui">People</b>, <b class="ui">Pool</b> and tick <b class="ui">Send my requests to a free PC by themselves when this PC is busy</b>. Atlas then compares the models, the lines and the past speed of both PCs, and says under each answer why it chose that one. <a href="/guides/mesh.html">How it chooses</a></p></li>
+<li><p>To split a model, lend the card on one PC and allow its use on the other, both under <b class="ui">Shared Model Split</b>. Both PCs need a card whose memory Atlas can measure exactly, such as NVIDIA. <a href="/guides/shared-model-split.html">Shared Model Split</a></p></li>
+</ol>
+{{shot:pool|The Pool tab in Atlas with a linked PC, the models it lends, and the choice to send requests there}}
+
+<h2 id="cable">Does the network cable matter?</h2>
+<p>For a split model, yes. A gigabit cable carries at most 125 megabytes a second, so 10 GB of a model need at least 80 seconds the first time. Atlas keeps large parts on the helping PC, so later starts are shorter. For whole requests the network hardly counts, because a question and its answer are only text.</p>
+
+<h2 id="more-questions">More questions</h2>
+<details><summary>Can the two cards be of different sizes?</summary><p>Yes. The larger card simply holds more of the model. The slower of the two still holds back every word.</p></details>
+<details><summary>Can the owner of the other PC read what I ask?</summary><p>Yes, that is possible in both ways. A whole request arrives there in full. With a split model the other PC gets numbers worked out from your words, and a skilled person could work some of the words back. Use only a PC whose owner you trust.</p></details>
+<details><summary>Can an old PC without a graphics card help?</summary><p>It can run a small model for short questions. In Atlas it cannot take part of a split model, because that needs a graphics card.</p></details>

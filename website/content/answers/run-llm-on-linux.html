@@ -1,0 +1,49 @@
+<!--{"title":"How do I run an LLM locally on Linux with a normal window?","nav":"Run an LLM on Linux","head":"Run an LLM locally on Ubuntu, Debian or Mint with a GUI","description":"Install the graphics driver, then a desktop program that brings its own engine. On Ubuntu, Debian and Mint that is one .deb file and one line to type.","group":"begin","order":2,"words":"local LLM Linux, Ubuntu AI app, Linux Mint AI, Debian, GUI, desktop app, without terminal, deb, AppImage, NVIDIA driver Ubuntu, Vulkan, AMD, llama.cpp, Fedora, Arch"}-->
+<p>To run an LLM locally on Linux with a normal window, you need two things: a working driver for your graphics card, and a desktop program that brings its own engine. On Ubuntu, Debian and Mint, Atlas is one <code>.deb</code> file of about 1 GB and one line in a terminal. After that you only click.</p>
+<p>An LLM, or large language model, is a file that has learned to write. It usually needs a little more memory than its size on disk: one of 5.2 GB takes about 6.3 GB on the card.</p>
+
+<h2 id="driver">Which graphics driver does a local LLM need on Linux?</h2>
+<p>That depends on who made your card. This step decides between quick and slow, because without a driver the model runs on the processor.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Card and system</th><th scope="col">What to do</th></tr></thead><tbody>
+<tr><th scope="row">NVIDIA on Ubuntu</th><td>Open <b class="ui">Additional Drivers</b>, choose the newest one marked "proprietary, tested", press <b class="ui">Apply changes</b> and restart. <a href="https://ubuntu.com/desktop/docs/en/26.04/how-to/graphics/install-nvidia-drivers/">Ubuntu's instructions</a></td></tr>
+<tr><th scope="row">NVIDIA on Linux Mint</th><td>Open <b class="ui">Driver Manager</b> from the menu, under Administration. Tick the driver, press <b class="ui">Apply Changes</b> and restart. <a href="https://linuxmint-installation-guide.readthedocs.io/en/latest/drivers.html">Mint's instructions</a></td></tr>
+<tr><th scope="row">NVIDIA on Debian</th><td>Follow Debian's own instructions for the NVIDIA driver, and restart.</td></tr>
+<tr><th scope="row">AMD or Intel</th><td>The card is reached through Vulkan, a common way for programs to use graphics cards. The <code>.deb</code> of Atlas installs that driver for you.</td></tr>
+</tbody></table></div>
+<p>To see if an NVIDIA driver is running, type this. It should name your card. Atlas asks the same program.</p>
+<pre><code>nvidia-smi</code></pre>
+
+<h2 id="install">How do I install it on Ubuntu, Debian or Mint?</h2>
+<p>You type one line, and everything after it happens in a window.</p>
+<ol class="steps">
+<li><p>Get the <code>.deb</code> file from the <a href="/download.html#debian">download page</a>.</p></li>
+<li><p>Open a terminal in that folder and type:</p><pre><code>sudo apt install ./Atlas-*.deb</code></pre></li>
+<li><p>Open <b class="ui">Atlas AI Command</b> from your applications. The setup measures your PC and suggests a model. Press <b class="ui">Download it</b>.</p></li>
+<li><p>Open <b class="ui">Try it</b>, type a question and press <b class="ui">Send</b>.</p></li>
+</ol>
+<p>On Fedora, Arch and others, use the AppImage. It is one file that you allow to run and then double-click. It cannot install drivers, so add your system's Vulkan driver for an AMD or Intel card. <a href="/guides/install.html#appimage">Starting the AppImage</a></p>
+
+<h2 id="deb-or-appimage">Which file is better, the .deb or the AppImage?</h2>
+<p>Take the <code>.deb</code> if your system can use it, because it brings two things that the AppImage leaves to you:</p>
+<ul>
+<li><strong>The Vulkan driver</strong> for AMD and Intel cards.</li>
+<li><strong>bubblewrap</strong>, a small program that shuts in the commands a model runs. With it, your home folder looks empty to such a command, apart from programming tools and git's settings. Without it, a command you allowed runs with all your rights. See <a href="/safety.html#commands">what a command can do</a>.</li>
+</ul>
+<p>Both keep models in <code>~/.local/share/atlas-ai-command</code>, inside your home folder. If home is on a small partition, look at the free space first.</p>
+
+<h2 id="check">How do I know that the LLM uses my graphics card?</h2>
+<p>The Dashboard in Atlas names the card, or warns that none was found. For a view from outside, ask for something long and watch the card while it writes. With an NVIDIA card, this shows its load and memory each second:</p>
+<pre><code>watch -n 1 nvidia-smi</code></pre>
+<p>For AMD and Intel, Atlas needs your account to be allowed to use the card. If it says that the card cannot be used yet, these two lines usually help. Sign out and in again afterwards.</p>
+<pre><code>sudo apt install libvulkan1 mesa-vulkan-drivers
+sudo usermod -aG render,video $USER</code></pre>
+<p>More cases are under <a href="/guides/fix-problems.html#card">slow, or the graphics card is not used</a>.</p>
+
+<h2 id="untried">What has been tried on Linux?</h2>
+<p>{{state:partly}} Less than on Windows. Each installer is opened on a clean Ubuntu computer, where a tiny model answers on the processor. Nobody has yet run Atlas on Linux with a real graphics card or a full-size model.</p>
+<p>So treat a Linux desktop with a good card as new ground. If you try it, <a href="/tested.html#help">a short report</a> helps the next person.</p>
+
+<h2 id="questions">Other questions about local AI on Linux</h2>
+<details><summary>Can I do it without typing anything at all?</summary><p>Yes, with the AppImage. In most file managers you allow it to run with a box in the file's properties, and then double-click it.</p></details>
+<details><summary>What if my Linux computer has no screen?</summary><p>Use the same <code>.deb</code>, and open Atlas from another computer. The page about <a href="/answers/ai-server-ubuntu-headless.html">an AI server on Ubuntu</a> shows how.</p></details>
+<details><summary>Can I use GGUF files I already downloaded on Linux?</summary><p>Yes. On <b class="ui">Brains</b>, look under <b class="ui">Add a brain</b> for <b class="ui">A model file on this PC</b>, and type the full path. The file stays where it is.</p></details>

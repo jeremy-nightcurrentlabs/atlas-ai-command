@@ -1,0 +1,47 @@
+<!--{"title":"How do I talk to my own AI from a chat app with Matrix?","nav":"Your AI in a chat app","head":"A Matrix bot for local AI: chat with your own PC","description":"Give your AI its own Matrix account, invite it to a room, and write to it from Element on your phone. What stays private, and what no one has tried yet.","group":"share","order":3,"words":"Element bot, homeserver, self-hosted chatbot, LLM bot, phone, messenger, group chat with AI, encrypted chat, Telegram alternative, Discord alternative"}-->
+<p>To talk to local AI from a chat app, give it a Matrix account of its own, let a program on your PC sign in to that account, and invite it to a room. You then write to this bot from an app such as Element on your phone, and your PC answers. Your PC must be on and online.</p>
+
+<h2 id="why">Why Matrix, and what does it do?</h2>
+<p>Matrix is an open network for chat. Like email, it has many servers that talk to each other, and you can choose one or run your own. Anyone may write a program that takes part, so a bot does not need the permission of one company.</p>
+<p>The way of a message is short: your phone sends it to your chat server, your PC fetches it from there, the model writes, and the answer goes back the same way. Your PC makes every connection itself. So nothing has to be opened on your router, and it works away from home.</p>
+<p>Element is one app for it, for <a href="https://element.io/en/download">the web, Android, iOS, macOS, Windows and Linux</a>.</p>
+
+<h2 id="private">What stays private?</h2>
+<p>The model runs on your PC, but the chat passes through a server. How much that server learns depends on the room:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Room</th><th scope="col">What the chat server can see</th></tr></thead><tbody>
+<tr><th scope="row">Encrypted</th><td data-l="What the chat server can see">Who writes to whom and when, and not the words</td></tr>
+<tr><th scope="row">Not encrypted</th><td data-l="What the chat server can see">Everything, your questions and the answers</td></tr>
+</tbody></table></div>
+<p>Choose an encrypted room for a bot, also when you are the only one in it. Everybody in a shared room reads what the others ask. Atlas also does not check yet whether a new device in your account is really yours, so a person who takes over your account or server could join in.</p>
+
+<h2 id="need">What do I need for a Matrix bot?</h2>
+<ul>
+<li><strong>Two accounts on a Matrix server:</strong> one for you and a new one for the bot. Never let the bot use your own.</li>
+<li><strong>A server that allows signing in with a name and a password.</strong> Atlas signs in that way. If a server offers only a sign-in page in the browser, Atlas cannot use it.</li>
+<li><strong>The rules of that server.</strong> The large public one at matrix.org asks for <a href="https://matrix.org/legal/terms-and-conditions/">an age of 18 or more and a verified email address</a>. Looked up in December 2026. Other servers have rules of their own, and some may not want bots.</li>
+<li><strong>A PC that stays awake,</strong> with a model that <a href="/models.html">fits it</a>.</li>
+</ul>
+
+<h2 id="atlas">How do I set up the bot with Atlas?</h2>
+<p>{{state:standin}} Atlas can be that bot. It was tested against a stand-in for a chat server. Nobody has connected it to a real Matrix server yet, so be ready for surprises, and use new accounts for the first try.</p>
+<ol class="steps">
+<li><p>Make the account for Atlas in your chat app, then sign out of it there.</p></li>
+<li><p>In Atlas, choose <b class="ui">Detailed</b> at the top, and open <b class="ui">People</b>, <b class="ui">Chat</b>. Put the server, the name and the password in the file it names there, <code>matrix.json</code>.</p></li>
+<li><p>Choose <b class="ui">On</b> and press <b class="ui">Yes, turn it on</b>. Atlas takes the password out of the file after signing in.</p></li>
+<li><p>On the <b class="ui">People</b> tab, press <b class="ui">Link a chat name</b> beside your own name. Atlas answers only people it knows.</p></li>
+<li><p>Make an encrypted room, invite Atlas's account and write "hello".</p></li>
+</ol>
+<p>The <a href="/guides/chat-rooms.html">guide to chat rooms</a> shows the file, every command, and what each error means.</p>
+{{shot:share-chat|The Chat tab in Atlas, where Matrix is turned on and a brain is chosen for the chat}}
+
+<h2 id="everyday">What can I do from the room?</h2>
+<p>Ask, make pictures with <code>.draw</code>, and see the line with <code>.status</code>. The owner can also free the graphics card with <code>.pause</code>, for example from the sofa before a game.</p>
+<p>Some things are kept out of the chat on purpose. A command that a model wants to run can only be allowed on the PC itself. In a shared room Atlas stays silent until somebody mentions its name or sends a command.</p>
+
+<h2 id="instead">When is a web page the better way?</h2>
+<p>Take a page in the browser if you only want to ask your own PC now and then: there is no second account and no file to write. <a href="/answers/share-local-ai-with-family.html">Share your AI with family</a> explains that way. Matrix is worth the work if you use it already, or want one room where several people and the AI write together.</p>
+
+<h2 id="more-questions">More questions</h2>
+<details><summary>Does it work with WhatsApp, Telegram or Discord?</summary><p>Not with Atlas. It speaks Matrix only.</p></details>
+<details><summary>Are messages answered that I sent while the PC was off?</summary><p>No. Atlas does not answer them later, so send them again once it runs.</p></details>
+<details><summary>Do I have to run my own Matrix server?</summary><p>No. An account on somebody else's server is enough. With your own server, you alone hold the record of who wrote when. Its address must start with <code>https://</code>, unless it runs on the same PC as Atlas.</p></details>

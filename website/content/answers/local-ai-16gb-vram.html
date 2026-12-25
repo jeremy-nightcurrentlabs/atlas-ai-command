@@ -1,0 +1,43 @@
+<!--{"title":"What local AI can a 12 GB or 16 GB graphics card run?","nav":"12 GB and 16 GB cards","head":"Local AI on 12 GB and 16 GB VRAM: what you gain","description":"12 GB of graphics memory opens 12B and 14B models. 16 GB mostly buys larger files of the same models, more video models, and longer conversations.","group":"hardware","order":2,"words":"16GB VRAM, 12GB VRAM, RTX 4080, RTX 3060 12GB, RTX 4070, RTX 4060 Ti 16GB, RTX 5060 Ti, 14B, 27B, 30B, 35B, upgrade graphics card, worth it"}-->
+<p>A 12 GB card runs 12B and 14B text models that an 8 GB card cannot hold. A 16 GB card runs the same ones in larger, less compressed files, and has room for every picture and video model in Atlas's list. Neither holds a 27B model whole: the one in the list, from {{models.date}}, needs 20.8 GB.</p>
+
+<h2 id="steps">What do 12 GB and 16 GB of VRAM add?</h2>
+<p>The step from 8 to 12 GB adds more models than the step from 12 to 16 GB. This counts the verdicts in Atlas's list, for a PC with 32 GB of ordinary memory and nothing else on the card:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">All of it fits on the card</th><th scope="col">8 GB</th><th scope="col">12 GB</th><th scope="col">16 GB</th></tr></thead><tbody>
+<tr><th scope="row">Text models, of 37</th><td>20</td><td>24</td><td>26</td></tr>
+<tr><th scope="row">Picture models, of 9</th><td>6</td><td>9</td><td>9</td></tr>
+<tr><th scope="row">Video models, of 4</th><td>1</td><td>3</td><td>4</td></tr>
+</tbody></table></div>
+<p>"Fits" here means the verdicts <b class="ui">Runs well</b> and <b class="ui">Fits, only just</b> together. The count says nothing about how good the models are.</p>
+
+<h2 id="compare">Which models fit on 12 GB, and which on 16 GB?</h2>
+<p>Here are models where the two cards differ, or where people often ask. The size is the file that Atlas would suggest for that card.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Model</th><th scope="col">12 GB card</th><th scope="col">16 GB card</th></tr></thead><tbody>
+<tr><th scope="row"><code class="plain">Qwen3.5 9B</code></th><td>Runs well, 7.8 GB</td><td>Runs well, 9.7 GB</td></tr>
+<tr><th scope="row"><code class="plain">gemma 4 12B it</code></th><td>Runs well, 6.7 GB</td><td>Runs well, 6.7 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 14B</code></th><td>Runs well, 8.4 GB</td><td>Runs well, 11.3 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 Coder 30B A3B Instruct</code></th><td>Shares card and memory, 17.3 GB</td><td>Fits, only just, 13.7 GB</td></tr>
+<tr><th scope="row"><code class="plain">gemma 4 26B A4B it</code></th><td>Shares card and memory, 14.6 GB</td><td>Shares card and memory, 14.6 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3.8 27B</code></th><td>Slower, uses memory too, 18.7 GB</td><td>Slower, uses memory too, 18.7 GB</td></tr>
+<tr><th scope="row"><code class="plain">Krea 2 Turbo</code>, pictures</th><td>Fits, only just, 9.3 GB</td><td>Runs well, 12.4 GB</td></tr>
+<tr><th scope="row"><code class="plain">FastWan 2.2 5B</code>, videos</th><td>Too big for this computer</td><td>Runs well, 14.5 GB</td></tr>
+</tbody></table></div>
+<p>Some licenses limit use for business, among them the one of Krea 2 Turbo. The <a href="/models.html">table of all models</a> shows the license of each, and you can choose your own card there.</p>
+
+<h2 id="larger-files">Is a larger file of the same model worth it?</h2>
+<p>A larger file keeps more of the original model and writes more slowly. The llama.cpp project measured <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">one 8B model in many sizes</a> on one computer: about 72 tokens a second as Q4_K_M with 4.58 GB, and 51 as Q8 with 7.95 GB. It says that compression may cost some accuracy. How much you would notice in your own work is something to try, not something a table can tell.</p>
+<p>There is a third use for the room: a longer conversation. When a model leaves space, Atlas gives it a longer memory, up to 32,768 tokens instead of 8,192. So a model that fits easily can be the more useful one for work on files.</p>
+
+<h2 id="big-ones">Can 16 GB run a 27B, 30B or 35B model?</h2>
+<p>That depends on how the model is built. Names with an "A" part, such as 35B A3B, are made of experts: 35 billion parameters in all, about 3 billion in use for each word. Those share the work between card and ordinary memory well.</p>
+<p>{{state:real}} On a PC with a 16 GB RTX 4080 and 32 GB of ordinary memory, <code class="plain">Qwen4 35B A3B</code>, a 37 GB file, wrote 88 tokens a second with the settings Atlas works out. That is one model on one PC.</p>
+<p>An ordinary 27B model has no such parts. On a 16 GB card about three quarters of <code class="plain">Qwen3.8 27B</code> would lie on the card, and every word waits for the rest. How to allow sharing, and what it costs, is on the page about <a href="/answers/model-too-big-for-vram.html">models too big for the card</a>.</p>
+
+<h2 id="buying">Should I look at 12 GB or 16 GB when buying?</h2>
+<p>By the sums above, 12 GB is enough if you want text models up to 14B and pictures. 16 GB makes sense for larger files, longer conversations, video models, or big models of experts. For those, plan 32 GB of ordinary memory too: the 35B models here take about 18 to 20 GB of it.</p>
+<p>Try before you spend. Atlas is free, and shows its verdicts for the card you already have.</p>
+
+<h2 id="untried">What has nobody tried yet?</h2>
+<p>{{state:partly}} The 16 GB card we used was an RTX 4080 with Windows 11. No 12 GB card has run Atlas, so everything about 12 GB here is a sum. No video model has run on a real card, and only one of the nine picture models has. <a href="/tested.html#cards">Which cards were tried</a></p>
+<details><summary>Can two cards with 8 GB replace one with 16 GB?</summary><p>Not inside one PC: Atlas uses one card there. With two linked PCs, <a href="/guides/shared-model-split.html">Shared Model Split</a> can put parts of a model on both cards. It is slower than one card with enough memory, and has only been tested without real cards.</p></details>
+<details><summary>Can a 16 GB card keep two models ready?</summary><p>Yes, if they fit together. Two that need 5.5 and 6.6 GB do, for example. Atlas keeps such models loaded side by side, and lets bigger ones take turns.</p></details>

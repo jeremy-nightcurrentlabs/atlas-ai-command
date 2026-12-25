@@ -76,6 +76,7 @@ export function pageIn(html, translate, lang) {
     const swap = s => () => p.s + esc(s) + l[e].s;
     if (/\sdata-(?:version|n|hash)\b/.test(p.at)) return [/data-n\b/.test(p.at) ? '#n' : '#version', all];
     if (/\sdata-size=/.test(p.at)) return ['#size', swap(sizeIn(inside(), lang))];
+    if (/\sdata-names=/.test(p.at)) return ['#names', swap(new Intl.ListFormat(lang).format(unesc(/data-names="([^"]*)"/.exec(p.at)[1]).split('|')))];
     if (/\sdata-date\b/.test(p.at)) return ['#date', swap(day(inside() + ' UTC'))];
     if (p.tag === 'time') return ['#date', swap(day(/datetime="([^"]+)"/.exec(p.at)[1]))];
     if (/\sclass="(?:state|since)\b/.test(p.at)) return ['#label', () => attrs(p.s) + piece(l.slice(i + 1, e)) + l[e].s];

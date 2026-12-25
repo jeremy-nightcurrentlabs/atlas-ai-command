@@ -63,7 +63,7 @@ test('every page has a link to the source code in its footer', () => {
 test('a file is not much heavier than today. Raise a limit only when the new weight is worth it', () => {
   const KB = 1000, size = f => fs.statSync(path.join(dist, f)).size, all = fs.readdirSync(dist, { recursive: true }).map(f => String(f).replaceAll('\\', '/')).map(f => f.replace(/\\/g, '/')).filter(f => fs.statSync(path.join(dist, f)).isFile());
   // Letters such as those of Russian and Thai take two or three bytes each, so a translated page may be heavier.
-  const LIMITS = [[/^(?!..\/).*\.html$/, 70], [/^..\/.*\.html$/, 140], [/\/site\.css$/, 44], [/\/site\.js$/, 36], [/^search\.json$/, 190], [/^..\/search\.json$/, 460], [/\.woff2$/, 42], [/^assets\/shots\//, 165], [/^assets\/og/, 185], [/^assets\/brand\//, 35], [/^assets\/badges\//, 8]];
+  const LIMITS = [[/^(?!..\/).*\.html$/, 70], [/^..\/.*\.html$/, 140], [/\/site\.css$/, 44], [/\/site\.js$/, 36], [/^search\.json$/, 300], [/^..\/search\.json$/, 700], [/\.woff2$/, 42], [/^assets\/shots\//, 165], [/^assets\/og/, 185], [/^assets\/brand\//, 35], [/^assets\/badges\//, 8]];
   for (const f of all) { const most = LIMITS.find(([r]) => r.test(f))?.[1]; if (most) assert.ok(size(f) <= most * KB, `${f} has ${Math.round(size(f) / KB)} KB, and the limit is ${most} KB`); }
   for (const [r] of LIMITS.filter(([r]) => !/\.\.\\\//.test(r.source))) assert.ok(all.some(f => r.test(f)), `no file fits ${r}`);
   const fonts = all.filter(f => f.endsWith('-latin.woff2')).reduce((n, f) => n + size(f), 0); assert.ok(fonts <= 62 * KB, `the fonts of an English page have ${fonts} bytes together`);
@@ -73,6 +73,17 @@ test('the texts that site.js writes are the ones that get translated', () => {
   const js = fs.readFileSync(path.join(root, 'assets/site.js'), 'utf8'), T = vm.runInNewContext(`(${/const T = (\{[\s\S]*?\n  \});/.exec(js)[1]})`);
   assert.deepEqual(Object.values(T).flatMap(x => (typeof x === 'string' ? x : Object.values(x))).sort(), [...JS_STRINGS].sort());
   for (const k of Object.keys(T)) assert.match(js, new RegExp(`T\\.${k}\\b|T\\[`), `T.${k} is used`);
+});
+
+test('robots.txt lets search engines and AI assistants in, and names what is made for them', () => {
+  const r = read('robots.txt'); assert.doesNotMatch(r, /^Disallow: *\//m); for (const x of ['GPTBot', 'OAI-SearchBot', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended', 'Bingbot']) assert.ok(r.includes(`User-agent: ${x}\n`), x);
+  assert.ok(r.includes(`Sitemap: ${SITE}sitemap.xml`)); assert.ok(r.includes(`${SITE}llms.txt`));
+});
+
+test('the pages show the grade that src/rating.json has, and first place only while it is true', () => {
+  const { score, grade, list } = JSON.parse(fs.readFileSync(path.join(root, 'src/rating.json'), 'utf8')), first = list.every(x => x[2] <= score), h = read('index.html');
+  assert.ok(h.includes(`alt="Atlas AI Command privacy rating: ${grade} (${score}/100)"`)); assert.equal(/top score for privacy/i.test(h), first);
+  if (first && list.filter(x => x[2] === score).length > 1) assert.match(h, /Joint top score/);
 });
 
 test('every class has a style or is used by site.js', () => {

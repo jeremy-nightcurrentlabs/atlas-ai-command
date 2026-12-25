@@ -1,0 +1,31 @@
+<!--{"title":"The privacy rating of Atlas","head":"Atlas AI Command privacy rating on Privacy Ratings","description":"What Privacy Ratings says about Atlas AI Command: the grade, the eight questions behind it, how other AI assistants score, and the one answer that is a no.","words":"privacy score, privacyratings.com, most private AI assistant, private AI, audit, badge, grade, ChatGPT privacy, Ollama privacy, Jan"}-->
+<p>Privacy Ratings is an independent, open source website that gives apps and services a grade for privacy. Atlas has grade {{rating.grade}}, with {{rating.score}} of 100 points. {{rating.place}} This was so on {{rating.day}}.</p>
+<div class="rating-row">{{rating.card}}<a class="btn" href="https://privacyratings.com/ai-assistants/atlas-ai-command/">See the rating on Privacy Ratings</a></div>
+
+<h2 id="questions">What do the points stand for?</h2>
+<p>Every AI assistant that runs on your own PC is asked the same eight questions. Atlas has {{rating.yes}} times yes. A question counts once, twice or three times.</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Question</th><th scope="col">Answer</th><th scope="col">What it means in Atlas</th></tr></thead><tbody>
+<tr><th scope="row">Is all of the source code public?</th><td>{{rating.answer:open_source}}</td><td>Under the MIT license, <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command">on GitHub</a>.</td></tr>
+<tr><th scope="row">No trackers and no statistics sent home?</th><td>{{rating.answer:no_trackers}}</td><td>Atlas sends its makers nothing about you. This site has no cookies. It asks GitHub for the newest version, and <a href="/privacy.html">the privacy page</a> says what GitHub sees.</td></tr>
+<tr><th scope="row">No advertising and no selling of data?</th><td>{{rating.answer:no_ads}}</td><td>There is neither. Atlas is free.</td></tr>
+<tr><th scope="row">Are your words kept out of training?</th><td>{{rating.answer:no_training}}</td><td>With a model on your PC and tools off, they stay there. An online service that you add follows its own rules.</td></tr>
+<tr><th scope="row">Can it run on your own device?</th><td>{{rating.answer:runs_locally}}</td><td>That is what Atlas is for. The setting for where work may be sent starts at <b class="ui">This PC only</b>.</td></tr>
+<tr><th scope="row">Are chats deleted, or never kept by the maker?</th><td>{{rating.answer:limited_retention}}</td><td>Atlas has no server. A question is wiped from the records of your PC once it is answered. Proofs, reminders and searches that you keep are the exceptions.</td></tr>
+<tr><th scope="row">Does it work without an account?</th><td>{{rating.answer:no_account}}</td><td>There is no account with us. Services that you add yourself may need one with them.</td></tr>
+<tr><th scope="row">Was there an independent audit in the last three years?</th><td>{{rating.answer:independent_audit}}</td><td>Nobody from outside has audited Atlas yet. This is where the missing points are.</td></tr>
+</tbody></table></div>
+
+<h2 id="others">How do other AI assistants score?</h2>
+<p>These are the grades of all {{rating.count}} AI assistants on Privacy Ratings on {{rating.day}}. Services that run online are asked a few more questions than programs on your own PC.</p>
+{{rating.table}}
+<p>The numbers come from the <a href="https://privacyratings.com/ai-assistants/">list on Privacy Ratings</a>, which is shared under the CC BY-SA 4.0 license. They are read again each time this website is built, so a grade that goes down shows here too.</p>
+
+<h2 id="limits">What does the rating not say?</h2>
+<ul>
+<li><strong>We answered the questions.</strong> The maker of Atlas sent in the answers with links to the evidence, and the maintainers of Privacy Ratings accepted them. Nobody took Atlas apart to test it.</li>
+<li><strong>It is not a certificate.</strong> A high grade says that a program is built to keep things private. It does not say that it has no faults. <a href="/safety.html">What Atlas protects you from, and what it does not</a></li>
+<li><strong>It is not about quality.</strong> How good the answers are depends on the model you choose. <a href="/tested.html">What has been tested in Atlas</a></li>
+</ul>
+
+<h2 id="check">How can I check it myself?</h2>
+<p>Each answer on <a href="https://privacyratings.com/ai-assistants/atlas-ai-command/">the page about Atlas</a> has a link to its evidence. Anybody can report a mistake there. To see what leaves your own PC, read <a href="/safety.html#leaves">what can leave your PC</a> and set the limits under <a href="/guides/privacy-settings.html">Privacy settings</a>.</p>

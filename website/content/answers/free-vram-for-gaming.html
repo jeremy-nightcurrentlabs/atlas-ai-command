@@ -1,0 +1,45 @@
+<!--{"title":"How do I free my graphics memory before a game?","nav":"Free the card for a game","head":"Free up VRAM for gaming: pause AI, keep the answer","description":"A loaded AI model holds gigabytes of graphics memory even when it is idle. Unload it before the game. In Atlas, Pause does that and keeps the answer.","group":"hardware","order":6,"words":"free VRAM, clear GPU memory, unload model, game stutters, gaming and AI, low FPS, VRAM full, pause AI, Task Manager, dedicated GPU memory, close model"}-->
+<p>To free graphics memory before a game, unload the AI model or end the program that holds it. A loaded model keeps its place on the card even when it writes nothing: a 9B model takes about 6 of 8 GB. In Atlas, press <b class="ui">Pause</b>. The models leave the card, and a half-written answer goes on later.</p>
+
+<h2 id="pause">How do I pause AI without losing the answer?</h2>
+<ol class="steps">
+<li><p>Right-click the Atlas icon near the clock and choose <b class="ui">Pause (save place, free the graphics card)</b>. Or press <b class="ui">Pause</b> on the <b class="ui">Dashboard</b>.</p></li>
+<li><p>On the Dashboard, read the line below the switch. It says how much graphics memory was free before, and how much is free now.</p></li>
+<li><p>Play.</p></li>
+<li><p>Press <b class="ui">Open</b> afterward. Atlas loads the model again and carries on with what was paused.</p></li>
+</ol>
+<p>Atlas stays paused until you press Open, also after a restart of the PC. If nothing answers the next morning, look there first.</p>
+
+<h2 id="kept">What is kept, and what starts again?</h2>
+<div class="table"><table class="stack"><thead><tr><th scope="col">What was running</th><th scope="col">After Open</th></tr></thead><tbody>
+<tr><th scope="row">An answer from a model that Atlas runs</th><td>Goes on from the word where it stopped</td></tr>
+<tr><th scope="row">An answer from a model server you added yourself</th><td>May start again from the beginning</td></tr>
+<tr><th scope="row">A picture or a video</th><td>Starts again from the beginning, with the same <a href="/guides/words.html#seed">seed</a></td></tr>
+<tr><th scope="row">Questions waiting in line</th><td>Wait, and are answered in turn</td></tr>
+</tbody></table></div>
+<p>If a picture is nearly done, choose <b class="ui">Finish, then hold</b> instead. Running work is finished first, and then the models leave the card. <b class="ui">Stop</b> frees the card too, but running and paused work is lost.</p>
+
+<h2 id="how-much">How much VRAM does an AI model hold?</h2>
+<p>About the size of its file and 1 to 2 GB more. These sums are from Atlas's list of {{models.date}}, with the file it suggests for each card:</p>
+<div class="table"><table class="stack"><thead><tr><th scope="col">Model</th><th scope="col">Card</th><th scope="col">Holds about</th><th scope="col">Left for a game</th></tr></thead><tbody>
+<tr><th scope="row"><code class="plain">Qwen3.5 4B</code></th><td>8 GB</td><td>5.5 GB</td><td>2.5 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3.5 9B</code></th><td>8 GB</td><td>6.3 GB</td><td>1.7 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 14B</code></th><td>12 GB</td><td>9.7 GB</td><td>2.3 GB</td></tr>
+<tr><th scope="row"><code class="plain">Qwen3 14B</code></th><td>16 GB</td><td>12.9 GB</td><td>3.1 GB</td></tr>
+</tbody></table></div>
+<p>The desktop and other programs take part of what is left. When a game finds too little graphics memory, it can stutter or need lower settings.</p>
+
+<h2 id="check">How do I check that the memory is free?</h2>
+<p>On Windows, open Task Manager, then <b class="ui">Performance</b>, and choose the graphics card. "Dedicated GPU memory" is <a href="https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/">the memory on the card itself</a>. Look at it before and after you unload a model.</p>
+<p>Do not go by the column of the same name under Details. Microsoft describes <a href="https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/gpu-process-memory-counters-report-wrong-value">a known fault</a> in Windows 10, version 1709 and later, that can make the number for a single program too high. The Performance page shows the right one.</p>
+
+<h2 id="forget">What if I forget to pause?</h2>
+<p>A model in Atlas that nobody has used for 5 minutes leaves the card by itself. You can change the time: the <a href="/guides/dashboard.html#memory">Dashboard guide</a> says where. So if you have not asked anything for a while, there may be nothing left to free.</p>
+<p>While the game runs, Atlas counts the memory it holds. A new question then waits if its model does not fit beside the game. But a model that does fit is loaded, and the game may slow down while it works. Press Pause if you share your PC with other people, because their questions arrive while you play.</p>
+<p>Pause has limits. It frees what Atlas started. A model server that you run yourself keeps its memory until you unload the model there.</p>
+
+<h2 id="tried">What has been tried?</h2>
+<p>{{state:real}} Pausing a real answer in the middle of a sentence, freeing the card and carrying on worked on a Windows 11 laptop with an NVIDIA RTX 4060 with 8 GB. Nobody has measured what it does to the speed of a game. On AMD and Intel cards it has not been tried on a real one. <a href="/tested.html">What is tested</a></p>
+<details><summary>Is closing the Atlas window enough?</summary><p>No. Atlas goes on working behind the icon near the clock. Choose <b class="ui">Pause</b>, or <b class="ui">Quit Atlas AI Command</b> in the menu of that icon. An answer that was being written keeps its place when you quit, too.</p></details>
+<details><summary>Can I free one model and keep another?</summary><p>Yes. On the Dashboard, press <b class="ui">Unload</b> beside the model that should go. Atlas loads it again when it is needed.</p></details>
+<details><summary>How long does it take to come back?</summary><p>The model has to be read from the disk into the graphics memory again before the answer goes on. That depends on the size of the model and the speed of your disk. We have not timed it.</p></details>
