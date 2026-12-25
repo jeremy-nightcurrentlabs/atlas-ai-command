@@ -145,12 +145,16 @@ export function withoutHidden(env: Record<string, string>, platform: NodeJS.Plat
 export function realHome(home = os.homedir()): string { try { return fs.realpathSync(home); } catch { return ''; } }
 
 /** Linux: the bubblewrap arguments. Later mounts are laid over earlier ones, so the order matters. `home` is its real path, or '' when there is none. */
-export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; noNetwork?: boolean; show?: string }): string[] {
+export function bwrapArgs(p: { program: string; args: string[]; cwd: string; workspace: string; scratch: string; dataDir: string; home: string; uid?: number; exists?: (p: string) => boolean; real?: (p: string) => string; noNetwork?: boolean; show?: string }): string[] {
   const exists = p.exists ?? ((x: string) => fs.existsSync(x));
   const uid = p.uid ?? (typeof process.getuid === 'function' ? process.getuid() : 0);
   const a = ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--tmpfs', '/tmp'];
-  for (const d of SOCKET_DIRS(uid)) if (exists(d)) a.push('--tmpfs', d);                 // no local connections to the owner's programs
-  for (const f of SOCKET_FILES) if (exists(f)) a.push('--ro-bind', '/dev/null', f);
+  // No local connections to the owner's programs. Each place once and by its real name: /var/run is a link to /run on most
+  // systems, and bubblewrap refuses to put anything behind a link. With Docker there, nothing could be run at all.
+  const real = p.real ?? (p.exists ? (x: string) => x : (x: string) => { try { return fs.realpathSync(x); } catch { return x; } });
+  const there = (l: string[]) => new Set(l.filter(exists).map(real));
+  for (const d of there(SOCKET_DIRS(uid))) a.push('--tmpfs', d);
+  for (const f of there(SOCKET_FILES)) a.push('--ro-bind', '/dev/null', f);
   if (p.home && p.home !== '/' && exists(p.home)) {
     a.push('--tmpfs', p.home);                                             // an empty home folder
     for (const t of HOME_TOOLS) { const full = path.posix.join(p.home, t); if (exists(full)) a.push('--ro-bind', full, full); }   // with its tool places, read only

@@ -40,7 +40,7 @@ What keeps it safe:
 
 ## Building it
 
-You need Node.js 24 and Rust. For Android also a JDK and the Android SDK with an NDK (`ANDROID_HOME`, `NDK_HOME`). For iPhone, a Mac with Xcode 27.
+You need Node.js 24 and Rust. For Android also a JDK and the Android SDK with an NDK (`ANDROID_HOME`, `NDK_HOME`). For iPhone, a Mac with Xcode 26 or later.
 
 ```sh
 cd mobile

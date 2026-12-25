@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/security/advisories/new
+    about: Please report it privately here, and not as a public issue. Only the maintainers can read it.
+  - name: Fixing problems
+    url: https://atlasaicommand.com/guides/fix-problems.html
+    about: What the messages in Atlas mean, and what to do about each.

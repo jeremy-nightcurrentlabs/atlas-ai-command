@@ -57,6 +57,9 @@ export function sharePanel({ title, url, description }) {
 <p class="fine">These are plain links. Nothing is loaded from those sites, and they learn nothing, until you press one.</p>`);
 }
 
+/** The line at the end of every page. */
+export const shareEnd = () => `<aside class="share-end"><div class="wrap"><p>Do you know somebody who could use this page?</p><button class="btn" type="button" popovertarget="share-page">${ICON.share}<span>Share this page</span></button></div></aside>`;
+
 /** The panel of the Language button. langs: [{ code, name, href, dir }…], current: a code, translated: HTML for the line below the list. */
 export function langPanel({ langs, current, translated }) {
   return panel('site-languages', 'Language', `<ul class="langs">${langs.map(l => `<li><a href="${esc(l.href)}" lang="${esc(l.code)}" hreflang="${esc(l.code)}" dir="${esc(l.dir ?? 'ltr')}"${l.code === current ? ' aria-current="true"' : ''}>${esc(l.name)}</a></li>`).join('')}</ul>${translated ? `
@@ -92,6 +95,15 @@ export const JS_STRINGS = [
   'Nothing found. Try one other word.',
   'The search list could not be loaded. The Guides page lists every guide.',
   'The next steps are now shown on this page.',
+  'Enlarge the picture',
+  'Full size',
+  'Previous picture',
+  'Next picture',
+  'Picture {n} of {all}',
+  'Type or paste the message you see',
+  'The words stay in this browser.',
+  'Report the problem',
+  'Send this page to my PC',
   'Writing an answer.',
   'The answer is finished.',
   'Held. The answer was finished, and the card is free.',
@@ -101,4 +113,11 @@ export const JS_STRINGS = [
   'Loading the model for a new answer.',
   'Paused. The card is free and the place is kept.',
   'Stopped. This answer is over, and the card is free.',
+  'Runs well',
+  'Fits, only just',
+  'Shares card and memory',
+  'Slower, uses memory too',
+  'Slow, no graphics card',
+  'Too big for this computer',
+  '{fit} of {count} models are not too big.',
 ];
