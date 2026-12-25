@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, tmpDir, textCfg, finished, sleep } from './helpers.ts';
 import { checkOf, judge, ownCheck, ready } from '../src/core/proof.ts';
-import { roomCommand, type Trial } from '../src/core/try-page.ts';
+import { parseSteps, report, roomCommand, type Trial } from '../src/core/try-page.ts';
 
 const room = roomCommand();
 const canTry = !!room && (process.platform !== 'linux' || !!process.env.DISPLAY || !!process.env.WAYLAND_DISPLAY);
@@ -80,6 +80,17 @@ test('a trial is judged by what was measured, not by what the page says about it
   const val = ready('the score counts', { page: 'a.html', steps: ['press 2'], expect: ['value changed: score', 'text: Score', 'js: score > 0'] });
   v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 1'), view('Score 1', 0, { said: '1' }), view('Score 1', 0, { said: 'true' }))); assert.equal(v.ok, true); assert.match(v.facts, /score went from 0 to 1/);
   v = judge(val, trial(view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0'), view('Score 0', 0, { said: '0' }), view('Score 0', 0, { said: 'false' }))); assert.match(v.facts, /score was 0 before "press 2" and the same at the end; score > 0 gave false/);
+});
+
+test('a page that breaks proves nothing, and what it only writes to its log is no break', () => {
+  const play = ready('Play flashes the lights', { page: 'a.html', steps: ['click Play'], expect: ['looks changed'] }), t = trial(view('x', null), view('x', 6)), with_ = (text: string, step = 1) => judge(play, { ...t, faults: [{ text, times: 3, step }] });
+  assert.equal(judge(play, t).ok, true); assert.equal(with_('console.error: slow').ok, true);
+  assert.equal(with_('TypeError: b is undefined (line 4)').ok, false); assert.match(with_('TypeError: b is undefined (line 4)').facts, /BUT the page broke at "click Play"; the page reported 3 faults, first: TypeError/); assert.match(with_('ReferenceError: x', 0).facts, /broke while it was opening/);
+});
+
+test('on a page that moves all the time "only the text changed" is not said as if it were certain', () => {
+  const said = (self: number) => report('a.html', parseSteps(['press Space']), trial(view('on', null, { self }), view('off')));
+  assert.match(said(0.6), /ONLY THE TEXT CHANGED[^]*a small change can be missed/); assert.doesNotMatch(said(0.07), /can be missed/);
 });
 
 test('a line about number keys says itself how it is checked, and a check that cannot be done is not held against the page', () => {

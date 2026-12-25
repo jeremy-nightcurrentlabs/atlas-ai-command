@@ -278,11 +278,14 @@ test('a brain can see what changed since the last saved version, and save a new 
     const none = await use(rig, 'file_history', { workspace: w.id });
     assert.match(none.text, /no version history yet/);
     assert.match((await use(rig, 'show_changes', { workspace: w.id, path: 'README.md' })).text, /no version history yet/);
+    const inside = (id: string) => rig.core.tools.offer({ userId: 'owner', isOwner: true, jobId: 'x', space: 'workspace', signal: new AbortController().signal, workspaceId: id } as any).filter((t: any) => ['file_history', 'show_changes', 'save_version'].includes(t.name)).length;
+    assert.equal(inside(w.id), 0, 'nothing is offered, and the owner is not asked, where it can only fail');
     const early = await use(rig, 'save_version', { workspace: w.id, message: 'First' });
     assert.equal(early.ok, false); assert.match(early.text, /no version history yet/);
 
     await rig.core.workspaces.gitDo(w.id, { action: 'start' });
     fs.writeFileSync(path.join(dir, '.gitignore'), '.env\nsecrets.json\n');
+    assert.equal(inside(w.id), 3);
     const first = await use(rig, 'file_history', { workspace: w.id });
     assert.match(first.text, /^"garden-club-site" is on the branch main\.\n\d+ files changed since the last saved version:/);
     assert.match(first.text, /- new: README\.md/); assert.match(first.text, /- new: src\/app\.js/);

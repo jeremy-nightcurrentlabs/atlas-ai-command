@@ -9,14 +9,14 @@ import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { judge, ownCheck, ready } from '../proof.ts';
-import type { Trial } from '../try-page.ts';
+import { parseSteps, type Trial } from '../try-page.ts';
 
 // All trials together may take this long. One that would start with less than a fifth of it left is not started: opening a page alone takes a few seconds.
 export const LIMIT = 20_000;
 // Five number keys need about 15 seconds with a PC that has nothing else to do, and much longer while a model is being loaded. They are what the person asked about, so they get the time.
 const KEYS_LIMIT = 40_000;
 // After a change only what the request names is tried, a few times in one answer: the model waits for it.
-const AFTER_LIMIT = 15_000, AFTER_KEYS = 30_000, MOST_AFTER = 4, MOST_NAMED = 2;
+const AFTER_LIMIT = 15_000, AFTER_KEYS = 30_000, MOST_AFTER = 4, MOST_QUICK = 8, MOST_NAMED = 2;
 const MOST = 1200, MOST_BUTTONS = 6;
 /** The page said what it should do, in the person's words; and that something is wrong with it. The lists are small on purpose: a look that was not wanted costs the person 20 seconds. */
 const DO = /\b(?:repair|fix|mend|debug|find out (?:what|why)|check (?:that|whether|if)|make (?:it|them|this|that) work)\b/i;
@@ -100,9 +100,9 @@ function install(d: PartDeps) {
   // What was found for an answer that is still going on, so that a pause does not cost a second look. In memory only.
   const found = new Map<string, string>();
   /** Looks after a change: how many there were, and whether the last look found something that does nothing. */
-  const later = new Map<string, { n: number; bad: boolean }>();
+  const later = new Map<string, { n: number; bad: boolean; /** quick looks only for breaks, and whether the last one found one */ quick: number; broke: boolean; /** the buttons the request names, as found on the page */ named: string[] }>();
   tools.on('job ended', (id: string) => { found.delete(id); later.delete(id); });
-  const about = (id: string) => { let l = later.get(id); if (!l) later.set(id, l = { n: 0, bad: false }); return l; };
+  const about = (id: string) => { let l = later.get(id); if (!l) later.set(id, l = { n: 0, bad: false, quick: 0, broke: false, named: [] }); return l; };
 
   /** The page to look at for this request, or null: most requests are not about repairing a page. */
   function pageFor(job: Job, ctx: ToolCtx): { page: string; words: string } | null {
@@ -135,12 +135,26 @@ function install(d: PartDeps) {
   async function after(ctx: ToolCtx, page: string, whole: boolean): Promise<string> {
     const job = ctx.jobId && !ctx.root ? jobs.live.get(ctx.jobId) as Job | undefined : undefined;
     if (!job?.workspaceId || !core.parts.pages?.room || ctx.remote || !/\.html?$/i.test(page) || tools.wouldAsk('try_page', ctx)) return '';
-    const l = about(job.id); if (l.n >= MOST_AFTER || (!whole && !l.bad)) return '';
+    const l = about(job.id); const full = l.n < MOST_AFTER && (whole || l.bad);
     const last = job.messages?.findLast(m => m.role === 'user' && !m.own)?.content, { words } = asked(typeof last === 'string' ? last : ''), k = keysOf(words);
     if (!k.range && !k.space && !k.arrows.length) return '';
     if (more(job, page)) { if (whole) l.bad = true; return ''; }      // a page written anew is still tried, after the last change
+    if (!full) return l.quick++ < MOST_QUICK ? quick(job, ctx, page, k, l) : '';
     l.n++;
     return tryNamed(job, ctx, page, words, Math.min(k.range ? AFTER_KEYS : AFTER_LIMIT, k.range ? Math.max(me.limit, me.keysLimit) : me.limit), 900, true);
+  }
+
+  /** Everything worked at the last look, and then a small change was made: keys, space bar and buttons one after the other on one page, and only a break is told. A page that worked broke with such a change, and nobody saw it. */
+  async function quick(job: Job, ctx: ToolCtx, page: string, k: ReturnType<typeof keysOf>, l: ReturnType<typeof about>): Promise<string> {
+    const steps = [...(k.range ? Array.from({ length: k.range.to - k.range.from + 1 }, (_, i) => `press ${k.range!.from + i}`) : k.arrows.map(a => `press ${a}`)).slice(0, 6), ...(k.space ? ['press Space'] : []), ...l.named.map(b => `click "${b}"`)], began = Date.now();
+    try {
+      const t = (await core.parts.pages.trial(core.parts.pages.find(undefined, ctx), page, parseSteps(steps), ctx, false, AFTER_LIMIT, true)).trial as Trial;
+      const f = t.faults.find(x => !x.text.startsWith('console.')), was = l.broke; l.broke = !!f || t.stuck !== undefined;
+      aiLog(job.id, 'tried the page for breaks after a change', { steps: steps.length, broke: l.broke, ms: Date.now() - began });
+      if (!l.broke) return was ? `Atlas pressed ${steps.join(', ')} again, one after the other: the page does not break any more.` : '';
+      const at = f ? f.step : t.stuck!;
+      return `Atlas tried ${page} as it is now, one step after the other: ${steps.join(', ')}. THE PAGE BREAKS ${at ? `at ${steps[at - 1]}` : 'while it is opening'}: ${flat(f?.text ?? t.dead, 240)}. ${was ? '' : 'It did not at the last look, before you changed it. '}Repair that before anything else.`;
+    } catch { return ''; }
   }
 
   /** Several changes asked for in one go: the page is tried once, after the last of them. */
@@ -182,7 +196,7 @@ function install(d: PartDeps) {
         seen.tried.push({ did: 'press Space', ok: v.ok, facts: hint(v.facts), heard: !!g.t.seen[1].sound?.heard, ...(after ? { then: after.ok ? `With Space pressed first, each of the ${name} changed what one sees` : `With Space pressed first: ${hint(after.facts).replace(/, on a freshly opened page.*$/, '')}` } : {}) });
       })());
       if (keys.arrows.length) work.push(one(keys.arrows.length > 1 ? 'the arrow keys' : `press ${keys.arrows[0]}`, keys.arrows.map(a => `press ${a}`), keys.arrows.length > 1));
-      work.push(opening.then(t => { seen.open = t; if (t.stuck !== undefined) return; const b = buttonsOf(t.seen[0]?.buttons ?? [], words); if (!after) { seen.risky = b.risky; seen.ends = b.ends; } return Promise.all((after ? b.named : b.press).map(n => one(`click "${n}"`, [`click "${n}"`]))); }));
+      work.push(opening.then(t => { seen.open = t; if (t.stuck !== undefined) return; const b = buttonsOf(t.seen[0]?.buttons ?? [], words); about(job.id).named = b.named; if (!after) { seen.risky = b.risky; seen.ends = b.ends; } return Promise.all((after ? b.named : b.press).map(n => one(`click "${n}"`, [`click "${n}"`]))); }));
       // Whatever is there at the limit is used. Stop ends it at once: the room is closed by the signal itself.
       let timer: NodeJS.Timeout | undefined; const stop = new Promise<void>(r => { timer = setTimeout(r, limit + 500); ctx.signal.addEventListener('abort', () => r(), { once: true }); });
       try { await Promise.race([Promise.all(work), stop]); } finally { clearTimeout(timer); }

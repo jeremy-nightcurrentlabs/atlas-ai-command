@@ -137,6 +137,8 @@ test('nothing hides in a question to the owner, and what a file will hold is sho
     const p = core.tools.call({ id: '1', name: 'write_file', args: { path: 'a\u202Egpj.txt', content: 'first\nsecond\u200B line' } }, far); await settle();
     const a = core.tools.approvals()[0]; assert.match(a.summary, /‹U\+202E›/); assert.match(a.detail!, /first\nsecond‹U\+200B› line/);
     core.tools.answer(a.id, true, false, false, true); await p;
+    // Saving is only offered where there is a version history: the bare parts of one are enough here.
+    for (const p of ['objects', 'refs']) fs.mkdirSync(path.join(dir, '.git', p), { recursive: true }); for (const p of ['HEAD', 'config']) fs.writeFileSync(path.join(dir, '.git', p), '');
     // "Yes to every file change" covers writing, not deleting, renaming or saving a version.
     for (const [name, args] of [['delete_file', { path: 'x.txt' }], ['rename_file', { from: 'x', to: 'y' }], ['save_version', { message: 'm' }]] as const) {
       const q = core.tools.call({ id: name, name, args }, far); await settle(); assert.equal(core.tools.approvals().length, 1, name); core.tools.answer(core.tools.approvals()[0].id, false); await q;

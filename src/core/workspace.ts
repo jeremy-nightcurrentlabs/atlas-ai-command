@@ -576,6 +576,8 @@ export class Workspaces {
   private marked(w: Workspace) { return !!this.gitGuard?.marked(w.path); }
 
   /** Where the folder stands: branch, what changed, and how it compares with GitHub. */
+  /** Without asking git: is there a version history at all? */
+  hasHistory(id: string): boolean { return this.repoOf(this.get(id)).ok; }
   async gitStatus(id: string) {
     const w = this.get(id);
     const r = this.repoOf(w);

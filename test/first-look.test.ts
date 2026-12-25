@@ -124,6 +124,11 @@ test('a page that was written is tried again by Atlas, only for what the request
     let t = await told(NEW, write('show.html'), edit('one', '1'), edit('two', '2'), edit('1', '3'));
     assert.match(t[0], /^Created the file show\.html[^]*not been tried yet[^]*\n\nAtlas tried show\.html as it is now[^]*"press 2", [^]*changed at most a text or a button[^]*With Space pressed first, each of the keys 1 to 5 changed[^]*After "click Play", nothing changed at all[^]*Repair what did nothing or reported a fault before anything else/);
     assert.match(t[1], /changed at most a text or a button/); assert.match(t[2], /Atlas tried show\.html as it is now[^]*each of these changed what one sees: keys 1 to 5; press Space; click "Play"/); assert.doesNotMatch(t[3], /Atlas tried/);
+    assert.deepEqual(b.runs.at(-1), ['press 1', 'press 2', 'press 3', 'press 4', 'press 5', 'press Space', 'click Play'], 'after a small change only one quick look for breaks');
+    // a small change breaks the page that worked: said at once, and once more when it is repaired
+    let quick = 0; b.state.answer = s => { const all = works(s); return s[0] === 'press 1' && ++quick < 3 ? { ...all, faults: [{ text: 'TypeError: b.x is undefined (line 9)', times: 40, step: 7 }] } : all; };
+    t = await told(NEW, write('show.html'), edit('one', '1'), edit('two', '2'), edit('1', '3'), edit('2', '4'));
+    assert.match(t[1], /THE PAGE BREAKS at click "Play": TypeError: b\.x is undefined \(line 9\)\. It did not at the last look/); assert.match(t[2], /THE PAGE BREAKS/); assert.doesNotMatch(t[2], /It did not/); assert.match(t[3], /does not break any more/); assert.doesNotMatch(t[4], /Atlas (?:tried|pressed)/);
     assert.ok(!b.runs.some(r => /Faster|Reset|Stop/.test(r.join())), 'only what the request names');
     // no key is named: nothing is opened. And never more than four times in one answer.
     let n = b.runs.length; t = await told('Make plain.html: our opening hours.', write('plain.html')); assert.doesNotMatch(t[0], /Atlas tried/); assert.equal(b.runs.length, n);
