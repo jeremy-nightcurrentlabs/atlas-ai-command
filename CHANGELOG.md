@@ -12,6 +12,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **A page that breaks no longer passes a check:** when the lights vanish because the page crashed, Atlas says so instead of counting it as a change.
 - After each later small change Atlas presses the keys and buttons you named once more, and tells the model at once when the page breaks.
 - The coding agent no longer asks you to save a version in a folder that has no version history.
+
 ## 0.1.0-beta.4 (2026-12-24)
 
 - **Atlas Proof finds more of its own wrong checks:** before an exam is sealed, Atlas makes sample answers and lets them take it. A check that they all fail is looked at once more, and it stays only if the agreed list really says so. Writing an exam takes a few minutes longer. A wrong check can still slip through, and you can take it out as before.

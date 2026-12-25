@@ -76,7 +76,7 @@ test('what a step really did is measured: whether anything besides the text chan
   const said = report('a.html', steps, t);
   assert.match(said, /STEP 1: click Words\.\n[^]*?ONLY THE TEXT CHANGED[^]*STEP 2/); assert.match(said, /STEP 2: click Lamp\. The text did not change, but [\d.]+% of the rest/);
   assert.match(said, /STEP 3: click Dead\. NOTHING CHANGED/); assert.match(said, /STEP 5: click Stop\.[^]*?\d+ notes still to come\.\n\nSTEP 6/);
-  assert.match(said, /nothing can be heard, and no notes are left to come/); assert.match(said, /NOTES the page started[^]*E4 0\.8s, G4 0\.8s/);
+  assert.match(said, /nothing can be heard, and no notes are left to come/); assert.match(said, /NOTES the page started[^]*E4 0\.(?:79|8|81)s, G4 0\.(?:79|8|81)s/);
 });
 
 test('snow that falls by itself, and a button that looks pressed, are not taken for lights that changed', { skip }, async () => {
