@@ -43,7 +43,7 @@ export function control(file: string): string {
     }
   } finally { fs.closeSync(fd); }
 }
-const field = (text: string, name: string) => new RegExp(`^${name}:[ \\t]*(.*)$`, 'mi').exec(text)?.[1].trim() ?? '';
+const field = (text: string, name: string) => new RegExp(`^${name}:[ \\t]*(.*)$`, 'im').exec(text)?.[1].trim() ?? '';
 
 async function sums(file: string) {
   const a = crypto.createHash('sha256'), b = crypto.createHash('sha512');

@@ -2,13 +2,13 @@
 
 Run AI models on your own computer: chat, pictures, and help with your own files. Nothing is sent anywhere unless you choose that.
 
-```
+```sh
 npx atlas-ai-command
 ```
 
 Atlas starts and opens in your browser. Press Ctrl+C in the terminal to stop it. To keep it installed:
 
-```
+```sh
 npm install -g atlas-ai-command
 atlas-ai-command
 ```
