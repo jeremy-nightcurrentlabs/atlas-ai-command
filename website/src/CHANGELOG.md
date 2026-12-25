@@ -20,6 +20,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **The coding agent finishes sooner:** when Atlas has confirmed every line of the list itself, no helper goes over the same things again.
 - After each change to a page Atlas runs the checks of the list again by itself, so the coding agent sees at once what works now and what does not.
 - A line that Atlas confirmed stays confirmed while the code stays the same, even when the coding agent sends a check that cannot be read.
+- Atlas runs every check the coding agent sends, also when it forgets to mark the line as done, and lines Atlas confirmed stay on the list.
 - A click on a lamp only counts when something changes where it was clicked, and the coding agent can reload a page to see whether it kept its settings.
 - A check that can never be right is no longer blamed on the page, and checks written in a sloppy way are understood more often.
 - The coding agent is told beforehand when a file is too long to be written anew in one go, and a page that breaks while it opens is reported at once.
