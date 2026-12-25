@@ -66,10 +66,10 @@ const FIRST = `(() => { const say = (k, t) => { try { atlasTrySays(JSON.stringif
       notes: groups(S.filter(n => n.hz)).slice(0, 120).map(n => name(n.hz) + (n.plan > n.at && n.plan - n.at < 60 ? ' ' + (Math.round((n.plan - n.at) * 100) / 100) + 's' : '')) }; } }); })()`;
 
 // Can what is there to be clicked really be hit? A bulb that sits behind another looks fine in a picture, and nobody notices.
-// It is asked twice, about a second apart, and only what lies under the same thing both times, in the same place, counts: a
-// snowflake passing by does not. A false alarm sends a model off to repair what works, so whatever is in doubt is left out.
+// It is asked twice, about a second apart, and once more right after when something was found. Only what lies under the same thing
+// each time, in the same place, counts: a snowflake passing by does not, nor one that happens to be back where it was. A false alarm sends a model off to repair what works, so whatever is in doubt is left out.
 const HITS = `(() => {
-  const heard = new WeakMap(), KINDS = ['click', 'pointerdown', 'mousedown'], { addEventListener } = EventTarget.prototype; let first = null;
+  const heard = new WeakMap(), KINDS = ['click', 'pointerdown', 'mousedown'], { addEventListener } = EventTarget.prototype; const past = [];
   EventTarget.prototype.addEventListener = function (k, f, ...a) { try { if (f && KINDS.includes(k) && this instanceof Element) { if (!heard.has(this)) heard.set(this, new Set()); heard.get(this).add(f); } } catch {} return addEventListener.call(this, k, f, ...a); };
   const does = e => [...(heard.get(e) ?? []), ...KINDS.map(k => e['on' + k]).filter(Boolean), ...(e.getAttribute('onclick') ? [e.getAttribute('onclick')] : [])];
   const kind = e => e.localName + (e.classList[0] ? '.' + e.classList[0] : '');
@@ -79,16 +79,16 @@ const HITS = `(() => {
   // Nothing of it can be seen: such a cover that listens itself is there to make a small thing easier to hit. What a canvas shows is not known.
   const blank = e => !e.checkVisibility({ opacityProperty: true }) || e.localName === 'canvas' || (!e.textContent.trim() && [e, ...[...e.querySelectorAll('*')].slice(0, 30)].every(x => { if (/^(img|video|canvas|input|select|textarea|use|image|iframe)$/.test(x.localName)) return false; const s = getComputedStyle(x);
     return x instanceof SVGElement ? x.localName === 'g' || x.localName === 'svg' || ((clear(s.fill) || s.fillOpacity === '0') && (clear(s.stroke) || s.strokeOpacity === '0')) : clear(s.backgroundColor) && s.backgroundImage === 'none' && s.boxShadow === 'none' && !parseFloat(s.borderTopWidth); }));
-  const measure = () => {
-    const until = performance.now() + 30, all = document.querySelectorAll('body *'), page = innerWidth * innerHeight, acts = new Map(), under = new Map(); let of = 0;
+  const measure = ms => {
+    const until = performance.now() + ms, all = document.querySelectorAll('body *'), page = innerWidth * innerHeight, acts = new Map(), under = new Map(); let of = 0;
     if (all.length > 6000) return null;
     const box = e => e.getBoundingClientRect(), area = e => { const r = box(e); return r.width * r.height; }, mid = e => { const r = box(e); return [r.left + r.width / 2, r.top + r.height / 2]; };
     // What can be clicked, and how that is known: by its nature, by a listener of its own, or only by the hand the mouse turns into.
-    for (const e of all) { if (performance.now() > until) return null;
+    for (const e of all) { if (performance.now() > until) return 'late';
       if (e.matches('button,a[href],[role=button],input,select,textarea,label,summary')) { if (!e.disabled && e.type !== 'hidden') acts.set(e, 'nature'); }
       else if (does(e).length) acts.set(e, 'listens'); else if (getComputedStyle(e).cursor === 'pointer' && getComputedStyle(e.parentElement).cursor !== 'pointer') acts.set(e, 'hand'); }
     const above = (e, ok) => { for (let p = e.parentElement; p; p = p.parentElement) if (acts.has(p) && ok(p)) return p; return null; };
-    for (const [e, how] of acts) { if (performance.now() > until) return null;
+    for (const [e, how] of acts) { if (performance.now() > until) return 'late';
       const r = box(e), [x, y] = mid(e), size = r.width * r.height;
       if (r.width < 2 || r.height < 2 || x < 0 || y < 0 || x >= innerWidth || y >= innerHeight || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
       if (how !== 'nature' && size > page / 4) continue;                                        // a whole board that listens for its squares
@@ -106,9 +106,9 @@ const HITS = `(() => {
       const c = layer ?? by, [cx, cy] = mid(c); under.set(e, { c, dx: cx - x, dy: cy - y, layer: !!layer, big: other && area(c) > size * 4 }); }
     return { of, under };
   };
-  Object.defineProperty(window, '__atlasHits', { enumerable: false, value: () => { try {
-    const was = first, now = measure(); first = now; if (!was || !now) return null;
-    let l = [...now.under].filter(([e, a]) => { const b = was.under.get(e); return b && b.c === a.c && Math.hypot(a.dx - b.dx, a.dy - b.dy) < 2; });
+  Object.defineProperty(window, '__atlasHits', { enumerable: false, value: (ms = 30) => { try {
+    const now = measure(ms); if (now === 'late') return now; if (!now) { past.length = 0; return null; } past.push(now); if (past.length < 2) return null;
+    let l = [...now.under].filter(([e, a]) => past.every(was => { const b = was.under.get(e); return b && b.c === a.c && Math.hypot(a.dx - b.dx, a.dy - b.dy) < 2; }));
     l = l.filter(([e, a]) => !l.some(([f, b]) => f !== e && f.contains(e) && b.c === a.c));
     // One large thing over many others is a start screen, a dialog or an open menu, and may be meant: it is named once, not what is under it.
     const per = new Map(); for (const [, a] of l) if (a.layer || a.big) per.set(a.c, (per.get(a.c) ?? 0) + 1);
@@ -395,7 +395,8 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
 
   async function heard() { const sound = (await ask('window.__atlasSound?.() ?? null')).result?.value ?? null; return sound ? { sound } : {}; }
   // Only an extra: when it gives no answer, the trial goes on without it.
-  const hits = async () => { if (SITE === 'web') return null; try { return (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasHits?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; } catch { return null; } };
+  // On a busy PC the short time for it may run out before anything is known: then it is asked again with more time, or a covered bulb would go unnamed.
+  const hits = async () => { if (SITE === 'web') return null; try { for (const ms of [30, 90, 250]) { const v = (await soon(cdp('Runtime.evaluate', { expression: `window.__atlasHits?.(${ms}) ?? null`, returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; if (v !== 'late') return v; await sleep(50); } } catch { /* only an extra */ } return null; };
 
   let loose = false;
   async function doStep(s) {
@@ -460,7 +461,7 @@ async function trial({ start, steps, site, pictures, halt, glance }) {
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
     await sleep(700); await hits(); if (!glance) { await look(true); await look(true); } seen.push(await look(true, glance));     // several times: what moves by itself is learned first
     if (!glance && noise > BUSY && steps.some(s => s.do === 'press' || s.do === 'click')) { usual = await average(); const b = await average(), c = usual && b ? await average() : null; if (c) { usualSelf = Math.max(differs([usual], [b], marks, 60), differs([b], [c], marks, 60), differs([usual], [c], marks, 60)); usual = c; } else usual = null; }
-    const covered = await hits(); if (covered) seen[0].covered = covered;
+    let covered = await hits(); if (covered) { await sleep(150); covered = await hits(); } if (covered) seen[0].covered = covered;
     if (!SITE && !glance) { try { const air = (await soon(cdp('Runtime.evaluate', { expression: 'window.__atlasLoose?.() ?? null', returnByValue: true, timeout: 500 }), 1000)).result?.value; if (air) seen[0].air = air; } catch { /* only an extra */ } }
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
