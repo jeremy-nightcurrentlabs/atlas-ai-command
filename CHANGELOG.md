@@ -12,6 +12,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Atlas for Macs:** one file for Apple chips and one for Intel processors.
 - **Atlas for arm64:** Windows on Snapdragon, and Linux, each with engines for NVIDIA, for other cards and for the processor.
 - Every file is now tried on its own kind of computer before a version comes out. If one check fails, nothing comes out.
+- **Atlas has a phone app:** it connects an Android phone or an iPhone to your own Atlas PC, to ask, make pictures and save files. It is not in the stores yet.
 - **The coding agent wastes less of your time:** a round of hidden thinking that runs away is stopped and asked again without it, and trying a page is faster, because steps that only read a value no longer compare pictures.
 - **Twinkling stars and snow no longer count as a change:** Atlas ticked number keys that did nothing, because stars had moved meanwhile.
 - When a test step written by the model has a mistake in it, Atlas names the mistake instead of saying that the page does not work.

@@ -26,6 +26,15 @@ runtime libraries, under Microsoft's licence terms. The licences of Electron and
 
 The core uses what is built into Node.js, plus one package for chat encryption, listed below.
 
+## In the apps for iPhone and Android (`mobile/`)
+
+| What | Used for | Licence |
+|---|---|---|
+| Tauri, with wry and tao | The window of the app | MIT or Apache 2.0 |
+| AndroidX | What Android itself leaves to libraries | Apache 2.0 |
+
+The exact list of the Rust packages is in `mobile/src-tauri/Cargo.lock`.
+
 ## Stored in this repository
 
 | What | Where | Licence |
