@@ -8,7 +8,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
-import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, spareCheck, speedCheck, type Check, type Verdict } from '../proof.ts';
+import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
 
 /** Begins what is said when Atlas ran the checks of the list by itself after a change. */
 export const CHECKED_AGAIN = 'Atlas ran the checks of your list again';
@@ -50,11 +50,6 @@ function install(d: PartDeps) {
   const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0;
   /** Runs one check on a freshly opened page. hint: the check itself was not good enough. cannot: no page can be opened here after all. */
   async function prove(job: Job, ctx: ToolCtx, what: string, check: Check, until: number, again: boolean): Promise<Verdict & { hint?: boolean; cannot?: boolean; late?: boolean }> {
-    const v = await proveBy(job, ctx, what, check, until, again), own = v.ok || v.late || v.cannot ? null : speedCheck(what, check.page);
-    if (!own || sameCheck(own, check)) return v;
-    const mine = await proveBy(job, ctx, what, own, until, again); return mine.ok ? mine : v;
-  }
-  async function proveBy(job: Job, ctx: ToolCtx, what: string, check: Check, until: number, again: boolean): Promise<Verdict & { hint?: boolean; cannot?: boolean; late?: boolean }> {
     if (!isThere(check.page, ctx) && /\.html?$/i.test(check.page)) return { ok: false, late: true, facts: `${check.page} could not be tried: there is no such file yet. Write it first, then send this line again` };
     let r; try { r = ready(what, check); } catch (e) { return { ok: false, hint: true, facts: String((e as Error).message) }; }
     if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
@@ -105,7 +100,7 @@ function install(d: PartDeps) {
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const next: PlanLine[] = [];
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
-      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN ? (can && page ? speedCheck(l.what, page) ?? undefined : undefined) : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check ?? (page ? speedCheck(l.what, page) ?? undefined : undefined);      // some lines say themselves how they are checked, better than a model thinks of it
+      const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
       const holds = (was: PlanLine | undefined, check: Check) => !!was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check);
       // A line Atlas confirmed that comes back open, without a word why, is looked at again: one that worked was left open to the end.
       for (const l of rows) { const was = old.find(o => same(o.what, l.what)); if (!l.done && !l.check && !l.seen && was?.done && was.by === 'atlas' && was.check) l.done = true; }
@@ -179,7 +174,7 @@ function install(d: PartDeps) {
   }
   /** The page was changed: the checks the model gave earlier are run by Atlas itself, so that the list need not be sent again for it. A model that repaired everything wrote its own tries for minutes instead, and ran out of time with one line ticked. '' : nothing to say. */
   async function again(job: Job, ctx: ToolCtx, page: string): Promise<string> {
-    const checks = new Map((job.plan ?? []).flatMap(l => { const c = l.done && l.by !== 'atlas' ? null : ownCheck(l.what, l.check?.page || page) ?? l.check ?? spareCheck(l.what, page); return c ? [[l, c] as const] : []; }));
+    const checks = new Map((job.plan ?? []).flatMap(l => { const c = l.done && l.by !== 'atlas' ? null : ownCheck(l.what, l.check?.page || page) ?? l.check; return c ? [[l, c] as const] : []; }));
     const now = (rev.get(job.id) ?? 0) + 1, due = [...checks.keys()], n = redone.get(job.id) ?? 0;
     if (due.length < 2 || n >= MOST_LATER || job.helperOf || ctx.remote || !canProve(ctx)) return '';
     redone.set(job.id, n + 1); if (n >= MOST_AGAIN && (n - MOST_AGAIN) % 3) return '';

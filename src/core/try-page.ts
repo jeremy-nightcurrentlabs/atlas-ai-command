@@ -11,14 +11,8 @@ import { createRequire } from 'node:module';
 import { compareTune, tuneSays } from './tunes.ts';
 
 export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look' | 'reload'; text: string; times: number; ms: number; x?: number; y?: number };
-type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** after a click on a place: whether something changed right there. Missing when that place changes by itself */ near?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ air?: Air; /** false: the page speaks of snow or rain, and nothing that moves is drawn */ falls?: boolean; covered?: Covered };
-/** Lights on a canvas: how many there are, how many of them hang on nothing that is drawn, and where. */
-type Air = { of: number; count: number; some: [number, number][]; /** the color that nearly all of them have, and how many */ one?: [string, number] };
+type View = { text: string; more?: boolean; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** after a click on a place: whether something changed right there. Missing when that place changes by itself */ near?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
 /** One or two may be meant, such as a star. '' : nothing to say. */
-/** Every light is red: a model gave them all the color it had at hand. "" when there are several colors. */
-export const oneColor = (a?: Air) => (a?.one ? `${a.one[1]} of ${a.of} colored lights have the same color, ${a.one[0]}` : '');
-export const NO_SNOW = 'the page speaks of snow or rain in its script, but nothing that falls is drawn: hardly anything on the canvas is ever drawn in a new place';
-export const inAir = (a?: Air) => (a && a.count > 2 ? `${a.count} of ${a.of} colored lights hang in the air, beside everything else that is drawn, for example at ${a.some.slice(0, 4).map(p => p.join(',')).join(' and ')} (pixels from the top left of the window)` : '');
 type Covered = { of: number; count: number; some: [string, string][]; over?: { what: string; things: number } };
 /** How much of a page moves by itself, in percent, before a small change can be missed. Falling snow alone stays under 0.1. */
 export const BUSY = 0.3;
@@ -135,9 +129,6 @@ export function report(name: string, steps: Step[], t: Trial, kind?: Site['kind'
     out.push(`WHEN IT OPENED (words are about where they stand on the screen):\n${view(open)}`);
     if (open.buttons.length) out.push(`Buttons and links: ${open.buttons.join(' | ')}`);
     if (open.covered && kind !== 'web') out.push(hidden(open.covered));
-    if (oneColor(open.air) && !kind) out.push(`${oneColor(open.air)}. If several colors are wanted, give each its own from a list, one after the other.`);
-    if (inAir(open.air) && !kind) out.push(`${inAir(open.air)}. Work out their places from the same numbers as the thing they belong to.`);
-    if (open.falls === false && !kind) out.push(`${NO_SNOW.replace(/^t/, 'T')}. Look whether the function that draws it is called.`);
     if (open.canvas) out.push('This page draws on a canvas. What is drawn there cannot be read as text: use "js" steps to read the values behind it.');
     if (open.modules && !kind) out.push('Note: it loads a script file as a module. That works here, but not when the person opens the file by double-clicking it. Use plain script tags, or put the script in the page.');
   }
