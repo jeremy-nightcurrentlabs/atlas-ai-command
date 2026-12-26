@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "การตั้งค่าความปลอดภัยของคุณไม่ให้งานออกอินเทอร์เน็ต Atlas จึงค้นหาไม่ได้ คุณเปลี่ยนได้ที่",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "เพื่อค้นหาเอง Atlas ใช้บริการภายนอก มีหนึ่งบริการก็เริ่มได้ แต่ละบริการต้องใช้คีย์ของคุณเอง บริการเหล่านี้จะได้รับคำค้นหา ราคา และพื้นที่ แต่ไม่ได้รับอะไรอื่นเกี่ยวกับคุณ",
   "{1} of {2} requests used today. Atlas stops there.": "วันนี้ใช้คำขอไปแล้ว {1} จาก {2} ครั้ง Atlas จะหยุดเมื่อครบ",
+  "{1} of {2} pages read this month. Atlas stops there.": "เดือนนี้อ่านแล้ว {1} จาก {2} หน้า Atlas จะหยุดที่นั่น",
   "{1} of {2} searches used this month. Atlas stops there.": "เดือนนี้ค้นไปแล้ว {1} จาก {2} ครั้ง Atlas จะหยุดเมื่อครบ",
   "Most requests a day": "จำนวนคำขอสูงสุดต่อวัน",
+  "Most pages a month": "จำนวนหน้าสูงสุดต่อเดือน",
   "Most searches a month": "จำนวนค้นสูงสุดต่อเดือน",
   "Add a key": "เพิ่มคีย์",
   "Remove the key for {1}?": "ลบคีย์สำหรับ {1} หรือไม่",
@@ -5756,5 +5758,6 @@
   "Date and time": "วันที่และเวลา",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "คำที่คุณค้นจะส่งไปยัง Brave แล้ว Atlas จะเปิดหน้าร้านที่พบ",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "ชนิดรถ ขีดจำกัดที่คุณตั้ง และรหัสไปรษณีย์ของคุณจะส่งไปยัง MarketCheck บริการนี้รู้จักรถที่ดีลเลอร์ในสหรัฐอเมริกา ไม่ใช่ผู้ขายส่วนบุคคล สำหรับรถที่คุณยังไม่เคยเห็น Atlas จะถาม NHTSA ซึ่งเป็นหน่วยงานความปลอดภัยทางถนน เรื่องหมายเลข VIN และการเรียกคืนรถด้วย",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "ของใหม่และของใช้แล้ว รวมถึงรถ จากผู้ขาย คำที่คุณค้นหา ช่วงราคาของคุณ และรหัสไปรษณีย์ที่คุณบันทึกหรือพิมพ์จะส่งไปยัง eBay คุณต้องมี App ID และ Cert ID สำหรับใช้งานจริง (production) eBay จะถามว่าคุณจัดการกับการแจ้งลบบัญชีอย่างไร: Atlas ไม่เก็บอะไรเกี่ยวกับสมาชิกของ eBay"
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "ของใหม่และของใช้แล้ว รวมถึงรถ จากผู้ขาย คำที่คุณค้นหา ช่วงราคาของคุณ และรหัสไปรษณีย์ที่คุณบันทึกหรือพิมพ์จะส่งไปยัง eBay คุณต้องมี App ID และ Cert ID สำหรับใช้งานจริง (production) eBay จะถามว่าคุณจัดการกับการแจ้งลบบัญชีอย่างไร: Atlas ไม่เก็บอะไรเกี่ยวกับสมาชิกของ eBay",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "ไม่จำเป็นสำหรับการเริ่มต้น เมื่อร้านไม่ตอบ Atlas หรือหน้าเว็บไม่แสดงราคา Firecrawl จะเปิดหน้านั้นหน้าเดียวแทน ส่งไปยัง Firecrawl เฉพาะที่อยู่ของหน้านั้น แต่ละหน้าใช้หนึ่งเครดิตจากแผนของคุณ"
 }

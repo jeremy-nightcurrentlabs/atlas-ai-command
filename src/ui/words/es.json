@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Tu ajuste de seguridad no deja que el trabajo use internet, así que Atlas no puede buscar. Puedes cambiarlo en",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Para buscar solo, Atlas usa servicios externos. Con uno basta para empezar. Cada uno necesita tu propia clave. Reciben las palabras de la búsqueda, el precio y la zona, y nada más sobre ti.",
   "{1} of {2} requests used today. Atlas stops there.": "{1} de {2} peticiones usadas hoy. Atlas se detiene ahí.",
+  "{1} of {2} pages read this month. Atlas stops there.": "{1} de {2} páginas leídas este mes. Ahí se detiene Atlas.",
   "{1} of {2} searches used this month. Atlas stops there.": "{1} de {2} búsquedas usadas este mes. Atlas para ahí.",
   "Most requests a day": "Máximo de peticiones al día",
+  "Most pages a month": "Máximo de páginas al mes",
   "Most searches a month": "Máximo de búsquedas al mes",
   "Add a key": "Añadir una clave",
   "Remove the key for {1}?": "¿Quitar la clave de {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Fecha y hora",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Las palabras que buscas se envían a Brave, y Atlas abre después las páginas de las tiendas que encuentra.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "El tipo de coche, los límites que pones y tu código postal se envían a MarketCheck. Conoce coches de concesionarios de Estados Unidos, no de vendedores particulares. Cuando un coche es nuevo para ti, Atlas también pregunta a la NHTSA, la oficina de seguridad vial, por su VIN y por las llamadas a revisión.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Cosas nuevas y usadas, y coches, de vendedores. Las palabras que buscas, tus límites de precio y el código postal que guardaste o escribiste se envían a eBay. Necesitas un App ID y un Cert ID de producción. eBay pregunta cómo tratas los avisos de cuentas eliminadas: Atlas no guarda nada sobre sus miembros."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Cosas nuevas y usadas, y coches, de vendedores. Las palabras que buscas, tus límites de precio y el código postal que guardaste o escribiste se envían a eBay. Necesitas un App ID y un Cert ID de producción. eBay pregunta cómo tratas los avisos de cuentas eliminadas: Atlas no guarda nada sobre sus miembros.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "No hace falta para empezar. Cuando una tienda no responde a Atlas, o su página no muestra un precio, Firecrawl abre esa única página en su lugar. A Firecrawl solo se le envía la dirección de esa página. Cada página cuesta un crédito de tu plan."
 }

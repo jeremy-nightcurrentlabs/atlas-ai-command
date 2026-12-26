@@ -27,7 +27,7 @@ async function world(rig: Rig) {
     const url = new URL(u), host = url.hostname; w.asked.push({ url, o }); if (w.down.has(host)) return new Response('no', { status: 500 });
     const body = host in w.body ? w.body[host] : host === 'api.search.brave.com' ? { web: { results: Object.keys(w.pages).map(x => ({ url: x, title: 'Page Austin Waco', description: '' })) } } : host === 'api.marketcheck.com' ? { num_found: w.cars.length, listings: w.cars }
       : host === 'vpic.nhtsa.dot.gov' ? { Results: [w.vin] } : host === 'api.nhtsa.gov' ? { Count: w.recalls.length, results: w.recalls }
-        : url.pathname.endsWith('/token') ? { access_token: 'pass-0123456789', expires_in: 7200 } : url.pathname.startsWith('/buy/browse/v1/item/') ? w.details[decodeURIComponent(url.pathname.split('/').at(-1)!)] : (l => ({ total: l.length, ...(l.length ? { itemSummaries: l } : {}) }))(/pickupPostalCode/.test(url.searchParams.get('filter')!) ? w.near : w.ebay);
+        : url.pathname.endsWith('/token') ? { access_token: 'pass-'.repeat(3), expires_in: 7200 } : url.pathname.startsWith('/buy/browse/v1/item/') ? w.details[decodeURIComponent(url.pathname.split('/').at(-1)!)] : (l => ({ total: l.length, ...(l.length ? { itemSummaries: l } : {}) }))(/pickupPostalCode/.test(url.searchParams.get('filter')!) ? w.near : w.ebay);
     return new Response(JSON.stringify(body), { status: 200 });
   };
   H.hooks.page = async (u: string) => { if (w.pages[u] === undefined) throw new Error('gone'); return { url: u, html: w.pages[u] }; };
@@ -65,7 +65,7 @@ test('shops and eBay are asked together: best prices, lists apart, and a source 
     const got = await w.ask('@s', '.find oak desk'); assert.match(got, /^3 things for "oak desk", cheapest first:\n\nBest new price: \$379 at a\.example \(the shop does not say if it is new\)\nBest used price: \$250 at b\.example\n\nIn shops:\n\nOak Desk refurbished\n\$250, b\.example, used, in stock[\s\S]*From sellers on eBay:\n\nOak Desk\n\$310, eBay, used, plus \$12\.5 shipping\nhttps:\/\/www\.ebay\.com\/itm\/1/); assert.ok(!got.includes('$10,') && !got.includes('$1,'));
     // Signed in once, with both keys, and no ZIP code sent as none is known.
     const token = w.asked.find(x => x.url.pathname.endsWith('/token'))!; assert.equal(token.o.headers.Authorization, 'Basic ' + Buffer.from('Owner-App-ID-1:PRD-cert-id-1').toString('base64')); assert.match(token.o.body, /^grant_type=client_credentials&scope=https%3A%2F%2Fapi\.ebay\.com%2Foauth%2Fapi_scope$/);
-    const seen = w.at('api.ebay.com').at(-1)!; assert.equal(seen.o.headers.Authorization, 'Bearer pass-0123456789'); assert.equal(seen.o.headers['X-EBAY-C-ENDUSERCTX'], undefined); assert.ok(!/ostal/.test(seen.url.search)); await w.ask('@s', '.find oak desk used'); assert.equal(w.asked.filter(x => x.url.pathname.endsWith('/token')).length, 1);
+    const seen = w.at('api.ebay.com').at(-1)!; assert.equal(seen.o.headers.Authorization, 'Bearer pass-pass-pass-'); assert.equal(seen.o.headers['X-EBAY-C-ENDUSERCTX'], undefined); assert.ok(!/ostal/.test(seen.url.search)); await w.ask('@s', '.find oak desk used'); assert.equal(w.asked.filter(x => x.url.pathname.endsWith('/token')).length, 1);
     w.down.add('api.ebay.com'); assert.match(await w.ask('@s', '.find oak desk'), /Best new price[\s\S]*Not everything worked: eBay had a problem \(code 500\)/); w.down.add('api.search.brave.com'); assert.match(await w.ask('@s', '.find oak desk'), /^Brave Search had a problem.*eBay had a problem/); w.down.clear();
     // Several things in one line, and one of them kept.
     assert.match(await w.ask('@s', '.find oak desk, unicorn saddle'), /things for "oak desk"[\s\S]*found nothing for "unicorn saddle"[\s\S]*\.watch last 1/); assert.match(await w.hear('@s', '.watch last'), /That were 2 things/); assert.match(await w.ask('@s', '.watch last 1'), /new things for "oak desk"/);
@@ -176,4 +176,28 @@ test('events: details of a number, a town that fails is named, a plan with links
     assert.match(await w.ask('@o', '.events new in Austin this weekend'), /1\. Story time/); assert.match(await w.ask('@o', '.events new in Austin this weekend'), /^Nothing new in Austin/); w.pages['https://x.example/austin'] = ld([ev('Story time', '2026-12-26T09:00'), ev('Jazz', '2026-12-27T19:00')]); const fresh = await w.ask('@o', '.events new in Austin this weekend'); assert.match(fresh, /1\. Jazz/); assert.ok(!fresh.includes('Story'));
     const real = w.H.hooks.fetch; w.H.hooks.fetch = (u: string, o: any) => (/Waco/.test(decodeURIComponent(u)) ? Promise.resolve(new Response('', { status: 500 })) : real(u, o)); assert.match(await w.ask('@s', '.events in Austin and Waco this weekend'), /Jazz, 7 PM, Hall, Austin[\s\S]*Looking in Waco did not work/); w.pages['https://x.example/austin'] = undefined as any; delete w.pages['https://x.example/austin']; w.H.hooks.page = async () => { throw new Error('closed'); }; w.pages['https://y.example/z'] = 'x'; assert.match(await w.ask('@s', '.events in Austin this weekend'), /None of the 1 pages/);
   } finally { await w.close(); }
+});
+
+test('a page a shop does not hand out: Firecrawl opens it, with its own key and limit, and never for social networks', async () => {
+  const rig = await makeRig(), { core } = rig, H = core.parts.home, S = H.search, sent: any[] = [];
+  const html = `<html><script type="application/ld+json">${JSON.stringify({ '@type': 'Product', name: 'Walnut Desk', offers: { price: 249, priceCurrency: 'USD', availability: 'InStock' } })}</script></html>`;
+  try {
+    core.store.setSetting('safety.reach', 'internet'); (core.safety as any).allowUrl = async () => 'internet';
+    let shy = true, plain = '<html></html>', status = 200, there = 200; const go = () => S.look('page', { words: '', url: 'https://shop.example/a?x=1#top' }, AbortSignal.timeout(5000));
+    H.hooks.page = async (url: string) => { if (plain === 'no') throw Object.assign(new Error('The page answered with code 403.'), { shy }); return { url, html: plain }; };
+    H.hooks.fetch = async (u: string, o: any) => { sent.push({ u, body: JSON.parse(o.body), key: o.headers.Authorization }); return new Response(JSON.stringify({ success: true, data: { rawHtml: html, metadata: { statusCode: there } } }), { status }); };
+    plain = 'no'; await assert.rejects(go(), /could not be read/); assert.equal(sent.length, 0, 'without a key nothing is asked');
+    S.setKey('reader', 'made-up-for-this-test'); assert.equal((await go()).finds[0].price, 249);
+    assert.equal(sent[0].u, 'https://api.firecrawl.dev/v2/scrape'); assert.equal(sent[0].key, 'Bearer made-up-for-this-test'); assert.equal(sent[0].body.url, 'https://shop.example/a?x=1'); assert.equal(sent[0].body.proxy, 'basic');
+    plain = '<html></html>'; assert.equal((await go()).finds[0].title, 'Walnut Desk'); assert.equal(S.used('reader'), 2);
+    plain = html; await go(); assert.equal(sent.length, 2, 'not asked when the page can be read');
+    plain = 'no'; shy = false; await assert.rejects(go()); assert.equal(sent.length, 2, 'an address that Atlas itself refused is not passed on');
+    shy = true; there = 403; await assert.rejects(go(), /could not be read/); there = 200; status = 402; await assert.rejects(go(), /could not be read/); assert.match(S.last.get('reader')!.text, /used up/); status = 200;
+    for (const url of ['https://www.facebook.com/marketplace/item/1', 'https://www.ebay.com/itm/1']) await assert.rejects(S.look('page', { words: '', url }, AbortSignal.timeout(5000)));
+    assert.equal(sent.length, 4); S.setCap('reader', 4); await assert.rejects(go()); assert.equal(sent.length, 4, 'the limit holds');
+    // A search with many shut shops asks for three pages only.
+    S.setCap('reader', 50); S.setKey('item', 'made-up-for-this-test'); const f = H.hooks.fetch;
+    H.hooks.fetch = async (u: string, o: any) => (u.includes('brave') ? new Response(JSON.stringify({ type: 'search', web: { results: [1, 2, 3, 4, 5, 6].map(n => ({ url: `https://s${n}.example/walnut-desk`, title: 'Walnut desk' })) } })) : f(u, o));
+    assert.equal((await S.look('item', { words: 'walnut desk' }, AbortSignal.timeout(5000))).finds.length, 3); assert.equal(sent.length, 7);
+  } finally { await rig.close(); }
 });

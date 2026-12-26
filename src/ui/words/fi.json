@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Turvallisuusasetuksesi pitää työt poissa internetistä, joten Atlas ei voi etsiä. Voit muuttaa sitä kohdassa",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Jotta Atlas voi etsiä itse, se käyttää ulkopuolisia palveluja. Yksi riittää alkuun. Jokainen tarvitsee oman avaimesi. Ne saavat haun sanat, hinnan ja alueen, eivätkä mitään muuta sinusta.",
   "{1} of {2} requests used today. Atlas stops there.": "Pyyntöjä käytetty tänään {1}/{2}. Atlas lopettaa siihen.",
+  "{1} of {2} pages read this month. Atlas stops there.": "{1}/{2} sivua luettu tässä kuussa. Atlas pysähtyy siihen.",
   "{1} of {2} searches used this month. Atlas stops there.": "{1}/{2} hakua käytetty tässä kuussa. Atlas lopettaa siihen.",
   "Most requests a day": "Pyyntöjä enintään päivässä",
+  "Most pages a month": "Sivuja enintään kuukaudessa",
   "Most searches a month": "Hakuja enintään kuukaudessa",
   "Add a key": "Lisää avain",
   "Remove the key for {1}?": "Poistetaanko palvelun {1} avain?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Päivämäärä ja aika",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Etsimäsi sanat lähetetään Bravelle, ja sitten Atlas avaa sen löytämien kauppojen sivut.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Auton tyyppi, asettamasi rajat ja postinumerosi (ZIP) lähetetään MarketCheckille. Se tuntee Yhdysvaltain autoliikkeiden autot, ei yksityisten myyjien. Kun auto on sinulle uusi, Atlas kysyy myös NHTSA:lta, Yhdysvaltain liikenneturvallisuusvirastolta, sen valmistenumerosta (VIN) ja takaisinkutsuista.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Uusia ja käytettyjä tavaroita sekä autoja myyjiltä. Hakusanasi, hintarajasi ja tallentamasi tai kirjoittamasi postinumero (ZIP) lähetetään eBaylle. Tarvitset tuotantokäyttöön App ID:n ja Cert ID:n. eBay kysyy, miten käsittelet ilmoitukset poistetuista tileistä: Atlas ei säilytä mitään eBayn jäsenistä."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Uusia ja käytettyjä tavaroita sekä autoja myyjiltä. Hakusanasi, hintarajasi ja tallentamasi tai kirjoittamasi postinumero (ZIP) lähetetään eBaylle. Tarvitset tuotantokäyttöön App ID:n ja Cert ID:n. eBay kysyy, miten käsittelet ilmoitukset poistetuista tileistä: Atlas ei säilytä mitään eBayn jäsenistä.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Ei tarvita alkuun. Kun kauppa ei vastaa Atlasille tai sen sivulla ei näy hintaa, Firecrawl avaa sen yhden sivun. Firecrawlille lähetetään vain sivun osoite. Jokainen sivu maksaa yhden krediitin tilauksestasi."
 }

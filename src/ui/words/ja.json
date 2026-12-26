@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "安全の設定で作業がインターネットに出ないようになっているため、Atlasは検索できません。変更する場所:",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "自分で探すために、Atlasは外部のサービスを使います。1つあれば始められます。それぞれに、あなた自身のキーが必要です。サービスに送られるのは検索の言葉、価格、地域だけで、あなたに関するほかの情報は送られません。",
   "{1} of {2} requests used today. Atlas stops there.": "今日は{2}件中{1}件のリクエストを使いました。Atlasはこの上限で止まります。",
+  "{1} of {2} pages read this month. Atlas stops there.": "今月は{2}ページ中{1}ページを読みました。Atlasはそこで止まります。",
   "{1} of {2} searches used this month. Atlas stops there.": "今月の検索は{2}回中{1}回使いました。上限に達するとAtlasは止まります。",
   "Most requests a day": "1日の最大リクエスト数",
+  "Most pages a month": "1か月の最大ページ数",
   "Most searches a month": "月あたりの検索回数の上限",
   "Add a key": "キーを追加",
   "Remove the key for {1}?": "{1}のキーを削除しますか",
@@ -5756,5 +5758,6 @@
   "Date and time": "日付と時刻",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "検索した言葉はBraveに送られ、Atlasは見つかった店のページを開きます。",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "車の種類、指定した条件、郵便番号はMarketCheckに送られます。対象は米国の販売店の車で、個人の売り手の車は含まれません。初めて見つかった車については、道路の安全を担当する機関であるNHTSAにも、車のVINとリコールについて問い合わせます。",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "売り手が出している新品や中古の品物と車です。検索する言葉、価格の条件、保存または入力した郵便番号がeBayに送られます。本番用(production)のApp IDとCert IDが必要です。eBayから、アカウント削除の通知をどう扱うか聞かれます。AtlasはeBayの会員の情報を何も保存しません。"
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "売り手が出している新品や中古の品物と車です。検索する言葉、価格の条件、保存または入力した郵便番号がeBayに送られます。本番用(production)のApp IDとCert IDが必要です。eBayから、アカウント削除の通知をどう扱うか聞かれます。AtlasはeBayの会員の情報を何も保存しません。",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "始めるのに必要ありません。店がAtlasに応答しないときや、ページに価格がないときに、Firecrawlが代わりにその1ページを開きます。Firecrawlに送られるのはそのページのアドレスだけです。1ページごとにプランのクレジットを1つ使います。"
 }

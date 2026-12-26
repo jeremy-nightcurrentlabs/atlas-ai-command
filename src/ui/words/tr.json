@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Güvenlik ayarınız işleri internetten uzak tutuyor, bu yüzden Atlas arama yapamıyor. Bunu şuradan değiştirebilirsiniz:",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Atlas kendiliğinden bakmak için dış hizmetler kullanır. Başlamak için bir tanesi yeter. Her biri için kendi anahtarınız gerekir. Aramadaki sözcükleri, fiyatı ve bölgeyi alırlar, sizinle ilgili başka hiçbir şey almazlar.",
   "{1} of {2} requests used today. Atlas stops there.": "Bugün {2} isteğin {1} tanesi kullanıldı. Atlas orada durur.",
+  "{1} of {2} pages read this month. Atlas stops there.": "Bu ay {2} sayfadan {1} sayfa okundu. Atlas orada durur.",
   "{1} of {2} searches used this month. Atlas stops there.": "Bu ay {2} aramanın {1} tanesi kullanıldı. Atlas orada durur.",
   "Most requests a day": "Günde en fazla istek",
+  "Most pages a month": "Ayda en fazla sayfa",
   "Most searches a month": "Ayda en fazla arama",
   "Add a key": "Anahtar ekle",
   "Remove the key for {1}?": "{1} anahtarı kaldırılsın mı?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Tarih ve saat",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Aradığınız sözcükler Brave'e gönderilir, sonra Atlas bulduğu mağazaların sayfalarını açar.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Arabanın türü, koyduğunuz sınırlar ve posta kodunuz MarketCheck'e gönderilir. Amerika Birleşik Devletleri'ndeki galerilerin arabalarını bilir, bireysel satıcılarınkini bilmez. Sizin için yeni olan bir arabada Atlas, yol güvenliği kurumu NHTSA'ya da şasi numarasını (VIN) ve geri çağırmaları sorar.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Satıcılardan yeni ve kullanılmış eşyalar ve arabalar. Aradığınız sözcükler, fiyat sınırlarınız ve kaydettiğiniz ya da yazdığınız posta kodu eBay'e gönderilir. Gerçek kullanım (production) için bir App ID ve bir Cert ID gerekir. eBay, hesap silme bildirimlerini nasıl ele aldığınızı sorar: Atlas, eBay üyeleri hakkında hiçbir şey saklamaz."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Satıcılardan yeni ve kullanılmış eşyalar ve arabalar. Aradığınız sözcükler, fiyat sınırlarınız ve kaydettiğiniz ya da yazdığınız posta kodu eBay'e gönderilir. Gerçek kullanım (production) için bir App ID ve bir Cert ID gerekir. eBay, hesap silme bildirimlerini nasıl ele aldığınızı sorar: Atlas, eBay üyeleri hakkında hiçbir şey saklamaz.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Başlamak için gerekli değil. Bir mağaza Atlas'a yanıt vermezse ya da sayfasında fiyat yoksa, o tek sayfayı Firecrawl açar. Firecrawl'a yalnızca o sayfanın adresi gönderilir. Her sayfa planınızdan bir kredi harcar."
 }

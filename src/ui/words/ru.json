@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Ваша настройка безопасности не выпускает работу в интернет, поэтому Atlas не может искать. Это можно изменить в разделе",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Чтобы искать самостоятельно, Atlas использует внешние службы. Для начала хватит одной. Для каждой нужен ваш собственный ключ. Они получают слова поиска, цену и район и больше ничего о вас.",
   "{1} of {2} requests used today. Atlas stops there.": "Использовано запросов сегодня: {1} из {2}. На этом Atlas останавливается.",
+  "{1} of {2} pages read this month. Atlas stops there.": "Прочитано страниц в этом месяце: {1} из {2}. На этом Atlas остановится.",
   "{1} of {2} searches used this month. Atlas stops there.": "Использовано поисков в этом месяце: {1} из {2}. На этом Atlas останавливается.",
   "Most requests a day": "Не больше запросов в день",
+  "Most pages a month": "Страниц в месяц, не больше",
   "Most searches a month": "Не больше поисков в месяц",
   "Add a key": "Добавить ключ",
   "Remove the key for {1}?": "Удалить ключ для {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Дата и время",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Слова, которые вы ищете, отправляются в Brave, а затем Atlas открывает страницы найденных магазинов.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Тип машины, заданные вами пределы и ваш почтовый индекс (ZIP) отправляются в MarketCheck. Он знает машины у дилеров в США, но не у частных продавцов. О машине, новой для вас, Atlas также спрашивает NHTSA, ведомство по безопасности дорожного движения: о её VIN и об отзывах.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Новые и подержанные вещи и машины от продавцов. Слова поиска, ваши пределы цены и сохранённый или введённый почтовый индекс (ZIP) отправляются в eBay. Нужны App ID и Cert ID для рабочей среды (production). eBay спрашивает, как вы обрабатываете уведомления об удалении учётных записей: Atlas ничего не хранит об участниках eBay."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Новые и подержанные вещи и машины от продавцов. Слова поиска, ваши пределы цены и сохранённый или введённый почтовый индекс (ZIP) отправляются в eBay. Нужны App ID и Cert ID для рабочей среды (production). eBay спрашивает, как вы обрабатываете уведомления об удалении учётных записей: Atlas ничего не хранит об участниках eBay.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Для начала не нужно. Если магазин не отвечает Atlas или на его странице нет цены, эту одну страницу открывает Firecrawl. В Firecrawl отправляется только адрес этой страницы. Каждая страница стоит один кредит вашего тарифа."
 }

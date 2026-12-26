@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Din säkerhetsinställning håller arbete borta från internet, så Atlas kan inte söka. Du kan ändra det under",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "För att leta på egen hand använder Atlas tjänster utifrån. En räcker till att börja med. Var och en behöver en egen nyckel från dig. De får sökorden, priset och området, och inget annat om dig.",
   "{1} of {2} requests used today. Atlas stops there.": "{1} av {2} förfrågningar använda i dag. Atlas slutar där.",
+  "{1} of {2} pages read this month. Atlas stops there.": "{1} av {2} sidor lästa den här månaden. Där stannar Atlas.",
   "{1} of {2} searches used this month. Atlas stops there.": "{1} av {2} sökningar använda den här månaden. Där stannar Atlas.",
   "Most requests a day": "Högst antal förfrågningar per dag",
+  "Most pages a month": "Flest sidor per månad",
   "Most searches a month": "Flest sökningar per månad",
   "Add a key": "Lägg till en nyckel",
   "Remove the key for {1}?": "Ta bort nyckeln för {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Datum och tid",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Orden du söker efter skickas till Brave, och Atlas öppnar sedan sidorna för butikerna det hittar.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Sortens bil, gränserna du anger och ditt postnummer (ZIP) skickas till MarketCheck. Det känner till bilar hos bilhandlare i USA, inte hos privata säljare. För en bil som är ny för dig frågar Atlas även NHTSA, den amerikanska trafiksäkerhetsmyndigheten, om dess chassinummer (VIN) och om återkallelser.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Nya och begagnade saker, och bilar, från säljare. Orden du söker efter, dina prisgränser och postnumret (ZIP) som du har sparat eller skrivit skickas till eBay. Du behöver ett App ID och ett Cert ID för produktion. eBay frågar hur du hanterar meddelanden om raderade konton: Atlas sparar ingenting om deras medlemmar."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Nya och begagnade saker, och bilar, från säljare. Orden du söker efter, dina prisgränser och postnumret (ZIP) som du har sparat eller skrivit skickas till eBay. Du behöver ett App ID och ett Cert ID för produktion. eBay frågar hur du hanterar meddelanden om raderade konton: Atlas sparar ingenting om deras medlemmar.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Behövs inte för att börja. När en butik inte svarar Atlas, eller sidan inte visar något pris, öppnar Firecrawl den enda sidan i stället. Bara sidans adress skickas till Firecrawl. Varje sida kostar en kredit av ditt abonnemang."
 }

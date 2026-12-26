@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Cài đặt an toàn của bạn không cho việc nào ra Internet, nên Atlas không tìm được. Bạn có thể đổi ở",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Để tự tìm, Atlas dùng các dịch vụ bên ngoài. Một dịch vụ là đủ để bắt đầu. Mỗi dịch vụ cần một khóa của riêng bạn. Họ nhận được từ khóa tìm kiếm, giá và khu vực, ngoài ra không biết gì khác về bạn.",
   "{1} of {2} requests used today. Atlas stops there.": "Hôm nay đã dùng {1} trong {2} yêu cầu. Atlas dừng ở mức đó.",
+  "{1} of {2} pages read this month. Atlas stops there.": "Đã đọc {1} trên {2} trang trong tháng này. Atlas dừng ở đó.",
   "{1} of {2} searches used this month. Atlas stops there.": "Tháng này đã dùng {1} trên {2} lượt tìm. Đến đó Atlas sẽ dừng.",
   "Most requests a day": "Số yêu cầu tối đa mỗi ngày",
+  "Most pages a month": "Số trang tối đa mỗi tháng",
   "Most searches a month": "Số lượt tìm tối đa mỗi tháng",
   "Add a key": "Thêm khóa",
   "Remove the key for {1}?": "Xóa khóa của {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Ngày và giờ",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Từ khóa bạn tìm được gửi đến Brave, rồi Atlas mở trang của các cửa hàng nó tìm thấy.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Loại xe, các giới hạn bạn đặt và mã ZIP của bạn được gửi đến MarketCheck. Nó biết xe ở các đại lý tại Hoa Kỳ, không biết người bán cá nhân. Với chiếc xe mới xuất hiện với bạn, Atlas còn hỏi NHTSA, cơ quan an toàn đường bộ, về số VIN và các đợt triệu hồi của xe.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Đồ mới và đồ đã qua sử dụng, và cả xe, từ người bán. Từ khóa bạn tìm, giới hạn giá và mã ZIP bạn đã lưu hoặc nhập được gửi đến eBay. Bạn cần App ID và Cert ID cho môi trường chính thức (production). eBay hỏi bạn xử lý thông báo xóa tài khoản thế nào: Atlas không giữ gì về thành viên của eBay."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Đồ mới và đồ đã qua sử dụng, và cả xe, từ người bán. Từ khóa bạn tìm, giới hạn giá và mã ZIP bạn đã lưu hoặc nhập được gửi đến eBay. Bạn cần App ID và Cert ID cho môi trường chính thức (production). eBay hỏi bạn xử lý thông báo xóa tài khoản thế nào: Atlas không giữ gì về thành viên của eBay.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Không cần để bắt đầu. Khi một cửa hàng không trả lời Atlas, hoặc trang của họ không hiện giá, Firecrawl mở đúng trang đó thay cho Atlas. Chỉ địa chỉ của trang đó được gửi đến Firecrawl. Mỗi trang tốn một tín dụng trong gói của bạn."
 }
