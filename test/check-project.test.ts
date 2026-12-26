@@ -205,3 +205,22 @@ test('a test that never ends: the model hears which one, and what the others sai
     assert.equal(r.ok, false); assert.match(r.text, /What was chosen with "only" never ended/);
   } finally { await b.rig.close(); }
 });
+
+test('run_command and tests: a failure is named with its place, and a command that would hide the reasons is not run', async () => {
+  const b = await bench({ 'calc.js': 'exports.add = (a, b) => a + b;\n', 'test/calc.test.js': TEST(-3) });
+  const run = (command: string) => b.rig.core.tools.call({ id: 'r', name: 'run_command', args: { command } }, b.ctx());
+  try {
+    let r = await run('node --test');
+    assert.match(r.text, /exit code 1[\s\S]*RESULT: 1 test FAILED, 1 passed\.\n1\. adds negative {2}\(test\/calc\.test\.js:5\)/);
+    const before = b.asked.length, runs = b.runs().length;
+    for (const c of ['node --test 2>&1 | tail -5', 'npm test 2>&1 | Select-Object -Last 5', 'node --test | Out-File out.txt']) {
+      r = await run(c);
+      assert.equal(r.ok, false, c); assert.match(r.text, /was not run, because it cuts the output of the tests short[\s\S]*check_project/);
+    }
+    assert.deepEqual([b.asked.length, b.runs().length], [before, runs], 'nobody is asked, and nothing runs');
+    r = await run('echo tests | head -1'); assert.equal(r.ok, true, r.text);
+  } finally { await b.rig.close(); }
+  const has = () => true;
+  assert.equal(forThisPc('node -v; npm test 2>&1', true, has), 'node -v; npm.cmd test 2>&1');
+  assert.equal(forThisPc('git commit -m "a; npm b"', true, has), 'git commit -m "a; npm b"');
+});

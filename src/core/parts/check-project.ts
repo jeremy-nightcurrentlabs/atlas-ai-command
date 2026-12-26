@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { Part } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { timeUp } from './terminal.ts';
+import { forThisPc, timeUp } from './terminal.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { findChecks, narrow, read, report, missing, clean, unfinished, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
@@ -22,12 +22,7 @@ function onPath(names: string[]): string | null {
 let python: string | undefined;
 const pythonHere = () => python ??= onPath(process.platform === 'win32' ? ['py', 'python'] : ['python3', 'python']) ?? (process.platform === 'win32' ? 'py' : 'python3');
 
-/** PowerShell takes npm.ps1 before npm.cmd, and Windows refuses scripts unless the owner allowed them: so the .cmd is named there.
- *  A ">" in a text without spaces would reach a .cmd without its quotes, so such a command stays as it is. */
-export function forThisPc(command: string, windows = process.platform === 'win32', there = (file: string) => (process.env.PATH ?? '').split(path.delimiter).some(d => !!d && fs.existsSync(path.join(d, file)))): string {
-  const m = /^(npm|npx|pnpm|yarn)(?= )/.exec(command);
-  return windows && m && !/"[^"\s]*>[^"\s]*"/.test(command) && there(`${m[1]}.cmd`) ? `${m[1]}.cmd${command.slice(m[1].length)}` : command;
-}
+export { forThisPc };
 
 type Plan = { w?: Workspace; look?: Look; check?: Check; say?: string; more?: string; note?: string };
 
@@ -144,6 +139,11 @@ export const part: Part = {
 
     core.parts.checks = {
       project: projectOf,
+      /** For run_command: the failures of a test run in this workspace, read out of what it printed. Null when it is not one, or nothing failed. */
+      failures(workspaceId: string, command: string, out: string, exitCode: number): string | null {
+        const look = lookAt(workspaceId), root = ws.get(workspaceId).path, res = read(clean(out), root);
+        return res.found && res.failures.length ? report({ what: 'tests', command, kind: 'other', from: '' }, res, out, exitCode, look, root) : null;
+      },
       /** For run_command: what is known of a test run in this workspace that never came to its end. */
       unfinished: (workspaceId: string, out: string): string | null => unfinished(out, lookAt(workspaceId)),
       /** For plan.ts, when an answer wants to end: code was changed in a project that has tests, and nothing was tried since. */
