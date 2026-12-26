@@ -33,6 +33,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Fewer false alarms:** Atlas understands checks such as "revenue $21,252.15, 72 orders", "an empty task is not added" and "there is a text box", reads long pages to the end, replaces the text of a field instead of typing behind it, and says what a value really was when it is not the expected one.
 - **Less waiting:** the coding agent sends only the lines of its list that change, and trying a small server takes a few seconds instead of half a minute.
 - **Tests that never end no longer eat the time:** a test run that falls silent for 30 seconds is stopped, and the coding agent hears which test it hangs in and which ones had passed or failed. Before, one such test could cost minutes each time and hid the results of all others.
+- **Long work goes faster:** when a long job fills a brain's memory, Atlas now makes room in one go instead of a little every round. The brain no longer reads the whole conversation anew each time.
+- **The checker looks for forgotten cases:** the helper that checks finished work now tries the hardest case of each thing you asked for, not only the usual one.
 - **Longer commands:** a brain's command of up to 4,000 letters can run. You see all of it below the question; before, everything over 400 letters was refused.
 - **Atlas speaks 25 languages:** every screen, the menu beside the clock and the page for people you invite are now translated into 24 more languages, the same as the website. Atlas starts in the language of your computer. Choose another one at the top of every screen, or on the first page of the setup. Arabic and Hebrew run from right to left.
 
