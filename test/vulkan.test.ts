@@ -39,7 +39,7 @@ const BEFORE: Record<string, [string, string, Record<string, string> | null, num
   'text, all options': ['/engines/llama-server', '-m <dir>/plain.gguf --host 127.0.0.1 --port {port} -c 32768 -ngl 20 --flash-attn off -np 1 --no-webui --jinja --api-key-file /data/engine-key --mmproj /m/eyes.gguf --threads 6', null, 240000, '/health'],
   'experts, whole on the card': ['/engines/llama-server', LLAMA('moe', '-ngl 999'), null, 240000, '/health'],
   'experts, shared, best way': ['/engines/llama-server', LLAMA('moe', '--cache-ram 8192 --moe-cache-fit --fit on --fit-target 1024'), CUDA, 600000, '/health'],
-  'experts, shared, little ordinary memory': ['/engines/llama-server', LLAMA('moe', '--cache-ram 0 --moe-cache-fit --fit on --fit-target 1524 --load-mode auto --flash-attn off'), CUDA, 600000, '/health'],
+  'experts, shared, little ordinary memory': ['/engines/llama-server', LLAMA('moe', '--cache-ram 0 --moe-cache-fit --fit on --fit-target 1524 --load-mode mmap --flash-attn off'), CUDA, 600000, '/health'],
   'experts, shared, whole layers': ['/engines/llama-server', LLAMA('moe', '--cache-ram 4640 --fit on --fit-target 2048'), CUDA, 600000, '/health'],
   'experts, shared, all experts in ordinary memory': ['/engines/llama-server', LLAMA('moe', '--cache-ram 0 -ngl 999 --cpu-moe --fit off'), CUDA, 600000, '/health'],
   'experts, shared, the owner chose a card': ['/engines/llama-server', LLAMA('moe', '--cache-ram 8192 --moe-cache-fit --fit on --fit-target 1024'), { CUDA_MODULE_LOADING: 'EAGER' }, 600000, '/health'],
