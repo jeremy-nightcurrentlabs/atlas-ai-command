@@ -259,3 +259,24 @@ export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   for (let i = newest; i < out.length; i++) shorten(i, lo, full[i]);
   return out;
 }
+
+/** What makeRoom left of the first messages of a conversation. */
+export type Kept = { of: ChatMessage[]; out: ChatMessage[] };
+const LESS = 0.75;
+/**
+ * makeRoom for a conversation that goes on. When something has to go, a good part goes at once, and that shorter version then
+ * stands until the room is full again. Shortening a little more in every round changed the early part of the conversation each
+ * time, and the model had to read all of it anew: about seven seconds a round, in long work half of all the time.
+ */
+export function steadyRoom(msgs: ChatMessage[], limit: number, kept?: Kept, less = LESS): { out: ChatMessage[]; kept?: Kept } {
+  if (weightAll(msgs) <= limit || !msgs.some(m => m.role === 'tool')) return { out: makeRoom(msgs, limit) };
+  if (kept && kept.of.length <= msgs.length && kept.of.every((m, i) => m === msgs[i])) {
+    const out = [...kept.out, ...msgs.slice(kept.of.length)];
+    if (weightAll(out) <= limit) return { out, kept };
+  }
+  // What the last round found out is not cut for that: then only as much goes as has to.
+  const newest = msgs.findLastIndex(m => m.role === 'assistant' && !!m.toolCalls?.length), fresh = msgs.slice(newest + 1);
+  let out = makeRoom(msgs, Math.floor(limit * less));
+  if (weightAll(out) > limit * less || fresh.some((m, i) => out[out.length - fresh.length + i] !== m)) out = makeRoom(msgs, limit);
+  return { out, kept: { of: [...msgs], out } };
+}

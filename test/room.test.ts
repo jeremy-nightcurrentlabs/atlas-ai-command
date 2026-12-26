@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmpDir, makeRig, finished, textCfg } from './helpers.ts';
-import { answerRoom, choose, LEFT, makeRoom, MORE, open, tokens } from '../src/core/toolbox.ts';
+import { answerRoom, choose, LEFT, makeRoom, MORE, open, steadyRoom, tokens, weightAll, type Kept } from '../src/core/toolbox.ts';
 import { Compactor, weight } from '../src/core/compact.ts';
 
 const mk = (name: string, title: string, group: string, len = 700): any => ({ name, title, group, risk: 'look', description: `${title}. ` + 'd'.repeat(len), parameters: { type: 'object', properties: {} }, run: async () => '' });
@@ -120,4 +120,24 @@ test('in a workspace a round of hidden thinking that runs away is stopped, and a
     assert.equal(work.result, 'ok', work.detail); assert.match(work.partial, /^w1 w2/); assert.match(work.detail, /stopped a round of hidden thinking/); assert.ok(work.tokensOut > 60);
     const talk = await ask({}); assert.equal(talk.result, 'ok', talk.detail); assert.doesNotMatch(talk.detail, /hidden thinking/);
   } finally { await rig.close(); }
+});
+
+test('long work: the shortened conversation stands until the room is full again, so the model need not read all of it anew each round', () => {
+  const msgs: any[] = [{ role: 'user', content: 'Repair it.' }], limit = 4000; let kept: Kept | undefined, last: any[] = [], news = 0, rounds = 0;
+  for (let n = 0; n < 40; n++) {
+    msgs.push({ role: 'assistant', content: '', toolCalls: [{ id: `c${n}`, name: 'try_page', args: { n } }] }, { role: 'tool', name: 'try_page', toolCallId: `c${n}`, content: `Tried ${n}. ` + 'x '.repeat(900) });
+    const r = steadyRoom(msgs, limit, kept); kept = r.kept;
+    assert.ok(weightAll(r.out) <= limit, `round ${n}`);
+    assert.equal(r.out.at(-1), msgs.at(-1), 'what was just found out is whole');
+    if (n > 8) { rounds++; if (last.some((m, i) => r.out[i] !== m)) news++; }
+    last = r.out;
+  }
+  assert.ok(news < rounds * 0.6, `${news} of ${rounds} rounds began anew`);
+  // Another conversation, or one that was changed at the front, never gets the old short version.
+  const other = [{ role: 'user' as const, content: 'Something else.' }, ...msgs.slice(1)];
+  assert.ok(steadyRoom(other, limit, kept).out[0].content.startsWith('Something else.'));
+  // An answer that only fits without the reserve is not cut for it.
+  const big = [msgs[0], msgs[1], msgs[2], { role: 'assistant', content: '', toolCalls: [{ id: 'b', name: 'read_file', args: {} }] }, { role: 'tool', name: 'read_file', toolCallId: 'b', content: 'y '.repeat(5000) }] as any[];
+  const room = weightAll(big) - 100, r = steadyRoom(big, room);
+  assert.equal(r.out.at(-1), big.at(-1)); assert.ok(weightAll(r.out) <= room);
 });

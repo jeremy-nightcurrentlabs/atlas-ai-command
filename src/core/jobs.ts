@@ -12,7 +12,7 @@ import { aiLog, log } from './log.ts';
 import type { Tools } from './tools/registry.ts';
 import type { ToolCall, ToolCtx } from './tools/types.ts';
 import { Compactor, weight, type Teller } from './compact.ts';
-import { MORE, answerRoom, choose, makeRoom, open, slim, tokens, weightAll } from './toolbox.ts';
+import { MORE, answerRoom, choose, open, slim, steadyRoom, tokens, weightAll, type Kept } from './toolbox.ts';
 import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
@@ -584,6 +584,8 @@ export class Jobs extends EventEmitter {
             }
           };
           // Answer, and if the brain asks for tools: use them, hand the results back, and let it answer again.
+          let kept: Kept | undefined;
+          const steady = (l: ChatMessage[], limit: number) => { const r = steadyRoom(l, limit, kept, spare < 1 ? 1 : undefined); kept = r.kept; return r.out; };
           while (true) {
             if (!job.theirTools) await this.finishToolCalls(job, toolCtx, memory);    // also picks up tool requests left unfinished by a pause
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
@@ -618,7 +620,7 @@ export class Jobs extends EventEmitter {
             const sight = job.partial ? undefined : this.sights.get(job.id);
             // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
             const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
-            const fit = known && !job.theirTools ? makeRoom(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
+            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];
