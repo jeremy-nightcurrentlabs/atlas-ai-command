@@ -39,7 +39,7 @@ export type GovernorOpts = {
   externalConcurrency: number;
 };
 
-/** Left free on the card when a model shares it. The engine loads its own code there last of all: with 1,024 it crashed in 7 of 8 starts on a 16 GB card, with 1,536 in 1 of 17, with 2,048 in none of 8. */
+/** Left free on the card when a model shares it. The engine loads its own code there last of all: with 1,024 it crashed in 7 of 8 starts on a 16 GB card, with 1,536 in 1 of 17, with 2,048 in 2 of 44. */
 const loadFreeMb = (cardMb: number) => (cardMb < 12_000 ? 1536 : 2048);       // on a small card every bit counts
 export const DEFAULT_OPTS: GovernorOpts = { marginMb: 350, idleUnloadMs: 5 * 60_000, settleMs: 2500, externalConcurrency: 2 };
 

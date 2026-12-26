@@ -17,7 +17,7 @@ const STEPS = [98_304, 65_536, 32_768, 24_576, 16_384, 12_288];
  *  the engine crashed in 9 of 10 starts. Only a model that shares the card goes so high: one that has it to itself would push others out for it. */
 const LARGE = { shared: 98_304, alone: 65_536, else: 32_768, ramMb: 30_000 };
 /** The engine keeps earlier states of the conversation in ordinary memory, 32 of them unless told otherwise. */
-export const KEPT_STATES = ['--ctx-checkpoints', '4'], MANY = 65_536;
+export const KEPT_STATES = ['--ctx-checkpoints', '4'], MANY = 32_768;
 const BASIC_COST = 45;                 // MB for 1,024 tokens: what the older sums count for the first 8,192
 const SPARE_MB = 950;                  // stays free on the card
 /** Work on files needs this much: a helper starts with about 12,000 tokens, and a PC whose model holds less is not given any. */
