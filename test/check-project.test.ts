@@ -174,7 +174,7 @@ test('code changed in a project with tests, and the answer wants to end without 
     const write = (p: string, content: string) => `use write_file ${JSON.stringify({ path: p, content })}`;
     const sentBack = (j: any) => j.messages.filter((m: any) => m.own && /^\[Atlas\] You changed code in a project that has tests/.test(m.content)).length;
     // Changed and never checked.
-    let j = await ask(`${write('calc.js', 'exports.add = (a, b) => a + b;\n')} then report`);
+    let j = await ask(`${write('calc.js', 'exports.add = (a, b) => a + b - 0;\n')} then report`);
     assert.equal(j.result, 'ok', j.detail); assert.equal(sentBack(j), 1);
     // Changed and checked: a run that found failures counts as a try as much as one that passed.
     j = await ask(`${write('calc.js', 'exports.add = (a, b) => a - b - 1;\n')} then use check_project {} then report`);

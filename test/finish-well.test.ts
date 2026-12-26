@@ -42,6 +42,22 @@ test('tests an answer wrote for a project with tests are not tidied away by acci
   } finally { await b.rig.close(); }
 });
 
+test('the same request with the same answer is pointed out, the same text is not written twice, and old tests are not bent to a mistake', async () => {
+  const b = await bench();
+  try {
+    b.rig.core.tools.setPolicy('edit_file', 'allow'); b.rig.core.tools.setPolicy('delete_file', 'allow');
+    const said = async (l: string[]) => (await b.ask([...l, 'report'].join(' then '))).messages.filter((m: any) => m.role === 'tool').map((m: any) => m.content), write = (p: string, content: string) => `use write_file ${JSON.stringify({ path: p, content })}`, look = 'use list_files {}';
+    const l = await said([look, look, look]); assert.doesNotMatch(l[1], /\[Atlas\]/); assert.match(l[2], /the third time you did exactly this/);
+    assert.match((await said([look, write('sub/x.txt', '1'), 'use list_files {"path":"sub"}', write('sub/x.txt', '2'), 'use list_files {"path":"sub"}']))[4], /second time.*made no difference/);
+    assert.match((await said([write('a.js', 'one'), write('a.js', 'one')]))[1], /word for word what is in this file already/);
+    fs.mkdirSync(path.join(b.dir, 'test')); const f = path.join(b.dir, 'test', 'a.test.js'); fs.writeFileSync(f, "test('adds', () => {\n  assert.equal(add(1, 2), 3);\n});\n");
+    const bend = `use edit_file ${JSON.stringify({ path: 'test/a.test.js', find: ', 3)', replace: ', 4)' })}`;
+    assert.match((await said([bend]))[0], /was not changed, because this takes out or alters.*add\(1, 2\), 3/); assert.match(fs.readFileSync(f, 'utf8'), /, 3\)/);
+    await said([bend, bend]); assert.match(fs.readFileSync(f, 'utf8'), /, 4\)/, 'said twice, it is meant');
+    assert.match((await said([`use edit_file ${JSON.stringify({ path: 'test/a.test.js', find: '});\n', replace: "});\ntest('more', () => {});\n" })}`]))[0], /^Changed/, 'a new test beside it is fine');
+  } finally { await b.rig.close(); }
+});
+
 test('a file the same answer made is deleted without a question; any other file is asked about', async () => {
   const b = await bench();
   try {

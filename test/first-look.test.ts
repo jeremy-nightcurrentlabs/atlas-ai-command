@@ -121,7 +121,7 @@ test('a page that was written is tried again by Atlas, only for what the request
   const b = await bench();
   try {
     for (const t of ['write_file', 'edit_file']) b.core.tools.setPolicy(t, 'allow');
-    const write = (p: string) => `use write_file ${JSON.stringify({ path: p, content: '<p>one two</p>' })}`, edit = (from: string, to: string) => `use edit_file ${JSON.stringify({ path: 'show.html', find: from, replace: to })}`;
+    let k = 0; const write = (p: string) => `use write_file ${JSON.stringify({ path: p, content: `<p>one two</p><!-- ${'x'.repeat(++k)} -->` })}`, edit = (from: string, to: string) => `use edit_file ${JSON.stringify({ path: 'show.html', find: from, replace: to })}`;
     const told = async (words: string, ...c: string[]) => { const j = await finished(b.core, b.send([words, ...c, 'report'].join(' then ')).id, 60_000); return j.messages.filter((m: any) => m.role === 'tool').map((m: any) => m.content as string); };
     const NEW = 'Make show.html: lights where keys 1 to 5 switch the patterns and the space bar starts them, with a Play button.';
     let looks = 0; const works = (s: string[]) => (s.length ? trial(view('a', null), ...s.map(() => view('b', 4))) : answers(s));

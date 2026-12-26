@@ -124,6 +124,14 @@ function tools(core: Core): ToolDef[] {
     return needs > 1500 && needs > room * 0.8 ? `[Atlas] ${name.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 120)} is about ${needs} tokens long, and there is room for about ${Math.max(0, Math.floor(room / 100) * 100)} in this answer. Written anew with write_file it would be cut off and lost. Change it with edit_file, one part at a time.` : '';
   } };
   const hasTests = (id: string): boolean => { try { return core.parts.checks.project(id).checks.some((c: any) => c.what === 'tests'); } catch { return false; } };
+  /** The tests that were there say how the program must keep working. A model that had broken it changed them until they agreed with its mistake. Said once for each file: the request may really ask for it. */
+  const keepsTests = (w: { id: string; path: string }, p: string, was: string, now: string, ctx: ToolCtx) => {
+    const m = about(ctx), full = nameOf(w.id, p); if (!ctx.jobId || m.made.has(full) || m.kept?.has(full) || !isTest(path.relative(w.path, full).replace(/\\/g, '/'))) return;
+    const flat = (l: string) => l.replace(/\s+/g, ' ').trim(), left = new Set(now.split('\n').map(flat)), gone = was.split('\n').map(flat).filter(l => /assert|expect|should|\b(?:test|it|describe)\s*\(|def test/i.test(l) && !left.has(l));
+    if (!gone.length) return;
+    (m.kept ??= new Set()).add(full);
+    throw new Error(`${shown(p)} was not changed, because this takes out or alters what its tests expect: ${gone.slice(0, 3).map(l => `"${l.slice(0, 140)}"`).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more lines` : ''}. These tests were there before you: they say how the program must keep working for those who use it, also what it answers. Leave them as they are, add new ones beside them, and repair the code until all pass. Only if the request itself asks for the different behavior, send this once more.`);
+  };
   // For each answer still going on: the files it made itself, and how often it tried its pages.
   const mine = new Map<string, { made: Set<string>; trials: number; same: number; /** tests it wanted to delete, and was told to keep */ kept?: Set<string> }>();
   const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
@@ -308,6 +316,8 @@ function tools(core: Core): ToolDef[] {
         const had = !isPrivate(w.id, p, ctx) && exists(w, p) && !isFolder(w, p) ? ws.read(w.id, p) as any : null;
         const gap = had?.kind === 'text' && args.content.length < had.text.length ? placeholder(args.content, had.text) : null;
         if (gap) throw Object.assign(new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code. Use edit_file to change only a part, or write the whole file.`), { forModel: `The line: ${gap}` });
+        if (had?.kind === 'text' && args.content.replace(/\r\n/g, '\n') === had.text.replace(/\r\n/g, '\n')) throw new Error('That is word for word what is in this file already, so nothing was written and nothing is different now. If something does not work, the reason is still there: change something, or look somewhere else.');
+        if (had?.kind === 'text') keepsTests(w, p, had.text, args.content, ctx);
         const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r);
         return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}`;
       },
@@ -362,6 +372,7 @@ function tools(core: Core): ToolDef[] {
           if (at.how === 'spaces') how = ' (the spaces at the start of the lines were taken from the file)';
         }
         if (now === raw) throw new Error('That is how the file is already, so nothing would change.');
+        keepsTests(w, p, raw, now, ctx);
         const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx); core.answers.wrote(answerOf(ctx), w.id, r);
         return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}`;
       },
@@ -409,9 +420,9 @@ function tools(core: Core): ToolDef[] {
         const p = text(args.path, 'The path', MAX_PATH);
         const full = nameOf(w.id, p), dir = isFolder(w, p), m = about(ctx);
         // A model wrote good tests for six repairs, and tidied them away as its last step. Said once: it may still be what the person wants.
-        if (ctx.jobId && m.made.has(full) && !dir && isTest(path.relative(w.path, full).replace(/\\/g, '/')) && !m.kept?.has(full) && hasTests(w.id)) {
+        if (ctx.jobId && !dir && isTest(path.relative(w.path, full).replace(/\\/g, '/')) && !m.kept?.has(full) && hasTests(w.id)) {
           (m.kept ??= new Set()).add(full);
-          throw new Error(`${shown(p)} was not deleted. It is a test in a project that keeps tests, and it guards what you just made: leave it there. Only if the person does not want it, or it was a mere try, call delete_file once more.`);
+          throw new Error(`${shown(p)} was not deleted. It is a test in a project that keeps tests, and it guards what works: leave it there. If it fails, repair the code. Only if the person does not want this test, or it was a mere try of your own, call delete_file once more.`);
         }
         const { kept } = ws.delete(w.id, p); core.answers.deleted(answerOf(ctx), w.id, path.relative(w.path, full).replace(/\\/g, '/'), kept, dir); about(ctx).made.delete(full);
         return `Deleted ${shown(p)} from "${w.name}". A copy is kept, so the owner can put it back.`;

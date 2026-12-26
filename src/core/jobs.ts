@@ -155,7 +155,7 @@ const MOST_AFTER = 4;            // of how many earlier answers a model is told 
 const AUTO = 'auto';             // the brain id that means: Atlas chooses
 // After this many rounds of tool use the brain must answer in words: in general, in a workspace, and while the owner lifted the limit.
 const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000, ROUNDS_LOOK = 20;
-// Work with a list that is not finished, or with no list, may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
+// Work may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
 const THOUGHT_LONG = '[Atlas] You thought about this for a long time and were stopped. Do not start over: decide now, and take the next step with a tool. The last part of what you thought:\n';
 const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 /** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
@@ -415,6 +415,7 @@ export class Jobs extends EventEmitter {
     return this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).length > 0;
   }
   /** Pictures a tool made for the model to look at in its next round. Only in memory, and gone after that round. */
+  private repeats = new Map<string, Map<string, { says: string; n: number; at?: number }>>();      // what each running job asked its tools, and how often in vain
   private sights = new Map<string, { of: string; data: string }[]>();
   private ctx(job: Job, signal: AbortSignal, brain?: Brain): ToolCtx {
     const sees = !!brain && !brain.pool && !job.touchedBy && brain.row.kind === 'builtin-text' && !!brain.row.config.mmprojPath;
@@ -606,7 +607,7 @@ export class Jobs extends EventEmitter {
               this.emit('reset', job);
             }
             hear();
-            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && (!job.plan?.length || job.plan.some(l => !l.done) || job.verdict === 'problems') && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
+            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
             if (job.plan && !job.role && !job.partial && !job.theirTools && !job.wordless && !brain.pool && job.toolSteps && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT) { const broke = await this.d.late?.(job, toolCtx); if (broke) job.messages!.push({ role: 'user', own: true, content: broke }); }
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
@@ -946,11 +947,23 @@ export class Jobs extends EventEmitter {
         const out = mayUse ? await this.d.tools!.call(call, ctx) : { ok: false, text: `There is no tool called "${String(call.name).slice(0, 60)}" available here.` };
         // Interrupted before the tool did anything: leave it unanswered, so it is asked again after Resume.
         if (ctx.signal.aborted && !out.ok) return;
-        msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text });
+        msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text + this.again(job, call, out.text) });
         if (out.ok && (call.name === 'write_file' || call.name === 'edit_file')) this.touched(job, [String(call.args.path)]);
         this.save(job);
       }
     } finally { job.tool = undefined; this.emit('job', job); }
+  }
+
+  /** The same request with the same answer, again. A model wrote one file and ran it eight times in a row, word for word, until its rounds were used up. What it had thought led it back each time, so that goes too. */
+  private again(job: Job, call: ToolCall, text: string): string {
+    if (call.name === 'read_file' || job.theirTools) return '';          // reading has its own words (file-tools.ts)
+    const key = crypto.createHash('sha1').update(call.name + JSON.stringify(call.args ?? {})).digest('hex'), says = crypto.createHash('sha1').update(text.replace(/\d+(?:\.\d+)?\s?m?s\b/g, '')).digest('hex');
+    const all = this.repeats.get(job.id) ?? new Map<string, { says: string; n: number; at?: number }>(); this.repeats.set(job.id, all);
+    const was = all.get(key), n = was?.says === says ? was.n + 1 : 1, moved = was?.at !== job.changedAt; all.set(key, { says, n, at: job.changedAt });
+    if (n < (moved ? 2 : 3)) return '';
+    if (n >= 3) for (const m of job.messages ?? []) delete m.thought;
+    aiLog(job.id, 'the same request with the same answer', { tool: call.name, times: n });
+    return `\n\n[Atlas] This is the ${n === 2 ? 'second' : n === 3 ? 'third' : n + 'th'} time you did exactly this, and the answer is exactly the same${moved ? ': what you changed in between made no difference to it, so the cause is somewhere else' : ''}. Do not do it again as it is. Say in one sentence what is known for certain and what you only assumed, then check the assumption: read the code the wrong value really comes through, from its beginning, or print the values on the way. If your own last changes brought this fault, take them back and begin that part anew in a simpler way.`;
   }
 
   private openLines(job: Job): string | null {
@@ -998,7 +1011,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.shown.end(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.shown.end(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {
