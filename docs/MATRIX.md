@@ -109,6 +109,11 @@ Around the house. `.help remind`, `.help find`, `.help car`, `.help events`, `.h
 | Command | What it does |
 |---|---|
 | `.remind me friday 3pm call the vet` | Sets a reminder for you. In a room with only you and Atlas you can write it without the dot |
+| `.remind me every other friday 6pm bins, 1 hour before`, `.remind me every day 8am pills until dec 31` | Comes back on the days you say, with an end and a first word ahead of time |
+| `.remind Sam in 1 hour to call`, `.remind us friday 7pm movie night` | A reminder for somebody else or for the whole room. They can take it off |
+| `.remind zone central` | The time zone your reminders go by |
+| `.weather Austin`, `.weather` | Today and the next days, with official warnings in the United States |
+| `every weekday at 6:30am give me the weather for Austin` | Plain words set a time for a command or a question |
 | `.reminders`, `.reminders done 2`, `.reminders move 2 friday 5pm` | Your reminders: the list, take one off, give one another time |
 | `.snooze 10 minutes` | Reminds you of the last one again |
 | `.reminders pause 2`, `resume 2`, `rename 2 ...`, `week`, `clear` | More for your list |
@@ -126,10 +131,12 @@ Around the house. `.help remind`, `.help find`, `.help car`, `.help events`, `.h
 | `.schedule every thursday 6pm .events in Austin this weekend` | Does a command, or answers a question, by itself at that time. It stands in `.reminders` |
 | `.trivia space 5 easy`, then `.a` `.b` `.c` `.d` | A round of trivia. `.next` shows the answer, `.stop` ends the game |
 | `.price kitchen gadget`, then `.guess 25` and `.done` | Guess what something from a shop costs. The closest without going over wins |
+| `.dispute` | Says that the answer to the last trivia question is wrong. Its source is looked at again |
 | `.scores` | Everybody's points |
 | `.poll pizza or tacos`, `.vote 1`, `.endpoll` | Everyone in the room votes once and can change it. `.poll` shows how it stands |
 | `.bet 50 on Sam`, `.bank` | Play money on who wins a game with others. Bets close with the first answer or guess |
 | `.paper start`, `.paper buy $500 AAPL`, `.paper sell all AAPL`, `.paper portfolio` | Stocks with pretend money at real prices. `.paper leaderboard` shows who is doing best. Needs a key from Alpaca on the Home screen |
+| `.paper why AAPL`, `.paper ideas`, `.paper ideas review` | What the news says about a stock, and ideas with their reasons. They never trade |
 | `.recap`, `.recap on` | A summary of the last messages. Atlas keeps them only where the owner sent `.recap on` |
 | `.chatter on`, `.chatter now` | Now and then a joke, a riddle or a question from Atlas. The owner turns it on |
 | `.stats` | Who asked for how much here in the last 30 days, and the points |
@@ -145,6 +152,9 @@ For the owner only:
 | `.resume` | Carries on |
 | `.yes` / `.no` | Answers when Atlas asks before doing something (see below) |
 | `.room` | How this room is set up. `.room answers everything`, `.room when called`, `.room games off`, `.room voice dry humour`. Only in an encrypted room |
+| `.calendar`, `.calendar week`, `.calendar dentist` | What is on your calendar. Read only. Only in an encrypted room with nobody else |
+| `.packages` | What is on its way, read from your email. Only in an encrypted room with nobody else |
+| `.check`, `.check now`, `.check fine`, `.check here` | What changed in Atlas itself since you last said that it was fine. `here`: tell me in this room. Only in an encrypted room with nobody else |
 | `.status` | In an encrypted room with only you and Atlas it also says what is set up, and what went wrong last |
 
 When a brain wants to do something that needs your say-so, such as changing a file, Atlas says in the

@@ -21,7 +21,7 @@ export type Dict = Record<string, Said>;
 // The core answers in English too: errors, reasons and settings. What it tells a model is not for people, so of the files that do
 // both only the titles are taken.
 const CORE = ['amd', 'api', 'catalog', 'chromium', 'connector-signin', 'connectors', 'content', 'core', 'door', 'email', 'github', 'governor', 'gpu', 'guards', 'heat', 'jobs', 'link', 'own-tools', 'people', 'pool', 'reminders', 'safety', 'sealed',
-  'split', 'startup', 'switch', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'home/finds', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
+  'split', 'startup', 'switch', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'parts/self-check', 'home/finds', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
   'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'proof/strength'];
 const TITLES = ['own-tools', 'tools/registry', ...fs.readdirSync(at('src/core/parts')).map(f => 'parts/' + f.replace(/\.ts$/, ''))];
 

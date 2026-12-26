@@ -126,6 +126,24 @@ you choose to share with. This is what it does and does not defend against today
   Atlas runs.
 - The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
 
+- With keys for eBay (an App ID and a Cert ID), the words, the price limits and the ZIP code also go to api.ebay.com. The pass eBay gives in return is kept in memory only. What sellers write never reaches a model.
+- For a car that is new to a search, its VIN, or its make, model and year, goes to vpic.nhtsa.dot.gov and api.nhtsa.gov, the road safety office of the United States, at most 300 times a day.
+- The ZIP code and town a person saves are kept on this PC only, and go when the person is removed.
+
+## Atlas checks itself
+
+- Once a night Atlas compares its own program files, the settings that decide who gets in and what goes out, the people and the files with keys with how they were when the owner last said "that was me".
+- Of settings and keys it keeps only a keyed digest, never what is in them. It also asks the database, the disk, the model programs and the other Safety checks. Nothing leaves this PC.
+- Only the owner sees the result: on the Safety screen, or in an encrypted room with nobody else, which is looked at again before the morning message is sent. Accepting a change or turning the check off needs the PIN, where one is set.
+- **What it does not do:** it does not look after Windows or other programs, and it changes nothing. A program that runs as you, and can change Atlas's files and database, could also change this record. An update is trusted by its version number, so changed files that also claim a new version are not reported.
+
+## Calendar, packages, weather and reminders for others
+
+- The private address of a calendar works like a password. It is kept in `home-calendars.json`, readable only by your account, is taken only as https, and is never shown again or written to a log. Atlas can only read the calendar.
+- `.calendar` and `.packages` answer only the owner, on this PC's own screens or in an encrypted room with nobody else, and that is looked at again just before the answer is sent. No model sees them. `.packages` opens the mailbox to read only, and never repeats a link from a mail.
+- `.weather` sends the name of the place to Open-Meteo, and for places in the United States its position to the National Weather Service.
+- A reminder for somebody else is limited in number, is told only in the room where it was made, and that person can remove it. In a shared room your list shows only the reminders set there. A reminder for the room may call everyone, at most 10 a day for each person.
+
 ## Research, events and chat rooms
 
 - `.research` and `.events` send search words to Brave Search with your key, and Atlas opens the pages that are found, with the same limits as for shops above. For research a model plans the search words from
@@ -136,6 +154,9 @@ you choose to share with. This is what it does and does not defend against today
   Tell the people in it. `.recap off` wipes them, and so does removing a person for that person's messages.
 - `.chatter` is off until the owner turns it on in a room. Nothing of what is said in the room goes into it.
 - A command set with `.schedule` runs with the rights of the person who set it. In a room that is not encrypted, the owner can schedule commands only, not questions to a brain.
+- With a Brave key, a brain may look things up while it answers in chat. Only search words go to Brave, and only https pages that the search found, or that the person wrote, are opened. In a room without encryption that is its only tool for the owner. After it has read words of strangers, setting or cancelling a reminder is asked about first.
+- News and pages reach a model only as quoted text. Ideas for paper trading never trade.
+- `.room` is refused in a room without encryption. Files made with `.file` are built in memory and encrypted where the room is.
 
 ## Paper trading
 

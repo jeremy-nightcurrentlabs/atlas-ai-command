@@ -112,7 +112,7 @@ export function readReminder(input: string, now: number, zone = ''): Asked {
           rest = end ? rest.slice(0, m.index) + ' ' : ' ' + rest.slice(m[0].length); times = n; if (end && !m[0].startsWith(',')) bare = rest.trim(); continue;
         }
       }
-      if (start === null && (m = take(`(?:starting|beginning)(?: on| from)? (${A_DAY})`))) { start = readDay(m[1], now, zone); continue; }
+      if (start === null && (m = take(new RegExp(`(?:starting|beginning)(?: on| from)? (${A_DAY})`).source))) { start = readDay(m[1], now, zone); continue; }
       if (!starting && ((m = new RegExp(`^ (?:starting|beginning)(?: at)?(?= ${CLOCK} )`, 'i').exec(rest)) ?? (loose ? null : (m = / (?:starting|beginning)(?: at)? *$/i.exec(rest))))) { starting = true; rest = rest.slice(0, m!.index) + rest.slice(m!.index + m![0].length) + (m!.index ? ' ' : ''); continue; }
       if (repeat === 'none' && (m = take(`(?:every (half(?: an)?|${COUNT})? ?(hours?|hrs?|h|minutes?|mins?)|(hourly))`))) {
         const n = !m[1] ? 1 : /^half/i.test(m[1]) ? 0.5 : num(m[1]), minutes = m[4] ? 60 : n * (/^h/i.test(m[3]) ? 60 : 1);

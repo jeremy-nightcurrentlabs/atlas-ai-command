@@ -9,6 +9,15 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Atlas checks itself every night:** its own files, settings, people and keys, its database, the free space on the disk, and searches or reminders that do not work. In the morning it tells the owner, and only the owner, what is different. On the Safety screen, or with `.check`. It looks after Atlas only, not after the PC.
+- **Reminders that fit real life:** on the days you choose, every other week, every few days, hours or minutes, until a date or a number of times, with a first word ahead of time. For another person or for everyone in the room, each in their own time zone.
+- **Your calendar, read only:** give Atlas the private address of your calendar, and `.calendar` says what is on. It never changes anything in it. `.packages` says what is on its way, from your email.
+- **The weather**, with the official warnings in the United States: `.weather Austin`. Plain words set a time for it: "every weekday at 6:30am give me the weather for Austin".
+- **Used things and sellers:** with keys of your own, `.find` and car searches also ask eBay. Up to four things at once, new or used, near you. A car comes with its title, a check of its VIN, its recalls, and near misses marked as such. A source that falls silent is reported.
+- `.watchlist changes`, `.watchlist find 2`, `.car list`, and `.events` for several towns, free ones, for kids, more about one, or a plan for a day.
+- **Chat rooms have settings and a voice:** choose for each room whether Atlas answers everything or only when called, what is off there, and how it sounds. On the People screen under Chat, or with `.room`.
+- **Web answers in chat:** with a key for Brave Search, Atlas looks things up for ordinary questions, and names the pages it really read and when. `.file` sends an answer as a file. `.menu` and `.help` show what works for you there, and an answer that a restart interrupted still arrives.
+- **Games:** trivia written from web pages with the source, and `.dispute` when an answer is wrong. The price game and polls end by themselves. `.paper why AAPL` and `.paper ideas` explain and suggest; they never trade.
 - **Research with sources:** ask with `.research` on the Home screen or in a chat room. Atlas searches, reads up to six pages and answers with the sources. A fact counts only when its words really stand on the page.
 - **What is on near you:** `.events in Austin this weekend` lists events with their day, place and price, as the pages of the events give them. With `.schedule` Atlas does that, and other commands, every week by itself.
 - **Watch one page:** give Atlas the address of a product, and it tells you when the price changes, when it is sold out and when it is there again. No key needed.
