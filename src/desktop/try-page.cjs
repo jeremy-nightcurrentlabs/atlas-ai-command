@@ -171,12 +171,14 @@ const LOOK = `(() => {
 
 // "type Ada in #name": the field that is meant, by selector, label, placeholder or name. It gets the focus, so the words go there.
 const FIELD = what => `(() => { const want = ${JSON.stringify(what)}, low = want.toLowerCase().replace(/\\s+field$/, ''), tidy = s => (s || '').replace(/\\s+/g, ' ').replace(/[:*]/g, '').trim().toLowerCase();
-  const fields = [...document.querySelectorAll('input,textarea,[contenteditable=""],[contenteditable=true]')].filter(e => !e.disabled && !/^(hidden|button|submit|reset|checkbox|radio|file|image)$/.test(e.type) && (!e.checkVisibility || e.checkVisibility({ visibilityProperty: true })));
-  let e; if (/[#.\\[]/.test(want) || /^(input|textarea)$/.test(want)) try { const f = document.querySelector(want); if (fields.includes(f)) e = f; } catch {}
+  const fields = [...document.querySelectorAll('input,textarea,select,[contenteditable=""],[contenteditable=true]')].filter(e => !e.disabled && !/^(hidden|button|submit|reset|checkbox|radio|file|image)$/.test(e.type) && (!e.checkVisibility || e.checkVisibility({ visibilityProperty: true })));
+  let e; if (/[#.\\[]/.test(want) || /^(input|textarea|select)$/.test(want)) try { const f = document.querySelector(want); if (fields.includes(f)) e = f; } catch {}
   e ??= fields.find(f => [f.id, f.name, f.placeholder, f.getAttribute('aria-label'), ...[...(f.labels ?? [])].map(l => l.innerText)].some(n => n && tidy(n) === low));
   if (!e) return false; e.scrollIntoView({ block: 'center' }); e.focus(); return true; })()`;
 
-const FIND = what => `(() => { const want = ${JSON.stringify(what)}, low = want.toLowerCase();
+// The middle of the part that is on the screen, of something larger than that, such as a long column.
+const VISIBLE = 'const l = Math.max(0, r.left), t = Math.max(0, r.top), w = Math.min(innerWidth, r.right) - l, h = Math.min(innerHeight, r.bottom) - t; if (w > 4 && h > 4) return { x: l + w / 2, y: t + h / 2 };';
+const FIND = (what, still) => `(() => { const want = ${JSON.stringify(what)}, low = want.toLowerCase();
   const seen = e => !e.checkVisibility || e.checkVisibility({ visibilityProperty: true });
   const word = e => (e.innerText || e.value || e.getAttribute('aria-label') || e.title || e.placeholder || '').replace(/\\s+/g, ' ').trim().toLowerCase();
   const small = l => l.sort((a, b) => a.getBoundingClientRect().width * a.getBoundingClientRect().height - b.getBoundingClientRect().width * b.getBoundingClientRect().height)[0];
@@ -187,13 +189,24 @@ const FIND = what => `(() => { const want = ${JSON.stringify(what)}, low = want.
   // A play button often has only the sign for it. And a word that stands in some other text is clicked too, but said: that is seldom the button that was meant.
   if (!e && low === 'play') e = small(press.filter(e => /^[\u25B6\u25BA\u23F5]/.test(word(e))));
   let loose = false; if (!e) { e = small(all.filter(e => word(e).includes(low))); loose = !!e && getComputedStyle(e).cursor !== 'pointer'; }
-  if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, loose }; })()`;
+  if (!e) return null; ${still ? '' : "e.scrollIntoView({ block: 'center', inline: 'center' });"} const r = e.getBoundingClientRect(); ${still ? VISIBLE : ''} return { x: r.left + r.width / 2, y: r.top + r.height / 2, loose }; })()`;
 
 // ---------- keys
 const NAMED = { arrowleft: ['ArrowLeft', 37], arrowup: ['ArrowUp', 38], arrowright: ['ArrowRight', 39], arrowdown: ['ArrowDown', 40], enter: ['Enter', 13, '\r'], escape: ['Escape', 27], space: [' ', 32, ' ', 'Space'], tab: ['Tab', 9], backspace: ['Backspace', 8], delete: ['Delete', 46],
-  home: ['Home', 36], end: ['End', 35], pageup: ['PageUp', 33], pagedown: ['PageDown', 34], shift: ['Shift', 16, '', 'ShiftLeft'], control: ['Control', 17, '', 'ControlLeft'], alt: ['Alt', 18, '', 'AltLeft'] };
+  home: ['Home', 36], end: ['End', 35], pageup: ['PageUp', 33], pagedown: ['PageDown', 34], shift: ['Shift', 16, '', 'ShiftLeft'], control: ['Control', 17, '', 'ControlLeft'], alt: ['Alt', 18, '', 'AltLeft'], meta: ['Meta', 91, '', 'MetaLeft'] };
 for (const [short, long] of [['left', 'arrowleft'], ['up', 'arrowup'], ['right', 'arrowright'], ['down', 'arrowdown'], ['esc', 'escape'], ['return', 'enter'], ['spacebar', 'space'], ['ctrl', 'control']]) NAMED[short] = NAMED[long];
+const HELD = { ctrl: 2, control: 2, strg: 2, shift: 8, alt: 1, option: 1, meta: 4, cmd: 4, command: 4, win: 4 };
+// What a browser itself does with these in a field. A page that takes the keys for itself gets them first.
+const EDIT = { a: 'selectAll', z: 'undo', y: 'redo', c: 'copy', x: 'cut', v: 'paste' };
 function key(name) {
+  // "Ctrl+Z", "Shift+Tab". A plus sign by itself is a key.
+  const parts = name.split(/(?<=[^+\s])\s*[+-]\s*(?=\S)/), held = parts.slice(0, -1).map(p => HELD[p.toLowerCase()]);
+  if (held.length && held.every(Boolean)) {
+    const modifiers = held.reduce((a, b) => a | b, 0), k = key(parts.at(-1)); if (!k) return null;
+    const plain = !(modifiers & 7), letter = k.key.length === 1 && /[a-z]/i.test(k.key), low = k.key.toLowerCase(), sign = letter ? (modifiers & 8 ? k.key.toUpperCase() : low) : k.key;
+    const does = (modifiers & 6) && letter ? (low === 'z' && modifiers & 8 ? 'redo' : EDIT[low]) : undefined;
+    return { ...k, key: sign, text: plain && k.text ? (letter ? sign : k.text) : undefined, modifiers, ...(does ? { commands: [does] } : {}), held: parts.slice(0, -1).map(p => key({ 2: 'control', 8: 'shift', 1: 'alt' }[HELD[p.toLowerCase()]] ?? 'meta')) };
+  }
   const n = NAMED[name.toLowerCase()];
   if (n) return { key: n[0], code: n[3] ?? n[0], windowsVirtualKeyCode: n[1], ...(n[2] ? { text: n[2] } : {}) };
   if ([...name].length !== 1) return null;
@@ -267,6 +280,7 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
   wc.debugger.on('message', (_e, m, p) => {
     if (m === 'Runtime.exceptionThrown') { const d = p.exceptionDetails, says = String(d.exception?.description ?? d.exception?.value ?? d.text).split('\n')[0]; fault(`${says} (${d.url ? d.url.slice(0, 200) + ' ' : ''}line ${d.lineNumber + 1})`); }
     else if (m === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'assert')) fault('console.' + p.type + ': ' + p.args.map(a => a.value ?? a.description ?? '').join(' '));
+    else if (m === 'Input.dragIntercepted') held = p.data;
     else if (m === 'Runtime.bindingCalled' && p.name === 'atlasTrySays' && boxes.length < MOST_SAID) { try { const [kind, text] = JSON.parse(p.payload); boxes.push({ kind: String(kind).slice(0, 10), text: String(text).slice(0, 300), step: now }); } catch { /* not ours */ } }
   });
   await Promise.all([cdp('Page.enable'), cdp('Runtime.enable')]);
@@ -287,7 +301,7 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
   const idle = async () => !SITE && await clock('idle()') === true;
   // was: the last two calm looks. noise: how much two looks differ by themselves; lasting: the same for what stays changed.
   // pulse: how much differed between the newest looks, without what passes by: lights that run or blink. null: there was only one look.
-  let was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0, pulse = null, spot = null;
+  let held = null, was = [], marks = [], labels = [], controls = [], noise = 0, lasting = 0, stir = 0, pulse = null, spot = null;
   const beat = l => { let m = null; for (let i = 0; i < l.length; i++) for (let k = 0; k < i; k++) m = Math.max(m ?? 0, differs([l[k]], [l[i]], marks)); return m; };
   // Pictures for a model that can see: where it asked to look, or else how the page is at the end.
   const pics = [], wants = steps.filter(s => s.do === 'look').length;
@@ -383,6 +397,34 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
   // On a busy PC the short time for it may run out before anything is known: then it is asked again with more time, or a covered bulb would go unnamed.
   const hits = async () => { if (SITE === 'web') return null; try { for (const ms of [30, 90, 250]) { const v = (await soon(cdp('Runtime.evaluate', { expression: `window.__atlasHits?.(${ms}) ?? null`, returnByValue: true, timeout: 500 }), 1000)).result?.value ?? null; if (v !== 'late') return v; await sleep(50); } } catch { /* only an extra */ } return null; };
 
+  /** Where something is that a step names: words on it, a selector, "120,200" or "js ...". still: without moving the page. */
+  async function place(text, s, still) {
+    const spot = /^\s*(\d{1,4})\s*,\s*(\d{1,4})\s*$/.exec(text); if (spot) return { x: +spot[1], y: +spot[2] };
+    if (/^js\s/i.test(text)) {
+      const r = await ask(`(() => { let p = (${text.slice(3)}\n); if (typeof p === 'function') p = p(); if (p instanceof Element) { ${still ? '' : "p.scrollIntoView({ block: 'center', inline: 'center' });"} const r = p.getBoundingClientRect(); ${still ? VISIBLE : ''} return { x: r.left + r.width / 2, y: r.top + r.height / 2, own: true }; } return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
+      const at = r.result?.value; if (r.exceptionDetails || !(Number.isFinite(at?.x) && Number.isFinite(at.y) && at.x >= 0 && at.y >= 0)) return { said: `"${text.slice(0, 100)}" gave no place on the page, so nothing was ${DONE[s?.do] ?? 'dragged'}. It must give [x, y] or a thing with x and y${r.exceptionDetails ? `. It failed: ${String(r.exceptionDetails.exception?.description ?? '').split('\n')[0].slice(0, 160)}` : ''}` };
+      return at;
+    }
+    const at = s?.x === undefined ? (await ask(FIND(text, still))).result?.value : { x: s.x, y: s.y };
+    return at ?? { said: `nothing on the page is called "${text}", so nothing was ${DONE[s?.do] ?? 'dragged'}` };
+  }
+  const DONE = { click: 'clicked', double: 'clicked', right: 'clicked', hover: 'pointed at', drag: 'dragged' }, inside = p => p.x >= 0 && p.y >= 0 && p.x < WIDE && p.y < HIGH;
+  /** With the button down, in small moves. A page with its own way of dragging follows the mouse; one that uses draggable="true" gets what a browser sends then, which has to be handed on by hand here. */
+  async function drag(from, to) {
+    const mouse = (type, p, more) => soon(cdp('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more }));
+    held = null; await soon(cdp('Input.setInterceptDrags', { enabled: true }));
+    try {
+      await mouse('mousePressed', from); const many = 12;
+      for (let n = 1; n <= many; n++) {
+        const p = { x: from.x + (to.x - from.x) * n / many, y: from.y + (to.y - from.y) * n / many };
+        if (held) await soon(cdp('Input.dispatchDragEvent', { type: 'dragOver', x: p.x, y: p.y, data: held }));
+        else { await mouse('mouseMoved', p); await run(FRAME / 2); if (held) await soon(cdp('Input.dispatchDragEvent', { type: 'dragEnter', x: p.x, y: p.y, data: held })); }
+        await run(FRAME / 2);
+      }
+      if (held) { await soon(cdp('Input.dispatchDragEvent', { type: 'dragOver', x: to.x, y: to.y, data: held })); await soon(cdp('Input.dispatchDragEvent', { type: 'drop', x: to.x, y: to.y, data: held })); }
+      await mouse('mouseReleased', to);
+    } finally { held = null; await soon(cdp('Input.setInterceptDrags', { enabled: false })); }
+  }
   let loose = false, pure = false;
   async function doStep(s) {
     loose = false;
@@ -417,6 +459,11 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
         }
         else if (/^(#[\w-]+|\.[\w-]+|(input|textarea)?\[[^\]]+\])$/.test(field)) return { said: `there is no field ${field} on the page, so nothing was typed` };
       }
+      const chosen = (await ask(`(() => { const e = document.activeElement, v = ${JSON.stringify(words.trim())}.toLowerCase(); if (e?.tagName !== 'SELECT') return null;
+        const o = [...e.options], i = [o.findIndex(o => o.text.trim().toLowerCase() === v), o.findIndex(o => o.value.toLowerCase() === v)].find(i => i >= 0) ?? -1; if (i < 0) return o.slice(0, 20).map(o => o.text.trim()).join(', ');
+        e.selectedIndex = i; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return ''; })()`)).result?.value;
+      if (chosen === '') return;
+      if (typeof chosen === 'string') return { said: `the list has no choice "${words.slice(0, 60)}". It has: ${chosen.slice(0, 300)}` };
       // A date, a time or a color is not typed letter by letter as it is written: the browser would put the digits in the wrong places.
       const set = (await ask(`(() => { const e = document.activeElement, v = ${JSON.stringify(words.trim())}; if (!e || e.tagName !== 'INPUT' || !/^(date|time|month|week|datetime-local|color|range)$/.test(e.type)) return null;
         const was = e.value; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); const ok = e.type === 'range' ? e.value !== '' && !isNaN(v) : e.type === 'color' ? e.value === v.toLowerCase() : e.value !== '';
@@ -429,26 +476,31 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
     }
     for (let i = 0; i < s.times; i++) {
       if (s.do === 'press' || s.do === 'hold') {
-        const k = key(s.text); if (!k) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space or a single letter.` };
+        const whole = key(s.text); if (!whole) return { said: `there is no key called "${s.text}". Use names such as ArrowLeft, Enter, Space, a single letter or Ctrl+Z.` };
+        const { held = [], ...k } = whole; let down = 0; for (const h of held) { down |= { Control: 2, Shift: 8, Alt: 1, Meta: 4 }[h.key]; await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...h, text: undefined, modifiers: down })); }
         if (!exact && !i && !usual && noise > BUSY) usual = await average();
         if (!exact && !i && pulse === null && noise > 0.1) { const l = []; for (let n = 0; n < 2; n++) { const c = await calm(); if (c) l.push(c.out); } if (l.length > 1) { was = l; pulse = beat(l); } }     // do the lights run at this moment?
         await soon(cdp('Input.dispatchKeyEvent', { type: k.text ? 'keyDown' : 'rawKeyDown', ...k }));
         // A game that looks in every picture which keys are down sees nothing of a key that is up again at once.
         if (s.do === 'press' && !SITE) await run(FRAME);
         if (s.do === 'hold') { for (const end = Date.now() + s.ms, t = { at: 0 }; SITE ? Date.now() < end : t.at < s.ms; t.at += 40) { await run(40); await soon(cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k, text: undefined, autoRepeat: true })); } }
-        await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, text: undefined }));
+        await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k, commands: undefined, text: undefined }));
+        for (const h of held.toReversed()) { down &= ~{ Control: 2, Shift: 8, Alt: 1, Meta: 4 }[h.key]; await soon(cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...h, text: undefined, modifiers: down })); }
       } else {
-        let at;
-        if (/^js\s/.test(s.text)) {
-          const r = await ask(`(() => { let p = (${s.text.slice(3)}\n); if (typeof p === 'function') p = p(); if (p instanceof Element) { p.scrollIntoView({ block: 'center', inline: 'center' }); const r = p.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, own: true }; } return Array.isArray(p) ? { x: +p[0], y: +p[1] } : { x: +p?.x, y: +p?.y }; })()`, { timeout: 3000 });
-          at = r.result?.value; if (r.exceptionDetails || !(Number.isFinite(at?.x) && Number.isFinite(at.y) && at.x >= 0 && at.y >= 0)) return { said: `"${s.text.slice(0, 100)}" gave no place on the page, so nothing was clicked. It must give [x, y] or a thing with x and y${r.exceptionDetails ? `. It failed: ${String(r.exceptionDetails.exception?.description ?? '').split('\n')[0].slice(0, 160)}` : ''}` };
-        } else at = s.x === undefined ? (await ask(FIND(s.text))).result?.value : { x: s.x, y: s.y };
-        if (!at) return { said: `nothing on the page is called "${s.text}", so nothing was clicked` };
+        let at, end;
+        // Where the mouse lets go is brought into view first, and measured again once the start is: both must be on the screen at the same time.
+        if (s.to) { end = await place(s.to); if (end.said) return end; }
+        at = await place(s.text, s); if (at.said) return at;
+        if (s.to) { end = await place(s.to, undefined, true); if (end.said) return end; if (!inside(end)) return { said: `"${s.text}" and "${s.to}" are too far apart to be on the screen at the same time, so nothing was dragged` }; }
+        else if (s.by) end = { x: at.x + s.by[0], y: at.y + s.by[1] };
         loose = !!at.loose; if (s.x !== undefined || (/^js\s/.test(s.text) && !at.own)) spot = at;
         const b = { x: at.x, y: at.y, button: 'left', clickCount: 1 };
         await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }));
         if (!i) { if (!exact) await run(120); const l = []; for (let k = 0; k < 2; k++) { const c = await calm(exact); if (c) l.push(c.out); if (exact || c?.all.length === 1) { if (c) l.push(c.out); break; } } if (l.length) was = l; if (l.length > 1) pulse = beat(l); }     // a button that only lights up under the mouse has done nothing yet
-        await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b }));
+        if (s.do === 'hover') continue;
+        if (s.do === 'drag') { await drag(at, end); continue; }
+        if (s.do === 'right') b.button = 'right';
+        for (let n = 1; n <= (s.do === 'double' ? 2 : 1); n++) { b.clickCount = n; await soon(cdp('Input.dispatchMouseEvent', { type: 'mousePressed', ...b })); await soon(cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', ...b })); }
       }
       if (s.times > 1) await run(Math.max(40, Math.min(250, 6000 / s.times)));
     }

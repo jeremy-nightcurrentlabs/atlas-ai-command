@@ -18,7 +18,7 @@ import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Site } f
 
 const WAIT = 60;                   // seconds a server gets to answer for the first time, if nothing else is said
 const HERE = /^(localhost|127\.0\.0\.1)$/;
-const STEPS = { type: 'array', items: { type: 'string' }, description: `What to do there, in order, up to ${MOST_STEPS}: "click Sign up", "type Maya in #name" (or in the field with that label), "press Enter", "wait 500", "js document.title". Leave out to only open it.` };
+const STEPS = { type: 'array', items: { type: 'string' }, description: `What to do there, in order, up to ${MOST_STEPS}: "click Sign up", "type Maya in #name" (or in the field with that label), "press Enter", "double click", "drag A to B", "wait 500", "js document.title". Leave out to only open it.` };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** Does something answer on this port of this PC? */

@@ -4,7 +4,7 @@
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
 import { TUNES, compareTune, tuneSays } from './tunes.ts';
-import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial } from './try-page.ts';
+import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial, stepWords } from './try-page.ts';
 
 export type Check = { page: string; steps: string[]; expect: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'stays' | 'true' | 'rate'; js: string; /** what stands before === in it, read on its own, so that the facts can say what it really was */ left?: number; /** a rate that has to fall */ slower?: boolean; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
@@ -196,7 +196,7 @@ export function ready(line: string, check: Check): Ready {
 /** Begins what is said about a page that never got as far as the steps. */
 export const BROKE = 'the page broke while it was opening';
 const REST = ' (the page moves all the time, so a small change can be missed)';
-const words = (s: Step) => `${s.do} ${s.do === 'wait' ? s.ms : s.text}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 60);
+const words = (s: Step) => stepWords(s).slice(0, 80);
 const low = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 /** What of these words the page does not show. "$21,252.15, 72, $295.17" are three things that stand in different places, and "Revenue $21,252.15" is a title with its number somewhere near it. */
 function gone(v: Trial['seen'][number], words: string): string[] {
