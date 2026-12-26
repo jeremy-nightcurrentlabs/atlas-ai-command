@@ -11,6 +11,10 @@ import type { Person } from '../people.ts';
 import { ownSignIn, type Brain, type ChatMessage } from '../brains/types.ts';
 import type { Incoming, Reply } from './types.ts';
 import { log } from '../log.ts';
+import { APP_VERSION } from '../app.ts';
+import { voiceWords, type Rooms } from './rooms.ts';
+import { CHAT_TOPIC, CHAT_TOPICS, helpAsk, isMenuAsk, menu, nearest, onlyWorking, unnamed } from './help.ts';
+import { makeFile, pick, readFileAsk, readFileWords, webPage, type Ext, type Kept } from './files.ts';
 
 /** A channel may also offer a quieter kind of line for status ("you are third in line"). */
 export type RoomReply = Reply & { notice?(text: string): Promise<void> };
@@ -49,6 +53,8 @@ const HELP = [
   '.pic - the last picture once more',
   '.stop - stop your request from this room',
   '.new - forget our conversation in this room and start fresh',
+  '.file - my last answer as a file. .file shopping list.txt - a part of it, and the kind of file',
+  '.menu - what I can do here, in short',
 ].join('\n');
 const HELP_OWNER = [
   '',
@@ -56,6 +62,7 @@ const HELP_OWNER = [
   '.pause - stop work now and keep its place',
   '.resume - carry on',
   '.yes or .no - answer when I ask before doing something',
+  '.room - what I do in this room, and how I sound (in an encrypted room)',
 ].join('\n');
 
 /** Cuts a long answer into parts, at paragraph breaks where it can. */
@@ -86,6 +93,9 @@ export class Conversations {
   private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
   private pictures = new Map<string, Buffer>();                // room -> the last picture made there, for .pic (memory only)
   private voices = new Map<string, RoomVoice>();
+  private kept = new Map<string, { at: number; list: Kept[] }>();   // room and person -> what they were answered lately, for .file (memory only)
+  private offTold = new Set<string>();                         // reminders of which it was said once that they are off in their room
+  private stopped = false;
   private pending = new Map<string, Pending>();                // job id -> who is waiting for it
   private sweep: NodeJS.Timeout;
   private undo: (() => void)[] = [];
@@ -108,6 +118,9 @@ export class Conversations {
         if (!r || typeof r.space !== 'string' || typeof r.text !== 'string' || !this.mine(r.space)) return;
         const late = due.late ? '\n(This was due while I was closed.)' : '';
         const answer = typeof due.answer === 'string' ? due.answer.trim() : '';
+        // Turned off in that room: said once for each, and never what it was about.
+        const off = answer ? /turned off in this room\.$/.test(answer) : !!this.chosen?.isOff('reminders', r.space);
+        if (off) { const id = String(r.id); if (this.offTold.has(id)) return; if (this.offTold.size > 1000) this.offTold.clear(); this.offTold.add(id); if (!answer) { this.speak(r.space, `A reminder of ${core.people.get(r.userId)?.name ?? 'somebody'} is due, but reminders are turned off in this room, so I do not read it out. It stands on the Atlas screens.`).catch(() => {}); return; } }
         // A plain reminder is said as it is. A request that was set for a time comes with its answer.
         this.speak(r.space, answer ? `You asked me for this at this time: ${r.text}${late}\n\n${answer}` : `Reminder: ${r.text}${late}`).catch(() => {});
       });
@@ -123,7 +136,7 @@ export class Conversations {
   }
 
   stop() {
-    clearInterval(this.sweep);
+    clearInterval(this.sweep); this.stopped = true; this.kept.clear();
     for (const u of this.undo.splice(0)) u();
     for (const p of this.pending.values()) this.settle(p);
     this.pending.clear(); this.pictures.clear(); this.talks.clear(); this.rooms.clear(); this.seen.clear(); this.told.clear();
@@ -132,7 +145,8 @@ export class Conversations {
   // ---------- speaking into a room
 
   private space(channel: string, room: string) { return (channel + ':' + room).slice(0, 80); }   // jobs keep 80 characters of a space
-  private mine(space: string): boolean { return this.rooms.has(space) || this.voices.has(space.split(':', 1)[0]); }
+  private get chosen(): Rooms | undefined { return this.core.parts.rooms; }
+  mine(space: string): boolean { return this.rooms.has(space) || this.voices.has(space.split(':', 1)[0]); }
   private replyFor(space: string): RoomReply | null {
     const known = this.rooms.get(space);
     if (known) return known.reply;
@@ -188,20 +202,24 @@ export class Conversations {
       return;
     }
 
-    const text = msg.text.trim();
+    let text = msg.text.trim();
     if (!text) return;
+    // "Atlas, .remind me ..." is that command.
+    if ((msg.mentioned || msg.direct) && /^\.[a-z]/i.test(unnamed(text))) text = unnamed(text);
     this.core.parts.home?.heard(this.space(msg.channel, msg.room), person, text);
     const cmd = COMMAND.exec(text);
     const known = cmd && (COMMANDS.has(cmd[1].toLowerCase()) || !!this.core.parts.home?.knows(cmd[1].toLowerCase()));
-    // In a shared room Atlas keeps quiet unless it is spoken to.
-    if (!msg.direct && !msg.mentioned && !known) return;
-
+    // In a shared room Atlas keeps quiet unless it is spoken to, or the owner wants everything answered there.
     const space = this.space(msg.channel, msg.room);
+    if (!msg.direct && !msg.mentioned && !known && !this.chosen?.get(space).everything) return;
+
     this.rooms.delete(space);                   // put it at the end: the map keeps the most recently used rooms
     this.rooms.set(space, { channel: msg.channel, reply });
     if (this.rooms.size > 500) this.rooms.delete(this.rooms.keys().next().value!);
 
     if (cmd && (known || msg.direct)) return this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), person, space, reply, msg.encrypted === true, msg.direct);
+    // A slip of the finger, not a question for a brain.
+    if (cmd && this.meant(cmd[1], person, space)) return this.say(reply, this.unknown(cmd[1], person, space));
     return this.askOrRemind(text, person, space, reply, msg.encrypted === true, msg.direct);
   }
 
@@ -214,6 +232,11 @@ export class Conversations {
   }
   /** "Remind me tomorrow at 9 to ..." is set by code, at exactly that time. Everything else is for a brain. */
   private async askOrRemind(text: string, person: Person, space: string, reply: RoomReply, encrypted: boolean, direct: boolean) {
+    const words = unnamed(text), about = helpAsk(words), topic = about && this.topic(about, person, space, true);
+    if (isMenuAsk(words)) return this.say(reply, this.menuFor(person, space, direct));
+    if (topic) return this.say(reply, topic);
+    const file = readFileAsk(words);
+    if (file) return this.sendFile(file, person, space, reply);
     const set = this.core.parts.home?.plainly(text, { person, space, solo: direct, say: (t: string) => this.say(reply, t) });
     return set ? this.say(reply, set) : this.ask(text, person, space, reply, encrypted);
   }
@@ -229,6 +252,7 @@ export class Conversations {
   private forgetIdle() {
     const now = this.o.now();
     for (const [k, t] of this.talks) if (now - t.lastAt > this.o.idleForgetMs) this.talks.delete(k);
+    for (const [k, t] of this.kept) if (now - t.at > this.o.idleForgetMs) this.kept.delete(k);
   }
 
   private usable(person: Person, kind: 'text' | 'image'): Brain[] {
@@ -256,19 +280,20 @@ export class Conversations {
     if (text.length > MAX_TEXT) return this.say(reply, 'That message is too long for me. Please send a shorter one.');
     const brain = this.brainFor(person, space);
     if (!brain && !this.usable(person, 'text').length) return this.say(reply, 'There is no brain you may use on this rig yet. Ask the owner.');
-    if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, 'I am still working on your earlier requests. Wait for them, or send .stop.');
+    if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(text));
     const key = this.talkKey(space, person.id);
     const history = this.talk(key)?.exchanges ?? [];
-    const now = new Date(this.o.now());
+    const now = new Date(this.o.now()), web = this.core.parts.home?.webReady(space) === true, trusted = encrypted || !this.core.people.isOwner(person.id);
     const messages: ChatMessage[] = [
-      { role: 'system', content: `You are Atlas, the assistant of this home rig. It is ${now.toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}. You are talking with ${person.name} in a chat. Answer plainly and briefly. This is a chat: use short paragraphs, and simple lists or code blocks only when they help. No headings and no tables.` },
+      { role: 'system', content: `You are Atlas, the assistant of this home rig. It is ${now.toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}. You are talking with ${person.name} in a chat.${voiceWords(this.chosen?.voice(space) ?? '')} Answer plainly and briefly. This is a chat: use short paragraphs, and simple lists or code blocks only when they help. No headings and no tables, unless they are asked for.${web ? ' When the answer may have changed lately or you are not certain, use the tool look_up first, if you have it. Say what the pages say, with the link of the page for what you took from it. Never say that you looked something up or checked it when you did not. Which pages were read, and when, is written under your answer for you, so leave that out.' : ''}` },
       ...history.flatMap(x => [{ role: 'user' as const, content: x.q }, { role: 'assistant' as const, content: x.a }]),
       { role: 'user', content: text },
     ];
     let job: Job;
     try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages,
       // In a room that is not encrypted the chat server could write a message in the owner's name, so the owner's own tools stay out of reach there.
-      tools: encrypted || !this.core.people.isOwner(person.id) } as any); }
+      // Looking something up on the web shows nothing of the owner's, so that works there too.
+      tools: trusted || (web ? ['look_up'] : false) } as any); }
     catch (e) { return this.say(reply, plain(e)); }
     this.track({ job, reply, talkKey: key, question: text, draw: false, quiet: false });
   }
@@ -320,22 +345,88 @@ export class Conversations {
       if (p) await this.say(reply, job.result === 'stopped' ? 'Stopped.' : `The picture could not be made: ${job.detail || 'something went wrong'}.`);
       return;
     }
+    if (!p && job.kind === 'text') return this.fromBefore(job);
     if (!p || p.quiet) return;
     if (job.result === 'ok') {
-      const answer = job.partial.trim();
+      const wrote = job.partial.trim(), answer = wrote && (this.core.parts.home?.signed(job, wrote) ?? wrote);
       if (!answer) return this.say(p.reply, 'I had no answer for that. Please try again, or put it another way.');
       const t = this.talk(p.talkKey) ?? { exchanges: [], lastAt: 0 };
-      t.exchanges.push({ q: p.question, a: answer });
+      t.exchanges.push({ q: p.question, a: answer.replace(/\n\nPages I read for this:\n[^]*$/, '') });
+      this.keep(p.talkKey, p.question, answer);
       while (t.exchanges.length > MAX_EXCHANGES) t.exchanges.shift();
       t.lastAt = this.o.now();
       this.talks.set(p.talkKey, t);
       this.last.delete(p.talkKey); this.last.set(p.talkKey, job.id);
       if (this.last.size > 500) this.last.delete(this.last.keys().next().value!);
-      return this.say(p.reply, answer);
+      return this.sayAnswer(p.reply, p.question, answer);
     }
     if (job.result === 'stopped') return this.say(p.reply, 'Stopped.');
     return this.say(p.reply, `That did not work: ${job.detail || 'something went wrong'}.`);
   }
+
+  /** Atlas was closed while it worked on this question. The person who asked still gets the answer, as soon as the room can be reached. */
+  private async fromBefore(job: Job) {
+    if (job.later || job.helperOf || !(job.createdAt < this.startedAt) || typeof job.space !== 'string' || !this.mine(job.space)) return;
+    const answer = job.result === 'ok' ? job.partial.trim() : '', asked = (job.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '').replace(/\s+/g, ' ').slice(0, 80);
+    const text = answer ? this.core.parts.home?.signed(job, answer) ?? answer : 'I could not finish it. Please ask me again.';
+    for (let i = 0; i < 24 && !this.stopped; i++) {
+      const reply = this.replyFor(job.space);
+      if (reply) return this.say(reply, `I was restarted while I worked on a question from here${asked ? ` ("${asked}")` : ''}.\n\n${text}`);
+      await new Promise(r => { setTimeout(r, 5000).unref(); });
+    }
+  }
+  /** What somebody was answered, for .file. */
+  private keep(key: string, about: string, text: string) {
+    const had = this.kept.get(key), now = this.o.now(), list = had && now - had.at <= this.o.idleForgetMs ? had.list : [];
+    this.kept.delete(key); this.kept.set(key, { at: now, list: [...list, { about: about.slice(0, 500), text: text.slice(0, 100_000) }].slice(-10) });
+    if (this.kept.size > 300) this.kept.delete(this.kept.keys().next().value!);
+  }
+  /** An answer. A whole web page in it goes as a file, and not as a wall of code. */
+  private async sayAnswer(reply: RoomReply, question: string, answer: string) {
+    const page = webPage(answer); if (!page) return this.say(reply, answer);
+    if (!reply.file) return this.say(reply, `This is a whole web page. This chat cannot take files, so here it is as text.\n\n${answer}`);
+    try { const f = makeFile(answer, /<title>([^<]{1,80})<\/title>/i.exec(page.page.slice(0, 20_000))?.[1] ?? 'page', 'html', this.o.now()); if (page.rest) await this.say(reply, page.rest); await reply.file(f); }
+    catch (e) { log('channels', 'a file could not be sent: ' + (e as Error).message.slice(0, 120)); await this.say(reply, `I could not send this as a file, so here it is as text.\n\n${answer}`); }
+  }
+  private async sendFile(want: { words: string; ext: Ext | null }, person: Person, space: string, reply: RoomReply) {
+    if (!reply.file) return this.say(reply, 'This chat cannot take files. On the Home screen of Atlas it works.');
+    const had = this.kept.get(this.talkKey(space, person.id)), got = had && this.o.now() - had.at <= this.o.idleForgetMs ? pick(had.list, want.words) : null;
+    if (!got) return this.say(reply, 'I have no answer to you here that I still remember. Ask me something first, then send .file');
+    let f; try { f = makeFile(got.text, want.words, want.ext, this.o.now()); } catch (e) { if ((e as any)?.status !== 400) throw e; return this.say(reply, plain(e)); }
+    if (!got.found) await this.note(reply, `I found nothing here about "${want.words.slice(0, 60)}", so this is my last answer, under that name.`);
+    try { await reply.file(f); } catch (e) { log('channels', 'a file could not be sent: ' + (e as Error).message.slice(0, 120)); return this.say(reply, 'The file is made, but I could not send it here. Try again in a moment.'); }
+  }
+
+  // ---------- menus and help
+
+  /** Does this command work here and now, for this person? */
+  private works(name: string, person: Person, space: string): boolean {
+    if (this.chosen?.refused(name, space)) return false;
+    if (name === 'draw' || name === 'pic') return this.usable(person, 'image').length > 0;
+    if (name === 'file') return !!this.replyFor(space)?.file;
+    return this.core.parts.home?.works(name, person) ?? true;
+  }
+  private menuFor(person: Person, space: string, direct: boolean) { return menu(c => this.works(c, person, space), { direct, web: this.core.parts.home?.webReady(space) === true, everything: !!this.chosen?.get(space).everything }); }
+  private helpFor(person: Person, space: string) {
+    const home = this.core.parts.home;
+    return onlyWorking(HELP + (home ? '\n\n' + home.help : '') + (person.role === 'owner' ? '\n' + HELP_OWNER : ''), c => this.works(c, person, space));
+  }
+  /** Help about one thing. quiet: '' when there is none, because it may have been an ordinary sentence. */
+  private topic(words: string, person: Person, space: string, quiet = false): string {
+    const w = words.toLowerCase().replace(/^\./, '').trim(), one = w.split(/\s+/)[0], home = this.core.parts.home;
+    for (const x of quiet ? [w] : [w, one]) {
+      const about = home?.topic(x) || (Object.hasOwn(CHAT_TOPIC, x) ? CHAT_TOPICS[CHAT_TOPIC[x]] : '');
+      if (about) return this.chosen?.refused(x, space) || (CHAT_TOPIC[x] === 'room' && person.role !== 'owner' ? 'Only the owner can change that.' : about);
+    }
+    if (quiet) return '';
+    const near = this.meant(one, person, space);
+    return `I have no help about "${w.slice(0, 40)}".${near ? ` Did you mean .help ${near}?` : ''} Send .menu to see what I can do here.`;
+  }
+  private meant(name: string, person: Person, space: string): string {
+    const owner = person.role === 'owner';
+    return nearest(name, [...COMMANDS, ...(this.core.parts.home?.commands() ?? [])].filter(c => (owner || !OWNERS.has(c)) && this.works(c, person, space)));
+  }
+  private unknown(name: string, person: Person, space: string): string { const near = this.meant(name, person, space); return `I do not know that command.${near ? ` Did you mean .${near}? .help ${near} says more.` : ' Send .help for the list.'}`; }
 
   // ---------- the owner is asked before a tool is used
 
@@ -350,9 +441,20 @@ export class Conversations {
   private async command(name: string, rest: string, person: Person, space: string, reply: RoomReply, encrypted = false, direct = false) {
     const owner = person.role === 'owner', home = this.core.parts.home;
     const ownerOnly = () => this.say(reply, 'Only the owner can do that.');
+    const off = this.chosen?.refused(name, space); if (off) return this.say(reply, off);
+    if (/^(?:help|\?)$/i.test(rest) && name !== 'help' && Object.hasOwn(CHAT_TOPIC, name)) return this.say(reply, this.topic(name, person, space));
     switch (name) {
-      case 'help': return this.say(reply, (rest && home?.topic(rest)) || HELP + (home ? '\n\n' + home.help : '') + (owner ? '\n' + HELP_OWNER : ''));
-      case 'status': return this.say(reply, this.status(person));
+      case 'help': return this.say(reply, rest ? this.topic(rest, person, space) : this.helpFor(person, space));
+      case 'menu': case 'commands': return this.say(reply, this.menuFor(person, space, direct));
+      case 'file': { let want; try { want = readFileWords(rest); } catch (e) { return this.say(reply, plain(e)); } return this.sendFile(want, person, space, reply); }
+      case 'room': {
+        if (!owner) return ownerOnly();
+        if (space.startsWith('home:')) return this.say(reply, 'That is for chat rooms. You find them on the People screen, under Chat.');
+        // The chat server could write in the owner's name in a room that is not encrypted.
+        if (!encrypted) return this.say(reply, 'I only take that in an encrypted room. You can also change it on the People screen of Atlas, under Chat.');
+        try { return await this.say(reply, this.chosen!.command(rest, space, direct)); } catch (e) { if ((e as any)?.status !== 400) throw e; return this.say(reply, plain(e)); }
+      }
+      case 'status': return this.say(reply, this.status(person) + (owner && encrypted ? direct ? this.setUp(space) : '\n\nWhat is set up I tell you in a room with only you and me.' : ''));
       case 'brains': return this.say(reply, this.brainList(person, space));
       case 'model': if (!rest) return this.say(reply, this.brainList(person, space));
       // falls through
@@ -362,7 +464,7 @@ export class Conversations {
         try { if (!id) throw 0; this.core.mesh.scores.vote(id, person.id, name === 'good'); } catch { return this.say(reply, 'There is no answer of mine here that you can still vote on.'); }
         return this.note(reply, name === 'good' ? 'Thank you. I will remember that this worked well.' : 'Thank you. I will take that into account when I choose next time.');
       }
-      case 'new': this.talks.delete(this.talkKey(space, person.id)); return this.say(reply, 'Done. I have forgotten our conversation in this room. We start fresh.');
+      case 'new': this.talks.delete(this.talkKey(space, person.id)); this.kept.delete(this.talkKey(space, person.id)); return this.say(reply, 'Done. I have forgotten our conversation in this room. We start fresh.');
       case 'stop': {
         const mine = [...this.core.jobs.live.values()].filter(j => j.userId === person.id && j.space === space && !j.result);
         if (!mine.length) return this.say(reply, home?.stopGame(space, person.id) || 'Nothing of yours is running or waiting from this room.');
@@ -378,12 +480,12 @@ export class Conversations {
         if (rest.length > 2000) return this.say(reply, 'That description is too long. Please keep it under 2,000 letters.');
         const brain = this.usable(person, 'image')[0];
         if (!brain) return this.say(reply, 'There is no picture brain you may use on this rig.');
-        if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, 'I am still working on your earlier requests. Wait for them, or send .stop.');
+        if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(rest));
         let idea = rest.replace(/^exact /i, '');
         const better = /^better /i.test(rest) && home;
         if (better) { idea = rest.slice(7).trim(); await this.note(reply, 'I am working out the picture first.'); const first = idea;
           try { idea = await home.picture(first, { person, space, solo: direct, say: (t: string) => this.say(reply, t) }); } catch (e) { if ((e as any)?.status === 409) return this.say(reply, plain(e)); idea = first; }
-          if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, 'I am still working on your earlier requests. Wait for them, or send .stop.'); }
+          if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(rest)); }
         let job: Job;
         try { job = this.core.jobs.submitImage({ userId: person.id, space, brainId: brain.row.id, prompt: idea }); }
         catch (e) { return this.say(reply, plain(e)); }
@@ -412,13 +514,22 @@ export class Conversations {
         return this.note(reply, name === 'yes' ? 'Agreed. I will go on.' : 'Understood. I will not do that.');
       }
       default: {
-        if (!home?.knows(name)) return this.say(reply, 'I do not know that command. Send .help for the list.');
-        const said = await home.command(name, rest, { person, space, solo: direct, encrypted, say: (t: string) => this.say(reply, t) });
-        return said ? this.say(reply, said) : undefined;
+        if (!home?.knows(name)) return this.say(reply, this.unknown(name, person, space));
+        // What was found or looked up can be asked for as a file. A single line ("I am looking...") is not an answer.
+        const tell = (t: string) => { if (ANSWERS.has(name) && t.includes('\n')) this.keep(this.talkKey(space, person.id), `${name} ${rest}`, t); return this.say(reply, t); };
+        const said = await home.command(name, rest, { person, space, solo: direct, encrypted, say: tell });
+        return said ? tell(said) : undefined;
       }
     }
   }
 
+  /** For the owner alone: what is set up, in a few lines. No key, no address, no id. */
+  private setUp(space: string): string {
+    const known: { space: string; name: string; shared: boolean }[] = this.core.parts.channels?.rooms() ?? [], reach = this.core.safety.reach();
+    const l = ['', '', 'What is set up:', `Version ${APP_VERSION}`, reach === 'internet' ? 'Atlas may use the internet.' : reach === 'pc' ? 'Atlas may use this PC only, not the internet.' : 'Atlas may use your home network, not the internet.', this.core.parts.channels?.state() ?? '', ...(this.core.parts.home?.setUp() ?? [])];
+    if (this.chosen) { l.push(this.chosen.general ? 'I have a voice of my own in every room.' : 'I have no special voice.'); for (const r of known.slice(0, 12)) l.push(`${r.space.slice(0, 80) === space ? 'This room' : `Room "${r.name.slice(0, 60)}"`}: ${this.chosen.line(r.space, !r.shared)}`); if (known.length > 12) l.push(`And ${known.length - 12} more rooms.`); }
+    return l.filter((x, i) => x || i < 2).join('\n');
+  }
   private status(person: Person): string {
     const s = this.core.ownerSwitch.state;
     const lines = [s === 'open' ? 'Atlas is open and taking requests.' : s === 'paused' ? 'Atlas is paused by the owner. Requests wait until it is opened again.'
@@ -476,7 +587,12 @@ export class Conversations {
 }
 
 const COMMAND = /^\.([a-z]{1,12})(?:\s+([\s\S]*))?$/i;
-const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no', 'good', 'bad', 'ask', 'pic', 'model']);
+const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no', 'good', 'bad', 'ask', 'pic', 'model', 'menu', 'commands', 'file', 'room']);
+const OWNERS = new Set(['pause', 'resume', 'yes', 'no', 'room']);
+/** Commands whose answers are worth a file. */
+const ANSWERS = new Set(['research', 'deepdive', 'events', 'event', 'find', 'search', 'car', 'cars', 'recap', 'paper', 'watchlist', 'reminders', 'scores', 'stats']);
+/** Said plainly, so that nobody waits for an answer that will not come. */
+const BUSY = (text: string) => { const t = text.replace(/\s+/g, ' ').trim(); return `I am still working on ${MAX_PENDING} earlier requests of yours, so I did not take this one: "${t.length > 80 ? t.slice(0, 80) + '...' : t}". Send it again when one of them is done, or send .stop.`; };
 
 /** The plain sentence inside an error from the core (not allowed, daily limit, owner not taking requests). */
 function plain(e: unknown): string {

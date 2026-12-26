@@ -15,9 +15,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import type { Channel, ChannelStatus, Incoming, Reply } from './types.ts';
 import { MatrixCrypto } from './matrix-crypto.ts';
+import { escapeHtml, toHtml } from './html.ts';
 import { writeFileAtomic } from '../paths.ts';
 import { log } from '../log.ts';
 
+export { toHtml };
 export type MatrixReply = Reply & { notice(text: string): Promise<void> };
 
 export type MatrixOpts = {
@@ -43,37 +45,6 @@ const enc = encodeURIComponent;
 const DEVICE_NAME = 'Atlas AI Command';
 
 export const matrixFile = (dataDir: string) => path.join(dataDir, 'matrix.json');
-
-const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const inline = (s: string) => escapeHtml(s).replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
-
-/** A simple, safe HTML form of an answer: paragraphs, bold, lists and code. Everything else stays text. */
-export function toHtml(text: string): string {
-  const out: string[] = [];
-  const blocks = text.replace(/\r\n/g, '\n').split(/(```[\s\S]*?```)/g);
-  for (const block of blocks) {
-    const code = /^```[^\n]*\n?([\s\S]*?)```$/.exec(block);
-    if (code) { out.push(`<pre><code>${escapeHtml(code[1].replace(/\n$/, ''))}</code></pre>`); continue; }
-    for (const para of block.split(/\n{2,}/)) {
-      const lines = para.split('\n').filter(l => l.trim());
-      if (!lines.length) continue;
-      let i = 0;
-      const plain: string[] = [];
-      const flush = () => { if (plain.length) { out.push(`<p>${plain.map(inline).join('<br>')}</p>`); plain.length = 0; } };
-      while (i < lines.length) {
-        const bullet = /^\s*[-*]\s+/, number = /^\s*\d{1,3}[.)]\s+/;
-        const kind = bullet.test(lines[i]) ? bullet : number.test(lines[i]) ? number : null;
-        if (!kind) { plain.push(lines[i++]); continue; }
-        flush();
-        const items: string[] = [];
-        while (i < lines.length && kind.test(lines[i])) items.push(`<li>${inline(lines[i++].replace(kind, ''))}</li>`);
-        out.push(kind === bullet ? `<ul>${items.join('')}</ul>` : `<ol>${items.join('')}</ol>`);
-      }
-      flush();
-    }
-  }
-  return out.join('');
-}
 
 function textContent(text: string, msgtype: string): Record<string, unknown> {
   const html = toHtml(text);
@@ -524,6 +495,17 @@ export class MatrixChannel implements Channel {
     await this.send(roomId, 'm.room.message', content);
   }
 
+  /** Any other file. In an encrypted room it is encrypted before it is uploaded, and the server does not learn its name either. */
+  private async sendFile(roomId: string, f: { name: string; type: string; data: Buffer }) {
+    const room = await this.ensureRoom(roomId);
+    if (room.encrypted && !this.e2e) throw new Error('This room is encrypted and encryption is not available, so nothing was sent.');
+    const content: Record<string, unknown> = { msgtype: 'm.file', body: f.name, filename: f.name, info: { mimetype: f.type, size: f.data.length } }, sealed = room.encrypted ? this.e2e!.encryptFile(f.data) : null;
+    const up = await this.http('POST', `/_matrix/media/v3/upload${sealed ? '' : `?filename=${enc(f.name)}`}`, undefined, { raw: sealed ? { data: sealed.data, type: 'application/octet-stream' } : { data: f.data, type: f.type }, timeoutMs: 120_000 });
+    if (typeof up?.content_uri !== 'string') throw new Error('the file could not be uploaded');
+    if (sealed) content.file = { ...sealed.file, url: up.content_uri }; else content.url = up.content_uri;
+    await this.send(roomId, 'm.room.message', content);
+  }
+
   private replyIn(roomId: string): MatrixReply {
     let last = '';
     return {
@@ -536,6 +518,7 @@ export class MatrixChannel implements Channel {
       },
       typing: async on => { await this.http('PUT', `${C}/rooms/${enc(roomId)}/typing/${enc(this.d!.userId)}`, on ? { typing: true, timeout: 30_000 } : { typing: false }, { timeoutMs: 10_000 }); },
       picture: (png, caption) => this.sendPicture(roomId, png, caption),
+      file: f => this.sendFile(roomId, f),
     };
   }
 

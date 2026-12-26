@@ -79,7 +79,7 @@ const SETTING_WORDS: Record<string, string> = {
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
   'email.trusted': 'The list of trusted email addresses was changed',
   'home.caps': 'How many searches a month Atlas may use was changed', 'home.place': 'The place Atlas looks around for cars was changed',
-  'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
+  'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.roomSettings': 'What Atlas does in its chat rooms was changed', 'channels.voice': 'How Atlas sounds in chat was changed', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
 /** Settings that write a line of their own, in better words. */
 for (const k of ['guards.lifted', 'content.off', 'content.owner', 'content.every', 'content.words', 'split.use', 'split.lend']) SETTING_WORDS[k] = '';

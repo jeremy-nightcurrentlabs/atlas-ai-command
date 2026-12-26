@@ -25,6 +25,8 @@ export type Reply = {
   update?(text: string): Promise<void>;
   typing?(on: boolean): Promise<void>;
   picture?(png: Buffer, caption: string): Promise<void>;
+  /** Sends a file. A channel that cannot do that leaves this out, and the person is told. */
+  file?(f: { name: string; type: string; data: Buffer }): Promise<void>;
 };
 
 export type ChannelStatus = { id: string; kind: string; name: string; state: 'off' | 'starting' | 'on' | 'problem'; detail: string; rooms?: number; encrypted?: boolean };

@@ -198,7 +198,13 @@ export class Search {
   ready(kind: Kind): boolean { return kind === 'page' || !!this.keys()[kind]; }
   view() { return (Object.keys(SERVICES) as ServiceKind[]).map(k => ({ id: k, name: SERVICES[k].name, signUp: SERVICES[k].signUp, what: SERVICES[k].what, ready: this.ready(k), used: this.used(k), cap: this.cap(k) })); }
 
+  /** The last time a service did not do what was asked, and whether it has worked since. In memory only, never with a key in it. */
+  readonly last = new Map<ServiceKind, { at: number; text: string; since: boolean }>();
   private async ask(kind: ServiceKind, pathAndQuery: string, params: Record<string, string>, signal: AbortSignal): Promise<any> {
+    try { const j = await this.asking(kind, pathAndQuery, params, signal), was = this.last.get(kind); if (was) was.since = true; return j; }
+    catch (e) { if (!signal.aborted && this.ready(kind)) this.last.set(kind, { at: (this.d.now ?? Date.now)(), text: String((e as Error).message).slice(0, 300), since: false }); throw e; }
+  }
+  private async asking(kind: ServiceKind, pathAndQuery: string, params: Record<string, string>, signal: AbortSignal): Promise<any> {
     const sv = SERVICES[kind], key = this.keys()[kind];
     if (!key) throw new HomeError(409, `Searching for ${kind === 'car' ? 'cars' : 'things'} needs a key for ${sv.name} first. The owner can add it on the Home screen, under Searches.`);
     const u = new URL(sv.host + pathAndQuery);

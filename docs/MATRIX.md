@@ -93,12 +93,14 @@ Write these as a message. They work the same everywhere.
 
 | Command | What it does |
 |---|---|
-| `.help` | Shows this list |
+| `.menu`, or "what can you do?" | What works in this room, in short |
+| `.help`, `.help find`, `find help` | The whole list, or more about one thing. Only what works in this room is shown |
 | `.status` | Whether Atlas is open, paused or on hold, what is running, how many are waiting, and where your own requests are |
 | `.brains` | The brains you may use |
 | `.brain name` | Chooses which brain answers you in this room (a name, part of a name, or its number in the list) |
 | `.draw a lighthouse at sunset` | Makes a picture and sends it to the room |
 | `.draw better <idea>`, `.pic` | A text model works the idea out first. The last picture once more |
+| `.file`, `.file shopping list.csv`, or "make that a file" | Sends the last answer, or the part about that, as a `.md`, `.txt`, `.html`, `.csv` or `.json` file. In an encrypted room the file is encrypted too |
 | `.stop` | Stops your own request from this room |
 | `.new` | Forgets the conversation in this room and starts fresh |
 
@@ -138,6 +140,8 @@ For the owner only:
 | `.pause` | Stops work now and keeps its place, and frees the graphics card |
 | `.resume` | Carries on |
 | `.yes` / `.no` | Answers when Atlas asks before doing something (see below) |
+| `.room` | How this room is set up. `.room answers everything`, `.room when called`, `.room games off`, `.room voice dry humour`. Only in an encrypted room |
+| `.status` | In an encrypted room with only you and Atlas it also says what is set up, and what went wrong last |
 
 When a brain wants to do something that needs your say-so, such as changing a file, Atlas says in the
 room what it wants to do and waits. Only your `.yes` counts. If someone else asked for it, it is simply
@@ -153,6 +157,13 @@ On the Chat screen you can choose:
 - **The brain that answers chat** when a person has not chosen one themselves.
 - **Which rooms Atlas may use.** Leave empty for "any room a known person invites it to". If you list
   rooms, Atlas ignores every other room and declines other invitations.
+
+- **How Atlas sounds**, in a few words of your own, for every room or for one. It changes the tone only.
+- **For each room**: whether Atlas answers everything or only when it is called, and which kinds of things
+  are off there, such as games or searches. What is off does not run at set times either.
+
+With a key for Brave Search on the Home screen, Atlas looks things up on the web for ordinary questions in chat.
+It then names the pages it read and when. That line is written by the program, only when pages were really read.
 
 Turning Matrix off stops Atlas listening at once. Messages sent while it was off, or while Atlas was
 closed, are not answered when it comes back.

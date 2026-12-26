@@ -4,6 +4,7 @@ import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, 
 import { locale } from './words.js';
 import { icon } from './icons.js';
 import { follow, keepNodes } from './follow.js';
+import { downloadText } from './answer-tools.js';
 
 let live = null;
 let view = null, error = '';
@@ -116,6 +117,7 @@ function bubble(t) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
       h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })),
       t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
+      t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,
       t.text ? h('div', { class: 'text' }, t.from === 'you' ? t.text : withLinks(t.text)) : null);
     bubbles.set(t.id, el);
   }

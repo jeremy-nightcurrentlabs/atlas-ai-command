@@ -8,6 +8,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import { Conversations, type RoomReply, type RoomVoice } from '../channels/conversations.ts';
 import { MatrixChannel, MatrixProblem, matrixFile } from '../channels/matrix.ts';
+import { KINDS, Rooms } from '../channels/rooms.ts';
 import { log } from '../log.ts';
 
 type Live = { conv: Conversations; matrix: MatrixChannel };
@@ -19,6 +20,10 @@ const ROOM = /^![^\s]{1,250}$/;
 async function install(d: PartDeps) {
   const { core } = d;
   const store = core.store;
+  const settings = new Rooms(store);
+  core.parts.rooms = settings;                     // before the conversations and the Home part: both ask it
+  core.tools.barred = (tool, space) => !!space && settings.toolOff(tool, space);      // not every request comes from a room
+  settings.onOff = (space, kinds) => { core.parts.home?.turnedOff(space, kinds); };
   const conv = new Conversations(core);
   const rooms = () => { const r = store.getSetting<string[]>('channels.rooms', []); return Array.isArray(r) ? r.filter(x => typeof x === 'string') : []; };
   const matrix = new MatrixChannel({ dataDir: core.paths.root, knows: id => !!core.people.byHandle('matrix', id), rooms });
@@ -37,6 +42,9 @@ async function install(d: PartDeps) {
   const view = () => ({
     channels: [matrix.status()],
     settings: { defaultBrain: store.getSetting<string>('channels.defaultBrain', ''), rooms: rooms() },
+    voice: settings.general,
+    kinds: Object.entries(KINDS).map(([id, k]) => ({ id, name: k.name })),
+    roomList: matrix.known().map(r => { const space = `matrix:${r.room}`.slice(0, 80); return { space, name: r.name, shared: r.shared, ...settings.get(space) }; }),
     matrix: { on: wanted(), fileExists: fs.existsSync(file), filePath: file },
   });
 
@@ -64,6 +72,16 @@ async function install(d: PartDeps) {
         if (!Array.isArray(b.rooms) || b.rooms.length > 50 || !b.rooms.every((x: unknown) => typeof x === 'string' && ROOM.test(x))) throw d.fail(400, 'Rooms are given as a list of up to 50 room ids, each starting with an exclamation mark');
         store.setSetting('channels.rooms', [...new Set(b.rooms as string[])]);
       }
+      if (b?.voice !== undefined) settings.setGeneral(b.voice);
+      d.changed();
+      return view();
+    },
+    /** What one room is like: answers everything or only when called, what is off there, and how Atlas sounds. */
+    'POST /api/channels/room': async (req: any) => {
+      d.pin(req);
+      const b = await d.readJson(req);
+      if (typeof b?.space !== 'string' || !matrix.known().some(r => `matrix:${r.room}`.slice(0, 80) === b.space)) throw d.fail(400, 'Atlas is not in that room.');
+      settings.set(b.space, b);
       d.changed();
       return view();
     },
@@ -75,6 +93,10 @@ async function install(d: PartDeps) {
     /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
     here: (space: string, text: string, reply: RoomReply) => conv.here(space, text, reply),
     voice: (kind: string, voice: RoomVoice) => conv.addChannel(kind, voice),
+    /** Is this a chat, in a room or on the Home screen? */
+    isRoom: (space: string) => typeof space === 'string' && conv.mine(space),
+    /** For the owner's .status: is the chat signed in, without names or addresses. */
+    state: () => { const s = matrix.status(); return s.state === 'on' ? `Matrix is on, ${s.rooms} ${s.rooms === 1 ? 'room' : 'rooms'}.` : s.state === 'problem' ? `Matrix has a problem: ${s.detail}` : s.state === 'starting' ? 'Matrix is signing in.' : 'Matrix is off.'; },
     /** The chat rooms something can be sent to. */
     rooms: () => matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })),
   };
