@@ -114,13 +114,20 @@ export const part: Part = {
     const same = (p: Plan) => { if (p.site !== siteOf(control.url)) throw new Error('The page changed in the meantime, so nothing was done. Read it again with browser_read.'); };
     const mine = (ctx: ToolCtx) => settings().on && !!chosen() && ctx.isOwner && !ctx.remote && !ctx.later && SCREENS.has(ctx.space);
     const free = () => { if (held) throw new Error('The owner is using the browser right now. Ask them to press "Let Atlas go on" on the Tools screen when they are done.'); };
-    const show = async (ctx: ToolCtx, said: string[], o: { find?: string; part?: number; picture?: boolean } = {}) => {
+    let shownLast: { answer: string; url: string; lines: Set<string> } | null = null;
+    const show = async (ctx: ToolCtx, said: string[], o: { find?: string; part?: number; picture?: boolean; step?: boolean } = {}) => {
       const url = control.url, site = siteOf(url);
       if (!isSite(url)) return [...said, 'There is no website on the page now.'].join('\n');
       if (!may(site, ctx)) return [...said, `The browser is now at ${site}, a site the owner has not allowed for this answer yet. Use browser_read: the owner is asked first.`].join('\n');
       const s = await control.read();
       if (siteOf(control.url) !== site) throw new Error('The page changed while it was read. Use browser_read again.');
       if (o.picture) { if (ctx.show) ctx.show([{ of: `the page at ${site}`, data: await control.picture() }]); else said = [...said, 'You cannot see pictures, so here are the words only.']; }
+      // After a step on the same page only what is new is told: a small model has little room.
+      const before = shownLast, now = new Set(s.lines), answer = answerOf(ctx); shownLast = { answer, url, lines: now };
+      if (o.step && answer && before?.answer === answer && before.url === url) {
+        const fresh = s.lines.filter(l => !before.lines.has(l)), gone = [...before.lines].filter(l => !now.has(l)).length;
+        if (fresh.length < s.lines.length / 2) return [...said, told({ ...s, lines: [fresh.length ? '[Only what is new or changed since you last looked. The rest is as before, with the same numbers.]' : '[Nothing new is shown.]', ...fresh, ...(gone ? [`[Lines that are gone or changed: ${gone}]`] : [])] }, url)].join('\n\n');
+      }
       return [...said, told(s, url, o)].join('\n\n');
     };
     const counted = async <T>(what: string, ctx: ToolCtx, fn: () => Promise<T>) => { aiLog(ctx.jobId ?? '--------', 'used the browser', { what }); return inLine(async () => { free(); if (ctx.signal.aborted) throw new Error('Stopped.'); return fn(); }); };
@@ -187,7 +194,7 @@ export const part: Part = {
         const said = await (a.what === 'click' ? control.click(a.number, p.thing, s) : a.what === 'type' ? control.type(a.number, text, a.enter === true, p.thing, s) : a.what === 'press' ? control.key(text, s)
           : a.what === 'scroll' ? control.scroll(text.toLowerCase() === 'up' ? -1 : 1, s) : a.what === 'back' ? control.back(s) : control.closeTab(s));
         note(a.what === 'type' ? `Typed in "${p.thing?.name ?? ''}"` : a.what === 'click' ? `Clicked "${p.thing?.name ?? ''}"` : words(a, p), p.site);
-        return show(ctx, said);
+        return show(ctx, said, { step: true });
       }),
     });
 
