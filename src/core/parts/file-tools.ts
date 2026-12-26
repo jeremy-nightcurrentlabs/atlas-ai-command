@@ -15,6 +15,7 @@ import { locate, placeholder } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
 import { LEFT } from '../toolbox.ts';
 import { Workspaces, type Hit } from '../workspace.ts';
+import { isTest } from '../codemap.ts';
 
 type Args = Record<string, any>;
 
@@ -122,8 +123,9 @@ function tools(core: Core): ToolDef[] {
     const needs = Math.round(most / 3.2);
     return needs > 1500 && needs > room * 0.8 ? `[Atlas] ${name.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 120)} is about ${needs} tokens long, and there is room for about ${Math.max(0, Math.floor(room / 100) * 100)} in this answer. Written anew with write_file it would be cut off and lost. Change it with edit_file, one part at a time.` : '';
   } };
+  const hasTests = (id: string): boolean => { try { return core.parts.checks.project(id).checks.some((c: any) => c.what === 'tests'); } catch { return false; } };
   // For each answer still going on: the files it made itself, and how often it tried its pages.
-  const mine = new Map<string, { made: Set<string>; trials: number; same: number }>();
+  const mine = new Map<string, { made: Set<string>; trials: number; same: number; /** tests it wanted to delete, and was told to keep */ kept?: Set<string> }>();
   const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
   core.tools.on('job ended', (id: string) => { mine.delete(id); readBy.delete(id); });
   /** Which lines of which file an answer has read. A model read the same eight lines eleven times and changed nothing. The text is given all the same, because it may have been shortened in its memory. */
@@ -405,7 +407,13 @@ function tools(core: Core): ToolDef[] {
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path', MAX_PATH);
-        const full = nameOf(w.id, p), dir = isFolder(w, p); const { kept } = ws.delete(w.id, p); core.answers.deleted(answerOf(ctx), w.id, path.relative(w.path, full).replace(/\\/g, '/'), kept, dir); about(ctx).made.delete(full);
+        const full = nameOf(w.id, p), dir = isFolder(w, p), m = about(ctx);
+        // A model wrote good tests for six repairs, and tidied them away as its last step. Said once: it may still be what the person wants.
+        if (ctx.jobId && m.made.has(full) && !dir && isTest(path.relative(w.path, full).replace(/\\/g, '/')) && !m.kept?.has(full) && hasTests(w.id)) {
+          (m.kept ??= new Set()).add(full);
+          throw new Error(`${shown(p)} was not deleted. It is a test in a project that keeps tests, and it guards what you just made: leave it there. Only if the person does not want it, or it was a mere try, call delete_file once more.`);
+        }
+        const { kept } = ws.delete(w.id, p); core.answers.deleted(answerOf(ctx), w.id, path.relative(w.path, full).replace(/\\/g, '/'), kept, dir); about(ctx).made.delete(full);
         return `Deleted ${shown(p)} from "${w.name}". A copy is kept, so the owner can put it back.`;
       },
     }),
