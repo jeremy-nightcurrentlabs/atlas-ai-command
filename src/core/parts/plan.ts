@@ -46,7 +46,7 @@ export const scratch = (p: string, job?: { messages?: { role: string; own?: bool
 function install(d: PartDeps) {
   const { core } = d, { tools, jobs } = core;
   /** Changes nobody has tried yet, for each answer. */
-  const untried = new Set<string>(), back = new Map<string, number>(), redone = new Map<string, number>();
+  const untried = new Set<string>(), hard = new Set<string>(), back = new Map<string, number>(), redone = new Map<string, number>();
   /** A change is announced only when the tool has ended. Checks that ran before that belong to the changed code already. */
   const counted = new Set<string>();
   // How often code changed in each answer, so that a check is known to be older than the code; and the lines a model was asked once to give a check for.
@@ -79,7 +79,7 @@ function install(d: PartDeps) {
   });
   // Only what runs or is shown has to be tried. Notes and lists are finished when they are written.
   jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f) && !scratch(f, job))) { const id = job.helperOf ?? job.id; if (counted.delete(id)) return; untried.add(id); rev.set(id, (rev.get(id) ?? 0) + 1); } });
-  tools.on('job ended', (id: string) => { untried.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); });
+  tools.on('job ended', (id: string) => { untried.delete(id); hard.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
   const LET = 'You need not try each line yourself first: send all lines in one go, each with its check, and Atlas tries them all at once. ';
@@ -222,6 +222,8 @@ function install(d: PartDeps) {
     if (job.plan && untried.has(job.id) && canTry(ctx) && !current(job)) return again('You changed code after you last tried it, so nobody knows whether the lines you ticked still work. Try it once more the way the person would, repair what is wrong, and then write your answer.');
     // Code of a project with tests was changed, and they were not run since (see check-project.ts).
     const tests = !n && untried.has(job.id) ? core.parts.checks?.nudge(job, ctx) : null; if (tests) return again(tests);
+    // Ticked by Atlas's own checks, so no checker comes. Those checks try what the model thought of: the case it did not think of is asked for once.
+    if (job.plan && job.check && job.changed?.some(f => CODE.test(f)) && settled(job) && !hard.has(job.id)) { hard.add(job.id); return again('Every line is ticked, and those checks try the usual case. Before you finish, read the request once more, word by word. For each rule in it, think of the hardest case it allows that nothing has tried yet: two rules at once, the first and the last one, the same thing twice, nothing there, wrong input, a very large or negative value, the other direction. Write down what must come out, then try the three to six cases that are most likely to go wrong, in as few trials as you can. Repair only what is really wrong according to the request, and then write your answer.'); }
     if (job.plan || n) return null;
     // A long request whose code was changed, and no list was ever made: small wishes are what gets forgotten.
     const asked = (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '';
