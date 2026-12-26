@@ -156,6 +156,7 @@ const AUTO = 'auto';             // the brain id that means: Atlas chooses
 // After this many rounds of tool use the brain must answer in words: in general, in a workspace, and while the owner lifted the limit.
 const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000, ROUNDS_LOOK = 20;
 // Work with a list that is not finished may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
+const THOUGHT_LONG = '[Atlas] You thought about this for a long time and were stopped. Do not start over: decide now, and take the next step with a tool. The last part of what you thought:\n';
 const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 /** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
 export const STEP_SPACE = 'door step';
@@ -188,6 +189,8 @@ export class Jobs extends EventEmitter {
   live = new Map<string, Job>();
   /** Work in a workspace: this many tokens of hidden thinking in one round, and it is stopped and asked again without. Rounds that thought longer wrote 10,000 tokens and more for nothing. Shorter in the tests. */
   thinkMost = 4000;
+  /** With a large memory there is room to think a hard thing through. */
+  private thinkRoom(memory: number) { return this.thinkMost * (memory >= 60_000 ? 2 : 1); }
   closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
   private compactor = new Compactor();
   private finished: Job[] = [];        // recent, in memory only, for the dashboard
@@ -540,7 +543,7 @@ export class Jobs extends EventEmitter {
           const toolCtx = this.ctx(job, ac.signal, brain); let most = this.rounds(job, toolCtx);
           // How much this model can keep in mind, in tokens. 0: not known.
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
-          let beat = 0, ran = 0, plain = false, spare = 1;     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
+          let beat = 0, ran = 0, plain = false, spare = 1, cutShort = '';     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
           // A conversation that would fill the model's memory: its older part is summed up first. Tools need room of their own.
           const compact = async (limit: number) => {
@@ -603,7 +606,7 @@ export class Jobs extends EventEmitter {
               this.emit('reset', job);
             }
             hear();
-            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && job.plan?.some(l => !l.done) && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
+            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && (job.plan?.some(l => !l.done) || job.verdict === 'problems') && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
             if (job.plan && !job.role && !job.partial && !job.theirTools && !job.wordless && !brain.pool && job.toolSteps && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT) { const broke = await this.d.late?.(job, toolCtx); if (broke) job.messages!.push({ role: 'user', own: true, content: broke }); }
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
@@ -633,7 +636,9 @@ export class Jobs extends EventEmitter {
             let end: { finish?: string; unreadable?: { tool: string; chars: number }[] } = {};
             // Only this one request is ended when its thinking runs away.
             if (known && job.workspaceId && !job.partial && specs.some(s => s.name === 'write_file')) { const long = this.d.long?.(job, known - weightAll(sent) - (sight?.length ?? 0) * SIGHT_TOKENS - told.shown * SHOWN_TOKENS - tokens(JSON.stringify(specs))); if (long) sent = [...sent, { role: 'user' as const, own: true, content: long }]; }
-            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && specs.length > 0 && !plain; let thought = 0;
+            // It thought too long and was stopped: what it had come to is not lost.
+            if (cutShort) { sent = [...sent, { role: 'user' as const, own: true, content: THOUGHT_LONG + cutShort }]; cutShort = ''; }
+            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && specs.length > 0 && !plain; let thought = 0, mind = '';
             const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
@@ -644,7 +649,8 @@ export class Jobs extends EventEmitter {
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
-                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkMost * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkRoom(memory) * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onThought: t => { mind += t; },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
                 onPace: (n, roughly) => pace.tick(n, roughly),
                 onPaceTotal: (n, ms) => pace.total(n, ms),
@@ -663,7 +669,7 @@ export class Jobs extends EventEmitter {
             } catch (e) {
               if (enough.signal.aborted && !ac.signal.aborted) {
                 aiLog(job.id, 'its thinking was stopped, and it is asked again without', { tokens: thought, ms: Date.now() - began });
-                job.tokensOut += Math.max(job.segOut ?? 0, thought); job.segIn = 0; job.segOut = 0; job.partial = ''; job.thinking = false; ran++; plain = true;
+                job.tokensOut += Math.max(job.segOut ?? 0, thought); job.segIn = 0; job.segOut = 0; job.partial = ''; job.thinking = false; ran++; plain = true; cutShort = mind.slice(-6000);
                 note('stopped a round of hidden thinking that went on and on, and asked again without it');
                 continue;
               }
@@ -692,6 +698,8 @@ export class Jobs extends EventEmitter {
             } finally { clearInterval(news); pace.end(); }
             if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
             this.sights.delete(job.id);
+            // A model that thinks goes on from its own thoughts in the next round. Without them it had to find out anew each time why it was doing what it did.
+            const keep = () => (mind.trim() && !job.theirTools ? { thought: mind.trim() } : {});
             aiLog(job.id, end.finish === 'length' || full ? 'THE ANSWER WAS CUT OFF: no room left' : 'the model answered', { tokensIn: job.segIn, tokensOut: job.segOut, ms: Date.now() - began, ended: end.finish ?? 'not said', letters: job.partial.length,
               ...(calls.length ? { wantsTools: calls.map(c => `${c.name.slice(0, 64)} (${JSON.stringify(c.args).length} letters)`) } : {}) });
             for (const u of end.unreadable ?? []) aiLog(job.id, 'A TOOL REQUEST COULD NOT BE READ', u);
@@ -723,7 +731,7 @@ export class Jobs extends EventEmitter {
               const back = job.partial && !job.wordless && !(job.nudged && job.helperOf) && job.toolSteps < most - 1 ? await this.d.nudge?.(job, toolCtx) : null;
               if (back) {
                 job.nudged = true;
-                job.messages!.push({ role: 'assistant', content: job.partial }, { role: 'user', own: true, content: back });
+                job.messages!.push({ role: 'assistant', content: job.partial, ...keep() }, { role: 'user', own: true, content: back });
                 job.partial = ''; this.emit('reset', job); this.save(job);
                 continue;
               }
@@ -734,7 +742,7 @@ export class Jobs extends EventEmitter {
                 break;
               }
               job.checks = (job.checks ?? 0) + 1; job.toolSteps++; job.verdict = undefined;
-              job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: [look] });
+              job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: [look], ...keep() });
               job.firstAnswer = job.partial; job.partial = '';
               this.save(job);
               continue;
@@ -750,7 +758,7 @@ export class Jobs extends EventEmitter {
               if (full) for (let n = 0; n < 6 && lighten(job.messages!) && known && weightAll(job.messages!) > known * 0.45; n++);
             } else job.cuts = 0;
             job.toolSteps++;
-            job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: calls });
+            job.messages!.push({ role: 'assistant', content: job.partial, toolCalls: calls, ...keep() });
             if (job.partial) { job.partial = ''; this.emit('reset', job); }
             this.save(job);
           }

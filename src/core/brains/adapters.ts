@@ -4,8 +4,9 @@ import { engineAuth } from '../engines/key.ts';
 import path from 'node:path';
 import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx, VideoRequest } from './types.ts';
 import { ctxMb, fileMb } from '../context.ts';
+import { readGguf } from '../engines/gguf.ts';
 import { httpError, streamLines } from './types.ts';
-import { openAiChat } from './openaiStyle.ts';
+import { madeFor, openAiChat } from './openaiStyle.ts';
 import { ChatGptBrain } from './chatgpt.ts';
 import { GrokBrain } from './grok.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
@@ -69,8 +70,15 @@ export class BuiltinTextBrain implements Brain {
       // Only the first card is measured, so only that one is filled. These two settings mean something to a CUDA engine only.
       ...withEnv((room || wide) && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
   }
+  /** What its makers recommend. The owner's own settings for the engine go first. */
+  private made() {
+    const c = this.row.config; if (Array.isArray(c.extraArgs) || typeof c.modelPath !== 'string') return undefined;
+    if (this.known?.file !== c.modelPath) { let made; try { const g = readGguf(c.modelPath); made = madeFor(`${g.architecture} ${g.name}`); } catch { /* not a file Atlas can read: the engine's own values */ } this.known = { file: c.modelPath, made }; }
+    return this.known!.made;
+  }
+  private known?: { file: string; made: ReturnType<typeof madeFor> };
   chat(req: ChatRequest, ctx: RunCtx) {
-    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking }, req, ctx);
+    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made() }, req, ctx);
   }
 }
 

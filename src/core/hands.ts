@@ -88,6 +88,8 @@ export function lighten(msgs: ChatMessage[]): boolean {
   const rounds = msgs.map((m, i) => (m.role === 'assistant' && m.toolCalls?.length ? i : -1)).filter(i => i >= 0);
   const tools = msgs.filter(m => m.role === 'tool');
   let cut = false;
+  const thoughts = msgs.filter(m => m.thought); for (const m of thoughts.slice(0, -1)) { delete m.thought; cut = true; }
+  if (cut) return true;
   for (const m of tools.slice(0, -2)) if (m.content.length > 400) { m.content = GONE; cut = true; }
   if (cut) return true;
   if (rounds.length > 1) {

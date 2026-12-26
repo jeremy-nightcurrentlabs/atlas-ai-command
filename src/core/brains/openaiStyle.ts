@@ -4,10 +4,19 @@ import crypto from 'node:crypto';
 import { pieces } from '../pace.ts';
 import { type ChatMessage, type ChatRequest, type RunCtx, streamLines, httpError } from './types.ts';
 
-const wire = (m: ChatMessage): Record<string, unknown> => m.role === 'tool' ? { role: 'tool', tool_call_id: m.toolCallId, content: m.content }
-  : m.toolCalls?.length ? { role: 'assistant', content: m.content ?? '', tool_calls: m.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) } })) }
+const wire = (m: ChatMessage, thoughts = false): Record<string, unknown> => m.role === 'tool' ? { role: 'tool', tool_call_id: m.toolCallId, content: m.content }
+  : m.toolCalls?.length ? { role: 'assistant', content: m.content ?? '', ...(thoughts && m.thought ? { reasoning_content: m.thought } : {}), tool_calls: m.toolCalls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args ?? {}) } })) }
   : m.images?.length ? { role: m.role, content: [{ type: 'text', text: m.content }, ...m.images.map(url => ({ type: 'image_url', image_url: { url } }))] }
-  : { role: m.role, content: m.content };
+  : { role: m.role, content: m.content, ...(thoughts && m.thought ? { reasoning_content: m.thought } : {}) };
+
+/** How freely a model picks its words, with and without hidden thinking. */
+export type Made = { thinking: Record<string, number>; plain: Record<string, number> };
+/** What the makers of a model recommend on its page, by the kind and the name in its file. Without it the engine's own values count, which are made for no model in particular.
+ *  Qwen also recommends a penalty for words that were used before when it does not think. Code and requests for tools repeat words all the time, so that one is left out. */
+const MADE: [RegExp, Made][] = [
+  [/qwen[-_ ]?4(?!b)/i, { thinking: { temperature: 1, top_p: 0.95, top_k: 20, min_p: 0 }, plain: { temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0 } }],
+];
+export const madeFor = (kind: string): Made | undefined => MADE.find(([re]) => re.test(kind))?.[1];
 
 export type OpenAiOpts = {
   baseUrl: string;                 // ends before /chat/completions, for example http://127.0.0.1:1234/v1
@@ -15,10 +24,11 @@ export type OpenAiOpts = {
   apiKey?: string;
   llamaExtras?: boolean;           // the built-in engine understands a few extra request fields
   thinking?: boolean;              // false: ask the model to skip its hidden thinking phase
+  made?: Made;                     // the settings its makers recommend, where Atlas knows them
 };
 
 export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): Promise<void> {
-  const messages = req.messages.map(wire);
+  const messages = req.messages.map(m => wire(m, o.llamaExtras));
   const continuing = req.partial.length > 0;
   // Continuing a half-written answer: hand the words so far back as the start of the reply.
   if (continuing) messages.push({ role: 'assistant', content: req.partial });
@@ -33,7 +43,10 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     body.timings_per_token = true;
     body.cache_prompt = true;
     // A reply that is being continued must not start a new hidden thinking phase.
-    if (continuing || o.thinking === false || req.think === false) body.chat_template_kwargs = { enable_thinking: false };
+    const plain = continuing || o.thinking === false || req.think === false;
+    if (plain) body.chat_template_kwargs = { enable_thinking: false };
+    // Someone who asks for a temperature of their own gets that one, and the engine's other values with it.
+    if (o.made && req.temperature === undefined) Object.assign(body, plain ? o.made.plain : o.made.thinking);
   }
   const res = await fetch(o.baseUrl.replace(/\/$/, '') + '/chat/completions', { redirect: 'error',
     method: 'POST',
@@ -55,6 +68,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     const d = j.choices?.[0]?.delta;
     if (typeof j.choices?.[0]?.finish_reason === 'string') finish = j.choices[0].finish_reason;
     if (j.choices?.[0]?.finish_reason === 'length') ctx.onNote?.('reached the length limit');
+    if (o.llamaExtras && typeof d?.reasoning_content === 'string') ctx.onThought?.(d.reasoning_content);
     if (d?.reasoning_content) { ctx.onThinking?.(typeof d.reasoning_content === 'string' ? pieces(d.reasoning_content) : 0); ctx.onWriting?.(); }
     if (typeof d?.content === 'string' && d.content) { chunks++; ctx.onDelta?.(d.content); }
     if (Array.isArray(d?.tool_calls)) ctx.onWriting?.();

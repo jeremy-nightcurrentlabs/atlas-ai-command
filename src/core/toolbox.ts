@@ -162,7 +162,7 @@ export function tokens(text: string): number {
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) > 0x24f) far++;
   return Math.ceil((text.length - far) / 3.2 + far);
 }
-const weigh = (m: ChatMessage) => tokens(m.content ?? '') + (m.toolCalls?.length ? tokens(JSON.stringify(m.toolCalls)) : 0) + 8;
+const weigh = (m: ChatMessage) => tokens(m.content ?? '') + (m.thought ? tokens(m.thought) : 0) + (m.toolCalls?.length ? tokens(JSON.stringify(m.toolCalls)) : 0) + 8;
 /** Roughly how many tokens a conversation takes, what the model wrote into its requests for tools included. */
 export const weightAll = (l: ChatMessage[]) => l.reduce((n, m) => n + weigh(m), 0);
 /** Kept free for the answer, hidden thinking included. */
@@ -199,6 +199,7 @@ function shortCalls(m: ChatMessage): ChatMessage | null {
   const toolCalls = m.toolCalls?.map(c => (c.name === 'write_file' || c.name === 'edit_file' ? { ...c, args: Object.fromEntries(Object.entries(c.args ?? {}).map(([k, v]) => [k, k === 'path' ? v : less(v)])) } : c));
   return cut ? { ...m, toolCalls } : null;
 }
+const THOUGHTS = 4;                 // the thinking of this many rounds stays until nearly everything else has gone
 const NEWEST = 6, AT_ONCE = 6, STEPS = 40;      // rounds that are never folded up; how many more there must be before it is done again, so that the start of the conversation stays the same for a while; how many lines are kept
 const FOLDED = '\n\n[Atlas] Steps you already took for this request, shortened to save room. What you read then is gone, so read it again when you need it:\n', LOOKED = '- only looked at files';
 /** Rounds of the present request that are over, folded into one line each. After 70 rounds the remains of old tries and
@@ -237,6 +238,9 @@ export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   const set = (i: number, m: ChatMessage) => { over -= weigh(out[i]) - weigh(m); out[i] = m; };
   const shorten = (i: number, n: number, from: string) => { if (out[i].role === 'tool') set(i, { ...out[i], content: clip(from, n) }); };
   for (const [i, note] of twice(msgs, newest)) { if (over <= 0) break; if (msgs[i].content.length > note.length) set(i, { ...out[i], content: note }); }
+  // What it thought goes next, but not the newest: that is why it does what it does now.
+  const mind = out.map((m, i) => (m.thought ? i : -1)).filter(i => i >= 0), forget = (list: number[]) => { for (const i of list) { if (over <= 0) break; const { thought: _, ...rest } = out[i]; set(i, rest); } };
+  forget(mind.slice(0, -THOUGHTS));
   // A page the model wrote and has not read since is the only copy it sees, so that one goes last.
   const lastly = out.findLastIndex((m, i) => i < newest && !!m.toolCalls?.some(c => c.name === 'write_file' && !out.slice(i).some(x => x.toolCalls?.some(r => r.name === 'read_file' && r.args?.path === c.args?.path)))), page = out[lastly];
   for (let i = 0; i < newest && over > 0; i++) { const s = i === lastly ? null : shortCalls(out[i]); if (s) set(i, s); }
@@ -246,6 +250,7 @@ export function makeRoom(msgs: ChatMessage[], limit: number): ChatMessage[] {
   const late = out.map((m, i) => (m.role === 'assistant' && m.toolCalls?.length ? i : -1)).filter(i => i >= 0).at(-4) ?? 0, need = (i: number) => worth(out[i].name) + (i > late && late > 0 && !worth(out[i].name) ? 1 : 0);
   for (const i of out.slice(0, Math.max(0, newest)).map((m, i) => i).filter(i => out[i].role === 'tool').sort((a, b) => need(a) - need(b) || a - b)) { if (over <= 0) break; if (out[i].content.length > KEEP + CUT.length) shorten(i, KEEP, out[i].content); }
   const at = page ? out.indexOf(page) : -1, less = at >= 0 && over > 0 ? shortCalls(page) : null; if (less) set(at, less);
+  if (over > 0) forget(out.map((m, i) => (m.thought ? i : -1)).filter(i => i >= 0).slice(0, -1));
   // Rounds whose files had to go as well have nothing left in them.
   pack();
   if (over <= 0) return out;
