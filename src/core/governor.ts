@@ -39,8 +39,8 @@ export type GovernorOpts = {
   externalConcurrency: number;
 };
 
-/** Left free on the card when a model shares it. The engine loads its own code there last of all: with 1,024 it crashed in 7 of 8 starts on a 16 GB card, with 1,536 in 1 of 17, with 2,048 in 2 of 44. */
-const loadFreeMb = (cardMb: number) => (cardMb < 12_000 ? 1536 : 2048);       // on a small card every bit counts
+/** Left free on the card when a model shares it. */
+const LOAD_FREE_MB = 1024;
 export const DEFAULT_OPTS: GovernorOpts = { marginMb: 350, idleUnloadMs: 5 * 60_000, settleMs: 2500, externalConcurrency: 2 };
 
 export type GovernorDeps = {
@@ -369,7 +369,7 @@ export class Governor extends EventEmitter {
         let step = from, once = false;
         if (wideMb) borrowed = await this.d.borrow!(brain, wideMb, before.freeMb - this.opts.marginMb, lease.abort!.signal);
         for (;;) {
-          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(loadFreeMb(before.totalMb), this.opts.marginMb) + shareMb, ramFreeMb } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
+          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(LOAD_FREE_MB, this.opts.marginMb) + shareMb, ramFreeMb } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
           try { proc = await this.d.supervisor.start(spec, lease.abort!.signal); break; } catch (e) {
             if (borrowed && !borrowed.alive) throw new Error(borrowed.why || 'another PC left');
             if (!(shared || borrowed) || !(e as any).stoppedLoading || lease.abort!.signal.aborted) throw e;
