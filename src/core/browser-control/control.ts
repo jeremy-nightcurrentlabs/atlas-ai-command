@@ -35,6 +35,7 @@ export class Control extends EventEmitter {
   private tabs: Tab[] = [];                    // the tabs Atlas opened, or that its own tabs opened; the last one is the one it works in
   private doing = false;
   private said: string[] = [];                 // what boxes of the page said while Atlas was doing something
+  private asking = new Set<string>();          // what the page asked its server for since the step began, and still waits for
   private box = false;                         // a box of the page is open and waits for the owner
   get running() { return !!this.line?.open; }
   private get tab(): Tab { const t = this.tabs.at(-1); if (!t) throw new Error('No page is open. Open one with browser_open.'); return t; }
@@ -48,7 +49,10 @@ export class Control extends EventEmitter {
     if (this.running) return;
     fs.mkdirSync(o.profile, { recursive: true, mode: 0o700 });
     // Every safety feature of the browser stays on, and it does not hide that a program controls it.
-    const line = new Line(o.exe, [`--user-data-dir=${o.profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-background-mode', '--window-size=1280,900', ...(o.extra ?? []), 'about:blank']);
+    const line = new Line(o.exe, [`--user-data-dir=${o.profile}`, '--remote-debugging-pipe', '--no-first-run', '--no-default-browser-check', '--disable-background-mode',
+      // The page goes on working while the owner uses another window, or has this one minimized.
+      '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-features=CalculateNativeWinOcclusion',
+      '--window-size=1280,900', ...(o.extra ?? []), 'about:blank']);
     this.line = line; this.tabs = []; this.box = false;
     line.on('closed', () => { if (this.line === line) { this.line = null; this.tabs = []; this.emit('change'); } });
     line.on('event', (m: string, p: any, s: string) => this.heard(m, p, s));
@@ -71,6 +75,8 @@ export class Control extends EventEmitter {
     else if (m === 'Target.targetDestroyed') { const n = this.tabs.length; this.tabs = this.tabs.filter(x => x.target !== p.targetId); if (n !== this.tabs.length) this.emit('change'); }
     // A page that a page of Atlas opened in a new tab is where the work goes on, but only when Atlas's own click opened it.
     else if (m === 'Target.targetCreated' && this.doing && p.targetInfo.type === 'page' && this.tabs.some(x => x.target === p.targetInfo.openerId)) void this.join(p.targetInfo.targetId).catch(() => { /* it closed again */ });
+    else if (m === 'Network.requestWillBeSent') { if (this.doing && ['Document', 'XHR', 'Fetch'].includes(p.type) && this.tabs.some(x => x.session === session)) this.asking.add(p.requestId); }
+    else if (m === 'Network.loadingFinished' || m === 'Network.loadingFailed') this.asking.delete(p.requestId);
     else if (m === 'Page.javascriptDialogOpening') {
       const mine = this.tabs.find(x => x.session === session); if (!mine) return;
       // While Atlas works, a question of the page gets a No: only the owner answers those. At other times the box is the owner's.
@@ -83,7 +89,7 @@ export class Control extends EventEmitter {
     const { sessionId } = await l.ask('Target.attachToTarget', { targetId: target, flatten: true });
     const { targetInfo } = await l.ask('Target.getTargetInfo', { targetId: target });
     this.tabs.push({ target, session: sessionId, frame: '', world: 0, url: targetInfo.url, seen: null });
-    await l.ask('Page.enable', {}, sessionId); this.emit('change');
+    await l.ask('Page.enable', {}, sessionId); await l.ask('Network.enable', { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }, sessionId); await l.ask('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId); this.emit('change');
   }
   private send(method: string, params: Record<string, any> = {}, ms?: number) { if (!this.line) return Promise.reject(new Error('The browser is not open.')); return this.line.ask(method, params, this.tab.session, ms); }
 
@@ -101,18 +107,18 @@ export class Control extends EventEmitter {
   }
   /** Waits until the page has come to rest: loaded, and nothing changed for a moment. Eight seconds at most. */
   private async rest(signal: AbortSignal) {
-    const until = Date.now() + 8000; await sleep(250);
+    const began = Date.now(), until = began + 8000; await sleep(250);
     while (Date.now() < until) {
       if (signal.aborted) throw new Error('Stopped.');
       if (this.box) return;
-      try { const quiet = await this.eyes('quiet()'), r = await this.send('Runtime.evaluate', { expression: 'document.readyState', contextId: this.tab.world, returnByValue: true }); if (r.result.value === 'complete' && quiet > 500) return; } catch (e) { if (!this.running || !this.tabs.length) throw e; }
+      try { const quiet = await this.eyes('quiet()'), r = await this.send('Runtime.evaluate', { expression: 'document.readyState', contextId: this.tab.world, returnByValue: true }); if (r.result.value === 'complete' && (quiet > 500 || Date.now() - began > 4000) && (!this.asking.size || Date.now() - began > 5000)) return; } catch (e) { if (!this.running || !this.tabs.length) throw e; }
       await sleep(200);
     }
   }
   /** Everything that does something goes through here, so that what the page answers in boxes is dealt with and told. */
   private async act(signal: AbortSignal, fn: () => Promise<void>): Promise<string[]> {
     if (this.doing) throw new Error('The browser is busy with something else. Try again in a moment.');
-    this.doing = true; this.said = [];
+    this.doing = true; this.said = []; this.asking.clear();
     try { await fn(); await this.rest(signal); return this.said; } finally { this.doing = false; }
   }
 
