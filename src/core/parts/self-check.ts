@@ -22,7 +22,7 @@ const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..',
 const WATCHED: [string, string][] = [
   ['safety.reach', 'Where Atlas may send your work'], ['safety.pin', 'The PIN'], ['safety.connectors', 'Whether connectors may be used'], ['safety.gitRemote', 'Whether projects may be sent to a git service'],
   ['door.mode', 'Whether other devices can reach Atlas'], ['door.address', 'The address Atlas can be reached at'], ['door.also', 'The address Atlas can be reached at'], ['door.encrypt', 'Whether links to Atlas are encrypted'],
-  ['others.allowed', 'Whether other people may use Atlas'], ['tools.enabled', 'Whether brains may use tools'], ['tools.policy', 'What tools may do without asking'], ['tools.trusted', 'The commands you trust'], ['ownTools', 'Your own tools'],
+  ['others.allowed', 'Whether other people may use Atlas'], ['tools.enabled', 'Whether brains may use tools'], ['tools.policy', 'What tools may do without asking'], ['tools.trusted', 'The commands you trust'], ['ownTools', 'Your own tools'], ['browserControl', 'What Atlas may do in your browser'],
   ['connectors', 'The connectors'], ['guards.lifted', 'Safeguards that are turned off'], ['commands.fences', 'The fences around commands'], ['commands.fullRights', 'Whether commands run with full rights'], ['terminal.workspaces', 'Where the terminal may be used'],
   ['email.trusted', 'The addresses Atlas may write to'], ['pool.on', 'Whether this PC shares its brains'], ['pool.members', 'The PCs that share brains'], ['link.group', 'The PCs linked with this one'], ['channels.matrix.on', 'Whether the chat is on'], ['workspaces', 'The workspaces'],
 ];
