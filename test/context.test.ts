@@ -53,7 +53,9 @@ test('on a small card a model still gets enough memory to work on files, and its
   const env = { logDir: dir, resolveExe: async () => 'llama' } as any;
   assert.ok((await b.engineSpec(env)).args.includes('--no-mmproj-offload'));
   assert.ok(!(await brain({ modelPath, mmprojPath }).engineSpec(env)).args.includes('--no-mmproj-offload'));
-  const wide = planCtx(b, card(16_376), false)!; assert.deepEqual([wide.ctx, wide.eyesInRam], [32_768, false], 'in a bigger card the eyes go back');
+  const wide = planCtx(b, card(16_376), false, 16_000)!; assert.deepEqual([wide.ctx, wide.eyesInRam], [32_768, false], 'in a bigger card the eyes go back');
+  assert.equal(planCtx(b, card(16_376), false, 32_561)!.ctx, 65_536, 'twice that where the computer has the ordinary memory for it');
+  assert.equal(planCtx(brain({ modelPath: model(dir, 4000, FOURTEEN), ctx: 8192 }), card(24_564), false, 64_000)!.ctx, 32_768, 'not for a model whose memory is dear');
   assert.equal(planCtx(brain({ modelPath, mmprojPath, ctx: 8192 }), card(8188, 2500), false)!.ctx, 8192, 'not when other programs hold the card');
   assert.equal(planCtx(brain({ modelPath: model(dir, 5229, NINE), mmprojPath, ctx: 8192 }), card(8188, 1200), false)!.ctx, 16_384, 'a slightly smaller file leaves more room for them');
 });
