@@ -66,7 +66,7 @@ test('a model of experts that shares the card may keep more in mind, and the eng
   const at = (ramMb: number, share = true) => planCtx(b, card(16_376), share, ramMb)!.ctx;
   assert.equal(at(32_561), 98_304); assert.equal(at(16_000), 32_768); assert.equal(at(32_561, false), 8192, 'without sharing it does not fit at all');
   const env = { logDir: dir, resolveExe: async () => 'llama' } as any, room = { step: 0, keepFreeMb: 2048, ramFreeMb: 20_000 };
-  assert.ok(!(await b.engineSpec(env, room)).args.includes('--ctx-checkpoints'));
+  assert.ok(!(await b.engineSpec(env, room)).args.includes('--ctx-checkpoints')); b.row.config.ctx = 65_536; assert.ok((await b.engineSpec(env, room)).args.includes('--ctx-checkpoints'));
   b.row.config.ctx = 98_304; assert.match((await b.engineSpec(env, room)).args.join(' '), /--ctx-checkpoints 4/);
 });
 
