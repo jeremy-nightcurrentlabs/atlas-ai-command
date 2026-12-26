@@ -44,7 +44,9 @@ const HELP = [
   '.brain <name> - choose the brain that answers you in this room',
   '.brain auto - let me choose the best brain for each question',
   '.good or .bad - tell me how my last answer was, so I choose better next time',
-  '.draw <description> - make a picture',
+  '.ask <question> - the same as writing to me, without my name',
+  '.draw <description> - make a picture. .draw better <idea> lets a text brain work the idea out first',
+  '.pic - the last picture once more',
   '.stop - stop your request from this room',
   '.new - forget our conversation in this room and start fresh',
 ].join('\n');
@@ -82,6 +84,7 @@ export class Conversations {
   private talks = new Map<string, Talk>();                     // room and person -> the short conversation so far (memory only)
   private rooms = new Map<string, { channel: string; reply: RoomReply }>();   // space -> the latest way to answer into that room
   private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
+  private pictures = new Map<string, Buffer>();                // room -> the last picture made there, for .pic (memory only)
   private voices = new Map<string, RoomVoice>();
   private pending = new Map<string, Pending>();                // job id -> who is waiting for it
   private sweep: NodeJS.Timeout;
@@ -123,7 +126,7 @@ export class Conversations {
     clearInterval(this.sweep);
     for (const u of this.undo.splice(0)) u();
     for (const p of this.pending.values()) this.settle(p);
-    this.pending.clear(); this.talks.clear(); this.rooms.clear(); this.seen.clear(); this.told.clear();
+    this.pending.clear(); this.pictures.clear(); this.talks.clear(); this.rooms.clear(); this.seen.clear(); this.told.clear();
   }
 
   // ---------- speaking into a room
@@ -187,6 +190,7 @@ export class Conversations {
 
     const text = msg.text.trim();
     if (!text) return;
+    this.core.parts.home?.heard(this.space(msg.channel, msg.room), person, text);
     const cmd = COMMAND.exec(text);
     const known = cmd && (COMMANDS.has(cmd[1].toLowerCase()) || !!this.core.parts.home?.knows(cmd[1].toLowerCase()));
     // In a shared room Atlas keeps quiet unless it is spoken to.
@@ -307,6 +311,7 @@ export class Conversations {
       if (job.result === 'ok' && job.pictureFile) {
         let png: Buffer;
         try { png = fs.readFileSync(job.pictureFile); } catch { return this.say(reply, 'The picture was made, but I could not read it back to send it.'); }
+        this.pictures.delete(job.space); this.pictures.set(job.space, png); if (this.pictures.size > 20) this.pictures.delete(this.pictures.keys().next().value!);
         if (!reply.picture) return this.say(reply, 'Your picture is ready. This chat cannot show pictures, so look on the Atlas screens.');
         try { await reply.picture(png, 'Here is your picture.'); }
         catch (e) { log('channels', 'a picture could not be sent: ' + (e as Error).message.slice(0, 120)); await this.say(reply, 'Your picture is ready, but I could not send it here. Look on the Atlas screens.'); }
@@ -349,6 +354,8 @@ export class Conversations {
       case 'help': return this.say(reply, (rest && home?.topic(rest)) || HELP + (home ? '\n\n' + home.help : '') + (owner ? '\n' + HELP_OWNER : ''));
       case 'status': return this.say(reply, this.status(person));
       case 'brains': return this.say(reply, this.brainList(person, space));
+      case 'model': if (!rest) return this.say(reply, this.brainList(person, space));
+      // falls through
       case 'brain': return this.say(reply, this.chooseBrain(person, space, rest));
       case 'good': case 'bad': {
         const id = this.last.get(this.talkKey(space, person.id));
@@ -359,18 +366,26 @@ export class Conversations {
       case 'stop': {
         const mine = [...this.core.jobs.live.values()].filter(j => j.userId === person.id && j.space === space && !j.result);
         if (!mine.length) return this.say(reply, home?.stopGame(space, person.id) || 'Nothing of yours is running or waiting from this room.');
+        home?.stopWork(space, person.id);
         for (const j of mine) { const p = this.pending.get(j.id); if (p) p.quiet = true; }
         for (const j of mine) await this.core.jobs.stopJob(j.id);
         return this.say(reply, mine.length === 1 ? 'Stopped.' : `Stopped your ${mine.length} requests.`);
       }
+      case 'ask': return rest ? this.askOrRemind(rest, person, space, reply, encrypted, direct) : this.say(reply, 'Ask me something, for example: .ask how long do I boil an egg');
+      case 'pic': { const png = this.pictures.get(space); if (!png || !reply.picture) return this.say(reply, 'I have no picture here to send again. Make one with .draw and what it should show.'); return reply.picture(png, 'Here it is again.').catch(() => this.say(reply, 'The picture could not be sent.')); }
       case 'draw': {
         if (!rest) return this.say(reply, 'Tell me what to draw, for example: .draw a lighthouse at sunset');
         if (rest.length > 2000) return this.say(reply, 'That description is too long. Please keep it under 2,000 letters.');
         const brain = this.usable(person, 'image')[0];
         if (!brain) return this.say(reply, 'There is no picture brain you may use on this rig.');
         if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, 'I am still working on your earlier requests. Wait for them, or send .stop.');
+        let idea = rest.replace(/^exact /i, '');
+        const better = /^better /i.test(rest) && home;
+        if (better) { idea = rest.slice(7).trim(); await this.note(reply, 'I am working out the picture first.'); const first = idea;
+          try { idea = await home.picture(first, { person, space, solo: direct, say: (t: string) => this.say(reply, t) }); } catch (e) { if ((e as any)?.status === 409) return this.say(reply, plain(e)); idea = first; }
+          if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, 'I am still working on your earlier requests. Wait for them, or send .stop.'); }
         let job: Job;
-        try { job = this.core.jobs.submitImage({ userId: person.id, space, brainId: brain.row.id, prompt: rest }); }
+        try { job = this.core.jobs.submitImage({ userId: person.id, space, brainId: brain.row.id, prompt: idea }); }
         catch (e) { return this.say(reply, plain(e)); }
         await this.note(reply, 'I am drawing that. The picture will arrive here when it is ready.');
         this.track({ job, reply, talkKey: this.talkKey(space, person.id), question: '', draw: true, quiet: false });
@@ -398,7 +413,7 @@ export class Conversations {
       }
       default: {
         if (!home?.knows(name)) return this.say(reply, 'I do not know that command. Send .help for the list.');
-        const said = await home.command(name, rest, { person, space, solo: direct, say: (t: string) => this.say(reply, t) });
+        const said = await home.command(name, rest, { person, space, solo: direct, encrypted, say: (t: string) => this.say(reply, t) });
         return said ? this.say(reply, said) : undefined;
       }
     }
@@ -461,7 +476,7 @@ export class Conversations {
 }
 
 const COMMAND = /^\.([a-z]{1,12})(?:\s+([\s\S]*))?$/i;
-const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no', 'good', 'bad']);
+const COMMANDS = new Set(['help', 'status', 'brains', 'brain', 'draw', 'stop', 'new', 'pause', 'resume', 'yes', 'no', 'good', 'bad', 'ask', 'pic', 'model']);
 
 /** The plain sentence inside an error from the core (not allowed, daily limit, owner not taking requests). */
 function plain(e: unknown): string {

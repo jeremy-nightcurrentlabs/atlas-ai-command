@@ -98,26 +98,35 @@ Write these as a message. They work the same everywhere.
 | `.brains` | The brains you may use |
 | `.brain name` | Chooses which brain answers you in this room (a name, part of a name, or its number in the list) |
 | `.draw a lighthouse at sunset` | Makes a picture and sends it to the room |
+| `.draw better <idea>`, `.pic` | A text model works the idea out first. The last picture once more |
 | `.stop` | Stops your own request from this room |
 | `.new` | Forgets the conversation in this room and starts fresh |
 
-Around the house. `.help remind`, `.help find`, `.help car`, `.help trivia`, `.help price`, `.help poll`, `.help bet` and `.help paper` say more:
+Around the house. `.help remind`, `.help find`, `.help car`, `.help events`, `.help research`, `.help schedule`, `.help recap`, `.help chatter`, `.help trivia`, `.help price`, `.help poll`, `.help bet` and `.help paper` say more:
 
 | Command | What it does |
 |---|---|
 | `.remind me friday 3pm call the vet` | Sets a reminder for you. In a room with only you and Atlas you can write it without the dot |
 | `.reminders`, `.reminders done 2`, `.reminders move 2 friday 5pm` | Your reminders: the list, take one off, give one another time |
 | `.snooze 10 minutes` | Reminds you of the last one again |
+| `.reminders pause 2`, `resume 2`, `rename 2 ...`, `week`, `clear` | More for your list |
 | `.find standing desk under 300` | Looks for something to buy |
 | `.car 2015-2020 honda civic under 15000 near 19103` | Looks for a used car |
 | `.watch standing desk under 300`, `.car watch ...`, `.watch last` | Keeps looking, and tells this room when something new turns up or gets cheaper |
 | `.watchlist`, `.watchlist remove 1` | What Atlas is looking for, for you. Also `pause 1`, `resume 1` and `now 1` |
+| `.watch https://...` | Watches one product page: price, sold out, there again |
+| `.events in Austin this weekend` | What is on, with day, place and price |
+| `.research which robot vacuum is best for dog hair` | Looks it up, reads the pages and answers with sources. Takes a few minutes |
+| `.schedule every thursday 6pm .events in Austin this weekend` | Does a command, or answers a question, by itself at that time. It stands in `.reminders` |
 | `.trivia space 5 easy`, then `.a` `.b` `.c` `.d` | A round of trivia. `.next` shows the answer, `.stop` ends the game |
 | `.price kitchen gadget`, then `.guess 25` and `.done` | Guess what something from a shop costs. The closest without going over wins |
 | `.scores` | Everybody's points |
 | `.poll pizza or tacos`, `.vote 1`, `.endpoll` | Everyone in the room votes once and can change it. `.poll` shows how it stands |
 | `.bet 50 on Sam`, `.bank` | Play money on who wins a game with others. Bets close with the first answer or guess |
 | `.paper start`, `.paper buy $500 AAPL`, `.paper sell all AAPL`, `.paper portfolio` | Stocks with pretend money at real prices. `.paper leaderboard` shows who is doing best. Needs a key from Alpaca on the Home screen |
+| `.recap`, `.recap on` | A summary of the last messages. Atlas keeps them only where the owner sent `.recap on` |
+| `.chatter on`, `.chatter now` | Now and then a joke, a riddle or a question from Atlas. The owner turns it on |
+| `.stats` | Who asked for how much here in the last 30 days, and the points |
 
 Searching needs keys that the owner adds on the Home screen, under Searches. Until then Atlas answers with links
 that have the search filled in. A person other than the owner can start 20 searches a day.

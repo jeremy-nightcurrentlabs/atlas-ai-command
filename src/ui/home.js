@@ -64,6 +64,8 @@ const CHIPS = [
   ['bell', 'Set a reminder', 'Remind me tomorrow at 9am to '],
   ['search', 'Find something', '.find standing desk under 300'],
   ['car', 'Find a car', '.car 2015-2020 honda civic under 15000 near '],
+  ['wand', 'Look something up', '.research which robot vacuum is best for dog hair'],
+  ['clock', 'What is on near me', '.events in Austin this weekend'],
   ['game', 'Play trivia', '.trivia space 5 easy'],
   ['info', 'What can you do?', '.help'],
 ];
@@ -190,12 +192,16 @@ export const searches = {
       h('div', { class: 'row wrap' }, f.go, f.keep));
     f.out = h('div', { class: 'home-out', 'aria-live': 'polite' });
     f.list = h('div', { class: 'panel', id: 'home-searches' });
+    f.url = h('input', { type: 'url', id: 'home-page-url', maxlength: 2000, 'data-key': 'home-page-url', autocomplete: 'off', placeholder: 'https://' });
+    f.page = h('div', { class: 'panel', id: 'home-page' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Watch the price of one page' })), h('div', { class: 'home-page-bad' }),
+      h('form', { onsubmit: e => { e.preventDefault(); watchPage(e.submitter); } }, h('div', { class: 'field' }, h('label', { for: 'home-page-url', text: 'The address of a product in a shop' }), h('div', { class: 'row' }, f.url, h('button', { type: 'submit', class: 'btn', 'data-key': 'home-page-go' }, icon('eye', 17), h('span', { text: 'Watch' }))),
+        h('span', { class: 'hint', text: 'Atlas tells you when the price changes, and when it is sold out or there again. It needs no key.' }))));
     f.services = h('div', { class: 'panel', id: 'home-services' });
     f.place = h('div', { class: 'panel', id: 'home-place' });
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Searches' }),
         h('p', { class: 'lead', text: 'Look for things and used cars at your price. Atlas can keep looking and tell you when something new turns up or gets cheaper.' })),
-      h('div', { class: 'grid home-grid' }, h('div', { class: 'stack' }, h('div', { class: 'panel' }, f.form, f.out), f.list), h('div', { class: 'stack' }, f.services, f.place)));
+      h('div', { class: 'grid home-grid' }, h('div', { class: 'stack' }, h('div', { class: 'panel' }, f.form, f.out), f.page, f.list), h('div', { class: 'stack' }, f.services, f.place)));
     screen(el, drawSearches); drawKind();
   },
   show() { load(); },
@@ -225,7 +231,7 @@ function keepLooking() {
 /** One small box for a search that is kept: what, how often, and where Atlas tells you. */
 function watchBox({ kind, text, fresh = false, title, ok, every, space, save }) {
   return modal(done => {
-    const words = h('input', { type: 'text', id: 'hw-text', maxlength: 300, value: text });
+    const words = h('input', { type: 'text', id: 'hw-text', maxlength: 300, value: text, readonly: kind === 'page' || null });
     const often = h('select', { id: 'hw-every' }, EVERY.map(([n, w]) => h('option', { value: n, selected: n === every, text: w })));
     const room = h('select', { id: 'hw-room' }, h('option', { value: '', selected: !space || space.startsWith('home:'), text: 'On this PC only' }), view.rooms.map(r => h('option', { value: r.space, selected: r.space.slice(0, 80) === space, text: `Also in ${r.name}${r.shared ? ' (others can read it)' : ''}` })));
     const err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
@@ -236,7 +242,7 @@ function watchBox({ kind, text, fresh = false, title, ok, every, space, save }) 
       catch (x) { if (!x.cancelled) { err.textContent = x.message; err.hidden = false; } done.busy(false, x.cancelled ? '' : x.message); }
       go.disabled = false;
     } }, h('h2', { id: 'dialog-title', text: title }),
-      h('div', { class: 'field' }, h('label', { for: 'hw-text', text: kind === 'car' ? 'The car' : 'What to look for' }), words),
+      h('div', { class: 'field' }, h('label', { for: 'hw-text', text: kind === 'car' ? 'The car' : kind === 'page' ? 'The page' : 'What to look for' }), words),
       h('div', { class: 'field' }, h('label', { for: 'hw-every', text: 'How often should Atlas look?' }), often, h('span', { class: 'hint', text: 'Each look counts toward the month\'s searches.' })),
       h('div', { class: 'field' }, h('label', { for: 'hw-room', text: 'Where should Atlas tell you?' }), room),
       err, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
@@ -265,6 +271,12 @@ function drawLook() {
     ]);
 }
 
+async function watchPage(btn) {
+  const url = f.url.value.trim(), bad = t => swap(f.page.querySelector('.home-page-bad'), t ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: t })) : null);
+  if (!url) { f.url.focus(); return; }
+  bad('');
+  await act(btn, async () => { try { await api('/api/home-searches/page', { method: 'POST', body: { text: url } }); f.url.value = ''; toast('Atlas watches that page.'); } catch (e) { if (!e.cancelled) bad(e.message); } await load(); });
+}
 function searchRow(s) {
   const paused = s.paused, mine = s.userId === 'owner';
   const btn = (k, ico, word, fn, cls = '') => { const b = h('button', { type: 'button', class: 'btn small ' + cls, 'data-key': `hs-${k}-${s.id}` }, icon(ico, 15), h('span', { text: word })); b.addEventListener('click', () => fn(b)); return b; };
@@ -272,14 +284,14 @@ function searchRow(s) {
   const run = btn('run', 'search', 'Look now', b => act(b, async () => { const r = await api(`/api/home-searches/${s.id}/run`, { method: 'POST', body: {} }); toast(r.news ? `${plural(r.news, 'new thing')} found.` : 'Nothing new.'); await load(); }));
   if (s.running) run.disabled = true;
   return h('li', { class: 'home-search' },
-    h('div', { class: 'home-search-top' }, icon(s.kind === 'car' ? 'car' : 'search', 18), h('div', { class: 'grow' }, h('div', { class: 'strong', text: s.words }),
+    h('div', { class: 'home-search-top' }, icon(s.kind === 'car' ? 'car' : s.kind === 'page' ? 'eye' : 'search', 18), h('div', { class: 'grow' }, h('div', { class: 'strong', text: s.words }),
       h('div', { class: 'row-sub', text: [paused ? 'Paused' : EVERY.find(e => e[0] === s.everyHours)?.[1], s.running ? 'looking now' : s.lastAt ? `last looked ${ago(s.lastAt)}` : 'not looked yet', room ? `also told in ${room.name}` : '', mine ? '' : `for ${s.userName}`].filter(Boolean).join(', ') }))),
     s.trouble ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: `The last look did not work. ${s.trouble}` })) : null,
     s.found.length ? h('details', { class: 'home-found', open: shown.has(s.id), ontoggle: e => { if (e.target.open) shown.add(s.id); else shown.delete(s.id); } }, h('summary', { 'data-key': 'hs-sum-' + s.id, text: `${plural(s.found.length, 'result')}, from ${money(Math.min(...s.found.map(x => x.price)))}` }), h('ul', { class: 'home-finds' }, s.found.map(findRow)), linkRow(s.links)) : null,
     h('div', { class: 'row wrap home-acts' }, run,
       btn('pause', paused ? 'open' : 'paused', paused ? 'Go on' : 'Pause', b => act(b, async () => { await api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: { paused: !paused } }); await load(); })),
-      btn('edit', 'pencil', 'Change', () => watchBox({ kind: s.kind, text: textOf(s), title: 'Change this search', ok: 'Save the changes', every: s.everyHours, space: s.space, save: b => api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: b.space === '' && !room && !s.space.startsWith('home:') ? { ...b, space: undefined } : b }) }).then(ok => { if (ok) { toast('Saved.'); load(); } })),
-      btn('del', 'remove', 'Remove', async b => { if (await confirmBox('Stop looking for this?', [s.words, 'What was found for it is removed too.'], 'Remove it')) act(b, async () => { await api(`/api/home-searches/${s.id}`, { method: 'DELETE' }); toast('Removed.'); await load(); }); }, 'quiet-danger')));
+      btn('edit', 'pencil', 'Change', () => watchBox({ kind: s.kind, text: s.kind === 'page' ? s.words : textOf(s), title: 'Change this search', ok: 'Save the changes', every: s.everyHours, space: s.space, save: b => api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: b.space === '' && !room && !s.space.startsWith('home:') ? { ...b, space: undefined } : b }) }).then(ok => { if (ok) { toast('Saved.'); load(); } })),
+      btn('del', 'remove', 'Remove', async b => { if (await confirmBox(s.kind === 'page' ? 'Stop watching this page?' : 'Stop looking for this?', [s.words, 'What was found for it is removed too.'], 'Remove it')) act(b, async () => { await api(`/api/home-searches/${s.id}`, { method: 'DELETE' }); toast('Removed.'); await load(); }); }, 'quiet-danger')));
 }
 const shown = new Set();
 /** A kept search as one line that can be typed again. */
@@ -333,10 +345,13 @@ function drawServices() {
 function drawPlace() {
   if (f.place.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const zip = h('input', { type: 'text', id: 'home-zip', inputmode: 'numeric', maxlength: 5, value: view.place.zip || '', 'data-key': 'home-zip', autocomplete: 'off' });
+  const town = h('input', { type: 'text', id: 'home-town', maxlength: 60, value: view.place.town || '', 'data-key': 'home-town', autocomplete: 'off' }), keep = h('button', { type: 'submit', class: 'btn small', 'data-key': 'home-town-save' }, h('span', { text: 'Save' }));
   const save = h('button', { type: 'submit', class: 'btn small', 'data-key': 'home-zip-save' }, h('span', { text: 'Save' }));
   swap(f.place, h('div', { class: 'panel-head' }, h('h2', { text: 'Your area' })),
     h('form', { onsubmit: e => { e.preventDefault(); act(save, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { zip: zip.value.trim() } }); view.place = r.place; zip.blur(); toast('Saved.'); draw(); }); } },
-      h('div', { class: 'field' }, h('label', { for: 'home-zip', text: 'ZIP code' }), h('div', { class: 'row' }, zip, save), h('span', { class: 'hint', text: 'Used only to look for cars near you, when a search does not name a place.' }))));
+      h('div', { class: 'field' }, h('label', { for: 'home-zip', text: 'ZIP code' }), h('div', { class: 'row' }, zip, save), h('span', { class: 'hint', text: 'Used only to look for cars near you, when a search does not name a place.' }))),
+    h('form', { onsubmit: e => { e.preventDefault(); act(keep, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { town: town.value.trim() } }); view.place = r.place; town.blur(); toast('Saved.'); draw(); }); } },
+      h('div', { class: 'field' }, h('label', { for: 'home-town', text: 'Town' }), h('div', { class: 'row' }, town, keep), h('span', { class: 'hint', text: 'Used for .events, when you do not name a town.' }))));
 }
 
 // ---------------- games ----------------

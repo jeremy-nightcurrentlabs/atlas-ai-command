@@ -9,6 +9,10 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Research with sources:** ask with `.research` on the Home screen or in a chat room. Atlas searches, reads up to six pages and answers with the sources. A fact counts only when its words really stand on the page.
+- **What is on near you:** `.events in Austin this weekend` lists events with their day, place and price, as the pages of the events give them. With `.schedule` Atlas does that, and other commands, every week by itself.
+- **Watch one page:** give Atlas the address of a product, and it tells you when the price changes, when it is sold out and when it is there again. No key needed.
+- Reminders can be paused and renamed. In chat rooms there are also `.recap` (a summary of what was said) and `.chatter` (now and then a joke or a riddle), both off until the owner turns them on, and `.stats`, `.ask` and `.pic`.
 - **Polls and bets:** ask the household something and let everyone vote, and bet play money on who wins a game. On the Home screen under Games, or in a chat room with `.poll` and `.bet`.
 - **Paper trading:** buy and sell stocks with $100,000 of pretend money at real prices, and see who in your home is doing best. On the Home screen, or in a chat room with `.paper`. It needs a free key from Alpaca for the prices. No real order can be sent.
 - **The coding agent is judged on ordinary apps:** to-do lists, calculators, games, reports, small servers and repairs, not on one kind of page. Checks that only fitted pages with lights are gone.

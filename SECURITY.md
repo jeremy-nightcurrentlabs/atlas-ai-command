@@ -126,6 +126,17 @@ you choose to share with. This is what it does and does not defend against today
   Atlas runs.
 - The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
 
+## Research, events and chat rooms
+
+- `.research` and `.events` send search words to Brave Search with your key, and Atlas opens the pages that are found, with the same limits as for shops above. For research a model plans the search words from
+  the question, so do not put anything private in a question to research.
+- What a page says is given to a model as text, without any tools. A fact is used only when the words it stands on are on that page. That shows the page says it, not that it is true.
+- Watching one page opens only the address you gave, over https and only on the internet, a few times a day.
+- Nothing said in a chat room is kept, unless the owner sends `.recap on` there. Then up to 300 messages of that room are kept for at most seven days in the database on this PC, not encrypted, also in a room that is.
+  Tell the people in it. `.recap off` wipes them, and so does removing a person for that person's messages.
+- `.chatter` is off until the owner turns it on in a room. Nothing of what is said in the room goes into it.
+- A command set with `.schedule` runs with the rights of the person who set it. In a room that is not encrypted, the owner can schedule commands only, not questions to a brain.
+
 ## Paper trading
 
 - Paper trading is pretend money in a list on this PC. There is no code in Atlas that could send an order to a broker or an exchange, and a model can look at an account but not trade in it.
