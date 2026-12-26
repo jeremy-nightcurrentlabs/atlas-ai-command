@@ -214,7 +214,7 @@ export class Conversations {
   }
   /** "Remind me tomorrow at 9 to ..." is set by code, at exactly that time. Everything else is for a brain. */
   private async askOrRemind(text: string, person: Person, space: string, reply: RoomReply, encrypted: boolean, direct: boolean) {
-    const set = this.core.parts.home?.plainly(text, { person, space, solo: direct, say: (t: string) => this.say(reply, t) });
+    const set = await this.core.parts.home?.plainly(text, { person, space, solo: direct, encrypted, say: (t: string) => this.say(reply, t) });
     return set ? this.say(reply, set) : this.ask(text, person, space, reply, encrypted);
   }
 

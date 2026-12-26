@@ -539,6 +539,12 @@ export class MatrixChannel implements Channel {
     };
   }
 
+  /** Is this an encrypted room with nobody in it, or invited to it, but Atlas and one person who fits? Asked anew each time: people come and go. */
+  async private(roomId: string, fits: (user: string) => boolean): Promise<boolean> {
+    if (!this.ac || !this.ready || !this.joined.has(roomId) || !this.allowed(roomId)) return false;
+    try { const r = await this.ensureRoom(roomId), others = [...r.members].filter(([who]) => who !== this.d?.userId); return r.encrypted && others.length === 1 && others[0][1] === 'join' && fits(others[0][0]); } catch { return false; }
+  }
+
   /** The rooms Atlas is in and may use, for a list to choose from. Names that are not known yet are looked up. */
   known(): { room: string; name: string; shared: boolean }[] {
     if (!this.ac || !this.ready) return [];

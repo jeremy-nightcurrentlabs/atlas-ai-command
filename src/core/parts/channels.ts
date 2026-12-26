@@ -75,6 +75,8 @@ async function install(d: PartDeps) {
     /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
     here: (space: string, text: string, reply: RoomReply) => conv.here(space, text, reply),
     voice: (kind: string, voice: RoomVoice) => conv.addChannel(kind, voice),
+    /** Is this an encrypted chat room with nobody but the owner and Atlas in it? Asked right before something private is said there. */
+    private: async (space: string): Promise<boolean> => space.startsWith('matrix:') && matrix.private(space.slice(7), id => core.people.byHandle('matrix', id)?.role === 'owner'),
     /** The chat rooms something can be sent to. */
     rooms: () => matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })),
   };

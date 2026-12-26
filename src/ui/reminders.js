@@ -37,18 +37,19 @@ export function init(el, l) {
   els.add = h('div', { class: 'panel', id: 'rem-add' });
   els.open = h('div', { class: 'panel', id: 'rem-open' });
   els.done = h('div', { class: 'panel detail-only', id: 'rem-done' });
+  els.calendar = h('div', { class: 'panel', id: 'rem-calendar' });
   els.delivered = h('div', { class: 'panel', id: 'rem-delivered' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Reminders' }),
       h('p', { class: 'lead', text: 'Atlas tells you at the time you set. A reminder can also be a question that a brain answers at that time.' })),
-    h('div', { class: 'grid rem-grid' }, h('div', { class: 'stack' }, els.open, els.delivered, els.done), els.add));
+    h('div', { class: 'grid rem-grid' }, h('div', { class: 'stack' }, els.open, els.calendar, els.delivered, els.done), els.add));
   let seen = '';
   live.on('state', st => { const k = JSON.stringify(st.parts?.reminders ?? null); if (k !== seen) { seen = k; if (!root.hidden) load(); } });
   live.on('reminder', () => { if (!root.hidden) load(); });
   live.on('look', () => { if (view) render(); });
 }
 
-export function show() { load(); }
+export function show() { load(); loadCalendar(); }
 
 async function load() {
   try {
@@ -66,6 +67,54 @@ function render() {
   }
   els.add.hidden = els.delivered.hidden = false;
   renderOpen(); renderDone(); renderDelivered(); renderAdd();
+}
+
+// ---------------- the calendars, read only ----------------
+
+let cal = null, calError = '', calAsked = 0;
+async function loadCalendar() {
+  const mine = ++calAsked;
+  try { const v = await api('/api/home-calendar', { noPin: true }); if (mine !== calAsked) return; cal = v; calError = ''; } catch (e) { if (mine !== calAsked) return; calError = e.message; }
+  renderCalendar();
+}
+function calWhen(e) {
+  const d = new Date(e.start), n = new Date(cal.now), midnight = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), days = Math.round((midnight(d) - midnight(n)) / 86_400_000);
+  const day = days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : d.toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  return e.day || days < 0 ? day : `${day} at ${d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}`;
+}
+function renderCalendar() {
+  const add = h('button', { type: 'button', class: 'btn small', 'data-key': 'cal-add', onclick: calendarBox }, icon('plus', 15), h('span', { text: 'Add a calendar' }));
+  const head = h('div', { class: 'panel-head' }, h('h2', { text: 'On your calendar' }), h('span', { class: 'panel-meta', text: cal?.calendars.length ? 'The next seven days' : '' }));
+  if (!cal) { swap(els.calendar, head, calError ? h('p', { class: 'note bad', text: calError }) : h('p', { class: 'working', text: 'Reading your calendar...' })); return; }
+  swap(els.calendar, head,
+    calError ? h('p', { class: 'note bad', text: calError }) : null,
+    !cal.calendars.length ? h('p', { class: 'home-p', text: 'Atlas can read your calendar and tell you what is on. It never changes anything in it.' })
+      : cal.trouble ? h('p', { class: 'note bad', text: cal.trouble })
+        : cal.entries.length ? h('ul', { class: 'home-list' }, cal.entries.map(e => h('li', {}, h('span', { class: 'home-when', text: calWhen(e) }), h('span', { translate: 'no', text: e.place ? `${e.title}, ${e.place}` : e.title }), h('span', { class: 'row-sub', translate: 'no', text: e.labels.join(', ') }))))
+          : h('p', { class: 'empty', text: cal.notes.length ? 'Nothing in the next seven days that Atlas could read.' : 'Nothing in the next seven days.' }),
+    cal.more ? h('p', { class: 'row-sub', text: `And ${cal.more} more.` }) : null,
+    cal.notes.map(t => h('p', { class: 'note warn', text: t })),
+    cal.calendars.length ? h('h3', { class: 'home-sub', text: 'Your calendars' }) : null,
+    h('div', { class: 'stack' }, cal.calendars.map(c => h('div', { class: 'row' }, h('span', { class: 'strong grow', translate: 'no', text: c.label }),
+      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'cal-del-' + c.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the calendar ${c.label}?`, 'Atlas forgets its address. The calendar itself stays as it is.', 'Remove it')) act(b, async () => { await api('/api/home-calendar/' + c.id, { method: 'DELETE' }); toast('Removed.'); await loadCalendar(); }); } }, h('span', { text: 'Remove' })))),
+      h('div', { class: 'row end' }, add)));
+}
+function calendarBox() {
+  modal(done => {
+    const label = h('input', { type: 'text', id: 'cal-label', maxlength: 40, autocomplete: 'off', placeholder: 'For example: Family' }), address = h('input', { type: 'password', id: 'cal-address', maxlength: 2000, autocomplete: 'off', spellcheck: 'false' });
+    const err = h('p', { class: 'pin-error', role: 'alert', hidden: true }), go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'cal-go' }, h('span', { text: 'Add the calendar' }));
+    return h('form', { class: 'home-box', onsubmit: async e => {
+      e.preventDefault(); go.disabled = true; err.hidden = true; done.busy(true);
+      try { await api('/api/home-calendar', { method: 'POST', body: { label: label.value, address: address.value } }); address.value = ''; done(true); return; }
+      catch (x) { if (!x.cancelled) { err.textContent = x.message; err.hidden = false; } done.busy(false, x.cancelled ? '' : x.message); }
+      go.disabled = false;
+    } }, h('h2', { id: 'dialog-title', text: 'Add a calendar' }),
+      h('p', { class: 'home-p', text: 'Google, Outlook, iCloud, Fastmail and others offer a private address of your calendar. Look in the settings of the calendar on their website. Google calls it "Secret address in iCal format".' }),
+      h('p', { class: 'home-p', text: 'Whoever has this address can read the calendar, so treat it like a password. Atlas keeps it in a file on this PC and does not show it again.' }),
+      h('div', { class: 'field' }, h('label', { for: 'cal-label', text: 'Its name here' }), label),
+      h('div', { class: 'field' }, h('label', { for: 'cal-address', text: 'The private address' }), address), err,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
+  }, { calm: true }).then(ok => { if (ok) { toast('Added. Atlas can read it now.'); loadCalendar(); } });
 }
 
 // ---------------- the fields, shared by "add" and "change" ----------------
