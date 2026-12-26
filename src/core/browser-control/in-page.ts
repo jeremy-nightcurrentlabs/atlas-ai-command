@@ -50,7 +50,8 @@ export function inPage(): void {
     read(): Seen {
       const lines: string[] = [], things: Record<string, any> = {}, frames: string[] = []; let line = ''; refs.clear();
       const end = () => { const l = tidy(line, 2000); if (l && l !== lines.at(-1)) lines.push(l); line = ''; };
-      let left = 40_000;
+      // What the page is about comes first, and its menus after that: a model may only read the first part.
+      let left = 40_000, first: any = null;
       const walk = (node: any, inline: boolean) => {
         if (left-- < 0) return;
         if (node.nodeType === 3) { if (/\S/.test(node.data) && node.parentElement && shown(node.parentElement)) line += node.data; else if (line) line += ' '; return; }
@@ -61,6 +62,8 @@ export function inPage(): void {
         const role = kind(el), tick = role === 'checkbox' || role === 'radio' || role === 'file';
         if (Number(css.opacity) < 0.05 && !tick) return;
         if (Number.parseFloat(css.fontSize) < 3 && !tick) return;
+        if (!tick && css.overflow !== 'visible' && css.display !== 'contents' && !shown(el)) return;      // folded up, such as a closed menu
+        if (el === first) return;
         if (t === 'iframe' || t === 'frame') {
           if (!shown(el)) return; end(); let doc: any = null; try { doc = el.contentDocument; } catch { /* another site */ }
           if (doc?.documentElement) { watch(doc); walk(doc.documentElement, false); end(); } else { let from = ''; try { from = new URL(el.src).hostname; } catch { /* no address */ } if (from) frames.push(from); }
@@ -86,6 +89,8 @@ export function inPage(): void {
           walk(c, !block); }
         if (block) end();
       };
+      const main: any = document.querySelector('main,[role=main]');
+      if (main && shown(main)) { walk(main, false); end(); if (lines.length > 3) { first = main; lines.push('--- Around it: menus and the like ---'); } else lines.length = 0; }
       if (document.body) walk(document.body, false); end();
       return { title: tidy(document.title, 200), lines, things, frames: [...new Set(frames)] };
     },
