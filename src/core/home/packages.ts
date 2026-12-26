@@ -41,7 +41,7 @@ export function stateOf(s: string): State | '' {
   const t = s.toLowerCase().replace(/\s+/g, ' ').slice(0, 3000);
   if (/\b(?:delivery attempt(?:ed)?|(?:could|can)(?: ?not|n['’]t) (?:be )?deliver(?:ed)?|unable to deliver|undeliverable|delivery (?:exception|problem|failed)|(?:has been |is |was )?delayed|returned to sender|not delivered|(?:was|has)n['’]t (?:been )?delivered)\b/.test(t)) return 'trouble';
   if (/\bout for delivery\b/.test(t)) return 'out';
-  for (const m of t.matchAll(/\bdelivered\b/g)) if (!/\b(?:be|get|gets|getting|being|when|once|until|if|not|yet|after|expected|scheduled|estimated)(?: \w+)?[ :]*$/.test(t.slice(Math.max(0, m.index - 30), m.index)) && !/^ (?:by|on or before|between|within|tomorrow|soon|in \d)\b/.test(t.slice(m.index + 9, m.index + 30))) return 'delivered';
+  for (const m of t.matchAll(/\bdelivered\b/g)) if (!/^[^.!?]{0,80}\?/.test(t.slice(m.index, m.index + 100)) && !/\b(?:be|get|gets|getting|being|when|once|until|if|not|yet|after|expected|scheduled|estimated)(?: \w+)?[ :]*$/.test(t.slice(Math.max(0, m.index - 30), m.index)) && !/^ (?:by|on or before|between|within|tomorrow|soon|in \d)\b/.test(t.slice(m.index + 9, m.index + 30))) return 'delivered';
   if (/\b(?:has |have |was |were |just |is |are |been )*shipped\b(?! (?:by|when|once|separately|soon))|\b(?:on (?:its|the|their) way|in transit|has left|dispatched|arriving|arrives|picked up by)\b/.test(t) && !/\b(?:will be|not yet|when it(?:'s| is| has)?|once it(?:'s| is| has)?|before it(?:'s| is| has)?|as soon as (?:it|your order)(?:'s| is| has)?) shipped\b/.test(t)) return 'moving';
   if (/\b(?:label (?:has been |was |is )?created|preparing (?:your|for) ship|will be shipped|getting ready to ship)\b/.test(t)) return 'soon';
   return '';

@@ -89,7 +89,7 @@ export class Conversations {
   private seen = new Set<string>();
   private told = new Map<string, number>();                    // unknown sender -> when they were last told to ask the owner
   private talks = new Map<string, Talk>();                     // room and person -> the short conversation so far (memory only)
-  private rooms = new Map<string, { channel: string; reply: RoomReply }>();   // space -> the latest way to answer into that room
+  private rooms = new Map<string, { channel: string; reply: RoomReply; alone: boolean }>();   // space -> the latest way to answer into that room
   private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
   private pictures = new Map<string, Buffer>();                // room -> the last picture made there, for .pic (memory only)
   private voices = new Map<string, RoomVoice>();
@@ -222,7 +222,7 @@ export class Conversations {
     if (!msg.direct && !msg.mentioned && !known && !this.chosen?.get(space).everything) return;
 
     this.rooms.delete(space);                   // put it at the end: the map keeps the most recently used rooms
-    this.rooms.set(space, { channel: msg.channel, reply });
+    this.rooms.set(space, { channel: msg.channel, reply, alone: msg.direct && msg.encrypted === true });
     if (this.rooms.size > 500) this.rooms.delete(this.rooms.keys().next().value!);
 
     if (cmd && (known || msg.direct)) return this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), person, space, reply, msg.encrypted === true, msg.direct);
@@ -234,7 +234,7 @@ export class Conversations {
   /** The owner writes on a screen of this PC. It works like a one-to-one room, and nothing leaves the PC on the way. */
   async here(space: string, text: string, reply: RoomReply): Promise<void> {
     const owner = this.core.people.get('owner')!, cmd = COMMAND.exec(text.trim());
-    this.rooms.delete(space); this.rooms.set(space, { channel: space.split(':', 1)[0], reply });
+    this.rooms.delete(space); this.rooms.set(space, { channel: space.split(':', 1)[0], reply, alone: true });
     try { await (cmd ? this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), owner, space, reply, true, true) : this.askOrRemind(text.trim(), owner, space, reply, true, true)); }
     catch (e) { log('channels', 'a message on the Home screen could not be handled: ' + String((e as Error).message ?? e).slice(0, 160)); await this.say(reply, 'Something went wrong on my side. Please try again.'); }
   }
@@ -412,7 +412,7 @@ export class Conversations {
     if (this.chosen?.refused(name, space)) return false;
     if (name === 'draw' || name === 'pic') return this.usable(person, 'image').length > 0;
     if (name === 'file') return !!this.replyFor(space)?.file;
-    return this.core.parts.home?.works(name, person) ?? true;
+    return this.core.parts.home?.works(name, person, this.rooms.get(space)?.alone === true) ?? true;
   }
   private menuFor(person: Person, space: string, direct: boolean) { return menu(c => this.works(c, person, space), { direct, web: this.core.parts.home?.webReady(space) === true, everything: !!this.chosen?.get(space).everything }); }
   private helpFor(person: Person, space: string) {

@@ -89,7 +89,7 @@ export class Polls {
     this.d.store.run('DELETE FROM home_votes WHERE poll_id = ?', p.id); this.d.store.run('DELETE FROM home_polls WHERE id = ?', p.id); this.d.store.scrub(); this.d.changed();
     return said;
   }
-  removeFor(userId: string) { this.d.store.run('DELETE FROM home_votes WHERE user_id = ?', userId); }
+  removeFor(userId: string) { this.d.store.run('DELETE FROM home_votes WHERE user_id = ?', userId); this.d.store.run("UPDATE home_polls SET by_user = 'owner' WHERE by_user = ?", userId); }
   view(space: string) { const p = this.get(space); return p ? { question: p.question, options: this.tally(p) } : null; }
 }
 

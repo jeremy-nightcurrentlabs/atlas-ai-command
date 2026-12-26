@@ -117,23 +117,24 @@ export class Finds {
   /** What was just read, for a search that was added a moment ago. */
   first(s: Saved, looked: Looked) { const now = this.now(); this.remember(s, looked.finds, now); this.d.store.run('UPDATE home_searches SET last_at = ?, tried_at = ? WHERE id = ?', now, now, s.id); this.d.changed(); }
   /** Looks now. Two at once for the same search are one. */
-  run(id: string): Promise<News[]> {
+  run(id: string, stop?: AbortSignal): Promise<News[]> {
     const s = this.get(id); if (!s) return Promise.reject(new HomeError(404, 'That search does not exist.'));
     const same = this.busy.get(id); if (same) return same;
+    const signal = stop ? AbortSignal.any([this.halt.signal, stop]) : this.halt.signal;
     const p = (async () => {
       this.d.store.run('UPDATE home_searches SET tried_at = ? WHERE id = ?', this.now(), id);
       try {
-        const looked = await this.d.look(s.kind, s.spec, this.halt.signal);
+        const looked = await this.d.look(s.kind, s.spec, signal); if (signal.aborted) throw new HomeError(409, 'Stopped.');
         // It may have been removed, or changed to look for something else, in the meantime.
         const still = this.get(id); if (!still || JSON.stringify(still.spec) !== JSON.stringify(s.spec)) return [];
         const now = this.now(), news = this.remember(still, looked.finds, now, still.kind === 'car' ? looked.near : []), wrong = [...(looked.trouble ?? []), ...this.quiet(still, looked)].join(' ').slice(0, 300);
         this.note(still, news);
         this.d.store.run(`UPDATE home_searches SET last_at = ?, trouble = ?, failed = ${wrong ? 'failed + 1' : '0'} WHERE id = ?`, now, wrong, id);
-        if (news.length) await this.d.news(still, news, looked, this.halt.signal);
+        if (news.length) await this.d.news(still, news, looked, signal);
         if (wrong) this.fail(id);
         return news;
       } catch (e) {
-        if (!this.halt.signal.aborted) {
+        if (!signal.aborted) {
           this.d.store.run('UPDATE home_searches SET trouble = ?, failed = failed + 1 WHERE id = ?', String((e as Error).message).slice(0, 300), id);
           this.fail(id);
         }
