@@ -10,10 +10,13 @@ import { plainWhen, type Reminder } from '../reminders.ts';
 import { readReminder, WHEN_HELP } from '../home/when.ts';
 import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
+import { nameFor, sayElsewhere, sayLooked, sayNews, serviceNames, severalThings } from '../home/answer.ts';
+import { CarChecks, reviewCars } from '../home/cars.ts';
+import { Places } from '../home/places.ts';
 import { Games } from '../home/games.ts';
 import { Bank, checked, Polls, readBet, readPoll } from '../home/together.ts';
 import { Paper, readSymbol, STOCKS, START_MONEY } from '../home/paper.ts';
-import { readEvents, sayEvents, whatsOn } from '../home/events.ts';
+import { readEvents, readPlan, sayEvents, sayMore, sayPlan, Told, whatsOn, type Happening } from '../home/events.ts';
 import { research } from '../home/research.ts';
 import { Chatter, RoomLog } from '../home/room.ts';
 import { readShop } from '../home/page.ts';
@@ -36,16 +39,17 @@ for (const x of ['weather', 'calendar', 'packages']) TIMED.add(x);
 const DAILY = 20;                       // searches one person other than the owner may start in a day
 const DEEP = 20;                        // questions to research in a day, for everyone together
 const SHOW = 6;
+const REVIEWS = 10;                     // times a day a model may look over new cars, for everyone together
 export const TOPICS: Record<string, string> = {
   remind: ['Reminders', '.remind me friday 3pm call the vet', '.remind me in 20 minutes to stretch', '.remind me every monday 9am bins', 'You can also just write: remind me tomorrow at 9am to call Sam', '.reminders - your list', '.reminders done 2 - take number 2 off the list', '.reminders move 2 friday 5pm - another time', '.reminders rename 2 call the dentist', '.reminders pause 2 and resume 2', '.reminders week - only the next seven days', '.snooze 10 minutes - remind me of the last one again'].join('\n'),
-  find: ['Looking for things to buy', '.find standing desk under 300', '.find lego castle $50-120 on lego.com', '.watch standing desk under 300 - keep looking, and tell me when something new turns up or a price drops', '.watch last - keep looking for what I just searched', '.watch https://... - watch the price of one page, and whether it is sold out', '.watchlist - what I am watching for', '.watchlist now 1, pause 1, resume 1 or remove 1'].join('\n'),
-  car: ['Looking for a car', '.car 2015-2020 honda civic under 15000 under 80000 miles within 50 miles of 19103', '.car watch ford f-150 2018 or newer under 30k - keep looking', '.watchlist - what I am watching for', 'These are cars at dealers in the United States.'].join('\n'),
+  find: ['Looking for things to buy', '.find standing desk under 300', '.find lego castle $50-120 on lego.com', '.find used kayak within 60 miles - or: near me, near 19103, new', '.find desk under 200, floor lamp, office chair - up to four things at once', '.find home 19103 - your ZIP code, for near me. Only you see it, with .find home. .find home off forgets it', '.watch standing desk under 300 - keep looking, and tell me when something new turns up or a price drops', '.watch last - keep looking for what I just searched', '.watch https://... the blue lamp - watch the price of one page, and whether it is sold out. The words after it are your name for it', '.watchlist - what I am watching for', '.watchlist now 1, pause 1, resume 1 or remove 1', '.watchlist changes - what changed lately', '.watchlist find 1 - the same thing at other shops, in stock'].join('\n'),
+  car: ['Looking for a car', '.car 2015-2020 honda civic under 15000 under 80000 miles within 50 miles of 19103', '.car watch ford f-150 2018 or newer under 30k - keep looking', '.car list - the cars I am watching for', '.car now - look now, .car now 2 for one of them', '.car pause 2, resume 2 or remove 2', 'With each new car I tell you its title as stated, whether its VIN fits, and the recalls of its kind. Cars with a salvage or rebuilt title are left out. "Worth a look" is a car that misses by a little.', 'These are cars at dealers in the United States, and from sellers on eBay when the owner added a key for that.', '.car review off - no words of a model about new cars. The owner chooses.'].join('\n'),
   trivia: ['Trivia', '.trivia - five questions about anything', '.trivia space 10 easy - the topic, how many, how hard', '.a .b .c .d - your answer', '.next - show the answer and go on', '.repeat - the question once more', '.stop - end the game', '.scores - who has how many points', 'A model writes the questions, so now and then one is wrong. Send .next to skip it.'].join('\n'),
   price: ['What does it cost?', '.price - something from a real shop', '.price kitchen gadget - something of this kind', '.price https://... - a thing from a page you choose', '.guess 25 - your guess', '.done - show the price', 'The closest without going over wins. Playing alone, the points go by how close you are.'].join('\n'),
   poll: ['Polls', '.poll pizza or tacos', '.poll What do we watch? Up, Cars, Coco', '.poll - how it stands', '.vote 1 - your vote, which you can change', '.endpoll - close it and count'].join('\n'),
   bet: ['Betting on a game with others, with play money', '.bet 50 on Sam - Sam wins this game', '.bet all - everything, on yourself', '.bet - the bets on this game', '.bank - who has how much', 'Everyone starts with 1,000 Atlas Bucks. A right bet doubles what you set, a wrong one loses it. Bets close with the first answer or guess, and if you bet on somebody else you watch.'].join('\n'),
   research: ['Looking something up properly', '.research which robot vacuum is best for dog hair', 'I search, read up to six pages, and answer with the sources. Each fact is checked: its words have to stand on the page.', 'It takes a few minutes. .stop ends it.'].join('\n'),
-  events: ['What is on near you', '.events in Austin this weekend', '.events jazz near Dallas TX next 14 days', '.schedule every thursday 6pm .events in Austin this weekend - every week by itself', 'Dates and places come from the pages of the events, never from a model.'].join('\n'),
+  events: ['What is on near you', '.events in Austin this weekend', '.events jazz near Dallas TX next 14 days', '.events free in Austin and Waco this weekend - up to three towns', '.events for kids in Houston saturday without sports', '.events more 2 - more about number 2 of the last list', '.events plan saturday with the kids, back by 2pm in Austin - a day out', '.schedule every thursday 6pm .events new in Austin next 14 days - each week only what I have not told you yet', '.schedule every thursday 6pm .events in Austin this weekend - every week by itself', 'Dates and places come from the pages of the events, never from a model.'].join('\n'),
   schedule: ['Something I do by myself at a set time', '.schedule every thursday 6pm .events in Austin this weekend', '.schedule every weekday 8am .paper portfolio', '.schedule tomorrow at 7am what should I pack for a day at the beach?', 'You can also just write: every friday at 5pm what is on in Austin this weekend', 'They stand in .reminders with your other reminders, and can be moved, paused and taken off there.'].join('\n'),
   weather: ['The weather', '.weather Austin tomorrow', '.weather Dallas TX week', '.weather friday - in your own town, when it is saved on the Home screen under Searches', '.schedule every weekday 6:30am .weather Austin - every morning by itself', 'Or just write: every weekday at 6:30am give me the weather for Austin', 'The forecast is by Open-Meteo.com. For places in the United States I add the warnings of the National Weather Service.'].join('\n'),
   calendar: ['What is on your calendar', '.calendar - today', '.calendar tomorrow, .calendar friday or .calendar week', '.calendar dentist - when is that?', '.schedule every day 8am .calendar - every morning by itself', 'You add a calendar on the Home screen, under Reminders. I only read it.', 'For the owner alone: on the Home screen, or in an encrypted chat with just the two of us.'].join('\n'),
@@ -56,7 +60,7 @@ export const TOPICS: Record<string, string> = {
 };
 const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper', research: 'research', deepdive: 'research', events: 'events', event: 'events', schedule: 'schedule', recap: 'recap', chatter: 'chatter', alive: 'chatter' };
 for (const x of ['weather', 'calendar', 'packages']) TOPIC[x] = x;
-export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing or link> and .watchlist - keep looking, and hear when something turns up or a price changes', '.events in <town> this weekend - what is on', '.research <question> - look it up properly, with sources', '.schedule every friday 6pm .events in <town> this weekend - do it by myself', '.weather <town> tomorrow - the forecast', '.calendar and .packages - what is on, and what is on its way, for the owner', '.trivia <topic> - a quiz, .price - guess what something costs, .scores - the points', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.recap - what was said here, .chatter - now and then a word from me, .stats - who asked for how much', '.help remind, find, car, events, weather, calendar, packages, research, schedule, trivia, price, poll, bet, paper, recap or chatter - more about one of them'].join('\n');
+export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing or link>, .watchlist and .car list - keep looking, and hear when something turns up or a price changes', '.events in <town> this weekend - what is on', '.research <question> - look it up properly, with sources', '.schedule every friday 6pm .events in <town> this weekend - do it by myself', '.weather <town> tomorrow - the forecast', '.calendar and .packages - what is on, and what is on its way, for the owner', '.trivia <topic> - a quiz, .price - guess what something costs, .scores - the points', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.recap - what was said here, .chatter - now and then a word from me, .stats - who asked for how much', '.help remind, find, car, events, weather, calendar, packages, research, schedule, trivia, price, poll, bet, paper, recap or chatter - more about one of them'].join('\n');
 
 const live = new Map<Core, { stop(): Promise<void> }>();
 const REMIND = /^(?:(?:hey |hi |ok )?@?atlas[,:!]? +)?(?:please |(?:can|could|would|will) you (?:please )?)?remind (me|us)\b/i;
@@ -71,7 +75,10 @@ function install(d: PartDeps) {
     page: async (u, signal) => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); } });
   const place = (): { zip?: string; radius?: number; town?: string } => store.getSetting('home.place', {});
   /** The saved ZIP code is the owner's own: nobody else's search uses it, or says it aloud in a room. */
-  const near = (p: Person): { zip?: string; radius?: number; town?: string } => (p.role === 'owner' ? place() : {});
+  const places = new Places(store);
+  const near = (p: Person): { zip?: string; radius?: number; town?: string } => (p.role === 'owner' ? place() : { zip: places.zip(p.id) });
+  /** The place of whoever a kept search belongs to. */
+  const nearOf = (id: string) => { const p = core.people.get(id); return p ? near(p) : {}; };
   const nameOf = (id: string) => (id === 'owner' ? core.people.get('owner')?.name ?? 'Owner' : core.people.get(id)?.name ?? 'Someone');
   const tell = (event: string, data: unknown) => d.send(event, data);
 
@@ -94,34 +101,53 @@ function install(d: PartDeps) {
   // ---------- searches
 
   const reach = async (space: string, text: string) => { if (space) await core.parts.channels?.speak(space, text); };
+  const checks = new CarChecks({ now: () => rem.now(), allowUrl: async u => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); await core.safety.allowUrl(u); }, fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch });
+  /** The lines about title, VIN and recalls under each car. */
+  const carFacts = async (cars: Find[], signal: AbortSignal) => { const out = new Map<string, string[]>(), q = [...cars]; await Promise.all([0, 1, 2].map(async () => { for (let f; (f = q.shift());) out.set(f.key, [(await checks.check(f, signal)).join(' ')]); })); return out; };
+  /** What a model says about a new car, where one may be used. Nothing at all is as good as an answer here, so it never complains. Listings of eBay stay out: its rules do not want them in a model. */
+  const review = async (s: Saved, cars: Find[], l: Looked, facts: Map<string, string[]>, signal: AbortSignal) => {
+    const own = cars.filter(f => f.from !== 'ebay').slice(0, 3), on = new Date(rem.now()).toDateString(), had = store.getSetting('home.reviews', { on: '', n: 0 }), n = had.on === on ? had.n : 0;
+    if (signal.aborted || !own.length || n >= REVIEWS || store.getSetting('home.carReview', true) !== true) return;
+    try {
+      const said = await reviewCars(own, l.finds.filter(f => f.from !== 'ebay').map(f => f.price!), async x => { let used = true; try { return await write(x, s.userId, AbortSignal.any([signal, AbortSignal.timeout(3 * 60_000)])); } catch (e) { used = status(e) !== 409; throw e; } finally { if (used) store.setSetting('home.reviews', { on, n: n + 1 }); } });
+      for (const [k, t] of said) facts.set(k, [...(facts.get(k) ?? []), `What a model makes of it: ${t}`]);
+    } catch { /* no model, or no time: then without */ }
+  };
   const finds = new Finds({ store, now: () => rem.now(), look: (k, p, signal) => search.look(k, p, signal), changed: d.changed,
     may: (id, space) => { if (space && core.parts.rooms?.isOff('searches', space)) return false; const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } },
-    news(s: Saved, n: News[]) {
+    async news(s: Saved, n: News[], l: Looked, signal: AbortSignal) {
       if (s.kind === 'page') {
         const x = n[0], price = `$${x.find.price!.toLocaleString('en-US')}`, was = x.was === null ? '' : `$${x.was.toLocaleString('en-US')}`;
         const said = x.state === 'gone' ? 'Sold out' : x.state === 'back' ? `There again, for ${price}${was ? ` (was ${was})` : ''}` : `Now ${price}, was ${was}`;
         tell('home-news', { id: s.id, userId: s.userId, title: s.spec.words, lines: [said], more: 0 });
         reach(s.space, `${s.spec.words}\n${said}\n${x.find.url}`).catch(() => {}); return;
       }
-      const top = n.slice(0, SHOW), head = `${n.length === 1 ? 'Something new' : `${n.length} new things`} for "${sayWords(s.kind, s.spec)}"`;
-      tell('home-news', { id: s.id, userId: s.userId, title: head, lines: top.map(x => `${x.find.title}: $${x.find.price!.toLocaleString('en-US')}${x.was !== null ? `, was $${x.was.toLocaleString('en-US')}` : ''}`), more: n.length - top.length });
-      reach(s.space, `${head}:\n\n${top.map(x => findLine(x.find, x.was)).join('\n\n')}${n.length > top.length ? `\n\nAnd ${n.length - top.length} more on the Home screen.` : ''}`).catch(() => {});
+      let extra = new Map<string, string[]>();
+      if (s.kind === 'car') { const cars = [...n.filter(x => !x.near).slice(0, SHOW), ...n.filter(x => x.near)].map(x => x.find); extra = await carFacts(cars, signal); await review(s, cars, l, extra, signal); if (!finds.get(s.id)) return; }
+      const said = sayNews(s, n, SHOW, extra);
+      tell('home-news', { id: s.id, userId: s.userId, title: said.head, lines: said.lines, more: said.more });
+      reach(s.space, said.text).catch(() => {});
     },
-    trouble(s: Saved) { reach(s.space, `I could not look for "${sayWords(s.kind, s.spec)}" three times in a row. ${s.trouble}`).catch(() => {}); } });
-  const lastAsked = new Map<string, { kind: Kind; spec: Spec }>();
+    trouble(s: Saved) { reach(s.space, `Looking for "${sayWords(s.kind, s.spec)}" did not work, or only in part, three times in a row. ${s.trouble}`).catch(() => {}); } });
+  const lastAsked = new Map<string, { kind: Kind; spec: Spec }[]>(); let looks = 0;
   const stops = new Set<AbortController>();
-  const lookOnce = async (kind: Kind, spec: Spec, p: Person): Promise<Looked> => {
+  const lookOnce = async (kind: Kind, spec: Spec, p: Person, signal?: AbortSignal): Promise<Looked> => {
     allowed(p); count(p);
+    if (signal) return search.look(kind, spec, signal);
     const halt = new AbortController(); stops.add(halt);
     try { return await search.look(kind, spec, halt.signal); } finally { stops.delete(halt); }
   };
-  const looked = (kind: Kind, spec: Spec, l: Looked) => {
-    const top = l.finds.slice(0, SHOW), words = sayWords(kind, spec);
-    const said = top.length ? `${l.finds.length === 1 ? 'One thing' : `${l.finds.length} things`} for "${words}", cheapest first:\n\n${top.map(f => findLine(f)).join('\n\n')}`
-      : `I found nothing for "${words}" with a price I could check.${l.near.length ? ` Just over your price: ${l.near.slice(0, 3).map(f => `${f.title}, $${f.price!.toLocaleString('en-US')}, ${f.url}`).join('; ')}.` : ''}`;
-    return [said, l.note, `Send .watch last and I keep looking.`].filter(Boolean).join('\n\n');
-  };
-  const byHand = (kind: Kind, spec: Spec) => `I cannot search for ${kind === 'car' ? 'cars' : 'things'} by myself yet: that needs a key for ${SERVICES[kind].name}, which the owner adds on the Home screen under Searches. These pages have the search filled in:\n\n${links(kind, spec).map(l => `${l.name}: ${l.url}`).join('\n')}`;
+  /** One or several searches of one line, one after the other. When one of several fails, the others are still told. */
+  const lookAll = (kind: 'item' | 'car', specs: Spec[], a: Asker) => work(`search ${++looks}`, a, async signal => {
+    const out: string[] = [];
+    for (const spec of specs) {
+      try { const l = await lookOnce(kind, spec, a.person, signal), extra = kind === 'car' ? await carFacts([...l.finds.slice(0, SHOW), ...l.near.slice(0, 3)], signal) : undefined; out.push(sayLooked(kind, spec, l, specs.length > 1 ? 3 : SHOW, extra)); }
+      catch (e) { if (specs.length === 1 || signal.aborted) throw e; out.push(`Looking for "${sayWords(kind, spec)}" did not work. ${plain(e)}`); }
+    }
+    if (signal.aborted) throw new HomeError(409, 'Stopped.');
+    return [...out, specs.length > 1 ? 'Send .watch last 1 and I keep looking for the first one, .watch last 2 for the second.' : 'Send .watch last and I keep looking.'].join('\n\n');
+  });
+  const byHand = (kind: Kind, spec: Spec) => `I cannot search for ${kind === 'car' ? 'cars' : 'things'} by myself yet: that needs a key for ${serviceNames(kind === 'car' ? 'car' : 'item')}, which the owner adds on the Home screen under Searches. These pages have the search filled in:\n\n${links(kind, spec).map(l => `${l.name}: ${l.url}`).join('\n')}`;
 
   // ---------- games
 
@@ -191,11 +217,21 @@ function install(d: PartDeps) {
     if (++deep.n > DEEP) throw new HomeError(429, `That was ${DEEP} questions to research today, which is all. More tomorrow.`);
     return later(a, 'I am looking that up and reading the pages. This takes a few minutes.', () => work('research', a, s => research(question, { ask: (x, sig) => write(x, a.person.id, sig), web: (q, sig) => search.web(q, sig), page: readPage, today }, s)));
   };
+  const told = new Told(store, () => rem.now()), lastEvents = new Map<string, Happening[]>();
+  const keepEvents = (a: Asker, l: Happening[]) => { const k = `${a.space}|${a.person.id}`; lastEvents.delete(k); lastEvents.set(k, l.slice(0, 30)); if (lastEvents.size > 300) lastEvents.delete(lastEvents.keys().next().value!); };
   const events = (rest: string, a: Asker) => {
-    const ask = readEvents(rest, rem.now(), near(a.person).town ?? '');
+    const more = /^(?:more|details?|show)(?: #?(\d{1,2}))?$/i.exec(rest);
+    if (more) { const l = lastEvents.get(`${a.space}|${a.person.id}`); if (!l?.length) throw new HomeError(404, 'I have no list of events for you here. Ask for one first, for example: .events in Austin this weekend'); const e = l[Number(more[1] ?? 1) - 1]; if (!e) throw new HomeError(404, `The last list has numbers 1 to ${l.length}.`); return sayMore(e); }
+    const planned = /^plan(?: |$)/i.test(rest) ? readPlan(rest.slice(5), rem.now(), near(a.person).town ?? '') : null, ask = planned?.ask ?? readEvents(rest, rem.now(), near(a.person).town ?? '');
     if (!search.ready('item')) return `I cannot look for events by myself yet: that needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches. This page has the search filled in:\n\nhttps://www.google.com/search?q=${encodeURIComponent(`${ask.what} events in ${ask.place} ${ask.when}`.trim())}`;
     count(a.person);
-    return later(a, `Looking for ${ask.what || 'what is on'} in ${ask.place} ${ask.when}...`, () => work('events', a, async s => sayEvents(ask, await whatsOn(ask, { web: (q, sig) => search.web(q, sig), page: readPage }, s))));
+    return later(a, `Looking for ${ask.what || 'what is on'} in ${ask.place} ${ask.when}...`, () => work('events', a, async s => {
+      const got = await whatsOn(ask, { web: (q, sig) => search.web(q, sig), page: readPage }, s), request = [a.space, ask.what, ...ask.places, ask.free, ask.kids, ...(ask.avoid ?? [])].join('|').toLowerCase().slice(0, 500);
+      if (planned) { const p = sayPlan(planned, got); keepEvents(a, p.list); return p.text; }
+      if (ask.fresh) got.events = told.fresh(a.person.id, request, got.events);
+      const shown = got.events.slice(0, 12); keepEvents(a, shown); told.told(a.person.id, request, shown);
+      return sayEvents(ask, got, 12);
+    }));
   };
   const roomLog = new RoomLog({ store, name: nameOf, now: () => rem.now(), changed: d.changed });
   const lookUps = new LookUps({ web: (q, sig) => search.web(q, sig), page: readPage, now: () => rem.now() });
@@ -316,7 +352,7 @@ function install(d: PartDeps) {
     return later(a, 'Reading that page...', async () => {
       const halt = new AbortController(); stops.add(halt);
       try {
-        const got = await search.look('page', { words: '', url: u.href }, halt.signal), f = got.finds[0], s = finds.add(a.person.id, 'page', { words: oneLine(note || got.title!, 120), url: u.href }, { space: a.space.slice(0, 80) });
+        const got = await search.look('page', { words: '', url: u.href }, halt.signal), f = got.finds[0], s = finds.add(a.person.id, 'page', { words: oneLine(note || got.title!, 120), url: u.href, name: oneLine(got.title!, 120) }, { space: a.space.slice(0, 80) });
         finds.first(s, got);
         return `I am watching number ${s.no}: ${got.title}. ${f ? `It costs $${f.price!.toLocaleString('en-US')} now.` : 'It is sold out right now.'} I look every ${s.everyHours} hours and tell you when that changes.`;
       } finally { stops.delete(halt); }
@@ -324,23 +360,56 @@ function install(d: PartDeps) {
   };
   const lineOf = (s: Saved) => `${s.no}. ${sayWords(s.kind, s.spec)}${s.paused ? ' (paused)' : `, every ${s.everyHours} hours`}${s.trouble ? `. Last time it did not work: ${s.trouble}` : ''}`;
   const watchAdd = async (kind: Kind, spec: Spec, a: Asker): Promise<string> => {
-    if (!search.ready(kind)) return byHand(kind, spec);
+    if (!search.can(kind)) return byHand(kind, spec);
     count(a.person);
     const s = finds.add(a.person.id, kind, spec, { space: a.space.slice(0, 80) });
-    return later(a, `I am watching for ${lineOf(s)}. Looking for the first time now.`, async () => { const n = await finds.run(s.id); return n.length ? '' : `Nothing yet for "${sayWords(kind, spec)}". I will tell you here when something turns up.`; });
+    return later(a, `I am watching for ${lineOf(s)}. Looking for the first time now.`, async () => { const n = await finds.run(s.id), t = finds.get(s.id)?.trouble; return t ? `Not everything worked. ${t}` : n.length ? '' : `Nothing yet for "${sayWords(kind, spec)}". I will tell you here when something turns up.`; });
   };
   /** null: these words are not about the list, but something to look for. */
-  const watchlist = async (rest: string, a: Asker): Promise<string | null> => {
+  const watchlist = async (rest: string, a: Asker, cars = false): Promise<string | null> => {
     let m: RegExpExecArray | null;
-    if (!rest || /^(?:list|show)$/i.test(rest)) { const l = finds.list(a.person.id); return l.length ? ['Watching for:', ...l.map(lineOf)].join('\n') : 'You are not watching for anything. Try .watch standing desk under 300, or .car watch honda civic under 15000.'; }
+    const home = cars ? '.car' : '.watchlist', all = () => finds.list(a.person.id).filter(s => !cars || s.kind === 'car');
+    if (cars && (m = /^review (on|off)$/i.exec(rest))) { ownerOnly(a); store.setSetting('home.carReview', /on/i.test(m[1])); return /on/i.test(m[1]) ? `A model writes a line or two about new cars again, up to ${REVIEWS} times a day.` : 'New cars come without the words of a model from now on.'; }
+    if (/^(?:changes|news|history)$/i.test(rest)) { const l = finds.changes(a.person.id); return l.length ? ['What changed lately, newest first:', ...l.map(c => `${new Date(c.at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}: ${c.title}: ${c.said}\n${c.url}`)].join('\n') : 'Nothing has changed in the last 30 days. I write down here what turns up, sells out or changes its price.'; }
+    if (!cars && (m = /^(?:find|elsewhere) #?(\d{1,3})$/i.exec(rest))) return elsewhere(m[1], a);
+    // Without a number: all of them now, or the only one there is.
+    if ((m = /^(remove|delete|stop|pause|resume|now|check|run)$/i.exec(rest))) {
+      const l = all(); if (!l.length) return cars ? 'You are not watching for a car. Try .car watch honda civic under 15000.' : 'You are not watching for anything.';
+      if (l.length === 1) return watchlist(`${m[1]} ${l[0].no}`, a, cars);
+      if (!/^(?:now|check|run)$/i.test(m[1])) throw new HomeError(400, `Which one? For example: ${home} ${m[1].toLowerCase()} ${l[0].no}\n${l.map(lineOf).join('\n')}`);
+      return later(a, `Looking for all ${l.length} now. I tell you what is new.`, () => work('look at the list', a, async sig => {
+        let news = 0; const bad: string[] = [];
+        for (const s of l) { if (sig.aborted) throw new HomeError(409, 'Stopped.'); try { allowed(a.person); count(a.person); news += (await finds.run(s.id)).length; const t = finds.get(s.id)?.trouble; if (t) bad.push(`${s.no}. ${t}`); } catch (e) { bad.push(`${s.no}. ${plain(e)}`); } }
+        return [news ? '' : 'Nothing new.', bad.length ? `Not everything worked:\n${bad.join('\n')}` : ''].filter(Boolean).join(' ');
+      }));
+    }
+    if (!rest || /^(?:list|show)$/i.test(rest)) { const l = all(); return l.length ? ['Watching for:', ...l.map(lineOf)].join('\n') : cars ? 'You are not watching for a car. Try .car watch honda civic under 15000.' : 'You are not watching for anything. Try .watch standing desk under 300, or .car watch honda civic under 15000.'; }
     if ((m = /^(remove|delete|stop|pause|resume|now|check|run) #?(\d{1,3})$/i.exec(rest))) {
-      const s = finds.list(a.person.id).find(x => x.no === Number(m![2])); if (!s) throw new HomeError(404, `There is no number ${m[2]} on your list. Send .watchlist to see it.`);
+      const s = all().find(x => x.no === Number(m![2])); if (!s) throw new HomeError(404, `There is no ${cars ? 'car with ' : ''}number ${m[2]} on your list. Send ${cars ? '.car list' : '.watchlist'} to see it.`);
       const w = m[1].toLowerCase(), words = `"${sayWords(s.kind, s.spec)}"`;
       if (w === 'pause' || w === 'resume') { finds.update(s.id, { paused: w === 'pause' }, place()); return w === 'pause' ? `Paused: ${words}.` : `Watching again for ${words}.`; }
-      if (['now', 'check', 'run'].includes(w)) { allowed(a.person); count(a.person); return later(a, `Looking for ${words}...`, async () => { const n = await finds.run(s.id); return n.length ? '' : s.kind === 'page' ? `No change: ${words}${finds.found(s.id)[0] ? `, $${finds.found(s.id)[0].price!.toLocaleString('en-US')}` : ''}.` : `Nothing new for ${words}.`; }); }
+      if (['now', 'check', 'run'].includes(w)) { allowed(a.person); count(a.person); return later(a, `Looking for ${words}...`, async () => { const n = await finds.run(s.id), t = finds.get(s.id)?.trouble; return t ? `Not everything worked for ${words}. ${t}` : n.length ? '' : s.kind === 'page' ? `No change: ${words}${finds.found(s.id)[0] ? `, $${finds.found(s.id)[0].price!.toLocaleString('en-US')}` : ''}.` : `Nothing new for ${words}.`; }); }
       finds.remove(s.id); return `No longer watching for ${words}.`;
     }
     return null;
+  };
+
+  /** The thing of one watched page at other shops. Only where the page says it is in stock. */
+  const elsewhere = (no: string, a: Asker): Promise<string> => {
+    const s = finds.list(a.person.id).find(x => x.no === Number(no)); if (!s) throw new HomeError(404, `There is no number ${no} on your list. Send .watchlist to see it.`);
+    if (s.kind === 'car') throw new HomeError(400, 'That works for things, not for cars.');
+    if (!search.can('item')) throw new HomeError(409, `Looking at other shops needs a key for ${serviceNames('item')}, which the owner adds on the Home screen under Searches.`);
+    const name = nameFor(s.kind === 'page' ? s.spec.name ?? s.spec.words : s.spec.words), { zip } = near(a.person);
+    return later(a, `Looking for "${name}" at other shops...`, () => work('look elsewhere', a, async sig => sayElsewhere(name, await lookOnce('item', { words: name, ...(zip ? { zip, mine: true } : {}) }, a.person, sig), s.kind === 'page' ? new URL(s.spec.url!).hostname.replace(/^www\./, '') : '')));
+  };
+  /** .find home: the ZIP code of the person who asks. It is said only where nobody else reads it. */
+  const homeZip = (to: string, a: Asker): string => {
+    const owner = a.person.role === 'owner', alone = a.space === HERE || (a.solo && a.encrypted !== false && !a.wait), now = near(a.person).zip;
+    if (!to) return !now ? 'I do not know your ZIP code. Send .find home 19103 with yours, and "near me" works.' : alone ? `Your ZIP code is ${now}. .find home off forgets it.` : 'I know your ZIP code, and I only say it where you and I are alone.';
+    if (a.wait || (owner && a.encrypted === false)) throw new HomeError(403, 'I only change that in an encrypted room or on the Atlas screens.');
+    const zip = /^\d{5}$/.test(to) ? to : null;
+    if (owner) store.setSetting('home.place', { ...place(), zip: zip ?? undefined }); else places.set(a.person.id, zip);
+    d.changed(); return zip ? `Saved. "Near me" now means around ${alone ? zip : 'there'}. Nobody else sees it or searches with it${alone ? '' : ', but everyone in this room could read your message'}.` : 'Forgotten.';
   };
 
   /** Longer work: a short note first, and the answer later, by itself. Gives back '' because all of it is said here. */
@@ -357,20 +426,22 @@ function install(d: PartDeps) {
       case 'watch': case 'watchlist': case 'wl': {
         const known = await watchlist(rest, a); if (known !== null) return known;
         const page = /^(?:add )?(https?:\/\/\S+)(?:\s+([\s\S]*))?$/i.exec(rest); if (page) return watchPage(page[1], page[2] ?? '', a);
-        if (/^(?:last|that|this|it)$/i.test(rest)) { const l = lastAsked.get(a.space + a.person.id); if (!l) throw new HomeError(404, 'You have not searched for anything here yet. Try .find standing desk under 300.'); return watchAdd(l.kind, l.spec, a); }
+        const last = /^(?:last|that|this|it)(?: #?([1-4]))?$/i.exec(rest);
+        if (last) { const all = lastAsked.get(a.space + a.person.id), l = all?.[Number(last[1] ?? 1) - 1]; if (all && all.length > 1 && !last[1]) throw new HomeError(400, `That were ${all.length} things. Send .watch last 1 for the first of them.`); if (!l) throw new HomeError(404, 'You have not searched for anything here yet. Try .find standing desk under 300.'); return watchAdd(l.kind, l.spec, a); }
         const car = /^cars?\s+/i.exec(rest);
         return watchAdd(car ? 'car' : 'item', readSearch(car ? 'car' : 'item', car ? rest.slice(car[0].length) : rest.replace(/^(?:for|add)\s+/i, ''), near(a.person)), a);
       }
       case 'car': case 'cars': {
-        const known = await watchlist(rest, a); if (known !== null) return known;
+        const known = await watchlist(rest, a, true); if (known !== null) return known;
         const w = /^(?:watch|add)\s+(?:for\s+)?/i.exec(rest); if (w) return watchAdd('car', readSearch('car', rest.slice(w[0].length), near(a.person)), a);
       } // a plain search, as with .find
       // falls through
       case 'find': case 'search': {
-        const kind: Kind = name.startsWith('car') ? 'car' : 'item', spec = readSearch(kind, rest, near(a.person));
-        lastAsked.set(a.space + a.person.id, { kind, spec }); if (lastAsked.size > 500) lastAsked.delete(lastAsked.keys().next().value!);
-        if (!search.ready(kind)) return byHand(kind, spec);
-        return later(a, `Looking for ${sayWords(kind, spec)}...`, async () => looked(kind, spec, await lookOnce(kind, spec, a.person)));
+        const kind = name.startsWith('car') ? 'car' as const : 'item' as const, home = kind === 'item' ? /^home(?:\s+(\d{5}|off|none))?$/i.exec(rest) : null; if (home) return homeZip(home[1] ?? '', a);
+        const lines = kind === 'item' ? severalThings(rest) : [rest], specs = (lines.length ? lines : ['']).map(x => readSearch(kind, x, near(a.person)));
+        lastAsked.set(a.space + a.person.id, specs.map(spec => ({ kind, spec }))); if (lastAsked.size > 500) lastAsked.delete(lastAsked.keys().next().value!);
+        if (!search.can(kind)) return specs.map(s => byHand(kind, s)).join('\n\n');
+        return later(a, `Looking for ${specs.map(s => sayWords(kind, s)).join('; ')}...`, () => lookAll(kind, specs, a));
       }
       case 'trivia': if (/^scores?$/i.test(rest)) return games.scoreText(); return later(a, 'Writing the questions. This can take a minute.', () => games.trivia(a.space, rest, a.person.id, a.solo));
       case 'price': if (/^\$? ?\d[\d,.]*$/.test(rest) && games.playing(a.space) === 'price') return games.guess(a.space, a.person.id, rest); return later(a, 'Looking for something to guess...', () => games.price(a.space, rest, a.person.id, a.solo));
@@ -422,7 +493,7 @@ function install(d: PartDeps) {
     }
   };
 
-  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper, roomLog]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
+  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper, roomLog, places, told]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
 
   /** For chats (conversations.ts). */
   core.parts.home = {
@@ -434,8 +505,8 @@ function install(d: PartDeps) {
       const net = core.safety.reach() === 'internet', model = () => core.brains.list().some(b => b.caps.text && core.people.mayUse(p.id, b));
       switch (TOPIC[name] ?? name) {
         case 'research': return net && search.ready('item') && model();
-        case 'find': return ['watch', 'watchlist'].includes(name) ? net : net || !search.ready('item');      // without a key it gives links, and those always work
-        case 'car': return net || !search.ready('car');
+        case 'find': return ['watch', 'watchlist'].includes(name) ? net : net || !search.can('item');      // without a key it gives links, and those always work
+        case 'car': return net || !search.can('car');
         case 'events': return net || !search.ready('item');
         case 'price': return net;
         case 'weather': return net;
@@ -459,7 +530,7 @@ function install(d: PartDeps) {
     setUp: (): string[] => {
       const at = (t: number) => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), bad = (name: string, l?: { at: number; text: string; since: boolean } | null) => (l ? [`Last trouble with ${name}, ${at(l.at)}${l.since ? ' (it has worked since)' : ''}: ${l.text}`] : []);
       const hurt = finds.list().filter(s => s.trouble && !s.paused).length;
-      return [`Keys: ${[...search.view().map(s => `${s.name} ${s.ready ? `yes (${s.used} of ${s.cap} this month)` : 'no'}`), `${STOCKS.name} ${paper.ready() ? 'yes' : 'no'}`].join(', ')}`,
+      return [`Keys: ${[...search.view().map(s => `${s.name} ${s.ready ? `yes (${s.used} of ${s.cap} this ${s.per})` : 'no'}`), `${STOCKS.name} ${paper.ready() ? 'yes' : 'no'}`].join(', ')}`,
         ...search.view().flatMap(s => bad(s.name, search.last.get(s.id))), ...bad(STOCKS.name, paper.last), ...(hurt ? [`${hurt} ${hurt === 1 ? 'thing on the watch list' : 'things on the watch list'} could not be looked up last time. .watchlist says why.`] : [])];
     },
     /** Runs a command. Gives the answer, or '' when it was said through a.say, as with work that takes longer. */
@@ -493,10 +564,11 @@ function install(d: PartDeps) {
   core.parts.channels?.voice('home', () => reply);
 
   const words = (b: any, max = 300): string => { if (typeof b?.text !== 'string' || !b.text.trim()) throw d.fail(400, 'Type a few words first.'); if (b.text.length > max) throw d.fail(400, `That is too long. Use up to ${max} letters.`); return b.text.trim(); };
-  const kindOf = (v: unknown): ServiceKind => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
+  const kindOf = (v: unknown): 'item' | 'car' => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
+  const serviceOf = (v: unknown): ServiceKind => (v === 'ebay' ? v : kindOf(v));
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
-  const savedView = (s: Saved) => ({ ...s, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
-  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;
+  const savedView = (s: Saved) => ({ ...s, spec: s.userId !== 'owner' && s.spec.mine ? { ...s.spec, zip: undefined } : s.spec, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
+  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|(?:find|search)(?!\s+home\s+(?:\d{5}|off|none)\s*$)|cars?(?!\s+(?:watch|add|remove|delete|stop|pause|resume|review)\b)|(?:watchlist|wl)(?=\s*$|\s+(?:list|show|changes|news|history|(?:find|elsewhere|now|check|run)(?:\s+#?\d{1,3})?)\s*$)|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;
   const SAFE_TOO = /^\.(?:file|menu|commands|weather|calendar|packages)\b/i;
   const player = (b: any): string => { const id = b?.userId ?? 'owner'; if (typeof id !== 'string' || !core.people.get(id)) throw d.fail(400, 'That person does not exist.'); return id; };
   const S = '([0-9a-f]{12})';
@@ -515,19 +587,19 @@ function install(d: PartDeps) {
       return { ok: true };
     },
     'POST /api/home/clear': async () => { talk.length = 0; await core.parts.channels?.here(HERE, '.new', { say: async () => {} }); d.changed(); return { ok: true }; },
-    'POST /api/home/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); search.setKey(kindOf(b?.kind), b?.key ?? null); d.changed(); return { services: search.view() }; },
+    'POST /api/home/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); search.setKey(serviceOf(b?.kind), b?.key ?? null, b?.secret); d.changed(); return { services: search.view() }; },
     'POST /api/home/settings': async (req: any) => {
       d.pin(req); const b = await d.readJson(req);
-      if (b?.cap !== undefined) search.setCap(kindOf(b.kind), b.cap);
+      if (b?.cap !== undefined) search.setCap(serviceOf(b.kind), b.cap);
       if (b?.zip !== undefined) { if (b.zip !== '' && !/^\d{5}$/.test(b.zip)) throw d.fail(400, 'A ZIP code has five numbers.'); store.setSetting('home.place', { ...place(), zip: b.zip || undefined }); }
       if (b?.town !== undefined) { if (typeof b.town !== 'string' || b.town.length > 60 || /[\p{Cc}<>"]/u.test(b.town)) throw d.fail(400, 'Type the name of a town.'); store.setSetting('home.place', { ...place(), town: b.town.trim() || undefined }); }
       d.changed(); return { services: search.view(), place: place() };
     },
     'POST /api/home/look': async (req: any) => {
       const b = await d.readJson(req), kind = kindOf(b?.kind), spec = readSearch(kind, words(b), place()), base = { words: sayWords(kind, spec), links: links(kind, spec) };
-      if (!search.ready(kind)) return { ...base, finds: null };
+      if (!search.can(kind)) return { ...base, finds: null };
       const l = await lookOnce(kind, spec, core.people.get('owner')!);
-      return { ...base, finds: l.finds.slice(0, 30), near: l.near.slice(0, 5), note: l.note };
+      return { ...base, finds: l.finds.slice(0, 30), near: l.near.slice(0, 5), note: l.note, trouble: l.trouble ?? [] };
     },
     'POST /api/home-searches/page': async (req: any) => {
       d.pin(req); const b = await d.readJson(req), had = new Set(finds.list('owner').map(s => s.id));
@@ -537,12 +609,12 @@ function install(d: PartDeps) {
     },
     'POST /api/home-searches': async (req: any) => {
       d.pin(req); const b = await d.readJson(req), kind = kindOf(b?.kind), spec = readSearch(kind, words(b), place());
-      if (!search.ready(kind)) throw d.fail(409, `Atlas needs a key for ${SERVICES[kind].name} before it can keep looking.`);
+      if (!search.can(kind)) throw d.fail(409, `Atlas needs a key for ${serviceNames(kind)} before it can keep looking.`);
       const s = finds.add('owner', kind, spec, { space: spaceOf(b.space), everyHours: b.everyHours });
       finds.run(s.id).catch(() => { /* kept with the search, and shown */ });
       return savedView(s);
     },
-    [`PATCH /api/home-searches/${S}`]: async (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); const b = await d.readJson(req); return savedView(finds.update(m[1], { ...b, ...(b?.space === undefined ? {} : { space: spaceOf(b.space) }) }, place())); },
+    [`PATCH /api/home-searches/${S}`]: async (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); const b = await d.readJson(req); return savedView(finds.update(m[1], { ...b, ...(b?.space === undefined ? {} : { space: spaceOf(b.space) }) }, nearOf(finds.get(m[1])?.userId ?? ''))); },
     [`DELETE /api/home-searches/${S}`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); if (!finds.remove(m[1])) throw d.fail(404, 'That search does not exist.'); return { ok: true }; },
     [`POST /api/home-searches/${S}/run`]: async (_q: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { const got = await finds.run(m[1]); return { news: got.length }; },
     'POST /api/home/game': async (req: any) => {
@@ -611,7 +683,7 @@ function install(d: PartDeps) {
       description: `${what} Write the search in one line, for example "${example}". Only the search words are sent. Tell the person the prices and links exactly as they are given here.`,
       parameters: { type: 'object', required: ['search'], properties: { search: { type: 'string', description: `The search in one line, for example "${example}". Up to 300 letters.` } } },
       summary: a => `Search with ${SERVICES[kind].name} for "${oneLine(String(a.search), 300)}"`,
-      async run(a, ctx: ToolCtx) { const p = core.people.get(ctx.userId); if (!p) throw new Error('That person does not exist.'); const spec = readSearch(kind, a.search, near(p)); allowed(p); count(p); return forModel(await search.look(kind, spec, ctx.signal)); },
+      async run(a, ctx: ToolCtx) { const p = core.people.get(ctx.userId); if (!p) throw new Error('That person does not exist.'); const spec = readSearch(kind, a.search, near(p)); allowed(p); count(p); return forModel(await search.look(kind, spec, ctx.signal, false, true)); },
     });
   }
 
