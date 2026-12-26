@@ -250,7 +250,7 @@ function row(r, now) {
   wait.addEventListener('click', () => act(wait, async () => { await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: { paused: !r.paused } }); await load(); }));
   return h('li', { class: 'rem-row' },
     h('div', { class: 'rem-when-col' }, h('div', { class: 'rem-when-line', text: plainWhen(r.dueAt, now) }),
-      r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: repeatWord(r.repeat) + (r.until ? ` until ${new Date(r.until).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}` : '') + (r.times ? `, ${plural(r.times, 'time')} to go` : '') })) : null,
+      r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: repeatWord(r.repeat) + (r.until ? ` until ${new Date(r.until).toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(new Date(r.until).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) })}` : '') + (r.times ? `, ${plural(r.times, 'time')} to go` : '') })) : null,
       r.ahead ? h('div', { class: 'rem-repeat' }, icon('bell', 14), h('span', { text: aheadWord(r.ahead) })) : null),
     h('div', { class: 'grow rem-body' },
       h('div', { class: 'rem-text', text: r.text }),
