@@ -6,8 +6,9 @@ import path from 'node:path';
 import type { Part } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
+import { timeUp } from './terminal.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
-import { findChecks, narrow, read, report, missing, clean, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
+import { findChecks, narrow, read, report, missing, clean, unfinished, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
 const CODE = /\.(m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php)$/i;
 const READ = 600_000;             // characters of output that are read for the result; they are not kept
@@ -101,7 +102,7 @@ export const part: Part = {
         what: { type: 'string', enum: WHATS, description: 'What to check: "tests" if left out.' },
         only: { type: 'string', description: 'Run only one test file (its path) or only the tests with this text in their name.' },
         failed: { type: 'boolean', description: 'true: run only what failed in the last run.' },
-        timeoutSeconds: { type: 'integer', description: 'Stop after this many seconds. 300 if left out, 600 at most.' },
+        timeoutSeconds: { type: 'integer', description: 'Stop after this many seconds. 300 if left out (60 with "only"), 600 at most.' },
       } },
       available: () => core.parts.terminal.term.where().some((w: any) => w.allowed),
       // Nothing would be run (no tests, or packages are missing): there is nothing to ask about. run() below then starts nothing.
@@ -117,10 +118,16 @@ export const part: Part = {
         const p = planOf(args, ctx);
         if (!p.check) throw Object.assign(new Error(p.say ?? 'Nothing was run.'), p.more ? { forModel: p.more } : {});
         const c = p.check, w = p.w!;
-        const r = await door.run(args, w.id, c.command, args.timeoutSeconds ?? 300, ctx, c.from);
+        const r = await door.run(args, w.id, c.command, args.timeoutSeconds ?? (args.only ? 60 : 300), ctx, c.from);
         const e = r.ended, out = clean(r.tail(READ)), ran = `Ran: ${c.command}`;
         // Only a run that came to an end says something about the code. Anything else is an error, so that it does not count as a try.
-        if (e.state === 'timed-out') throw new Error(`The check was stopped because it took longer than ${r.seconds} seconds, so nothing is known. Run a part of it with "only", or give it more time with "timeoutSeconds" (600 at most).`);
+        if (e.state === 'timed-out') {
+          // Some tests had ended: that is worth more than "nothing is known", and it names the one that hangs.
+          const known = c.what === 'tests' ? unfinished(out, p.look!) : null;
+          if (known) { last.delete(w.id); return `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; }
+          const end = out.trim().split('\n').slice(-12).join('\n').slice(-900);
+          throw Object.assign(new Error(`The check was stopped because it took longer than ${r.seconds} seconds, so nothing is known. ${args.only ? 'What was chosen with "only" never ended: something it waits for may never happen.' : 'Run a part of it with "only", or give it more time with "timeoutSeconds" (600 at most).'}`), end ? { forModel: `${ran}\nThe last it printed:\n${end}` } : {});
+        }
         if (e.state === 'stopped') throw new Error('The check was stopped before it ended.');
         if (e.exitCode === null) throw new Error(`The command could not be run.${e.note ? ` ${e.note}` : ''}`);
         const res = read(out, w.path), gone = res.found ? null : missing(out, e.exitCode);
@@ -137,6 +144,8 @@ export const part: Part = {
 
     core.parts.checks = {
       project: projectOf,
+      /** For run_command: what is known of a test run in this workspace that never came to its end. */
+      unfinished: (workspaceId: string, out: string): string | null => unfinished(out, lookAt(workspaceId)),
       /** For plan.ts, when an answer wants to end: code was changed in a project that has tests, and nothing was tried since. */
       nudge(job: Job, ctx: ToolCtx): string | null {
         if (!job.workspaceId || !job.touchedAny?.some(f => CODE.test(f)) || !core.tools.offer(ctx, ['check_project']).length) return null;

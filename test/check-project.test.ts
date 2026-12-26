@@ -190,3 +190,18 @@ test('code changed in a project with tests, and the answer wants to end without 
     assert.equal(sentBack(j), 0);
   } finally { await b.rig.close(); }
 });
+
+test('a test that never ends: the model hears which one, and what the others said', async () => {
+  const b = await bench({ 'calc.js': 'exports.add = (a, b) => a + b;\n',
+    'test/calc.test.js': 'const test = require("node:test"), assert = require("node:assert");\ntest("adds", () => {});\ntest("is wrong", () => { assert.equal(1, 2); });\ntest("waits for ever", async () => {\n  setInterval(() => {}, 1000);\n  await new Promise(() => {});\n});\ntest("after it", () => {});\n' });
+  try {
+    let r = await b.use({ timeoutSeconds: 4 });
+    assert.match(r.text, /IT NEVER CAME TO ITS END\. Until then 1 test passed and 1 failed\./);
+    assert.match(r.text, /"waits for ever" \(test\/calc\.test\.js:4\)[\s\S]*> {3}4\| test\("waits for ever"/);
+    assert.match(r.text, /These failed before that:\n- is wrong\n/);
+    r = await b.rig.core.tools.call({ id: 'c', name: 'run_command', args: { command: 'node --test', timeoutSeconds: 4 } }, b.ctx());
+    assert.match(r.text, /took longer than 4 seconds[\s\S]*"waits for ever" \(test\/calc\.test\.js:4\)/);
+    r = await b.use({ only: 'waits for ever', timeoutSeconds: 2 });
+    assert.equal(r.ok, false); assert.match(r.text, /What was chosen with "only" never ended/);
+  } finally { await b.rig.close(); }
+});

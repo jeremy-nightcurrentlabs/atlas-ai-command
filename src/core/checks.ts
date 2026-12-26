@@ -355,6 +355,61 @@ export function missing(outIn: string, exitCode: number | null): string | null {
   return line && exitCode !== 0 ? line.trim().slice(0, 240) : null;
 }
 
+// ---- a run that never came to its end ----
+
+/** One test that has ended, as the test programs print it: "✔ name (3ms)", "ok 1 - name", "test_a.py::test_b PASSED". */
+const ENDED = /^[ \t]*(?:([✔✓✖✗×]) (.+?)(?: \(?[\d.]+ ?m?s\)?)?|(not ok|ok) \d+ - (.+?)|(\S+::\S+) (PASSED|FAILED|ERROR)\b.*)[ \t]*$/gm;
+export const ONE_ENDED = new RegExp(ENDED.source, 'm');
+/** A command that runs all tests, not a chosen one: for one alone the time that was asked for counts, however silent it is. */
+export const allTests = (command: string) => /\b(tests?|vitest|jest|mocha|pytest|unittest)\b/i.test(command) && !/name-pattern|--grep|--filter| -(k|t|g|run) /.test(command);
+export const QUIET_MS = 30_000;
+const DEFINED = /(?:^|[^\w.])(?:test|it)(?:\.\w+)?\(\s*(?:'((?:[^'\\]|\\.)+)'|"((?:[^"\\]|\\.)+)"|`((?:[^`\\]|\\.)+)`)|^[ \t]*(?:async )?def (test_\w+)/gm;
+
+/** The project's test files, as far as they are where tests usually are. */
+function testFiles(look: Look): string[] {
+  const files: string[] = [];
+  const walk = (dir: string, deep: number, inTests: boolean) => {
+    for (const e of look.names(dir)) {
+      if (files.length >= 60) return;
+      const at = dir ? `${dir}/${e.name}` : e.name;
+      if (e.dir) { if (deep < 4 && !/^(node_modules|\.|dist$|build$|out$|venv$)/.test(e.name)) walk(at, deep + 1, inTests || /^(tests?|__tests__|spec)$/i.test(e.name)); }
+      else if (JS_TEST.test(e.name) || PY_TEST.test(e.name) || inTests && /\.[cm]?[jt]sx?$/.test(e.name)) files.push(at);
+    }
+  };
+  walk('', 0, false);
+  return files;
+}
+
+/**
+ * What is known of a test run that was stopped because it did not end: what had passed and failed until then, and which test
+ * it hangs in, which is the one that stands after the last one that ended. Null when no test had ended yet.
+ */
+export function unfinished(outIn: string, look: Look): string | null {
+  // Node sums up when it is told to end, and would count whole files as tests there.
+  const ended = [...clean(outIn).split(/^\W*(?:Interrupted while running|failing tests):/m)[0].matchAll(ENDED)].map(m => ({ name: (m[2] ?? m[4] ?? m[5].split('::').at(-1)!).trim(), ok: m[1] ? /[✔✓]/.test(m[1]) : m[3] ? m[3] === 'ok' : m[6] === 'PASSED' }));
+  if (!ended.length) return null;
+  const names = new Set(ended.map(e => e.name)), bad = [...new Set(ended.filter(e => !e.ok).map(e => e.name))], good = ended.filter(e => e.ok).length;
+  const said = [`RESULT: IT NEVER CAME TO ITS END. Until then ${plural(good, 'test')} passed and ${bad.length} failed.`];
+  let hangs: Failure | undefined, home = '';
+  for (const e of [...ended].reverse()) {
+    for (const file of testFiles(look)) {
+      const text = look.text(file), all = [...text.matchAll(DEFINED)].map(m => ({ name: (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\\(.)/g, '$1'), line: text.slice(0, m.index! + m[0].length).split('\n').length }));
+      const i = all.findIndex(t => t.name === e.name);
+      if (i < 0) continue;
+      const next = all.slice(i + 1).find(t => !names.has(t.name));
+      home = file; if (next) hangs = { name: next.name, file, line: next.line, message: '' };
+      break;
+    }
+    if (home) break;
+  }
+  if (hangs) said.push(`The test that did not end is most likely "${cut(hangs.name, 120)}" (${hangs.file}:${hangs.line}), because it is the next one in the file:`, near(look, hangs), 'Something it waits for never happens. Find out what, in the code first and then in the test, before you run all tests again.');
+  else said.push(`${home ? `All tests of ${home} ended, but the program did not` : 'Atlas could not see which test it hangs in'}: something may still be running, such as a timer, a server or an open connection that is never closed.`);
+  if (bad.length) said.push(`These failed before that:\n${bad.slice(0, MOST_SHOWN).map(n => `- ${cut(n, 120)}`).join('\n')}`);
+  const one = hangs?.name ?? bad[0];
+  if (one) said.push(`To see why one of them goes wrong, run it alone: check_project with "only" set to words from its name.`);
+  return said.join('\n');
+}
+
 // ---- the answer for the model ----
 
 const MOST_SHOWN = 8, MOST_TEXT = 3600;
