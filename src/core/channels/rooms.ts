@@ -5,7 +5,7 @@ import type { Store } from '../store.ts';
 type Kind = { name: string; many: boolean; commands: string[]; tools?: string[]; also?: string[] };
 /** One kind of thing that can be off in a room. A command that belongs to two kinds is off only when both are. Other parts may add theirs. */
 export const KINDS: Record<string, Kind> = {
-  games: { name: 'Games and bets', many: true, commands: ['trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'bet', 'wager', 'bank'], also: ['game', 'bets'] },
+  games: { name: 'Games and bets', many: true, commands: ['trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'dispute', 'bet', 'wager', 'bank'], also: ['game', 'bets'] },
   polls: { name: 'Polls', many: true, commands: ['poll', 'vote', 'endpoll', 'done', 'finished', 'reveal'] },
   searches: { name: 'Searches for things and cars to buy', many: true, commands: ['find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl'], tools: ['find_items', 'find_cars'], also: ['shopping'] },
   events: { name: 'Events', many: true, commands: ['events', 'event'] },

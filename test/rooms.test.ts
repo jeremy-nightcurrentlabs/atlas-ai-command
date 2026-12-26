@@ -107,7 +107,7 @@ test('a question in a room reaches the web, also from other people and without t
     rig.core.parts.home.search.setCap('item', 2); assert.match(await c.next('@s', `.ask ${ask}`), /could not look this up on the web\. This month's 2 searches/); assert.equal(w.asked.length, 2);
     const plain = rig.core.brains.add({ name: 'No tools', kind: 'builtin-text', config: textCfg(1000, ['--no-tools', '1', '--words', '3']) }).row.id; rig.core.store.setSetting('channels.defaultBrain', plain); assert.equal(await c.next('@s', '.ask is it open'), 'w1 w2 w3');
     // The owner's .status tells what is set up and what went wrong, to nobody else and not in a shared or open room.
-    const st = await c.hear('@o', '.status', { room: 'own', direct: true }); assert.match(st, /Version \d/); assert.match(st, /Brave Search yes \(2 of 2 this month\), MarketCheck no, Alpaca/); assert.match(st, /Last trouble with Brave Search, Thu, Dec 24, 3:00 PM: This month's 2/); assert.ok(!st.includes('pretend-key'));
+    const st = await c.hear('@o', '.status', { room: 'own', direct: true }); assert.match(st, /Version \d/); assert.match(st, /Brave Search yes \(2 of 2 this month\), MarketCheck no, eBay no, Alpaca/); assert.match(st, /Last trouble with Brave Search, Thu, Dec 24, 3:00 PM: This month's 2/); assert.ok(!st.includes('pretend-key'));
     assert.doesNotMatch(await c.hear('@s', '.status', { room: 'own2', direct: true }), /Version|Keys/); assert.doesNotMatch(await c.hear('@o', '.status'), /Keys/); assert.doesNotMatch(await c.hear('@o', '.status', { room: 'own', direct: true, encrypted: false }), /Version|Keys/);
   } finally { c.conv.stop(); await rig.close(); }
 });

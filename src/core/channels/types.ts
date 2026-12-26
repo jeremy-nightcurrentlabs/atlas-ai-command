@@ -18,9 +18,14 @@ export type Incoming = {
   encrypted?: boolean;    // it arrived end-to-end encrypted (only then can it agree to anything on the owner's behalf)
 };
 
+/** Who is called by name in a message: their names on the network, the name as it stands in the text, or everyone in the room. */
+export type Mention = { ids: string[]; name?: string; room?: boolean };
+
 /** How the conversation logic answers into the room a message came from. */
 export type Reply = {
-  say(text: string): Promise<void>;
+  say(text: string, mention?: Mention): Promise<void>;
+  /** The names on the network of who is in this room, without Atlas. null when that is not known. */
+  members?(): string[] | null;
   /** Replaces the last thing said (for a "working on it" line that becomes the answer). Channels that cannot edit send a new message. */
   update?(text: string): Promise<void>;
   typing?(on: boolean): Promise<void>;
