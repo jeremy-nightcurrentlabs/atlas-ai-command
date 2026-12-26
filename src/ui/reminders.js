@@ -189,6 +189,8 @@ function row(r, now) {
     if (!(await confirmBox('Delete this reminder?', [`"${r.text.slice(0, 160)}"`, 'Its words are wiped from this PC.'], 'Delete it'))) return;
     act(del, async () => { await api(`/api/reminders/${r.id}`, { method: 'DELETE' }); toast('The reminder is deleted.'); await load(); });
   });
+  const wait = h('button', { type: 'button', class: 'btn small', 'data-key': 'rem-pause-' + r.id }, icon(r.paused ? 'open' : 'paused', 15), h('span', { text: r.paused ? 'Go on' : 'Pause' }));
+  wait.addEventListener('click', () => act(wait, async () => { await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: { paused: !r.paused } }); await load(); }));
   return h('li', { class: 'rem-row' },
     h('div', { class: 'rem-when-col' }, h('div', { class: 'rem-when-line', text: plainWhen(r.dueAt, now) }),
       r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: REPEAT_WORD[r.repeat] })) : null),
@@ -196,8 +198,9 @@ function row(r, now) {
       h('div', { class: 'rem-text', text: r.text }),
       h('div', { class: 'tool-tags' },
         h('span', { class: 'tag' }, icon(r.kind === 'ask' ? 'try' : 'bell', 14), h('span', { text: r.kind === 'ask' ? 'Atlas answers this' : 'Reminder' })),
+        r.paused ? h('span', { class: 'tag' }, icon('paused', 14), h('span', { text: 'Paused' })) : null,
         mine ? null : h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: `For ${personName(r.userId)}` })))),
-    h('div', { class: 'row wrap rem-acts' }, r.done ? null : edit, r.done ? null : done, del));
+    h('div', { class: 'row wrap rem-acts' }, r.done ? null : edit, r.done || (r.repeat === 'none' && !r.paused) ? null : wait, r.done ? null : done, del));
 }
 
 function renderOpen() {

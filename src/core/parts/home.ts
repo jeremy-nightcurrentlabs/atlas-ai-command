@@ -8,32 +8,43 @@ import { GAME_SPACE } from '../jobs.ts';
 import { ownSignIn } from '../brains/types.ts';
 import { plainWhen, type Reminder } from '../reminders.ts';
 import { readReminder, WHEN_HELP } from '../home/when.ts';
-import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type Looked, type Spec } from '../home/search.ts';
+import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
 import { Games } from '../home/games.ts';
 import { Bank, checked, Polls, readBet, readPoll } from '../home/together.ts';
 import { Paper, readSymbol, STOCKS, START_MONEY } from '../home/paper.ts';
+import { readEvents, sayEvents, whatsOn } from '../home/events.ts';
+import { research } from '../home/research.ts';
+import { Chatter, RoomLog } from '../home/room.ts';
 import { readShop } from '../home/page.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
 export const HERE = 'home:pc';
-export type Asker = { person: Person; space: string; solo: boolean; say: (text: string) => Promise<unknown> };
+export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown> };
 
-const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper']);
+const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule']);
+/** What may run by itself at a set time. */
+const TIMED = new Set(['find', 'search', 'car', 'cars', 'research', 'events', 'event', 'recap', 'scores', 'stats', 'paper', 'watchlist', 'reminders']);
 const DAILY = 20;                       // searches one person other than the owner may start in a day
+const DEEP = 20;                        // questions to research in a day, for everyone together
 const SHOW = 6;
 export const TOPICS: Record<string, string> = {
-  remind: ['Reminders', '.remind me friday 3pm call the vet', '.remind me in 20 minutes to stretch', '.remind me every monday 9am bins', 'You can also just write: remind me tomorrow at 9am to call Sam', '.reminders - your list', '.reminders done 2 - take number 2 off the list', '.reminders move 2 friday 5pm - another time', '.snooze 10 minutes - remind me of the last one again'].join('\n'),
-  find: ['Looking for things to buy', '.find standing desk under 300', '.find lego castle $50-120 on lego.com', '.watch standing desk under 300 - keep looking, and tell me when something new turns up or a price drops', '.watch last - keep looking for what I just searched', '.watchlist - what I am watching for', '.watchlist now 1, pause 1, resume 1 or remove 1'].join('\n'),
+  remind: ['Reminders', '.remind me friday 3pm call the vet', '.remind me in 20 minutes to stretch', '.remind me every monday 9am bins', 'You can also just write: remind me tomorrow at 9am to call Sam', '.reminders - your list', '.reminders done 2 - take number 2 off the list', '.reminders move 2 friday 5pm - another time', '.reminders rename 2 call the dentist', '.reminders pause 2 and resume 2', '.reminders week - only the next seven days', '.snooze 10 minutes - remind me of the last one again'].join('\n'),
+  find: ['Looking for things to buy', '.find standing desk under 300', '.find lego castle $50-120 on lego.com', '.watch standing desk under 300 - keep looking, and tell me when something new turns up or a price drops', '.watch last - keep looking for what I just searched', '.watch https://... - watch the price of one page, and whether it is sold out', '.watchlist - what I am watching for', '.watchlist now 1, pause 1, resume 1 or remove 1'].join('\n'),
   car: ['Looking for a car', '.car 2015-2020 honda civic under 15000 under 80000 miles within 50 miles of 19103', '.car watch ford f-150 2018 or newer under 30k - keep looking', '.watchlist - what I am watching for', 'These are cars at dealers in the United States.'].join('\n'),
   trivia: ['Trivia', '.trivia - five questions about anything', '.trivia space 10 easy - the topic, how many, how hard', '.a .b .c .d - your answer', '.next - show the answer and go on', '.repeat - the question once more', '.stop - end the game', '.scores - who has how many points', 'A model writes the questions, so now and then one is wrong. Send .next to skip it.'].join('\n'),
   price: ['What does it cost?', '.price - something from a real shop', '.price kitchen gadget - something of this kind', '.price https://... - a thing from a page you choose', '.guess 25 - your guess', '.done - show the price', 'The closest without going over wins. Playing alone, the points go by how close you are.'].join('\n'),
   poll: ['Polls', '.poll pizza or tacos', '.poll What do we watch? Up, Cars, Coco', '.poll - how it stands', '.vote 1 - your vote, which you can change', '.endpoll - close it and count'].join('\n'),
   bet: ['Betting on a game with others, with play money', '.bet 50 on Sam - Sam wins this game', '.bet all - everything, on yourself', '.bet - the bets on this game', '.bank - who has how much', 'Everyone starts with 1,000 Atlas Bucks. A right bet doubles what you set, a wrong one loses it. Bets close with the first answer or guess, and if you bet on somebody else you watch.'].join('\n'),
+  research: ['Looking something up properly', '.research which robot vacuum is best for dog hair', 'I search, read up to six pages, and answer with the sources. Each fact is checked: its words have to stand on the page.', 'It takes a few minutes. .stop ends it.'].join('\n'),
+  events: ['What is on near you', '.events in Austin this weekend', '.events jazz near Dallas TX next 14 days', '.schedule every thursday 6pm .events in Austin this weekend - every week by itself', 'Dates and places come from the pages of the events, never from a model.'].join('\n'),
+  schedule: ['Something I do by myself at a set time', '.schedule every thursday 6pm .events in Austin this weekend', '.schedule every weekday 8am .paper portfolio', '.schedule tomorrow at 7am what should I pack for a day at the beach?', 'They stand in .reminders with your other reminders, and can be moved, paused and taken off there.'].join('\n'),
+  recap: ['A summary of this room', '.recap - the last 50 messages', '.recap 200', '.recap on and .recap off - the owner chooses whether I keep what is said here. I keep up to 300 messages for a week, only on the PC of the owner. Off wipes them.'].join('\n'),
+  chatter: ['Now and then a word from me', '.chatter on - at moments nobody can guess I post a joke, a riddle or a question, by day and only when the room is quiet', '.chatter now - one right away', '.chatter off', 'Nothing of what is said here goes into it.'].join('\n'),
   paper: ['Paper trading: pretend money, real stock prices', '.paper start - you get $100,000 of pretend money', '.paper buy $500 AAPL, or .paper buy 5 shares AAPL', '.paper sell all AAPL, or .paper sell 5 shares AAPL', '.paper portfolio, .paper history and .paper performance', '.paper quote AAPL MSFT', '.paper watch AAPL, .paper watch and .paper unwatch AAPL', '.paper leaderboard - who is doing best', 'Nothing is ever really bought, and none of this is advice.'].join('\n'),
 };
-const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper' };
-export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing> and .watchlist - keep looking, and hear when something turns up', '.trivia <topic> and .price - games, and .scores', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.help remind, find, car, trivia, price, poll, bet or paper - more about one of them'].join('\n');
+const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper', research: 'research', deepdive: 'research', events: 'events', event: 'events', schedule: 'schedule', recap: 'recap', chatter: 'chatter', alive: 'chatter' };
+export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing or link> and .watchlist - keep looking, and hear when something turns up or a price changes', '.events in <town> this weekend - what is on', '.research <question> - look it up properly, with sources', '.schedule every friday 6pm .events in <town> this weekend - do it by myself', '.trivia <topic> and .price - games, and .scores', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.recap - what was said here, .chatter - now and then a word from me, .stats - who asked for how much', '.help remind, find, car, events, research, schedule, trivia, price, poll, bet, paper, recap or chatter - more about one of them'].join('\n');
 
 const live = new Map<Core, { stop(): Promise<void> }>();
 const REMIND = /^(?:(?:hey |hi |ok )?@?atlas[,:!]? +)?(?:please |(?:can|could|would|will) you (?:please )?)?remind (me|us)\b/i;
@@ -46,9 +57,9 @@ function install(d: PartDeps) {
   const search = new Search({ store, root: core.paths.root, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
     fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch,
     page: async (u, signal) => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); } });
-  const place = (): { zip?: string; radius?: number } => store.getSetting('home.place', {});
+  const place = (): { zip?: string; radius?: number; town?: string } => store.getSetting('home.place', {});
   /** The saved ZIP code is the owner's own: nobody else's search uses it, or says it aloud in a room. */
-  const near = (p: Person) => (p.role === 'owner' ? place() : {});
+  const near = (p: Person): { zip?: string; radius?: number; town?: string } => (p.role === 'owner' ? place() : {});
   const nameOf = (id: string) => (id === 'owner' ? core.people.get('owner')?.name ?? 'Owner' : core.people.get(id)?.name ?? 'Someone');
   const tell = (event: string, data: unknown) => d.send(event, data);
 
@@ -74,6 +85,12 @@ function install(d: PartDeps) {
   const finds = new Finds({ store, now: () => rem.now(), look: (k, p, signal) => search.look(k, p, signal), changed: d.changed,
     may: id => { const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } },
     news(s: Saved, n: News[]) {
+      if (s.kind === 'page') {
+        const x = n[0], price = `$${x.find.price!.toLocaleString('en-US')}`, was = x.was === null ? '' : `$${x.was.toLocaleString('en-US')}`;
+        const said = x.state === 'gone' ? 'Sold out' : x.state === 'back' ? `There again, for ${price}${was ? ` (was ${was})` : ''}` : `Now ${price}, was ${was}`;
+        tell('home-news', { id: s.id, userId: s.userId, title: s.spec.words, lines: [said], more: 0 });
+        reach(s.space, `${s.spec.words}\n${said}\n${x.find.url}`).catch(() => {}); return;
+      }
       const top = n.slice(0, SHOW), head = `${n.length === 1 ? 'Something new' : `${n.length} new things`} for "${sayWords(s.kind, s.spec)}"`;
       tell('home-news', { id: s.id, userId: s.userId, title: head, lines: top.map(x => `${x.find.title}: $${x.find.price!.toLocaleString('en-US')}${x.was !== null ? `, was $${x.was.toLocaleString('en-US')}` : ''}`), more: n.length - top.length });
       reach(s.space, `${head}:\n\n${top.map(x => findLine(x.find, x.was)).join('\n\n')}${n.length > top.length ? `\n\nAnd ${n.length - top.length} more on the Home screen.` : ''}`).catch(() => {});
@@ -96,16 +113,17 @@ function install(d: PartDeps) {
 
   // ---------- games
 
-  const write = (a: { system: string; user: string }, userId: string, signal: AbortSignal) => new Promise<string>((resolve, reject) => {
+  const NEEDS = 'There is no text model you may use yet, and this needs one.';
+  const write = (a: { system: string; user: string }, userId: string, signal: AbortSignal, what = 'The answer') => new Promise<string>((resolve, reject) => {
     const usable = core.brains.list().filter(b => b.caps.text && !b.pool && core.people.mayUse(userId, b)), auto = core.mesh.can(userId, 'text');
     const brain = auto ? 'auto' : usable.find(b => !ownSignIn(b))?.row.id;
-    if (!brain) return reject(new HomeError(409, 'There is no text model you may use yet, and a game needs one to write the questions.'));
+    if (!brain) return reject(new HomeError(409, what === 'The questions' ? 'There is no text model you may use yet, and a game needs one to write the questions.' : NEEDS));
     const job = core.jobs.submitText({ userId, space: GAME_SPACE, brainId: brain, messages: [{ role: 'system', content: a.system }, { role: 'user', content: a.user }], maxTokens: 6000, tools: false });
     const halt = () => { core.jobs.stopJob(job.id).catch(() => {}); };
     const end = (j: any) => {
       if (j.id !== job.id) return;
       core.jobs.off('finished', end); signal.removeEventListener('abort', halt);
-      if (j.result === 'ok') resolve(String(j.partial ?? '')); else reject(new HomeError(j.result === 'stopped' ? 409 : 502, j.result === 'stopped' ? 'The game was stopped.' : `The questions could not be written: ${j.detail || 'the model had a problem'}.`));
+      if (j.result === 'ok') resolve(String(j.partial ?? '')); else reject(new HomeError(j.result === 'stopped' ? 409 : 502, j.result === 'stopped' ? what === 'The questions' ? 'The game was stopped.' : 'Stopped.' : `${what} could not be written: ${j.detail || 'the model had a problem'}.`));
     };
     core.jobs.on('finished', end); signal.addEventListener('abort', halt);
     if (job.result) end(job);
@@ -124,7 +142,7 @@ function install(d: PartDeps) {
     if (!pick) throw new HomeError(404, `I found nothing of the kind "${oneLine(theme, 60)}" with a price I could check. Try another word.`);
     return pick;
   };
-  const games = new Games({ store, name: nameOf, write, product, changed: d.changed, now: () => rem.now(), over: (id, winners, quitter) => bank.settle(id, winners, quitter), bets: id => bank.of(id) });
+  const games = new Games({ store, name: nameOf, write: (a, u, s) => write(a, u, s, 'The questions'), product, changed: d.changed, now: () => rem.now(), over: (id, winners, quitter) => bank.settle(id, winners, quitter), bets: id => bank.of(id) });
   const bank = new Bank({ store, name: nameOf, changed: d.changed, now: () => rem.now() }), polls = new Polls({ store, name: nameOf, changed: d.changed, now: () => rem.now() });
   const paper = new Paper({ store, root: core.paths.root, name: nameOf, changed: d.changed, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
     fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch, may: id => { const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } } });
@@ -137,11 +155,65 @@ function install(d: PartDeps) {
   };
   const betOn = (space: string, userId: string, on: string, amount: number | 'all') => { games.sweep(); return bank.place(games.bettable(space, userId), userId, on, amount); };
 
+  // ---------- research, events, and the life of a room
+
+  /** Longer work of one person in one room. .stop ends it, and the same kind is not started twice in a room. */
+  const busy = new Map<string, { halt: AbortController; userId: string; what: string }>();
+  const work = async (what: string, a: Asker, run: (signal: AbortSignal) => Promise<string>): Promise<string> => {
+    const key = `${a.space}|${what}`; if (busy.has(key)) throw new HomeError(409, `I am still busy with the last ${what} here. Wait for it, or send .stop.`);
+    const halt = new AbortController(); busy.set(key, { halt, userId: a.person.id, what }); stops.add(halt);
+    try { return await run(AbortSignal.any([halt.signal, AbortSignal.timeout(20 * 60_000)])); }
+    catch (e) { if (halt.signal.aborted) throw new HomeError(409, 'Stopped.'); throw e; }
+    finally { busy.delete(key); stops.delete(halt); }
+  };
+  const stopWork = (space: string, userId: string): boolean => { const mine = [...busy].filter(([k, b]) => k.startsWith(space + '|') && b.userId === userId); for (const [, b] of mine) b.halt.abort(); return mine.length > 0; };
+  const readPage = async (u: string, signal: AbortSignal) => { await core.safety.allowUrl(u); if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); };
+  const today = () => new Date(rem.now()).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  let deep = { day: '', n: 0 };
+  const lookUp = (question: string, a: Asker) => {
+    if (question.length < 5) throw new HomeError(400, 'What should I look up? For example: .research which robot vacuum is best for dog hair');
+    if (question.length > 500) throw new HomeError(400, 'That is too long. Use up to 500 letters.');
+    if (!search.ready('item')) throw new HomeError(409, `Research needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches.`);
+    if (busy.has(`${a.space}|research`)) throw new HomeError(409, 'I am still busy with the last research here. Wait for it, or send .stop.');
+    count(a.person); const day = today(); if (deep.day !== day) deep = { day, n: 0 };
+    if (++deep.n > DEEP) throw new HomeError(429, `That was ${DEEP} questions to research today, which is all. More tomorrow.`);
+    return later(a, 'I am looking that up and reading the pages. This takes a few minutes.', () => work('research', a, s => research(question, { ask: (x, sig) => write(x, a.person.id, sig), web: (q, sig) => search.web(q, sig), page: readPage, today }, s)));
+  };
+  const events = (rest: string, a: Asker) => {
+    const ask = readEvents(rest, rem.now(), near(a.person).town ?? '');
+    if (!search.ready('item')) return `I cannot look for events by myself yet: that needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches. This page has the search filled in:\n\nhttps://www.google.com/search?q=${encodeURIComponent(`${ask.what} events in ${ask.place} ${ask.when}`.trim())}`;
+    count(a.person);
+    return later(a, `Looking for ${ask.what || 'what is on'} in ${ask.place} ${ask.when}...`, () => work('events', a, async s => sayEvents(ask, await whatsOn(ask, { web: (q, sig) => search.web(q, sig), page: readPage }, s))));
+  };
+  const roomLog = new RoomLog({ store, name: nameOf, now: () => rem.now(), changed: d.changed });
+  const chatter = new Chatter({ store, name: nameOf, now: () => rem.now(), changed: d.changed, ask: (x, userId, signal) => write(x, userId, signal ?? AbortSignal.timeout(5 * 60_000)), speak: reach, busy: space => !!games.playing(space),
+    may: id => { const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } } });
+  const ownerOnly = (a: Asker) => { if (a.person.role !== 'owner') throw new HomeError(403, 'Only the owner can turn that on or off.'); };
+  const stats = (space: string): string => {
+    const from = rem.now() - 30 * 86_400_000, rows = store.all<{ user_id: string; kind: string; n: number }>("SELECT user_id, kind, COUNT(*) n FROM usage WHERE at >= ? AND space = ? AND result = 'ok' GROUP BY user_id, kind", from, space), by = new Map<string, { text: number; image: number }>();
+    for (const r of rows) { const x = by.get(r.user_id) ?? { text: 0, image: 0 }; if (r.kind === 'image') x.image += r.n; else if (r.kind === 'text') x.text += r.n; by.set(r.user_id, x); }
+    const l = [...by].sort((x, y) => y[1].text + y[1].image - x[1].text - x[1].image).map(([id, x]) => `${nameOf(id)}: ${x.text} ${x.text === 1 ? 'answer' : 'answers'}, ${x.image} ${x.image === 1 ? 'picture' : 'pictures'}`);
+    return [l.length ? 'Here in the last 30 days:' : 'Nobody asked me anything here in the last 30 days.', ...l, '', games.scoreText()].join('\n');
+  };
+  const schedule = (rest: string, a: Asker): string => {
+    if (!rest) return TOPICS.schedule;
+    if (rest.length > 2300) throw new HomeError(400, 'That is too long. Use up to 2,000 letters.');
+    // A command only when nothing but a time stands before it: "tomorrow 7am what is new in .net" is a question.
+    const at = rest.search(/(?:^|\s)\.[a-z]/i); let cmd = at < 0 ? null : /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rest.slice(at).trim());
+    if (cmd) { try { readReminder(`"x" ${rest.slice(0, at).trim()}`, rem.now()); } catch (e) { try { readReminder(rest, rem.now()); cmd = null; } catch { throw e; } } }
+    if (cmd && !TIMED.has(cmd[1].toLowerCase())) throw new HomeError(400, `I cannot do .${cmd[1]} by myself at a set time. These work: ${[...TIMED].filter(x => !['search', 'cars', 'event'].includes(x)).map(x => '.' + x).join(', ')}.`);
+    // In a room that is not encrypted, the chat server could write in the owner's name. A brain works for the owner with the owner's tools, so that is not set up from there.
+    if (!cmd && a.person.role === 'owner' && a.encrypted === false) throw new HomeError(403, 'I only take a question for later from you in an encrypted room or on the Atlas screens. A command, such as .events, works here too.');
+    const r = cmd ? readReminder(`"x" ${rest.slice(0, at).trim()}`, rem.now()) : readReminder(rest, rem.now()), text = cmd ? rest.slice(at).trim() : r.text;
+    const made = rem.create(a.person.id, { text, dueAt: r.dueAt, repeat: r.repeat, ask: true, space: a.space.slice(0, 80) });
+    return `I will do this by myself ${say1(made)}`;
+  };
+
   // ---------- reminders in words
 
   const REPEAT: Record<string, string> = { daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month' };
   const mine = (p: Person): Reminder[] => rem.open(p.id);
-  const say1 = (r: Reminder) => `${plainWhen(r.dueAt)}${r.repeat === 'none' ? '' : `, ${REPEAT[r.repeat]}`}: ${r.text}`;
+  const say1 = (r: Reminder) => `${plainWhen(r.dueAt)}${r.repeat === 'none' ? '' : `, ${REPEAT[r.repeat]}`}${r.paused ? ' (paused)' : ''}: ${r.text}`;
   // A number means the list this person saw last in this place, even when one of it has come due since.
   const shown = new Map<string, string[]>();
   const numbered = (a: Asker, n: string): Reminder => {
@@ -157,6 +229,11 @@ function install(d: PartDeps) {
   const remind = (rest: string, a: Asker): string => {
     let m: RegExpExecArray | null;
     if (!rest || /^(?:list|show|all)$/i.test(rest)) { const l = mine(a.person); if (shown.size > 500) shown.clear(); shown.set(a.space + a.person.id, l.slice(0, 30).map(r => r.id)); return l.length ? ['Your reminders:', ...l.slice(0, 30).map((r, i) => `${i + 1}. ${say1(r)}`)].join('\n') : `You have no reminders. ${WHEN_HELP}`; }
+    if (/^week$/i.test(rest)) { const l = mine(a.person).filter(r => !r.paused && r.dueAt < rem.now() + 7 * 86_400_000); return l.length ? ['The next seven days:', ...l.slice(0, 30).map(r => say1(r))].join('\n') : 'Nothing in the next seven days.'; }
+    if (/^clear(?: all)?$/i.test(rest)) { const n = mine(a.person).length; return n ? `That takes all ${n} of your reminders off the list. Send .reminders clear yes if you are sure.` : 'You have no reminders.'; }
+    if (/^clear yes$/i.test(rest)) { const l = mine(a.person); for (const r of l) rem.remove(r.id); return `Taken off the list: ${l.length}.`; }
+    if ((m = /^(pause|resume) (\d{1,3})$/i.exec(rest))) { const r = numbered(a, m[2]), on = /^p/i.test(m[1]); return `${on ? 'Paused' : 'On again'}: ${say1(rem.update(r.id, { paused: on }))}`; }
+    if ((m = /^rename (\d{1,3}) (?:to )?([\s\S]+)$/i.exec(rest))) { const r = numbered(a, m[1]); if (r.kind === 'ask') throw new HomeError(400, 'Take that one off and set it again with .schedule.'); return `Changed: ${say1(rem.update(r.id, { text: m[2] }))}`; }
     if (/^(?:help|\?)$/i.test(rest)) return TOPICS.remind;
     if ((m = /^(?:done|remove|delete|cancel) (\d{1,3})$/i.exec(rest))) { const r = numbered(a, m[1]); rem.remove(r.id); return `Taken off the list: ${r.text}`; }
     if ((m = /^move (\d{1,3}) (?:to )?(.+)$/i.exec(rest))) { const r = numbered(a, m[1]), w = readReminder(`"x" ${m[2]}`, rem.now()); return `Moved to ${say1(rem.update(r.id, { dueAt: w.dueAt, ...(w.repeat === 'none' ? {} : { repeat: w.repeat }) }))}`; }
@@ -172,6 +249,19 @@ function install(d: PartDeps) {
 
   // ---------- the watch list
 
+  const watchPage = async (address: string, note: string, a: Asker): Promise<string> => {
+    let u: URL; try { u = new URL(address); } catch { throw new HomeError(400, 'That is not a web address.'); }
+    if (u.protocol !== 'https:' || u.username || u.password) throw new HomeError(400, 'I only watch ordinary https pages.');
+    u.hash = ''; allowed(a.person); count(a.person);
+    return later(a, 'Reading that page...', async () => {
+      const halt = new AbortController(); stops.add(halt);
+      try {
+        const got = await search.look('page', { words: '', url: u.href }, halt.signal), f = got.finds[0], s = finds.add(a.person.id, 'page', { words: oneLine(note || got.title!, 120), url: u.href }, { space: a.space.slice(0, 80) });
+        finds.first(s, got);
+        return `I am watching number ${s.no}: ${got.title}. ${f ? `It costs $${f.price!.toLocaleString('en-US')} now.` : 'It is sold out right now.'} I look every ${s.everyHours} hours and tell you when that changes.`;
+      } finally { stops.delete(halt); }
+    });
+  };
   const lineOf = (s: Saved) => `${s.no}. ${sayWords(s.kind, s.spec)}${s.paused ? ' (paused)' : `, every ${s.everyHours} hours`}${s.trouble ? `. Last time it did not work: ${s.trouble}` : ''}`;
   const watchAdd = async (kind: Kind, spec: Spec, a: Asker): Promise<string> => {
     if (!search.ready(kind)) return byHand(kind, spec);
@@ -187,14 +277,14 @@ function install(d: PartDeps) {
       const s = finds.list(a.person.id).find(x => x.no === Number(m![2])); if (!s) throw new HomeError(404, `There is no number ${m[2]} on your list. Send .watchlist to see it.`);
       const w = m[1].toLowerCase(), words = `"${sayWords(s.kind, s.spec)}"`;
       if (w === 'pause' || w === 'resume') { finds.update(s.id, { paused: w === 'pause' }, place()); return w === 'pause' ? `Paused: ${words}.` : `Watching again for ${words}.`; }
-      if (['now', 'check', 'run'].includes(w)) { allowed(a.person); count(a.person); return later(a, `Looking for ${words}...`, async () => { const n = await finds.run(s.id); return n.length ? '' : `Nothing new for ${words}.`; }); }
+      if (['now', 'check', 'run'].includes(w)) { allowed(a.person); count(a.person); return later(a, `Looking for ${words}...`, async () => { const n = await finds.run(s.id); return n.length ? '' : s.kind === 'page' ? `No change: ${words}${finds.found(s.id)[0] ? `, $${finds.found(s.id)[0].price!.toLocaleString('en-US')}` : ''}.` : `Nothing new for ${words}.`; }); }
       finds.remove(s.id); return `No longer watching for ${words}.`;
     }
     return null;
   };
 
   /** Longer work: a short note first, and the answer later, by itself. Gives back '' because all of it is said here. */
-  const later = async (a: Asker, note: string, work: () => Promise<string>): Promise<string> => { await a.say(note); work().then(async t => { if (t) await a.say(t); }, async e => { if (live.has(core)) await a.say(plain(e)); }).catch(() => {}); return ''; };
+  const later = async (a: Asker, note: string, work: () => Promise<string>): Promise<string> => { if (a.wait) return work(); await a.say(note); work().then(async t => { if (t) await a.say(t); }, async e => { if (live.has(core)) await a.say(plain(e)); }).catch(() => {}); return ''; };
   const plain = (e: unknown) => (status(e) ? (e as Error).message : 'Something went wrong on my side. Please try again.');
 
   const command = async (name: string, rest: string, a: Asker): Promise<string> => {
@@ -205,6 +295,7 @@ function install(d: PartDeps) {
       case 'snooze': return snooze(rest, a);
       case 'watch': case 'watchlist': case 'wl': {
         const known = await watchlist(rest, a); if (known !== null) return known;
+        const page = /^(?:add )?(https?:\/\/\S+)(?:\s+([\s\S]*))?$/i.exec(rest); if (page) return watchPage(page[1], page[2] ?? '', a);
         if (/^(?:last|that|this|it)$/i.test(rest)) { const l = lastAsked.get(a.space + a.person.id); if (!l) throw new HomeError(404, 'You have not searched for anything here yet. Try .find standing desk under 300.'); return watchAdd(l.kind, l.spec, a); }
         const car = /^cars?\s+/i.exec(rest);
         return watchAdd(car ? 'car' : 'item', readSearch(car ? 'car' : 'item', car ? rest.slice(car[0].length) : rest.replace(/^(?:for|add)\s+/i, ''), near(a.person)), a);
@@ -229,6 +320,24 @@ function install(d: PartDeps) {
       case 'done': case 'finished': case 'reveal': return games.playing(a.space) === 'trivia' ? games.next(a.space) : games.playing(a.space) !== 'price' && polls.get(a.space) ? polls.end(a.space) : games.finish(a.space);
       case 'item': case 'repeat': return games.again(a.space);
       case 'scores': case 'leaderboard': return games.scoreText();
+      case 'research': case 'deepdive': return rest ? lookUp(rest, a) : TOPICS.research;
+      case 'events': case 'event': return rest ? events(rest, a) : TOPICS.events;
+      case 'schedule': return schedule(rest, a);
+      case 'stats': return stats(a.space);
+      case 'recap': {
+        const m = /^(on|off)$/i.exec(rest);
+        if (m) { ownerOnly(a); if (a.space === HERE) throw new HomeError(400, 'That is for chat rooms. The conversation on this screen is only kept while Atlas runs.'); roomLog.turn(a.space, /^on$/i.test(m[1])); return /^on$/i.test(m[1]) ? 'From now on I keep what is said in this room for .recap: up to 300 messages, for a week, on the PC of the owner. Everyone here should know that. .recap off wipes it.' : 'I no longer keep what is said here, and what I had is wiped.'; }
+        if (rest && !/^\d{1,4}$/.test(rest)) return TOPICS.recap;
+        const n = Math.max(5, Math.min(300, Number(rest) || 50));
+        if (!roomLog.on(a.space) || a.wait) return roomLog.recap(a.space, n, x => write(x, a.person.id, AbortSignal.timeout(10 * 60_000)));
+        return later(a, 'Reading back...', () => work('recap', a, s => roomLog.recap(a.space, n, x => write(x, a.person.id, s))));
+      }
+      case 'chatter': case 'alive': {
+        if (/^(?:on|start)$/i.test(rest)) { ownerOnly(a); if (a.space === HERE) throw new HomeError(400, 'That is for chat rooms. Here you can send .chatter now.'); chatter.turn(a.space, true, a.person.id); return 'I will say something here now and then: by day, when it is quiet, and never about what you talk about. .chatter off ends it.'; }
+        if (/^(?:off|stop|quiet)$/i.test(rest)) { ownerOnly(a); chatter.turn(a.space, false, a.person.id); return 'I keep quiet here until somebody speaks to me.'; }
+        if (/^(?:now|go|say something)$/i.test(rest)) { count(a.person); return later(a, 'Let me think...', () => work('chatter', a, s => chatter.write(a.person.id, s))); }
+        return `${TOPICS.chatter}\n\nIt is ${chatter.on(a.space) ? 'on' : 'off'} here.`;
+      }
       case 'poll':
         if (!rest) return polls.get(a.space) ? polls.show(a.space) : TOPICS.poll;
         if (/^(?:end|close|stop|done|finish)$/i.test(rest)) return polls.end(a.space);
@@ -249,7 +358,7 @@ function install(d: PartDeps) {
     }
   };
 
-  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
+  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper, roomLog]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
 
   /** For chats (conversations.ts). */
   core.parts.home = {
@@ -259,8 +368,20 @@ function install(d: PartDeps) {
     command: async (name: string, rest: string, a: Asker) => { try { return await command(name, rest, a); } catch (e) { if (!status(e)) throw e; return plain(e); } },
     /** "Remind me tomorrow at 9 to ..." in plain words: the answer when it can be read for certain, or null, and then a model answers. */
     plainly: (text: string, a: Asker): string | null => { const m = REMIND.exec(text); if (!m || /^\s*(?:again\s+)?(?:what|whats|what's|when|where|who|whom|whose|why|how|which|if|whether)\b/i.test(text.slice(m[0].length))) return null; try { allowed(a.person); return setReminder(text.slice(m[0].length), a); } catch { return null; } },
-    stopGame: (space: string, userId = '') => { const t = games.quit(space, userId); return t === null ? '' : `The game is over.${t ? ` ${t}` : ''} Start another with .trivia or .price.`; }, playing: (space: string) => games.playing(space),
-    search, finds, games, hooks, polls, bank, paper,
+    heard: (space: string, p: Person, text: string) => { chatter.heard(space); roomLog.heard(space, p.id, text); },
+    /** A command that was set for a time. null: these words are for a brain. */
+    scheduled: (r: Reminder): Promise<string> | null => {
+      const m = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(r.text), p = core.people.get(r.userId); if (!m || !TIMED.has(m[1].toLowerCase())) return null;
+      if (!p) return Promise.resolve('');
+      return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), { person: p, space: r.space, solo: true, wait: true, say: async () => {} });
+    },
+    /** A picture idea written out by a model, for .draw better. */
+    picture: async (idea: string, a: Asker) => work('picture', a, async s => (await write({ system: 'You turn a short idea into a description for a picture generator. Answer with the description only: one paragraph of at most 70 words, with the subject, the setting, the light, the colors and the style. Keep everything the idea says, and add nothing that changes its meaning.', user: idea }, a.person.id, AbortSignal.any([s, AbortSignal.timeout(3 * 60_000)]))).replace(/\s+/g, ' ').trim().slice(0, 1500) || idea),
+    /** Ends the longer work of one person in a room. */
+    stopWork, stopGame: (space: string, userId = '') => {
+      if (stopWork(space, userId)) return 'Stopping.';
+      const t = games.quit(space, userId); return t === null ? '' : `The game is over.${t ? ` ${t}` : ''} Start another with .trivia or .price.`; }, playing: (space: string) => games.playing(space),
+    search, finds, games, hooks, polls, bank, paper, roomLog, chatter,
   };
 
   // ---------- the Home screen
@@ -272,10 +393,10 @@ function install(d: PartDeps) {
   core.parts.channels?.voice('home', () => reply);
 
   const words = (b: any, max = 300): string => { if (typeof b?.text !== 'string' || !b.text.trim()) throw d.fail(400, 'Type a few words first.'); if (b.text.length > max) throw d.fail(400, `That is too long. Use up to ${max} letters.`); return b.text.trim(); };
-  const kindOf = (v: unknown): Kind => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
+  const kindOf = (v: unknown): ServiceKind => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
   const savedView = (s: Saved) => ({ ...s, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
-  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|paper(?!\s+start\s+over))\b/i;
+  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;
   const player = (b: any): string => { const id = b?.userId ?? 'owner'; if (typeof id !== 'string' || !core.people.get(id)) throw d.fail(400, 'That person does not exist.'); return id; };
   const S = '([0-9a-f]{12})';
 
@@ -284,7 +405,7 @@ function install(d: PartDeps) {
       searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
       const text = words(await d.readJson(req), 12_000);
-      if ((text.startsWith('.') && !SAFE.test(text)) || REMIND.test(text)) d.pin(req);
+      if ((text.startsWith('.') && !SAFE.test(text)) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
       if (!core.parts.channels) throw d.fail(503, 'The chat is not ready yet.');
       put('you', text);
       // Not waited for: what is said comes back line by line.
@@ -297,6 +418,7 @@ function install(d: PartDeps) {
       d.pin(req); const b = await d.readJson(req);
       if (b?.cap !== undefined) search.setCap(kindOf(b.kind), b.cap);
       if (b?.zip !== undefined) { if (b.zip !== '' && !/^\d{5}$/.test(b.zip)) throw d.fail(400, 'A ZIP code has five numbers.'); store.setSetting('home.place', { ...place(), zip: b.zip || undefined }); }
+      if (b?.town !== undefined) { if (typeof b.town !== 'string' || b.town.length > 60 || /[\p{Cc}<>"]/u.test(b.town)) throw d.fail(400, 'Type the name of a town.'); store.setSetting('home.place', { ...place(), town: b.town.trim() || undefined }); }
       d.changed(); return { services: search.view(), place: place() };
     },
     'POST /api/home/look': async (req: any) => {
@@ -304,6 +426,12 @@ function install(d: PartDeps) {
       if (!search.ready(kind)) return { ...base, finds: null };
       const l = await lookOnce(kind, spec, core.people.get('owner')!);
       return { ...base, finds: l.finds.slice(0, 30), near: l.near.slice(0, 5), note: l.note };
+    },
+    'POST /api/home-searches/page': async (req: any) => {
+      d.pin(req); const b = await d.readJson(req), had = new Set(finds.list('owner').map(s => s.id));
+      const said = await command('watch', words(b, 2000), { person: core.people.get('owner')!, space: spaceOf(b?.space), solo: true, wait: true, say: async () => {} });
+      const made = finds.list('owner').find(s => !had.has(s.id)); if (!made) throw d.fail(400, 'Paste the https address of one product.');
+      return { ...savedView(made), said };
     },
     'POST /api/home-searches': async (req: any) => {
       d.pin(req); const b = await d.readJson(req), kind = kindOf(b?.kind), spec = readSearch(kind, words(b), place());
@@ -389,8 +517,8 @@ function install(d: PartDeps) {
     },
   });
 
-  finds.start(); paper.startClock();
-  live.set(core, { stop: async () => { for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
+  finds.start(); paper.startClock(); chatter.start(); roomLog.sweep(); const daily = setInterval(() => { try { roomLog.sweep(); } catch { /* next time */ } }, 6 * 3_600_000); daily.unref();
+  live.set(core, { stop: async () => { clearInterval(daily); chatter.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
 }
 
 export const part: Part = {

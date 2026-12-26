@@ -10,7 +10,7 @@ export type Repeat = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
 export type ReminderKind = 'remind' | 'ask';
 export type Reminder = {
   id: string; userId: string; kind: ReminderKind; text: string; dueAt: number; repeat: Repeat;
-  space: string; brainId: string | null; createdAt: number; lastFiredAt: number | null; done: boolean;
+  space: string; brainId: string | null; createdAt: number; lastFiredAt: number | null; done: boolean; paused: boolean;
 };
 /** One reminder that has just come due. `dueAt` is the time it was meant for. */
 export type Due = { reminder: Reminder; late: boolean; dueAt: number };
@@ -93,11 +93,12 @@ export class Reminders {
       repeat TEXT NOT NULL, space TEXT NOT NULL, brain_id TEXT, created_at INTEGER NOT NULL, last_fired_at INTEGER,
       done INTEGER NOT NULL DEFAULT 0, month_day INTEGER);
       CREATE INDEX IF NOT EXISTS reminders_due ON reminders(done, due_at);`);
+    if (!this.s.all<{ name: string }>('PRAGMA table_info(reminders)').some(c => c.name === 'paused')) this.s.db.exec('ALTER TABLE reminders ADD COLUMN paused INTEGER NOT NULL DEFAULT 0');
   }
 
   private row(r: any): Reminder {
     return { id: r.id, userId: r.user_id, kind: r.kind === 'ask' ? 'ask' : 'remind', text: r.text, dueAt: r.due_at, repeat: REPEATS.includes(r.repeat) ? r.repeat : 'none',
-      space: r.space, brainId: r.brain_id ?? null, createdAt: r.created_at, lastFiredAt: r.last_fired_at ?? null, done: !!r.done };
+      space: r.space, brainId: r.brain_id ?? null, createdAt: r.created_at, lastFiredAt: r.last_fired_at ?? null, done: !!r.done, paused: !!r.paused };
   }
 
   // ---------- checking what arrives from a screen or a brain
@@ -163,7 +164,11 @@ export class Reminders {
     const kind = b?.kind === undefined && b?.ask === undefined ? old.kind : this.kind(b);
     const brainId = b?.brainId === undefined ? old.brainId : this.brain(b.brainId);
     const moved = ['when', 'inMinutes', 'dueAt'].some(k => b?.[k] !== undefined && b?.[k] !== null);
-    const dueAt = moved ? this.due(b) : old.dueAt;
+    if (b?.paused !== undefined && typeof b.paused !== 'boolean') throw new ReminderError(400, 'Yes or no is needed.');
+    const paused = b?.paused ?? (moved ? false : old.paused);
+    let dueAt = moved ? this.due(b) : old.dueAt;
+    // Going on after a pause: what was missed meanwhile is not told all at once.
+    if (old.paused && !paused && dueAt <= this.now()) { if (repeat === 'none') throw new ReminderError(400, 'Give it a new time first: its time has already passed.'); dueAt = nextDue(dueAt, repeat, this.now(), this.s.get<{ d: number | null }>('SELECT month_day AS d FROM reminders WHERE id = ?', id)?.d ?? undefined); }
     if (b?.done !== undefined && typeof b.done !== 'boolean') throw new ReminderError(400, 'Yes or no is needed.');
     // Given a new time, a finished reminder is waiting again.
     const done = b?.done ?? (moved ? false : old.done);
@@ -171,7 +176,7 @@ export class Reminders {
       if (dueAt <= this.now()) throw new ReminderError(400, 'Give it a new time first: its time has already passed.');
       if (this.open(old.userId).length >= MAX_OPEN) throw new ReminderError(409, `There are already ${MAX_OPEN} reminders waiting. Cancel some first.`);
     }
-    this.s.run('UPDATE reminders SET text = ?, repeat = ?, kind = ?, brain_id = ?, due_at = ?, done = ?, month_day = ? WHERE id = ?', text, repeat, kind, brainId, dueAt, done ? 1 : 0, new Date(dueAt).getDate(), id);
+    this.s.run('UPDATE reminders SET text = ?, repeat = ?, kind = ?, brain_id = ?, due_at = ?, done = ?, month_day = CASE WHEN ? THEN ? ELSE month_day END, paused = ? WHERE id = ?', text, repeat, kind, brainId, dueAt, done ? 1 : 0, moved ? 1 : 0, new Date(dueAt).getDate(), paused ? 1 : 0, id);
     return this.get(id)!;
   }
   remove(id: string): boolean {
@@ -194,7 +199,7 @@ export class Reminders {
       UNION ALL SELECT * FROM (SELECT r.*, COALESCE(u.name, 'Someone who was removed') AS user_name FROM reminders r LEFT JOIN users u ON u.id = r.user_id WHERE r.done = 1 ORDER BY r.last_fired_at DESC LIMIT 200)`)
       .map(r => ({ ...this.row(r), userName: r.user_name as string }));
   }
-  nextAt(userId: string): number | null { return this.s.get<{ t: number | null }>('SELECT MIN(due_at) AS t FROM reminders WHERE done = 0 AND user_id = ?', userId)?.t ?? null; }
+  nextAt(userId: string): number | null { return this.s.get<{ t: number | null }>('SELECT MIN(due_at) AS t FROM reminders WHERE done = 0 AND paused = 0 AND user_id = ?', userId)?.t ?? null; }
 
   // ---------- the clock
 
@@ -202,7 +207,7 @@ export class Reminders {
   tick(): Due[] {
     const now = this.now();
     const out: Due[] = [];
-    for (const r of this.s.all<any>('SELECT * FROM reminders WHERE done = 0 AND due_at <= ? ORDER BY due_at LIMIT 500', now)) {
+    for (const r of this.s.all<any>('SELECT * FROM reminders WHERE done = 0 AND paused = 0 AND due_at <= ? ORDER BY due_at LIMIT 500', now)) {
       const rem = this.row(r);
       if (rem.repeat === 'none') this.s.run('UPDATE reminders SET done = 1, last_fired_at = ? WHERE id = ?', now, rem.id);
       else this.s.run('UPDATE reminders SET due_at = ?, last_fired_at = ? WHERE id = ?', nextDue(rem.dueAt, rem.repeat, now, r.month_day ?? undefined), now, rem.id);

@@ -35,6 +35,7 @@ function leftover(text: string, quoted: boolean, certain: boolean): string {
 
 /** Reads the request. now is a moment in milliseconds; all times are this PC's own. */
 export function readReminder(input: string, now: number): Asked {
+  if (input.length > 2300) throw fail('That is too long for a reminder. Use up to 2,000 letters.');
   let rest = ' ' + input.trim().replace(/\s+/g, ' ') + ' ';
   rest = rest.replace(/^ (?:me|us)\b/i, '');
   // What is inside quotes is what to be reminded of, never a time.

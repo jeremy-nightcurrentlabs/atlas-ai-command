@@ -90,3 +90,7 @@
 #pt-add { width: 110px; }
 .pt-add { margin-top: 12px; }
 #pt-service .home-p { margin: 10px 0 12px; }
+#home-page-url { flex: 1 1 260px; min-width: 0; }
+#home-page .row { flex-wrap: wrap; gap: 8px; }
+.home-page-bad .note { margin: 0 0 12px; }
+#home-town { width: 180px; max-width: 100%; }

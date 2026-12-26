@@ -37,6 +37,9 @@ function install(d: PartDeps) {
   const onDue = (due: Due) => {
     const r = due.reminder;
     if (r.kind !== 'ask') return deliver(due);
+    // A command such as ".events in Raleigh this weekend" is run by code. Everything else is for a brain.
+    const home = core.parts.home?.scheduled?.(r);
+    if (home) { home.then((t: string) => { if (t) deliver(due, t); }, () => deliver(due, 'This scheduled command did not work this time.')); return; }
     const brain = brainFor(r);
     if (!brain) return deliver(due, 'This scheduled request could not be answered, because there is no brain you may use right now.');
     try {
@@ -94,7 +97,7 @@ function install(d: PartDeps) {
 
   // ---------- tools for brains. A person's brain only ever sees and changes that person's own reminders.
 
-  const line = (r: Reminder) => `${r.id}: ${plainWhen(r.dueAt)}${r.repeat === 'none' ? '' : `, repeats ${r.repeat === 'weekdays' ? 'on weekdays' : r.repeat}`}${r.kind === 'ask' ? ', scheduled request' : ''}: ${r.text}`;
+  const line = (r: Reminder) => `${r.id}: ${plainWhen(r.dueAt)}${r.repeat === 'none' ? '' : `, repeats ${r.repeat === 'weekdays' ? 'on weekdays' : r.repeat}`}${r.kind === 'ask' ? ', scheduled request' : ''}${r.paused ? ', paused' : ''}: ${r.text}`;
   core.tools.register({
     name: 'set_reminder', title: 'Set a reminder', group: 'Reminders', risk: 'change', usual: 'allow', everyone: true,
     description: 'Sets a reminder for the person you are working for: at that time they are sent the text. '

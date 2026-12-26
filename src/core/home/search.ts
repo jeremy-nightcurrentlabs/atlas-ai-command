@@ -11,14 +11,16 @@ import path from 'node:path';
 import type { Store } from '../store.ts';
 import { writeFileAtomic } from '../paths.ts';
 
-export type Kind = 'item' | 'car';
-export type Spec = { words: string; min?: number; max?: number; sites?: string[];
+export type ServiceKind = 'item' | 'car';
+/** page: one page of a shop that is looked at again and again. It needs no service. */
+export type Kind = ServiceKind | 'page';
+export type Spec = { words: string; url?: string; min?: number; max?: number; sites?: string[];
   make?: string; model?: string; yearMin?: number; yearMax?: number; maxMiles?: number; zip?: string; radius?: number };
 /** One thing that was found. key: the same thing is known again by it. price is in whole units of `money`. */
 export type Find = { key: string; title: string; url: string; where: string; price: number | null; money: string; note: string };
-type Service = { id: Kind; name: string; host: string; monthly: number; signUp: string; what: string };
+type Service = { id: ServiceKind; name: string; host: string; monthly: number; signUp: string; what: string };
 
-export const SERVICES: Record<Kind, Service> = {
+export const SERVICES: Record<ServiceKind, Service> = {
   item: { id: 'item', name: 'Brave Search', host: 'https://api.search.brave.com', monthly: 900, signUp: 'https://brave.com/search/api', what: 'The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.' },
   car: { id: 'car', name: 'MarketCheck', host: 'https://api.marketcheck.com', monthly: 450, signUp: 'https://www.marketcheck.com/apis', what: 'The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers.' },
 };
@@ -79,6 +81,7 @@ export function readSearch(kind: Kind, input: unknown, home: { zip?: string; rad
 
 /** The search in words, to read back to a person. */
 export function sayWords(kind: Kind, p: Spec): string {
+  if (kind === 'page') return p.words;
   const n = (v: number) => v.toLocaleString('en-US');
   const price = p.min !== undefined && p.max !== undefined ? `$${n(p.min)} to $${n(p.max)}` : p.max !== undefined ? `up to $${n(p.max)}` : p.min !== undefined ? `from $${n(p.min)}` : '';
   const years = p.yearMin === undefined ? '' : p.yearMax === undefined ? `${p.yearMin} or newer ` : p.yearMin === p.yearMax ? `${p.yearMin} ` : `${p.yearMin} to ${p.yearMax} `;
@@ -87,6 +90,7 @@ export function sayWords(kind: Kind, p: Spec): string {
 
 /** Pages with this search on the big sites. Nothing is sent until a person opens one, in their own browser. */
 export function links(kind: Kind, p: Spec): { name: string; url: string }[] {
+  if (kind === 'page') return [{ name: new URL(p.url!).hostname.replace(/^www\./, ''), url: p.url! }];
   const q = encodeURIComponent([p.yearMin !== undefined && p.yearMin === p.yearMax ? p.yearMin : '', p.words].filter(Boolean).join(' '));
   const lo = p.min, hi = p.max;
   return [
@@ -135,6 +139,9 @@ export function pageFacts(html: string): PageFacts | null {
   }
   const meta = (name: string) => { for (const t of html.slice(0, 500_000).matchAll(/<meta\b[^>]{0,2000}>/gi)) if (new RegExp(`(?:property|name|itemprop)\\s*=\\s*["']${name}["']`, 'i').test(t[0])) return letters(/content\s*=\s*["']([^"']*)["']/i.exec(t[0])?.[1]); return ''; };
   const price = money(meta('product:price:amount') || meta('og:price:amount'));
+  // Many shops leave the price out when a thing is sold out.
+  const only = products.length === 1 ? ([] as any[]).concat(products[0].offers ?? []).filter(Boolean) : [];
+  if (price === null && only.length && only.every(o => /OutOfStock|SoldOut|Discontinued/i.test(String(o?.availability ?? '')))) return { title: letters(products[0].name), price: null, money: 'USD', gone: true };
   return price === null ? null : { title: meta('og:title'), price, money: (meta('product:price:currency') || meta('og:price:currency') || 'USD').slice(0, 3).toUpperCase(), gone: /oos|out ?of ?stock/i.test(meta('product:availability') || meta('og:availability')) };
 }
 
@@ -162,7 +169,7 @@ const inRange = (f: { price: number | null }, p: Spec) => f.price !== null && (p
 // ---------- asking the services
 
 type Deps = { store: Store; root: string; allowUrl: (url: string) => Promise<unknown>; page: (url: string, signal: AbortSignal) => Promise<{ url: string; html: string }>; fetch?: typeof fetch; now?: () => number };
-export type Looked = { finds: Find[]; near: Find[]; note: string };
+export type Looked = { finds: Find[]; near: Find[]; note: string; title?: string };
 const PAGES = 8;
 
 export class Search {
@@ -173,8 +180,8 @@ export class Search {
   }
   // The keys lie in a file of their own that only this user can read. They are never sent to a screen again.
   private file() { return path.join(this.d.root, 'home-keys.json'); }
-  private keys(): Partial<Record<Kind, string>> { try { const k = JSON.parse(fs.readFileSync(this.file(), 'utf8')); return k && typeof k === 'object' ? k : {}; } catch { return {}; } }
-  setKey(kind: Kind, key: unknown) {
+  private keys(): Partial<Record<ServiceKind, string>> { try { const k = JSON.parse(fs.readFileSync(this.file(), 'utf8')); return k && typeof k === 'object' ? k : {}; } catch { return {}; } }
+  setKey(kind: ServiceKind, key: unknown) {
     const all = this.keys();
     if (key === null) delete all[kind];
     else { if (typeof key !== 'string' || !/^[\x21-\x7e]{8,300}$/.test(key.trim())) throw bad('That does not look like a key. Copy it once more, without spaces.'); all[kind] = key.trim(); }
@@ -182,16 +189,16 @@ export class Search {
     this.d.store.logChange('owner', key === null ? `The key for ${SERVICES[kind].name} was removed` : `A key for ${SERVICES[kind].name} was saved`, null, null);
   }
   private month() { const n = new Date((this.d.now ?? Date.now)()); return `${n.getFullYear()}-${n.getMonth() + 1}`; }
-  used(kind: Kind): number { return this.d.store.get<{ n: number }>('SELECT n FROM home_calls WHERE service = ? AND month = ?', kind, this.month())?.n ?? 0; }
-  cap(kind: Kind): number { const n = this.d.store.getSetting<Record<string, number>>('home.caps', {})[kind]; return Number.isInteger(n) ? n : SERVICES[kind].monthly; }
-  setCap(kind: Kind, n: unknown) {
+  used(kind: ServiceKind): number { return this.d.store.get<{ n: number }>('SELECT n FROM home_calls WHERE service = ? AND month = ?', kind, this.month())?.n ?? 0; }
+  cap(kind: ServiceKind): number { const n = this.d.store.getSetting<Record<string, number>>('home.caps', {})[kind]; return Number.isInteger(n) ? n : SERVICES[kind].monthly; }
+  setCap(kind: ServiceKind, n: unknown) {
     if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > 100_000) throw bad('Give a whole number from 0 to 100,000.');
     this.d.store.setSetting('home.caps', { ...this.d.store.getSetting('home.caps', {}), [kind]: n });
   }
-  ready(kind: Kind): boolean { return !!this.keys()[kind]; }
-  view() { return (Object.keys(SERVICES) as Kind[]).map(k => ({ id: k, name: SERVICES[k].name, signUp: SERVICES[k].signUp, what: SERVICES[k].what, ready: this.ready(k), used: this.used(k), cap: this.cap(k) })); }
+  ready(kind: Kind): boolean { return kind === 'page' || !!this.keys()[kind]; }
+  view() { return (Object.keys(SERVICES) as ServiceKind[]).map(k => ({ id: k, name: SERVICES[k].name, signUp: SERVICES[k].signUp, what: SERVICES[k].what, ready: this.ready(k), used: this.used(k), cap: this.cap(k) })); }
 
-  private async ask(kind: Kind, pathAndQuery: string, params: Record<string, string>, signal: AbortSignal): Promise<any> {
+  private async ask(kind: ServiceKind, pathAndQuery: string, params: Record<string, string>, signal: AbortSignal): Promise<any> {
     const sv = SERVICES[kind], key = this.keys()[kind];
     if (!key) throw new HomeError(409, `Searching for ${kind === 'car' ? 'cars' : 'things'} needs a key for ${sv.name} first. The owner can add it on the Home screen, under Searches.`);
     const u = new URL(sv.host + pathAndQuery);
@@ -214,7 +221,21 @@ export class Search {
   }
 
   /** loose: anything in that direction will do, as for a game. */
-  look(kind: Kind, p: Spec, signal: AbortSignal, loose = false): Promise<Looked> { return kind === 'car' ? this.cars(p, signal) : this.items(p, signal, loose); }
+  look(kind: Kind, p: Spec, signal: AbortSignal, loose = false): Promise<Looked> { return kind === 'page' ? this.shopPage(p, signal) : kind === 'car' ? this.cars(p, signal) : this.items(p, signal, loose); }
+  /** Any page of the web about something, best first. */
+  async web(q: string, signal: AbortSignal): Promise<{ url: string; title: string; about: string }[]> {
+    const j = await this.ask('item', '/res/v1/web/search', { q: q.slice(0, 380), count: '10', country: 'US', text_decorations: 'false', safesearch: 'strict' }, signal), out: { url: string; title: string; about: string }[] = [];
+    for (const r of Array.isArray(j?.web?.results) ? j.web.results : []) { let u: URL; try { u = new URL(r.url); } catch { continue; } if (u.protocol === 'https:' && !u.username && !u.password && !/\.pdf$/i.test(u.pathname) && !out.some(x => x.url === u.href)) out.push({ url: u.href, title: letters(r.title) || u.hostname, about: letters(r.description, 300) }); }
+    return out;
+  }
+  /** One page: what it sells and for how much. No finds means it is sold out right now. */
+  private async shopPage(p: Spec, signal: AbortSignal): Promise<Looked> {
+    await this.d.allowUrl(p.url!);
+    let f: PageFacts | null; try { f = pageFacts((await this.d.page(p.url!, signal)).html); } catch (e) { if (signal.aborted) throw new HomeError(409, 'Stopped.'); throw (e as any)?.status ? e : new HomeError(502, 'That page could not be read. Some shops only let people in.'); }
+    if (!f?.title || (f.price === null && !f.gone) || f.money !== 'USD') throw new HomeError(422, 'I could not find one price in dollars on that page. Use the page of a single product.');
+    const host = new URL(p.url!).hostname.replace(/^www\./, '');
+    return { finds: f.gone ? [] : [{ key: 'page', title: f.title, url: p.url!, where: host, price: f.price, money: f.money, note: '' }], near: [], note: f.gone ? 'It is sold out right now.' : '', title: f.title };
+  }
 
   private async items(p: Spec, signal: AbortSignal, loose: boolean): Promise<Looked> {
     const where = p.sites?.length ? ` (${p.sites.map(s => `site:${s}`).join(' OR ')})` : '';
