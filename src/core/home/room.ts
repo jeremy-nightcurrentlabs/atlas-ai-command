@@ -43,7 +43,7 @@ const KINDS = ['a short, clean joke', 'a riddle, with its answer on a line of it
 const TOPICS = ['food', 'animals', 'space', 'the sea', 'music', 'old inventions', 'the weather', 'games', 'travel', 'sports', 'books', 'holidays', 'gardens', 'robots', 'school days', 'the kitchen', 'trains', 'camping', 'movies', 'sleep'];
 const WAKE = 10, SLEEP = 21, QUIET = 12 * 60_000, LEAST = 5 * HOUR, MOST = 26 * HOUR;
 type Alive = Record<string, { next: number; by: string }>;
-type ChatterDeps = Deps & { ask: (a: { system: string; user: string }, userId: string, signal?: AbortSignal) => Promise<string>; speak: (space: string, text: string) => Promise<unknown>; busy: (space: string) => boolean; may: (userId: string) => boolean };
+type ChatterDeps = Deps & { ask: (a: { system: string; user: string }, userId: string, signal?: AbortSignal) => Promise<string>; speak: (space: string, text: string) => Promise<unknown>; busy: (space: string) => boolean; voice?: (space: string) => string; may: (userId: string) => boolean };
 
 /** Says something by itself in a quiet room, at moments nobody can guess, between ten in the morning and nine in the evening. Nothing from the room goes into it. */
 export class Chatter {
@@ -61,9 +61,9 @@ export class Chatter {
   }
   turn(space: string, on: boolean, userId: string) { const a = { ...this.all() }; if (on) a[space] = { next: this.later(), by: userId }; else delete a[space]; this.save(a); this.d.changed(); }
   heard(space: string) { if (this.talked.size > 500) this.talked.clear(); this.talked.set(space, this.d.now()); }
-  async write(userId: string, signal?: AbortSignal): Promise<string> {
+  async write(userId: string, signal?: AbortSignal, space = ''): Promise<string> {
     const kind = KINDS[crypto.randomInt(KINDS.length)], topic = TOPICS[crypto.randomInt(TOPICS.length)];
-    const said = (await this.d.ask({ system: 'You are Atlas, a friendly helper in a family chat. Write exactly what is asked and nothing around it: no greeting, no quotation marks, at most 50 words, suitable for children. Do not state facts, numbers or news.', user: `Write ${kind}. Topic: ${topic}.` }, userId, signal)).trim().replace(/^["“]([\s\S]*)["”]$/, '$1').slice(0, 500);
+    const said = (await this.d.ask({ system: `You are Atlas, a friendly helper in a family chat.${this.d.voice?.(space) ?? ''} Write exactly what is asked and nothing around it: no greeting, no quotation marks, at most 50 words, suitable for children. Do not state facts, numbers or news.`, user: `Write ${kind}. Topic: ${topic}.` }, userId, signal)).trim().replace(/^["“]([\s\S]*)["”]$/, '$1').slice(0, 500);
     if (!said) throw new HomeError(502, 'Nothing came to mind. Try again.');
     return said;
   }
@@ -75,7 +75,7 @@ export class Chatter {
       // The next moment is set first: whatever happens now, it is not tried again and again. A moment missed by many hours is let go.
       this.save({ ...this.all(), [space]: { ...was, next: this.later() } });
       if (!this.d.may(was.by) || now - was.next > 12 * HOUR) return;
-      const text = await this.write(was.by).catch(() => ''); if (!text || !this.on(space) || this.d.now() - (this.talked.get(space) ?? 0) <= QUIET) return;
+      const text = await this.write(was.by, undefined, space).catch(() => ''); if (!text || !this.on(space) || this.d.now() - (this.talked.get(space) ?? 0) <= QUIET) return;
       this.lastAt = this.d.now(); await this.d.speak(space, text);
     } finally { this.working = false; }
   }

@@ -45,6 +45,9 @@ export class Tools extends EventEmitter {
   private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
   constructor(d: Deps) { super(); this.d = d; }
 
+  /** The owner can turn kinds of things off in a chat room: true when this tool is one of them there. */
+  barred: ((tool: string, space: string) => boolean) | null = null;
+
   register(def: ToolDef) {
     if (!NAME.test(def.name)) throw new Error(`"${def.name}" is not a usable tool name`);
     if (!def.title || !def.description || def.parameters?.type !== 'object') throw new Error(`The tool ${def.name} is not fully described`);
@@ -76,6 +79,7 @@ export class Tools extends EventEmitter {
   /** May this person's brain be offered this tool at all? */
   private offered(def: ToolDef, ctx: ToolCtx): boolean {
     if (!this.enabled() || this.policy(def) === 'off') return false;
+    if (this.barred?.(def.name, ctx.space)) return false;
     if (!ctx.isOwner && (!def.everyone || this.d.allowedFor?.(ctx.userId, def) === false)) return false;
     if (this.strict(ctx) && (!REMOTE_GROUPS.has(def.group) || REMOTE_NOT.has(def.name) || (this.inWorkspace(def) && !ctx.workspaceId))) return false;
     try { return def.available ? def.available(ctx) : true; } catch { return false; }

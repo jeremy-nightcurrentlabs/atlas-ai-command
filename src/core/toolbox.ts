@@ -84,6 +84,7 @@ export function wanted(all: ToolDef[], job: Want): string[] {
   const used = new Set((job.messages ?? []).flatMap(m => m.toolCalls ?? []).map(c => c.name));
   const score = (t: ToolDef) => {
     if (used.has(t.name)) return 100;
+    if (t.name === 'look_up') return 45;      // only there in a chat, where hardly any question says that it needs the web
     const m = match(t, text, words);
     if (signs.has(t.group)) return 50 + m;
     if (always.has(t.group)) return 30 + m;

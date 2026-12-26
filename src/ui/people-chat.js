@@ -8,6 +8,7 @@ import { copyText } from './people.js';
 let root, live;
 let view = null, error = '';
 let roomsDraft = null, roomsError = '';
+let voiceDraft = null, open = '', roomDraft = null, roomError = '';     // open: the room whose settings are shown
 let timer = 0;
 const els = {};
 
@@ -29,10 +30,11 @@ export function init(el, l) {
   root = el; live = l;
   els.card = h('div', { class: 'panel choice-card', id: 'chat-matrix' });
   els.settings = h('div', { class: 'panel', id: 'chat-settings' });
+  els.rooms = h('div', { class: 'panel', id: 'chat-room-settings' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Chat' }),
       h('p', { class: 'lead', text: 'Write to Atlas from a chat app on your phone or another computer. You and the people you added can ask it things there.' })),
-    els.card, els.settings,
+    els.card, els.settings, els.rooms,
     h('p', { class: 'people-honest' }, icon('info', 18), h('span', { text: 'Other chat services can be added later.' })));
   let seen = '';
   live.on('state', st => { const k = JSON.stringify([st.parts?.channels, (st.brains || []).map(b => b.id)]); if (k !== seen) { seen = k; later(); } });
@@ -51,11 +53,11 @@ async function load() {
 function render() {
   if (!view) {
     swap(els.card, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the chat settings...' }));
-    els.settings.hidden = true;
+    els.settings.hidden = true; els.rooms.hidden = true;
     return;
   }
   els.settings.hidden = false;
-  renderCard(); renderSettings();
+  renderCard(); renderSettings(); renderRooms();
 }
 
 function renderCard() {
@@ -143,4 +145,47 @@ function renderSettings() {
       h('span', { class: 'hint', text: 'One room id on each line. Leave it empty to answer in every room Atlas was invited to by someone it knows. Your chat app shows a room\'s id in the room settings, under Advanced.' }),
       roomsError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: roomsError })) : null,
       h('div', { class: 'row end' }, save)));
+}
+
+/** How Atlas behaves in each room: what it answers, what is off there, and how it sounds. */
+function renderRooms() {
+  const rooms = view.roomList || [], kinds = view.kinds || [];
+  els.rooms.hidden = false;
+  if (open && !rooms.some(r => r.space === open)) { open = ''; roomDraft = null; }
+  const MOST = 300, example = 'For example: dry humour, teases us a little';
+  const box = (id, value, draft) => { const t = h('textarea', { id, rows: 2, maxlength: MOST, 'data-key': id, placeholder: example }); t.value = value; t.addEventListener('input', () => draft(t.value)); return t; };
+  const voice = box('chat-voice', voiceDraft ?? view.voice ?? '', v => { voiceDraft = v; });
+  const saveVoice = h('button', { type: 'button', class: 'btn', 'data-key': 'chat-voice-save' }, h('span', { text: 'Save the voice' }));
+  saveVoice.addEventListener('click', () => act(saveVoice, async () => {
+    view = await api('/api/channels/settings', { method: 'POST', body: { voice: voice.value } });
+    voiceDraft = null; toast(view.voice ? 'Saved: this is how Atlas sounds in chat.' : 'Saved: Atlas sounds like itself in chat.'); render();
+  }));
+  const said = r => [!r.shared || r.everything ? 'Answers everything' : 'Answers when called', r.off.length ? `Off: ${kinds.filter(k => r.off.includes(k.id)).map(k => k.name).join(', ')}` : '', r.voice ? 'A voice of its own' : ''].filter(Boolean).join('. ') + '.';
+  const tick = (key, checked, words, sub, change) => { const b = h('input', { type: 'checkbox', id: key, 'data-key': key, checked }); b.addEventListener('change', () => change(b.checked)); return h('label', { class: 'check-line', for: key }, b, h('span', {}, words, sub ? h('span', { class: 'check-sub', text: sub }) : null)); };
+  const form = r => {
+    const d = roomDraft ||= { everything: r.everything, off: [...r.off], voice: r.voice };
+    const save = h('button', { type: 'button', class: 'btn primary', 'data-key': 'room-save' }, h('span', { text: 'Save this room' }));
+    save.addEventListener('click', async () => {
+      save.disabled = true;
+      try { view = await api('/api/channels/room', { method: 'POST', body: { space: r.space, ...d } }); open = ''; roomDraft = null; roomError = ''; toast('Saved: the settings of this room.'); }
+      catch (x) { roomError = x.cancelled ? '' : x.message; }
+      render();
+    });
+    return h('div', { class: 'stack' },
+      r.shared ? tick('room-everything', d.everything, 'Answer everything in this room', 'Without this, Atlas answers only when somebody calls its name or sends a command.', on => { d.everything = on; }) : null,
+      h('h3', { class: 'people-sub', text: 'What works in this room' }),
+      h('div', {}, kinds.map(k => tick('room-kind-' + k.id, !d.off.includes(k.id), k.name, '', on => { d.off = on ? d.off.filter(x => x !== k.id) : [...d.off, k.id]; }))),
+      h('div', { class: 'field' }, h('label', { for: 'room-voice', text: 'How Atlas sounds in this room' }), box('room-voice', d.voice, v => { d.voice = v; }), h('span', { class: 'hint', text: 'Leave it empty to use the voice for all rooms.' })),
+      roomError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: roomError })) : null,
+      h('div', { class: 'row end' }, save));
+  };
+  swap(els.rooms,
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Rooms and voice' })),
+    h('div', { class: 'field' }, h('label', { for: 'chat-voice', text: 'How should Atlas sound in chat?' }), voice,
+      h('span', { class: 'hint', text: 'A few words of your own. It changes the tone only. Serious questions still get a serious answer.' }),
+      h('div', { class: 'row end' }, saveVoice)),
+    rooms.length ? rooms.map((r, i) => h('div', { class: 'field' },
+      h('div', { class: 'row' }, h('div', {}, h('strong', { text: r.name }), h('p', { class: 'row-sub', text: said(r) })),
+        h('button', { type: 'button', class: 'btn small', 'data-key': 'room-open-' + i, 'aria-expanded': String(open === r.space), 'aria-label': `Settings of ${r.name}`, onclick: () => { open = open === r.space ? '' : r.space; roomDraft = null; roomError = ''; render(); } }, h('span', { text: open === r.space ? 'Close' : 'Change' }))),
+      open === r.space ? form(r) : null)) : h('p', { class: 'row-sub', text: 'The rooms Atlas is in are listed here once Matrix is on.' }));
 }

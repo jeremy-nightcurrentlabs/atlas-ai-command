@@ -37,6 +37,8 @@ function install(d: PartDeps) {
   const onDue = (due: Due) => {
     const r = due.reminder;
     if (r.kind !== 'ask') return deliver(due);
+    // The owner turned scheduled work off in that room: it is said, and nothing runs.
+    if (r.space && core.parts.rooms?.isOff('reminders', r.space)) return deliver(due, `This was not done. ${core.parts.rooms.offWords('reminders')}`);
     // A command such as ".events in Raleigh this weekend" is run by code. Everything else is for a brain.
     const home = core.parts.home?.scheduled?.(r);
     if (home) { home.then((t: string) => { if (t) deliver(due, t); }, () => deliver(due, 'This scheduled command did not work this time.')); return; }
@@ -50,7 +52,7 @@ function install(d: PartDeps) {
   const onFinished = (job: any) => {
     const due = asking.get(job.id); if (!due) return;
     asking.delete(job.id);
-    const said = typeof job.partial === 'string' ? job.partial.trim() : '';
+    const wrote = typeof job.partial === 'string' ? job.partial.trim() : '', said = wrote && job.result === 'ok' ? core.parts.home?.signed?.(job, wrote) ?? wrote : wrote;
     deliver(due, job.result === 'ok' ? (said || 'The brain finished but wrote no answer.')
       : job.result === 'stopped' ? 'This scheduled request was stopped before it was answered.'
       : `This scheduled request could not be answered: ${String(job.detail || 'the brain had a problem').slice(0, 300)}`);

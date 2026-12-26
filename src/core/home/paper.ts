@@ -82,9 +82,12 @@ export class Paper {
   // ---------- prices
 
   /** The last price of each. A name Alpaca does not know, or that has not been traded for days, is not in the answer. */
+  /** The last time the prices could not be had, and whether it has worked since. */
+  last: { at: number; text: string; since: boolean } | null = null;
   async quotes(symbols: string[]): Promise<Map<string, Quote>> {
     const now = this.now(), want = [...new Set(symbols)].filter(s => !(this.seen.has(s) && now - this.seen.get(s)!.read < (this.seen.get(s)!.price ? FRESH : UNKNOWN)));
-    for (let i = 0; i < want.length; i += MOST) await this.ask(want.slice(i, i + MOST));
+    try { for (let i = 0; i < want.length; i += MOST) await this.ask(want.slice(i, i + MOST)); if (want.length && this.last) this.last.since = true; }
+    catch (e) { if (this.ready()) this.last = { at: now, text: String((e as Error).message).slice(0, 300), since: false }; throw e; }
     const out = new Map<string, Quote>(); for (const s of symbols) { const q = this.seen.get(s); if (q?.price) out.set(s, q); }
     return out;
   }

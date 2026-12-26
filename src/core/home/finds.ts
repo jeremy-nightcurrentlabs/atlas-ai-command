@@ -10,7 +10,7 @@ type Row = { key: string; title: string; url: string; place: string; price: numb
 
 const MAX_EACH = 10, MAX_ALL = 40, KEEP = 300, HOUR = 3_600_000;
 export const EVERY = [4, 8, 12, 24];
-type Deps = { store: Store; look: (kind: Kind, p: Spec, signal: AbortSignal) => Promise<Looked>; now?: () => number; news: (s: Saved, n: News[], looked: Looked) => void; trouble: (s: Saved) => void; changed: () => void; may: (userId: string) => boolean };
+type Deps = { store: Store; look: (kind: Kind, p: Spec, signal: AbortSignal) => Promise<Looked>; now?: () => number; news: (s: Saved, n: News[], looked: Looked) => void; trouble: (s: Saved) => void; changed: () => void; may: (userId: string, space?: string) => boolean };
 
 export class Finds {
   private d: Deps; private timer: NodeJS.Timeout | null = null; private busy = new Map<string, Promise<News[]>>(); private halt = new AbortController();
@@ -108,7 +108,7 @@ export class Finds {
   async tick() {
     if (this.busy.size) return;
     const now = this.now();
-    const due = this.d.store.all<{ id: string; user_id: string }>('SELECT id, user_id FROM home_searches WHERE paused = 0 AND COALESCE(tried_at, 0) + every_hours * ? <= ? ORDER BY COALESCE(tried_at, 0)', HOUR, now).find(s => this.d.may(s.user_id));
+    const due = this.d.store.all<{ id: string; user_id: string; space: string }>('SELECT id, user_id, space FROM home_searches WHERE paused = 0 AND COALESCE(tried_at, 0) + every_hours * ? <= ? ORDER BY COALESCE(tried_at, 0)', HOUR, now).find(s => this.d.may(s.user_id, s.space));
     if (due) await this.run(due.id).catch(() => { /* kept with the search, and shown */ });
   }
   start(everyMs = 60_000) { this.timer = setInterval(() => { this.tick().catch(() => {}); }, everyMs); this.timer.unref(); }
