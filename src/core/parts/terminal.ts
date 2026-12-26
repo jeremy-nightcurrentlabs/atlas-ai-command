@@ -6,6 +6,7 @@ import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { ONE_ENDED, QUIET_MS, allTests, cutsTests } from '../checks.ts';
+import { isTest } from '../codemap.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
 import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
@@ -180,6 +181,8 @@ export const part: Part = {
     const typed = (args: Record<string, any>) => (typeof args.command === 'string' ? forThisPc(args.command) : args.command);
     /** Why a command is not run at all: it would hide what the project's tests have to say, and check_project says it in full. */
     const better = (args: Record<string, any>, ctx: ToolCtx): string | null => {
+      // Tests are thrown away with delete_file, which asks once more and keeps a copy. A model took all tests of a project away here, and its steps were used up before it had written them anew.
+      if (typeof args.command === 'string' && ctx.jobId && /^\s*(?:remove-item|ri|rm|del|erase)\s/i.test(args.command) && args.command.split(/[\s,;"']+/).some(p => { const f = p.replace(/\\/g, '/').replace(/^\.\/|\/$/g, ''); return isTest(f) || /^(?:tests?|__tests__|specs?)$/i.test(f); })) return 'This was not run, because it throws away tests, and they guard what works. Repair the code, or correct the one line of the test that is wrong. If a test file really has to go, use delete_file, which keeps a copy.';
       if (typeof args.command !== 'string' || !cutsTests(args.command) || !core.tools.offer(ctx, ['check_project']).length) return null;
       try { const tests = core.parts.checks?.project(findWorkspace(core, args.workspace, ctx).id).checks.find((c: any) => c.what === 'tests'); if (!tests || tests.needs) return null; } catch { return null; }
       return 'This was not run, because it cuts the output of the tests short, and then you do not see which ones failed and why. Use check_project instead: it runs the same tests and lists every failure with its file, line, message and code. For one test or one file, set "only".';
@@ -214,7 +217,8 @@ export const part: Part = {
         const failed = r.ended.state === 'failed' && r.ended.exitCode ? core.parts.checks?.failures(r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode) : null;
         if (failed) { const all = r.tail(FULL).trim(); return `${said(r.ended, r.seconds, all.length > HEAD ? `${all.slice(0, HEAD)}\n[The rest is left out. What failed is listed below.]` : all)}\n\n${failed}`; }
         const text = said(r.ended, r.seconds, r.tail(TAIL)), stuck = r.ended.state === 'timed-out' && allTests(args.command) ? core.parts.checks?.unfinished(r.ended.workspaceId, r.tail(TAIL)) : null;
-        return stuck ? `${text}\n\n${stuck}` : text;
+        const none = r.ended.exitCode === 0 ? core.parts.checks?.none(r.ended.workspaceId, typed(args), r.tail(FULL)) : null;
+        return [text, none ?? stuck].filter(Boolean).join('\n\n');
       },
     });
   },

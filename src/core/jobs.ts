@@ -16,6 +16,7 @@ import { MORE, answerRoom, choose, open, slim, steadyRoom, tokens, weightAll, ty
 import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
+import { isTest } from './codemap.ts';
 import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
@@ -971,15 +972,15 @@ export class Jobs extends EventEmitter {
     return `\n\n[Atlas] This is the ${n === 2 ? 'second' : n === 3 ? 'third' : n + 'th'} time you did exactly this, and the answer is exactly the same${moved ? ': what you changed in between made no difference to it, so the cause is somewhere else' : ''}. Do not do it again as it is. Say in one sentence what is known for certain and what you only assumed, then check the assumption: read the code the wrong value really comes through, from its beginning, or print the values on the way. If your own last changes brought this fault, take them back and begin that part anew in a simpler way.`;
   }
 
-  /** Trial after trial, each a little different, and nothing that counts was changed. A model wrote 27 trial scripts in a row for a program that was right: what it expected was wrong. */
+  /** Trial after trial, each a little different, and nothing that counts was changed: its own tests do not count, they are what it tries with. A model wrote 27 trial scripts in a row for a program that was right: what it expected was wrong. */
   private circling(job: Job, call: ToolCall): string {
     if (job.role || job.helperOf) return '';
     const v = this.vain.get(job.id) ?? { n: 0, told: 0 }; this.vain.set(job.id, v);
-    if (/^(?:write_file|edit_file)$/.test(call.name) && !MERE_TRY.test(String(call.args?.path ?? ''))) { v.n = 0; v.told = 0; return ''; }
+    if (/^(?:write_file|edit_file)$/.test(call.name) && !MERE_TRY.test(String(call.args?.path ?? '')) && !isTest(String(call.args?.path ?? '').replace(/\\/g, '/'))) { v.n = 0; v.told = 0; return ''; }
     if (!/^(?:run_command|check_project|try_page|try_site)$/.test(call.name) || ++v.n < 8 * (v.told + 1)) return '';
     v.told++; for (const m of job.messages ?? []) delete m.thought;
     aiLog(job.id, 'many trials and nothing changed', { trials: v.n });
-    return `\n\n[Atlas] Those were ${v.n} trials since you last changed the work itself. Stop here and step back, without another trial script. 1. Say what the request, word for word, wants to happen. 2. Go through the last trial by hand, line by line, and say what must come out. 3. Compare. It may be that the program is right and what you expected, or your own test, is wrong: then correct that. Else change the one line that is wrong. If all of it works, take away your trial files and go on with the next open thing.`;
+    return `\n\n[Atlas] Those were ${v.n} trials since you last changed the work itself. Stop here and step back, without another trial script. 1. Say what the request, word for word, wants to happen. 2. Go through the last trial by hand, line by line, and say what must come out. 3. Compare. It may be that the program is right and what you expected, or your own test, is wrong: then correct that. A test you rewrote again and again asks for the wrong thing or leans on the clock: write down in what order things happen, step by step, and expect just that, or take that one test of yours away. Else change the one line that is wrong. If all of it works, take away your trial files and go on with the next open thing.`;
   }
 
   private openLines(job: Job): string | null {
