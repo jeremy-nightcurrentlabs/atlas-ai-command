@@ -37,6 +37,7 @@ const BEFORE: Record<string, [string, string, Record<string, string> | null, num
   'text': ['/engines/llama-server', LLAMA('plain', '-ngl 999'), null, 240000, '/health'],
   'text, no key': ['/engines/llama-server', LLAMA('plain', '-ngl 999', ''), null, 240000, '/health'],
   'text, all options': ['/engines/llama-server', '-m <dir>/plain.gguf --host 127.0.0.1 --port {port} -c 32768 -ngl 20 --flash-attn off -np 1 --no-webui --jinja --api-key-file /data/engine-key --mmproj /m/eyes.gguf --threads 6', null, 240000, '/health'],
+  'text, with an add-on': ['/engines/llama-server', LLAMA('plain', '-ngl 999', KEY + ' --lora /m/add-on.gguf'), null, 240000, '/health'],
   'experts, whole on the card': ['/engines/llama-server', LLAMA('moe', '-ngl 999'), null, 240000, '/health'],
   'experts, shared, best way': ['/engines/llama-server', LLAMA('moe', '--cache-ram 8192 --moe-cache-fit --fit on --fit-target 1024'), CUDA, 600000, '/health'],
   'experts, shared, little ordinary memory': ['/engines/llama-server', LLAMA('moe', '--cache-ram 0 --moe-cache-fit --fit on --fit-target 1524 --load-mode mmap --flash-attn off'), CUDA, 600000, '/health'],
@@ -63,6 +64,7 @@ async function allSpecs(f: { dir: string; moe: string; plain: string }, cardEnv?
     await one('text', 'builtin-text', { modelPath: f.plain });
     await one('text, no key', 'builtin-text', { modelPath: f.plain }, undefined, false);
     await one('text, all options', 'builtin-text', { modelPath: f.plain, ctx: 32768, gpuLayers: 20, flashAttention: 'off', mmprojPath: '/m/eyes.gguf', extraArgs: ['--threads', '6'] });
+    await one('text, with an add-on', 'builtin-text', { modelPath: f.plain, loraPath: '/m/add-on.gguf' });
     await one('experts, whole on the card', 'builtin-text', { modelPath: f.moe });
     await one('experts, shared, best way', 'builtin-text', { modelPath: f.moe }, { step: 0, keepFreeMb: 1024, ramFreeMb: 20000 });
     await one('experts, shared, little ordinary memory', 'builtin-text', { modelPath: f.moe, flashAttention: 'off' }, { step: 0, keepFreeMb: 1524, ramFreeMb: 7000 });
