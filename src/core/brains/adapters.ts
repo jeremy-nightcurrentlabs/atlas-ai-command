@@ -3,7 +3,7 @@ import { pieces } from '../pace.ts';
 import { engineAuth } from '../engines/key.ts';
 import path from 'node:path';
 import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunCtx, VideoRequest } from './types.ts';
-import { ctxMb, fileMb } from '../context.ts';
+import { ctxMb, fileMb, KEPT_STATES, MANY } from '../context.ts';
 import { readGguf } from '../engines/gguf.ts';
 import { httpError, streamLines } from './types.ts';
 import { madeFor, openAiChat } from './openaiStyle.ts';
@@ -65,6 +65,7 @@ export class BuiltinTextBrain implements Brain {
       ...place, '-np', '1', '--no-webui', '--jinja'];
     if (env.keyFile) args.push('--api-key-file', env.keyFile);
     if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...((c.eyesInRam === true && !e) || wide ? ['--no-mmproj-offload'] : []));
+    if (e && room && (c.ctx ?? 0) > MANY) args.push(...KEPT_STATES);
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
     return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: wide ? 1_800_000 : room ? 600_000 : 240_000,
       // Only the first card is measured, so only that one is filled. These two settings mean something to a CUDA engine only.

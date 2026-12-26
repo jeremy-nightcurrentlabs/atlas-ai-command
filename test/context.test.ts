@@ -60,6 +60,16 @@ test('on a small card a model still gets enough memory to work on files, and its
   assert.equal(planCtx(brain({ modelPath: model(dir, 5229, NINE), mmprojPath, ctx: 8192 }), card(8188, 1200), false)!.ctx, 16_384, 'a slightly smaller file leaves more room for them');
 });
 
+test('a model of experts that shares the card may keep more in mind, and the engine then keeps fewer earlier states', async () => {
+  const dir = tmpDir('ctx'), LIGHT = { ...FOURTEEN, context_length: 1_048_576, block_count: 6 }, modelPath = model(dir, 40_000, LIGHT);
+  const b = brain({ modelPath, ctx: 8192, ctxAuto: true }); b.experts = () => ({ expertsMb: 35_000, tableMb: 0, inputMb: 500, restMb: 2500, share: 0.03 }) as any;
+  const at = (ramMb: number, share = true) => planCtx(b, card(16_376), share, ramMb)!.ctx;
+  assert.equal(at(32_561), 98_304); assert.equal(at(16_000), 32_768); assert.equal(at(32_561, false), 8192, 'without sharing it does not fit at all');
+  const env = { logDir: dir, resolveExe: async () => 'llama' } as any, room = { step: 0, keepFreeMb: 2048, ramFreeMb: 20_000 };
+  assert.ok(!(await b.engineSpec(env, room)).args.includes('--ctx-checkpoints'));
+  b.row.config.ctx = 98_304; assert.match((await b.engineSpec(env, room)).args.join(' '), /--ctx-checkpoints 4/);
+});
+
 test('a size the owner chose, a model that does not fit the card and an unknown card are left alone', () => {
   const modelPath = model(tmpDir('ctx'), 4000, FOURTEEN);
   assert.equal(planCtx(brain({ modelPath, ctx: 4096 }), card(24_564), false), null);
