@@ -387,3 +387,17 @@ test('on Windows, a program left behind without its parent is found and ended', 
   await endOrphans(a);
   await gone([b]);
 });
+
+test('a test run that falls silent is stopped long before its time is up, and one that goes on is not', async () => {
+  const rig = await makeRig();
+  try {
+    const w = workspace(rig), { term } = rig.core.parts.terminal, quiet = { ms: 1200, after: /^ok/m };
+    const go = (code: string) => term.wait(term.start(w.id, `node -e "${code}"`, { userId: 'owner', timeoutMs: 20_000, quiet }).id);
+    const stuck = await go("console.log('ok 1');setInterval(()=>{},1000)");
+    assert.equal(stuck.state, 'timed-out'); assert.ok(stuck.endedAt - stuck.startedAt < 12_000);
+    const slow = await go("let n=0;const t=setInterval(()=>{console.log('ok '+ ++n);if(n===4)clearInterval(t)},600)");
+    assert.equal(slow.state, 'done');
+    const late = await go("setTimeout(()=>console.log('ok 1'),2500)");
+    assert.equal(late.state, 'done', 'silence before the first result does not count');
+  } finally { await rig.close(); }
+});

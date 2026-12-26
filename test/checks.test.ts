@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ROOT, tmpDir } from './helpers.ts';
-import { findChecks, narrow, read, problems, missing, report, type Look, type Check } from '../src/core/checks.ts';
+import { allTests, findChecks, narrow, ONE_ENDED, read, problems, missing, report, unfinished, type Look, type Check } from '../src/core/checks.ts';
 
 const printed = (name: string) => fs.readFileSync(path.join(ROOT, 'test', 'checks-output', `${name}.txt`), 'utf8');
 /** A pretend project: file paths and their text. */
@@ -184,4 +184,16 @@ test('a real run of Python\'s unittest is read, with the command Atlas works out
     const file = narrow(check, { file: 'tests/test_calc.py' }, py!) as Check, r3 = live(dir, py!, file.command.split(' ').slice(1).map(a => a.replace(/"/g, '')));
     assert.deepEqual([read(r3.out, dir).passed, read(r3.out, dir).failed], [1, 2], file.command);
   }
+});
+
+test('a run that never came to its end: the next test in the file is named, or what may still be running', () => {
+  const js = "test('one', () => {});\ntest('it\\'s two', () => {});\nit.only(`three`, async () => {});\n";
+  assert.match(unfinished("✔ one (0.5ms)\r\n✖ it's two (1.2ms)\r\n", project({ 'test/a.test.js': js }))!, /1 test passed and 1 failed[\s\S]*"three" \(test\/a\.test\.js:3\)[\s\S]*- it's two/);
+  assert.match(unfinished("ok 1 - one\nok 2 - it's two\nok 3 - three\n", project({ 'test/a.test.js': js }))!, /All tests of test\/a\.test\.js ended, but the program did not: something may still be running, such as a timer/);
+  assert.match(unfinished('test_a.py::test_x PASSED  [ 50%]\n', project({ 'test_a.py': 'def test_x():\n    pass\n\nasync def test_y():\n    pass\n' }))!, /"test_y" \(test_a\.py:4\)/);
+  assert.match(unfinished('✔ from elsewhere (1ms)\n', project({}))!, /could not see which test/);
+  assert.equal(unfinished('building...\n', project({ 'test/a.test.js': js })), null);
+  // Silence only counts for all tests at once, and only after one of them has ended.
+  assert.deepEqual(['npm.cmd test', 'node --test test/a.test.js', 'python -m pytest -q', 'node --test --test-name-pattern "a"', 'pytest -k a', 'npm run build'].map(allTests), [true, true, true, false, false, false]);
+  assert.deepEqual(['✔ one (0.5ms)\n', '> job@1.0.0 test\n> node --test\n'].map(s => ONE_ENDED.test(s)), [true, false]);
 });

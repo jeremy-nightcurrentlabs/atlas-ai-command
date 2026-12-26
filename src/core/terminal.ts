@@ -112,10 +112,13 @@ function limitMs(v: unknown, fallback: number): number {
   return Math.round(v);
 }
 
+/** Stop a command that has printed something like `after` and then nothing at all for `ms`: a test in it never ends. */
+export type Quiet = { ms: number; after: RegExp };
+
 type Live = RunInfo & {
   child: ChildProcess | null;          // null while a careful command's folder is still being made ready
   buf: string; base: number; ended: Promise<RunInfo>; done: (r: RunInfo) => void;
-  stopAsked: boolean; timedOut: boolean; input: string[]; timer?: NodeJS.Timeout; late?: NodeJS.Timeout;
+  stopAsked: boolean; timedOut: boolean; input: string[]; timer?: NodeJS.Timeout; late?: NodeJS.Timeout; quiet?: Quiet; silence?: NodeJS.Timeout;
 };
 const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId, careful: r.careful, how: r.how, note: r.note });
 const realOr = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
@@ -422,7 +425,7 @@ export class Terminal extends EventEmitter {
    * setting those run with reduced rights. A careful command whose workspace folder must first be made ready
    * is already 'running' (and can be stopped or sent text) while that happens.
    */
-  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean }): RunInfo {
+  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean; quiet?: Quiet }): RunInfo {
     const w = this.need(workspaceId);
     if (typeof commandLine !== 'string' || !commandLine.trim()) throw new TermError(400, 'Type a command');
     if (commandLine.length > MAX_LINE) throw new TermError(400, `A command can be up to ${MAX_LINE.toLocaleString('en-US')} characters long`);
@@ -437,7 +440,7 @@ export class Terminal extends EventEmitter {
     let done!: (r: RunInfo) => void;
     const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80),
       careful, how: careful ? canConfine().how : 'none', note: null,
-      child: null, buf: '', base: 0, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [] };
+      child: null, buf: '', base: 0, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [], quiet: o.quiet };
 
     if (!careful) {
       let child: ChildProcess;
@@ -479,6 +482,11 @@ export class Terminal extends EventEmitter {
   private add(run: Live, text: string) {
     if (!text) return;
     run.buf += text;
+    // Each new piece of output starts the wait for silence again. Only what came last is looked at, so that long output costs nothing.
+    if (run.quiet && run.child && (run.silence || run.quiet.after.test(run.buf.slice(-text.length - 400)))) {
+      clearTimeout(run.silence);
+      run.silence = setTimeout(() => { run.timedOut = true; killTree(run.child!, () => run.state === 'running'); }, run.quiet.ms);
+    }
     if (run.buf.length > MAX_OUTPUT) { const cut = run.buf.length - Math.floor(MAX_OUTPUT * 0.9); run.buf = run.buf.slice(cut); run.base += cut; }
   }
 
@@ -497,7 +505,7 @@ export class Terminal extends EventEmitter {
 
   private finish(run: Live, code: number | null, problem?: string) {
     if (run.state !== 'running') return;
-    clearTimeout(run.timer); clearTimeout(run.late);
+    clearTimeout(run.timer); clearTimeout(run.late); clearTimeout(run.silence); run.quiet = undefined;
     if (problem) this.add(run, `\n${problem}\n`);
     run.endedAt = Date.now();
     run.state = run.timedOut ? 'timed-out' : run.stopAsked ? 'stopped' : code === 0 ? 'done' : 'failed';

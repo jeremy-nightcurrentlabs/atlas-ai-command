@@ -3,6 +3,7 @@
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
+import { ONE_ENDED, QUIET_MS, allTests } from '../checks.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
 import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
@@ -33,7 +34,7 @@ const RIGHTS = { reduced: 'Run with reduced rights in', full: 'Run with FULL rig
 const askText = (rights: keyof typeof RIGHTS, name: string, command: string) => `${RIGHTS[rights]} "${name}": ${visible(command)}`;
 
 function said(r: RunInfo, seconds: number, output: string): string {
-  const how = r.state === 'timed-out' ? `The command was stopped because it took longer than ${seconds} seconds.`
+  const how = r.state === 'timed-out' ? timeUp('command', r, seconds)
     : r.state === 'stopped' ? 'The command was stopped before it ended.'
     : r.state === 'done' ? 'The command ended with exit code 0, which means it worked.'
     : r.exitCode === null ? 'The command could not be run.'
@@ -43,6 +44,10 @@ function said(r: RunInfo, seconds: number, output: string): string {
   if (!output.trim()) return `${how}\nIt printed nothing.${note}`;
   return `${how}\n${output.length >= TAIL ? `The last ${TAIL.toLocaleString('en-US')} characters of what it printed:` : 'What it printed:'}\n${output}${note}`;
 }
+
+/** Why it was stopped: its time was up, or its tests had fallen silent long before that. */
+export const timeUp = (what: string, r: RunInfo, seconds: number) => (r.endedAt ?? 0) - r.startedAt < seconds * 1000 - 500
+  ? `The ${what} was stopped because it printed nothing more for ${QUIET_MS / 1000} seconds after a test had ended.` : `The ${what} was stopped because it took longer than ${seconds} seconds.`;
 
 export const part: Part = {
   name: 'terminal',
@@ -150,7 +155,7 @@ export const part: Part = {
         if ((askText(term.rightsNow(w.id, how(ctx)), w.name, command) + visible(more)).length > most) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
         if (!Number.isInteger(seconds) || (seconds as number) < 1 || (seconds as number) > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
-        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) });
+        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: allTests(command) ? { ms: QUIET_MS, after: ONE_ENDED } : undefined });
         const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
         ctx.signal.addEventListener('abort', onAbort);
         try { return { ended: await term.wait(run.id), seconds: seconds as number, tail: chars => term.tail(run.id, chars) }; }
@@ -182,7 +187,8 @@ export const part: Part = {
       detail: (args, ctx) => door.below(args.workspace, args.command, ctx),
       async run(args, ctx) {
         const r = await door.run(args, args.workspace, args.command, args.timeoutSeconds ?? 120, ctx, '', BELOW_LIMIT);
-        return said(r.ended, r.seconds, r.tail(TAIL));
+        const text = said(r.ended, r.seconds, r.tail(TAIL)), stuck = r.ended.state === 'timed-out' && allTests(args.command) ? core.parts.checks?.unfinished(r.ended.workspaceId, r.tail(TAIL)) : null;
+        return stuck ? `${text}\n\n${stuck}` : text;
       },
     });
   },
