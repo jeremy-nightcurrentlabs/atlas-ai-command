@@ -141,8 +141,10 @@ test('a watched car search tells only what is new or cheaper, checks every limit
     let v = await view();
     assert.deepEqual(v.searches[0].found.map((f: any) => f.price), [14000]);
     assert.equal(v.talk.length, 1, 'told once in the Home chat'); assert.match(v.talk[0].text, /Something new for .*\n\n2018 Honda Civic LX\n\$14,000, Example Honda, Philadelphia, PA, 40,000 miles, 12 miles away\nhttps:/);
-    assert.equal(w.asked[0].url.searchParams.get('year_range'), '2015-2020'); assert.equal(w.asked[0].url.searchParams.get('zip'), '19103');
-    await home.finds.tick(); assert.equal(w.asked.length, 1, 'not before its time');
+    // A little wider than asked, for the near misses. What fits is decided here.
+    assert.equal(w.asked[0].url.searchParams.get('year_range'), '2014-2021'); assert.equal(w.asked[0].url.searchParams.get('zip'), '19103');
+    const cars = () => w.asked.filter(x => x.url.hostname === 'api.marketcheck.com').length;
+    await home.finds.tick(); assert.equal(cars(), 1, 'not before its time');
     t += 9 * 3_600_000; await home.finds.tick(); assert.equal((await view()).talk.length, 1, 'nothing new, nothing said');
     w.cars[0].price = 12500; w.cars.push(civic(V(8), 13000)); t += 9 * 3_600_000; await home.finds.tick();
     v = await view(); assert.equal(v.talk.length, 2); assert.match(v.talk[1].text, /2 new things/); assert.match(v.talk[1].text, /\$12,500 \(was \$14,000\)/);

@@ -207,7 +207,7 @@ export const searches = {
   show() { load(); },
 };
 
-const ready = kind => !!view?.services.find(x => x.id === kind)?.ready;
+const ready = kind => !!view?.services.some(x => (x.id === kind || x.id === 'ebay') && x.ready);
 function drawKind() {
   swap(f.kind, [['item', 'search', 'Things'], ['car', 'car', 'Used cars']].map(([k, ico, word]) => h('button', { type: 'button', class: `seg-btn${look.kind === k ? ' on' : ''}`, 'aria-pressed': look.kind === k ? 'true' : 'false', 'data-key': 'home-kind-' + k, onclick: () => { look.kind = k; look.out = null; look.error = ''; drawKind(); drawSearches(); } }, icon(ico, 17), h('span', { text: word }))));
   f.words.placeholder = 'For example: ' + EXAMPLE[look.kind][0]; f.hint.textContent = EXAMPLE[look.kind][1];
@@ -243,7 +243,7 @@ function watchBox({ kind, text, fresh = false, title, ok, every, space, save }) 
       go.disabled = false;
     } }, h('h2', { id: 'dialog-title', text: title }),
       h('div', { class: 'field' }, h('label', { for: 'hw-text', text: kind === 'car' ? 'The car' : kind === 'page' ? 'The page' : 'What to look for' }), words),
-      h('div', { class: 'field' }, h('label', { for: 'hw-every', text: 'How often should Atlas look?' }), often, h('span', { class: 'hint', text: 'Each look counts toward the month\'s searches.' })),
+      h('div', { class: 'field' }, h('label', { for: 'hw-every', text: 'How often should Atlas look?' }), often, h('span', { class: 'hint', text: kind === 'car' ? 'This is the same for all your car searches. Each look counts toward the month\'s searches.' : 'Each look counts toward the month\'s searches.' })),
       h('div', { class: 'field' }, h('label', { for: 'hw-room', text: 'Where should Atlas tell you?' }), room),
       err, h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
   }, { calm: true });
@@ -251,7 +251,9 @@ function watchBox({ kind, text, fresh = false, title, ok, every, space, save }) 
 
 const findRow = x => h('li', { class: 'home-find' },
   h('span', { class: 'home-price', text: money(x.price) }),
-  h('div', { class: 'grow' }, away(x.url, x.title), h('div', { class: 'row-sub', text: [x.where, x.note].filter(Boolean).join(', ') })));
+  h('div', { class: 'grow' }, away(x.url, x.title), h('div', { class: 'row-sub', text: [x.off, x.where, x.note, x.says].filter(Boolean).join(', ') })));
+/** Listings of eBay stand in a list of their own, as its rules want. */
+const findLists = list => { const own = list.filter(x => x.from !== 'ebay'), sold = list.filter(x => x.from === 'ebay'); return [own.length ? h('ul', { class: 'home-finds' }, own.map(findRow)) : null, sold.length ? [h('h4', { class: 'home-sub', text: 'From sellers on eBay' }), h('ul', { class: 'home-finds' }, sold.map(findRow))] : null]; };
 const linkRow = list => h('div', { class: 'row wrap home-links' }, list.map(l => away(l.url, l.name, 'btn small')));
 
 function drawLook() {
@@ -262,9 +264,10 @@ function drawLook() {
     look.busy ? h('p', { class: 'working', text: 'Looking. This can take half a minute.' }) : null,
     !o ? null : [
       h('h3', { class: 'home-sub', text: o.finds ? `${none ? 'Nothing' : plural(o.finds.length, 'result')} for ${o.words}` : `Ready to open: ${o.words}` }),
-      o.finds?.length ? h('ul', { class: 'home-finds' }, o.finds.map(findRow)) : null,
+      o.finds?.length ? findLists(o.finds) : null,
+      o.trouble?.length ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: `Not everything worked. ${o.trouble.join(' ')}` })) : null,
       none ? h('p', { class: 'empty', text: 'Atlas found nothing with a price it could check. Try fewer words, or a higher price.' }) : null,
-      o.near?.length ? [h('h3', { class: 'home-sub', text: 'Just over your price' }), h('ul', { class: 'home-finds' }, o.near.map(findRow))] : null,
+      o.near?.length ? [h('h3', { class: 'home-sub', text: look.kind === 'car' ? 'Worth a look' : 'Just over your price' }), findLists(o.near)] : null,
       o.note ? h('p', { class: 'row-sub', text: o.note }) : null,
       h('p', { class: 'home-p', text: o.finds ? 'Or look yourself, with the search filled in:' : 'Atlas has no key for this kind of search yet, so it cannot look by itself. These pages open in your browser with the search filled in:' }),
       linkRow(o.links),
@@ -287,7 +290,7 @@ function searchRow(s) {
     h('div', { class: 'home-search-top' }, icon(s.kind === 'car' ? 'car' : s.kind === 'page' ? 'eye' : 'search', 18), h('div', { class: 'grow' }, h('div', { class: 'strong', text: s.words }),
       h('div', { class: 'row-sub', text: [paused ? 'Paused' : EVERY.find(e => e[0] === s.everyHours)?.[1], s.running ? 'looking now' : s.lastAt ? `last looked ${ago(s.lastAt)}` : 'not looked yet', room ? `also told in ${room.name}` : '', mine ? '' : `for ${s.userName}`].filter(Boolean).join(', ') }))),
     s.trouble ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: `The last look did not work. ${s.trouble}` })) : null,
-    s.found.length ? h('details', { class: 'home-found', open: shown.has(s.id), ontoggle: e => { if (e.target.open) shown.add(s.id); else shown.delete(s.id); } }, h('summary', { 'data-key': 'hs-sum-' + s.id, text: `${plural(s.found.length, 'result')}, from ${money(Math.min(...s.found.map(x => x.price)))}` }), h('ul', { class: 'home-finds' }, s.found.map(findRow)), linkRow(s.links)) : null,
+    s.found.length ? h('details', { class: 'home-found', open: shown.has(s.id), ontoggle: e => { if (e.target.open) shown.add(s.id); else shown.delete(s.id); } }, h('summary', { 'data-key': 'hs-sum-' + s.id, text: `${plural(s.found.length, 'result')}, from ${money(Math.min(...s.found.map(x => x.price)))}` }), findLists(s.found), linkRow(s.links)) : null,
     h('div', { class: 'row wrap home-acts' }, run,
       btn('pause', paused ? 'open' : 'paused', paused ? 'Go on' : 'Pause', b => act(b, async () => { await api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: { paused: !paused } }); await load(); })),
       btn('edit', 'pencil', 'Change', () => watchBox({ kind: s.kind, text: s.kind === 'page' ? s.words : textOf(s), title: 'Change this search', ok: 'Save the changes', every: s.everyHours, space: s.space, save: b => api(`/api/home-searches/${s.id}`, { method: 'PATCH', body: b.space === '' && !room && !s.space.startsWith('home:') ? { ...b, space: undefined } : b }) }).then(ok => { if (ok) { toast('Saved.'); load(); } })),
@@ -295,7 +298,7 @@ function searchRow(s) {
 }
 const shown = new Set();
 /** A kept search as one line that can be typed again. */
-const textOf = s => { const p = s.spec; return [p.yearMin ? (p.yearMax === undefined ? `${p.yearMin}+` : p.yearMax === p.yearMin ? p.yearMin : `${p.yearMin}-${p.yearMax}`) : '', p.words, p.min !== undefined ? `over ${p.min}` : '', p.max !== undefined ? `under ${p.max}` : '', p.maxMiles !== undefined ? `under ${p.maxMiles} miles` : '', s.kind === 'car' ? `within ${p.radius} miles of ${p.zip}` : '', p.sites?.length ? `on ${p.sites.join(', ')}` : ''].filter(Boolean).join(' '); };
+const textOf = s => { const p = s.spec; return [p.cond || '', p.yearMin ? (p.yearMax === undefined ? `${p.yearMin}+` : p.yearMax === p.yearMin ? p.yearMin : `${p.yearMin}-${p.yearMax}`) : '', p.words, p.min !== undefined ? `over ${p.min}` : '', p.max !== undefined ? `under ${p.max}` : '', p.maxMiles !== undefined ? `under ${p.maxMiles} miles` : '', s.kind === 'car' || p.near ? `within ${p.radius} miles of ${p.mine ? 'home' : p.zip}` : '', p.sites?.length ? `on ${p.sites.join(', ')}` : ''].filter(Boolean).join(' '); };
 
 function drawSearches() {
   if (!view) { swap(f.list, loading()); f.services.hidden = f.place.hidden = true; return; }
@@ -308,17 +311,17 @@ function drawSearches() {
 
 function keyBox(s) {
   return modal(done => {
-    const key = h('input', { type: 'password', id: 'hk-key', autocomplete: 'off', spellcheck: 'false', maxlength: 320 });
+    const field = id => h('input', { type: 'password', id, autocomplete: 'off', spellcheck: 'false', maxlength: 320 }), key = field('hk-key'), secret = s.two ? field('hk-secret') : null;
     const err = h('p', { class: 'pin-error', role: 'alert', hidden: true });
     const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'hk-go' }, h('span', { text: 'Save the key' }));
     return h('form', { class: 'home-box', onsubmit: async e => {
       e.preventDefault(); go.disabled = true; err.hidden = true; done.busy(true);
-      try { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: key.value } }); key.value = ''; done(true); return; }
+      try { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: key.value, ...(secret ? { secret: secret.value } : {}) } }); key.value = ''; if (secret) secret.value = ''; done(true); return; }
       catch (x) { if (!x.cancelled) { err.textContent = x.message; err.hidden = false; } done.busy(false, x.cancelled ? '' : x.message); }
       go.disabled = false;
     } }, h('h2', { id: 'dialog-title', text: `Your key for ${s.name}` }),
       h('p', { class: 'home-p' }, 'Make an account and a key on ', away(s.signUp, `the page of ${s.name}`), ', then paste the key here. It stays in a file on this PC and is only sent to that service.'),
-      h('div', { class: 'field' }, h('label', { for: 'hk-key', text: 'The key' }), key), err,
+      h('div', { class: 'field' }, h('label', { for: 'hk-key', text: s.two ? s.two[0] : 'The key' }), key), secret ? h('div', { class: 'field' }, h('label', { for: 'hk-secret', text: s.two[1] }), secret) : null, err,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
   }, { calm: true }).then(ok => { if (ok) { toast('Saved. Atlas can search now.'); load(); } });
 }
@@ -327,15 +330,15 @@ function drawServices() {
   if (f.services.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;     // do not take away what is being typed
   swap(f.services, h('div', { class: 'panel-head' }, h('h2', { text: 'Search services' })),
     view.internet ? null : h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under ', h('a', { href: '#/safety/choices', 'data-key': 'hs-safety', text: 'Safety, Your choices' }), '.')),
-    h('p', { class: 'home-p', text: 'To look by itself, Atlas uses two outside services. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.' }),
+    h('p', { class: 'home-p', text: 'To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.' }),
     view.services.map(s => {
       const cap = h('input', { type: 'number', id: 'hc-' + s.id, min: 0, max: 100000, step: 50, value: s.cap, 'data-key': 'hc-' + s.id });
       cap.addEventListener('change', () => act(cap, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { kind: s.id, cap: Number(cap.value) } }); view.services = r.services; toast('Saved.'); cap.blur(); draw(); }));
       return h('div', { class: 'home-service' },
         h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'No key yet')),
         h('p', { class: 'row-sub', text: s.what }),
-        s.ready ? h('p', { class: 'row-sub', text: `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
-        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: 'Most searches a month' }), cap) : null,
+        s.ready ? h('p', { class: 'row-sub', text: s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
+        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: s.per === 'day' ? 'Most requests a day' : 'Most searches a month' }), cap) : null,
         h('div', { class: 'row wrap' },
           h('button', { type: 'button', class: `btn small${s.ready ? '' : ' primary'}`, 'data-key': 'hk-' + s.id, onclick: () => keyBox(s) }, icon('key', 15), h('span', { text: s.ready ? 'Change the key' : 'Add a key' })),
           s.ready ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'hkr-' + s.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the key for ${s.name}?`, 'Atlas cannot search with it any more until you add one again.', 'Remove it')) act(b, async () => { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: null } }); toast('The key is removed from this PC.'); await load(); }); } }, h('span', { text: 'Remove' })) : away(s.signUp, 'Get a key', 'btn small')));
