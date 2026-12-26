@@ -112,12 +112,16 @@ Around the house. `.help remind`, `.help find`, `.help car`, `.help events`, `.h
 | `.reminders`, `.reminders done 2`, `.reminders move 2 friday 5pm` | Your reminders: the list, take one off, give one another time |
 | `.snooze 10 minutes` | Reminds you of the last one again |
 | `.reminders pause 2`, `resume 2`, `rename 2 ...`, `week`, `clear` | More for your list |
-| `.find standing desk under 300` | Looks for something to buy |
+| `.find standing desk under 300`, `.find used kayak within 60 miles` | Looks for something to buy. Up to four things, with commas between them |
+| `.find home 19103`, `.find home` | Your ZIP code, for "near me". Only you see it |
 | `.car 2015-2020 honda civic under 15000 near 19103` | Looks for a used car |
+| `.car list`, `.car now`, `.car pause 2`, `.car remove 2` | The cars Atlas is watching for, for you |
 | `.watch standing desk under 300`, `.car watch ...`, `.watch last` | Keeps looking, and tells this room when something new turns up or gets cheaper |
 | `.watchlist`, `.watchlist remove 1` | What Atlas is looking for, for you. Also `pause 1`, `resume 1` and `now 1` |
+| `.watchlist changes`, `.watchlist find 2` | What changed lately. The same thing at other shops, in stock |
 | `.watch https://...` | Watches one product page: price, sold out, there again |
-| `.events in Austin this weekend` | What is on, with day, place and price |
+| `.events in Austin and Waco this weekend`, `.events more 2` | What is on, with day, place and price. More about number 2 |
+| `.events plan saturday with the kids, back by 2pm` | Events that fit into one day |
 | `.research which robot vacuum is best for dog hair` | Looks it up, reads the pages and answers with sources. Takes a few minutes |
 | `.schedule every thursday 6pm .events in Austin this weekend` | Does a command, or answers a question, by itself at that time. It stands in `.reminders` |
 | `.trivia space 5 easy`, then `.a` `.b` `.c` `.d` | A round of trivia. `.next` shows the answer, `.stop` ends the game |
