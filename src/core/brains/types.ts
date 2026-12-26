@@ -15,6 +15,7 @@ import type { ToolCall } from '../tools/types.ts';
 export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; name?: string;
   images?: string[];            // pictures that go with a user turn, as data: addresses. Only for the round they are made for: never kept
   pics?: string;                // a key to pictures the person attached to this turn. The pictures are in memory only (shown.ts), never in the saved turn
+  thought?: string;             // what the model thought before this turn, for the built-in engine only: a model that is made to think goes on from it (see thoughts in toolbox.ts)
   own?: boolean };              // Atlas wrote it itself, about the tools of this PC: it says nothing to a brain elsewhere that has none of them
 export type ToolSpec = { name: string; description: string; parameters: unknown };
 
@@ -41,6 +42,7 @@ export type RunCtx = {
   engineUrl?: string;                               // set for built-in brains: the engine the Governor leased
   onDelta?(text: string): void;                     // new words of the answer
   onThinking?(tokens?: number): void;               // the model is in its hidden thinking phase; tokens: roughly how many arrived just now, where that is known
+  onThought?(text: string): void;                   // a piece of what it thinks, as it arrives. Only from the built-in engine
   onUsage?(tokensIn: number, tokensOut: number): void;   // running totals for this run
   /** For the speed on the screens: tokens written so far in this run. about: counted from what arrives, because the server does not say. */
   onPace?(tokens: number, about: boolean): void;
