@@ -8,7 +8,7 @@ F-Droid's rules are its [inclusion policy](https://f-droid.org/docs/Inclusion_Po
 |---|---|
 | Developed in public for at least 6 months. Exceptions: the app is proven to have some users, or its maker already keeps other apps on F-Droid | **Not yet.** The repository is public since 2026-12-21, so this is met on 2027-06-21, or earlier with proof of users |
 | Free software, built from source, nothing of Google and no trackers | Yes. F-Droid's own scanner looks at every build |
-| The same file from both builds, for our own signature | Tried by **F-Droid recipe** under Actions |
+| The same file from both builds, for our own signature | Yes since 2026-12-26, tried by **F-Droid recipe** under Actions. Beta 6 came before that, so hand in a later version |
 | Text, icon, pictures and "What's new" in the repository | In [`fastlane/`](../fastlane/metadata/android/en-US) |
 | Versions in tags, found by a program | `version.txt` and the tags |
 | Real functions beside a web page | Keeps several PCs, checks addresses, saves files to Downloads. A reviewer may ask about this, because the app shows a page from the PC |
@@ -36,6 +36,10 @@ The people an owner invites had to use a browser. The app keeps a list of severa
 ### About the 6 months
 
 Say how old the repository is on that day. If it is less than 6 months, say which exception applies, with proof, such as links to people who use the app.
+
+### About the maker
+
+NightCurrent Labs LLC has published another app before, not on F-Droid and not open source. It does not count for the exception, but it can be mentioned.
 
 ### Made with AI
 
