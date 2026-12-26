@@ -157,6 +157,8 @@ const AUTO = 'auto';             // the brain id that means: Atlas chooses
 const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000, ROUNDS_LOOK = 20;
 // Work may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
 const THOUGHT_LONG = '[Atlas] You thought about this for a long time and were stopped. Do not start over: decide now, and take the next step with a tool. The last part of what you thought:\n';
+/** A file a model made only to find something out. */
+const MERE_TRY = /(?:^|[\\/])(?:_|\.)?(?:debug|tmp|temp|scratch|try|trial|probe|repro|verify|check)[\w-]*(?:\.test|\.spec)?\.\w+$/i;
 const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 /** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
 export const STEP_SPACE = 'door step';
@@ -415,6 +417,7 @@ export class Jobs extends EventEmitter {
     return this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).length > 0;
   }
   /** Pictures a tool made for the model to look at in its next round. Only in memory, and gone after that round. */
+  private vain = new Map<string, { n: number; told: number }>();      // tries of each running job since it last changed something that counts
   private repeats = new Map<string, Map<string, { says: string; n: number; at?: number }>>();      // what each running job asked its tools, and how often in vain
   private sights = new Map<string, { of: string; data: string }[]>();
   private ctx(job: Job, signal: AbortSignal, brain?: Brain): ToolCtx {
@@ -957,13 +960,26 @@ export class Jobs extends EventEmitter {
   /** The same request with the same answer, again. A model wrote one file and ran it eight times in a row, word for word, until its rounds were used up. What it had thought led it back each time, so that goes too. */
   private again(job: Job, call: ToolCall, text: string): string {
     if (call.name === 'read_file' || job.theirTools) return '';          // reading has its own words (file-tools.ts)
-    const key = crypto.createHash('sha1').update(call.name + JSON.stringify(call.args ?? {})).digest('hex'), says = crypto.createHash('sha1').update(text.replace(/\d+(?:\.\d+)?\s?m?s\b/g, '')).digest('hex');
+    const circling = this.circling(job, call); if (circling) return circling;
+    // The same trial from a file with another number in its name is the same trial.
+    const args = JSON.stringify(call.args ?? {}), key = crypto.createHash('sha1').update(call.name + (call.name === 'run_command' ? args.replace(/\d+/g, '#') : args)).digest('hex'), says = crypto.createHash('sha1').update(text.replace(/\d+(?:\.\d+)?\s?m?s\b/g, '')).digest('hex');
     const all = this.repeats.get(job.id) ?? new Map<string, { says: string; n: number; at?: number }>(); this.repeats.set(job.id, all);
     const was = all.get(key), n = was?.says === says ? was.n + 1 : 1, moved = was?.at !== job.changedAt; all.set(key, { says, n, at: job.changedAt });
     if (n < (moved ? 2 : 3)) return '';
     if (n >= 3) for (const m of job.messages ?? []) delete m.thought;
     aiLog(job.id, 'the same request with the same answer', { tool: call.name, times: n });
     return `\n\n[Atlas] This is the ${n === 2 ? 'second' : n === 3 ? 'third' : n + 'th'} time you did exactly this, and the answer is exactly the same${moved ? ': what you changed in between made no difference to it, so the cause is somewhere else' : ''}. Do not do it again as it is. Say in one sentence what is known for certain and what you only assumed, then check the assumption: read the code the wrong value really comes through, from its beginning, or print the values on the way. If your own last changes brought this fault, take them back and begin that part anew in a simpler way.`;
+  }
+
+  /** Trial after trial, each a little different, and nothing that counts was changed. A model wrote 27 trial scripts in a row for a program that was right: what it expected was wrong. */
+  private circling(job: Job, call: ToolCall): string {
+    if (job.role || job.helperOf) return '';
+    const v = this.vain.get(job.id) ?? { n: 0, told: 0 }; this.vain.set(job.id, v);
+    if (/^(?:write_file|edit_file)$/.test(call.name) && !MERE_TRY.test(String(call.args?.path ?? ''))) { v.n = 0; v.told = 0; return ''; }
+    if (!/^(?:run_command|check_project|try_page|try_site)$/.test(call.name) || ++v.n < 8 * (v.told + 1)) return '';
+    v.told++; for (const m of job.messages ?? []) delete m.thought;
+    aiLog(job.id, 'many trials and nothing changed', { trials: v.n });
+    return `\n\n[Atlas] Those were ${v.n} trials since you last changed the work itself. Stop here and step back, without another trial script. 1. Say what the request, word for word, wants to happen. 2. Go through the last trial by hand, line by line, and say what must come out. 3. Compare. It may be that the program is right and what you expected, or your own test, is wrong: then correct that. Else change the one line that is wrong. If all of it works, take away your trial files and go on with the next open thing.`;
   }
 
   private openLines(job: Job): string | null {
@@ -975,7 +991,7 @@ export class Jobs extends EventEmitter {
   touched(job: Job, files: string[]) {
     job.changed = [...new Set([...(job.changed ?? []), ...files])].slice(-60);
     job.touchedAny = [...new Set([...(job.touchedAny ?? []), ...files])].slice(-60);
-    job.changedAt = job.toolSteps;
+    if (files.some(f => !MERE_TRY.test(f))) job.changedAt = job.toolSteps;
     this.emit('touched', job, files);
     if (job.verdict === 'good') job.verdict = undefined;
     job.notes = job.notes?.filter(n => n !== CHECKED && n !== TRIED);
@@ -1011,7 +1027,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.shown.end(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.shown.end(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {

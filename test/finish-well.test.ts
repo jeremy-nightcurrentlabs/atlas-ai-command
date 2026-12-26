@@ -58,6 +58,17 @@ test('the same request with the same answer is pointed out, the same text is not
   } finally { await b.rig.close(); }
 });
 
+test('many trials without a change to the work itself: the model is told to step back, and its trial files do not count as work', async () => {
+  const b = await bench();
+  try {
+    b.rig.core.tools.register({ name: 'try_site', title: 'Try', description: 'x', group: 'Files', risk: 'look', parameters: { type: 'object', properties: { n: { type: 'number' } } }, run: async a => `result ${a.n}` });
+    const write = (p: string, n: number) => `use write_file ${JSON.stringify({ path: p, content: 'x' + n })}`, go = (n: number) => `use try_site {"n":${n}}`, told = (j: any) => j.messages.filter((m: any) => m.role === 'tool' && /trials since you last changed the work itself/.test(m.content)).length;
+    const pairs = (p: (n: number) => string, from: number, to: number) => Array.from({ length: to - from }, (_, i) => [write(p(i + from), i), go(i + from)]).flat();
+    const j = await b.ask([...pairs(n => `debug${n}.mjs`, 0, 30), 'report'].join(' then ')); assert.equal(told(j), 2); assert.ok(j.toolSteps <= 40, 'no more rounds for that');
+    assert.equal(told(await b.ask([...pairs(n => `work${n}.js`, 0, 10), 'report'].join(' then '))), 0);
+  } finally { await b.rig.close(); }
+});
+
 test('a file the same answer made is deleted without a question; any other file is asked about', async () => {
   const b = await bench();
   try {
