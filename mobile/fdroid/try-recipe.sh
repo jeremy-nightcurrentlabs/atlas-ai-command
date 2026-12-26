@@ -18,17 +18,16 @@ mkdir -p "$home_vagrant"/{metadata,config,build,logs,tmp,unsigned,.android,.grad
 # F-Droid's own list of categories and their pictures.
 git clone -q --depth 1 --filter=blob:none --sparse https://gitlab.com/fdroid/fdroiddata.git /tmp/data && git -C /tmp/data sparse-checkout set config && cp -R /tmp/data/config/. "$home_vagrant/config/"
 # The version and the commit that are here, so that a change can be tried before it is published. The commit must be on GitHub.
-commit=$(git -C "$from" rev-parse HEAD)
-if [ "$version" = published ]; then
-  sed '/^#/d' "$from/mobile/fdroid/$id.yml" > "$home_vagrant/metadata/$id.yml"
-  number=$(sed -n 's/^CurrentVersionCode: //p' "$home_vagrant/metadata/$id.yml")
-else sed -e '/^#/d' -e '/^Binaries: /d' -e "s|versionName: .*|versionName: $version|" -e "s|versionCode: .*|versionCode: $number|" -e "s|commit: .*|commit: $commit|" \
-  -e "s|^CurrentVersion: .*|CurrentVersion: $version|" -e "s|^CurrentVersionCode: .*|CurrentVersionCode: $number|" "$from/mobile/fdroid/$id.yml" > "$home_vagrant/metadata/$id.yml"; fi
+commit=$(git -C "$from" rev-parse HEAD) recipe=$home_vagrant/metadata/$id.yml
+sed '/^#/d' "$from/mobile/fdroid/$id.yml" > "$recipe"; cp "$recipe" /tmp/recipe.yml
 chown -R vagrant "$home_vagrant"
 cd "$home_vagrant"
 run() { sudo --preserve-env --user vagrant env PATH="$fdroidserver:$PATH" PYTHONPATH="$fdroidserver" PYTHONUNBUFFERED=true HOME="$home_vagrant" GRADLE_USER_HOME="$home_vagrant/.gradle" fdroid "$@"; }
 # First the recipe itself.
-run rewritemeta "$id"; diff <(sed '/^#/d' "$from/mobile/fdroid/$id.yml" | grep -vE '^( *(- )?(versionName|versionCode|commit)|CurrentVersion|CurrentVersionCode|Binaries):') <(grep -vE '^( *(- )?(versionName|versionCode|commit)|CurrentVersion|CurrentVersionCode|Binaries):' "metadata/$id.yml") || { echo "F-Droid writes the recipe differently" >&2; exit 1; }
+run rewritemeta "$id"; diff /tmp/recipe.yml "$recipe" || { echo "F-Droid writes the recipe differently" >&2; exit 1; }
+if [ "$version" = published ]; then number=$(sed -n 's/^CurrentVersionCode: //p' "$recipe")
+else sed -i -e '/^Binaries:/,/^$/d' -e "s|versionName: .*|versionName: $version|" -e "s|versionCode: .*|versionCode: $number|" -e "s|commit: .*|commit: $commit|" \
+  -e "s|^CurrentVersion: .*|CurrentVersion: $version|" -e "s|^CurrentVersionCode: .*|CurrentVersionCode: $number|" "$recipe"; fi
 run lint "$id" || { echo "F-Droid finds fault with the recipe" >&2; exit 1; }
 unset CI
 run build --verbose --test --refresh-scanner --on-server --no-tarball "$id:$number"
