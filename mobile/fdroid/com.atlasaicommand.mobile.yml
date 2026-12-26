@@ -8,13 +8,15 @@ AuthorName: NightCurrent Labs LLC
 WebSite: https://atlasaicommand.com
 SourceCode: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command
 IssueTracker: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues
-Changelog: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/HEAD/CHANGELOG.md
+Changelog: 
+  https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/blob/HEAD/CHANGELOG.md
 
 AutoName: Atlas
 
 RepoType: git
 Repo: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command.git
-Binaries: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v%v/Atlas-%v-android.apk
+Binaries: 
+  https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v%v/Atlas-%v-android.apk
 
 Builds:
   - versionName: 0.1.0-beta.6
@@ -24,7 +26,8 @@ Builds:
     sudo:
       - apt-get update
       - apt-get install -y build-essential pkg-config nodejs npm rustup
-    output: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
+    output: 
+      src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release-unsigned.apk
     build:
       - rustup toolchain install 1.97.1 --profile minimal --target aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
       - rustup default 1.97.1
@@ -33,7 +36,8 @@ Builds:
       - npm ci
       - node prepare.mjs android
       - node prepare.mjs numbers > numbers.json
-      - npx tauri android build --ci --config numbers.json --apk --target aarch64 armv7 x86_64
+      - npx tauri android build --ci --config numbers.json --apk --target aarch64
+        armv7 x86_64
     ndk: 27.0.12077973
 
 AllowedAPKSigningKeys: d1170d1bc748297ebef7908aaad18d6e419c74f597e085ba185c393818fbc7b3

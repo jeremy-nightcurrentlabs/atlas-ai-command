@@ -5,3 +5,8 @@ useDefault = true
 [[allowlists]]
 description = "Fingerprints of the engine files, which look like keys"
 paths = ['''^src/core/engines/engines\.lock\.json$''']
+
+[[allowlists]]
+description = "Which key our Android app is signed with: its public fingerprint, that anyone can read from the app"
+regexTarget = "line"
+regexes = ['''^AllowedAPKSigningKeys: d1170d1bc748297ebef7908aaad18d6e419c74f597e085ba185c393818fbc7b3$''']

@@ -12,7 +12,7 @@ import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, ty
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
 import { Games } from '../home/games.ts';
 import { Bank, checked, Polls, readBet, readPoll } from '../home/together.ts';
-import { Paper, readOrder, readSymbol, STOCKS, START_MONEY } from '../home/paper.ts';
+import { Paper, readSymbol, STOCKS, START_MONEY } from '../home/paper.ts';
 import { readShop } from '../home/page.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
