@@ -162,7 +162,7 @@ export const part: Part = {
         let tests: Check | undefined;
         try { tests = projectOf(job.workspaceId).checks.find(c => c.what === 'tests'); } catch { return null; }
         if (!tests || tests.needs) return null;
-        return 'This project has tests, and you changed its code without adding one. Unless the person said to leave the tests alone, add tests in the style of those that are there: one for each thing you repaired or added, with the case that failed before, and with the values the request asks for, not the ones your code happens to give. Do not change what the tests that are there expect. Run all with check_project. If a new test fails, the code is wrong until the request says otherwise. Then write your answer.';
+        return 'This project has tests, and you changed its code without adding one. Unless the person said to leave the tests alone, add tests in the style of those that are there, in a new file beside them, so that the old ones stay untouched: one for each thing you repaired or added, with the case that failed before, and with the values the request asks for, not the ones your code happens to give. Do not change what the tests that are there expect. Run all with check_project. If a new test fails, the code is wrong until the request says otherwise. Then write your answer.';
       },
     };
   },
