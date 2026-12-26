@@ -105,11 +105,11 @@ class Sharing extends PretendSupervisor {
   }
 }
 const small: Experts = { expertsMb: 9000, tableMb: 0, inputMb: 100, restMb: 900, share: 0.03 };
-function rig(o: { mayShare?: boolean; totalMb?: number } = {}) {
+function rig(o: { mayShare?: boolean; totalMb?: number; whyStopped?: () => 'card' | 'memory' | null } = {}) {
   const gpu = new FakeGpu(o.totalMb ?? 8000), sup = new Sharing(gpu), memory = new Map<string, number>();
   const cfg = (vram: number, more = {}) => ({ engineCmd: ['x', '--vram', String(vram)], vramEstimateMb: vram, ...more });
   const brains = new Map([['big', cfg(0, { experts: small, engineCmd: ['x'] })], ['plain', cfg(3000)], ['huge', cfg(9000)]].map(([id, config]) => [id, makeBrain({ id, name: id, kind: 'builtin-text', config } as any)]));
-  const gov = new Governor({ gpu, supervisor: sup, env: { resolveExe: async () => 'x', logDir: '.' }, brain: id => brains.get(id as any), mayShare: () => o.mayShare !== false,
+  const gov = new Governor({ gpu, supervisor: sup, env: { resolveExe: async () => 'x', logDir: '.' }, brain: id => brains.get(id as any), mayShare: () => o.mayShare !== false, whyStopped: o.whyStopped,
     remembered: id => memory.get(id), remember: (id, mb) => { memory.set(id, mb); }, opts: { settleMs: 5, idleUnloadMs: 0, marginMb: 300 } });
   let n = 0; const get = (brainId: string) => gov.acquire({ id: 't' + n++, brainId, userId: 'owner', priority: 5 });
   return { gpu, sup, gov, memory, get };
@@ -187,6 +187,13 @@ test('an engine that dies later is started more carefully next time, and after a
   await r.gov.unload('big'); (r.gov as any).steps.get('big').at -= 3_700_000;
   (await r.get('big')).release(); assert.equal(way(r.sup.specs.at(-1)!), 'cache');
   await r.gov.shutdown();
+});
+
+test('a crash while loading that nobody can explain: the same way once more, and only then a slower one', async () => {
+  const ways = (r: ReturnType<typeof rig>) => r.sup.specs.map(l => (/--moe-cache-fit/.test(l) ? 'cache' : /--cpu-moe/.test(l) ? 'memory' : 'layers'));
+  const once = rig({ whyStopped: () => null }); once.sup.refuse = 1; (await once.get('big')).release(); assert.deepEqual(ways(once), ['cache', 'cache']); await once.gov.shutdown();
+  const twice = rig({ whyStopped: () => null }); twice.sup.refuse = 2; (await twice.get('big')).release(); assert.deepEqual(ways(twice), ['cache', 'cache', 'layers']); await twice.gov.shutdown();
+  const full = rig({ whyStopped: () => 'memory' }); full.sup.refuse = 1; (await full.get('big')).release(); assert.deepEqual(ways(full), ['cache', 'layers'], 'no room is no riddle'); await full.gov.shutdown();
 });
 
 test('unloading between two tries ends it, and nothing is left running when the last reading fails', async () => {

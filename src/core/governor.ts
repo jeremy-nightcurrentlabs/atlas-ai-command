@@ -364,13 +364,20 @@ export class Governor extends EventEmitter {
         // Where the card cannot be measured, or has little room, it starts with a more careful way.
         const from = !sp ? 0 : Math.max(kept, !before.exact ? 1 : before.freeMb - shareMb! - this.opts.marginMb < sp.goodMb ? 2 : 0);
         if (sp && sp.ramMb > ramFreeMb) this.note(`${brain.row.name} needs about ${mb(sp.ramMb)} MB of ordinary memory and ${mb(ramFreeMb)} MB is free. It will be slow until other programs are closed.`);
-        let step = from;
+        let step = from, once = false;
         if (wideMb) borrowed = await this.d.borrow!(brain, wideMb, before.freeMb - this.opts.marginMb, lease.abort!.signal);
         for (;;) {
           const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(1024, this.opts.marginMb) + shareMb, ramFreeMb } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
           try { proc = await this.d.supervisor.start(spec, lease.abort!.signal); break; } catch (e) {
             if (borrowed && !borrowed.alive) throw new Error(borrowed.why || 'another PC left');
             if (!(shared || borrowed) || !(e as any).stoppedLoading || lease.abort!.signal.aborted) throw e;
+            // It crashed and its log does not say why, so it need not be this way of loading: once more the same, before a slower one.
+            if (!once && !borrowed && this.d.whyStopped && !this.d.whyStopped(id) && !this.d.crashed?.(id)) {
+              once = true; this.note(`${brain.row.name} stopped while loading and did not say why. Trying the same once more.`);
+              await this.settle().catch(() => { /* not measured just now: the engine measures for itself */ });
+              if (lease.abort!.signal.aborted) throw new Error('start cancelled');
+              continue;
+            }
             if (!this.d.crashed?.(id) && ++step >= (borrowed ? 2 : SPLITS)) throw e;
             this.note(`${brain.row.name} could not be loaded that way. ${borrowed ? 'Trying again with another division between the PCs.' : 'Trying again with less of it on the graphics card.'}`);
             await this.settle().catch(() => { /* not measured just now: the engine measures for itself */ });
