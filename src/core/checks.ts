@@ -362,6 +362,8 @@ const ENDED = /^[ \t]*(?:([✔✓✖✗×]) (.+?)(?: \(?[\d.]+ ?m?s\)?)?|(not ok
 export const ONE_ENDED = new RegExp(ENDED.source, 'm');
 /** A command that runs all tests, not a chosen one: for one alone the time that was asked for counts, however silent it is. */
 export const allTests = (command: string) => /\b(tests?|vitest|jest|mocha|pytest|unittest)\b/i.test(command) && !/name-pattern|--grep|--filter| -(k|t|g|run) /.test(command);
+/** Tests whose output is cut down or put away before anybody has read it, so that the reasons of the failures are lost. */
+export const cutsTests = (command: string) => /\b(node --test|(npm|pnpm|yarn)(\.cmd)? (run )?test|vitest|jest|mocha|pytest|unittest)\b[^;&\n]*(&1)?[^;&\n]*\| *(select(-object|-string)?|out-file|out-null|findstr|grep|head|tail|more)\b/i.test(command) && !/(^|[;&] *)(cd|pushd|set-location) /i.test(command);
 export const QUIET_MS = 30_000;
 const DEFINED = /(?:^|[^\w.])(?:test|it)(?:\.\w+)?\(\s*(?:'((?:[^'\\]|\\.)+)'|"((?:[^"\\]|\\.)+)"|`((?:[^`\\]|\\.)+)`)|^[ \t]*(?:async )?def (test_\w+)/gm;
 

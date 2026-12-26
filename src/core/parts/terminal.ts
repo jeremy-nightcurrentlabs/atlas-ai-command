@@ -1,9 +1,11 @@
 // The terminal part: routes for the Workspace screen's command panel, the run_command tool for brains,
 // and a way for other parts to start one program without a shell. The work itself is in ../terminal.ts.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { ONE_ENDED, QUIET_MS, allTests } from '../checks.ts';
+import { ONE_ENDED, QUIET_MS, allTests, cutsTests } from '../checks.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
 import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
@@ -12,6 +14,7 @@ import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
 const live = new Map<Core, Terminal>();
 
 const TAIL = 8000;                // characters of output handed back to a brain
+const FULL = 600_000, HEAD = 1500;  // of tests that failed, all is read for the failures, and the beginning is handed back
 const ASK_LIMIT = 400;            // the registry shows the owner at most this much of a summary
 const BELOW_LIMIT = 4000;         // a longer command is shown whole below the question, to its last letter; one longer than this is not run
 const RUN = '/api/terminal/runs/([0-9a-f]{12})';
@@ -43,6 +46,16 @@ function said(r: RunInfo, seconds: number, output: string): string {
   const note = r.note ? `\n${r.note}` : '';
   if (!output.trim()) return `${how}\nIt printed nothing.${note}`;
   return `${how}\n${output.length >= TAIL ? `The last ${TAIL.toLocaleString('en-US')} characters of what it printed:` : 'What it printed:'}\n${output}${note}`;
+}
+
+/** PowerShell takes npm.ps1 before npm.cmd, and Windows refuses scripts unless the owner allowed them: so the .cmd is named there,
+ *  at the start and after a ";", "&" or "|" that is not in quotes. A ">" in a text without spaces would reach a .cmd without its quotes, so such a command stays as it is. */
+export function forThisPc(command: string, windows = process.platform === 'win32', there = (file: string) => (process.env.PATH ?? '').split(path.delimiter).some(d => !!d && fs.existsSync(path.join(d, file)))): string {
+  if (!windows || /"[^"\s]*>[^"\s]*"/.test(command)) return command;
+  return command.replace(/(^|[;&|]\s*)(npm|npx|pnpm|yarn)(?= )/g, (all, before: string, name: string, at: number) => {
+    const quotes = command.slice(0, at).replace(/"[^"]*"|'[^']*'/g, '');
+    return /["']/.test(quotes) || !there(`${name}.cmd`) ? all : `${before}${name}.cmd`;
+  });
 }
 
 /** Why it was stopped: its time was up, or its tests had fallen silent long before that. */
@@ -163,6 +176,14 @@ export const part: Part = {
       },
     };
     core.parts.terminal.door = door;
+    /** What a model typed, as it can run here. The question, the rules and the run all get this one. */
+    const typed = (args: Record<string, any>) => (typeof args.command === 'string' ? forThisPc(args.command) : args.command);
+    /** Why a command is not run at all: it would hide what the project's tests have to say, and check_project says it in full. */
+    const better = (args: Record<string, any>, ctx: ToolCtx): string | null => {
+      if (typeof args.command !== 'string' || !cutsTests(args.command) || !core.tools.offer(ctx, ['check_project']).length) return null;
+      try { const tests = core.parts.checks?.project(findWorkspace(core, args.workspace, ctx).id).checks.find((c: any) => c.what === 'tests'); if (!tests || tests.needs) return null; } catch { return null; }
+      return 'This was not run, because it cuts the output of the tests short, and then you do not see which ones failed and why. Use check_project instead: it runs the same tests and lists every failure with its file, line, message and code. For one test or one file, set "only".';
+    };
     core.tools.register({
       name: 'run_command',
       title: 'Run a command',
@@ -180,13 +201,18 @@ export const part: Part = {
       } },
       available: () => term.where().some(w => w.allowed),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
-      trustKey: (args, ctx) => door.key(args.workspace, args.command, ctx),
-      free: (args, ctx) => door.free(args.workspace, args.command, ctx, '', BELOW_LIMIT),
+      noAsk: (args, ctx) => !!better(args, ctx),
+      trustKey: (args, ctx) => door.key(args.workspace, typed(args), ctx),
+      free: (args, ctx) => door.free(args.workspace, typed(args), ctx, '', BELOW_LIMIT),
       warn: (_args, ctx) => door.warn(ctx),
-      summary: (args, ctx) => door.summary(args, args.workspace, args.command, ctx, '', BELOW_LIMIT),
-      detail: (args, ctx) => door.below(args.workspace, args.command, ctx),
+      summary: (args, ctx) => door.summary(args, args.workspace, typed(args), ctx, '', BELOW_LIMIT),
+      detail: (args, ctx) => door.below(args.workspace, typed(args), ctx),
       async run(args, ctx) {
-        const r = await door.run(args, args.workspace, args.command, args.timeoutSeconds ?? 120, ctx, '', BELOW_LIMIT);
+        const no = better(args, ctx); if (no) throw new Error(no);
+        const r = await door.run(args, args.workspace, typed(args), args.timeoutSeconds ?? 120, ctx, '', BELOW_LIMIT);
+        // Tests that failed: what failed where comes first, and of what was printed only the beginning, where a test's own lines stand.
+        const failed = r.ended.state === 'failed' && r.ended.exitCode ? core.parts.checks?.failures(r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode) : null;
+        if (failed) { const all = r.tail(FULL).trim(); return `${said(r.ended, r.seconds, all.length > HEAD ? `${all.slice(0, HEAD)}\n[The rest is left out. What failed is listed below.]` : all)}\n\n${failed}`; }
         const text = said(r.ended, r.seconds, r.tail(TAIL)), stuck = r.ended.state === 'timed-out' && allTests(args.command) ? core.parts.checks?.unfinished(r.ended.workspaceId, r.tail(TAIL)) : null;
         return stuck ? `${text}\n\n${stuck}` : text;
       },
