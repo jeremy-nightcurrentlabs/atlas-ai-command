@@ -237,7 +237,7 @@ export class Conversations {
     if (topic) return this.say(reply, topic);
     const file = readFileAsk(words);
     if (file) return this.sendFile(file, person, space, reply);
-    const set = this.core.parts.home?.plainly(text, { person, space, solo: direct, say: (t: string) => this.say(reply, t) });
+    const set = await this.core.parts.home?.plainly(text, { person, space, solo: direct, encrypted, say: (t: string) => this.say(reply, t) });
     return set ? this.say(reply, set) : this.ask(text, person, space, reply, encrypted);
   }
 

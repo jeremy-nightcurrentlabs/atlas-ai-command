@@ -353,7 +353,7 @@ function drawPlace() {
     h('form', { onsubmit: e => { e.preventDefault(); act(save, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { zip: zip.value.trim() } }); view.place = r.place; zip.blur(); toast('Saved.'); draw(); }); } },
       h('div', { class: 'field' }, h('label', { for: 'home-zip', text: 'ZIP code' }), h('div', { class: 'row' }, zip, save), h('span', { class: 'hint', text: 'Used only to look for cars near you, when a search does not name a place.' }))),
     h('form', { onsubmit: e => { e.preventDefault(); act(keep, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { town: town.value.trim() } }); view.place = r.place; town.blur(); toast('Saved.'); draw(); }); } },
-      h('div', { class: 'field' }, h('label', { for: 'home-town', text: 'Town' }), h('div', { class: 'row' }, town, keep), h('span', { class: 'hint', text: 'Used for .events, when you do not name a town.' }))));
+      h('div', { class: 'field' }, h('label', { for: 'home-town', text: 'Town' }), h('div', { class: 'row' }, town, keep), h('span', { class: 'hint', text: 'Used for .events and .weather, when you do not name a town.' }))));
 }
 
 // ---------------- games ----------------

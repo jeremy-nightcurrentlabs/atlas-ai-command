@@ -19,14 +19,20 @@ import { Chatter, RoomLog } from '../home/room.ts';
 import { readShop } from '../home/page.ts';
 import { LookUps } from '../home/lookup.ts';
 import { voiceWords } from '../channels/rooms.ts';
+import { Calendars, NO_CALENDAR } from '../home/calendar.ts';
+import { readWeather, Weather } from '../home/weather.ts';
+import { DAYS as PARCEL_DAYS, MOST as PARCEL_MAILS, sayParcels, SEARCHES as PARCEL_SEARCHES, type Letter } from '../home/packages.ts';
+import { asCommand, readTimed, type Timed } from '../home/plain.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
 export const HERE = 'home:pc';
 export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown> };
 
 const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule']);
+for (const x of ['weather', 'calendar', 'packages']) COMMANDS.add(x);
 /** What may run by itself at a set time. */
 const TIMED = new Set(['find', 'search', 'car', 'cars', 'research', 'events', 'event', 'recap', 'scores', 'stats', 'paper', 'watchlist', 'reminders']);
+for (const x of ['weather', 'calendar', 'packages']) TIMED.add(x);
 const DAILY = 20;                       // searches one person other than the owner may start in a day
 const DEEP = 20;                        // questions to research in a day, for everyone together
 const SHOW = 6;
@@ -40,13 +46,17 @@ export const TOPICS: Record<string, string> = {
   bet: ['Betting on a game with others, with play money', '.bet 50 on Sam - Sam wins this game', '.bet all - everything, on yourself', '.bet - the bets on this game', '.bank - who has how much', 'Everyone starts with 1,000 Atlas Bucks. A right bet doubles what you set, a wrong one loses it. Bets close with the first answer or guess, and if you bet on somebody else you watch.'].join('\n'),
   research: ['Looking something up properly', '.research which robot vacuum is best for dog hair', 'I search, read up to six pages, and answer with the sources. Each fact is checked: its words have to stand on the page.', 'It takes a few minutes. .stop ends it.'].join('\n'),
   events: ['What is on near you', '.events in Austin this weekend', '.events jazz near Dallas TX next 14 days', '.schedule every thursday 6pm .events in Austin this weekend - every week by itself', 'Dates and places come from the pages of the events, never from a model.'].join('\n'),
-  schedule: ['Something I do by myself at a set time', '.schedule every thursday 6pm .events in Austin this weekend', '.schedule every weekday 8am .paper portfolio', '.schedule tomorrow at 7am what should I pack for a day at the beach?', 'They stand in .reminders with your other reminders, and can be moved, paused and taken off there.'].join('\n'),
+  schedule: ['Something I do by myself at a set time', '.schedule every thursday 6pm .events in Austin this weekend', '.schedule every weekday 8am .paper portfolio', '.schedule tomorrow at 7am what should I pack for a day at the beach?', 'You can also just write: every friday at 5pm what is on in Austin this weekend', 'They stand in .reminders with your other reminders, and can be moved, paused and taken off there.'].join('\n'),
+  weather: ['The weather', '.weather Austin tomorrow', '.weather Dallas TX week', '.weather friday - in your own town, when it is saved on the Home screen under Searches', '.schedule every weekday 6:30am .weather Austin - every morning by itself', 'Or just write: every weekday at 6:30am give me the weather for Austin', 'The forecast is by Open-Meteo.com. For places in the United States I add the warnings of the National Weather Service.'].join('\n'),
+  calendar: ['What is on your calendar', '.calendar - today', '.calendar tomorrow, .calendar friday or .calendar week', '.calendar dentist - when is that?', '.schedule every day 8am .calendar - every morning by itself', 'You add a calendar on the Home screen, under Reminders. I only read it.', 'For the owner alone: on the Home screen, or in an encrypted chat with just the two of us.'].join('\n'),
+  packages: ['What is on its way to you', '.packages - from the emails of shops and carriers of the last three weeks', '.schedule every day 9am .packages - every morning by itself', 'I only read the mailbox you added under Tools, Email, and nothing in it changes. No model sees it.', 'For the owner alone: on the Home screen, or in an encrypted chat with just the two of us.'].join('\n'),
   recap: ['A summary of this room', '.recap - the last 50 messages', '.recap 200', '.recap on and .recap off - the owner chooses whether I keep what is said here. I keep up to 300 messages for a week, only on the PC of the owner. Off wipes them.'].join('\n'),
   chatter: ['Now and then a word from me', '.chatter on - at moments nobody can guess I post a joke, a riddle or a question, by day and only when the room is quiet', '.chatter now - one right away', '.chatter off', 'Nothing of what is said here goes into it.'].join('\n'),
   paper: ['Paper trading: pretend money, real stock prices', '.paper start - you get $100,000 of pretend money', '.paper buy $500 AAPL, or .paper buy 5 shares AAPL', '.paper sell all AAPL, or .paper sell 5 shares AAPL', '.paper portfolio, .paper history and .paper performance', '.paper quote AAPL MSFT', '.paper watch AAPL, .paper watch and .paper unwatch AAPL', '.paper leaderboard - who is doing best', 'Nothing is ever really bought, and none of this is advice.'].join('\n'),
 };
 const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper', research: 'research', deepdive: 'research', events: 'events', event: 'events', schedule: 'schedule', recap: 'recap', chatter: 'chatter', alive: 'chatter' };
-export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing or link> and .watchlist - keep looking, and hear when something turns up or a price changes', '.events in <town> this weekend - what is on', '.research <question> - look it up properly, with sources', '.schedule every friday 6pm .events in <town> this weekend - do it by myself', '.trivia <topic> - a quiz, .price - guess what something costs, .scores - the points', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.recap - what was said here, .chatter - now and then a word from me, .stats - who asked for how much', '.help remind, find, car, events, research, schedule, trivia, price, poll, bet, paper, recap or chatter - more about one of them'].join('\n');
+for (const x of ['weather', 'calendar', 'packages']) TOPIC[x] = x;
+export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing or link> and .watchlist - keep looking, and hear when something turns up or a price changes', '.events in <town> this weekend - what is on', '.research <question> - look it up properly, with sources', '.schedule every friday 6pm .events in <town> this weekend - do it by myself', '.weather <town> tomorrow - the forecast', '.calendar and .packages - what is on, and what is on its way, for the owner', '.trivia <topic> - a quiz, .price - guess what something costs, .scores - the points', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.recap - what was said here, .chatter - now and then a word from me, .stats - who asked for how much', '.help remind, find, car, events, weather, calendar, packages, research, schedule, trivia, price, poll, bet, paper, recap or chatter - more about one of them'].join('\n');
 
 const live = new Map<Core, { stop(): Promise<void> }>();
 const REMIND = /^(?:(?:hey |hi |ok )?@?atlas[,:!]? +)?(?:please |(?:can|could|would|will) you (?:please )?)?remind (me|us)\b/i;
@@ -55,7 +65,7 @@ const oneLine = (s: string, n = 200) => s.replace(/\s+/g, ' ').slice(0, n);
 
 function install(d: PartDeps) {
   const { core } = d, store = core.store, rem = core.parts.reminders;
-  const hooks: { fetch?: typeof fetch; page?: typeof readShop } = {};             // tests put stand-ins here
+  const hooks: { fetch?: typeof fetch; page?: typeof readShop; feed?: (url: string, signal: AbortSignal) => Promise<string> } = {};             // tests put stand-ins here
   const search = new Search({ store, root: core.paths.root, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
     fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch,
     page: async (u, signal) => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); } });
@@ -191,6 +201,35 @@ function install(d: PartDeps) {
   const lookUps = new LookUps({ web: (q, sig) => search.web(q, sig), page: readPage, now: () => rem.now() });
   const chatter = new Chatter({ voice: space => voiceWords(core.parts.rooms?.voice(space) ?? ''), store, name: nameOf, now: () => rem.now(), changed: d.changed, ask: (x, userId, signal) => write(x, userId, signal ?? AbortSignal.timeout(5 * 60_000)), speak: reach, busy: space => !!games.playing(space) || !!core.parts.rooms?.isOff('chatter', space),
     may: id => { const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } } });
+  // ---------- the weather, and what is the owner's alone: the calendar, and parcels from the mail
+
+  const weather = new Weather({ now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u), fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch });
+  const calendars = new Calendars({ store, root: core.paths.root, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
+    feed: async (u, signal) => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return hooks.feed ? hooks.feed(u, signal) : (await readShop(u, signal, { file: { accept: 'text/calendar, text/plain;q=0.8', most: 12_000_000 } })).html; } });
+  /** Private things are said on the owner's own screens, or in an encrypted room with nobody else in it. Looked at anew each time, also for what was scheduled. */
+  const mineOnly = async (a: Asker) => {
+    if (a.person.role !== 'owner') throw new HomeError(403, 'Only the owner can ask for that.');
+    if (/^(?:dashboard|workspace|home)(?::|$)/.test(a.space) || (a.solo && a.encrypted === true && (await core.parts.channels?.private?.(a.space)) === true)) return;
+    throw new HomeError(403, 'That is private, so I do not say it here. Ask me on the Home screen, or in an encrypted chat with just the two of us.');
+  };
+  const sky = (rest: string, a: Asker) => {
+    const ask = readWeather(rest); ask.place ||= near(a.person).town ?? ''; if (!ask.place) throw new HomeError(400, `Which town? For example: .weather Austin tomorrow.${a.person.role === 'owner' ? ' You can also save yours on the Home screen, under Searches.' : ''}`);
+    if (!weather.fresh(ask.place)) count(a.person); return weather.say(ask);
+  };
+  const parcels = async (a: Asker) => {
+    const mail = core.parts.email, boxes: { id: string; address: string }[] = mail?.list() ?? []; if (!boxes.length) throw new HomeError(409, 'I find parcels in your email, and no mailbox has been added yet. You add one under Tools, Email.');
+    return later(a, 'Looking through your email...', () => work('packages', a, async signal => {
+      const letters: Letter[] = [], notes: string[] = []; let bad = 0;
+      for (const b of boxes) {
+        if (signal.aborted) throw new HomeError(409, 'Stopped.');
+        try { const got = await mail.sweep(b.id, PARCEL_SEARCHES, PARCEL_DAYS, PARCEL_MAILS); letters.push(...got.list.filter((l: Letter) => !boxes.some(x => x.address === l.email.from.address))); if (got.more) notes.push(`There were more emails of this kind in ${b.address} than I read: the newest ${PARCEL_MAILS} count.`); }
+        catch (e) { bad++; notes.push(`I could not read ${b.address}. ${plain(e)}`); }
+      }
+      if (signal.aborted) throw new HomeError(409, 'Stopped.');
+      if (bad === boxes.length) throw new HomeError(502, notes.join(' '));
+      await mineOnly(a); return sayParcels(letters, rem.now(), notes);
+    }));
+  };
   const ownerOnly = (a: Asker) => { if (a.person.role !== 'owner') throw new HomeError(403, 'Only the owner can turn that on or off.'); };
   const stats = (space: string): string => {
     const from = rem.now() - 30 * 86_400_000, rows = store.all<{ user_id: string; kind: string; n: number }>("SELECT user_id, kind, COUNT(*) n FROM usage WHERE at >= ? AND space = ? AND result = 'ok' GROUP BY user_id, kind", from, space), by = new Map<string, { text: number; image: number }>();
@@ -211,6 +250,23 @@ function install(d: PartDeps) {
     const r = cmd ? readReminder(`"x" ${rest.slice(0, at).trim()}`, rem.now()) : readReminder(rest, rem.now()), text = cmd ? rest.slice(at).trim() : r.text;
     const made = rem.create(a.person.id, { text, dueAt: r.dueAt, repeat: r.repeat, ask: true, space: a.space.slice(0, 80) });
     return `I will do this by myself ${say1(made)}`;
+  };
+
+  /** "Every weekday at 6:30am give me the weather for Austin": the same as .schedule, and how to undo it. */
+  const timed = async (t: Timed, a: Asker): Promise<string> => {
+    const had = new Set(mine(a.person).map(r => r.id)), said = await command('schedule', t.command ? `${t.when} .${t.what}` : `${t.when} "${t.what}"`, a), l = mine(a.person), at = l.findIndex(r => !had.has(r.id));
+    if (at < 0) return said;
+    if (shown.size > 500) shown.clear(); shown.set(a.space + a.person.id, l.slice(0, 30).map(r => r.id));
+    return `${said}\n\n${at < 30 ? `If that is not what you meant, send .reminders done ${at + 1} to undo it.` : 'If that is not what you meant, take it off the list with .reminders.'}`;
+  };
+  /** Everyday requests in plain words that need no model. null: they are for a brain. */
+  const inWords = async (text: string, a: Asker): Promise<string | null> => {
+    try {
+      allowed(a.person); const t = readTimed(text, rem.now()); if (t) return await timed(t, a);
+      const m = /^(weather|calendar|packages)(?: (.*))?$/.exec(asCommand(text, rem.now()) ?? ''); if (!m) return null;
+      if (m[1] === 'weather' ? !readWeather(m[2] ?? '').place && !near(a.person).town : a.person.role !== 'owner' || !(m[1] === 'calendar' ? calendars.ready() : core.parts.email?.ready())) return null;
+      try { return await command(m[1], m[2] ?? '', { ...a, wait: true }); } catch (e) { if (m[1] === 'weather' && status(e) === 404) return null; throw e; }
+    } catch (e) { return plain(e); }
   };
 
   // ---------- reminders in words
@@ -327,7 +383,10 @@ function install(d: PartDeps) {
       case 'scores': case 'leaderboard': return games.scoreText();
       case 'research': case 'deepdive': return rest ? lookUp(rest, a) : TOPICS.research;
       case 'events': case 'event': return rest ? events(rest, a) : TOPICS.events;
-      case 'schedule': return schedule(rest, a);
+      case 'weather': return later(a, 'Looking at the weather...', () => sky(rest, a));
+      case 'calendar': await mineOnly(a); if (!calendars.ready()) return NO_CALENDAR; return calendars.say(rest);
+      case 'packages': await mineOnly(a); return parcels(a);
+      case 'schedule': if (/(?:^|\s)\.(?:calendar|packages)\b/i.test(rest)) await mineOnly(a); return schedule(rest, a);
       case 'stats': return stats(a.space);
       case 'recap': {
         const m = /^(on|off)$/i.exec(rest);
@@ -379,6 +438,9 @@ function install(d: PartDeps) {
         case 'car': return net || !search.ready('car');
         case 'events': return net || !search.ready('item');
         case 'price': return net;
+        case 'weather': return net;
+        case 'calendar': return p.role === 'owner' && net && calendars.ready();
+        case 'packages': return p.role === 'owner' && !!core.parts.email?.ready();
         case 'paper': return net && paper.ready();
         case 'trivia': case 'chatter': case 'recap': return model();
         default: return true;
@@ -403,13 +465,13 @@ function install(d: PartDeps) {
     /** Runs a command. Gives the answer, or '' when it was said through a.say, as with work that takes longer. */
     command: async (name: string, rest: string, a: Asker) => { try { return await command(name, rest, a); } catch (e) { if (!status(e)) throw e; return plain(e); } },
     /** "Remind me tomorrow at 9 to ..." in plain words: the answer when it can be read for certain, or null, and then a model answers. */
-    plainly: (text: string, a: Asker): string | null => { const m = REMIND.exec(text); if (!m || /^\s*(?:again\s+)?(?:what|whats|what's|when|where|who|whom|whose|why|how|which|if|whether)\b/i.test(text.slice(m[0].length))) return null; const off = core.parts.rooms?.refused('remind', a.space); if (off) return off; try { allowed(a.person); return setReminder(text.slice(m[0].length), a); } catch { return null; } },
+    plainly: (text: string, a: Asker): string | null | Promise<string | null> => { const m = REMIND.exec(text); if (!m) return inWords(text, a); if (/^\s*(?:again\s+)?(?:what|whats|what's|when|where|who|whom|whose|why|how|which|if|whether)\b/i.test(text.slice(m[0].length))) return null; const off = core.parts.rooms?.refused('remind', a.space); if (off) return off; try { allowed(a.person); return setReminder(text.slice(m[0].length), a); } catch { return null; } },
     heard: (space: string, p: Person, text: string) => { chatter.heard(space); if (!core.parts.rooms?.isOff('recap', space)) roomLog.heard(space, p.id, text); },
     /** A command that was set for a time. null: these words are for a brain. */
     scheduled: (r: Reminder): Promise<string> | null => {
       const m = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(r.text), p = core.people.get(r.userId); if (!m || !TIMED.has(m[1].toLowerCase())) return null;
       if (!p) return Promise.resolve('');
-      return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), { person: p, space: r.space, solo: true, wait: true, say: async () => {} });
+      return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), { person: p, space: r.space, solo: true, encrypted: true, wait: true, say: async () => {} });
     },
     /** A picture idea written out by a model, for .draw better. */
     picture: async (idea: string, a: Asker) => work('picture', a, async s => (await write({ system: 'You turn a short idea into a description for a picture generator. Answer with the description only: one paragraph of at most 70 words, with the subject, the setting, the light, the colors and the style. Keep everything the idea says, and add nothing that changes its meaning.', user: idea }, a.person.id, AbortSignal.any([s, AbortSignal.timeout(3 * 60_000)]))).replace(/\s+/g, ' ').trim().slice(0, 1500) || idea),
@@ -417,7 +479,7 @@ function install(d: PartDeps) {
     stopWork, stopGame: (space: string, userId = '') => {
       if (stopWork(space, userId)) return 'Stopping.';
       const t = games.quit(space, userId); return t === null ? '' : `The game is over.${t ? ` ${t}` : ''} Start another with .trivia or .price.`; }, playing: (space: string) => games.playing(space),
-    search, finds, games, hooks, polls, bank, paper, roomLog, chatter,
+    search, finds, games, hooks, polls, bank, paper, roomLog, chatter, calendars, weather,
   };
 
   // ---------- the Home screen
@@ -435,7 +497,7 @@ function install(d: PartDeps) {
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
   const savedView = (s: Saved) => ({ ...s, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
   const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;
-  const SAFE_TOO = /^\.(?:file|menu|commands)\b/i;
+  const SAFE_TOO = /^\.(?:file|menu|commands|weather|calendar|packages)\b/i;
   const player = (b: any): string => { const id = b?.userId ?? 'owner'; if (typeof id !== 'string' || !core.people.get(id)) throw d.fail(400, 'That person does not exist.'); return id; };
   const S = '([0-9a-f]{12})';
 
@@ -445,6 +507,7 @@ function install(d: PartDeps) {
     'POST /api/home/say': async (req: any) => {
       const text = words(await d.readJson(req), 12_000);
       if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text)) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
+      let set = false; try { set = !!readTimed(text.replace(/^(?:\.ask\s+)+/i, ''), rem.now()); } catch { /* the time is not clear yet, so nothing is set */ } if (set) d.pin(req);
       if (!core.parts.channels) throw d.fail(503, 'The chat is not ready yet.');
       put('you', text);
       // Not waited for: what is said comes back line by line.
@@ -509,6 +572,15 @@ function install(d: PartDeps) {
       }
     },
 
+    // The calendars: their names and what is coming up. An address is taken in, and never given out again.
+    'GET /api/home-calendar': async () => {
+      const list = calendars.list(), base = { calendars: list, internet: core.safety.reach() === 'internet', now: rem.now(), entries: [] as unknown[], more: 0, notes: [] as string[], trouble: '' }; if (!list.length) return base;
+      const n = new Date(rem.now()); try { const l = await calendars.look(rem.now(), new Date(n.getFullYear(), n.getMonth(), n.getDate() + 7).getTime()); return { ...base, entries: l.entries.slice(0, 12).map(({ uid: _, ...e }) => e), more: Math.max(0, l.entries.length - 12), notes: l.notes }; }
+      catch (e) { if (!status(e)) throw e; return { ...base, trouble: (e as Error).message }; }
+    },
+    'POST /api/home-calendar': async (req: any) => { d.pin(req); const b = await d.readJson(req); return { calendars: await calendars.add(b?.label, b?.address) }; },
+    [`DELETE /api/home-calendar/${S}`]: (req: any, _r: unknown, _u: URL, m: RegExpMatchArray) => { d.pin(req); if (!calendars.remove(m[1])) throw d.fail(404, 'That calendar does not exist.'); return { calendars: calendars.list() }; },
+
     // Paper trading: the owner's own account, and how everyone is doing. Opening it asks for the prices of what is held or watched.
     'GET /api/home-paper': async () => {
       const base = { ready: paper.ready(), internet: core.safety.reach() === 'internet', started: paper.has('owner'), start: START_MONEY, signUp: STOCKS.signUp, service: STOCKS.name, history: paper.history('owner', 30), days: paper.days('owner', 90), account: null, watch: [], board: [], trouble: '', now: rem.now() };
@@ -571,7 +643,7 @@ function install(d: PartDeps) {
   });
 
   finds.start(); paper.startClock(); chatter.start(); roomLog.sweep(); const daily = setInterval(() => { try { roomLog.sweep(); } catch { /* next time */ } }, 6 * 3_600_000); daily.unref();
-  live.set(core, { stop: async () => { clearInterval(daily); chatter.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
+  live.set(core, { stop: async () => { clearInterval(daily); chatter.stop(); weather.stop(); calendars.stop(); for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
 }
 
 export const part: Part = {

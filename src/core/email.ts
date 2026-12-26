@@ -191,6 +191,25 @@ export class Email {
       return { rows, total: got.uids.length, where: `${a.address}, ${at.name}`, note: got.note };
     });
   }
+  /** For code, not for a brain: recent emails that fit any of several fixed searches, newest first, with their text. Opened so that nothing changes. */
+  async sweep(id: string, any: [string, string][], days: number, most: number): Promise<{ list: { at: number; email: Message }[]; more: number }> {
+    const a = this.account(id), since = new Date(Date.now() - days * 86_400_000).toDateString().replace(/^\w+ (\w+) 0?(\d+) (\d+)$/, '$2-$1-$3');
+    return this.within(a, async (i, all) => {
+      const whole = all.find(f => f.use === 'all'), places = whole ? [whole] : all.filter(f => f.use === 'inbox' || f.use === 'archive'), heads: { at: number; uid: number; folder: string }[] = [], list: { at: number; email: Message }[] = [], seen = new Set<string>();
+      for (const f of places) {
+        await i.go(f.path); const uids = new Set<number>();
+        for (const x of any) for (const u of await i.search([[`SINCE ${since}`], x])) uids.add(u);
+        // Higher numbers came later. More than this are not even looked at.
+        for (const h of await i.heads([...uids].sort((x, y) => x - y).slice(-most * 2))) heads.push({ at: h.at, uid: h.uid, folder: f.path });
+      }
+      heads.sort((x, y) => y.at - x.at);
+      for (const f of places) {
+        const mine = heads.slice(0, most).filter(h => h.folder === f.path); if (mine.length) await i.go(f.path);
+        for (const h of mine) { const m = await i.message(h.uid, 400_000); if (!m) continue; const email = readMessage(m.data); if (email.messageId && seen.has(email.messageId)) continue; seen.add(email.messageId); list.push({ at: h.at || email.at, email }); }
+      }
+      return { list: list.sort((x, y) => y.at - x.at), more: Math.max(0, heads.length - most) };
+    });
+  }
   private async fetch(i: Imap, k: Known): Promise<Message> {
     await i.go(k.folder);
     if (i.validity !== k.validity) throw new MailError(409, 'The mailbox was put in a new order. Search again with find_email.');

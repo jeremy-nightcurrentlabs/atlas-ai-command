@@ -9,6 +9,7 @@ export const KINDS: Record<string, Kind> = {
   polls: { name: 'Polls', many: true, commands: ['poll', 'vote', 'endpoll', 'done', 'finished', 'reveal'] },
   searches: { name: 'Searches for things and cars to buy', many: true, commands: ['find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl'], tools: ['find_items', 'find_cars'], also: ['shopping'] },
   events: { name: 'Events', many: true, commands: ['events', 'event'] },
+  weather: { name: 'The weather', many: false, commands: ['weather'] },
   research: { name: 'Looking things up on the web', many: false, commands: ['research', 'deepdive'], tools: ['look_up', 'read_web_page'], also: ['web'] },
   pictures: { name: 'Pictures', many: true, commands: ['draw', 'pic'], tools: ['make_picture'], also: ['picture', 'drawing'] },
   paper: { name: 'Paper trading', many: false, commands: ['paper'], tools: ['paper_account'], also: ['stocks', 'paper trading', 'trading'] },
