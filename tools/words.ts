@@ -159,7 +159,7 @@ export function pieces(): Map<string, string> {
   for (const e of seed.entries) for (const k of ['note', 'terms']) if (typeof e[k] === 'string') add([{ text: e[k], from: 'src/core/catalog/seed.json' }]);
   const links = JSON.parse(fs.readFileSync(at('src/core/connectors/seed.json'), 'utf8')) as { entries: Record<string, unknown>[] };
   for (const e of links.entries) for (const k of ['category', 'what', 'leaves', 'keyHelp', 'needs', 'name']) if (typeof e[k] === 'string' && (k !== 'name' || e['kind'] !== 'remote')) add([{ text: e[k], from: 'src/core/connectors/seed.json' }]);
-  add(read('src/core/home/search.ts').filter(p => / (?:is|are) sent to /.test(p.text)));
+  add(read('src/core/home/search.ts').filter(p => / (?:is|are) sent to | left at |are used up\. What/.test(p.text)));
   add(['Show', 'Hide'].map(text => ({ text, from: 'src/ui/style.css' })));
   return all;
 }

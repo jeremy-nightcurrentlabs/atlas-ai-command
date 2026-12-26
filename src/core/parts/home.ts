@@ -10,7 +10,7 @@ import { plainWhen, type Reminder } from '../reminders.ts';
 import { readReminder, WHEN_HELP } from '../home/when.ts';
 import { OTHERS, readWhom } from '../home/whom.ts';
 import { aheadOf, readZone, sayAhead, sayRepeat, shortest } from '../home/zone.ts';
-import { HomeError, links, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
+import { HomeError, links, readSearch, sayWords, Search, SERVICES, WEB, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
 import { nameFor, sayElsewhere, sayLooked, sayNews, serviceNames, severalThings } from '../home/answer.ts';
 import { CarChecks, reviewCars } from '../home/cars.ts';
@@ -80,7 +80,8 @@ function install(d: PartDeps) {
   const hooks: { fetch?: typeof fetch; page?: typeof readShop; feed?: (url: string, signal: AbortSignal) => Promise<string> } = {};             // tests put stand-ins here
   const search = new Search({ store, root: core.paths.root, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
     fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch,
-    page: async (u, signal) => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); } });
+    page: async (u, signal) => { if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); },
+    low: text => tell('home-news', { id: 'credits', userId: 'owner', title: 'Credits are running out', lines: [text], more: 0 }) });
   const place = (): { zip?: string; radius?: number; town?: string } => store.getSetting('home.place', {});
   /** The saved ZIP code is the owner's own: nobody else's search uses it, or says it aloud in a room. */
   const places = new Places(store);
@@ -114,14 +115,14 @@ function install(d: PartDeps) {
   const carFacts = async (cars: Find[], signal: AbortSignal) => { const out = new Map<string, string[]>(), q = [...cars]; await Promise.all([0, 1, 2].map(async () => { for (let f; (f = q.shift());) out.set(f.key, [(await checks.check(f, signal)).join(' ')]); })); return out; };
   /** What a model says about a new car, where one may be used. Nothing at all is as good as an answer here, so it never complains. Listings of eBay stay out: its rules do not want them in a model. */
   const review = async (s: Saved, cars: Find[], l: Looked, facts: Map<string, string[]>, signal: AbortSignal) => {
-    const own = cars.filter(f => f.from !== 'ebay').slice(0, 3), on = new Date(rem.now()).toDateString(), had = store.getSetting('home.reviews', { on: '', n: 0 }), n = had.on === on ? had.n : 0;
+    const own = cars.filter(f => !f.from).slice(0, 3), on = new Date(rem.now()).toDateString(), had = store.getSetting('home.reviews', { on: '', n: 0 }), n = had.on === on ? had.n : 0;
     if (signal.aborted || !own.length || n >= REVIEWS || store.getSetting('home.carReview', true) !== true) return;
     try {
-      const said = await reviewCars(own, l.finds.filter(f => f.from !== 'ebay').map(f => f.price!), async x => { let used = true; try { return await write(x, s.userId, AbortSignal.any([signal, AbortSignal.timeout(3 * 60_000)])); } catch (e) { used = status(e) !== 409; throw e; } finally { if (used) store.setSetting('home.reviews', { on, n: n + 1 }); } });
+      const said = await reviewCars(own, l.finds.filter(f => !f.from).map(f => f.price!), async x => { let used = true; try { return await write(x, s.userId, AbortSignal.any([signal, AbortSignal.timeout(3 * 60_000)])); } catch (e) { used = status(e) !== 409; throw e; } finally { if (used) store.setSetting('home.reviews', { on, n: n + 1 }); } });
       for (const [k, t] of said) facts.set(k, [...(facts.get(k) ?? []), `What a model makes of it: ${t}`]);
     } catch { /* no model, or no time: then without */ }
   };
-  const finds = new Finds({ store, now: () => rem.now(), look: (k, p, signal) => search.look(k, p, signal), changed: d.changed,
+  const finds = new Finds({ store, now: () => rem.now(), look: (k, p, signal) => search.look(k, p, signal, false, false, true), changed: d.changed,
     may: (id, space) => { if (space && core.parts.rooms?.isOff('searches', space)) return false; const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } },
     async news(s: Saved, n: News[], l: Looked, signal: AbortSignal) {
       if (s.kind === 'page') {
@@ -182,7 +183,7 @@ function install(d: PartDeps) {
       if (!f?.title || f.price === null || f.money !== 'USD') throw new HomeError(422, 'I could not find one price in dollars on that page. Try the page of a single product.');
       return { key: theme, title: f.title, url: theme, where: new URL(theme).hostname.replace(/^www\./, ''), price: f.price, money: f.money, note: '' };
     }
-    if (!search.ready('item')) throw new HomeError(409, `To pick something by itself, the price game needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches. Without it, choose the page of a product: .price https://...`);
+    if (!search.ready('item')) throw new HomeError(409, `To pick something by itself, the price game needs a key for ${WEB}, which the owner adds on the Home screen under Searches. Without it, choose the page of a product: .price https://...`);
     count(p);
     const l = await search.look('item', { words: theme, min: 3, max: 2000 }, signal, true), pick = l.finds[Math.floor(Math.random() * l.finds.length)];
     if (!pick) throw new HomeError(404, `I found nothing of the kind "${oneLine(theme, 60)}" with a price I could check. Try another word.`);
@@ -224,7 +225,7 @@ function install(d: PartDeps) {
   const lookUp = (question: string, a: Asker) => {
     if (question.length < 5) throw new HomeError(400, 'What should I look up? For example: .research which robot vacuum is best for dog hair');
     if (question.length > 500) throw new HomeError(400, 'That is too long. Use up to 500 letters.');
-    if (!search.ready('item')) throw new HomeError(409, `Research needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches.`);
+    if (!search.ready('item')) throw new HomeError(409, `Research needs a key for ${WEB}, which the owner adds on the Home screen under Searches.`);
     if (busy.has(`${a.space}|research`)) throw new HomeError(409, 'I am still busy with the last research here. Wait for it, or send .stop.');
     count(a.person); const day = today(); if (deep.day !== day) deep = { day, n: 0 };
     if (++deep.n > DEEP) throw new HomeError(429, `That was ${DEEP} questions to research today, which is all. More tomorrow.`);
@@ -234,7 +235,7 @@ function install(d: PartDeps) {
   const keepEvents = (a: Asker, l: Happening[]) => { const k = `${a.space}|${a.person.id}`; lastEvents.delete(k); lastEvents.set(k, l.slice(0, 30)); if (lastEvents.size > 300) lastEvents.delete(lastEvents.keys().next().value!); };
   /** News about a stock, or ideas for the game with pretend money. Counted like research, because it reads as many pages. */
   const newsOf = (symbol: string, a: Asker) => {
-    if (!search.ready('item')) throw new HomeError(409, `This needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches.`);
+    if (!search.ready('item')) throw new HomeError(409, `This needs a key for ${WEB}, which the owner adds on the Home screen under Searches.`);
     if (!paper.ready()) throw new HomeError(409, 'Paper trading needs a free key from Alpaca for the prices. The owner can add it on the Home screen, under Paper trading.');
     if (busy.has(`${a.space}|stocks`)) throw new HomeError(409, 'I am still reading about stocks here. Wait for it, or send .stop.');
     count(a.person); const day = today(); if (deep.day !== day) deep = { day, n: 0 };
@@ -245,10 +246,10 @@ function install(d: PartDeps) {
     const more = /^(?:more|details?|show)(?: #?(\d{1,2}))?$/i.exec(rest);
     if (more) { const l = lastEvents.get(`${a.space}|${a.person.id}`); if (!l?.length) throw new HomeError(404, 'I have no list of events for you here. Ask for one first, for example: .events in Austin this weekend'); const e = l[Number(more[1] ?? 1) - 1]; if (!e) throw new HomeError(404, `The last list has numbers 1 to ${l.length}.`); return sayMore(e); }
     const planned = /^plan(?: |$)/i.test(rest) ? readPlan(rest.slice(5), rem.now(), near(a.person).town ?? '') : null, ask = planned?.ask ?? readEvents(rest, rem.now(), near(a.person).town ?? '');
-    if (!search.ready('item')) return `I cannot look for events by myself yet: that needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches. This page has the search filled in:\n\nhttps://www.google.com/search?q=${encodeURIComponent(`${ask.what} events in ${ask.place} ${ask.when}`.trim())}`;
+    if (!search.ready('item') && !search.ready('market')) return `I cannot look for events by myself yet: that needs a key for ${WEB}, which the owner adds on the Home screen under Searches. This page has the search filled in:\n\nhttps://www.google.com/search?q=${encodeURIComponent(`${ask.what} events in ${ask.place} ${ask.when}`.trim())}`;
     count(a.person);
     return later(a, `Looking for ${ask.what || 'what is on'} in ${ask.place} ${ask.when}...`, () => work('events', a, async s => {
-      const got = await whatsOn(ask, { web: (q, sig) => search.web(q, sig), page: readPage }, s), request = [a.space, ask.what, ...ask.places, ask.free, ask.kids, ...(ask.avoid ?? [])].join('|').toLowerCase().slice(0, 500);
+      const got = await whatsOn(ask, { web: search.ready('item') ? (q, sig) => search.web(q, sig) : null, town: search.ready('market') ? (x, sig) => search.townEvents(x, sig) : null, page: readPage }, s), request = [a.space, ask.what, ...ask.places, ask.free, ask.kids, ...(ask.avoid ?? [])].join('|').toLowerCase().slice(0, 500);
       if (planned) { const p = sayPlan(planned, got); keepEvents(a, p.list); return p.text; }
       if (ask.fresh) got.events = told.fresh(a.person.id, request, got.events);
       const shown = got.events.slice(0, 12); keepEvents(a, shown); told.told(a.person.id, request, shown);
@@ -569,7 +570,7 @@ function install(d: PartDeps) {
         case 'research': return net && search.ready('item') && model();
         case 'find': return ['watch', 'watchlist'].includes(name) ? net : net || !search.can('item');      // without a key it gives links, and those always work
         case 'car': return net || !search.can('car');
-        case 'events': return net || !search.ready('item');
+        case 'events': return net || !(search.ready('item') || search.ready('market'));
         case 'price': return net;
         case 'weather': return net;
         case 'calendar': return alone && p.role === 'owner' && net && calendars.ready();
@@ -593,7 +594,7 @@ function install(d: PartDeps) {
     setUp: (): string[] => {
       const at = (t: number) => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), bad = (name: string, l?: { at: number; text: string; since: boolean } | null) => (l ? [`Last trouble with ${name}, ${at(l.at)}${l.since ? ' (it has worked since)' : ''}: ${l.text}`] : []);
       const hurt = finds.list().filter(s => s.trouble && !s.paused).length;
-      return [`Keys: ${[...search.view().map(s => `${s.name} ${s.ready ? `yes (${s.used} of ${s.cap} this ${s.per})` : 'no'}`), `${STOCKS.name} ${paper.ready() ? 'yes' : 'no'}`].join(', ')}`,
+      return [`Keys: ${[...search.view().map(s => `${s.name} ${s.ready ? `yes (${s.used} of ${s.cap} this ${s.per}${s.left === null ? '' : `, ${s.left} credits left`})` : 'no'}`), `${STOCKS.name} ${paper.ready() ? 'yes' : 'no'}`].join(', ')}`,
         ...search.view().flatMap(s => bad(s.name, search.last.get(s.id))), ...bad(STOCKS.name, paper.last), ...(hurt ? [`${hurt} ${hurt === 1 ? 'thing on the watch list' : 'things on the watch list'} could not be looked up last time. .watchlist says why.`] : [])];
     },
     /** Runs a command. Gives the answer, or '' when it was said through a.say, as with work that takes longer. */
@@ -640,7 +641,7 @@ function install(d: PartDeps) {
 
   const words = (b: any, max = 300): string => { if (typeof b?.text !== 'string' || !b.text.trim()) throw d.fail(400, 'Type a few words first.'); if (b.text.length > max) throw d.fail(400, `That is too long. Use up to ${max} letters.`); return b.text.trim(); };
   const kindOf = (v: unknown): 'item' | 'car' => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
-  const serviceOf = (v: unknown): ServiceKind => (v === 'ebay' || v === 'reader' ? v : kindOf(v));
+  const serviceOf = (v: unknown): ServiceKind => (v === 'ebay' || v === 'reader' || v === 'market' ? v : kindOf(v));
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
   const savedView = (s: Saved) => ({ ...s, spec: s.userId !== 'owner' && s.spec.mine ? { ...s.spec, zip: undefined } : s.spec, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
   const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|(?:find|search)(?!\s+home\s+(?:\d{5}|off|none)\s*$)|cars?(?!\s+(?:watch|add|remove|delete|stop|pause|resume|review)\b)|(?:watchlist|wl)(?=\s*$|\s+(?:list|show|changes|news|history|(?:find|elsewhere|now|check|run)(?:\s+#?\d{1,3})?)\s*$)|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;

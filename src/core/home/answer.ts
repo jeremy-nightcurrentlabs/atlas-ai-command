@@ -19,7 +19,7 @@ export function severalThings(input: string): string[] {
 
 /** Listings of eBay stand in a part of their own, as its rules want. */
 export function parts(kind: Kind, finds: Find[]): { name: string; finds: Find[] }[] {
-  return [{ name: kind === 'car' ? 'At dealers' : 'In shops', finds: finds.filter(f => f.from !== 'ebay') }, { name: 'From sellers on eBay', finds: finds.filter(f => f.from === 'ebay') }].filter(x => x.finds.length);
+  return [{ name: kind === 'car' ? 'At dealers' : 'In shops', finds: finds.filter(f => !f.from) }, { name: 'From sellers on eBay', finds: finds.filter(f => f.from === 'ebay') }, { name: 'On Facebook Marketplace', finds: finds.filter(f => f.from === 'facebook') }].filter(x => x.finds.length);
 }
 /** extra: more lines about one find, by its key. */
 const listing = (f: Find, was: number | null, extra: Map<string, string[]>) => [findLine(f, was), ...(extra.get(f.key) ?? [])].join('\n');
@@ -51,7 +51,7 @@ export function sayNews(s: Saved, n: News[], most: number, extra: Map<string, st
   if (near.length) body.push(...(sure.length ? ['Worth a look, though not quite what you asked for:'] : ['Not quite what you asked for, but close:']), ...near.map(x => `${x.find.off![0].toUpperCase()}${x.find.off!.slice(1)}:\n${one(x)}`));
   return { head, more, lines: [...top, ...near].slice(0, most).map(x => `${x.near ? 'Worth a look: ' : ''}${x.find.title}: ${usd(x.find.price!)}${x.was !== null ? `, was ${usd(x.was)}` : ''}`), text: `${head}:\n\n${body.join('\n\n')}` };
 }
-export const serviceNames = (kind: 'item' | 'car') => `${SERVICES[kind].name} or ${SERVICES.ebay.name}`;
+export const serviceNames = (kind: 'item' | 'car') => `${SERVICES[kind].name}, ${kind === 'item' ? `${SERVICES.reader.name}, ` : ''}${SERVICES.ebay.name} or ${SERVICES.market.name}`;
 
 /** The words to look for the same thing elsewhere: the name of it, without what a shop adds at the end. */
 export const nameFor = (title: string) => title.split(/ [|\u2013\u2014] /)[0].replace(/[^\p{L}\p{N}.' -]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').slice(0, 10).join(' ').slice(0, 110);

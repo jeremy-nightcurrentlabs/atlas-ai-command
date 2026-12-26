@@ -209,7 +209,7 @@ export const searches = {
   show() { load(); },
 };
 
-const ready = kind => !!view?.services.some(x => (x.id === kind || x.id === 'ebay') && x.ready);
+const ready = kind => !!view?.services.some(x => (x.id === kind || x.id === 'ebay' || x.id === 'market' || (x.id === 'reader' && kind === 'item')) && x.ready);
 function drawKind() {
   swap(f.kind, [['item', 'search', 'Things'], ['car', 'car', 'Used cars']].map(([k, ico, word]) => h('button', { type: 'button', class: `seg-btn${look.kind === k ? ' on' : ''}`, 'aria-pressed': look.kind === k ? 'true' : 'false', 'data-key': 'home-kind-' + k, onclick: () => { look.kind = k; look.out = null; look.error = ''; drawKind(); drawSearches(); } }, icon(ico, 17), h('span', { text: word }))));
   f.words.placeholder = 'For example: ' + EXAMPLE[look.kind][0]; f.hint.textContent = EXAMPLE[look.kind][1];
@@ -255,7 +255,7 @@ const findRow = x => h('li', { class: 'home-find' },
   h('span', { class: 'home-price', text: money(x.price) }),
   h('div', { class: 'grow' }, away(x.url, x.title), h('div', { class: 'row-sub', text: [x.off, x.where, x.note, x.says].filter(Boolean).join(', ') })));
 /** Listings of eBay stand in a list of their own, as its rules want. */
-const findLists = list => { const own = list.filter(x => x.from !== 'ebay'), sold = list.filter(x => x.from === 'ebay'); return [own.length ? h('ul', { class: 'home-finds' }, own.map(findRow)) : null, sold.length ? [h('h4', { class: 'home-sub', text: 'From sellers on eBay' }), h('ul', { class: 'home-finds' }, sold.map(findRow))] : null]; };
+const findLists = list => { const own = list.filter(x => !x.from), sold = list.filter(x => x.from === 'ebay'), face = list.filter(x => x.from === 'facebook'); return [own.length ? h('ul', { class: 'home-finds' }, own.map(findRow)) : null, sold.length ? [h('h4', { class: 'home-sub', text: 'From sellers on eBay' }), h('ul', { class: 'home-finds' }, sold.map(findRow))] : null, face.length ? [h('h4', { class: 'home-sub', text: 'On Facebook Marketplace' }), h('ul', { class: 'home-finds' }, face.map(findRow))] : null]; };
 const linkRow = list => h('div', { class: 'row wrap home-links' }, list.map(l => away(l.url, l.name, 'btn small')));
 
 function drawLook() {
@@ -339,8 +339,9 @@ function drawServices() {
       return h('div', { class: 'home-service' },
         h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'No key yet')),
         h('p', { class: 'row-sub', text: s.what }),
-        s.ready ? h('p', { class: 'row-sub', text: s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : s.pages ? `${num(s.used)} of ${num(s.cap)} pages read this month. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
-        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: s.per === 'day' ? 'Most requests a day' : s.pages ? 'Most pages a month' : 'Most searches a month' }), cap) : null,
+        s.ready && s.left !== null ? h('p', { class: s.low ? 'note warn' : 'row-sub' }, s.low ? icon('warn', 18) : null, h('span', { text: s.left ? `About ${num(s.left)} credits are left there.` : 'Your credits there are used up.' })) : null,
+        s.ready ? h('p', { class: 'row-sub', text: s.credits ? (s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} credits used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} credits used this month. Atlas stops there.`) : s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
+        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: s.credits ? (s.per === 'day' ? 'Most credits a day' : 'Most credits a month') : s.per === 'day' ? 'Most requests a day' : 'Most searches a month' }), cap) : null,
         h('div', { class: 'row wrap' },
           h('button', { type: 'button', class: `btn small${s.ready ? '' : ' primary'}`, 'data-key': 'hk-' + s.id, onclick: () => keyBox(s) }, icon('key', 15), h('span', { text: s.ready ? 'Change the key' : 'Add a key' })),
           s.ready ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'hkr-' + s.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the key for ${s.name}?`, 'Atlas cannot search with it any more until you add one again.', 'Remove it')) act(b, async () => { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: null } }); toast('The key is removed from this PC.'); await load(); }); } }, h('span', { text: 'Remove' })) : away(s.signUp, 'Get a key', 'btn small')));

@@ -38,7 +38,7 @@ export class Finds {
   get(id: string): Saved | null { const r = this.d.store.get('SELECT * FROM home_searches WHERE id = ?', id); return r ? this.row(r) : null; }
   running(id: string) { return this.busy.has(id); }
   found(id: string, most = 12): Find[] {
-    return this.d.store.all<Row>("SELECT * FROM home_found WHERE search_id = ? AND near = 0 AND (key NOT LIKE 'ebay:%' OR last_at > ?) ORDER BY last_at DESC, price LIMIT ?", id, this.now() - FRESH, most).map(r => ({ ...(r.key.startsWith('ebay:') ? { from: 'ebay' as const } : {}), key: r.key, title: r.title, url: r.url, where: r.place, price: r.price, money: r.money, note: [r.note, r.was !== null ? `was $${r.was.toLocaleString('en-US')}` : ''].filter(Boolean).join(', ') }));
+    return this.d.store.all<Row>("SELECT * FROM home_found WHERE search_id = ? AND near = 0 AND (key NOT LIKE 'ebay:%' OR last_at > ?) ORDER BY last_at DESC, price LIMIT ?", id, this.now() - FRESH, most).map(r => ({ ...(r.key.startsWith('ebay:') ? { from: 'ebay' as const } : r.key.startsWith('fb:') ? { from: 'facebook' as const } : {}), key: r.key, title: r.title, url: r.url, where: r.place, price: r.price, money: r.money, note: [r.note, r.was !== null ? `was $${r.was.toLocaleString('en-US')}` : ''].filter(Boolean).join(', ') }));
   }
 
   add(userId: string, kind: Kind, spec: Spec, o: { space: string; everyHours?: unknown }): Saved {
