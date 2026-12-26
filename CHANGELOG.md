@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Polls and bets:** ask the household something and let everyone vote, and bet play money on who wins a game. On the Home screen under Games, or in a chat room with `.poll` and `.bet`.
+- **Paper trading:** buy and sell stocks with $100,000 of pretend money at real prices, and see who in your home is doing best. On the Home screen, or in a chat room with `.paper`. It needs a free key from Alpaca for the prices. No real order can be sent.
 - **Atlas speaks 25 languages:** every screen, the menu beside the clock and the page for people you invite are now translated into 24 more languages, the same as the website. Atlas starts in the language of your computer. Choose another one at the top of every screen, or on the first page of the setup. Arabic and Hebrew run from right to left.
 - The coding agent hears when all the lights of a page have the same color, and Atlas can now check by itself that a speed slider really makes things faster and that no light hangs in the air.
 - **Repairs take fewer detours:** Atlas now checks by itself whether the space bar starts and stops the lights and whether the speed slider makes things move faster. A check the model wrote pressed the key twice, and a key that worked was repaired for 13 minutes. Atlas also goes on checking up to the last step.

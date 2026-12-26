@@ -1,4 +1,4 @@
-// Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games.
+// Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games and polls.
 // Everything here can also be asked from a chat app; the core does the work either way.
 import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, who } from './util.js';
 import { locale } from './words.js';
@@ -342,7 +342,7 @@ function drawPlace() {
 // ---------------- games ----------------
 
 const g = {};
-const pick = { do: 'trivia', count: 5, level: 'medium', together: false, who: 'owner' };
+const pick = { do: 'trivia', count: 5, level: 'medium', together: false, who: 'owner', on: '', betting: false };
 
 export const games = {
   init(el, l) {
@@ -351,11 +351,15 @@ export const games = {
     g.amount = h('input', { type: 'number', id: 'hg-amount', min: 0, step: 'any', inputmode: 'decimal', 'data-key': 'hg-amount' });
     g.play = h('div', { class: 'panel', id: 'home-game' });
     g.scores = h('div', { class: 'panel', id: 'home-scores' });
+    g.poll = h('div', { class: 'panel', id: 'home-poll' });
+    g.stake = h('input', { type: 'number', id: 'hg-stake', min: 1, step: 1, inputmode: 'numeric', 'data-key': 'hg-stake', value: 50 });
+    g.asks = h('input', { type: 'text', id: 'hp-q', maxlength: 300, 'data-key': 'hp-q', autocomplete: 'off', placeholder: 'For example: What do we eat?' });
+    g.choices = h('textarea', { id: 'hp-o', rows: 3, maxlength: 1100, 'data-key': 'hp-o' });
     g.last = '';
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Games' }),
-        h('p', { class: 'lead', text: 'Play here alone or together, or in a chat room with everyone in it. The points are shared.' })),
-      h('div', { class: 'grid home-grid' }, g.play, h('div', { class: 'stack' }, g.scores)));
+        h('p', { class: 'lead', text: 'Games and polls, here or in a chat room with everyone in it. The points are shared.' })),
+      h('div', { class: 'grid home-grid' }, g.play, h('div', { class: 'stack' }, g.poll, g.scores)));
     screen(el, drawGames);
   },
   show() { load(); },
@@ -364,7 +368,7 @@ export const games = {
 async function play(btn, body) {
   g.trouble = '';
   await act(btn, async () => {
-    try { const r = await api('/api/home/game', { method: 'POST', body: { userId: (view.game ? !view.game.solo : pick.together) ? pick.who : 'owner', together: pick.together, ...body } }); g.last = body.do === 'trivia' || body.do === 'price' || body.do === 'stop' ? '' : r.said; }
+    try { const r = await api('/api/home/game', { method: 'POST', body: { userId: (view.game ? !view.game.solo : pick.together) ? pick.who : 'owner', together: pick.together, ...body } }); g.last = body.do === 'trivia' || body.do === 'price' || (body.do === 'stop' && !/bet/.test(r.said)) ? '' : r.said; }
     catch (e) { if (!e.cancelled) g.trouble = e.message; }
     await load();
   });
@@ -374,11 +378,53 @@ const segment = (label, name, list) => h('div', { class: 'field' }, h('span', { 
 /** What was said about the last answer, without the next question: that one stands on the screen itself. */
 const lastSaid = () => { const t = g.last.split(/\n\nQuestion \d+ of \d+:/)[0].replace(/ ?(?:Send \.\w+[^.]*\.|Play again with \.\w+\.|Anyone else\?)/g, '').trim(); return t ? h('div', { class: 'note home-said', role: 'status' }, h('span', {}, withLinks(t))) : null; };
 
+const called = id => (id === 'owner' ? 'You' : view.people.find(p => p.id === id)?.name || who(id));
+/** Play money on who wins the game that is on. Only for games with others. */
+function betting(on) {
+  if (on.solo || view.people.length < 2 || (!on.bets && !view.bets.length)) return null;
+  const has = view.bank.find(x => x.userId === pick.who)?.money ?? 0;
+  if (!view.people.some(p => p.id === pick.on)) pick.on = pick.who;
+  const list = view.bets.length ? h('ul', { class: 'home-list' }, view.bets.map(b => h('li', {}, b.on === b.userId ? `${called(b.userId)}: ${num(b.stake)} on themselves` : `${called(b.userId)}: ${num(b.stake)} on ${called(b.on)} to win`))) : null;
+  return h('details', { class: 'home-bets', open: !!pick.betting, ontoggle: e => { pick.betting = e.target.open; } }, h('summary', { 'data-key': 'hg-bets', text: view.bets.length ? plural(view.bets.length, 'bet') : 'Bet on this game' }), list,
+    on.bets ? h('form', { onsubmit: e => { e.preventDefault(); play(e.submitter, { do: 'bet', on: pick.on, amount: Number(g.stake.value) }); } },
+      segment('Who wins?', 'on', view.people.map(p => [p.id, called(p.id)])),
+      h('div', { class: 'field' }, h('label', { for: 'hg-stake', text: 'How many Atlas Bucks?' }), h('div', { class: 'row' }, g.stake, h('button', { type: 'submit', class: 'btn', 'data-key': 'hg-bet' }, h('span', { text: 'Bet' }))),
+        h('span', { class: 'hint', text: `${called(pick.who)}: ${num(has)} to bet with. This is play money. A right bet doubles it. Whoever bets on somebody else watches this game.` }))) : null);
+}
+
+async function pollDo(btn, body) {
+  g.pollBad = '';
+  await act(btn, async () => {
+    try { const r = await api('/api/home/poll', { method: 'POST', body }); g.pollSaid = body.do === 'end' ? r.said : ''; if (body.do === 'open') { g.asks.value = ''; g.choices.value = ''; } }
+    catch (e) { if (!e.cancelled) g.pollBad = e.message; }
+    await load();
+  });
+}
+function drawPoll() {
+  const p = view.poll, solo = view.people.length < 2, bad = g.pollBad ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: g.pollBad })) : null;
+  if (!p) {
+    swap(g.poll, h('div', { class: 'panel-head' }, h('h2', { text: 'Poll' })), g.pollSaid ? h('div', { class: 'note home-said', role: 'status', text: g.pollSaid }) : null, bad,
+      h('form', { onsubmit: e => { e.preventDefault(); pollDo(e.submitter, { do: 'open', question: g.asks.value.trim(), options: g.choices.value.split('\n') }); } },
+        h('div', { class: 'field' }, h('label', { for: 'hp-q', text: 'What do you want to ask?' }), g.asks),
+        h('div', { class: 'field' }, h('label', { for: 'hp-o', text: 'What can people choose?' }), g.choices, h('span', { class: 'hint', text: 'One choice on each line, up to 10.' })),
+        h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn', 'data-key': 'hp-go' }, h('span', { text: 'Start the poll' })))));
+    return;
+  }
+  const all = p.options.reduce((n, o) => n + o.voters.length, 0);
+  swap(g.poll, h('div', { class: 'panel-head' }, h('h2', { text: p.question || 'Poll' }), h('span', { class: 'panel-meta', text: plural(all, 'vote') })), bad,
+    solo ? null : segment('Who is voting?', 'who', view.people.map(x => [x.id, called(x.id)])),
+    h('div', { class: 'home-votes' }, p.options.map((o, i) => { const mine = o.voters.includes(solo ? 'owner' : pick.who), x = h('button', { type: 'button', class: `btn home-vote${mine ? ' on' : ''}`, 'aria-pressed': mine ? 'true' : 'false', 'data-key': 'hp-v' + i },
+      h('span', { class: 'home-vote-bar', style: `inline-size:${all ? Math.round(o.voters.length / all * 100) : 0}%`, 'aria-hidden': 'true' }), h('span', { class: 'grow' }, h('span', { text: o.text }), o.voters.length ? h('span', { class: 'row-sub', text: o.voters.map(called).join(', ') }) : null), h('span', { class: 'home-total', text: num(o.voters.length) }));
+      x.addEventListener('click', () => pollDo(x, { do: 'vote', choice: i + 1, userId: solo ? 'owner' : pick.who })); return x; })),
+    h('div', { class: 'row end' }, (() => { const x = h('button', { type: 'button', class: 'btn', 'data-key': 'hp-end' }, h('span', { text: 'End the poll' })); x.addEventListener('click', () => pollDo(x, { do: 'end' })); return x; })()));
+}
+
 function drawGames() {
-  if (!view) { swap(g.play, loading()); g.scores.hidden = true; return; }
-  g.scores.hidden = false;
+  if (!view) { swap(g.play, loading()); g.scores.hidden = g.poll.hidden = true; return; }
+  g.scores.hidden = g.poll.hidden = false;
   const on = view.game, solo = view.people.length < 2;
   if (!view.people.some(p => p.id === pick.who)) pick.who = 'owner';
+  drawPoll();
   const trouble = g.trouble ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: g.trouble })) : null;
   const whose = () => (solo || on.solo ? null : segment('Who is answering?', 'who', view.people.map(p => [p.id, p.id === 'owner' ? 'You' : p.name])));
   const b = (key, cls, word, body, ico) => { const x = h('button', { type: 'button', class: cls, 'data-key': key }, ico ? icon(ico, 17) : null, h('span', { text: word })); x.addEventListener('click', () => play(x, typeof body === 'function' ? body() : body)); return x; };
@@ -402,7 +448,7 @@ function drawGames() {
   } else if (on.kind === 'trivia') {
     swap(g.play, lastSaid(), trouble, h('div', { class: 'panel-head' }, h('h2', { text: `Trivia: ${on.topic}` }), h('span', { class: 'panel-meta', text: `Question ${on.at} of ${on.of}` })),
       whose(), h('p', { class: 'home-question', id: 'hg-q', text: on.question }),
-      h('div', { class: 'home-answers', role: 'group', 'aria-labelledby': 'hg-q' }, on.choices.map((c, i) => { const x = b('hg-' + 'abcd'[i], 'btn home-answer', '', { do: 'answer', letter: 'abcd'[i] }); swap(x, h('span', { class: 'home-letter', text: 'ABCD'[i] }), h('span', { text: c })); return x; })),
+      h('div', { class: 'home-answers', role: 'group', 'aria-labelledby': 'hg-q' }, on.choices.map((c, i) => { const x = b('hg-' + 'abcd'[i], 'btn home-answer', '', { do: 'answer', letter: 'abcd'[i] }); swap(x, h('span', { class: 'home-letter', text: 'ABCD'[i] }), h('span', { text: c })); return x; })), betting(on),
       h('div', { class: 'row end' }, stop('End the game'), b('hg-next', 'btn', 'Show the answer', { do: 'next' })));
   } else {
     const all = !on.solo;
@@ -411,11 +457,12 @@ function drawGames() {
       h('form', { onsubmit: e => { e.preventDefault(); const v = g.amount.value; if (v === '') { g.amount.focus(); return; } play(e.submitter, { do: 'guess', amount: Number(v) }).then(() => { if (!g.trouble) g.amount.value = ''; }); } },
         h('div', { class: 'field' }, h('label', { for: 'hg-amount', text: 'Your guess, in dollars' }), h('div', { class: 'row' }, g.amount, h('button', { type: 'submit', class: 'btn primary', 'data-key': 'hg-guess' }, h('span', { text: 'Guess' }))),
           h('span', { class: 'hint', text: all ? 'Everyone guesses once. The closest without going over wins.' : 'The closer you are, the more points.' }))),
-      h('div', { class: 'row end' }, stop('End the game'), all ? b('hg-done', 'btn', 'Show the price', { do: 'next' }) : null));
+      betting(on), h('div', { class: 'row end' }, stop('End the game'), all ? b('hg-done', 'btn', 'Show the price', { do: 'next' }) : null));
   }
-  const s = view.scores;
+  const s = view.scores, moved = view.bank.some(x => x.money !== 1000);
   swap(g.scores, h('div', { class: 'panel-head' }, h('h2', { text: 'Points' })),
-    s.length ? [h('ol', { class: 'home-list home-points' }, s.map(x => h('li', {}, h('span', { class: 'grow', text: x.userId === 'owner' ? 'You' : x.name }), h('span', { class: 'row-sub', text: `trivia ${num(x.trivia)}, prices ${num(x.price)}` }), h('span', { class: 'home-total', text: num(x.total) })))),
-      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'hg-reset', onclick: async e => { const btn = e.currentTarget; if (await confirmBox('Start again from zero?', 'Everyone\'s points are wiped, also those from chat rooms.', 'Yes, start again')) play(btn, { do: 'reset' }).then(() => { g.last = ''; }); }, text: 'Start again from zero' }))]
+    s.length || moved ? [h('ol', { class: 'home-list home-points' }, s.map(x => h('li', {}, h('span', { class: 'grow', text: x.userId === 'owner' ? 'You' : x.name }), h('span', { class: 'row-sub', text: `trivia ${num(x.trivia)}, prices ${num(x.price)}` }), h('span', { class: 'home-total', text: num(x.total) })))),
+      moved ? [h('h3', { class: 'home-sub', text: 'Atlas Bucks, for bets' }), h('ul', { class: 'home-list home-points' }, view.bank.map(x => h('li', {}, h('span', { class: 'grow', text: called(x.userId) }), h('span', { class: 'home-total', text: num(x.money) }))))] : null,
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'hg-reset', onclick: async e => { const btn = e.currentTarget; if (await confirmBox('Start again from zero?', 'Everyone\'s points and Atlas Bucks go back to the start, also those from chat rooms.', 'Yes, start again')) play(btn, { do: 'reset' }).then(() => { g.last = ''; }); }, text: 'Start again from zero' }))]
       : h('p', { class: 'empty', text: 'No points yet.' }));
 }

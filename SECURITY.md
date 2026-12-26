@@ -126,6 +126,18 @@ you choose to share with. This is what it does and does not defend against today
   Atlas runs.
 - The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
 
+## Paper trading
+
+- Paper trading is pretend money in a list on this PC. There is no code in Atlas that could send an order to a broker or an exchange, and a model can look at an account but not trade in it.
+- The prices come from the market data of Alpaca, with a free key of your own, and only while "Where may Atlas send your work?" allows the internet.
+  That setting is checked again before each request. What leaves this PC: the short names of the stocks. No names, no amounts, nothing about who asks.
+- The key has two parts. Both lie in `paper-keys.json` in the data folder, not encrypted, readable only by your account. They are never shown again, never written to a log,
+  and go only to Alpaca. A key for paper trading is enough. Do not use one of an account with real money.
+- Prices are asked for when somebody looks or trades, once a minute while the Paper trading tab is open, and once after the market closes on a weekday. Everyone together can ask 100 times a minute.
+- Trades, polls and bets are on this PC only. Everyone who can write in a room with Atlas can see who is ahead. A poll is wiped when it ends, and what a person had is wiped when you remove them.
+- Buying, selling, voting and betting do not ask for your PIN, as nothing in them is worth anything. Saving a key and starting an account over do.
+- A stock that is split (two new shares for one old) is not adjusted, so a holding can look as if it lost half its worth.
+
 ## Your own ChatGPT or Grok plan as a brain
 
 You can sign in with ChatGPT or Grok (Brains, "Your ChatGPT plan" and "Your Grok plan") and use your own subscription.

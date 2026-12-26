@@ -11,13 +11,15 @@ import { readReminder, WHEN_HELP } from '../home/when.ts';
 import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type Looked, type Spec } from '../home/search.ts';
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
 import { Games } from '../home/games.ts';
+import { Bank, checked, Polls, readBet, readPoll } from '../home/together.ts';
+import { Paper, readOrder, readSymbol, STOCKS, START_MONEY } from '../home/paper.ts';
 import { readShop } from '../home/page.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
 export const HERE = 'home:pc';
 export type Asker = { person: Person; space: string; solo: boolean; say: (text: string) => Promise<unknown> };
 
-const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard']);
+const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper']);
 const DAILY = 20;                       // searches one person other than the owner may start in a day
 const SHOW = 6;
 export const TOPICS: Record<string, string> = {
@@ -26,9 +28,12 @@ export const TOPICS: Record<string, string> = {
   car: ['Looking for a car', '.car 2015-2020 honda civic under 15000 under 80000 miles within 50 miles of 19103', '.car watch ford f-150 2018 or newer under 30k - keep looking', '.watchlist - what I am watching for', 'These are cars at dealers in the United States.'].join('\n'),
   trivia: ['Trivia', '.trivia - five questions about anything', '.trivia space 10 easy - the topic, how many, how hard', '.a .b .c .d - your answer', '.next - show the answer and go on', '.repeat - the question once more', '.stop - end the game', '.scores - who has how many points', 'A model writes the questions, so now and then one is wrong. Send .next to skip it.'].join('\n'),
   price: ['What does it cost?', '.price - something from a real shop', '.price kitchen gadget - something of this kind', '.price https://... - a thing from a page you choose', '.guess 25 - your guess', '.done - show the price', 'The closest without going over wins. Playing alone, the points go by how close you are.'].join('\n'),
+  poll: ['Polls', '.poll pizza or tacos', '.poll What do we watch? Up, Cars, Coco', '.poll - how it stands', '.vote 1 - your vote, which you can change', '.endpoll - close it and count'].join('\n'),
+  bet: ['Betting on a game with others, with play money', '.bet 50 on Sam - Sam wins this game', '.bet all - everything, on yourself', '.bet - the bets on this game', '.bank - who has how much', 'Everyone starts with 1,000 Atlas Bucks. A right bet doubles what you set, a wrong one loses it. Bets close with the first answer or guess, and if you bet on somebody else you watch.'].join('\n'),
+  paper: ['Paper trading: pretend money, real stock prices', '.paper start - you get $100,000 of pretend money', '.paper buy $500 AAPL, or .paper buy 5 shares AAPL', '.paper sell all AAPL, or .paper sell 5 shares AAPL', '.paper portfolio, .paper history and .paper performance', '.paper quote AAPL MSFT', '.paper watch AAPL, .paper watch and .paper unwatch AAPL', '.paper leaderboard - who is doing best', 'Nothing is ever really bought, and none of this is advice.'].join('\n'),
 };
-const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price' };
-export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing> and .watchlist - keep looking, and hear when something turns up', '.trivia <topic> and .price - games, and .scores', '.help remind, find, car, trivia or price - more about one of them'].join('\n');
+const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper' };
+export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing> and .watchlist - keep looking, and hear when something turns up', '.trivia <topic> and .price - games, and .scores', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.help remind, find, car, trivia, price, poll, bet or paper - more about one of them'].join('\n');
 
 const live = new Map<Core, { stop(): Promise<void> }>();
 const REMIND = /^(?:(?:hey |hi |ok )?@?atlas[,:!]? +)?(?:please |(?:can|could|would|will) you (?:please )?)?remind (me|us)\b/i;
@@ -119,7 +124,18 @@ function install(d: PartDeps) {
     if (!pick) throw new HomeError(404, `I found nothing of the kind "${oneLine(theme, 60)}" with a price I could check. Try another word.`);
     return pick;
   };
-  const games = new Games({ store, name: nameOf, write, product, changed: d.changed, now: () => rem.now() });
+  const games = new Games({ store, name: nameOf, write, product, changed: d.changed, now: () => rem.now(), over: (id, winners, quitter) => bank.settle(id, winners, quitter), bets: id => bank.of(id) });
+  const bank = new Bank({ store, name: nameOf, changed: d.changed, now: () => rem.now() }), polls = new Polls({ store, name: nameOf, changed: d.changed, now: () => rem.now() });
+  const paper = new Paper({ store, root: core.paths.root, name: nameOf, changed: d.changed, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
+    fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch, may: id => { const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } } });
+  const players = () => core.people.list().filter(p => !p.pc);
+  const someone = (name: string, self: string): string => {
+    if (!name) return self;
+    const all = players(), low = name.toLowerCase().replace(/^@/, ''), hit = all.filter(p => nameOf(p.id).toLowerCase() === low), like = hit.length ? hit : low.length < 3 ? [] : all.filter(p => nameOf(p.id).toLowerCase().startsWith(low));
+    if (like.length !== 1) throw new HomeError(404, like.length ? `More than one name starts with "${oneLine(name, 40)}". Write it out.` : `I do not know anyone called "${oneLine(name, 40)}".`);
+    return like[0].id;
+  };
+  const betOn = (space: string, userId: string, on: string, amount: number | 'all') => { games.sweep(); return bank.place(games.bettable(space, userId), userId, on, amount); };
 
   // ---------- reminders in words
 
@@ -210,14 +226,30 @@ function install(d: PartDeps) {
       case 'answer': return games.answer(a.space, a.person.id, rest);
       case 'guess': case 'bid': return games.guess(a.space, a.person.id, rest);
       case 'next': return games.next(a.space);
-      case 'done': case 'finished': case 'reveal': return games.playing(a.space) === 'trivia' ? games.next(a.space) : games.finish(a.space);
+      case 'done': case 'finished': case 'reveal': return games.playing(a.space) === 'trivia' ? games.next(a.space) : games.playing(a.space) !== 'price' && polls.get(a.space) ? polls.end(a.space) : games.finish(a.space);
       case 'item': case 'repeat': return games.again(a.space);
       case 'scores': case 'leaderboard': return games.scoreText();
+      case 'poll':
+        if (!rest) return polls.get(a.space) ? polls.show(a.space) : TOPICS.poll;
+        if (/^(?:end|close|stop|done|finish)$/i.test(rest)) return polls.end(a.space);
+        return polls.open(a.space, a.person.id, readPoll(rest));
+      case 'vote': return polls.vote(a.space, a.person.id, rest);
+      case 'endpoll': return polls.end(a.space);
+      case 'bank': games.sweep(); return bank.text(a.person.id, players().map(p => p.id));
+      case 'bet': case 'wager': {
+        if (/^(?:bank|money|balance)$/i.test(rest)) return bank.text(a.person.id, players().map(p => p.id));
+        if (!rest) { const id = games.gameId(a.space); return id ? bank.show(id) : TOPICS.bet; }
+        const b = readBet(rest); return betOn(a.space, a.person.id, someone(b.on, a.person.id), b.amount);
+      }
+      case 'paper': {
+        if (/^(?:ideas|why)\b/i.test(rest)) return 'Ask me in your own words, for example: look at my paper account and tell me what you think of it.';
+        return (rest && await paper.command(a.person.id, rest)) || TOPICS.paper;
+      }
       default: return '';
     }
   };
 
-  core.people.on('removed', (id: string) => { try { finds.removeFor(id); games.removeFor(id); } catch { /* nothing to remove */ } });
+  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
 
   /** For chats (conversations.ts). */
   core.parts.home = {
@@ -227,8 +259,8 @@ function install(d: PartDeps) {
     command: async (name: string, rest: string, a: Asker) => { try { return await command(name, rest, a); } catch (e) { if (!status(e)) throw e; return plain(e); } },
     /** "Remind me tomorrow at 9 to ..." in plain words: the answer when it can be read for certain, or null, and then a model answers. */
     plainly: (text: string, a: Asker): string | null => { const m = REMIND.exec(text); if (!m || /^\s*(?:again\s+)?(?:what|whats|what's|when|where|who|whom|whose|why|how|which|if|whether)\b/i.test(text.slice(m[0].length))) return null; try { allowed(a.person); return setReminder(text.slice(m[0].length), a); } catch { return null; } },
-    stopGame: (space: string) => games.stop(space), playing: (space: string) => games.playing(space),
-    search, finds, games, hooks,
+    stopGame: (space: string, userId = '') => { const t = games.quit(space, userId); return t === null ? '' : `The game is over.${t ? ` ${t}` : ''} Start another with .trivia or .price.`; }, playing: (space: string) => games.playing(space),
+    search, finds, games, hooks, polls, bank, paper,
   };
 
   // ---------- the Home screen
@@ -243,13 +275,13 @@ function install(d: PartDeps) {
   const kindOf = (v: unknown): Kind => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
   const savedView = (s: Saved) => ({ ...s, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
-  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no)\b/i;
+  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|paper(?!\s+start\s+over))\b/i;
   const player = (b: any): string => { const id = b?.userId ?? 'owner'; if (typeof id !== 'string' || !core.people.get(id)) throw d.fail(400, 'That person does not exist.'); return id; };
   const S = '([0-9a-f]{12})';
 
   Object.assign(d.routes, {
     'GET /api/home': async () => ({ talk, typing, now: rem.now(), reminders: rem.open('owner').slice(0, 5), services: search.view(), internet: core.safety.reach() === 'internet', place: place(),
-      searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
+      searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
       const text = words(await d.readJson(req), 12_000);
       if ((text.startsWith('.') && !SAFE.test(text)) || REMIND.test(text)) d.pin(req);
@@ -291,11 +323,43 @@ function install(d: PartDeps) {
         case 'answer': return { said: games.answer(HERE, who, String(b.letter ?? '')) };
         case 'guess': return { said: games.guess(HERE, who, typeof b.amount === 'number' ? b.amount : String(b.amount ?? '')) };
         case 'next': return { said: games.next(HERE) };
-        case 'stop': games.stop(HERE); return { said: 'The game is over.' };
-        case 'reset': d.pin(req); games.resetScores(); return { said: 'All points are back to zero.' };
+        case 'bet': return { said: betOn(HERE, who, player({ userId: b.on }), b.amount === 'all' ? 'all' : Number(b.amount)) };
+        case 'stop': return { said: `The game is over. ${games.quit(HERE, who) ?? ''}`.trim() };
+        case 'reset': d.pin(req); games.resetScores(); bank.reset(); return { said: 'All points are back to zero.' };
         default: throw d.fail(400, 'That is not part of a game.');
       }
     },
+    'POST /api/home/poll': async (req: any) => {
+      const b = await d.readJson(req);
+      switch (b?.do) {
+        case 'open': {
+          const list = Array.isArray(b.options) ? b.options.filter((x: unknown): x is string => typeof x === 'string').slice(0, 20) : [];
+          return { said: polls.open(HERE, 'owner', checked(typeof b.question === 'string' ? b.question : '', list)) };
+        }
+        case 'vote': return { said: polls.vote(HERE, player(b), Number(b.choice)) };
+        case 'end': return { said: polls.end(HERE) };
+        default: throw d.fail(400, 'That is not part of a poll.');
+      }
+    },
+
+    // Paper trading: the owner's own account, and how everyone is doing. Opening it asks for the prices of what is held or watched.
+    'GET /api/home-paper': async () => {
+      const base = { ready: paper.ready(), internet: core.safety.reach() === 'internet', started: paper.has('owner'), start: START_MONEY, signUp: STOCKS.signUp, service: STOCKS.name, history: paper.history('owner', 30), days: paper.days('owner', 90), account: null, watch: [], board: [], trouble: '', now: rem.now() };
+      if (!base.ready) return base;
+      try {
+        const w = paper.watched('owner'), board = await paper.board(), account = base.started ? await paper.account('owner') : null, q = await paper.quotes(w);
+        return { ...base, account, board, days: paper.days('owner', 90), watch: w.map(s => q.get(s) ?? { symbol: s, price: null, at: null, before: null }) };
+      } catch (e) { if (!status(e)) throw e; return { ...base, trouble: (e as Error).message }; }
+    },
+    'POST /api/home-paper/key': async (req: any) => { d.pin(req); const b = await d.readJson(req); paper.setKey(b?.id ?? null, b?.secret ?? null); return { ready: paper.ready() }; },
+    'POST /api/home-paper/start': async (req: any) => { const b = await d.readJson(req); if (b?.over === true) d.pin(req); paper.start('owner', b?.over === true); return { ok: true }; },
+    'POST /api/home-paper/quote': async (req: any) => { const s = readSymbol((await d.readJson(req))?.symbol), q = (await paper.quotes([s])).get(s); if (!q) throw d.fail(404, `I found no price for ${s}. Check the short name of the stock.`); return q; },
+    'POST /api/home-paper/order': async (req: any) => {
+      const b = await d.readJson(req); if (b?.side !== 'buy' && b?.side !== 'sell') throw d.fail(400, 'Choose buy or sell.');
+      if (b.all === true ? b.side === 'buy' : (typeof b.money === 'number') === (typeof b.shares === 'number')) throw d.fail(400, 'Give an amount above zero.');
+      return paper.trade('owner', { side: b.side, symbol: readSymbol(b.symbol), ...(b.all === true ? { all: true } : typeof b.money === 'number' ? { money: b.money } : { shares: b.shares }) });
+    },
+    'POST /api/home-paper/watch': async (req: any) => { const b = await d.readJson(req), s = readSymbol(b?.symbol); if (b.off === true) paper.unwatch('owner', [s]); else await paper.watch('owner', [s]); return { ok: true }; },
   });
 
   // ---------- tools, so that a model can do the same when it is asked in ordinary words
@@ -312,8 +376,21 @@ function install(d: PartDeps) {
     });
   }
 
-  finds.start();
-  live.set(core, { stop: async () => { for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); } });
+  core.tools.register({
+    name: 'paper_account', title: 'Look at paper trading', group: 'Home', risk: 'outside', everyone: true, available: () => paper.ready(),
+    description: 'Shows the paper trading account (pretend money) of the person who asks: what it is worth, what it holds and the last trades. Can also give the current price of stocks. It cannot buy or sell: the person does that with a line such as ".paper buy $500 AAPL".',
+    parameters: { type: 'object', properties: { prices_of: { type: 'array', items: { type: 'string' }, maxItems: 20, description: 'Short names of stocks to get the price of, for example ["AAPL", "MSFT"]. Leave it out if no prices are needed.' } } },
+    summary: a => `Look at the paper trading account${Array.isArray(a.prices_of) && a.prices_of.length ? ` and the price of ${oneLine(a.prices_of.join(', '), 100)}` : ''}`,
+    async run(a, ctx: ToolCtx) {
+      const p = core.people.get(ctx.userId); if (!p) throw new Error('That person does not exist.'); allowed(p);
+      const list = (Array.isArray(a.prices_of) ? a.prices_of : []).slice(0, 20).map(readSymbol), out = [paper.has(p.id) ? `${await paper.command(p.id, 'portfolio')}\n\n${await paper.command(p.id, 'history 10')}` : 'This person has not started paper trading. They can send .paper start'];
+      if (list.length) out.push(await paper.command(p.id, `quote ${list.join(' ')}`));
+      return out.join('\n\n');
+    },
+  });
+
+  finds.start(); paper.startClock();
+  live.set(core, { stop: async () => { for (const s of stops) s.abort(); games.stopAll(); await finds.stop(); await paper.stop(); } });
 }
 
 export const part: Part = {

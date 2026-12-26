@@ -101,7 +101,7 @@ Write these as a message. They work the same everywhere.
 | `.stop` | Stops your own request from this room |
 | `.new` | Forgets the conversation in this room and starts fresh |
 
-Around the house. `.help remind`, `.help find`, `.help car`, `.help trivia` and `.help price` say more:
+Around the house. `.help remind`, `.help find`, `.help car`, `.help trivia`, `.help price`, `.help poll`, `.help bet` and `.help paper` say more:
 
 | Command | What it does |
 |---|---|
@@ -115,6 +115,9 @@ Around the house. `.help remind`, `.help find`, `.help car`, `.help trivia` and 
 | `.trivia space 5 easy`, then `.a` `.b` `.c` `.d` | A round of trivia. `.next` shows the answer, `.stop` ends the game |
 | `.price kitchen gadget`, then `.guess 25` and `.done` | Guess what something from a shop costs. The closest without going over wins |
 | `.scores` | Everybody's points |
+| `.poll pizza or tacos`, `.vote 1`, `.endpoll` | Everyone in the room votes once and can change it. `.poll` shows how it stands |
+| `.bet 50 on Sam`, `.bank` | Play money on who wins a game with others. Bets close with the first answer or guess |
+| `.paper start`, `.paper buy $500 AAPL`, `.paper sell all AAPL`, `.paper portfolio` | Stocks with pretend money at real prices. `.paper leaderboard` shows who is doing best. Needs a key from Alpaca on the Home screen |
 
 Searching needs keys that the owner adds on the Home screen, under Searches. Until then Atlas answers with links
 that have the search filled in. A person other than the owner can start 20 searches a day.

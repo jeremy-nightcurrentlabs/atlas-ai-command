@@ -19,6 +19,7 @@ import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
 import * as reminders from './reminders.js';
 import * as home from './home.js';
+import { paper } from './home-paper.js';
 import * as approvals from './approvals.js';
 import * as setup from './setup.js';
 import * as activity from './activity.js';
@@ -56,6 +57,7 @@ const SCREENS = {
     { id: 'reminders', key: 'reminders', ico: 'bell', label: 'Reminders', title: 'Reminders', mod: reminders },
     { id: 'searches', key: 'home-searches', ico: 'search', label: 'Searches', title: 'Searches', mod: home.searches },
     { id: 'games', key: 'home-games', ico: 'game', label: 'Games', title: 'Games', mod: home.games },
+    { id: 'paper', key: 'home-paper', ico: 'trend', label: 'Paper trading', title: 'Paper trading', mod: paper },
   ] },
   try: { title: 'Try it', mod: tryIt },
   proof: { title: 'Proof', mod: proof },
