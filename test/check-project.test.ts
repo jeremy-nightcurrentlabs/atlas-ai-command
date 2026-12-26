@@ -219,6 +219,11 @@ test('run_command and tests: a failure is named with its place, and a command th
     }
     assert.deepEqual([b.asked.length, b.runs().length], [before, runs], 'nobody is asked, and nothing runs');
     r = await run('echo tests | head -1'); assert.equal(r.ok, true, r.text);
+    // A name no test has: node says that one test passed.
+    r = await run('node --test --test-name-pattern="negatives add"'); assert.equal(r.ok, true, r.text); assert.match(r.text, /RESULT: NO TEST RAN\.[\s\S]*- adds negative/);
+    // Tests are not thrown away past delete_file.
+    const inJob = (command: string) => b.rig.core.tools.call({ id: 'r', name: 'run_command', args: { command } }, b.ctx({ jobId: 'j' }));
+    for (const c of ['Remove-Item test/calc.test.js', 'rm -r test', 'del .\\test\\calc.test.js']) { r = await inJob(c); assert.equal(r.ok, false, c); assert.match(r.text, /throws away tests/); }
   } finally { await b.rig.close(); }
   const has = () => true;
   assert.equal(forThisPc('node -v; npm test 2>&1', true, has), 'node -v; npm.cmd test 2>&1');

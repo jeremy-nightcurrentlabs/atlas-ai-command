@@ -66,6 +66,7 @@ test('many trials without a change to the work itself: the model is told to step
     const pairs = (p: (n: number) => string, from: number, to: number) => Array.from({ length: to - from }, (_, i) => [write(p(i + from), i), go(i + from)]).flat();
     const j = await b.ask([...pairs(n => `debug${n}.mjs`, 0, 30), 'report'].join(' then ')); assert.equal(told(j), 2); assert.ok(j.toolSteps <= 40, 'no more rounds for that');
     assert.equal(told(await b.ask([...pairs(n => `work${n}.js`, 0, 10), 'report'].join(' then '))), 0);
+    assert.equal(told(await b.ask([...pairs(() => 'test/own.test.js', 0, 9), 'report'].join(' then '))), 1, 'writing its own test anew is a trial too');
   } finally { await b.rig.close(); }
 });
 

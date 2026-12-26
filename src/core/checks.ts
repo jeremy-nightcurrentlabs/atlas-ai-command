@@ -355,6 +355,28 @@ export function missing(outIn: string, exitCode: number | null): string | null {
   return line && exitCode !== 0 ? line.trim().slice(0, 240) : null;
 }
 
+// ---- a run in which nothing was tried ----
+
+/** The name a command asks for, as node, vitest, jest, mocha, pytest and go take it. */
+const ASKED = /(?:--test-name-pattern|--testNamePattern|--grep|\s-(?:t|g|k|run))(?:=|\s+)(?:"([^"]+)"|'([^']+)'|([^\s"']+))/;
+/**
+ * A run for tests of one name in which no test has that name. Node counts the file as one test that passed then, others skip all
+ * and call it good. A model looked for "timed out" where the test said "times out", took five such runs for a test that passed
+ * alone, and hunted for a fault between the tests that was not there. Null when something was tried, or it cannot be told.
+ */
+export function noneTried(command: string, res: Result, outIn: string, look: Look): string | null {
+  const m = ASKED.exec(command), asked = (m?.[1] ?? m?.[2] ?? m?.[3] ?? '').trim();
+  if (!asked || !res.found || res.failed) return null;
+  const files = testFiles(look), seen = [...clean(outIn).matchAll(ENDED)].map(e => (e[2] ?? e[4] ?? '').trim()).filter(Boolean);
+  // Node: every line that ended is a file, not a test.
+  const onlyFiles = res.runner === 'node --test' && seen.length > 0 && seen.every(n => JS_TEST.test(n.replace(/\\/g, '/')) || files.some(f => n.replace(/\\/g, '/').endsWith(f)));
+  if (!onlyFiles && res.passed !== 0) return null;
+  const words = (s: string) => s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [], want = words(asked);
+  const near = files.flatMap(f => [...look.text(f).matchAll(DEFINED)].map(t => (t[1] ?? t[2] ?? t[3] ?? t[4]).replace(/\\(.)/g, '$1')))
+    .map(name => ({ name, n: words(name).filter(w => want.some(x => x.startsWith(w) || w.startsWith(x))).length })).filter(t => t.n).sort((a, b) => b.n - a.n).slice(0, 3);
+  return `RESULT: NO TEST RAN. No test has "${cut(asked, 80)}" in its name, so nothing is known: this is not a test that passed.${near.length ? ` The names nearest to it:\n${near.map(t => `- ${cut(t.name, 120)}`).join('\n')}` : ''}`;
+}
+
 // ---- a run that never came to its end ----
 
 /** One test that has ended, as the test programs print it: "✔ name (3ms)", "ok 1 - name", "test_a.py::test_b PASSED". */

@@ -9,7 +9,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { forThisPc, timeUp } from './terminal.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
-import { findChecks, narrow, read, report, missing, clean, unfinished, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
+import { findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
 const CODE = /\.(m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php)$/i;
 const READ = 600_000;             // characters of output that are read for the result; they are not kept
@@ -128,9 +128,9 @@ export const part: Part = {
         if (e.exitCode === null) throw new Error(`The command could not be run.${e.note ? ` ${e.note}` : ''}`);
         const res = read(out, w.path), gone = res.found ? null : missing(out, e.exitCode);
         if (gone) throw Object.assign(new Error('The check could not run, because a program or package it needs is not installed on this PC. Nothing was installed. Tell the person what is missing.'), { forModel: `${ran}\nIt said: ${gone}` });
-        // Node counts a file in which no test has the name as one test that passed. It prints the name of every test it ran.
-        const unmatched = c.kind === 'node' && / --test-name-pattern=/.test(c.command) && !out.toLowerCase().includes(String(args.only).trim().toLowerCase());
-        if (c.what === 'tests' && res.found && ((res.passed === 0 && !res.failed && !res.skipped) || unmatched)) {
+        const none = c.what === 'tests' ? noneTried(c.command, res, out, p.look!) : null;
+        if (none) throw Object.assign(new Error('No test was run: nothing matched. Check the file or name in "only", or leave it out.'), { forModel: `${ran}\n${none}` });
+        if (c.what === 'tests' && res.found && res.passed === 0 && !res.failed && !res.skipped) {
           throw Object.assign(new Error(args.only || args.failed ? 'No test was run: nothing matched. Check the file or name in "only", or leave it out.' : 'The test program ran, but it found no tests, so nothing is checked yet.'), args.only || args.failed ? {} : { forModel: findChecks(p.look!, pythonHere()).hint });
         }
         if (c.what === 'tests' && res.found && !args.only) last.set(w.id, res.failures);
@@ -145,6 +145,8 @@ export const part: Part = {
         const look = lookAt(workspaceId), root = ws.get(workspaceId).path, res = read(clean(out), root);
         return res.found && res.failures.length ? report({ what: 'tests', command, kind: 'other', from: '' }, res, out, exitCode, look, root) : null;
       },
+      /** For run_command: a run for tests of one name that matched none, which the test program calls good. */
+      none(workspaceId: string, command: string, out: string): string | null { return noneTried(command, read(out, ws.get(workspaceId).path), out, lookAt(workspaceId)); },
       /** For run_command: what is known of a test run in this workspace that never came to its end. */
       unfinished: (workspaceId: string, out: string): string | null => unfinished(out, lookAt(workspaceId)),
       /** For plan.ts, when an answer wants to end: code was changed in a project that has tests, and nothing was tried since. */

@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ROOT, tmpDir } from './helpers.ts';
-import { allTests, findChecks, narrow, ONE_ENDED, read, problems, missing, report, unfinished, type Look, type Check } from '../src/core/checks.ts';
+import { allTests, findChecks, narrow, ONE_ENDED, read, problems, missing, noneTried, report, unfinished, type Look, type Check } from '../src/core/checks.ts';
 
 const printed = (name: string) => fs.readFileSync(path.join(ROOT, 'test', 'checks-output', `${name}.txt`), 'utf8');
 /** A pretend project: file paths and their text. */
@@ -196,4 +196,17 @@ test('a run that never came to its end: the next test in the file is named, or w
   // Silence only counts for all tests at once, and only after one of them has ended.
   assert.deepEqual(['npm.cmd test', 'node --test test/a.test.js', 'python -m pytest -q', 'node --test --test-name-pattern "a"', 'pytest -k a', 'npm run build'].map(allTests), [true, true, true, false, false, false]);
   assert.deepEqual(['✔ one (0.5ms)\n', '> job@1.0.0 test\n> node --test\n'].map(s => ONE_ENDED.test(s)), [true, false]);
+});
+
+test('a run for a name that no test has is not taken for a test that passed', () => {
+  const look = project({ 'test/queue.test.js': "test('fault: a try that times out keeps its place', () => {});\ntest('adds', () => {});\n", 'test_calc.py': 'def test_adds():\n    pass\n' });
+  const node = (names: string) => `${names}\nℹ tests 1\nℹ suites 0\nℹ pass 1\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\n`, none = (command: string, out: string) => noneTried(command, read(out, '/work'), out, look);
+  // Node names the file as if it were a test, with the slashes of the system.
+  for (const file of ['test/queue.test.js', 'test\\queue.test.js']) assert.match(none('node --test --test-name-pattern="timed out keeps its place" test/queue.test.js', node(`✔ ${file} (42.9ms)`))!, /^RESULT: NO TEST RAN\. No test has "timed out keeps its place" in its name[\s\S]*\n- fault: a try that times out keeps its place$/);
+  assert.equal(none('node --test --test-name-pattern="times out" test/queue.test.js', node('✔ fault: a try that times out keeps its place (12ms)')), null);
+  assert.equal(none('node --test test/queue.test.js', node('✔ test/queue.test.js (42.9ms)')), null, 'no name was asked for');
+  // The others skip all and end well.
+  assert.match(none('npx jest -t zebra', 'Tests:       4 skipped, 4 total\n')!, /NO TEST RAN/);
+  assert.equal(none('npx jest -t adds', 'Tests:       3 skipped, 1 passed, 4 total\n'), null);
+  assert.match(none('cargo test -- -t zebra', 'test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.00s\n')!, /NO TEST RAN/);
 });
