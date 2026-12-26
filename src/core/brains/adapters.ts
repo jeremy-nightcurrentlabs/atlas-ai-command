@@ -68,6 +68,8 @@ export class BuiltinTextBrain implements Brain {
       ...place, '-np', '1', '--no-webui', '--jinja'];
     if (env.keyFile) args.push('--api-key-file', env.keyFile);
     if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...((c.eyesInRam === true && !e) || wide ? ['--no-mmproj-offload'] : []));
+    // A small add-on (LoRA) trained for this very model: laid over it while it runs, the model's own file stays as it is.
+    if (typeof c.loraPath === 'string' && c.loraPath) args.push('--lora', c.loraPath);
     if (e && room && (c.ctx ?? 0) > MANY) args.push(...KEPT_STATES);
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
     return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: wide ? 1_800_000 : room ? 600_000 : 240_000,
