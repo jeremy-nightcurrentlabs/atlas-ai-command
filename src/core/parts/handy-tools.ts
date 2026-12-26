@@ -167,10 +167,10 @@ function install(d: PartDeps) {
 
   core.tools.register({
     name: 'current_time', title: 'Tell the time', group: 'Everyday', risk: 'look', everyone: true,
-    description: 'Gives today\'s weekday and date, the time, and the time zone of this PC. Use it whenever the date or time matters, for example before setting a reminder.',
+    description: 'Gives today\'s weekday and date, the time, and the time zone of the person who asks, or else of this PC. Use it whenever the date or time matters, for example before setting a reminder.',
     parameters: { type: 'object', properties: {} },
-    async run() {
-      const t = now();
+    async run(_a, ctx) {
+      const t = now(), own: string = core.parts.reminders?.zoneOf?.(ctx?.userId) ?? ''; if (own) return `It is ${plainWhen(t, own)}, in the time zone ${own}.\nLocal date and time: ${localIso(t, own)}`;
       let zone = ''; try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? ''; } catch { /* not known */ }
       const off = -new Date(t).getTimezoneOffset();
       const utc = `UTC${off < 0 ? '-' : '+'}${String(Math.floor(Math.abs(off) / 60)).padStart(2, '0')}:${String(Math.abs(off) % 60).padStart(2, '0')}`;

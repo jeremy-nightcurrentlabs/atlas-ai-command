@@ -223,8 +223,8 @@ export class Search {
   /** loose: anything in that direction will do, as for a game. */
   look(kind: Kind, p: Spec, signal: AbortSignal, loose = false): Promise<Looked> { return kind === 'page' ? this.shopPage(p, signal) : kind === 'car' ? this.cars(p, signal) : this.items(p, signal, loose); }
   /** Any page of the web about something, best first. */
-  async web(q: string, signal: AbortSignal): Promise<{ url: string; title: string; about: string }[]> {
-    const j = await this.ask('item', '/res/v1/web/search', { q: q.slice(0, 380), count: '10', country: 'US', text_decorations: 'false', safesearch: 'strict' }, signal), out: { url: string; title: string; about: string }[] = [];
+  async web(q: string, signal: AbortSignal, lately = false): Promise<{ url: string; title: string; about: string }[]> {
+    const j = await this.ask('item', '/res/v1/web/search', { q: q.slice(0, 380), count: '10', country: 'US', text_decorations: 'false', safesearch: 'strict', ...(lately ? { freshness: 'pw' } : {}) }, signal), out: { url: string; title: string; about: string }[] = [];
     for (const r of Array.isArray(j?.web?.results) ? j.web.results : []) { let u: URL; try { u = new URL(r.url); } catch { continue; } if (u.protocol === 'https:' && !u.username && !u.password && !/\.pdf$/i.test(u.pathname) && !out.some(x => x.url === u.href)) out.push({ url: u.href, title: letters(r.title) || u.hostname, about: letters(r.description, 300) }); }
     return out;
   }

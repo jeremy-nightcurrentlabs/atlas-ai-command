@@ -100,3 +100,15 @@ export async function research(question: string, d: Deps, signal: AbortSignal): 
   const sources = used.map((p, i) => `[${i + 1}] ${line(pages[p - 1].hit.title, 120)}: ${pages[p - 1].hit.url}`).join('\n');
   return `${text}\n\nSources:\n${sources}\n\nI checked that ${facts.length === 1 ? 'the 1 fact' : `the ${facts.length} facts`} behind this really stand${facts.length === 1 ? 's' : ''} on ${used.length === 1 ? 'that page' : 'those pages'}. Whether the pages are right is another matter.${cut ? ` I took out ${cut === 1 ? 'a sentence' : `${cut} sentences`} with a number that is in none of them.` : ''}${/\[\d/.test(text) ? '' : ' The model did not say which sentence comes from which source.'}`;
 }
+
+// ---------- pieces for others who read pages the same way (quiz.ts, ideas.ts)
+
+export { DATA, fence, flat, json as jsonIn, line as oneLineOf, numbers };
+/** The first pages of a search that can be read, at most two of one site. */
+export async function readPages(lists: Hit[][], page: Deps['page'], signal: AbortSignal, most = PAGES): Promise<{ hit: Hit; text: string }[]> {
+  const picked: Hit[] = [], hosts = new Map<string, number>(), out: { hit: Hit; text: string }[] = [];
+  for (let i = 0; i < 10 && picked.length < most + 4; i++) for (const l of lists) { const h = l[i]; if (!h || picked.some(p => p.url === h.url)) continue; const host = new URL(h.url).hostname.replace(/^www\./, ''), n = hosts.get(host) ?? 0; if (n < 2) { hosts.set(host, n + 1); picked.push(h); } }
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let h; out.length < most && !signal.aborted && (h = picked.shift());) { try { const text = pageText((await page(h.url, signal)).html); if (text.length > 300) out.push({ hit: h, text }); } catch { /* a page that cannot be read says nothing */ } } }));
+  if (signal.aborted) throw new HomeError(409, 'Stopped.');
+  return out.slice(0, most);
+}

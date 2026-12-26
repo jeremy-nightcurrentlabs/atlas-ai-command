@@ -8,6 +8,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import { Conversations, type RoomReply, type RoomVoice } from '../channels/conversations.ts';
 import { MatrixChannel, MatrixProblem, matrixFile } from '../channels/matrix.ts';
+import type { Mention } from '../channels/types.ts';
 import { log } from '../log.ts';
 
 type Live = { conv: Conversations; matrix: MatrixChannel };
@@ -71,7 +72,9 @@ async function install(d: PartDeps) {
 
   /** For other parts: say something in a chat room ("matrix:!room..."). Resolves false when that room cannot be reached. */
   core.parts.channels = {
-    speak: (space: string, text: string) => conv.speak(space, text).catch(() => false),
+    speak: (space: string, text: string, mention?: Mention) => conv.speak(space, text, mention).catch(() => false),
+    /** Who Atlas knows of the people in a room, or null when that is not known. */
+    present: (space: string) => conv.present(space),
     /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
     here: (space: string, text: string, reply: RoomReply) => conv.here(space, text, reply),
     voice: (kind: string, voice: RoomVoice) => conv.addChannel(kind, voice),
