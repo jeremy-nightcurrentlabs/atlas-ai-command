@@ -46,6 +46,42 @@ test('a page is used like a person would: keys, buttons, typing, message boxes a
   assert.match(said, /Faults reported by the page: none/); assert.match(said, /message box: "Well done"/); assert.match(said, /No faults does not mean it works/);
 });
 
+test('a page that hangs is told with the line and its values, a line can be watched, and an error says where it came from', { skip }, async () => {
+  assert.deepEqual([parseSteps(['watch 12: a, f(b, "x,y"), [1, 2]'])[0].list, parseSteps(['watch app.js line 3: total'])[0].at, parseSteps(['watch errors'])[0].text], [['a', 'f(b, "x,y")', '[1, 2]'], 'app.js 3', 'errors']);
+  assert.throws(() => parseSteps(['watch total']), /names a line and the values/);
+  const html = `<!doctype html><button onclick="spin(3)">Go</button><script src="app.js"></script>
+<script>
+function sum(list) {
+  let total = 0;
+  for (const n of list) {
+    total += n;
+  }
+  return total;
+}
+function safe() { try { return inner(); } catch { return 'ERROR'; } }
+function inner() {
+  return null.length;
+}
+function spin(step) {
+  const queue = [step];
+  while (queue.length) { const next = queue.shift(); queue.push(next); }
+}
+</script>`;
+  const read = (p: string) => Buffer.from(p === 'app.js' ? 'function twice(x) {\n  const y = x * 2;\n  return y;\n}' : html);
+  const go = async (list: string[]) => { const steps = parseSteps(list), t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read }); return { t, says: report('a.html', steps, t) }; };
+  const a = await go(['watch 6: n, total', 'js sum([1, 2])', 'watch app.js 3: y', 'js twice(4)', 'watch errors', 'js safe()', 'js 1 + 1', 'js inner()', 'watch 6: a b', 'watch 900: x']);
+  assert.match(a.says, /STEP 2: js sum\(\[1, 2\]\)\. Answer: 3\nWATCHED: \nline 6: n = 1, total = 0\nline 6: n = 2, total = 1/);
+  assert.match(a.says, /Answer: 8\nWATCHED: \napp\.js line 3: y = 8/);
+  assert.match(a.says, /Answer: "ERROR"\nWATCHED: \nerror TypeError: Cannot read properties of null[^\n]* thrown in inner\(\), a\.html line 12/);
+  assert.match(a.says, /Answer: 2\nWATCHED: none of these lines ran/);
+  assert.match(a.says, /that failed: TypeError[^\n]*\(in inner\(\), a\.html line 12\)/);
+  assert.match(a.says, /"a b" cannot be watched/); assert.match(a.says, /no script at line 900/);
+  for (const steps of [['js 1 + 1', 'click Go'], ['js spin(3)']]) {
+    const b = await go(steps); assert.equal(b.t.stuck, steps.length);
+    assert.match(b.says, /STOPPED ANSWERING at step \d.*It was here, from the inside out: spin\(\), a\.html line 16.*queue = \[3\]/, b.says);
+  }
+});
+
 test('the mouse can drag, double click, right click and point, and keys go together', { skip }, async () => {
   const one = (s: string) => parseSteps([s])[0];
   assert.deepEqual([one('drag Milk to #done').text, one('drag Milk to #done').to], ['Milk', '#done']);

@@ -12,7 +12,7 @@ import { FORMS, checkOf, judge, ownCheck, ready, sameCheck, type Check, type Ver
 
 /** Begins what is said when Atlas ran the checks of the list by itself after a change. */
 export const CHECKED_AGAIN = 'Atlas ran the checks of your list again';
-const MOST_LINES = 20, LONG = 220, MOST_BACK = 3;
+const MOST_LINES = 20, LONG = 220, MOST_BACK = 2;
 // How many checks of one line may be unreadable. By its third list a model had learned to write good ones, and with a limit of two nobody read them.
 const MOST_VAIN = 4;
 // How often the checks are run again after a change without the model asking: each time takes some seconds.
@@ -222,7 +222,7 @@ function install(d: PartDeps) {
     if (job.plan && untried.has(job.id) && canTry(ctx) && !current(job)) return again('You changed code after you last tried it, so nobody knows whether the lines you ticked still work. Try it once more the way the person would, repair what is wrong, and then write your answer.');
     // Code of a project with tests was changed, and they were not run since (see check-project.ts).
     const tests = !n && untried.has(job.id) ? core.parts.checks?.nudge(job, ctx) : null; if (tests) return again(tests);
-    const none = tested.has(job.id) ? null : core.parts.checks?.unwritten(job, ctx); if (none) { tested.add(job.id); return again(none); }
+    const none = tested.has(job.id) ? null : core.parts.checks?.unwritten(job, ctx); if (none) { tested.add(job.id); return `[Atlas] ${none}`; }
     // Ticked by Atlas's own checks, so no checker comes. Those checks try what the model thought of: the case it did not think of is asked for once.
     if (job.plan && job.check && job.changed?.some(f => CODE.test(f)) && settled(job) && !hard.has(job.id)) { hard.add(job.id); return again('Every line is ticked, and those checks try the usual case. Before you finish, read the request once more, word by word. For each rule in it, think of the hardest case it allows that nothing has tried yet: two rules at once, the first and the last one, the same thing twice, nothing there, wrong input, a very large or negative value, the other direction. Write down what must come out, then try the three to six cases that are most likely to go wrong, in as few trials as you can. Repair only what is really wrong according to the request, and then write your answer.'); }
     if (job.plan || n) return null;
