@@ -95,7 +95,9 @@ const steps = {
   },
   numbers() {
     const n = storeNumber(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version);
-    console.log(JSON.stringify({ bundle: { android: { versionCode: n }, iOS: { bundleVersion: appleBuild(n) } } }));
+    // Apple's number has the time in it, and all of this ends up inside the app. Only iPhone builds get it, on a Mac: the Android app must
+    // come out the same whenever it is built, or F-Droid does not take it with our signature.
+    console.log(JSON.stringify({ bundle: { android: { versionCode: n }, ...(process.platform === 'darwin' && { iOS: { bundleVersion: appleBuild(n) } }) } }));
   },
 };
 
