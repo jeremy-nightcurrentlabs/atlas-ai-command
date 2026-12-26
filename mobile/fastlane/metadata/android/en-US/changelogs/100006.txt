@@ -1,0 +1,3 @@
+The first Android app that is signed, and the first on Atlas's own F-Droid list.
+
+Everything that changed in Atlas: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.6

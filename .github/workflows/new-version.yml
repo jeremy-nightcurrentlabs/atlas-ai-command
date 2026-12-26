@@ -30,6 +30,7 @@ jobs:
           node tools/installer/new-version.ts "$KIND"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add mobile/fastlane
           git commit -qam "Version $(cat tools/installer/RELEASE)"
           git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" HEAD:main
           gh workflow run installers.yml --ref main -f publish=true

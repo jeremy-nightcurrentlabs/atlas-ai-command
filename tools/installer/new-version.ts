@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { NUMBER, newer } from '../../src/core/app.ts';
+// @ts-ignore: plain JavaScript, run by the builds of the phone apps
+import { storeNumber } from '../../mobile/prepare.mjs';
 
 /** The notes of one version, or of "Next". null: there is no such part. */
 export function part(changelog: string, version: string): string | null {
@@ -33,6 +35,15 @@ export function next(now: string, kind: string): string | null {
 export function lines(subjects: string[]): string {
   const say = subjects.map(s => s.trim().replace(/\.$/, '')).filter(s => s && !/^(Merge |Take in |Version \d|Bump )/.test(s));
   return [...new Set(say)].map(s => `- ${s}.`).join('\n');
+}
+/** What F-Droid shows under "What's new": the first words of each change, as many as fit in the 500 characters it takes. */
+export function short(notes: string, link: string): string {
+  const end = `\nEverything that changed: ${link}\n`; let out = '';
+  for (const line of notes.split('\n').filter(l => l.startsWith('- '))) {
+    const say = line.replace(/\*\*|`/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1'), one = (/^- .+?[.:](?=\s|$)/.exec(say)?.[0] ?? say).replace(/:$/, '.') + '\n';
+    if (out.length + one.length + end.length <= 500) out += one;
+  }
+  return out + end;
 }
 /** What is wrong with a version that is about to be published. Empty: nothing. tags: the versions published before, as git names them. */
 export function problems(v: { release: string; app: string; package: string; lock: string; changelog: string }, tags: string[]): string[] {
@@ -80,9 +91,13 @@ if (import.meta.main) {
     const lock = JSON.parse(read('package-lock.json')); lock.version = lock.packages[''].version = v; fs.writeFileSync(at('package-lock.json'), JSON.stringify(lock, null, 2) + '\n');
     put('CHANGELOG.md', /^## Next\n/m, `## Next\n\n## ${v} (${new Date().toISOString().slice(0, 10)})\n`);
     fs.writeFileSync(at('tools/installer/RELEASE'), v + '\n');
+    // F-Droid reads both: which version is the newest, and what it says about it.
+    const number = storeNumber(v), page = `https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v${v}`, words = `mobile/fastlane/metadata/android/en-US/changelogs/${number}.txt`;
+    fs.writeFileSync(at('mobile/fdroid/version.txt'), `name=${v}\ncode=${number}\n`);
+    fs.writeFileSync(at(words), short(part(read('CHANGELOG.md'), v) ?? '', page));
     if (!push) console.log(`This is ${v} now. Commit, and push to main to build, try and publish it.`);
     else {
-      git('commit', '--all', '--quiet', '--message', `Version ${v}`); git('push', '--quiet', 'origin', 'HEAD:main');
+      git('add', words); git('commit', '--all', '--quiet', '--message', `Version ${v}`); git('push', '--quiet', 'origin', 'HEAD:main');
       console.log(`${v} is on its way. GitHub builds and tries it, and publishes it only if every check passes.`);
     }
   }

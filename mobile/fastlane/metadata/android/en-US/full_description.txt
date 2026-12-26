@@ -1,0 +1,22 @@
+Atlas AI Command is a free, open source program that runs AI models on your own PC. This app is the way to it from your phone.
+
+<b>You need a PC with Atlas AI Command, and an invitation made on it.</b> The app does nothing without one. It holds no AI model itself.
+
+What you can do with it:
+
+* Ask questions, and get files such as a small web page
+* Ask for pictures, when the PC has a model for them
+* Save files and code to your phone
+* Keep a list of several PCs, and stay signed in to them
+
+How it stays private:
+
+* The app connects straight to your PC, over Tailscale, a VPN or your home network. No server of ours is in between.
+* It only opens private addresses, and never a page on the open internet.
+* No account, no ads and no tracking.
+* The sign-in is left out of backups of the phone.
+
+A page from your PC gets no rights in the app. The owner of the PC decides who is invited and what they may do.
+
+This is a beta. Please report what breaks:
+https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/issues

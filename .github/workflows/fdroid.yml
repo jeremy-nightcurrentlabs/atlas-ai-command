@@ -1,12 +1,21 @@
 # Tries the recipe for F-Droid (mobile/fdroid) with F-Droid's own program on F-Droid's own system: is the app built there from
-# the source alone, and is nothing in it that F-Droid refuses? It publishes nothing.
+# the source alone, and is nothing in it that F-Droid refuses? Then the app is made a second time, the way it is given out, and
+# both files have to be the same: only then F-Droid gives out the app with our signature. It publishes nothing.
 name: F-Droid recipe
 on:
   workflow_dispatch:
+    inputs:
+      published: { description: 'Try the recipe word for word, against the file on the releases page', type: boolean, default: false }
   push:
     branches: [main]
     paths:
-      [mobile/fdroid/com.atlasaicommand.mobile.yml, mobile/fdroid/try-recipe.sh, mobile/package-lock.json, .github/workflows/fdroid.yml]
+      - mobile/fdroid/com.atlasaicommand.mobile.yml
+      - mobile/fdroid/try-recipe.sh
+      - mobile/android/**
+      - mobile/prepare.mjs
+      - mobile/package-lock.json
+      - mobile/src-tauri/Cargo.*
+      - .github/workflows/fdroid.yml
 permissions: {}
 concurrency:
   group: fdroid-${{ github.ref }}
@@ -26,9 +35,54 @@ jobs:
         with: { node-version: 24, package-manager-cache: false }
       - name: Room for F-Droid's system
         run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup; docker pull -q "$IMAGE"; df -h . | tail -1
-      - run: |
+      - env: { PUBLISHED: '${{ inputs.published }}' }
+        run: |
           version=$(node -p 'require("./package.json").version'); number=$(node -p "JSON.parse(require('child_process').execSync('node mobile/prepare.mjs numbers')).bundle.android.versionCode"); mkdir out
+          if [ "$PUBLISHED" = true ]; then version=published; fi
           docker run --rm -v "$PWD:/atlas:ro" -v "$PWD/out:/out" "$IMAGE" bash /atlas/mobile/fdroid/try-recipe.sh /atlas "$version" "$number" /out
           ls -la out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: fdroid-unsigned, path: out/*.apk, if-no-files-found: error, compression-level: 0, retention-days: 3 }
+
+  released:
+    name: Built the way it is given out
+    if: ${{ !inputs.published }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: { contents: read }
+    defaults: { run: { working-directory: mobile } }
+    env: { CARGO_INCREMENTAL: 0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, package-manager-cache: false }
+      - run: ./android/tools.sh
+      - run: npm ci && node prepare.mjs android && node prepare.mjs numbers > numbers.json
+      - name: Build, signed with a key for this one run
+        run: |
+          word=$(openssl rand -hex 24); echo "::add-mask::$word"
+          ATLAS_WORD=$word keytool -genkeypair -keystore "$RUNNER_TEMP/try.p12" -storetype PKCS12 -alias test -keyalg RSA -keysize 3072 -validity 365 -dname 'CN=Atlas test' -storepass:env ATLAS_WORD
+          ANDROID_KEYSTORE="$RUNNER_TEMP/try.p12" ANDROID_KEYSTORE_PASSWORD=$word ANDROID_KEY_ALIAS='test' ANDROID_KEY_PASSWORD=$word ./android/build.sh --apk --aab --target aarch64 armv7 x86_64
+          mkdir out && find src-tauri/gen/android/app/build/outputs/apk -name '*release*.apk' -exec cp {} out/signed.apk \;
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: signed-for-a-trial, path: mobile/out/signed.apk, if-no-files-found: error, compression-level: 0, retention-days: 1 }
+
+  same:
+    name: Both files are the same
+    needs: [recipe, released]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: fdroid-unsigned, path: theirs }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: signed-for-a-trial, path: ours }
+      - name: Our signature fits on their file
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fdroid" && "$RUNNER_TEMP/fdroid/bin/pip" install --quiet --require-hashes -r mobile/fdroid/requirements.txt
+          PATH="$PATH:$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"; export PATH
+          "$RUNNER_TEMP/fdroid/bin/python" mobile/fdroid/same.py ours/signed.apk theirs/*.apk
