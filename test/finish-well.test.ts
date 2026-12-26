@@ -32,6 +32,16 @@ test('when no words come at all, Atlas says so itself', async () => {
   try { assert.match((await b.ask(many)).partial, /^The model used its tools but ended without saying what it did/); } finally { await b.rig.close(); }
 });
 
+test('tests an answer wrote for a project with tests are not tidied away by accident', async () => {
+  const b = await bench();
+  try {
+    fs.writeFileSync(path.join(b.dir, 'package.json'), '{"scripts":{"test":"node --test"}}'); fs.mkdirSync(path.join(b.dir, 'test')); fs.writeFileSync(path.join(b.dir, 'test', 'a.test.js'), '');
+    const make = 'use write_file {"path":"test/b.test.js","content":"x"}', gone = 'use delete_file {"path":"test/b.test.js"}', there = () => fs.existsSync(path.join(b.dir, 'test', 'b.test.js'));
+    const j = await b.ask(`${make} then ${gone} then report`); assert.ok(there()); assert.match(JSON.stringify(j.messages), /was not deleted\. It is a test/);
+    fs.rmSync(path.join(b.dir, 'test', 'b.test.js')); await b.ask(`${make} then ${gone} then ${gone} then report`); assert.ok(!there(), 'said twice, it is meant');
+  } finally { await b.rig.close(); }
+});
+
 test('a file the same answer made is deleted without a question; any other file is asked about', async () => {
   const b = await bench();
   try {
