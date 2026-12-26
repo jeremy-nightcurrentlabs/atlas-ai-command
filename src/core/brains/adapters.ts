@@ -20,6 +20,9 @@ const isLocalUrl = (u: string) => { try { return ['127.0.0.1', 'localhost', '::1
  * engines/devices.ts: it says nothing for a CUDA engine or a computer with one card. A Vulkan engine takes all the cards it finds unless told.
  */
 const cardEnv = async (env: EngineEnv, engine: 'llama' | 'sd'): Promise<Record<string, string> | undefined> => { try { return await env.cardEnv?.(engine) ?? undefined; } catch { return undefined; } };
+/** A CUDA engine loads its own code when it is first needed: here that is after the model has filled the card, and then there was no room for it. With 1,024 MB
+ *  left free it crashed in 7 of 8 starts, and with 2,048 still in some. Asked to load it at the very start, in none of 24, 8 of them with 1,024. */
+const EAGER = { CUDA_MODULE_LOADING: 'EAGER' };
 /** The engine's own settings, as a part of its description. Left out altogether when there are none. */
 const withEnv = (...sets: (Record<string, string> | undefined)[]): { env?: Record<string, string> } => { const all = Object.assign({}, ...sets.filter(Boolean)); return Object.keys(all).length ? { env: all } : {}; };
 
@@ -69,7 +72,7 @@ export class BuiltinTextBrain implements Brain {
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
     return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: wide ? 1_800_000 : room ? 600_000 : 240_000,
       // Only the first card is measured, so only that one is filled. These two settings mean something to a CUDA engine only.
-      ...withEnv((room || wide) && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
+      ...withEnv(room || wide ? EAGER : undefined, (room || wide) && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
   }
   /** What its makers recommend. The owner's own settings for the engine go first. */
   private made() {

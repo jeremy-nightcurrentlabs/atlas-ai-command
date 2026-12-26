@@ -27,7 +27,7 @@ function models() {
   const plain = path.join(dir, 'plain.gguf'); fs.writeFileSync(plain, Buffer.alloc(3 * M));
   return { dir, moe, plain };
 }
-const CUDA = { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' };
+const CUDA = { CUDA_MODULE_LOADING: 'EAGER', CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' };
 const KEY = ' --api-key-file /data/engine-key';
 const LLAMA = (model: string, place: string, more = KEY) => `-m <dir>/${model}.gguf --host 127.0.0.1 --port {port} -c 8192 ${place} -np 1 --no-webui --jinja${more}`;
 const SD = '--listen-ip 127.0.0.1 --listen-port {port} --no-media-view';
@@ -42,7 +42,7 @@ const BEFORE: Record<string, [string, string, Record<string, string> | null, num
   'experts, shared, little ordinary memory': ['/engines/llama-server', LLAMA('moe', '--cache-ram 0 --moe-cache-fit --fit on --fit-target 1524 --load-mode auto --flash-attn off'), CUDA, 600000, '/health'],
   'experts, shared, whole layers': ['/engines/llama-server', LLAMA('moe', '--cache-ram 4640 --fit on --fit-target 2048'), CUDA, 600000, '/health'],
   'experts, shared, all experts in ordinary memory': ['/engines/llama-server', LLAMA('moe', '--cache-ram 0 -ngl 999 --cpu-moe --fit off'), CUDA, 600000, '/health'],
-  'experts, shared, the owner chose a card': ['/engines/llama-server', LLAMA('moe', '--cache-ram 8192 --moe-cache-fit --fit on --fit-target 1024'), null, 600000, '/health'],
+  'experts, shared, the owner chose a card': ['/engines/llama-server', LLAMA('moe', '--cache-ram 8192 --moe-cache-fit --fit on --fit-target 1024'), { CUDA_MODULE_LOADING: 'EAGER' }, 600000, '/health'],
   'picture': ['/engines/sd-server', SD + KEY + ' --diffusion-model /m/d.gguf --llm /m/l.gguf --vae /m/v.safetensors --cfg-scale 1 --steps 8 --offload-to-cpu', null, 300000, '/sdcpp/v1/capabilities'],
   'picture, all options': ['/engines/sd-server', SD + ' -m /m/full.safetensors --cfg-scale 4.5 --steps 20 --vae-tiling', null, 300000, '/sdcpp/v1/capabilities'],
   'video': ['/engines/sd-server', SD + KEY + ' --diffusion-model /m/low.gguf --high-noise-diffusion-model /m/high.gguf --t5xxl /m/t5.gguf --vae /m/v.safetensors --offload-to-cpu', null, 600000, '/sdcpp/v1/capabilities'],
