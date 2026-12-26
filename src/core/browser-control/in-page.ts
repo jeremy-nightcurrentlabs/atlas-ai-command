@@ -92,6 +92,9 @@ export function inPage(): void {
       const main: any = document.querySelector('main,[role=main]');
       if (main && shown(main)) { walk(main, false); end(); if (lines.length > 3) { first = main; lines.push('--- Around it: menus and the like ---'); } else lines.length = 0; }
       if (document.body) walk(document.body, false); end();
+      // The search field of the whole site stands among the menus, but is what is needed most.
+      const cut = first ? lines.findIndex(l => l.startsWith('--- Around it')) : -1;
+      if (cut > 0) { const at2 = lines.findIndex((l, i) => i > cut && things[/^\[(\d+)\]/.exec(l)?.[1] ?? '']?.search); if (at2 > 0) lines.unshift(...lines.splice(at2, 1)); }
       return { title: tidy(document.title, 200), lines, things, frames: [...new Set(frames)] };
     },
     /** Brings a thing into view and says where its middle is, and what it is right now. */
