@@ -10,7 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { compareTune, tuneSays } from './tunes.ts';
 
-export type Step = { do: 'press' | 'hold' | 'click' | 'type' | 'wait' | 'js' | 'look' | 'reload'; text: string; times: number; ms: number; x?: number; y?: number };
+export type Step = { do: 'press' | 'hold' | 'click' | 'double' | 'right' | 'hover' | 'drag' | 'type' | 'wait' | 'js' | 'look' | 'reload'; text: string; times: number; ms: number; x?: number; y?: number; /** of a drag: where the mouse lets go */ to?: string; /** or this far from where it began */ by?: [number, number] };
 type View = { text: string; more?: boolean; /** all words of the page in the order they are written, for the checks: "text" is cut on a long page, and where things stand side by side it puts titles in one line and their numbers in the next */ all?: string; buttons: string[]; canvas: number; modules?: boolean; moved: number | null; /** only buttons with words, sliders or ticks look different */ only?: boolean; livelier?: boolean; /** percent of the page that differs between two looks by itself: measured while nothing is done */ self?: number; /** what moved or flashed before stands still now */ calmer?: boolean; /** after a click on a place: whether something changed right there. Missing when that place changes by itself */ near?: boolean; /** no button had the name that was to be clicked, only some text with that word */ loose?: boolean; said?: string; sound?: { heard: boolean; now: number; later: number; held?: boolean; notes: string[] }; /** first view only: what can be clicked but not hit in its middle, because something lies over it */ covered?: Covered };
 /** One or two may be meant, such as a star. '' : nothing to say. */
 type Covered = { of: number; count: number; some: [string, string][]; over?: { what: string; things: number } };
@@ -39,15 +39,20 @@ export function roomCommand(): string[] | null {
   return null;
 }
 
-/** "press ArrowLeft x5", "click New game", "click 120,200", "click js [ball.x, ball.y]", "type hello", "hold ArrowRight 800", "wait 500", "reload", "js score". */
+/** "press ArrowLeft x5", "click New game", "click 120,200", "click js [ball.x, ball.y]", "type hello", "hold ArrowRight 800", "press Ctrl+Z", "double click Milk", "drag Milk to #done", "drag .knob by 40,0", "wait 500", "reload", "js score". */
 export function parseSteps(list: unknown): Step[] {
   if (list === undefined || list === null) return [];
   if (!Array.isArray(list) || list.some(s => typeof s !== 'string')) throw new Error('"steps" is a list of short texts, for example ["press ArrowLeft", "click New game"].');
   return list.slice(0, MOST_STEPS).map(raw => {
     if (/^\s*(?:reload|refresh|press F5)\b/i.test(raw)) return { do: 'reload', text: '', times: 1, ms: 0 };
     if (/^\s*look\b/i.test(raw)) return { do: 'look', text: '', times: 1, ms: 0 };
+    // What a mouse does besides a plain click. A model that could not drag or press Ctrl+Z made up such events with a script, and passed a page on which the mouse did something else.
+    const mouse = /^\s*(?:(double|dbl|right)[\s-]?click|(hover|move)(?:\s+(?:the mouse\s+)?(?:over|on|to))?)\b[\s:]*(?:on\s+)?([\s\S]+)$/i.exec(raw), pull = /^\s*drag\b[\s:]*([\s\S]+?)\s+(?:by\s+(-?\d+)\s*(?:px)?\s*,\s*(-?\d+)(?:\s*px)?|(?:on\s?to|to|into|over|->)\s+((?:(?!\s(?:on\s?to|to|into|over|->)\s)[\s\S])+))$/i.exec(raw);
+    const bare = (t: string) => t.trim().replace(/^(["'])([\s\S]+)\1$/, '$2').slice(0, /^\s*js\s/i.test(t) ? 4000 : 200);
+    if (mouse?.[3].trim()) return { do: mouse[2] ? 'hover' : /^r/i.test(mouse[1]) ? 'right' : 'double', text: bare(mouse[3]), times: 1, ms: 0 };
+    if (pull) return { do: 'drag', text: bare(pull[1]), times: 1, ms: 0, ...(pull[4] ? { to: bare(pull[4]) } : { by: [Number(pull[2]), Number(pull[3])] as [number, number] }) };
     const m = /^\s*(press|hold|click|type|wait|js)\b[\s:]*([\s\S]*)$/i.exec(raw), what = m?.[1].toLowerCase() as Step['do'];
-    if (!m || !m[2].trim()) throw new Error('A step starts with press, hold, click, type, wait or js and says what (or is just "look" or "reload"), for example "press ArrowLeft x5", "click New game", "wait 500" or "js score".');
+    if (!m || !m[2].trim()) throw new Error('A step starts with press, hold, click, double click, right click, hover, drag, type, wait or js and says what (or is just "look" or "reload"), for example "press ArrowLeft x5", "press Ctrl+Z", "click New game", "drag Milk to #done", "wait 500" or "js score".');
     const s: Step = { do: what, text: what === 'type' ? m[2].slice(0, 500) : m[2].trim(), times: 1, ms: 0 };
     if (what === 'js') { s.text = s.text.slice(0, 4000); return s; }
     if (what === 'wait') { s.ms = Math.max(0, Math.min(10_000, parseInt(s.text, 10) || 500)); return s; }
@@ -103,7 +108,8 @@ export function tryPage(o: { start: string; steps: Step[]; read?: Read; site?: S
   });
 }
 
-const stepWords = (s: Step) => `${s.do} ${s.do === 'wait' ? `${s.ms} ms` : s.text}${s.do === 'hold' ? ` ${s.ms} ms` : ''}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 160).trimEnd();
+const VERB: Partial<Record<Step['do'], string>> = { double: 'double click', right: 'right click', hover: 'hover over' };
+export const stepWords = (s: Step) => `${VERB[s.do] ?? s.do} ${s.do === 'wait' ? `${s.ms} ms` : s.text}${s.to ? ` to ${s.to}` : s.by ? ` by ${s.by.join(',')}` : ''}${s.do === 'hold' ? ` ${s.ms} ms` : ''}${s.times > 1 ? ` x${s.times}` : ''}`.slice(0, 160).trimEnd();
 /** What a picture shows, in words. */
 export const of = (step: number, steps: Step[]) => { const done = steps.slice(0, step).findLastIndex(s => s.do !== 'look'); return done < 0 ? 'when it had opened' : `after step ${done + 1} (${stepWords(steps[done])})`; };
 /** What can be heard after a step. Said when there is or was sound: stopped music with notes still to come is easy to miss. */

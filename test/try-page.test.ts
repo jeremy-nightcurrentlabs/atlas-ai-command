@@ -46,6 +46,27 @@ test('a page is used like a person would: keys, buttons, typing, message boxes a
   assert.match(said, /Faults reported by the page: none/); assert.match(said, /message box: "Well done"/); assert.match(said, /No faults does not mean it works/);
 });
 
+test('the mouse can drag, double click, right click and point, and keys go together', { skip }, async () => {
+  const one = (s: string) => parseSteps([s])[0];
+  assert.deepEqual([one('drag Milk to #done').text, one('drag Milk to #done').to], ['Milk', '#done']);
+  assert.deepEqual([one('drag "Go to bed" onto "Done"').text, one('drag "Go to bed" onto "Done"').to], ['Go to bed', 'Done']);
+  assert.deepEqual(one('drag .knob by -40, 5').by, [-40, 5]);
+  assert.deepEqual([one('double click Milk').do, one('dblclick Milk').do, one('double-click on Milk').text, one('right click Milk').do, one('hover over Menu').do, one('hover over Menu').text], ['double', 'double', 'Milk', 'right', 'hover', 'Menu']);
+  const html = `<!doctype html><style>.c{width:200px;height:40px;background:#ddd;margin:4px}#menu b{display:none}#menu:hover b{display:block}</style>
+    <div id=a class=c draggable=true>Native</div><div id=z class=c>Zone</div><div id=k class=c style="position:absolute;left:300px;top:10px;width:60px;margin:0">Knob</div>
+    <div id=menu class=c>Menu<b>Open now</b></div><p id=p class=c>Text</p><input id=i><select id=s><option value=1>One</option><option value=2>Two</option></select><script>
+    const log = []; a.ondragstart = e => { e.dataTransfer.setData('text/plain', 'card'); log.push('start ' + e.isTrusted); }; z.ondragover = e => e.preventDefault(); z.ondrop = e => { e.preventDefault(); log.push('drop ' + e.dataTransfer.getData('text/plain')); }; a.ondragend = () => log.push('end');
+    let on = null; k.onpointerdown = e => { on = e.clientX - k.offsetLeft; k.setPointerCapture(e.pointerId); }; k.onpointermove = e => { if (on !== null) k.style.left = e.clientX - on + 'px'; }; k.onpointerup = () => { on = null; };
+    p.ondblclick = () => log.push('double'); p.oncontextmenu = e => { e.preventDefault(); log.push('right'); };
+    addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'z') log.push('undo' + (e.shiftKey ? '!' : '')); if (e.ctrlKey && e.key === 'Z') log.push('redo'); }); s.onchange = () => log.push('chose ' + s.value);</script>`;
+  const steps = parseSteps(['drag Native to #z', 'js log.join()', 'drag Knob by 90,0', 'js k.offsetLeft', 'double click Text', 'right click Text', 'press Ctrl+Z', 'press ctrl+shift+z', 'js log.slice(3).join()', 'hover Menu', 'type hello in #i', 'press Ctrl+A', 'press Delete', 'js i.value', 'type Two in #s', 'js log.at(-1)', 'drag Native to Nowhere', 'type Three in #s', 'press Shift+a', 'js i.value']);
+  const t = await tryPage({ start: 'a.html', steps, signal: signal(), command, read: page(html) }), said = (n: number) => t.seen[n].said;
+  assert.equal(said(2), '"start true,drop card,end"'); assert.equal(said(4), '390'); assert.equal(said(9), '"double,right,undo,redo"');
+  assert.match(t.seen[10].text, /Open now/); assert.equal(said(14), '""'); assert.equal(said(16), '"chose 2"');
+  assert.match(said(17)!, /nothing on the page is called "Nowhere", so nothing was dragged/); assert.match(said(18)!, /no choice "Three". It has: One, Two/);
+  assert.match(report('a.html', steps, t), /STEP 1: drag Native to #z\./); assert.deepEqual(t.faults, []);
+});
+
 test('"type ... in ..." goes into the field that is named, and stays ordinary text when no field is', { skip }, async () => {
   const html = '<!doctype html><label>Your name <input id=name></label><textarea placeholder="Message"></textarea><input name=city value="">';
   const steps = parseSteps(['type Ada in #name', 'type "Hello in there" in Message', 'type Rome into the city field', 'type meet me in Paris', 'type x in #gone', 'type y in Your name', 'js [document.querySelector("#name").value, document.querySelector("textarea").value, document.querySelector("[name=city]").value]']);
