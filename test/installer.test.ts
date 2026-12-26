@@ -9,10 +9,17 @@ import { ROOT, tmpDir } from './helpers.ts';
 import { greeting } from '../src/core/greeting.ts';
 import { APP_VERSION, newer } from '../src/core/app.ts';
 import { besides } from '../src/core/engines/supervisor.ts';
-import { lines, next, part, problems } from '../tools/installer/new-version.ts';
+import { lines, next, part, problems, short } from '../tools/installer/new-version.ts';
 import { FLATPAK, SIGN_IN, inFlatpak, signInCommand, signInFile } from '../src/core/startup.ts';
 
 const read = (...p: string[]) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+
+test('what F-Droid says about a version fits, and ends with the link', () => {
+  const link = 'https://github.com/x/y/releases/tag/v0.1.0-beta.7';
+  assert.equal(short('- **Email:** connect it. More.\n- See [the page](https://x.y/z) for `it`. More.\n  still more', link), `- Email.\n- See the page for it.\n\nEverything that changed: ${link}\n`);
+  const long = short(Array.from({ length: 40 }, (_, i) => `- Change number ${i} of this version.`).join('\n'), link);
+  assert.ok(long.length <= 500 && long.endsWith(`${link}\n`), String(long.length)); assert.match(short('', link), /^\nEverything/);
+});
 
 test('the version is the same everywhere', () => {
   assert.equal(JSON.parse(read('package.json')).version, APP_VERSION);

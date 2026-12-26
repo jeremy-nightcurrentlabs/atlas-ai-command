@@ -44,3 +44,20 @@ test('a page from a PC gets no rights in the app, and the apps that are given ou
   assert.ok(builds.length >= 4);
   for (const l of builds) if (l.includes('--features trial')) assert.match(l, /--debug /, l);
 });
+
+test('F-Droid finds the newest version, the words about it, and the tools the app is really built with', () => {
+  const { version } = JSON.parse(read('package.json')), number = storeNumber(version), recipe = read('mobile', 'fdroid', 'com.atlasaicommand.mobile.yml');
+  assert.equal(read('mobile', 'fdroid', 'version.txt'), `name=${version}\ncode=${number}\n`);
+  // The recipe looks for the version in that file, and for the versions in the tags.
+  const [file, code, , name] = /^UpdateCheckData: (.+)$/m.exec(recipe)![1].split('|');
+  assert.equal(new RegExp(code).exec(read(...file.split('/')))?.[1], String(number)); assert.equal(new RegExp(name).exec(read(...file.split('/')))?.[1], version);
+  assert.match(`v${version}`, new RegExp(/^UpdateCheckMode: Tags (.+)$/m.exec(recipe)![1]));
+  const words = ['mobile', 'fastlane', 'metadata', 'android', 'en-US'];
+  for (const [f, most] of [['title.txt', 50], ['short_description.txt', 80], ['full_description.txt', 4000], [`changelogs/${number}.txt`, 500]] as const) {
+    const text = read(...words, ...f.split('/')).trim(); assert.ok(text && text.length <= most, `${f}: ${text.length}`);
+  }
+  // F-Droid gives out the app with our signature only when both builds are the same to the last byte.
+  const tools = read('mobile', 'android', 'tools.sh'), [, rust, ndk] = /^rust=(\S+) ndk=(\S+)/m.exec(tools)!;
+  assert.ok(recipe.includes(`rustup toolchain install ${rust} `) && recipe.includes(`rustup default ${rust}\n`) && recipe.includes(`ndk: ${ndk}\n`));
+  assert.ok(recipe.includes('--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$PWD=/build') && tools.includes('--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$here=/build'));
+});

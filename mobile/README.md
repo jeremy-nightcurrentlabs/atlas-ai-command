@@ -117,11 +117,16 @@ question mark lets F-Droid check that the list is really ours. The list is signe
 
 Without these secrets, or without a signed Android app, there is no list.
 
-**The list of F-Droid itself.** F-Droid builds the app from the source and signs it with its own key, so it needs no secrets. The recipe to
-hand in is [`fdroid/com.atlasaicommand.mobile.yml`](fdroid/com.atlasaicommand.mobile.yml). **F-Droid recipe** under Actions builds it
-the way F-Droid does.
+**The list of F-Droid itself.** F-Droid builds the app from the source. When its file is the same as ours to the last byte, it gives out ours,
+with our signature. That has to be so from the first version it takes: it can not be switched on later. So the app we give out is built with
+the same tools and paths as F-Droid's ([`android/tools.sh`](android/tools.sh)), and **F-Droid recipe** under Actions builds it both ways and
+compares the two files. The recipe to hand in is [`fdroid/com.atlasaicommand.mobile.yml`](fdroid/com.atlasaicommand.mobile.yml), and
+[`fdroid/HAND-IN.md`](fdroid/HAND-IN.md) says how, and what F-Droid asks for first.
 
-An app from the one place cannot be updated from the other, because the keys differ. Remove the app first, then install it from the other place.
+What both lists say about the app, with its pictures, is in [`fastlane/`](fastlane/metadata/android/en-US). A new version writes its own
+"What's new" there, and its number in `fdroid/version.txt`, where F-Droid finds it.
+
+Once F-Droid has the app with our signature, it can be updated from either place.
 
 ## Sending out a version
 
