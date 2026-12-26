@@ -134,7 +134,7 @@ export function fitsEvent(e: Happening, a: Ask, pageIsLocal: boolean): boolean {
 export type WhatsOn = { events: Happening[]; pages: Hit[]; left?: string };
 /** The same event of the same day, whatever page it stands on. */
 export const sameEvent = (e: Happening) => plain(e.name).slice(0, 40) + e.day;
-export async function whatsOn(a: Ask, d: { web: (q: string, s: AbortSignal) => Promise<Hit[]>; page: (u: string, s: AbortSignal) => Promise<{ url: string; html: string }> }, signal: AbortSignal): Promise<WhatsOn> {
+export async function whatsOn(a: Ask, d: { web: ((q: string, s: AbortSignal) => Promise<Hit[]>) | null; town?: ((a: Ask, s: AbortSignal) => Promise<Happening[]>) | null; page: (u: string, s: AbortSignal) => Promise<{ url: string; html: string }> }, signal: AbortSignal): Promise<WhatsOn> {
   const towns: WhatsOn[] = [], left: string[] = []; let failed: unknown = null;
   // One town after the other. When only one of them works, that is said.
   for (const place of a.places) { try { const got = await inTown({ ...a, place, places: [place] }, d, signal); if (a.places.length > 1) for (const e of got.events) e.asked = place; if (got.left) left.push(got.left); towns.push(got); } catch (e) { if (signal.aborted) throw e; failed = e; left.push(`Looking in ${place} did not work: ${(e as any)?.status ? (e as Error).message : 'something went wrong.'}`); } }
@@ -149,12 +149,15 @@ export async function whatsOn(a: Ask, d: { web: (q: string, s: AbortSignal) => P
 const once = (l: Happening[]) => { const seen = new Set<string>(); return l.sort((x, y) => (x.day + String(minutes(x.time) || 9999).padStart(4, '0')).localeCompare(y.day + String(minutes(y.time) || 9999).padStart(4, '0'))).filter(e => { const k = sameEvent(e); if (seen.has(k)) return false; seen.add(k); return true; }); };
 async function inTown(a: Ask, d: Parameters<typeof whatsOn>[1], signal: AbortSignal): Promise<WhatsOn> {
   const hits: Hit[] = []; let trouble: unknown = null, worked = false;
-  for (const q of queriesFor(a)) { try { for (const h of await d.web(q, signal)) if (!hits.some(x => x.url === h.url)) hits.push(h); worked = true; } catch (e) { trouble = e; } }
-  if (!worked) throw trouble;
-  const events: Happening[] = [], queue = hits.slice(0, 12), most = queue.length; let unread = 0; const { town } = townOf(a.place);
+  const events: Happening[] = [], from = d.town ? d.town(a, signal).then(l => { events.push(...l); return ''; }, e => { if (signal.aborted) throw e; return `Facebook did not answer: ${e?.status ? e.message : 'something went wrong.'}`; }) : Promise.resolve('');
+  from.catch(() => {});
+  if (d.web) for (const q of queriesFor(a)) { try { for (const h of await d.web(q, signal)) if (!hits.some(x => x.url === h.url)) hits.push(h); worked = true; } catch (e) { trouble = e; } }
+  const face = await from; if (signal.aborted) throw new HomeError(409, 'Stopped.');
+  if (!worked && (d.web ? !events.length : face)) throw trouble ?? new HomeError(502, face);
+  const queue = hits.slice(0, 12), most = queue.length; let unread = 0; const { town } = townOf(a.place);
   await Promise.all(Array.from({ length: 4 }, async () => { for (let h; !signal.aborted && (h = queue.shift());) { try { const pg = await d.page(h.url, signal), local = ` ${plain(h.title + ' ' + h.url)} `.includes(` ${town} `); for (const e of pageEvents(pg.html, pg.url)) if (fitsEvent(e, a, local)) events.push(e); } catch { unread++; } } }));
   if (signal.aborted) throw new HomeError(409, 'Stopped.');
-  return { events: once(events), pages: hits.slice(0, 4), ...(most && unread === most ? { left: `None of the ${most} pages I found for ${a.place} could be opened, so I cannot say what is on there.` } : {}) };
+  return { events: once(events), pages: hits.slice(0, 4), ...((left => (left ? { left } : {}))([most && unread === most && !events.length ? `None of the ${most} pages I found for ${a.place} could be opened, so I cannot say what is on there.` : '', face].filter(Boolean).join(' '))) };
 }
 export function sayEvents(a: Ask, got: WhatsOn, most = 12): string {
   const what = `${a.fresh ? 'New: ' : ''}${[a.free ? 'free' : '', a.what || 'events', a.kids ? 'for kids' : ''].filter(Boolean).join(' ').replace(/^./, c => c.toUpperCase())} in ${a.place} ${a.when} (${dayWords(a.from)}${a.to === a.from ? '' : ` to ${dayWords(a.to)}`})`, pages = got.pages.length ? `Pages to look at yourself:\n${got.pages.map(p => `${p.title}: ${p.url}`).join('\n')}` : '';

@@ -12,8 +12,10 @@ import type { Store } from '../store.ts';
 import { writeFileAtomic } from '../paths.ts';
 import { carAsk, carsOf, detailsOf, FIND, FRESH, ITEM, itemAsk, itemsOf, type CarDetails } from './ebay.ts';
 import { badTitle } from './cars.ts';
+import { eventsOf, MARKET, marketAsk, marketCar, marketCars, marketItems, ONE, PLACE, SEARCH, spotOf, TOWN, townPage, type Spot } from './facebook.ts';
+import type { Ask, Happening } from './events.ts';
 
-export type ServiceKind = 'item' | 'car' | 'ebay' | 'reader';
+export type ServiceKind = 'item' | 'car' | 'ebay' | 'reader' | 'market';
 /** page: one page of a shop that is looked at again and again. It needs no service. */
 export type Kind = 'item' | 'car' | 'page';
 export type Spec = { words: string; url?: string; min?: number; max?: number; sites?: string[];
@@ -23,17 +25,23 @@ export type Spec = { words: string; url?: string; min?: number; max?: number; si
 /** One thing that was found. key: the same thing is known again by it. price is in whole units of `money`. */
 export type Find = { key: string; title: string; url: string; where: string; price: number | null; money: string; note: string;
   /** from: only for a seller on eBay. off: in what a car misses what was asked by a little. says: the title of a car, as stated. */
-  cond?: 'new' | 'used'; from?: 'ebay'; way?: 'ships' | 'near' | 'pickup'; dist?: number; off?: string; vin?: string; car?: { year: number; make: string; model: string }; says?: string; stock?: true };
-type Service = { id: ServiceKind; name: string; host: string; monthly: number; daily?: number; signUp: string; what: string; two?: [string, string]; pages?: true };
+  cond?: 'new' | 'used'; from?: 'ebay' | 'facebook'; way?: 'ships' | 'near' | 'pickup'; dist?: number; off?: string; vin?: string; car?: { year: number; make: string; model: string }; says?: string; stock?: true };
+type Service = { id: ServiceKind; name: string; host: string; monthly: number; daily?: number; signUp: string; what: string; two?: [string, string]; credits?: true };
 
 export const SERVICES: Record<ServiceKind, Service> = {
   item: { id: 'item', name: 'Brave Search', host: 'https://api.search.brave.com', monthly: 900, signUp: 'https://brave.com/search/api', what: 'The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.' },
   car: { id: 'car', name: 'MarketCheck', host: 'https://api.marketcheck.com', monthly: 450, signUp: 'https://www.marketcheck.com/apis', what: 'The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.' },
   ebay: { id: 'ebay', name: 'eBay', host: 'https://api.ebay.com', monthly: 0, daily: 1000, two: ['App ID', 'Cert ID'], signUp: 'https://developer.ebay.com/', what: 'New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.' },
-  reader: { id: 'reader', name: 'Firecrawl', host: 'https://api.firecrawl.dev', monthly: 400, pages: true, signUp: 'https://www.firecrawl.dev/', what: 'Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.' },
+  reader: { id: 'reader', name: 'Firecrawl', host: 'https://api.firecrawl.dev', monthly: 800, credits: true, signUp: 'https://www.firecrawl.dev/', what: 'Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. It can also search the web when Brave Search has no key or does not answer: then the words of the search go there too. A page costs one credit of your plan, a search two or more.' },
+  market: { id: 'market', name: 'ScrapeCreators', host: 'https://api.scrapecreators.com', monthly: 0, daily: 150, credits: true, signUp: 'https://scrapecreators.com/', what: 'Facebook Marketplace, cars there, and events of a town. The words you search for, your price limits and roughly where you are, are sent to ScrapeCreators. Know this first: the rules of Facebook do not allow programs to collect its pages, and this service does that for you. It is off until you add a key, and that is your decision.' },
 };
 /** Places whose rules keep programs out, or that Atlas asks in their own way. Their pages are never sent to the page reader. */
 const NOT_READ = /(?:^|\.)(?:facebook|fb|instagram|threads|tiktok|linkedin|x|twitter|pinterest|craigslist|ebay)\.com$/;
+/** The search service for the web, as it is called when there is none yet. */
+export const WEB = `${SERVICES.item.name} or ${SERVICES.reader.name}`;
+const AUTO = 0.8, CARS_READ = 6;  // the part of a day that searches which run by themselves may use, and the car listings opened for one look
+/** Under this number of credits the owner is told, and under the second one Facebook is asked only when somebody asks. */
+const LOW = 300, LAST = 50;
 const HELPED = 3;                 // pages of one search that the page reader may open
 export class HomeError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 const bad = (m: string) => new HomeError(400, m);
@@ -203,7 +211,9 @@ const inRange = (f: { price: number | null }, p: Spec) => f.price !== null && (p
 
 // ---------- asking the services
 
-type Deps = { store: Store; root: string; allowUrl: (url: string) => Promise<unknown>; page: (url: string, signal: AbortSignal) => Promise<{ url: string; html: string }>; fetch?: typeof fetch; now?: () => number };
+type Deps = { store: Store; root: string; allowUrl: (url: string) => Promise<unknown>; page: (url: string, signal: AbortSignal) => Promise<{ url: string; html: string }>; fetch?: typeof fetch; now?: () => number;
+  /** The credits of a service are running out. Told once, until there are plenty again. */
+  low?: (text: string) => void };
 /** trouble: what went wrong with one of several sources. got: how much each source sent, before anything was sorted out. */
 export type Looked = { finds: Find[]; near: Find[]; note: string; title?: string; trouble?: string[]; got?: Partial<Record<ServiceKind, number>> };
 type One = { finds: Find[]; near: Find[]; note: string; got: number };
@@ -213,7 +223,7 @@ export class Search {
   private d: Deps; private token: { for: string; is: string; until: number } | null = null; private getting: Promise<string> | null = null; private seen = new Map<string, { at: number; is: CarDetails }>();
   constructor(d: Deps) {
     this.d = d;
-    d.store.db.exec('CREATE TABLE IF NOT EXISTS home_calls (service TEXT NOT NULL, month TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (service, month));');
+    d.store.db.exec('CREATE TABLE IF NOT EXISTS home_calls (service TEXT NOT NULL, month TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (service, month)); CREATE TABLE IF NOT EXISTS home_left (service TEXT PRIMARY KEY, n INTEGER NOT NULL, low INTEGER NOT NULL, at INTEGER NOT NULL, told INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS home_listing (id TEXT PRIMARY KEY, at INTEGER NOT NULL, is_what TEXT NOT NULL);');
   }
   // The keys lie in a file of their own that only this user can read. They are never sent to a screen again.
   private file() { return path.join(this.d.root, 'home-keys.json'); }
@@ -221,6 +231,7 @@ export class Search {
   setKey(kind: ServiceKind, key: unknown, secret?: unknown) {
     const all = this.keys(), looks = (k: unknown): k is string => typeof k === 'string' && /^[\x21-\x39\x3b-\x7e]{8,300}$/.test(k.trim());
     if (kind === 'ebay') this.token = null;
+    if (kind === 'reader' || kind === 'market') this.d.store.run('DELETE FROM home_left WHERE service = ?', kind);
     if (key === null) delete all[kind];
     else if (kind === 'ebay') { if (!looks(key) || !looks(secret)) throw bad('eBay gives you two keys: an App ID and a Cert ID. Copy both once more, without spaces.'); all.ebay = `${key.trim()}:${secret.trim()}`; }
     else { if (typeof key !== 'string' || !/^[\x21-\x7e]{8,300}$/.test(key.trim())) throw bad('That does not look like a key. Copy it once more, without spaces.'); all[kind] = key.trim(); }
@@ -237,16 +248,38 @@ export class Search {
     this.d.store.setSetting('home.caps', { ...this.d.store.getSetting('home.caps', {}), [kind]: n });
   }
   /** Is there a key for this service? */
-  ready(kind: Kind | ServiceKind): boolean { return kind === 'page' || !!this.keys()[kind]; }
+  private has(kind: ServiceKind): boolean { return !!this.keys()[kind]; }
+  /** Things can be looked up with either of the two services that search the web. */
+  ready(kind: Kind | ServiceKind): boolean { return kind === 'page' || this.has(kind) || (kind === 'item' && this.has('reader')); }
   /** Is there any source for things, or for cars? */
-  can(kind: Kind): boolean { return this.ready(kind) || this.ready('ebay'); }
-  view() { return (Object.keys(SERVICES) as ServiceKind[]).map(k => ({ id: k, name: SERVICES[k].name, signUp: SERVICES[k].signUp, what: SERVICES[k].what, ready: this.ready(k), used: this.used(k), cap: this.cap(k), per: SERVICES[k].daily ? 'day' : 'month', two: SERVICES[k].two ?? null, pages: !!SERVICES[k].pages })); }
+  can(kind: Kind): boolean { return this.ready(kind) || this.has('ebay') || this.has('market'); }
+  view() { return (Object.keys(SERVICES) as ServiceKind[]).map(k => ({ id: k, name: SERVICES[k].name, signUp: SERVICES[k].signUp, what: SERVICES[k].what, ready: this.has(k), used: this.used(k), cap: this.cap(k), per: SERVICES[k].daily ? 'day' : 'month', two: SERVICES[k].two ?? null, credits: !!SERVICES[k].credits, left: this.left(k)?.n ?? null, low: !!this.left(k)?.isLow })); }
+
+  /** The credits a service said are left, the last time it said so. */
+  left(kind: ServiceKind): { n: number; at: number; isLow: boolean } | null { const r = this.has(kind) ? this.d.store.get<{ n: number; low: number; at: number }>('SELECT n, low, at FROM home_left WHERE service = ?', kind) : null; return r ? { n: r.n, at: r.at, isLow: r.n < r.low } : null; }
+  private setLeft(kind: ServiceKind, n: unknown, low: number) {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return;
+    const was = this.d.store.get<{ told: number }>('SELECT told FROM home_left WHERE service = ?', kind)?.told ?? 0, left = Math.max(0, Math.floor(n)), step = left < 1 ? 2 : left < low ? 1 : 0;
+    this.d.store.run('INSERT INTO home_left (service, n, low, at, told) VALUES (?,?,?,?,?) ON CONFLICT(service) DO UPDATE SET n = excluded.n, low = excluded.low, at = excluded.at, told = excluded.told', kind, left, low, this.now(), step);
+    if (step > was) this.d.low?.(this.sayLeft(kind));
+  }
+  private sayLeft(kind: ServiceKind) { const l = this.left(kind)!; return l.n < 1 ? `Your credits at ${SERVICES[kind].name} are used up. What needs them does not work until you add more there.` : `Only ${l.n.toLocaleString('en-US')} ${l.n === 1 ? 'credit is' : 'credits are'} left at ${SERVICES[kind].name}. Add more there, or what needs them stops.`; }
+  /** What the owner should know about credits, for the check at night. */
+  lowOnes(): string[] { return (Object.keys(SERVICES) as ServiceKind[]).filter(k => this.left(k)?.isLow).map(k => this.sayLeft(k)); }
+  /** Firecrawl says what is left only when it is asked, which costs nothing. Looked at now and then, after it was used. */
+  private async balance() {
+    const l = this.left('reader'); if (l && this.now() - l.at < (l.isLow ? 3_600_000 : 6 * 3_600_000)) return;
+    try {
+      const r = await (this.d.fetch ?? fetch)(SERVICES.reader.host + '/v2/team/credit-usage', { redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { Accept: 'application/json', 'User-Agent': 'atlas-ai-command', Authorization: `Bearer ${this.keys().reader}` } });
+      if (!r.ok) return; const j: any = JSON.parse((await r.text()).slice(0, 100_000)), plan = Number(j?.data?.planCredits) || 0; this.setLeft('reader', j?.data?.remainingCredits, Math.max(50, Math.min(1000, Math.round(plan / 10))));
+    } catch { /* it says so another time */ }
+  }
 
   /** The last time a service did not do what was asked, and whether it has worked since. In memory only, never with a key in it. */
   readonly last = new Map<ServiceKind, { at: number; text: string; since: boolean }>();
   private async ask(kind: ServiceKind, pathAndQuery: string, params: Record<string, string>, signal: AbortSignal, zip = '', send?: object): Promise<any> {
-    try { const j = await this.asking(kind, pathAndQuery, params, signal, zip, send), was = this.last.get(kind); if (was) was.since = true; return j; }
-    catch (e) { if (!signal.aborted && this.ready(kind)) this.last.set(kind, { at: (this.d.now ?? Date.now)(), text: String((e as Error).message).slice(0, 300), since: false }); throw e; }
+    try { const j = await this.asking(kind, pathAndQuery, params, signal, zip, send).catch(e => { if (kind !== 'market' || !(e as any)?.again || signal.aborted) throw e; return this.asking(kind, pathAndQuery, params, signal, zip, send); }), was = this.last.get(kind); if (was) was.since = true; return j; }
+    catch (e) { if (!signal.aborted && this.has(kind)) this.last.set(kind, { at: (this.d.now ?? Date.now)(), text: String((e as Error).message).slice(0, 300), since: false }); throw e; }
   }
   private async asking(kind: ServiceKind, pathAndQuery: string, params: Record<string, string>, signal: AbortSignal, zip: string, send?: object): Promise<any> {
     const sv = SERVICES[kind], key = this.keys()[kind];
@@ -262,15 +295,34 @@ export class Search {
     if (sv.daily) this.d.store.run('DELETE FROM home_calls WHERE service = ? AND month <> ?', kind, this.month(kind));
     let r: Response, body: string;
     try {
-      r = await (this.d.fetch ?? fetch)(u.href, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]), ...(send ? { method: 'POST', body: JSON.stringify(send) } : {}), headers: { Accept: 'application/json', 'User-Agent': 'atlas-ai-command', ...(send ? { 'Content-Type': 'application/json' } : {}), ...(kind === 'reader' ? { Authorization: `Bearer ${key}` } : {}), ...(kind === 'item' ? { 'X-Subscription-Token': key } : {}), ...(kind === 'ebay' ? { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US', ...(zip ? { 'X-EBAY-C-ENDUSERCTX': `contextualLocation=${encodeURIComponent(`country=US,zip=${zip}`)}` } : {}) } : {}) } });
+      r = await (this.d.fetch ?? fetch)(u.href, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(kind === 'market' ? 60_000 : 30_000)]), ...(send ? { method: 'POST', body: JSON.stringify(send) } : {}), headers: { Accept: 'application/json', 'User-Agent': 'atlas-ai-command', ...(send ? { 'Content-Type': 'application/json' } : {}), ...(kind === 'market' ? { 'x-api-key': key } : {}), ...(kind === 'reader' ? { Authorization: `Bearer ${key}` } : {}), ...(kind === 'item' ? { 'X-Subscription-Token': key } : {}), ...(kind === 'ebay' ? { Authorization: `Bearer ${token}`, 'X-EBAY-C-MARKETPLACE-ID': 'EBAY_US', ...(zip ? { 'X-EBAY-C-ENDUSERCTX': `contextualLocation=${encodeURIComponent(`country=US,zip=${zip}`)}` } : {}) } : {}) } });
       body = await r.text();
     } catch { if (signal.aborted) throw new HomeError(409, 'Stopped.'); throw new HomeError(502, `${sv.name} could not be reached. Try again in a while.`); }     // never the error itself: the address in it can hold the key
     if (kind === 'ebay' && r.status === 401) this.token = null;
-    if (r.status === 401 || r.status === 403 || (kind === 'item' && r.status === 422 && /TOKEN/.test(body))) throw new HomeError(409, `${sv.name} did not accept the key. The owner can enter it again on the Home screen, under Searches.`);
-    if (r.status === 429 || r.status === 402) throw new HomeError(429, `${sv.name} says it was asked too often, or your plan is used up. Try again later.`);
-    if (!r.ok) throw new HomeError(502, `${sv.name} had a problem (code ${r.status}). Try again in a while.`);
+    // An answer that went wrong costs nothing there, so it does not count here.
+    if (kind === 'market' && !r.ok) this.d.store.run('UPDATE home_calls SET n = MAX(0, n - 1) WHERE service = ? AND month = ?', kind, this.month(kind));
+    if (r.status === 402) { if (sv.credits) this.setLeft(kind, 0, kind === 'market' ? LOW : 50); throw new HomeError(429, `Your credits at ${sv.name} are used up, or the key has reached its own limit there.`); }
+    if (r.status === 401 || (r.status === 403 && kind !== 'market') || (kind === 'item' && r.status === 422 && /TOKEN/.test(body))) throw new HomeError(409, `${sv.name} did not accept the key. The owner can enter it again on the Home screen, under Searches.`);
+    if (r.status === 429) throw new HomeError(429, `${sv.name} says it was asked too often, or your plan is used up. Try again later.`);
+    if (!r.ok) throw Object.assign(new HomeError(502, `${sv.name} had a problem (code ${r.status}). Try again in a while.`), { again: r.status >= 500, code: r.status });
     if (body.length > 5_000_000) throw new HomeError(502, `${sv.name} sent too much at once.`);
-    try { return JSON.parse(body); } catch { throw new HomeError(502, `${sv.name} did not answer in the expected way.`); }
+    try { const j = JSON.parse(body); if (sv.credits) this.spent(kind, j, pathAndQuery); return j; } catch { throw new HomeError(502, `${sv.name} did not answer in the expected way.`); }
+  }
+
+  /** Some answers cost more than one credit, and say so. */
+  private spent(kind: ServiceKind, j: any, what: string) {
+    const more = Math.min(100, Number(j?.credits_charged ?? j?.creditsUsed) || (what === '/v2/search' ? 2 : 1)) - 1;
+    if (more > 0) this.d.store.run('UPDATE home_calls SET n = n + ? WHERE service = ? AND month = ?', Math.ceil(more), kind, this.month(kind));
+    if (kind === 'market') this.setLeft(kind, j?.credits_remaining, LOW); else void this.balance();
+  }
+  /** The results of a web search, from the first service that has a key and answers. */
+  private async found(q: string, count: number, lately: boolean, signal: AbortSignal, sites?: string[]): Promise<any[]> {
+    const brave = async () => this.hits(await this.ask('item', '/res/v1/web/search', { q: q + (sites?.length ? ` (${sites.map(s => `site:${s}`).join(' OR ')})` : ''), count: String(count), country: 'US', text_decorations: 'false', safesearch: 'strict', ...(lately ? { freshness: 'pw' } : {}) }, signal));
+    if (!this.has('reader') || (this.has('item') && this.used('reader') >= this.cap('reader'))) return brave();
+    if (this.has('item')) { try { return await brave(); } catch (e) { if (signal.aborted) throw e; } }
+    const j = await this.ask('reader', '/v2/search', {}, signal, '', { query: q.slice(0, 480), limit: 10, sources: [{ type: 'web' }], country: 'US', safe: true, highlights: false, ignoreInvalidURLs: true, ...(lately ? { tbs: 'qdr:w' } : {}), ...(sites?.length ? { includeDomains: sites } : {}) });
+    if (!Array.isArray(j?.data?.web)) { if (j?.success === true) return []; throw new HomeError(502, 'Firecrawl answered in a way Atlas does not know, so I cannot say what is there.'); }
+    return j.data.web.slice(0, 50);
   }
 
   /** What a shop's page says. The page reader is asked only when Atlas cannot read the page itself: help says whether it may be, and for one page alone also when no price is found. */
@@ -280,7 +332,7 @@ export class Search {
     if (signal.aborted) throw new HomeError(409, 'Stopped.');
     if (wrong ? wrong.shy !== true : !alone || (f?.title && (f.price !== null || f.gone))) { if (wrong) throw wrong; return f; }
     const u = new URL(url); u.hash = '';
-    if (this.ready('reader') && this.used('reader') < this.cap('reader') && u.protocol === 'https:' && !u.username && !u.password && !NOT_READ.test(u.hostname) && help()) {
+    if (this.has('reader') && this.used('reader') < this.cap('reader') && u.protocol === 'https:' && !u.username && !u.password && !NOT_READ.test(u.hostname) && help()) {
       try { const again = read(await this.byReader(u.href, signal)); if (again) return again; } catch { if (signal.aborted) throw new HomeError(409, 'Stopped.'); /* what went wrong stands in .status. The first answer counts */ }
     }
     if (wrong) throw wrong; return f;
@@ -313,18 +365,22 @@ export class Search {
     return got;
   }
 
-  /** loose: anything in that direction will do, as for a game. own: without eBay, whose rules keep its listings away from models. */
-  look(kind: Kind, p: Spec, signal: AbortSignal, loose = false, own = loose): Promise<Looked> { return kind === 'page' ? this.shopPage(p, signal) : this.everywhere(kind, p, signal, loose, own); }
+  /** loose: anything in that direction will do, as for a game. own: without eBay and Facebook, whose listings never reach a model. auto: it runs by itself. */
+  look(kind: Kind, p: Spec, signal: AbortSignal, loose = false, own = loose, auto = false): Promise<Looked> { return kind === 'page' ? this.shopPage(p, signal) : this.everywhere(kind, p, signal, loose, own, auto); }
   /** Asks every source that is ready, at the same time. One that fails is named, and the others still count. */
-  private async everywhere(kind: 'item' | 'car', p: Spec, signal: AbortSignal, loose: boolean, own: boolean): Promise<Looked> {
-    const asks: [ServiceKind, () => Promise<One>][] = [], onEbay = (s: string) => /(?:^|\.)ebay\.com$/.test(s), ebay = !own && this.ready('ebay'), notes: string[] = [];
-    if (kind === 'car') { if (this.ready('car') || !ebay) asks.push(['car', () => this.cars(p, signal)]); if (ebay) asks.push(['ebay', () => this.ebayCars(p, signal)]); }
+  private async everywhere(kind: 'item' | 'car', p: Spec, signal: AbortSignal, loose: boolean, own: boolean, auto: boolean): Promise<Looked> {
+    const asks: [ServiceKind, () => Promise<One>][] = [], onEbay = (s: string) => /(?:^|\.)ebay\.com$/.test(s), onFace = (s: string) => /(?:^|\.)facebook\.com$/.test(s), ebay = !own && this.has('ebay'), notes: string[] = [];
+    let face = !own && this.has('market') && (!p.sites?.length || p.sites.some(onFace));
+    if (face && !p.zip) { face = false; notes.push('For Facebook Marketplace I need your ZIP code. Save it with .find home 19103, or on the Home screen.'); }
+    else if (face && auto && (this.used('market') >= this.cap('market') * AUTO || (this.left('market')?.n ?? LAST) < LAST)) { face = false; notes.push('Facebook was left out this time, to keep some of your credits for searches you type yourself.'); }
+    if (kind === 'car') { if (this.has('car') || (!ebay && !face)) asks.push(['car', () => this.cars(p, signal)]); if (ebay) asks.push(['ebay', () => this.ebayCars(p, signal)]); if (face) asks.push(['market', () => this.faceCars(p, signal)]); }
     else {
-      const shops = p.sites?.filter(s => !ebay || !onEbay(s)), local = !!p.near && ebay;
-      if (p.near && !ebay) notes.push('Shops do not say what is near you. That needs a key for eBay, which the owner adds on the Home screen under Searches.');
-      if (!local && (shops === undefined || shops.length) && (this.ready('item') || !ebay)) asks.push(['item', () => this.items({ ...p, ...(shops ? { sites: shops } : {}) }, signal, loose, this.ready('ebay'))]);
+      const shops = p.sites?.filter(s => (!ebay || !onEbay(s)) && !onFace(s)), local = !!p.near && (ebay || face);
+      if (p.near && !local) notes.push('Shops do not say what is near you. That needs a key for eBay or ScrapeCreators, which the owner adds on the Home screen under Searches.');
+      if (!local && (shops === undefined || shops.length) && (this.ready('item') || (!ebay && !face))) asks.push(['item', () => this.items({ ...p, ...(shops ? { sites: shops } : {}) }, signal, loose, this.has('ebay'))]);
       if (ebay && (!p.sites?.length || p.sites.some(onEbay))) asks.push(['ebay', () => this.ebayItems(p, signal)]);
-      if (!asks.length) throw new HomeError(409, `Looking in ${p.sites!.join(', ')} needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches.`);
+      if (face) asks.push(['market', () => this.faceItems(p, signal)]);
+      if (!asks.length) throw new HomeError(409, `Looking in ${p.sites!.join(', ')} needs a key for ${p.sites!.every(onFace) ? SERVICES.market.name : WEB}, which the owner adds on the Home screen under Searches.`);
     }
     const done = await Promise.allSettled(asks.map(a => a[1]())), out: Looked = { finds: [], near: [], note: '', got: {} }, wrong: any[] = [];
     if (signal.aborted) throw new HomeError(409, 'Stopped.');
@@ -341,6 +397,42 @@ export class Search {
     for (const g of got) { out.got += g.got; for (const k of ['finds', 'near'] as const) for (const f of g[k]) { const had = out[k].find(x => x.key === f.key); if (!had) out[k].push(f); else if (f.way === 'near' && had.way === 'ships' && f.dist !== undefined) { had.note += `, or to pick up ${f.dist} ${f.dist === 1 ? 'mile' : 'miles'} away`; had.dist = f.dist; } } }
     return out;
   }
+  // ---------- Facebook, through ScrapeCreators
+  private spots = new Map<string, Spot | null>();
+  /** A place is asked for once, and kept in memory only. */
+  private async spot(place: string, signal: AbortSignal): Promise<Spot | null> {
+    const k = place.toLowerCase(); if (this.spots.has(k)) return this.spots.get(k)!;
+    const is = spotOf(await this.ask('market', PLACE, { query: place }, signal), place); if (this.spots.size > 200) this.spots.clear(); this.spots.set(k, is); return is;
+  }
+  private async here(p: Spec, signal: AbortSignal): Promise<Spot> { const at = await this.spot(p.zip!, signal); if (!at) throw new HomeError(404, 'Facebook does not know that ZIP code.'); return at; }
+  private async faceItems(p: Spec, signal: AbortSignal): Promise<One> {
+    const at = await this.here(p, signal), out: One = { finds: [], near: [], note: '', got: 0 };
+    // Around you, and what sellers send from anywhere, are two questions there, and two credits.
+    for (const ship of p.near ? [false] : [false, true]) { const g = marketItems(await this.ask('market', MARKET, marketAsk(p, at, false, ship), signal), p, ship); out.got += g.got; for (const k of ['finds', 'near'] as const) for (const f of g[k]) if (!out[k].some(x => x.key === f.key)) out[k].push(f); }
+    return out;
+  }
+  private async faceCars(p: Spec, signal: AbortSignal): Promise<One> {
+    const st = this.d.store, at = await this.here(p, signal); let opened = 0, unread = 0; st.run('DELETE FROM home_listing WHERE at < ?', this.now() - 30 * 86_400_000);
+    // The page of a car is opened once. Its miles do not change much, and each time costs a credit.
+    const detail = async (id: string) => {
+      const had = st.get<{ is_what: string }>('SELECT is_what FROM home_listing WHERE id = ?', id); if (had) { const d = JSON.parse(had.is_what); return { ...d, year: d.year ?? NaN }; }
+      if (opened >= CARS_READ) return null; opened++;
+      try { const is = marketCar(await this.ask('market', ONE, { id }, signal)); st.run('INSERT OR REPLACE INTO home_listing (id, at, is_what) VALUES (?,?,?)', id, this.now(), JSON.stringify(is)); return is; } catch (e) { if (signal.aborted) throw e; if ((e as any)?.status === 429) opened = CARS_READ; unread++; return null; }
+    };
+    const r = await marketCars(await this.ask('market', MARKET, marketAsk(p, at, true, false), signal), p, detail), wait = r.later - unread;
+    return { finds: r.finds, near: r.near, got: r.got, note: [r.dropped ? `Left out on Facebook: ${r.dropped} with a salvage, rebuilt or similar title.` : '', wait > 0 ? `${wait} more ${wait === 1 ? 'car' : 'cars'} on Facebook I have not opened yet. I read ${CARS_READ} each time, to save credits.` : '', unread ? `Facebook did not show ${unread} of its cars.` : ''].filter(Boolean).join(' ') };
+  }
+  /** What a town has on, as Facebook lists it. */
+  async townEvents(a: Ask, signal: AbortSignal): Promise<Happening[]> {
+    const at = await this.spot(a.place, signal), out: Happening[] = [], day = new Date(this.now()), today = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`; let worked = false;
+    if (at?.page) {
+      let cursor = '';
+      try { for (let n = 0; n < 2; n++) { const j = await this.ask('market', TOWN, { url: townPage(at.name || a.place, at.page), ...(a.from === today && a.to === today ? { time: 'today' } : {}), ...(cursor ? { cursor } : {}) }, signal); worked = true; out.push(...eventsOf(j, a, true)); if (typeof j.cursor !== 'string' || !j.cursor || j.cursor.length > 4000 || !j.events.length) break; cursor = j.cursor; } }
+      catch (e) { if (signal.aborted || (e as any)?.status === 429) throw e; }
+    }
+    if (!worked || a.what) out.push(...eventsOf(await this.ask('market', SEARCH, { query: `${a.what || 'events'} ${a.place}` }, signal), a, false));
+    return out;
+  }
   private async ebayCars(p: Spec, signal: AbortSignal): Promise<One> {
     const detail = async (id: string) => {
       const had = this.seen.get(id); if (had && this.now() - had.at < FRESH) return had.is;
@@ -353,8 +445,8 @@ export class Search {
   private hits(j: any): any[] { if (Array.isArray(j?.web?.results)) return j.web.results; if (j?.type === 'search' && !j.web) return []; throw new HomeError(502, `${SERVICES.item.name} answered in a way Atlas does not know, so I cannot say what is there.`); }
   /** Any page of the web about something, best first. */
   async web(q: string, signal: AbortSignal, lately = false): Promise<{ url: string; title: string; about: string }[]> {
-    const j = await this.ask('item', '/res/v1/web/search', { q: q.slice(0, 380), count: '10', country: 'US', text_decorations: 'false', safesearch: 'strict', ...(lately ? { freshness: 'pw' } : {}) }, signal), out: { url: string; title: string; about: string }[] = [];
-    for (const r of this.hits(j)) { let u: URL; try { u = new URL(r.url); } catch { continue; } if (u.protocol === 'https:' && !u.username && !u.password && !/\.pdf$/i.test(u.pathname) && !out.some(x => x.url === u.href)) out.push({ url: u.href, title: letters(r.title) || u.hostname, about: letters(r.description, 300) }); }
+    const list = await this.found(q.slice(0, 380), 10, lately, signal), out: { url: string; title: string; about: string }[] = [];
+    for (const r of list) { let u: URL; try { u = new URL(r.url); } catch { continue; } if (u.protocol === 'https:' && !u.username && !u.password && !/\.pdf$/i.test(u.pathname) && !out.some(x => x.url === u.href)) out.push({ url: u.href, title: letters(r.title) || u.hostname, about: letters(r.description, 300) }); }
     return out;
   }
   /** One page: what it sells and for how much. No finds means it is sold out right now. */
@@ -367,10 +459,9 @@ export class Search {
   }
 
   private async items(p: Spec, signal: AbortSignal, loose: boolean, noEbay = false): Promise<One> {
-    const where = p.sites?.length ? ` (${p.sites.map(s => `site:${s}`).join(' OR ')})` : '';
-    const j = await this.ask('item', '/res/v1/web/search', { q: `${p.cond === 'used' ? 'used ' : ''}${p.words} buy${p.max !== undefined ? ` under $${p.max}` : ''}${where}`, count: '20', country: 'US', text_decorations: 'false', safesearch: 'strict' }, signal);
+    const list = await this.found(`${p.cond === 'used' ? 'used ' : ''}${p.words} buy${p.max !== undefined ? ` under $${p.max}` : ''}`, 20, false, signal, p.sites);
     const seen = new Set<string>(), pages: { url: string; host: string }[] = [];
-    for (const r of this.hits(j)) {
+    for (const r of list) {
       let u: URL; try { u = new URL(r.url); } catch { continue; }
       if (u.protocol !== 'https:' || u.username || u.password || seen.has(u.hostname + u.pathname)) continue;
       if (noEbay && /(?:^|\.)ebay\.com$/.test(u.hostname)) continue;          // asked at the source itself

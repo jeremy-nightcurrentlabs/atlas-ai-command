@@ -73,6 +73,7 @@ export class SelfCheck {
     try { for (const c of (await core.safety.view()).checks) if (c.state === 'attention' && !['pin', 'engines'].includes(c.id)) add(`${c.title}.`); } catch { add('The Safety checks could not be made.'); }
     const late = core.parts.reminders?.open?.()?.filter((r: any) => !r.paused && r.dueAt < core.parts.reminders.now() - 15 * 60_000).length; if (late) add(`${late} ${late === 1 ? 'reminder has' : 'reminders have'} not been told on time.`);
     for (const s of core.parts.home?.finds?.list?.() ?? []) if (s.trouble && !s.paused) add(`The search "${String(s.spec.words).slice(0, 60)}" does not work: ${s.trouble}`);
+    for (const t of core.parts.home?.search?.lowOnes?.() ?? []) add(t);
     const chat = core.parts.channels?.state?.(); if (/problem/i.test(chat ?? '')) add(chat);
     return out.slice(0, 20);
   }

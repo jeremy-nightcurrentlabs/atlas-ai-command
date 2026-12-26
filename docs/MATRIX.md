@@ -141,7 +141,7 @@ Around the house. `.help remind`, `.help find`, `.help car`, `.help events`, `.h
 | `.chatter on`, `.chatter now` | Now and then a joke, a riddle or a question from Atlas. The owner turns it on |
 | `.stats` | Who asked for how much here in the last 30 days, and the points |
 
-Searching needs keys that the owner adds on the Home screen, under Searches. Until then Atlas answers with links
+Searching needs keys that the owner adds on the Home screen, under Searches. Brave Search or Firecrawl find things in shops, MarketCheck cars at dealers, eBay things and cars from sellers. ScrapeCreators adds Facebook Marketplace and events, which Facebook's rules do not allow programs to collect, so think before you add it. Until then Atlas answers with links
 that have the search filled in. A person other than the owner can start 20 searches a day.
 
 For the owner only:
