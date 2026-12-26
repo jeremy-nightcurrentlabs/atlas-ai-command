@@ -9,7 +9,7 @@ import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';
 import type { Person } from '../people.ts';
 import { ownSignIn, type Brain, type ChatMessage } from '../brains/types.ts';
-import type { Incoming, Reply } from './types.ts';
+import type { Incoming, Mention, Reply } from './types.ts';
 import { log } from '../log.ts';
 
 /** A channel may also offer a quieter kind of line for status ("you are third in line"). */
@@ -107,7 +107,8 @@ export class Conversations {
         const r = due?.reminder;
         if (!r || typeof r.space !== 'string' || typeof r.text !== 'string' || !this.mine(r.space)) return;
         const late = due.late ? '\n(This was due while I was closed.)' : '';
-        const answer = typeof due.answer === 'string' ? due.answer.trim() : '';
+        const answer = typeof due.answer === 'string' ? due.answer.trim() : '', other = answer ? null : core.parts.home?.reminded?.(due);
+        if (other) { this.speak(r.space, other.text + late, other.mention).catch(() => {}); return; }        // for somebody else, for everyone, or ahead of time
         // A plain reminder is said as it is. A request that was set for a time comes with its answer.
         this.speak(r.space, answer ? `You asked me for this at this time: ${r.text}${late}\n\n${answer}` : `Reminder: ${r.text}${late}`).catch(() => {});
       });
@@ -140,15 +141,21 @@ export class Conversations {
     try { return this.voices.get(kind)?.(space.slice(kind.length + 1)) ?? null; } catch { return null; }
   }
   /** Says something in a room ("matrix:!room..."). False when that room cannot be reached. */
-  async speak(space: string, text: string): Promise<boolean> {
+  async speak(space: string, text: string, mention?: Mention): Promise<boolean> {
     const reply = typeof space === 'string' ? this.replyFor(space) : null;
     if (!reply || typeof text !== 'string' || !text.trim()) return false;
-    await this.say(reply, text.slice(0, 20_000));
+    await this.say(reply, text.slice(0, 20_000), mention);
     return true;
   }
-  private async say(reply: RoomReply, text: string) {
-    for (const part of splitForChat(text)) {
-      try { await reply.say(part); } catch (e) { log('channels', 'a message could not be sent: ' + (e as Error).message.slice(0, 120)); return; }
+  /** The people Atlas knows who are in this room, or null when the channel cannot say. */
+  present(space: string): Person[] | null {
+    const ids = this.replyFor(space)?.members?.() ?? null; if (!ids) return null;
+    const kind = space.split(':', 1)[0], all = ids.map(id => this.core.people.byHandle(kind, id)).filter((p): p is Person => !!p);
+    return all.filter((p, i) => all.findIndex(x => x.id === p.id) === i);
+  }
+  private async say(reply: RoomReply, text: string, mention?: Mention) {
+    for (const [i, part] of splitForChat(text).entries()) {
+      try { await (mention && !i ? reply.say(part, mention) : reply.say(part)); } catch (e) { log('channels', 'a message could not be sent: ' + (e as Error).message.slice(0, 120)); return; }
     }
   }
   /** A status line: quieter where the channel can do that. */

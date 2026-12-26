@@ -8,9 +8,13 @@ import { GAME_SPACE } from '../jobs.ts';
 import { ownSignIn } from '../brains/types.ts';
 import { plainWhen, type Reminder } from '../reminders.ts';
 import { readReminder, WHEN_HELP } from '../home/when.ts';
+import { OTHERS, readWhom } from '../home/whom.ts';
+import { aheadOf, readZone, sayAhead, sayRepeat, shortest } from '../home/zone.ts';
 import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
 import { Games } from '../home/games.ts';
+import { reread, webQuestions } from '../home/quiz.ts';
+import { Ideas } from '../home/ideas.ts';
 import { Bank, checked, Polls, readBet, readPoll } from '../home/together.ts';
 import { Paper, readSymbol, STOCKS, START_MONEY } from '../home/paper.ts';
 import { readEvents, sayEvents, whatsOn } from '../home/events.ts';
@@ -22,32 +26,35 @@ import { readShop } from '../home/page.ts';
 export const HERE = 'home:pc';
 export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown> };
 
-const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule']);
+const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule', 'dispute']);
 /** What may run by itself at a set time. */
 const TIMED = new Set(['find', 'search', 'car', 'cars', 'research', 'events', 'event', 'recap', 'scores', 'stats', 'paper', 'watchlist', 'reminders']);
 const DAILY = 20;                       // searches one person other than the owner may start in a day
 const DEEP = 20;                        // questions to research in a day, for everyone together
 const SHOW = 6;
 export const TOPICS: Record<string, string> = {
-  remind: ['Reminders', '.remind me friday 3pm call the vet', '.remind me in 20 minutes to stretch', '.remind me every monday 9am bins', 'You can also just write: remind me tomorrow at 9am to call Sam', '.reminders - your list', '.reminders done 2 - take number 2 off the list', '.reminders move 2 friday 5pm - another time', '.reminders rename 2 call the dentist', '.reminders pause 2 and resume 2', '.reminders week - only the next seven days', '.snooze 10 minutes - remind me of the last one again'].join('\n'),
+  remind: ['Reminders', '.remind me friday 3pm call the vet', '.remind me in 20 minutes to stretch', '.remind me every monday 9am bins', 'You can also just write: remind me tomorrow at 9am to call Sam', '.reminders - your list', '.reminders done 2 - take number 2 off the list', '.reminders move 2 friday 5pm - another time', '.reminders rename 2 call the dentist', '.reminders pause 2 and resume 2', '.reminders week - only the next seven days', '.snooze 10 minutes - remind me of the last one again', '.help repeats - every other friday, every 2 hours, until a day, and a word ahead of time', '.help others - remind somebody else, or everyone here', '.remind zone central - your own time zone'].join('\n'),
+  repeats: ['Reminders that come back', '.remind me every mon, wed and fri 7am gym', '.remind me every other friday 6pm bins', '.remind me every 3 days 8am water the plants', '.remind me every 2 hours starting at 9am drink water', '.remind me every month on the 1st pay the rent', '.remind me every day 8am pills until dec 31', '.remind me every day 8am pills, 5 times', 'A word ahead of time, after a comma: .remind me saturday 6pm dinner, 1 hour before', '.remind zone central - times in your own zone. America/Chicago and the like work too. .remind zone off goes back to the time of the PC', 'Every 15 minutes is the most often.'].join('\n'),
+  others: ['Reminders for somebody else', '.remind Sam in 1 hour to push the branch', '.remind us friday 5pm happy hour - for everyone in this room', 'I say it in the room where you set it, and call the person by name. It works for people the owner has added.', 'Whoever set it, the person it is for, and the owner can take it off: .reminders, and then .reminders done 2', `Up to ${OTHERS.open} may wait for one person from you, and at most one a day each when they come back.`].join('\n'),
   find: ['Looking for things to buy', '.find standing desk under 300', '.find lego castle $50-120 on lego.com', '.watch standing desk under 300 - keep looking, and tell me when something new turns up or a price drops', '.watch last - keep looking for what I just searched', '.watch https://... - watch the price of one page, and whether it is sold out', '.watchlist - what I am watching for', '.watchlist now 1, pause 1, resume 1 or remove 1'].join('\n'),
   car: ['Looking for a car', '.car 2015-2020 honda civic under 15000 under 80000 miles within 50 miles of 19103', '.car watch ford f-150 2018 or newer under 30k - keep looking', '.watchlist - what I am watching for', 'These are cars at dealers in the United States.'].join('\n'),
-  trivia: ['Trivia', '.trivia - five questions about anything', '.trivia space 10 easy - the topic, how many, how hard', '.a .b .c .d - your answer', '.next - show the answer and go on', '.repeat - the question once more', '.stop - end the game', '.scores - who has how many points', 'A model writes the questions, so now and then one is wrong. Send .next to skip it.'].join('\n'),
-  price: ['What does it cost?', '.price - something from a real shop', '.price kitchen gadget - something of this kind', '.price https://... - a thing from a page you choose', '.guess 25 - your guess', '.done - show the price', 'The closest without going over wins. Playing alone, the points go by how close you are.'].join('\n'),
-  poll: ['Polls', '.poll pizza or tacos', '.poll What do we watch? Up, Cars, Coco', '.poll - how it stands', '.vote 1 - your vote, which you can change', '.endpoll - close it and count'].join('\n'),
+  trivia: ['Trivia', '.trivia - five questions about anything', '.trivia space 10 easy - the topic, how many, how hard', '.a .b .c .d - your answer', '.next - show the answer and go on', '.repeat - the question once more', '.stop - end the game', '.scores - who has how many points', 'Three right answers in a row give extra points.', 'With a key for searches the questions come from web pages, and I name the page after each answer. .dispute reads that page once more, and takes the points back if it does not say so. Bets that were paid stay paid.', 'Without a key a model writes them by itself, so now and then one is wrong. Send .next to skip it.'].join('\n'),
+  price: ['What does it cost?', '.price - something from a real shop', '.price kitchen gadget - something of this kind', '.price https://... - a thing from a page you choose', '.guess 25 - your guess', '.done - show the price', 'The closest without going over wins, and no two people can say the same amount. Within one percent gives 10 points more, the exact price 25.', 'When I know who is in the room, I show the price once everyone has guessed.', 'Playing alone, the points go by how close you are.'].join('\n'),
+  poll: ['Polls', '.poll pizza or tacos', '.poll What do we watch? Up, Cars, Coco', '.poll - how it stands', '.vote 1 - your vote, which you can change', '.endpoll - close it and count', 'When I know who is in the room, it closes by itself once everyone has voted.'].join('\n'),
   bet: ['Betting on a game with others, with play money', '.bet 50 on Sam - Sam wins this game', '.bet all - everything, on yourself', '.bet - the bets on this game', '.bank - who has how much', 'Everyone starts with 1,000 Atlas Bucks. A right bet doubles what you set, a wrong one loses it. Bets close with the first answer or guess, and if you bet on somebody else you watch.'].join('\n'),
   research: ['Looking something up properly', '.research which robot vacuum is best for dog hair', 'I search, read up to six pages, and answer with the sources. Each fact is checked: its words have to stand on the page.', 'It takes a few minutes. .stop ends it.'].join('\n'),
   events: ['What is on near you', '.events in Austin this weekend', '.events jazz near Dallas TX next 14 days', '.schedule every thursday 6pm .events in Austin this weekend - every week by itself', 'Dates and places come from the pages of the events, never from a model.'].join('\n'),
   schedule: ['Something I do by myself at a set time', '.schedule every thursday 6pm .events in Austin this weekend', '.schedule every weekday 8am .paper portfolio', '.schedule tomorrow at 7am what should I pack for a day at the beach?', 'They stand in .reminders with your other reminders, and can be moved, paused and taken off there.'].join('\n'),
   recap: ['A summary of this room', '.recap - the last 50 messages', '.recap 200', '.recap on and .recap off - the owner chooses whether I keep what is said here. I keep up to 300 messages for a week, only on the PC of the owner. Off wipes them.'].join('\n'),
   chatter: ['Now and then a word from me', '.chatter on - at moments nobody can guess I post a joke, a riddle or a question, by day and only when the room is quiet', '.chatter now - one right away', '.chatter off', 'Nothing of what is said here goes into it.'].join('\n'),
-  paper: ['Paper trading: pretend money, real stock prices', '.paper start - you get $100,000 of pretend money', '.paper buy $500 AAPL, or .paper buy 5 shares AAPL', '.paper sell all AAPL, or .paper sell 5 shares AAPL', '.paper portfolio, .paper history and .paper performance', '.paper quote AAPL MSFT', '.paper watch AAPL, .paper watch and .paper unwatch AAPL', '.paper leaderboard - who is doing best', 'Nothing is ever really bought, and none of this is advice.'].join('\n'),
+  paper: ['Paper trading: pretend money, real stock prices', '.paper start - you get $100,000 of pretend money', '.paper buy $500 AAPL, or .paper buy 5 shares AAPL', '.paper sell all AAPL, or .paper sell 5 shares AAPL', '.paper portfolio, .paper history and .paper performance', '.paper quote AAPL MSFT', '.paper watch AAPL, .paper watch and .paper unwatch AAPL', '.paper leaderboard - who is doing best', '.paper why AAPL - what the news of the last week says for and against it', '.paper ideas - up to three ideas from the news, each with a reason, a reason against it, and links', '.paper ideas review - how earlier ideas did next to the whole market', 'Nothing is ever really bought, and none of this is advice.'].join('\n'),
 };
-const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper', research: 'research', deepdive: 'research', events: 'events', event: 'events', schedule: 'schedule', recap: 'recap', chatter: 'chatter', alive: 'chatter' };
+const TOPIC: Record<string, string> = { remind: 'remind', reminder: 'remind', reminders: 'remind', snooze: 'remind', repeats: 'repeats', repeat: 'repeats', zone: 'repeats', others: 'others', find: 'find', search: 'find', watch: 'find', watchlist: 'find', car: 'car', cars: 'car', trivia: 'trivia', dispute: 'trivia', price: 'price', guess: 'price', poll: 'poll', polls: 'poll', vote: 'poll', endpoll: 'poll', bet: 'bet', bets: 'bet', wager: 'bet', bank: 'bet', paper: 'paper', stocks: 'paper', research: 'research', deepdive: 'research', events: 'events', event: 'events', schedule: 'schedule', recap: 'recap', chatter: 'chatter', alive: 'chatter' };
 export const HOME_HELP = ['Around the house:', 'remind me friday 3pm call the vet - a reminder', '.reminders - your reminders', '.find <thing> under <price> - look for something to buy', '.car <year make model> - look for a used car', '.watch <thing or link> and .watchlist - keep looking, and hear when something turns up or a price changes', '.events in <town> this weekend - what is on', '.research <question> - look it up properly, with sources', '.schedule every friday 6pm .events in <town> this weekend - do it by myself', '.trivia <topic> and .price - games, and .scores', '.poll pizza or tacos - let everyone vote', '.bet 50 on Sam - play money on who wins a game', '.paper - buy and sell stocks with pretend money', '.recap - what was said here, .chatter - now and then a word from me, .stats - who asked for how much', '.help remind, find, car, events, research, schedule, trivia, price, poll, bet, paper, recap or chatter - more about one of them'].join('\n');
 
 const live = new Map<Core, { stop(): Promise<void> }>();
 const REMIND = /^(?:(?:hey |hi |ok )?@?atlas[,:!]? +)?(?:please |(?:can|could|would|will) you (?:please )?)?remind (me|us)\b/i;
+const REMIND_OTHER = /^(?:(?:hey |hi |ok )?@?atlas[,:!]? +)?(?:please |(?:can|could|would|will) you (?:please )?)?remind (?!me\b|us\b)([\s\S]+)$/i;
 const status = (e: unknown) => Number((e as any)?.status) || 0;
 const oneLine = (s: string, n = 200) => s.replace(/\s+/g, ' ').slice(0, n);
 
@@ -142,8 +149,12 @@ function install(d: PartDeps) {
     if (!pick) throw new HomeError(404, `I found nothing of the kind "${oneLine(theme, 60)}" with a price I could check. Try another word.`);
     return pick;
   };
-  const games = new Games({ store, name: nameOf, write: (a, u, s) => write(a, u, s, 'The questions'), product, changed: d.changed, now: () => rem.now(), over: (id, winners, quitter) => bank.settle(id, winners, quitter), bets: id => bank.of(id) });
-  const bank = new Bank({ store, name: nameOf, changed: d.changed, now: () => rem.now() }), polls = new Polls({ store, name: nameOf, changed: d.changed, now: () => rem.now() });
+  const games = new Games({ store, name: nameOf, write: (a, u, s) => write(a, u, s, 'The questions'), product, changed: d.changed, now: () => rem.now(), over: (id, winners, quitter) => bank.settle(id, winners, quitter), bets: id => bank.of(id), could: s => could(s),
+    web: (topic, n, level, userId, signal) => (search.ready('item') && core.safety.reach() === 'internet' ? (async () => { count(core.people.get(userId)!); return webQuestions(topic, n, level, { ask: (x, s) => write(x, userId, s, 'The questions'), web: (q, s) => search.web(q, s), page: readPage }, signal); })() : null),
+    check: (q, userId, signal) => reread(q, { ask: (x, s) => write(x, userId, s), page: readPage }, signal) });
+  /** Those in a room who can play and vote. null: the channel cannot say who is there. */
+  const could = (space: string): string[] | null => { const l: Person[] | null = core.parts.channels?.present?.(space) ?? null; return l && l.filter(p => { try { allowed(p); return !p.pc; } catch { return false; } }).map(p => p.id); };
+  const bank = new Bank({ store, name: nameOf, changed: d.changed, now: () => rem.now() }), polls = new Polls({ store, name: nameOf, changed: d.changed, now: () => rem.now(), could: s => could(s) });
   const paper = new Paper({ store, root: core.paths.root, name: nameOf, changed: d.changed, now: () => rem.now(), allowUrl: u => core.safety.allowUrl(u),
     fetch: ((...a: Parameters<typeof fetch>) => (hooks.fetch ?? fetch)(...a)) as typeof fetch, may: id => { const p = core.people.get(id); try { if (p) allowed(p); return !!p; } catch { return false; } } });
   const players = () => core.people.list().filter(p => !p.pc);
@@ -169,6 +180,7 @@ function install(d: PartDeps) {
   const stopWork = (space: string, userId: string): boolean => { const mine = [...busy].filter(([k, b]) => k.startsWith(space + '|') && b.userId === userId); for (const [, b] of mine) b.halt.abort(); return mine.length > 0; };
   const readPage = async (u: string, signal: AbortSignal) => { await core.safety.allowUrl(u); if (core.safety.reach() !== 'internet') throw new HomeError(403, 'Your safety setting does not allow the internet.'); return (hooks.page ?? readShop)(u, signal); };
   const today = () => new Date(rem.now()).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const ideas = new Ideas({ store, now: () => rem.now(), today, ask: (x, userId, s) => write(x, userId, s), web: (q, s) => search.web(q, s, true), page: readPage, quotes: s => paper.quotes(s) });
   let deep = { day: '', n: 0 };
   const lookUp = (question: string, a: Asker) => {
     if (question.length < 5) throw new HomeError(400, 'What should I look up? For example: .research which robot vacuum is best for dog hair');
@@ -178,6 +190,15 @@ function install(d: PartDeps) {
     count(a.person); const day = today(); if (deep.day !== day) deep = { day, n: 0 };
     if (++deep.n > DEEP) throw new HomeError(429, `That was ${DEEP} questions to research today, which is all. More tomorrow.`);
     return later(a, 'I am looking that up and reading the pages. This takes a few minutes.', () => work('research', a, s => research(question, { ask: (x, sig) => write(x, a.person.id, sig), web: (q, sig) => search.web(q, sig), page: readPage, today }, s)));
+  };
+  /** News about a stock, or ideas for the game with pretend money. Counted like research, because it reads as many pages. */
+  const newsOf = (symbol: string, a: Asker) => {
+    if (!search.ready('item')) throw new HomeError(409, `This needs a key for ${SERVICES.item.name}, which the owner adds on the Home screen under Searches.`);
+    if (!paper.ready()) throw new HomeError(409, 'Paper trading needs a free key from Alpaca for the prices. The owner can add it on the Home screen, under Paper trading.');
+    if (busy.has(`${a.space}|stocks`)) throw new HomeError(409, 'I am still reading about stocks here. Wait for it, or send .stop.');
+    count(a.person); const day = today(); if (deep.day !== day) deep = { day, n: 0 };
+    if (++deep.n > DEEP) throw new HomeError(429, `That was ${DEEP} questions to research today, which is all. More tomorrow.`);
+    return later(a, 'I am reading the news of the last week. This takes a few minutes.', () => work('stocks', a, s => (symbol ? ideas.why(a.person.id, symbol, s) : ideas.ideas(a.person.id, s, () => !!core.people.get(a.person.id)))));
   };
   const events = (rest: string, a: Asker) => {
     const ask = readEvents(rest, rem.now(), near(a.person).town ?? '');
@@ -200,51 +221,89 @@ function install(d: PartDeps) {
     if (rest.length > 2300) throw new HomeError(400, 'That is too long. Use up to 2,000 letters.');
     // A command only when nothing but a time stands before it: "tomorrow 7am what is new in .net" is a question.
     const at = rest.search(/(?:^|\s)\.[a-z]/i); let cmd = at < 0 ? null : /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rest.slice(at).trim());
-    if (cmd) { try { readReminder(`"x" ${rest.slice(0, at).trim()}`, rem.now()); } catch (e) { try { readReminder(rest, rem.now()); cmd = null; } catch { throw e; } } }
+    if (cmd) { try { read(`"x" ${rest.slice(0, at).trim()}`, a.person); } catch (e) { try { read(rest, a.person); cmd = null; } catch { throw e; } } }
     if (cmd && !TIMED.has(cmd[1].toLowerCase())) throw new HomeError(400, `I cannot do .${cmd[1]} by myself at a set time. These work: ${[...TIMED].filter(x => !['search', 'cars', 'event'].includes(x)).map(x => '.' + x).join(', ')}.`);
     // In a room that is not encrypted, the chat server could write in the owner's name. A brain works for the owner with the owner's tools, so that is not set up from there.
     if (!cmd && a.person.role === 'owner' && a.encrypted === false) throw new HomeError(403, 'I only take a question for later from you in an encrypted room or on the Atlas screens. A command, such as .events, works here too.');
-    const r = cmd ? readReminder(`"x" ${rest.slice(0, at).trim()}`, rem.now()) : readReminder(rest, rem.now()), text = cmd ? rest.slice(at).trim() : r.text;
-    const made = rem.create(a.person.id, { text, dueAt: r.dueAt, repeat: r.repeat, ask: true, space: a.space.slice(0, 80) });
-    return `I will do this by myself ${say1(made)}`;
+    const r = cmd ? read(`"x" ${rest.slice(0, at).trim()}`, a.person) : read(rest, a.person), text = cmd ? rest.slice(at).trim() : r.text;
+    const made = rem.create(a.person.id, { ...r, text, ask: true, space: a.space.slice(0, 80) });
+    return `I will do this by myself ${say1(made, a.person)}`;
   };
 
   // ---------- reminders in words
 
-  const REPEAT: Record<string, string> = { daily: 'every day', weekdays: 'every weekday', weekly: 'every week', monthly: 'every month' };
-  const mine = (p: Person): Reminder[] => rem.open(p.id);
-  const say1 = (r: Reminder) => `${plainWhen(r.dueAt)}${r.repeat === 'none' ? '' : `, ${REPEAT[r.repeat]}`}${r.paused ? ' (paused)' : ''}: ${r.text}`;
+  const zoneOf = (p: Person): string => rem.zoneOf(p.id), pcZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const read = (words: string, p: Person) => { const zone = zoneOf(p); return { ...readReminder(words, rem.now(), zone), zone }; };
+  /** Those a person may see here: their own, those for them, those for everyone in this room, and for the owner all that are for others here. */
+  const trusted = (a: Asker) => a.person.role === 'owner' && a.encrypted !== false;
+  const mine = (a: Asker): Reminder[] => { const own: Reminder[] = rem.open(a.person.id), had = new Set(own.map(r => r.id)), here = a.space.slice(0, 80); return [...own, ...(rem.forOthers() as Reminder[]).filter(r => !had.has(r.id) && (r.forId === a.person.id || (r.space === here && (r.forId === 'room' || trusted(a)))))].sort((x, y) => x.dueAt - y.dueAt); };
+  const say1 = (r: Reminder, p: Person) => {
+    const zone = zoneOf(p), whom = r.forId === 'room' ? 'for everyone here' : r.forId && r.forId !== p.id ? `for ${nameOf(r.forId)}` : '', from = r.userId === p.id ? '' : `from ${nameOf(r.userId)}`;
+    return `${[plainWhen(r.dueAt, zone) + (zone && zone !== pcZone ? ` (${zone})` : ''), r.repeat === 'none' ? '' : `${sayRepeat(r.repeat)}${r.until === null ? '' : ` until ${plainWhen(r.until, zone).replace(/ at 23:59$/, '')}`}`, r.times === null ? '' : r.times === 1 ? 'one more time' : `${r.times} times`, r.ahead && (r.repeat !== 'none' || aheadOf(r.dueAt, r.ahead, r.zone) > rem.now()) ? `and ${sayAhead(r.ahead)} before` : '', whom, from].filter(Boolean).join(', ')}${r.paused ? ' (paused)' : ''}: ${r.text}`;
+  };
+  /** May this person have others reminded like this? Limits keep anybody from burying somebody else in reminders. */
+  const toldOthers = new Map<string, number>();
+  const mayTell = (a: Asker, forId: string, repeat: string, anew: boolean) => {
+    const who = forId === 'room' ? 'everyone here' : nameOf(forId), boss = a.person.role === 'owner';
+    if (repeat !== 'none' && shortest(repeat) < 86_400_000) throw new HomeError(400, `A reminder for ${who} can come back once a day at most.`);
+    if (anew) {
+      const all = (rem.forOthers() as Reminder[]).filter(r => r.forId === forId && (forId !== 'room' || r.space === a.space.slice(0, 80))), from = all.filter(r => r.userId === a.person.id).length, most = boss ? OTHERS.ofOwner : OTHERS.open;
+      if (from >= most) throw new HomeError(429, `${most} reminders of yours are waiting for ${who} already. That is all for now.`);
+      if (!boss && all.length >= OTHERS.all) throw new HomeError(429, `There are plenty of reminders waiting for ${who} already.`);
+    }
+    if (boss) return;
+    const key = `${new Date(rem.now()).toDateString()}|${a.person.id}|${forId === 'room' ? a.space : forId}`, n = toldOthers.get(key) ?? 0;
+    if (n >= OTHERS.day) throw new HomeError(429, `That was ${OTHERS.day} reminders for ${who} today, which is all from one person.`);
+    if (toldOthers.size > 1000) toldOthers.clear();
+    toldOthers.set(key, n + 1);
+  };
+  /** Taking one off: whoever made it, the person it is for, and the owner. Anything else: whoever made it, and the owner. */
+  const mayChange = (r: Reminder, a: Asker, off = false) => { if (r.userId !== a.person.id && !trusted(a) && !(off && r.forId === a.person.id)) throw new HomeError(403, off || r.forId === 'room' ? `Only ${nameOf(r.userId)} or the owner can do that.` : `Only ${nameOf(r.userId)} or the owner can change that one. You can take it off with .reminders done.`); return r; };
   // A number means the list this person saw last in this place, even when one of it has come due since.
   const shown = new Map<string, string[]>();
   const numbered = (a: Asker, n: string): Reminder => {
-    const ids = shown.get(a.space + a.person.id), all = mine(a.person), r = ids ? all.find(x => x.id === ids[Number(n) - 1]) : all[Number(n) - 1];
+    const ids = shown.get(a.space + a.person.id), all = mine(a), r = ids ? all.find(x => x.id === ids[Number(n) - 1]) : all[Number(n) - 1];
     if (!r && ids?.[Number(n) - 1]) throw new HomeError(404, `Number ${n} is not waiting any more. Send .reminders for the new list.`);
     if (!r) throw new HomeError(404, `There is no reminder number ${n}. Send .reminders for the list.`);
     return r;
   };
   const setReminder = (words: string, a: Asker) => {
-    const r = readReminder(words, rem.now());
-    return `Set for ${say1(rem.create(a.person.id, { text: r.text, dueAt: r.dueAt, repeat: r.repeat, space: a.space.slice(0, 80) }))}`;
+    const w = readWhom(words, a.person.id, players().map(p => ({ id: p.id, name: nameOf(p.id) })), rem.now()), forId = w.forId === 'room' && a.solo ? null : w.forId, r = read(w.rest, a.person);
+    if (forId) {
+      if (a.solo) throw new HomeError(409, `Only you hear me here. Send that in a room where ${nameOf(forId)} is too.`);
+      const here: Person[] | null = forId === 'room' ? null : core.parts.channels?.present?.(a.space) ?? null; if (here && !here.some(p => p.id === forId)) throw new HomeError(409, `${nameOf(forId)} is not in this room, and would not hear it here.`);
+      mayTell(a, forId, r.repeat, true);
+    }
+    const { text, ...when } = r; return `Set for ${say1(rem.create(a.person.id, { text, ...when, forId, space: a.space.slice(0, 80) }), a.person)}`;
+  };
+  const setZone = (said: string, a: Asker): string => {
+    const now = () => plainWhen(rem.now(), zoneOf(a.person)).replace(/^.* at /, ''), had = zoneOf(a.person);
+    if (!said) return had ? `Your times are in ${had}, where it is ${now()}. .remind zone off goes back to the time of the PC.` : `Your times are the ones of the PC, where it is ${now()}. For your own: .remind zone central, or .remind zone America/Chicago`;
+    if (/^(?:off|none|pc|default|clear)$/i.test(said)) { rem.setZone(a.person.id, ''); return `Your times are the ones of the PC again, where it is ${now()}.`; }
+    const zone = readZone(said); if (!zone) throw new HomeError(400, 'I do not know that time zone. These work: eastern, central, mountain, arizona, pacific, alaska, hawaii, utc, and names such as Europe/London.');
+    rem.setZone(a.person.id, zone); return `From now on I read and show your times in ${zone}, where it is ${now()}. What is set already still comes at the same moment.`;
   };
   const remind = (rest: string, a: Asker): string => {
     let m: RegExpExecArray | null;
-    if (!rest || /^(?:list|show|all)$/i.test(rest)) { const l = mine(a.person); if (shown.size > 500) shown.clear(); shown.set(a.space + a.person.id, l.slice(0, 30).map(r => r.id)); return l.length ? ['Your reminders:', ...l.slice(0, 30).map((r, i) => `${i + 1}. ${say1(r)}`)].join('\n') : `You have no reminders. ${WHEN_HELP}`; }
-    if (/^week$/i.test(rest)) { const l = mine(a.person).filter(r => !r.paused && r.dueAt < rem.now() + 7 * 86_400_000); return l.length ? ['The next seven days:', ...l.slice(0, 30).map(r => say1(r))].join('\n') : 'Nothing in the next seven days.'; }
-    if (/^clear(?: all)?$/i.test(rest)) { const n = mine(a.person).length; return n ? `That takes all ${n} of your reminders off the list. Send .reminders clear yes if you are sure.` : 'You have no reminders.'; }
-    if (/^clear yes$/i.test(rest)) { const l = mine(a.person); for (const r of l) rem.remove(r.id); return `Taken off the list: ${l.length}.`; }
-    if ((m = /^(pause|resume) (\d{1,3})$/i.exec(rest))) { const r = numbered(a, m[2]), on = /^p/i.test(m[1]); return `${on ? 'Paused' : 'On again'}: ${say1(rem.update(r.id, { paused: on }))}`; }
-    if ((m = /^rename (\d{1,3}) (?:to )?([\s\S]+)$/i.exec(rest))) { const r = numbered(a, m[1]); if (r.kind === 'ask') throw new HomeError(400, 'Take that one off and set it again with .schedule.'); return `Changed: ${say1(rem.update(r.id, { text: m[2] }))}`; }
+    if (!rest || /^(?:list|show|all)$/i.test(rest)) { const l = mine(a); if (shown.size > 500) shown.clear(); shown.set(a.space + a.person.id, l.slice(0, 30).map(r => r.id)); return l.length ? ['Your reminders:', ...l.slice(0, 30).map((r, i) => `${i + 1}. ${say1(r, a.person)}`)].join('\n') : `You have no reminders. ${WHEN_HELP}`; }
+    if (/^week$/i.test(rest)) { const l = mine(a).filter(r => !r.paused && r.dueAt < rem.now() + 7 * 86_400_000); return l.length ? ['The next seven days:', ...l.slice(0, 30).map(r => say1(r, a.person))].join('\n') : 'Nothing in the next seven days.'; }
+    if (/^clear(?: all)?$/i.test(rest)) { const n = rem.open(a.person.id).length; return n ? `That takes all ${n} of your reminders off the list. Send .reminders clear yes if you are sure.` : 'You have no reminders.'; }
+    if (/^clear yes$/i.test(rest)) { const l = rem.open(a.person.id); for (const r of l) rem.remove(r.id); return `Taken off the list: ${l.length}.`; }
+    if ((m = /^(?:time ?)?zone(?: ([\s\S]+))?$/i.exec(rest))) return setZone((m[1] ?? '').trim(), a);
+    if ((m = /^(pause|resume) (\d{1,3})$/i.exec(rest))) { const r = mayChange(numbered(a, m[2]), a), on = /^p/i.test(m[1]); return `${on ? 'Paused' : 'On again'}: ${say1(rem.update(r.id, { paused: on }), a.person)}`; }
+    if ((m = /^rename (\d{1,3}) (?:to )?([\s\S]+)$/i.exec(rest))) { const r = mayChange(numbered(a, m[1]), a); if (r.kind === 'ask') throw new HomeError(400, 'Take that one off and set it again with .schedule.'); return `Changed: ${say1(rem.update(r.id, { text: m[2] }), a.person)}`; }
     if (/^(?:help|\?)$/i.test(rest)) return TOPICS.remind;
-    if ((m = /^(?:done|remove|delete|cancel) (\d{1,3})$/i.exec(rest))) { const r = numbered(a, m[1]); rem.remove(r.id); return `Taken off the list: ${r.text}`; }
-    if ((m = /^move (\d{1,3}) (?:to )?(.+)$/i.exec(rest))) { const r = numbered(a, m[1]), w = readReminder(`"x" ${m[2]}`, rem.now()); return `Moved to ${say1(rem.update(r.id, { dueAt: w.dueAt, ...(w.repeat === 'none' ? {} : { repeat: w.repeat }) }))}`; }
-    return setReminder(rest, a);
+    if ((m = /^(?:done|remove|delete|cancel) (\d{1,3})$/i.exec(rest))) { const r = mayChange(numbered(a, m[1]), a, true); rem.remove(r.id); return `Taken off the list: ${r.text}`; }
+    if ((m = /^move (\d{1,3}) (?:to )?(.+)$/i.exec(rest))) { const r = mayChange(numbered(a, m[1]), a), { text: _, repeat, ...w } = read(`"x" ${m[2]}`, a.person); if (r.forId) mayTell(a, r.forId, repeat, false); return `Moved to ${say1(rem.update(r.id, { ...w, ...(repeat === 'none' ? {} : { repeat, until: w.until ?? null, times: w.times ?? null }) }), a.person)}`; }
+    // "20m pizza" is short for "in 20m pizza".
+    return setReminder(rest.replace(/^(?=\d{1,3}(?:m|min|h|hr)\s)/i, 'in '), a);
   };
   const snooze = (rest: string, a: Asker): string => {
-    const last = [...rem.delivered()].reverse().find((x: any) => x.userId === a.person.id && x.space === a.space.slice(0, 80) && x.kind === 'remind');
+    const last = [...rem.delivered()].reverse().find((x: any) => (x.forId ? x.forId === a.person.id || x.forId === 'room' : x.userId === a.person.id) && x.space === a.space.slice(0, 80) && x.kind === 'remind');
     if (!last) throw new HomeError(404, 'There is no reminder of yours here to snooze.');
     const words = !rest ? 'in 10 minutes' : /^\d/.test(rest) ? `in ${rest}` : rest;
-    const r = rem.create(a.person.id, { text: last.text, dueAt: readReminder(`"x" ${words}`, rem.now()).dueAt, space: a.space.slice(0, 80) });
-    return `I will remind you again ${plainWhen(r.dueAt)}: ${r.text}`;
+    const r = rem.create(a.person.id, { text: last.text, dueAt: read(`"x" ${words}`, a.person).dueAt, zone: zoneOf(a.person), space: a.space.slice(0, 80) });
+    return `I will remind you again ${plainWhen(r.dueAt, r.zone)}: ${r.text}`;
   };
 
   // ---------- the watch list
@@ -319,6 +378,7 @@ function install(d: PartDeps) {
       case 'next': return games.next(a.space);
       case 'done': case 'finished': case 'reveal': return games.playing(a.space) === 'trivia' ? games.next(a.space) : games.playing(a.space) !== 'price' && polls.get(a.space) ? polls.end(a.space) : games.finish(a.space);
       case 'item': case 'repeat': return games.again(a.space);
+      case 'dispute': return later(a, 'Let me read that page again...', () => work('dispute', a, s => games.dispute(a.space, a.person.id, s)));
       case 'scores': case 'leaderboard': return games.scoreText();
       case 'research': case 'deepdive': return rest ? lookUp(rest, a) : TOPICS.research;
       case 'events': case 'event': return rest ? events(rest, a) : TOPICS.events;
@@ -351,14 +411,16 @@ function install(d: PartDeps) {
         const b = readBet(rest); return betOn(a.space, a.person.id, someone(b.on, a.person.id), b.amount);
       }
       case 'paper': {
-        if (/^(?:ideas|why)\b/i.test(rest)) return 'Ask me in your own words, for example: look at my paper account and tell me what you think of it.';
+        if (/^ideas? (?:review|results?)$/i.test(rest)) return ideas.review(a.person.id);
+        const look = /^(?:(ideas?)|why (?:is |did )?(\S+?)[?]?)$/i.exec(rest); if (look) return newsOf(look[2] ? readSymbol(look[2]) : '', a);
+        if (/^why\b/i.test(rest)) return 'Which stock? For example .paper why AAPL';
         return (rest && await paper.command(a.person.id, rest)) || TOPICS.paper;
       }
       default: return '';
     }
   };
 
-  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper, roomLog]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
+  core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper, ideas, roomLog]) try { x.removeFor(id); } catch { /* nothing to remove */ } });
 
   /** For chats (conversations.ts). */
   core.parts.home = {
@@ -367,7 +429,17 @@ function install(d: PartDeps) {
     /** Runs a command. Gives the answer, or '' when it was said through a.say, as with work that takes longer. */
     command: async (name: string, rest: string, a: Asker) => { try { return await command(name, rest, a); } catch (e) { if (!status(e)) throw e; return plain(e); } },
     /** "Remind me tomorrow at 9 to ..." in plain words: the answer when it can be read for certain, or null, and then a model answers. */
-    plainly: (text: string, a: Asker): string | null => { const m = REMIND.exec(text); if (!m || /^\s*(?:again\s+)?(?:what|whats|what's|when|where|who|whom|whose|why|how|which|if|whether)\b/i.test(text.slice(m[0].length))) return null; try { allowed(a.person); return setReminder(text.slice(m[0].length), a); } catch { return null; } },
+    plainly: (text: string, a: Asker): string | null => { const m = REMIND.exec(text), other = m ? null : REMIND_OTHER.exec(text);
+      // "Remind Sam in 1 hour to ...": only when that is somebody Atlas knows. What cannot be read goes to a model.
+      if (other && !a.solo) { try { allowed(a.person); const who = readWhom(other[1], a.person.id, players().map(p => ({ id: p.id, name: nameOf(p.id) })), rem.now()); return who.forId ? setReminder(other[1], a) : null; } catch (e) { return [403, 409, 429].includes(status(e)) ? plain(e) : null; } }
+      if (!m || /^\s*(?:again\s+)?(?:what|whats|what's|when|where|who|whom|whose|why|how|which|if|whether)\b/i.test(text.slice(m[0].length))) return null; try { allowed(a.person); return setReminder(`${m[1]} ${text.slice(m[0].length)}`, a); } catch (e) { return status(e) === 429 ? plain(e) : null; } },
+    /** What to say in the room when a reminder is for somebody else, for everyone, or told ahead of time. null: the usual words. */
+    reminded: (due: { reminder: Reminder; dueAt: number; early?: boolean }): { text: string; mention?: { ids: string[]; name?: string; room?: boolean } } | null => {
+      const r = due.reminder, last = r.repeat !== 'none' && r.done && !due.early; if (r.kind === 'ask' || !(r.forId || due.early || last)) return null;
+      const to = r.forId && r.forId !== 'room' ? core.people.list().find(p => p.id === r.forId) : undefined, name = to ? nameOf(to.id) : '', from = r.forId ? ` (from ${nameOf(r.userId)})` : '', zone = rem.zoneOf(to?.id ?? r.userId);
+      const text = `${to ? `${name}, a reminder` : r.forId ? 'Reminder for everyone' : 'Reminder'}${from}${due.early ? `, ahead of time. ${plainWhen(due.dueAt, zone)}` : ''}: ${r.text}${last ? '\n(That was the last time.)' : ''}`, kind = r.space.split(':', 1)[0];
+      return { text, ...(r.forId ? { mention: to ? { ids: to.handles.filter(h => h.kind === kind).map(h => h.handle), name } : { ids: [], room: true } } : {}) };
+    },
     heard: (space: string, p: Person, text: string) => { chatter.heard(space); roomLog.heard(space, p.id, text); },
     /** A command that was set for a time. null: these words are for a brain. */
     scheduled: (r: Reminder): Promise<string> | null => {
@@ -381,7 +453,7 @@ function install(d: PartDeps) {
     stopWork, stopGame: (space: string, userId = '') => {
       if (stopWork(space, userId)) return 'Stopping.';
       const t = games.quit(space, userId); return t === null ? '' : `The game is over.${t ? ` ${t}` : ''} Start another with .trivia or .price.`; }, playing: (space: string) => games.playing(space),
-    search, finds, games, hooks, polls, bank, paper, roomLog, chatter,
+    search, finds, games, hooks, polls, bank, paper, ideas, roomLog, chatter,
   };
 
   // ---------- the Home screen
@@ -396,7 +468,7 @@ function install(d: PartDeps) {
   const kindOf = (v: unknown): ServiceKind => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
   const savedView = (s: Saved) => ({ ...s, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
-  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;
+  const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|dispute|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|find|search|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;
   const player = (b: any): string => { const id = b?.userId ?? 'owner'; if (typeof id !== 'string' || !core.people.get(id)) throw d.fail(400, 'That person does not exist.'); return id; };
   const S = '([0-9a-f]{12})';
 

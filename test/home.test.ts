@@ -65,8 +65,8 @@ test('reminders in plain words are read exactly, and what is not certain is refu
   ];
   for (const [said, due, repeat, text] of more) assert.deepEqual(readReminder(said, now), { text, dueAt: due, repeat }, said);
   // A time that is only half understood is asked about again, never guessed.
-  for (const said of ['me tomorrow at 5 to call mom', 'me every day at 8 take pills', 'me to submit the report by 5 tomorrow', 'me to go a week from friday', 'me to pack 2 days before friday', 'me to leave 10 minutes before 5pm', 'me at midnight friday call', 'me midnight on dec 31 toast', 'me every monday and thursday 9am bins',
-    'me bins every monday and thursday at 9am', '"x" at 5 on friday', 'me every other day water the plants', 'me friday 9-10am dentist', 'me every 2 hours drink', 'me tomorrow until 5pm focus', 'me to water plants every week or monthly', 'me tonight at 2 go', 'me at 5:30 go home', 'me tomorrow at half past 5 go', 'me in 2 hours at 5pm go']) assert.throws(() => readReminder(said, now), { status: 400 }, said);
+  for (const said of ['me tomorrow at 5 to call mom', 'me every day at 8 take pills', 'me to submit the report by 5 tomorrow', 'me to go a week from friday', 'me to pack 2 days before friday', 'me to leave 10 minutes before 5pm', 'me at midnight friday call', 'me midnight on dec 31 toast', 'me every monday thursday 9am bins',
+    'me every second friday 9am bins', '"x" at 5 on friday', 'me friday 9-10am dentist', 'me every 2 hours 9am drink', 'me tomorrow until 5pm focus', 'me to water plants every week or monthly', 'me tonight at 2 go', 'me at 5:30 go home', 'me tomorrow at half past 5 go', 'me in 2 hours at 5pm go']) assert.throws(() => readReminder(said, now), { status: 400 }, said);
   for (const said of ['me to watch the sun', 'me to call mom at 5', 'me saturday', 'me feb 30 x', 'me 25:00 x', 'me 13pm x', '', 'me today at 9am x', 'me today x']) assert.throws(() => readReminder(said, now), { status: 400 }, said);
 });
 

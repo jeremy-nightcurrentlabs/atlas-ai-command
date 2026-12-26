@@ -11,8 +11,16 @@ let draft = null;              // what is typed in the add form, kept across red
 let addError = '';
 const els = {};
 
-const REPEATS = [['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Monday to Friday)'], ['weekly', 'Every week'], ['monthly', 'Every month']];
+const REPEATS = [['none', 'Does not repeat'], ['daily', 'Every day'], ['weekdays', 'Every weekday (Monday to Friday)'], ['weekly', 'Every week'], ['monthly', 'Every month'], ['days:2', 'Every other day'], ['weeks:2', 'Every other week'], ['months:12', 'Every year']];
 const REPEAT_WORD = { none: '', daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' };
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** The repeat in words, also one that was set in a chat, such as "on:1,3" or "hours:2". */
+function repeatWord(repeat) {
+  const known = REPEAT_WORD[repeat] ?? REPEATS.find(([k]) => k === repeat)?.[1]; if (known !== undefined) return known;
+  if (repeat.startsWith('on:')) return 'Every ' + repeat.slice(3).split(',').map(Number).sort((a, b) => (a || 7) - (b || 7)).map(d => WEEKDAY[d]).join(', ');
+  const [unit, n] = repeat.split(':'); return n === '1' ? `Every ${unit.slice(0, -1)}` : `Every ${n} ${unit}`;
+}
+function aheadWord(ahead) { const [unit, x] = ahead.split(':'), n = Number(x), hours = unit === 'minutes' && n % 60 === 0; return `Also ${plural(hours ? n / 60 : n, hours ? 'hour' : unit.slice(0, -1))} before`; }
 const two = n => String(n).padStart(2, '0');
 const dateOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 const timeOf = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -77,7 +85,7 @@ function fields(v, idp) {
   const date = h('input', { id: idp + 'date', type: 'date', value: v.date, 'data-key': idp + 'date' });
   const time = h('input', { id: idp + 'time', type: 'time', value: v.time, 'data-key': idp + 'time' });
   const minutes = h('input', { id: idp + 'minutes', type: 'number', min: 1, max: 100000, step: 1, value: v.minutes, 'data-key': idp + 'minutes' });
-  const repeat = h('select', { id: idp + 'repeat', 'data-key': idp + 'repeat' }, REPEATS.map(([k, w]) => h('option', { value: k, selected: v.repeat === k, text: w })));
+  const repeat = h('select', { id: idp + 'repeat', 'data-key': idp + 'repeat' }, [...REPEATS, ...(REPEATS.some(([k]) => k === v.repeat) ? [] : [[v.repeat, repeatWord(v.repeat)]])].map(([k, w]) => h('option', { value: k, selected: v.repeat === k, text: w })));
   const whoSel = people.length > 1 ? h('select', { id: idp + 'who', 'data-key': idp + 'who' }, people.map(p => h('option', { value: p.id, selected: v.userId === p.id, text: p.id === 'owner' ? 'Me' : p.name }))) : null;
   const brains = texters();
   const brain = h('select', { id: idp + 'brain', 'data-key': idp + 'brain' }, h('option', { value: '', text: 'Any brain that can answer' }), brains.map(b => h('option', { value: b.id, selected: v.brainId === b.id, text: b.name })));
@@ -180,7 +188,7 @@ function change(r) {
 }
 
 function row(r, now) {
-  const mine = r.userId === 'owner';
+  const mine = r.userId === 'owner', told = r.forId === 'room' ? 'For everyone in the room' : r.forId ? `For ${personName(r.forId)}` : '';
   const edit = h('button', { type: 'button', class: 'btn small', 'data-key': 'rem-edit-' + r.id, onclick: () => change(r) }, icon('pencil', 15), h('span', { text: 'Change' }));
   const done = h('button', { type: 'button', class: 'btn small', 'data-key': 'rem-done-' + r.id }, icon('check', 15), h('span', { text: 'Done' }));
   done.addEventListener('click', () => act(done, async () => { await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: { done: true } }); toast('Marked as done. It will not come up again.'); await load(); }));
@@ -193,13 +201,15 @@ function row(r, now) {
   wait.addEventListener('click', () => act(wait, async () => { await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: { paused: !r.paused } }); await load(); }));
   return h('li', { class: 'rem-row' },
     h('div', { class: 'rem-when-col' }, h('div', { class: 'rem-when-line', text: plainWhen(r.dueAt, now) }),
-      r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: REPEAT_WORD[r.repeat] })) : null),
+      r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: repeatWord(r.repeat) + (r.until ? ` until ${new Date(r.until).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}` : '') + (r.times ? `, ${plural(r.times, 'time')} to go` : '') })) : null,
+      r.ahead ? h('div', { class: 'rem-repeat' }, icon('bell', 14), h('span', { text: aheadWord(r.ahead) })) : null),
     h('div', { class: 'grow rem-body' },
       h('div', { class: 'rem-text', text: r.text }),
       h('div', { class: 'tool-tags' },
         h('span', { class: 'tag' }, icon(r.kind === 'ask' ? 'try' : 'bell', 14), h('span', { text: r.kind === 'ask' ? 'Atlas answers this' : 'Reminder' })),
         r.paused ? h('span', { class: 'tag' }, icon('paused', 14), h('span', { text: 'Paused' })) : null,
-        mine ? null : h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: `For ${personName(r.userId)}` })))),
+        told ? h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: told })) : null,
+        mine ? null : h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: told ? `From ${personName(r.userId)}` : `For ${personName(r.userId)}` })))),
     h('div', { class: 'row wrap rem-acts' }, r.done ? null : edit, r.done || (r.repeat === 'none' && !r.paused) ? null : wait, r.done ? null : done, del));
 }
 

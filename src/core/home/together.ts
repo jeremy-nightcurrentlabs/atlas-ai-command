@@ -45,7 +45,9 @@ export function checked(q: string, list: string[]): { question: string; options:
 }
 
 type Poll = { id: string; space: string; question: string; options: string[]; by: string };
-type PollDeps = { store: Store; name: (userId: string) => string; changed: () => void; now?: () => number };
+type PollDeps = { store: Store; name: (userId: string) => string; changed: () => void; now?: () => number;
+  /** Who in this room may vote, or null when that is not known. */
+  could?: (space: string) => string[] | null };
 
 /** One open poll in each room. It is wiped when it ends. */
 export class Polls {
@@ -56,13 +58,15 @@ export class Polls {
       CREATE TABLE IF NOT EXISTS home_votes (poll_id TEXT NOT NULL, user_id TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY (poll_id, user_id));`);
   }
   get(space: string): Poll | null { const r = this.d.store.get<any>('SELECT * FROM home_polls WHERE space = ?', space); return r ? { id: r.id, space: r.space, question: r.question, options: JSON.parse(r.options), by: r.by_user } : null; }
+  /** Everybody who may vote here, when that is known and there are at least two: then the poll closes by itself after the last vote. */
+  private voters(space: string): string[] | null { const l = this.d.could?.(space) ?? null; return l && l.length > 1 ? l : null; }
   private need(space: string): Poll { const p = this.get(space); if (!p) throw new HomeError(409, 'No poll is open here. Start one with .poll pizza or tacos'); return p; }
   private votes(p: Poll) { return this.d.store.all<{ user_id: string; choice: number }>('SELECT user_id, choice FROM home_votes WHERE poll_id = ? ORDER BY rowid', p.id); }
   open(space: string, by: string, a: { question: string; options: string[] }): string {
     if (this.get(space)) throw new HomeError(409, 'A poll is open here already. End it first with .endpoll');
     this.d.store.run('INSERT INTO home_polls (id, space, question, options, by_user, at) VALUES (?,?,?,?,?,?)', crypto.randomBytes(6).toString('hex'), space, a.question, JSON.stringify(a.options), by, (this.d.now ?? Date.now)());
     this.d.changed();
-    return `${a.question || 'A poll'}\n${a.options.map((o, i) => `${i + 1}. ${o}`).join('\n')}\nVote with .vote and the number. You can change your vote until someone sends .endpoll`;
+    return `${a.question || 'A poll'}\n${a.options.map((o, i) => `${i + 1}. ${o}`).join('\n')}\nVote with .vote and the number. You can change your vote until ${this.voters(space) ? 'everyone here has voted, or ' : ''}someone sends .endpoll`;
   }
   /** A number, or the start of one choice. */
   vote(space: string, userId: string, said: string | number): string {
@@ -73,7 +77,8 @@ export class Polls {
     if (!p.options[i]) throw bad(`That is not one of the choices. Vote with a number from 1 to ${p.options.length}.`);
     this.d.store.run('INSERT INTO home_votes (poll_id, user_id, choice) VALUES (?,?,?) ON CONFLICT(poll_id, user_id) DO UPDATE SET choice = excluded.choice', p.id, userId, i);
     this.d.changed();
-    return `${this.d.name(userId)} votes for ${p.options[i]}. ${this.count(p)}`;
+    const line = `${this.d.name(userId)} votes for ${p.options[i]}.`, all = this.voters(space), had = new Set(this.votes(p).map(v => v.user_id));
+    return all?.every(id => had.has(id)) ? `${line} That is everyone.\n\n${this.end(space)}` : `${line} ${this.count(p)}`;
   }
   private tally(p: Poll) { const v = this.votes(p); return p.options.map((text, i) => ({ text, voters: v.filter(x => x.choice === i).map(x => x.user_id) })); }
   private count(p: Poll) { const n = this.votes(p).length; return `${n} ${n === 1 ? 'vote' : 'votes'} so far.`; }
