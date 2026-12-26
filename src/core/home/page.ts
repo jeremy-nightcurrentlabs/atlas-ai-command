@@ -8,6 +8,7 @@ import zlib from 'node:zlib';
 import { reachOfAddress } from '../safety.ts';
 
 const MOST = 3_000_000, WAIT = 15_000, HOPS = 4;
+/** An error with shy on it: the shop is there, but does not answer a plain program. */
 export type PageOpts = { lookup?: (host: string, all: (e: Error | null, list: { address: string; family: number }[]) => void) => void; public?: (ip: string) => boolean; ca?: string;
   /** A file instead of a page, such as a calendar: any kind of text, and never only a part of it. */
   file?: { accept: string; most: number } };
@@ -29,7 +30,7 @@ function once(url: URL, signal: AbortSignal, o: PageOpts): Promise<{ to?: string
     }, res => {
       const code = res.statusCode ?? 0;
       if (code >= 300 && code < 400 && res.headers.location) { res.destroy(); return resolve({ to: res.headers.location }); }
-      if (code !== 200 || (!o.file && !/text\/html|xhtml/i.test(res.headers['content-type'] ?? ''))) { res.destroy(); return reject(new Error(`The page answered with code ${code}.`)); }
+      if (code !== 200 || (!o.file && !/text\/html|xhtml/i.test(res.headers['content-type'] ?? ''))) { res.destroy(); return reject(Object.assign(new Error(`The page answered with code ${code}.`), { shy: [401, 403, 406, 429, 503].includes(code) })); }
       const how = String(res.headers['content-encoding'] ?? '').toLowerCase();
       const body: NodeJS.ReadableStream = how === 'gzip' ? res.pipe(zlib.createGunzip()) : how === 'br' ? res.pipe(zlib.createBrotliDecompress()) : res;
       const parts: Buffer[] = []; let size = 0, over = false;

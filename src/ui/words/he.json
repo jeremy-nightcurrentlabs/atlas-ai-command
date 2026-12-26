@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "הגדרת הבטיחות שלך משאירה את העבודה מחוץ לאינטרנט, ולכן Atlas לא יכול לחפש. אפשר לשנות את זה תחת",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "כדי לחפש בעצמו, Atlas משתמש בשירותים חיצוניים. אחד מספיק כדי להתחיל. לכל אחד צריך מפתח משלך. הם מקבלים את מילות החיפוש, המחיר והאזור, ושום דבר אחר עליך.",
   "{1} of {2} requests used today. Atlas stops there.": "{1} מתוך {2} בקשות נוצלו היום. Atlas עוצר שם.",
+  "{1} of {2} pages read this month. Atlas stops there.": "{1} מתוך {2} דפים נקראו החודש. שם Atlas עוצר.",
   "{1} of {2} searches used this month. Atlas stops there.": "{1} מתוך {2} חיפושים נוצלו החודש. Atlas עוצר שם.",
   "Most requests a day": "מספר הבקשות המרבי ביום",
+  "Most pages a month": "מספר הדפים המרבי בחודש",
   "Most searches a month": "מספר החיפושים המרבי בחודש",
   "Add a key": "הוספת מפתח",
   "Remove the key for {1}?": "להסיר את המפתח של {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "תאריך ושעה",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "מילות החיפוש נשלחות ל-Brave, ואז Atlas פותח את הדפים של החנויות שהוא מוצא.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "סוג הרכב, הגבולות שהגדרת והמיקוד שלך נשלחים ל-MarketCheck. הוא מכיר רכבים אצל סוחרים בארצות הברית, לא אצל מוכרים פרטיים. על רכב שחדש לך, Atlas שואל גם את NHTSA, הרשות לבטיחות בדרכים, לגבי ה-VIN שלו ולגבי קריאות לתיקון (ריקול).",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "דברים חדשים ומשומשים, וגם רכבים, ממוכרים. מילות החיפוש, גבולות המחיר והמיקוד ששמרת או הקלדת נשלחים ל-eBay. צריך App ID ו-Cert ID לסביבת הייצור (production). eBay שואל איך מטפלים בהודעות על מחיקת חשבון: Atlas לא שומר דבר על החברים ב-eBay."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "דברים חדשים ומשומשים, וגם רכבים, ממוכרים. מילות החיפוש, גבולות המחיר והמיקוד ששמרת או הקלדת נשלחים ל-eBay. צריך App ID ו-Cert ID לסביבת הייצור (production). eBay שואל איך מטפלים בהודעות על מחיקת חשבון: Atlas לא שומר דבר על החברים ב-eBay.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "לא נחוץ כדי להתחיל. כשחנות לא עונה ל-Atlas, או שהדף שלה לא מציג מחיר, Firecrawl פותח את הדף הזה במקומו. רק הכתובת של הדף נשלחת אל Firecrawl. כל דף עולה קרדיט אחד מהתוכנית שלך."
 }

@@ -2,3 +2,6 @@
 
 # the test gives a wrong key on purpose
 9c76162839a3d0ee994f400b5b12b49bf6eeee1c:test/connectors.test.ts:generic-api-key:76
+
+# a made-up pass that the pretend eBay of the test hands out
+bcf7eae404a9a2abb7754b08a137051f2606e972:test/home-shopping.test.ts:generic-api-key:30

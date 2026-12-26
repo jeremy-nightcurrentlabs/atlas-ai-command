@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Din sikkerhedsindstilling holder arbejdet væk fra internettet, så Atlas kan ikke søge. Du kan ændre det under",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "For at lede af sig selv bruger Atlas tjenester udefra. En er nok til at begynde med. Hver af dem kræver din egen nøgle. De får søgeordene, prisen og området og intet andet om dig.",
   "{1} of {2} requests used today. Atlas stops there.": "{1} af {2} forespørgsler brugt i dag. Atlas stopper der.",
+  "{1} of {2} pages read this month. Atlas stops there.": "{1} af {2} sider læst denne måned. Der stopper Atlas.",
   "{1} of {2} searches used this month. Atlas stops there.": "{1} af {2} søgninger brugt i denne måned. Dér stopper Atlas.",
   "Most requests a day": "Højeste antal forespørgsler om dagen",
+  "Most pages a month": "Flest sider om måneden",
   "Most searches a month": "Flest søgninger pr. måned",
   "Add a key": "Tilføj en nøgle",
   "Remove the key for {1}?": "Fjern nøglen til {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Dato og tid",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Ordene, du søger efter, sendes til Brave, og Atlas åbner derefter siderne i de butikker, den finder.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Biltypen, de grænser, du sætter, og dit postnummer (ZIP) sendes til MarketCheck. Det kender biler hos forhandlere i USA, ikke private sælgere. For en bil, der er ny for dig, spørger Atlas også NHTSA, den amerikanske myndighed for trafiksikkerhed, om dens stelnummer (VIN) og om tilbagekaldelser.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Nye og brugte ting samt biler fra sælgere. De ord, du søger efter, dine prisgrænser og det postnummer (ZIP), du har gemt eller skrevet, sendes til eBay. Du skal bruge et App ID og et Cert ID til produktion. eBay spørger, hvordan du håndterer beskeder om slettede konti: Atlas gemmer intet om deres medlemmer."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Nye og brugte ting samt biler fra sælgere. De ord, du søger efter, dine prisgrænser og det postnummer (ZIP), du har gemt eller skrevet, sendes til eBay. Du skal bruge et App ID og et Cert ID til produktion. eBay spørger, hvordan du håndterer beskeder om slettede konti: Atlas gemmer intet om deres medlemmer.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Ikke nødvendig for at komme i gang. Når en butik ikke svarer Atlas, eller dens side ikke viser en pris, åbner Firecrawl den ene side i stedet. Kun sidens adresse sendes til Firecrawl. Hver side koster én kredit af dit abonnement."
 }

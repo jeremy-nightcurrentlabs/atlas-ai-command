@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "A biztonsági beállításod nem engedi ki a munkát az internetre, ezért az Atlas nem tud keresni. Ezt itt módosíthatod:",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Ahhoz, hogy az Atlas magától keressen, külső szolgáltatásokat használ. Kezdésnek egy is elég. Mindegyikhez saját kulcs kell. A keresés szavait, az árat és a környéket kapják meg, mást nem tudnak meg rólad.",
   "{1} of {2} requests used today. Atlas stops there.": "Ma {1}/{2} kérés felhasználva. Az Atlas itt megáll.",
+  "{1} of {2} pages read this month. Atlas stops there.": "{1} / {2} oldal beolvasva ebben a hónapban. Az Atlas ott megáll.",
   "{1} of {2} searches used this month. Atlas stops there.": "Ebben a hónapban {1}/{2} keresés felhasználva. Az Atlas itt megáll.",
   "Most requests a day": "Legtöbb kérés naponta",
+  "Most pages a month": "Legfeljebb ennyi oldal havonta",
   "Most searches a month": "Legtöbb keresés havonta",
   "Add a key": "Kulcs hozzáadása",
   "Remove the key for {1}?": "Eltávolítod a kulcsot ehhez: {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Dátum és idő",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "A keresett szavak a Brave-hez kerülnek, majd az Atlas megnyitja a talált boltok oldalait.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Az autó fajtája, a megadott határok és az irányítószámod a MarketCheckhez kerül. Az Egyesült Államok kereskedőinél lévő autókat ismeri, a magáneladókét nem. Ha egy autó új neked, az Atlas az NHTSA-t, a közúti biztonsági hivatalt is megkérdezi az alvázszámáról (VIN) és a visszahívásokról.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Új és használt dolgok, valamint autók eladóktól. A keresett szavak, az árhatáraid és az elmentett vagy beírt irányítószám az eBayhez kerül. Éles használatra szóló App ID és Cert ID kell hozzá. Az eBay megkérdezi, hogyan kezeled a fióktörlési értesítéseket: az Atlas semmit nem tárol az eBay tagjairól."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Új és használt dolgok, valamint autók eladóktól. A keresett szavak, az árhatáraid és az elmentett vagy beírt irányítószám az eBayhez kerül. Éles használatra szóló App ID és Cert ID kell hozzá. Az eBay megkérdezi, hogyan kezeled a fióktörlési értesítéseket: az Atlas semmit nem tárol az eBay tagjairól.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "A kezdéshez nem kell. Ha egy bolt nem válaszol az Atlasnak, vagy az oldalán nincs ár, a Firecrawl nyitja meg helyette azt az egy oldalt. A Firecrawl csak az oldal címét kapja meg. Minden oldal egy kreditbe kerül a csomagodból."
 }

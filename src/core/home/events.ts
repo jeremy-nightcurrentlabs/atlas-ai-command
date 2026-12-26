@@ -46,7 +46,7 @@ export function readEvents(input: string, now: number, home = ''): Ask {
   const take = (re: string, use: (m: RegExpExecArray) => void) => { const m = new RegExp(`${re}(?= )`, 'i').exec(s); if (!m) return false; use(m); s = `${s.slice(0, m.index)} ${s.slice(m.index + m[0].length)}`; return true; };
   const date = (mo: string, d: string) => { const m = month(mo); let n = away(d0.getFullYear(), m, Number(d)); if (new Date(d0.getFullYear(), m, Number(d)).getMonth() !== m) throw new HomeError(400, 'That date does not exist.'); if (n < 0) n = away(d0.getFullYear() + 1, m, Number(d)); return n; };
   const ask: Pick<Ask, 'free' | 'kids' | 'avoid' | 'fresh'> = {};
-  const until = (a: number, b: number, w: string) => { from = a; to = b < a ? a : b; when = w; }, day = (n: number) => dayWords(plus(now, n));
+  const until = (a: number, b: number, w: string) => { from = a; to = Math.max(a, b); when = w; }, day = (n: number) => dayWords(plus(now, n));
   s = s.replace(new RegExp(` (${DAYNAME}|today|tonight|tomorrow|weekend|kids|children|family),(?= )`, 'gi'), ' $1');
   if (/^ (?:only |just |what is |what's |whats |anything )?new(?: (?:ones?|events?|things))?(?= (?:in|near|around|at|this|next|for|free|on|today|tonight|tomorrow) )/i.test(s)) { ask.fresh = true; s = s.replace(/^ (?:only |just |what is |what's |whats |anything )?new(?: (?:ones?|events?|things))?/i, ''); }
   if (take(' (?:only|just)(?: the| what is| what\'s)? new(?: ones?| events?)?', () => {})) ask.fresh = true;
@@ -129,8 +129,7 @@ export function fitsEvent(e: Happening, a: Ask, pageIsLocal: boolean): boolean {
   if (e.day > a.to || last < a.from) return false;
   if (!e.town) return pageIsLocal;
   const there = plain(e.town).replace(/(?: \d{5}(?: \d{4})?)?(?: usa?| united states)?$/, ''), its = townOf(there).state;
-  if (!` ${there} `.includes(` ${town} `) || (state && its && its !== state)) return false;
-  return true;
+  return ` ${there} `.includes(` ${town} `) && !(state && its && its !== state);
 }
 export type WhatsOn = { events: Happening[]; pages: Hit[]; left?: string };
 /** The same event of the same day, whatever page it stands on. */

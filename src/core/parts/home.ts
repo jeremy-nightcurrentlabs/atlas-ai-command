@@ -10,7 +10,7 @@ import { plainWhen, type Reminder } from '../reminders.ts';
 import { readReminder, WHEN_HELP } from '../home/when.ts';
 import { OTHERS, readWhom } from '../home/whom.ts';
 import { aheadOf, readZone, sayAhead, sayRepeat, shortest } from '../home/zone.ts';
-import { HomeError, links, pageFacts, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
+import { HomeError, links, readSearch, sayWords, Search, SERVICES, type Find, type Kind, type ServiceKind, type Looked, type Spec } from '../home/search.ts';
 import { findLine, Finds, type News, type Saved } from '../home/finds.ts';
 import { nameFor, sayElsewhere, sayLooked, sayNews, serviceNames, severalThings } from '../home/answer.ts';
 import { CarChecks, reviewCars } from '../home/cars.ts';
@@ -178,7 +178,7 @@ function install(d: PartDeps) {
     const p = core.people.get(userId)!;
     if (/^https:/i.test(theme)) {
       await core.safety.allowUrl(theme); count(p);
-      let f; try { const pg = await (hooks.page ?? readShop)(theme, signal); f = pageFacts(pg.html); } catch { throw new HomeError(502, 'That page could not be read. Some shops only let people in. Try a page of another shop.'); }
+      let f; try { f = await search.product(theme, signal); } catch { throw new HomeError(502, 'That page could not be read. Some shops only let people in. Try a page of another shop.'); }
       if (!f?.title || f.price === null || f.money !== 'USD') throw new HomeError(422, 'I could not find one price in dollars on that page. Try the page of a single product.');
       return { key: theme, title: f.title, url: theme, where: new URL(theme).hostname.replace(/^www\./, ''), price: f.price, money: f.money, note: '' };
     }
@@ -640,7 +640,7 @@ function install(d: PartDeps) {
 
   const words = (b: any, max = 300): string => { if (typeof b?.text !== 'string' || !b.text.trim()) throw d.fail(400, 'Type a few words first.'); if (b.text.length > max) throw d.fail(400, `That is too long. Use up to ${max} letters.`); return b.text.trim(); };
   const kindOf = (v: unknown): 'item' | 'car' => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };
-  const serviceOf = (v: unknown): ServiceKind => (v === 'ebay' ? v : kindOf(v));
+  const serviceOf = (v: unknown): ServiceKind => (v === 'ebay' || v === 'reader' ? v : kindOf(v));
   const spaceOf = (v: unknown): string => { if (v === undefined || v === null || v === '') return HERE; if (typeof v !== 'string' || v.length > 300 || !(v === HERE || core.parts.channels?.rooms().some((r: any) => r.space === v))) throw d.fail(400, 'Atlas is not in that room.'); return v.slice(0, 80); };
   const savedView = (s: Saved) => ({ ...s, spec: s.userId !== 'owner' && s.spec.mine ? { ...s.spec, zip: undefined } : s.spec, words: sayWords(s.kind, s.spec), userName: nameOf(s.userId), running: finds.running(s.id), found: finds.found(s.id), links: links(s.kind, s.spec) });
   const SAFE = /^\.(?:help|status|brains|a|b|c|d|answer|guess|bid|next|item|repeat|done|finished|reveal|scores|leaderboard|trivia|price|(?:find|search)(?!\s+home\s+(?:\d{5}|off|none)\s*$)|cars?(?!\s+(?:watch|add|remove|delete|stop|pause|resume|review)\b)|(?:watchlist|wl)(?=\s*$|\s+(?:list|show|changes|news|history|(?:find|elsewhere|now|check|run)(?:\s+#?\d{1,3})?)\s*$)|stop|new|good|bad|draw|no|poll|vote|endpoll|bet|wager|bank|ask|pic|model(?!\s+\S)|research|deepdive|events|event|stats|recap(?!\s+(?:on|off))|chatter(?!\s+(?:on|off|start|stop|quiet))|alive(?!\s+(?:on|off|start|stop|quiet))|paper(?!\s+start\s+over))\b/i;

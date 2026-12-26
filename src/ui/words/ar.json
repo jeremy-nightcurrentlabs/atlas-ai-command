@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "إعداد الأمان لديك يمنع العمل من الوصول إلى الإنترنت، فلا يستطيع Atlas البحث. يمكنك تغيير ذلك من",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "ليبحث Atlas من تلقاء نفسه، يستخدم خدمات خارجية. تكفي واحدة للبدء. تحتاج كل منها إلى مفتاح خاص بك. تصلها كلمات البحث والسعر والمنطقة، ولا شيء آخر عنك.",
   "{1} of {2} requests used today. Atlas stops there.": "استُخدم {1} من {2} من الطلبات اليوم. يتوقف Atlas هناك.",
+  "{1} of {2} pages read this month. Atlas stops there.": "تمت قراءة {1} من {2} صفحة هذا الشهر. يتوقف Atlas عند ذلك.",
   "{1} of {2} searches used this month. Atlas stops there.": "استُخدم {1} من {2} من عمليات البحث هذا الشهر. يتوقف Atlas هناك.",
   "Most requests a day": "أكبر عدد للطلبات في اليوم",
+  "Most pages a month": "أقصى عدد من الصفحات في الشهر",
   "Most searches a month": "أكبر عدد لعمليات البحث في الشهر",
   "Add a key": "إضافة مفتاح",
   "Remove the key for {1}?": "إزالة مفتاح {1}؟",
@@ -5756,5 +5758,6 @@
   "Date and time": "التاريخ والوقت",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "تُرسل الكلمات التي تبحث عنها إلى Brave، ثم يفتح Atlas صفحات المتاجر التي يجدها.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "يُرسل نوع السيارة والحدود التي وضعتها ورمز ZIP البريدي إلى MarketCheck. وهو يعرف السيارات لدى الوكلاء في الولايات المتحدة، لا لدى البائعين الأفراد. وعن السيارة الجديدة عليك، يسأل Atlas أيضًا NHTSA، هيئة السلامة على الطرق، عن رقم هيكلها (VIN) وعن عمليات الاستدعاء.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "أشياء جديدة ومستعملة، وسيارات، من بائعين. تُرسل إلى eBay كلمات بحثك وحدود السعر ورمز ZIP البريدي الذي حفظته أو كتبته. تحتاج إلى App ID و Cert ID للاستخدام الفعلي (production). يسأل eBay كيف تتعامل مع إشعارات حذف الحسابات: لا يحتفظ Atlas بأي شيء عن أعضاء eBay."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "أشياء جديدة ومستعملة، وسيارات، من بائعين. تُرسل إلى eBay كلمات بحثك وحدود السعر ورمز ZIP البريدي الذي حفظته أو كتبته. تحتاج إلى App ID و Cert ID للاستخدام الفعلي (production). يسأل eBay كيف تتعامل مع إشعارات حذف الحسابات: لا يحتفظ Atlas بأي شيء عن أعضاء eBay.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "لا تحتاج إليه للبدء. عندما لا يجيب متجر Atlas، أو لا تعرض صفحته سعرًا، يفتح Firecrawl تلك الصفحة وحدها بدلًا منه. يُرسل إلى Firecrawl عنوان تلك الصفحة فقط. كل صفحة تكلف رصيدًا واحدًا من خطتك."
 }

@@ -1269,8 +1269,10 @@
   "Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under": "Vaše nastavení bezpečnosti nepouští práci na internet, takže Atlas nemůže hledat. Můžete to změnit v",
   "To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.": "Aby Atlas mohl hledat sám, používá vnější služby. Pro začátek stačí jedna. Každá potřebuje váš vlastní klíč. Dostanou hledaná slova, cenu a oblast a nic dalšího o vás.",
   "{1} of {2} requests used today. Atlas stops there.": "Dnes použité požadavky: {1} z {2}. Tam Atlas skončí.",
+  "{1} of {2} pages read this month. Atlas stops there.": "Tento měsíc přečteno {1} z {2} stránek. Tam se Atlas zastaví.",
   "{1} of {2} searches used this month. Atlas stops there.": "Využitá vyhledávání tento měsíc: {1} z {2}. Potom se Atlas zastaví.",
   "Most requests a day": "Nejvíc požadavků za den",
+  "Most pages a month": "Nejvíce stránek za měsíc",
   "Most searches a month": "Nejvyšší počet vyhledávání za měsíc",
   "Add a key": "Přidat klíč",
   "Remove the key for {1}?": "Odebrat klíč pro službu {1}?",
@@ -5756,5 +5758,6 @@
   "Date and time": "Datum a čas",
   "The words you search for are sent to Brave, and Atlas then opens the pages of the shops it finds.": "Slova, která hledáte, se posílají službě Brave a Atlas pak otevře stránky obchodů, které najde.",
   "The kind of car, the limits you set and your ZIP code are sent to MarketCheck. It knows cars at dealers in the United States, not private sellers. For a car that is new to you, Atlas also asks NHTSA, the road safety office, about its VIN and about recalls.": "Druh auta, vámi nastavené meze a vaše PSČ (ZIP) se posílají službě MarketCheck. Zná auta u prodejců ve Spojených státech, ne soukromé prodejce. U auta, které je pro vás nové, se Atlas ptá také NHTSA, amerického úřadu pro bezpečnost silničního provozu, na jeho VIN a na svolávací akce.",
-  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Nové i použité věci a auta od prodejců. Hledaná slova, vaše cenové meze a uložené nebo napsané PSČ (ZIP) se posílají službě eBay. Potřebujete App ID a Cert ID pro produkci. eBay se ptá, jak řešíte oznámení o smazání účtu: Atlas o jejích členech nic neukládá."
+  "New and used things, and cars, from sellers. The words you search for, your price limits, and the ZIP code you saved or typed are sent to eBay. You need an App ID and a Cert ID for production. eBay asks how you handle account deletion notices: Atlas keeps nothing about its members.": "Nové i použité věci a auta od prodejců. Hledaná slova, vaše cenové meze a uložené nebo napsané PSČ (ZIP) se posílají službě eBay. Potřebujete App ID a Cert ID pro produkci. eBay se ptá, jak řešíte oznámení o smazání účtu: Atlas o jejích členech nic neukládá.",
+  "Not needed to start. When a shop does not answer Atlas, or its page shows no price, Firecrawl opens that one page instead. Only the address of that page is sent to Firecrawl. Each page costs one credit of your plan.": "Pro začátek není potřeba. Když obchod Atlasu neodpoví nebo jeho stránka neukáže cenu, otevře tu jednu stránku místo něj Firecrawl. Firecrawlu se posílá jen adresa té stránky. Každá stránka stojí jeden kredit z vašeho tarifu."
 }

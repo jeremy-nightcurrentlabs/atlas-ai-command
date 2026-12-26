@@ -325,7 +325,7 @@ function keyBox(s) {
       h('p', { class: 'home-p' }, 'Make an account and a key on ', away(s.signUp, `the page of ${s.name}`), ', then paste the key here. It stays in a file on this PC and is only sent to that service.'),
       h('div', { class: 'field' }, h('label', { for: 'hk-key', text: s.two ? s.two[0] : 'The key' }), key), secret ? h('div', { class: 'field' }, h('label', { for: 'hk-secret', text: s.two[1] }), secret) : null, err,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(false), text: 'Cancel' }), go));
-  }, { calm: true }).then(ok => { if (ok) { toast('Saved. Atlas can search now.'); load(); } });
+  }, { calm: true }).then(ok => { if (ok) { toast(s.pages ? 'Saved.' : 'Saved. Atlas can search now.'); load(); } });
 }
 
 function drawServices() {
@@ -339,8 +339,8 @@ function drawServices() {
       return h('div', { class: 'home-service' },
         h('div', { class: 'row' }, h('span', { class: 'strong grow', text: s.name }), h('span', { class: `pill ${s.ready ? 'go' : 'grey'}` }, s.ready ? icon('check', 14) : null, s.ready ? 'Ready' : 'No key yet')),
         h('p', { class: 'row-sub', text: s.what }),
-        s.ready ? h('p', { class: 'row-sub', text: s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
-        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: s.per === 'day' ? 'Most requests a day' : 'Most searches a month' }), cap) : null,
+        s.ready ? h('p', { class: 'row-sub', text: s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : s.pages ? `${num(s.used)} of ${num(s.cap)} pages read this month. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
+        s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: s.per === 'day' ? 'Most requests a day' : s.pages ? 'Most pages a month' : 'Most searches a month' }), cap) : null,
         h('div', { class: 'row wrap' },
           h('button', { type: 'button', class: `btn small${s.ready ? '' : ' primary'}`, 'data-key': 'hk-' + s.id, onclick: () => keyBox(s) }, icon('key', 15), h('span', { text: s.ready ? 'Change the key' : 'Add a key' })),
           s.ready ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'hkr-' + s.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the key for ${s.name}?`, 'Atlas cannot search with it any more until you add one again.', 'Remove it')) act(b, async () => { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: null } }); toast('The key is removed from this PC.'); await load(); }); } }, h('span', { text: 'Remove' })) : away(s.signUp, 'Get a key', 'btn small')));

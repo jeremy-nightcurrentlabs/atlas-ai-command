@@ -127,6 +127,7 @@ you choose to share with. This is what it does and does not defend against today
 - The links to eBay, Facebook and Google send nothing until you press them. They open in your own browser.
 
 - With keys for eBay (an App ID and a Cert ID), the words, the price limits and the ZIP code also go to api.ebay.com. The pass eBay gives in return is kept in memory only. What sellers write never reaches a model.
+- With a key for Firecrawl, a page of a shop that does not answer Atlas, or that shows no price, is opened by Firecrawl. It gets the address of that page and nothing else, at most three pages for each search and 400 a month, which you can change. Atlas asks for plain reading only, not for a disguise, and never sends it pages of Facebook and other social networks, Craigslist or eBay.
 - For a car that is new to a search, its VIN, or its make, model and year, goes to vpic.nhtsa.dot.gov and api.nhtsa.gov, the road safety office of the United States, at most 300 times a day.
 - The ZIP code and town a person saves are kept on this PC only, and go when the person is removed.
 
