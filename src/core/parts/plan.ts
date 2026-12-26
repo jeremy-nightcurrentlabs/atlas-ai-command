@@ -108,6 +108,8 @@ function install(d: PartDeps) {
       for (const l of rows) if (l.check && !l.check.page && page) l.check.page = page;      // left out: the page that is being made is meant
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const failed = (key: string) => tries.get('failed ' + key) ?? 0;
+      // A model sent its first list with every line ticked, and told what it had seen, before it had done anything at all.
+      if (rows.some(l => l.done && !l.check) && !job.touchedAny?.length && !job.messages?.some(m => m.role === 'tool' && !/^(?:keep_plan|how_to|read_|list_|search_|code_|find_)/.test(m.name ?? '')) ) { for (const l of rows) if (!l.check) { l.done = false; l.seen = ''; } says.push('Nothing was ticked: in this answer nothing was changed or tried yet. A line is ticked only after the work is done and was seen to work. Do the first line now'); }
       const next: PlanLine[] = [];
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
       const checkFor = (l: typeof rows[number], was?: PlanLine) => !can || (tries.get(l.what.toLowerCase()) ?? 0) >= MOST_VAIN || (!l.check && l.done && l.seen && failed(l.what.toLowerCase()) >= 3) ? undefined : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
