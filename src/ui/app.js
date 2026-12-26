@@ -272,10 +272,10 @@ function drawChrome() {
 
 // ---- a reminder has come due: a message that stays until it is dismissed ----
 function onReminder(r) {
-  const mine = !r.userId || r.userId === 'owner';
-  const title = r.kind === 'ask' ? (mine ? 'Your scheduled request has been answered' : `A scheduled request for ${approvals.personName(r.userId)} has been answered`) : (mine ? 'Reminder' : `Reminder for ${approvals.personName(r.userId)}`);
-  notice(title, [r.text, r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
-    { ico: icon('bell', 20), okLabel: 'Dismiss', key: `${r.id}:${r.dueAt}` });
+  const whom = r.forId && r.forId !== 'room' ? r.forId : r.userId, mine = !whom || whom === 'owner';
+  const title = r.kind === 'ask' ? (mine ? 'Your scheduled request has been answered' : `A scheduled request for ${approvals.personName(r.userId)} has been answered`) : (mine ? 'Reminder' : `Reminder for ${approvals.personName(whom)}`);
+  notice(title, [r.text, r.early ? `Ahead of time: this is for ${when(r.dueAt)}.` : '', r.answer ? `Atlas answers: ${r.answer}` : '', r.late ? `This was meant for ${when(r.dueAt)}. Atlas was not running then.` : ''],
+    { ico: icon('bell', 20), okLabel: 'Dismiss', key: `${r.id}:${r.dueAt}${r.early ? ':early' : ''}` });
 }
 
 // ---- when Atlas stops answering ----

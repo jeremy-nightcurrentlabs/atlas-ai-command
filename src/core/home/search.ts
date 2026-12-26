@@ -327,8 +327,8 @@ export class Search {
   /** An answer without results has no "web" in it, but says that it is a search. Anything else is not an answer Atlas knows. */
   private hits(j: any): any[] { if (Array.isArray(j?.web?.results)) return j.web.results; if (j?.type === 'search' && !j.web) return []; throw new HomeError(502, `${SERVICES.item.name} answered in a way Atlas does not know, so I cannot say what is there.`); }
   /** Any page of the web about something, best first. */
-  async web(q: string, signal: AbortSignal): Promise<{ url: string; title: string; about: string }[]> {
-    const j = await this.ask('item', '/res/v1/web/search', { q: q.slice(0, 380), count: '10', country: 'US', text_decorations: 'false', safesearch: 'strict' }, signal), out: { url: string; title: string; about: string }[] = [];
+  async web(q: string, signal: AbortSignal, lately = false): Promise<{ url: string; title: string; about: string }[]> {
+    const j = await this.ask('item', '/res/v1/web/search', { q: q.slice(0, 380), count: '10', country: 'US', text_decorations: 'false', safesearch: 'strict', ...(lately ? { freshness: 'pw' } : {}) }, signal), out: { url: string; title: string; about: string }[] = [];
     for (const r of this.hits(j)) { let u: URL; try { u = new URL(r.url); } catch { continue; } if (u.protocol === 'https:' && !u.username && !u.password && !/\.pdf$/i.test(u.pathname) && !out.some(x => x.url === u.href)) out.push({ url: u.href, title: letters(r.title) || u.hostname, about: letters(r.description, 300) }); }
     return out;
   }

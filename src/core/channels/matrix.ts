@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import type { Channel, ChannelStatus, Incoming, Reply } from './types.ts';
+import type { Channel, ChannelStatus, Incoming, Mention, Reply } from './types.ts';
 import { MatrixCrypto } from './matrix-crypto.ts';
 import { escapeHtml, toHtml } from './html.ts';
 import { writeFileAtomic } from '../paths.ts';
@@ -50,6 +50,13 @@ function textContent(text: string, msgtype: string): Record<string, unknown> {
   const html = toHtml(text);
   // The HTML form is added only when it says more than the plain words do.
   return html && html !== `<p>${escapeHtml(text)}</p>` ? { msgtype, body: text, format: 'org.matrix.custom.html', formatted_body: html } : { msgtype, body: text };
+}
+
+/** Calls people by name, so that their own program can tell them. Both the list and the link are part of the message, and so encrypted with it. */
+export function withMention(text: string, m: Mention): Record<string, unknown> {
+  const c = textContent(text, 'm.text'), ids = m.ids.filter(id => /^@[^\s:"<>]+:[^\s"<>]+$/.test(id)).slice(0, 5);
+  if (ids[0] && m.name) { const html = String(c.formatted_body ?? toHtml(text)), name = escapeHtml(m.name), at = html.indexOf(name); if (at >= 0) Object.assign(c, { format: 'org.matrix.custom.html', formatted_body: `${html.slice(0, at)}<a href="https://matrix.to/#/${enc(ids[0])}">${name}</a>${html.slice(at + name.length)}` }); }
+  return { ...c, 'm.mentions': { ...(ids.length ? { user_ids: ids } : {}), ...(m.room ? { room: true } : {}) } };
 }
 
 function pngSize(png: Buffer): { w?: number; h?: number } {
@@ -509,7 +516,8 @@ export class MatrixChannel implements Channel {
   private replyIn(roomId: string): MatrixReply {
     let last = '';
     return {
-      say: async text => { last = await this.sendText(roomId, text); },
+      say: async (text, mention) => { last = mention ? await this.send(roomId, 'm.room.message', withMention(text, mention)) : await this.sendText(roomId, text); },
+      members: () => { const r = this.rooms.get(roomId); return r?.loaded ? [...r.members].filter(([who, m]) => m === 'join' && who !== this.d?.userId).map(([who]) => who) : null; },
       notice: async text => { await this.sendText(roomId, text, 'm.notice'); },
       update: async text => {
         if (!last) { last = await this.sendText(roomId, text); return; }
