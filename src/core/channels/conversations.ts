@@ -358,7 +358,7 @@ export class Conversations {
       case 'new': this.talks.delete(this.talkKey(space, person.id)); return this.say(reply, 'Done. I have forgotten our conversation in this room. We start fresh.');
       case 'stop': {
         const mine = [...this.core.jobs.live.values()].filter(j => j.userId === person.id && j.space === space && !j.result);
-        if (!mine.length) return this.say(reply, home?.stopGame(space) ? 'The game is over. Start another with .trivia or .price.' : 'Nothing of yours is running or waiting from this room.');
+        if (!mine.length) return this.say(reply, home?.stopGame(space, person.id) || 'Nothing of yours is running or waiting from this room.');
         for (const j of mine) { const p = this.pending.get(j.id); if (p) p.quiet = true; }
         for (const j of mine) await this.core.jobs.stopJob(j.id);
         return this.say(reply, mine.length === 1 ? 'Stopped.' : `Stopped your ${mine.length} requests.`);

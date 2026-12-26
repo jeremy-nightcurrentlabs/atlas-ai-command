@@ -323,7 +323,7 @@ Rules, made for people who do not see small print well:
   the menu below, with a word on every item. Eleven items is the limit: Dashboard, Home, Try it, Proof, Brains,
   Mesh, Workspace, People, Tools, Activity, Safety. On a phone the menu is a grid at the bottom,
   and the open item is marked by a tint. The eleven names are the same at every width.
-- **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Home: Assistant, Reminders, Searches, Games; Brains: Your brains, Models; Tools:
+- **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Home: Assistant, Reminders, Searches, Games, Paper trading; Brains: Your brains, Models; Tools:
   Tools, Your own tools, Connectors; Activity: Activity, Usage; People: People, Chat, Pool;
   Safety: Overview, Your choices, Safeguards, Other people, Clean up),
   two to a row on a phone so none is hidden.

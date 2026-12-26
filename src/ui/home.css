@@ -60,3 +60,33 @@
   .home-log { min-height: 220px; }
   .home-price { flex-basis: 70px; }
 }
+
+/* Bets, polls and paper trading. */
+.home-bets { margin-bottom: 16px; }
+.home-bets summary { cursor: pointer; min-height: 32px; color: var(--brass); font-weight: 600; font-size: 15px; }
+.home-bets form { margin-top: 10px; }
+#hg-stake { width: 130px; }
+.home-bets .seg-buttons, #home-poll .seg-buttons { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+#hp-q, #hp-o { width: 100%; }
+#home-poll > .note { margin: 0 0 12px; }
+.home-votes { display: grid; gap: 8px; margin-bottom: 14px; }
+.home-vote { position: relative; overflow: hidden; justify-content: flex-start; text-align: start; white-space: normal; min-height: 48px; overflow-wrap: anywhere; }
+.home-vote > * { position: relative; }
+.home-vote .row-sub { display: block; font-weight: 400; }
+.home-vote.on { border-color: var(--brass); }
+.home-vote > .home-vote-bar { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--go-wash); }
+
+.home-up, .home-down { direction: ltr; unicode-bidi: isolate; }
+.home-up { color: var(--go); }
+.home-down { color: var(--stop); }
+.pt-worth { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font: 700 30px/1.25 var(--font-body); font-variant-numeric: tabular-nums; }
+.pt-gain { font-size: 17px; font-weight: 600; }
+.pt-num { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.home-points .grow > .row-sub { display: block; }
+#screen-home-paper .stack > .panel > .note { margin: 0 0 12px; }
+#pt-trade .seg-buttons { display: flex; width: fit-content; }
+.pt-fields { gap: 0 20px; }
+#pt-symbol, #pt-amount { width: 170px; }
+#pt-add { width: 110px; }
+.pt-add { margin-top: 12px; }
+#pt-service .home-p { margin: 10px 0 12px; }

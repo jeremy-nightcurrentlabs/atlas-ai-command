@@ -604,7 +604,7 @@ export async function grantFolder(id: FolderId, write: boolean, o: { sys?: Sys; 
 
 /** What a previous Atlas service install leaves at the top of its data folder. Anything else means someone else put it there. */
 export const DATA_FILES = new Set(['token', 'runtime.json', 'service.json', 'atlas.db', 'atlas.db-shm', 'atlas.db-wal', 'atlas.db-journal', 'core.lock', 'engine-key',
-  'engines-running.json', '.private', 'catalog.json', 'downloads.json', 'connector-keys.json', 'connector-signins.json', 'chatgpt-signin.json', 'pool-keys.json', 'matrix.json', 'reset-pin', 'reset-pin.txt']);
+  'engines-running.json', '.private', 'catalog.json', 'downloads.json', 'connector-keys.json', 'home-keys.json', 'paper-keys.json', 'connector-signins.json', 'chatgpt-signin.json', 'pool-keys.json', 'matrix.json', 'reset-pin', 'reset-pin.txt']);
 export const DATA_FOLDERS = new Set(['engines', 'models', 'spaces', 'logs', 'connectors', 'workspace-kept', 'codemap', 'confine', 'cache', 'helpers', 'grok']);
 const DATA_TEMP = /^(?:[\w.-]+\.\d+\.tmp|acl-\d+\.tmp|service\.json\.tmp)$/;
 
