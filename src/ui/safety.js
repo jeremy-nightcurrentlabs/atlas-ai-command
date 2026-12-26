@@ -3,7 +3,7 @@
 // Five short tabs, so nobody has to read it all to find one thing: Overview, Your choices, Safeguards, Other people
 // and Clean up. The first says how things stand and leads to the others. They share one picture of the core, read here.
 // A title and a state are always in sight; the explanation is one press away ("Show more").
-import { h, s, swap, api, act, toast, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural, cap } from './util.js';
+import { h, s, swap, api, act, toast, notice, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural, cap } from './util.js';
 import { icon } from './icons.js';
 import { remember, loadGuards, guardGroups, fixedPanel, inLine } from './guards.js';
 import { loadContent, contentPanels } from './content.js';
@@ -35,6 +35,7 @@ function listen(l) {
   live = l;
   live.on('safety', v => { if (v) { view = v; error = ''; render(); } });
   live.on('look', render);
+  live.on('self-check', n => { loadSelf(); notice('Atlas checked itself', [n.changed ? plural(n.changed, 'thing has changed', 'things have changed') : plural(n.trouble, 'thing needs a look', 'things need a look'), 'See it on the Safety screen.'], { ico: 'safety', key: 'self-check' }); });
   // A safeguard was lifted, put back, or its time ran out: read the list again.
   live.on('state', st => { const k = JSON.stringify(st.guards?.lifted || []); if (k !== guardsKey) { guardsKey = k; loadGuardList(); } });
 }
@@ -51,7 +52,7 @@ const tab = (title, lead, build, more) => ({
 
 export const overview = tab('Safety', 'See that Atlas is protected.', () => [
   els.verdict = h('div', { id: 'safety-verdict' }),
-  h('div', { class: 'safety-two' }, panel('glance'), panel('checks'))], loadGuardList);
+  h('div', { class: 'safety-two' }, panel('glance'), panel('checks'), panel('self', 'panel wide'))], () => { loadGuardList(); loadSelf(); });
 export const choices = tab('Your choices', 'You can change these back at any time.', () => [
   h('div', { class: 'safety-two' }, panel('reach', 'panel wide'), panel('pin'), panel('start'), panel('net', 'panel wide'))], loadStart);
 export const safeguards = tab('Safeguards', 'What models may not do without you.', () => [
@@ -199,6 +200,28 @@ function renderChecks() {
       d.addEventListener('toggle', () => opened.set(c.id, d.open));
       return h('li', { class: 'check' }, d);
     })));
+}
+
+let self = null, selfError = '', selfBusy = false;
+async function loadSelf() { try { self = await api('/api/self-check'); selfError = ''; } catch (e) { selfError = e.message; } renderSelf(); }
+/** Atlas checks itself every night: what has changed since the owner last said that it was fine. */
+function renderSelf() {
+  if (!els.self) return;
+  const title = h('div', { class: 'panel-head' }, h('h2', { text: 'Atlas checks itself' }), self?.report ? h('span', { class: 'panel-meta', text: when(self.report.at) }) : null);
+  if (!self) { swap(els.self, title, waiting(selfError)); return; }
+  const go = (btn, path, body) => act(btn, async () => { self = await api('/api/self-check' + path, { method: 'POST', body }); renderSelf(); });
+  const button = (key, label, ico, press, cls = 'btn small') => { const b = h('button', { type: 'button', class: cls, 'data-key': key }, ico ? icon(ico, 15) : null, h('span', { text: label })); b.addEventListener('click', () => press(b)); return b; };
+  const r = self.report, row = (text, sub, btn, tone, ico) => h('li', {}, h('span', { class: `check-sign ${tone}` }, icon(ico, 16)), h('div', { class: 'grow' }, h('div', { class: 'strong', text }), sub ? h('div', { class: 'row-sub', text: sub }) : null), btn);
+  swap(els.self, title,
+    h('p', { class: 'question-sub', text: 'Every night Atlas looks at its own files, settings, people and keys, and tells only you what is different. It does not look after the PC itself.' }),
+    r && (r.changed.length || r.trouble.length) ? h('ul', { class: 'tidy' },
+      r.changed.map((c, i) => row(c.name, 'If this was not you, change your keys and look at your choices.', button('self-' + c.id, 'That was me', 'check', b => go(b, '/fine', { ids: [c.id] })), 'pause', 'warn')),
+      r.trouble.map(t => row(t, '', null, 'pause', 'warn')))
+      : h('p', { class: 'note' }, icon(r ? 'check' : 'info', 18), h('span', { text: r ? 'Nothing has changed, and nothing is wrong.' : 'It has not looked yet. The first look only writes down how things are.' })),
+    h('div', { class: 'row wrap' },
+      button('self-run', selfBusy ? 'Checking...' : 'Check now', 'refresh', async b => { selfBusy = true; await go(b, '/run'); selfBusy = false; renderSelf(); }),
+      r?.changed.length > 1 ? button('self-all', 'All of it was me', 'check', b => go(b, '/fine', { all: true })) : null,
+      button('self-on', self.on ? 'Stop checking at night' : 'Check every night', '', b => go(b, '', { on: !self.on }))));
 }
 
 async function checkEngines() {

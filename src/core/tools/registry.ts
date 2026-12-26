@@ -94,7 +94,7 @@ export class Tools extends EventEmitter {
     if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
     if (def.neverFree) return true;
     // An email may try to talk a model into sending something away. What the owner allowed for ordinary work does not count here; a lifted safeguard does.
-    if ((def.risk === 'outside' || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? '')) return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
+    if ((def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? '')) return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
     if (p !== 'ask') return false;
     // The owner lets their own models work freely in this workspace, or already said yes to this. Anything unclear is asked about.
     if (def.free && g?.mayBeFree(ctx)) { try { if (def.free(args, ctx)) return false; } catch { /* asked about */ } }

@@ -36,6 +36,8 @@ CREATE TABLE IF NOT EXISTS change_log (
 CREATE TABLE IF NOT EXISTS measured (brain_id TEXT PRIMARY KEY, vram_mb INTEGER NOT NULL, at INTEGER NOT NULL);
 `;
 
+/** What people other than the owner chose for themselves. That it changed is noted, never what it is. */
+const PRIVATE = ['home.places', 'reminders.zones', 'channels.brainChoice'];
 export class Store {
   db: DatabaseSync;
   constructor(file: string) {
@@ -44,6 +46,8 @@ export class Store {
     // read back out of the file afterwards.
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;');
     this.db.exec(SCHEMA);
+    // An earlier version noted these with their values.
+    this.run(`UPDATE change_log SET before = NULL, after = NULL WHERE what IN (${PRIVATE.map(() => '?').join(',')}) AND (before IS NOT NULL OR after IS NOT NULL)`, ...PRIVATE.map(k => `setting ${k}`));
     const n = this.get<{ n: number }>('SELECT COUNT(*) AS n FROM users')!.n;
     if (n === 0) this.run('INSERT INTO users (id, name, role, priority) VALUES (?,?,?,?)', 'owner', 'Owner', 'owner', 9);
   }
@@ -66,7 +70,7 @@ export class Store {
     if (before === after) return;
     this.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, after);
     // Long values (lists the owner edits) are noted as changed, without a copy of the whole list each time.
-    const short = (v: string | null) => (v !== null && v.length > 2000 ? null : v);
+    const short = (v: string | null) => (PRIVATE.includes(key) || (v !== null && v.length > 2000) ? null : v);
     this.logChange(who, `setting ${key}`, short(before), short(after));
   }
   logChange(who: string, what: string, before: string | null, after: string | null) {

@@ -17,6 +17,7 @@ const NOT_A_PLACE = /\b(?:my|your|his|her|their|our|the|this|that|these|and|or|b
 
 /** The command that does what these words ask for, without its dot, or null. */
 export function asCommand(said: string, now: number): string | null {
+  if (said.length > 300) return null;
   let s = said.trim().replace(/\s+/g, ' ').replace(/[ ?.!]+$/, ''); if (!s || s.length > 200) return null;
   s = s.replace(NAME, '').replace(POLITE, '').replace(/ please$/i, '').replace(/’/g, "'"); let m: RegExpExecArray | null;
   for (const [i, re] of CALENDAR.entries()) if ((m = re.exec(s))) return `calendar ${i === 2 ? (/tomorrow's/i.test(s) ? 'tomorrow' : '') : (m[1] ?? '').replace(/^the /i, '')}`.trim();
@@ -26,7 +27,7 @@ export function asCommand(said: string, now: number): string | null {
     try { const w = readWeather(rest); if (w.place ? NOT_A_PLACE.test(w.place) || w.place.split(' ').length > 4 || !/^(?:(?:for|in|at|near) |today|tomorrow|tonight|this|next|on )/i.test(rest) : rest && !w.when) return null; } catch { return null; }
     return `weather ${rest}`.trim();
   }
-  if ((m = EVENTS.exec(s))) { try { const e = readEvents(m[1], now); return NOT_A_PLACE.test(e.place) || e.place.split(' ').length > 4 ? null : `events ${m[1]}`; } catch { return null; } }
+  if ((m = EVENTS.exec(s))) { try { const e = readEvents(m[1], now); if (/\b(?:happening|going on)\b/i.test(s) && e.when === 'in the next seven days') return null; return NOT_A_PLACE.test(e.place) || e.place.split(' ').length > 4 ? null : `events ${m[1]}`; } catch { return null; } }
   return null;
 }
 
@@ -34,16 +35,19 @@ const CLOCK = /\b(?:\d{1,2}(?:[:.]\d{2})? ?(?:am|pm|a\.m\.?|p\.m\.?)|\d{1,2}:\d{
 /** Something to be written or looked up at that time. Not a question: "every day at 8 I feel tired, why?" is one for now. */
 const DO = /^(?:(?:give|tell|send|show|write|read|find|get|post)(?: me| us) |(?:summarize|summarise|look up|suggest|recommend) )\S/i;
 
+/** With the time at the end it may belong to the words: "find me a gym that opens every day at 5am". */
+const DO_LAST = /^(?:give|tell|send|write|read|post|suggest|recommend|summari[sz]e)\b/i, PART_OF_IT = /\b(?:that|which|who|whose|what|why|whether|where|when|how|if|about|open|opens|starts?|with)\b/i;
 /** "every weekday at 6:30am give me the weather for Austin": the time, and what to do then. null: not such a request.
  *  When only am or pm is missing, that is said by an error. */
 export function readTimed(input: string, now: number): Timed | null {
   if (input.length > 2300 || !OFTEN.test(input)) return null;
   const s = input.trim().replace(/\s+/g, ' ').replace(NAME, '').replace(POLITE, '').replace(/ please([.!?]*)$/i, '$1'), w = s.split(' '); let unsure: unknown = null;
   if (/["“”]/.test(s)) return null;
-  const both = (time: string, rest: string): Timed | null => {
+  const asks = /\?$/.test(s);
+  const both = (time: string, rest: string, last = false): Timed | null => {
     const when = time.replace(/[,:;]+$/, ''), sure = CLOCK.test(when); if (!OFTEN.test(when) || (!sure && !NEARLY.test(when))) return null;
     const dot = /^\.([a-z]+)(?: [\s\S]*)?$/i.exec(rest), cmd = dot ? rest.slice(1) : asCommand(rest, now);
-    const text = rest.replace(POLITE, '').trim(); if (cmd === null && (!DO.test(text) || text.includes('?'))) return null;
+    const text = rest.replace(POLITE, '').trim(); if (cmd === null && (!DO.test(text) || text.includes('?') || (last && (asks || !DO_LAST.test(text) || PART_OF_IT.test(text))))) return null;
     if (NEARLY.test(when) && !/\b(?:0\d|1[3-9]|2[0-3])[:.]\d{2}$/.test(when)) {
       if (cmd === null) return null;
       try { if (readReminder(`"x" ${when}am`, now).repeat !== 'none') unsure ??= Object.assign(new Error(`I am not sure if that is morning or evening. Add am or pm, for example "${when}am".`), { status: 400 }); } catch { /* no time at all */ }
@@ -59,7 +63,7 @@ export function readTimed(input: string, now: number): Timed | null {
   }
   for (let k = 2; k <= Math.min(12, w.length - 1); k++) {
     const time = w.slice(-k).join(' ').replace(/[?.!]+$/, ''); if (!/^(?:every|each|daily|weekdays?|on|at)\b/i.test(time)) continue;
-    const t = both(time, w.slice(0, -k).join(' ')); if (t) return t;
+    const t = both(time, w.slice(0, -k).join(' '), true); if (t) return t;
   }
   if (unsure) throw unsure;
   return null;

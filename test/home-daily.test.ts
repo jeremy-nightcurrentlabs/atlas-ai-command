@@ -234,3 +234,26 @@ test('a room is private only when it is encrypted and holds nobody but the owner
   assert.equal(await is(true, [['@o:x', 'join']]), true); assert.equal(await is(false, [['@o:x', 'join']]), false); assert.equal(await is(true, [['@o:x', 'join'], ['@s:x', 'invite']]), false); assert.equal(await is(true, [['@o:x', 'join'], ['@s:x', 'join']]), false); assert.equal(await is(true, [['@s:x', 'join']]), false); assert.equal(await is(true, []), false); assert.equal(await m.private('!other:x', owner), false);
   m.http = async () => { throw new Error('gone'); }; m.rooms.set('!r:x', { id: '!r:x', loaded: false, encrypted: true, members: new Map(), sending: Promise.resolve() }); assert.equal(await m.private('!r:x', owner), false, 'not known is not private');
 });
+
+test('what an independent look found: joined rooms, long lines, other sentences, numbers in the change log', async () => {
+  const { readTimed, asCommand } = await import('../src/core/home/plain.ts'), { readReminder } = await import('../src/core/home/when.ts'), { stateOf } = await import('../src/core/home/packages.ts');
+  const now = new Date(2026, 11, 24, 15).getTime(), rem = (s: string) => readReminder(s, now);
+  for (const s of ['find me a gym that opens every day at 5am', 'can you tell me what happens every day at 5pm?', 'write me a poem about a man who runs every day at 6am']) assert.equal(readTimed(s, now), null, s);
+  assert.equal(readTimed('tell me a joke every day at 7am', now)?.what, 'tell me a joke');
+  const t = Date.now(); asCommand('?'.repeat(60_000) + 'x', now); assert.ok(Date.now() - t < 200);
+  for (const s of ['the 1st of every month to pay rent', 'on the 1st of each month pay rent']) { const r = rem(s); assert.deepEqual([r.repeat, r.text, new Date(r.dueAt).getDate()], ['monthly', 'pay rent', 1], s); }
+  for (const s of ['monday to friday 9am standup', 'every day at noon for 2 weeks lunch', 'every day 8am for a week pills']) assert.throws(() => rem(s), { status: 400 }, s);
+  assert.equal(new Date(rem('every 2 hours starting at 9am until 5pm water').until!).getHours(), 17);
+  assert.equal(stateOf('Has your package been delivered?'), ''); assert.equal(stateOf('Your package was delivered.'), 'delivered');
+  const rig = await makeRig(), { core } = rig, H = core.parts.home;
+  try {
+    const sam = (await core.people.accept(core.people.invite({ name: 'Sam' }).code)).person.id; H.hooks.fetch = async () => { throw new Error('no'); };
+    const as = (id: string, over: any = {}) => ({ person: core.people.get(id), space: 'matrix:!a:x', solo: true, encrypted: true, wait: true, say: async () => {}, ...over });
+    await H.command('find', 'home 19103', as(sam)); await H.command('find', 'home off', as(sam)); assert.ok(!JSON.stringify(core.store.all('SELECT * FROM change_log')).includes('19103'));
+    // A reminder set in private is counted in a shared room, and not read out.
+    await H.command('remind', 'me tomorrow 9am ask the doctor', as('owner')); const there = await H.command('reminders', '', as('owner', { space: 'matrix:!b:x', solo: false })); assert.ok(!there.includes('doctor')); assert.match(there, /1 more, set somewhere else/);
+    assert.match(await H.command('reminders', '', as('owner')), /doctor/);
+    // After words of strangers from the web, a reminder is asked about, and looking on is not.
+    const def = (n: string) => core.tools.get(n)!; assert.ok(def('look_up').theirs && def('look_up').onlyLooks && def('set_reminder').lasts && def('cancel_reminder').lasts);
+  } finally { await rig.close(); }
+});

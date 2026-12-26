@@ -14,7 +14,7 @@ export function badTitle(text: string, field = false): boolean {
   return /(?<!\b(?:no|not|non|never|not a|not been) )\bsalvaged?\b(?! yard| history none)/.test(t) || /(?<!\b(?:no|not|non|never) )\b(?:rebuilt|rebuildable|reconstructed|branded|flood|lemon law|junk) (?:title|titled|status)\b/.test(t) || /\btitle (?:is )?(?:rebuilt|reconstructed|branded)\b/.test(t);
 }
 
-type Decoded = { make: string; model: string; year: number; sure: boolean } | null;
+type Decoded = { make: string; model: string; year: number; sure: boolean; off?: boolean } | null;
 type Deps = { fetch: typeof fetch; allowUrl: (url: string) => Promise<unknown>; now: () => number };
 const tight = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const short = (v: unknown, n: number) => String(v ?? '').slice(0, 500).replace(/[\p{Cc}\p{Cf}<>]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -23,6 +23,7 @@ const short = (v: unknown, n: number) => String(v ?? '').slice(0, 500).replace(/
 export function mismatch(said: { year: number; make: string; model: string }, d: Decoded): string {
   if (!d) return '';
   if (!d.sure) return 'Careful: the VIN in the listing does not add up. Look at the one on the car itself.';
+  if (d.off) return 'Careful: the year in the listing does not fit its VIN.';
   const a = tight(said.make), b = tight(d.make), is = [d.year || '', short(d.make, 30), short(d.model, 40)].filter(Boolean).join(' ');
   const kin = (x: string, y: string) => x.includes(y) || y.includes(x) || (/^(?:ram|dodge)/.test(x) && /^(?:ram|dodge)/.test(y));
   const m = tight(said.model).replace(a, ''), n = tight(d.model).replace(b, '');
@@ -46,7 +47,7 @@ export class CarChecks {
     const had = this.cars.get(vin); if (had !== undefined) return had;
     const j = await this.get(VPIC, `/api/vehicles/DecodeVinValues/${vin}?format=json${year ? `&modelyear=${year}` : ''}`, signal), r = Array.isArray(j?.Results) ? j.Results[0] : null;
     if (!r || typeof r.ErrorCode !== 'string') throw new HomeError(502, 'Another shape.');
-    const codes = r.ErrorCode.split(',').map((x: string) => x.trim()), got: Decoded = r.Make || codes.includes('1') ? { make: short(r.Make, 40), model: short(r.Model, 60), year: Number(r.ModelYear) || 0, sure: !codes.includes('1') } : null;   // 1: the check digit is wrong
+    const codes = r.ErrorCode.split(',').map((x: string) => x.trim()), got: Decoded = r.Make || codes.includes('1') ? { make: short(r.Make, 40), model: short(r.Model, 60), year: Number(r.ModelYear) || 0, sure: !codes.includes('1'), off: codes.includes('11') || codes.includes('12') } : null;   // 1: the check digit is wrong
     if (this.cars.size > 500) this.cars.clear(); this.cars.set(vin, got);
     return got;
   }

@@ -107,7 +107,7 @@ function install(d: PartDeps) {
   const often = (r: Reminder) => (r.repeat === 'weekdays' ? 'on weekdays' : ['daily', 'weekly', 'monthly'].includes(r.repeat) ? r.repeat : sayRepeat(r.repeat));
   const line = (r: Reminder, zone = '') => `${r.id}: ${plainWhen(r.dueAt, zone)}${r.repeat === 'none' ? '' : `, repeats ${often(r)}`}${r.kind === 'ask' ? ', scheduled request' : ''}${r.paused ? ', paused' : ''}: ${r.text}`;
   core.tools.register({
-    name: 'set_reminder', title: 'Set a reminder', group: 'Reminders', risk: 'change', usual: 'allow', everyone: true,
+    name: 'set_reminder', title: 'Set a reminder', group: 'Reminders', risk: 'change', usual: 'allow', lasts: true, everyone: true,
     description: 'Sets a reminder for the person you are working for: at that time they are sent the text. '
       + 'Give "when" as a local date and time like 2026-12-24T09:00 (the time that current_time gives, no time zone), or "inMinutes" for things like "in 20 minutes". Give one of the two, not both. '
       + 'If you do not know today\'s date, call current_time first. "repeat" may be none, daily, weekdays, weekly or monthly. '
@@ -156,7 +156,7 @@ function install(d: PartDeps) {
     },
   });
   core.tools.register({
-    name: 'cancel_reminder', title: 'Cancel a reminder', group: 'Reminders', risk: 'change', usual: 'allow', everyone: true,
+    name: 'cancel_reminder', title: 'Cancel a reminder', group: 'Reminders', risk: 'change', usual: 'allow', lasts: true, everyone: true,
     description: 'Cancels one waiting reminder of the person you are working for. Give its "id" (from list_reminders), or some of its "text" if that matches exactly one.',
     parameters: { type: 'object', properties: { id: { type: 'string', description: 'The id of the reminder.' }, text: { type: 'string', description: 'Words from the reminder, when the id is not known.' } } },
     summary: a => `Cancel the reminder ${a.id ? String(a.id).slice(0, 20) : `about "${String(a.text).slice(0, 100)}"`}`,

@@ -88,6 +88,7 @@ export function readReminder(input: string, now: number, zone = ''): Asked {
   const often = OFTEN.test(rest); let ahead = '', until: number | null = null, untilTime: { h: number; m: number } | null = null, times = 0, start: number | null = null, starting = false, bare: string | null = null, each = 0, inDay = false;
   if (often && /^ (?:for )?(?:\d{1,4}|[a-z]{2,7}) times\b/i.test(rest)) throw fail(`Say how often it comes back first, and then how many times, for example "every day 8am pills, 5 times".`);
   const num = (w: string) => NUMBER[w.toLowerCase()] ?? Number(w);
+  let today = false;
   // Each kind of piece at most once, in any order.
   for (let round = 0; round < 14; round++) {
     let m: RegExpExecArray | null;
@@ -102,7 +103,7 @@ export function readReminder(input: string, now: number, zone = ''): Asked {
         until = readDay(m[1], now, zone); if (m[2]) untilTime = { h: Number(m[2]) % 12 + (/^p/i.test(m[4]) ? 12 : 0), m: Number(m[3] ?? 0) }; if (m[2] && (+m[2] < 1 || +m[2] > 12 || untilTime!.m > 59)) throw fail('That time does not exist. ' + WHEN_HELP); continue;
       }
       if (until === null && each && (m = take('(?:until|till|til) (\\d{1,2})(?:[:.](\\d{2}))? ?(am|pm)'))) {
-        until = dayOf(now, zone); untilTime = { h: Number(m[1]) % 12 + (/^p/i.test(m[3]) ? 12 : 0), m: Number(m[2] ?? 0) }; if (+m[1] < 1 || +m[1] > 12 || untilTime.m > 59) throw fail('That time does not exist. ' + WHEN_HELP); continue;
+        until = dayOf(now, zone); today = true; untilTime = { h: Number(m[1]) % 12 + (/^p/i.test(m[3]) ? 12 : 0), m: Number(m[2] ?? 0) }; if (+m[1] < 1 || +m[1] > 12 || untilTime.m > 59) throw fail('That time does not exist. ' + WHEN_HELP); continue;
       }
       if (!times && (m = /^ (?:for )?(\d{1,4}|[a-z]{2,7}) times(?! (?:a|an|per|each|every|daily)\b)[ ,:]/i.exec(rest) ?? /(,)? (?:for )?(\d{1,4}|[a-z]{2,7}) times[ ,.!]*$/i.exec(rest))) {
         const word = m[2] ?? m[1], n = num(word), end = m.index > 0;
@@ -136,6 +137,7 @@ export function readReminder(input: string, now: number, zone = ''): Asked {
       const unit = UNIT[m[2][0].toLowerCase() as 'm'], more = m[3] ?? '';
       plus = (NUMBER[m[1].toLowerCase()] ?? Number(m[1])) * unit + (/half/i.test(more) ? unit / 2 : Number(/\d+/.exec(more)?.[0] ?? 0) * UNIT.m); continue;
     }
+    if (repeat === 'none' && !dom && (m = take('(?:the )?(\\d{1,2})(?:st|nd|rd|th)?(?: day)? of (?:every|each) month'))) { dom = Number(m[1]); if (dom < 1 || dom > 31) throw fail('That date does not exist.'); repeat = 'monthly'; continue; }
     if (repeat === 'none' && (m = take(`(?:every ?(day|weekday(?: (?:morning|afternoon|evening|night))?|week|month|morning|evening|night)|(daily|weekly|monthly))`))) {
       const w = (m[1] ?? m[2]).toLowerCase();
       repeat = w.startsWith('weekday') ? 'weekdays' : w.startsWith('week') ? 'weekly' : w.startsWith('month') ? 'monthly' : 'daily';
@@ -181,17 +183,21 @@ export function readReminder(input: string, now: number, zone = ''): Asked {
   const text = (quoted ?? rest).trim().replace(/^(?:to|that|about|,|:|-)\s+/i, '').replace(/[\s,]+$/, '').trim();
   const left = leftover(quoted ? rest.trim() : text, !!quoted, !loose || plus !== null);
   if (left) throw fail(left);
+  if (!quoted && /^of (?:every|each) /i.test(text)) throw fail();
+  if (!quoted && repeat === 'none' && day !== null && day >= 0 && new RegExp(`${ONE} ?(?:-|\u2013|to|through|thru) ?${ONE}(?: |$)`, 'i').test(input) && new RegExp(`^${ONE}(?: |$)`, 'i').test(text)) throw fail('For several days, start with "every", for example "every monday to friday 9am standup".');
   if (often && !quoted) {
     if (/ (?:\d+|once|twice|two|three|four|five) times? (?:a|per|each|every) (?:day|hour|week|month)$/i.test(' ' + text)) throw fail('Say one time for each, for example "every 8 hours starting at 8am pills", or set one reminder for every time of the day.');
     // "every day pills 5 times": five days, or five pills a day?
     if (bare && bare.endsWith(text)) throw fail(`Should I stop after ${times} times? Then put a comma in front of it: ", ${times} times".`);
     if (inDay && new RegExp(`^${ONE}(?= |,|$)`, 'i').test(text)) throw fail(`Put "and" or a comma between the days, for example "every mon, wed and fri 7am". ${WHEN_HELP}`);
-    if (repeat !== 'none' && (/^(?:starting|beginning|until|till|ending|(?:\d+|twice|once|two|three|four|five) times?) /i.test(text) || /(?:^| )for (?:\d+|an?|the next|one|two|three|four|five|six) ?(?:\d+ )?(?:days?|weeks?|months?|years?)$/i.test(text) || new RegExp(` (?:until|till|starting|beginning) (?:the )?(?:${A_DAY}|${CLOCK}|\\d)`, 'i').test(' ' + text))) throw fail(`I am not sure when that should start or end. Say it like this: "every day 8am pills until dec 31", or "every day 8am pills, 5 times".`);
+    if (repeat !== 'none' && (/^(?:starting|beginning|until|till|ending|(?:\d+|twice|once|two|three|four|five) times?) /i.test(text) || /(?:^| )for (?:\d+|an?|the next|one|two|three|four|five|six) ?(?:\d+ )?(?:days?|weeks?|months?|years?)$/i.test(text) || /^for (?:\d+|an?|the next|one|two|three|four|five|six) ?(?:\d+ )?(?:days?|weeks?|months?|years?) /i.test(text + ' ') || new RegExp(` (?:until|till|starting|beginning) (?:the )?(?:${A_DAY}|${CLOCK}|\\d)`, 'i').test(' ' + text))) throw fail(`I am not sure when that should start or end. Say it like this: "every day 8am pills until dec 31", or "every day 8am pills, 5 times".`);
   }
   if ((until !== null || times || start !== null || starting) && repeat === 'none') throw fail();
   if (!text) throw fail(`What should I remind you about? ${WHEN_HELP}`);
   const finish = (dueAt: number): Asked => {
     let last: number | undefined;
+    // "until 5pm" is on the day of the first time, or in the night after it.
+    if (today && untilTime) { until = dayOf(dueAt, zone); if (onDay(until, untilTime.h * 60 + untilTime.m, zone) < dueAt && untilTime.h < 12) until++; }
     if (until !== null) { if (untilTime && !each) throw fail('Say the time of the reminder first, and only a day for its end, for example "every day 8am until dec 31".'); last = untilTime ? onDay(until, untilTime.h * 60 + untilTime.m, zone) : onDay(until + 1, 0, zone) - 1; if (last < dueAt) throw fail('That end is before the first time.'); }
     return { text, dueAt, repeat, ...(last === undefined ? {} : { until: last }), ...(times ? { times } : {}), ...(ahead ? { ahead } : {}) };
   };
