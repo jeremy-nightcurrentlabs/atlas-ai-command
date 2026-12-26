@@ -67,7 +67,7 @@ test('advice for a model of experts counts what really has to be in memory', () 
 
 test('the engine is asked to share the way that suits the memory that is free', () => {
   const ask = (step: number, ramFreeMb: number) => splitArgs(QWEN, { step, keepFreeMb: 1500, ramFreeMb }).join(' ');
-  assert.equal(ask(0, 23000), '--cache-ram 0 --moe-cache-fit --fit on --fit-target 1500 --load-mode auto', 'little ordinary memory left: nothing is locked in it');
+  assert.equal(ask(0, 23000), '--cache-ram 0 --moe-cache-fit --fit on --fit-target 1500 --load-mode mmap', 'little ordinary memory left: nothing is locked in it');
   assert.equal(ask(0, 60000), '--cache-ram 8192 --moe-cache-fit --fit on --fit-target 1500');
   assert.equal(ask(1, 23000), '--cache-ram 0 --fit on --fit-target 2524'); assert.equal(ask(2, 23000), '--cache-ram 0 -ngl 999 --cpu-moe --fit off');
 });

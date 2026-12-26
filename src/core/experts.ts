@@ -38,8 +38,10 @@ export function splitArgs(e: Experts, r: Room): string[] {
   if (r.step >= 2) return [...args, '-ngl', '999', '--cpu-moe', '--fit', 'off'];                                       // all experts in ordinary memory: slowest, needs the least
   if (r.step === 1) return [...args, '--fit', 'on', '--fit-target', String(r.keepFreeMb + 1024)];                       // whole layers on the card while they fit
   // The engine measures, and fills the room that is left on the card with the experts in use. It may lock the experts in
-  // ordinary memory, which is faster, but only where that leaves plenty for other programs.
-  return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...(r.ramFreeMb >= need + 8192 ? [] : ['--load-mode', 'auto'])];
+  // ordinary memory, which is faster, but only where that leaves plenty for other programs. "auto" locks as much as it can: on a
+  // PC with 32 GB it took 12 of them, and what Windows can hand out came within 300 MB of its limit. With "mmap" 8 GB more stay
+  // free for that, for about a tenth of the speed.
+  return [...args, '--moe-cache-fit', '--fit', 'on', '--fit-target', String(r.keepFreeMb), ...(r.ramFreeMb >= need + 8192 ? [] : ['--load-mode', 'mmap'])];
 }
 
 const known = new Map<string, { stamp: string; e: Experts | null }>();
