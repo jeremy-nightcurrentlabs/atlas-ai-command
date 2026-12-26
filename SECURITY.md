@@ -87,6 +87,21 @@ you choose to share with. This is what it does and does not defend against today
   **A brain that runs on the internet sees every email it reads.**
 - Files that usually hold passwords (such as `.env` and key files) are never handed to a brain.
 
+## Your browser
+
+- Atlas can use a real browser on this PC only after you turn it on under Tools, "Your browser". It is a separate window with a profile of its own in the data folder: Atlas cannot see your own tabs,
+  passwords or sign-ins. What you sign in to in that window, Atlas can use as you. "Delete its sign-ins" removes all of it.
+- The browser is controlled over a private line between the two programs. No port is opened, and the browser's own protections stay on.
+- Atlas asks before it reads or uses a new site, once in each answer, by the site's exact name. Sites you put on the list, or "every website", are not asked about.
+- Before a step that sends, buys, posts, deletes or agrees to something, Atlas asks each time and shows what stands in the form. It goes by the names of buttons and the kind of form. **A site that
+  names its buttons falsely can get around that**, so allow only sites you trust. You can also have Atlas ask before every step, or never.
+- Atlas types nothing into fields for passwords, codes and card numbers, and does not read them. It answers No when a page asks "are you sure?" in a box. Downloads and choosing files are off.
+- Addresses of this PC and of the home network are not opened, and nothing is read or used there if a website leads to one.
+- A website may try to give orders to a brain. Its words are marked as a stranger's, hidden text is left out, and for the rest of the answer whatever else goes out or runs is asked about. **A brain can still be
+  fooled**, for example into carrying words from one site you allowed to another. After an answer has read email, new sites and everything typed are asked about too.
+- Only you have these tools, and only on this PC's own screens: not people you invited, chat rooms, planned requests, or models on other PCs. **A brain that runs on the internet sees every page it reads.**
+- What Atlas did in the browser is listed on the Tools screen while Atlas runs, and is not kept.
+
 ## Connectors to other services
 
 - A list of trusted connectors ships with Atlas. None is used until you add it, and adding shows what will leave your computer.

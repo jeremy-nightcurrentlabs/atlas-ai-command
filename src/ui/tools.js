@@ -1,6 +1,7 @@
 // Tools: what a brain may do for you while it answers, and your say over each tool.
 import { h, swap, api, act, toast, confirmBox, when, dur, plural } from './util.js';
 import { chromiumBlock } from './chromium.js';
+import { browserControl } from './browser-control.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import { riskTag, spaceWords, personName } from './approvals.js';
@@ -22,6 +23,7 @@ const GROUP = {
   Pictures: 'Start a picture from a description, drawn by a picture brain on this PC.',
   Email: 'Find and read your email, and write drafts. An email is only sent after you have read it, to addresses you trust.',
   Web: 'Read one web page you or the brain names. Atlas asks first, because the address leaves this PC.',
+  'Browser control': 'Use websites in a browser window you can watch. You turn it on under "Your browser".',
   Connectors: 'What the connectors you added can do. Each one is listed on the Connectors tab.',
 };
 const POLICY = [['ask', 'Ask first'], ['allow', 'Allow'], ['off', 'Off']];
@@ -38,7 +40,7 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Tools' }),
       h('p', { class: 'lead', text: 'Tools let a brain do things for you while it answers, such as read a file or set a reminder. You decide what it may do.' })),
-    els.master, els.groups, els.trusted, h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)), els.recent,
+    els.master, h('div', { class: 'panel', id: 'tools-your-browser' }, browserControl(l)), els.groups, els.trusted, h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)), els.recent,
     h('p', { class: 'tools-honest' }, icon('info', 18), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas keeps which tool was used, by whom and when. It never keeps what was asked or answered.' })));
   live.on('tool', () => later());
   let seen = '';
