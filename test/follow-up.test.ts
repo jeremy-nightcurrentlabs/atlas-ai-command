@@ -55,6 +55,19 @@ test('work with an open list gets more than 40 rounds while it changes files, an
   } finally { await b.rig.close(); }
 });
 
+test('work without a list gets more than 40 rounds too while it changes files, and new code in a project with tests is sent back once for a test', async () => {
+  const b = await bench();
+  try {
+    const n = (i: number) => b.use('write_file', { path: 'a.txt', content: 'version ' + i });
+    assert.ok((await b.ask(steps(...Array.from({ length: 44 }, (_, i) => n(i))))).toolSteps >= 44); assert.equal(fs.readFileSync(b.file('a.txt'), 'utf8'), 'version 43');
+    b.core.parts.terminal.allow(b.ws); const asks = (j: any) => j.messages.filter((m: any) => m.own && /without adding one/.test(m.content)).length, code = b.use('write_file', { path: 'add.mjs', content: 'export const add = (a, b) => a + b;' });
+    assert.equal(asks(await b.ask(steps(code))), 0, 'no tests, nothing to say');
+    fs.writeFileSync(b.file('package.json'), '{"scripts":{"test":"node --test"}}'); fs.writeFileSync(b.file('add.test.mjs'), "import test from 'node:test'; test('adds', () => {});");
+    assert.equal(asks(await b.ask(steps(code))), 1);
+    assert.equal(asks(await b.ask(steps(code, b.use('write_file', { path: 'more.test.mjs', content: "import test from 'node:test'; test('more', () => {});" })))), 0);
+  } finally { await b.rig.close(); }
+});
+
 test('what the person undid is told as undone, and a file that was left is still told as changed', async () => {
   const b = await bench();
   try {

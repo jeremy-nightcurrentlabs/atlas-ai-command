@@ -155,7 +155,7 @@ const MOST_AFTER = 4;            // of how many earlier answers a model is told 
 const AUTO = 'auto';             // the brain id that means: Atlas chooses
 // After this many rounds of tool use the brain must answer in words: in general, in a workspace, and while the owner lifted the limit.
 const ROUNDS = 12, ROUNDS_WORK = 40, ROUNDS_LIFTED = 1000, ROUNDS_LOOK = 20;
-// Work with a list that is not finished may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
+// Work with a list that is not finished, or with no list, may go on in steps of 20, up to this many, as long as files were changed in the last few rounds: a repair stopped at 40 with its tree half drawn.
 const THOUGHT_LONG = '[Atlas] You thought about this for a long time and were stopped. Do not start over: decide now, and take the next step with a tool. The last part of what you thought:\n';
 const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 /** The space of a later round of work another PC does with this PC's model: part of a request that was counted already. */
@@ -606,7 +606,7 @@ export class Jobs extends EventEmitter {
               this.emit('reset', job);
             }
             hear();
-            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && (job.plan?.some(l => !l.done) || job.verdict === 'problems') && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
+            while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && (!job.plan?.length || job.plan.some(l => !l.done) || job.verdict === 'problems') && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most += ROUNDS_MORE; aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
             if (job.plan && !job.role && !job.partial && !job.theirTools && !job.wordless && !brain.pool && job.toolSteps && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT) { const broke = await this.d.late?.(job, toolCtx); if (broke) job.messages!.push({ role: 'user', own: true, content: broke }); }
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
