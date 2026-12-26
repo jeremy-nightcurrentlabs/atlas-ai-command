@@ -119,8 +119,9 @@ test('a model of experts too big for the card shares it: idle models make way, a
   const r = rig(); r.gpu.externalMb = 1000;
   (await r.get('plain')).release();
   const g = await r.get('big');
-  assert.equal(r.gov.snapshotLease('plain'), null); assert.match(r.sup.specs.at(-1)!, /--moe-cache-fit .*--fit-target 1024/);
-  assert.equal(r.gpu.used(), 8000 - 1024);
+  assert.equal(r.gov.snapshotLease('plain'), null); assert.match(r.sup.specs.at(-1)!, /--moe-cache-fit .*--fit-target 1536/);
+  assert.equal(r.gpu.used(), 8000 - 1536);
+  const wide = rig({ totalMb: 12_500 }); wide.gpu.externalMb = 3000; (await wide.get('big')).release(); assert.match(wide.sup.specs.at(-1)!, /--fit-target 2048/); await wide.gov.shutdown();
   g.release();
   // It filled the card, but that is not what it needs: with less room it still loads.
   await r.gov.unload('big'); assert.equal(r.memory.get('big'), undefined);

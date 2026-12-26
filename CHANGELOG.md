@@ -36,7 +36,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Long work goes faster:** when a long job fills a brain's memory, Atlas now makes room in one go instead of a little every round. The brain no longer reads the whole conversation anew each time.
 - **The checker looks for forgotten cases:** the helper that checks finished work now tries the hardest case of each thing you asked for, not only the usual one.
 - **Failed tests are always seen in full:** a brain often cut the output of tests down to the last lines and then guessed why they had failed. Atlas now lists each failure with its file, line and code, and `npm` works in a brain's commands on Windows as it is.
-- **A crash while loading no longer makes a brain slow:** when a brain stops while it is being loaded and gives no reason, Atlas tries the fast way once more before it takes a slower one.
+- **Twice the memory for long work:** a brain that can keep more in mind at little cost, such as Qwen4 35B, now gets 65,536 tokens instead of 32,768 on a computer with 32 GB of ordinary memory. It is as fast as before.
+- **Large brains no longer crash while loading:** Atlas now leaves 2 GB of the graphics card free instead of 1 GB when a brain shares it with ordinary memory. If one still stops without a reason, the fast way is tried once more before a slower one.
 - **Longer commands:** a brain's command of up to 4,000 letters can run. You see all of it below the question; before, everything over 400 letters was refused.
 - **Atlas speaks 25 languages:** every screen, the menu beside the clock and the page for people you invite are now translated into 24 more languages, the same as the website. Atlas starts in the language of your computer. Choose another one at the top of every screen, or on the first page of the setup. Arabic and Hebrew run from right to left.
 
