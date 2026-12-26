@@ -8,6 +8,7 @@ import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { forThisPc, timeUp } from './terminal.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
+import { isTest } from '../codemap.ts';
 import { findChecks, narrow, read, report, missing, clean, unfinished, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
 const CODE = /\.(m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php)$/i;
@@ -153,6 +154,15 @@ export const part: Part = {
         try { tests = projectOf(job.workspaceId).checks.find(c => c.what === 'tests'); } catch { return null; }
         if (!tests || tests.needs) return null;
         return 'You changed code in a project that has tests, and you have not run them since. Use check_project now, repair what fails, and then write your answer. If it cannot be run, say plainly in your answer that the tests were not run.';
+      },
+      /** For plan.ts: a project that has tests got new code, and no test for it. Whoever changes it next would break that without noticing. */
+      unwritten(job: Job, ctx: ToolCtx): string | null {
+        const mine = job.touchedAny?.filter(f => CODE.test(f)) ?? [];
+        if (!job.workspaceId || !mine.length || mine.some(isTest) || !core.tools.offer(ctx, ['check_project']).length) return null;
+        let tests: Check | undefined;
+        try { tests = projectOf(job.workspaceId).checks.find(c => c.what === 'tests'); } catch { return null; }
+        if (!tests || tests.needs) return null;
+        return 'This project has tests, and you changed its code without adding one. Unless the person said to leave the tests alone, add tests in the style of those that are there: one for each thing you repaired or added, with the case that failed before, and with the values the request asks for, not the ones your code happens to give. Do not change what the tests that are there expect. Run all with check_project. If a new test fails, the code is wrong until the request says otherwise. Then write your answer.';
       },
     };
   },
