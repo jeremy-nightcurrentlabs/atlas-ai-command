@@ -97,6 +97,8 @@ async function install(d: PartDeps) {
     isRoom: (space: string) => typeof space === 'string' && conv.mine(space),
     /** For the owner's .status: is the chat signed in, without names or addresses. */
     state: () => { const s = matrix.status(); return s.state === 'on' ? `Matrix is on, ${s.rooms} ${s.rooms === 1 ? 'room' : 'rooms'}.` : s.state === 'problem' ? `Matrix has a problem: ${s.detail}` : s.state === 'starting' ? 'Matrix is signing in.' : 'Matrix is off.'; },
+    /** Is this an encrypted chat room with nobody but the owner and Atlas in it? Asked right before something private is said there. */
+    private: async (space: string): Promise<boolean> => space.startsWith('matrix:') && matrix.private(space.slice(7), id => core.people.byHandle('matrix', id)?.role === 'owner'),
     /** The chat rooms something can be sent to. */
     rooms: () => matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })),
   };

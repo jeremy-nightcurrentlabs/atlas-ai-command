@@ -48,6 +48,7 @@ export function nearest(name: string, real: Iterable<string>): string {
 export const MENU: { title: string; items: [command: string, words: string][] }[] = [
   { title: 'Pictures', items: [['draw', '.draw a lighthouse at sunset']] },
   { title: 'Reminders', items: [['remind', '.remind me friday 3pm call the vet'], ['reminders', '.reminders'], ['schedule', '.schedule']] },
+  { title: 'Today', items: [['weather', '.weather Austin tomorrow'], ['calendar', '.calendar'], ['packages', '.packages']] },
   { title: 'Look it up', items: [['research', '.research which robot vacuum is best'], ['events', '.events in Austin this weekend']] },
   { title: 'Shopping', items: [['find', '.find standing desk under 300'], ['car', '.car'], ['watch', '.watch']] },
   { title: 'Games', items: [['trivia', '.trivia'], ['price', '.price'], ['bet', '.bet'], ['scores', '.scores']] },
