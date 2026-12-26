@@ -131,14 +131,16 @@ function tools(core: Core): ToolDef[] {
   const seenBefore = (ctx: ToolCtx, file: string, from: number, to: number): string => {
     const id = ctx.jobId; if (!id) return '';
     const all = readBy.get(id) ?? [], n = all.filter(r => r.file === file && r.from <= from && r.to >= to).length + 1; readBy.set(id, [...all, { file, from, to }].slice(-200));
-    return n < 3 ? '' : `\n\n[You have now read these lines ${n} times, and the file has not changed since. Reading them again shows nothing new. Make the change with edit_file now, or go on with the next open thing.]`;
+    return n < 3 ? '' : `\n\n[You have now read these lines ${n} times, and the file has not changed since. Reading them again shows nothing new. Make the change with edit_file now, or go on with the next open thing.${/\.(?:html?|m?js)$/i.test(file) && core.tools.offer(ctx, ['try_page']).length ? ' ' + LOST : ''}]`;
   };
   const nameOf = (id: string, p: unknown) => ws.resolve(ws.get(id), p);
   const wrote = (w: { id: string }, p: string, ctx: ToolCtx, created = false) => { const m = about(ctx); m.same = 0; if (created) m.made.add(nameOf(w.id, p)); };
-  const enough = (ctx: ToolCtx) => {
+  const LOST = 'If a value is still wrong and you do not see why, do not guess and do not read the code once more: use the steps "watch <line>: <the values there>" and "watch errors" before the step that goes wrong, and follow the value to the first line where it is not what it should be.';
+  const enough = (ctx: ToolCtx, watching = false) => {
+    const hint = watching ? '' : ' ' + LOST;
     const m = about(ctx); m.trials++; m.same++;
-    if (m.trials >= 12) return `\n\nThis was trial ${m.trials} in this answer. Repair only what the person asked for and is still wrong. If nothing is, take out anything you added for testing and finish now with a short answer in words.`;
-    return m.same >= 3 ? `\n\nThis was trial ${m.same} of the same version. If what the person asked for works, stop testing and finish now with a short answer in words: what was wrong, what you changed, what you tried.` : '';
+    if (m.trials >= 12) return `\n\nThis was trial ${m.trials} in this answer. Repair only what the person asked for and is still wrong. If nothing is, take out anything you added for testing and finish now with a short answer in words.${hint}`;
+    return m.same >= 3 ? `\n\nThis was trial ${m.same} of the same version. If what the person asked for works, stop testing and finish now with a short answer in words: what was wrong, what you changed, what you tried.${hint}` : '';
   };
   /** After a page or its script is written, the brain is told to try it: small models stop at "written" otherwise. */
   const nowTry = (w: { id: string }, p: string, ctx: ToolCtx) => {
@@ -269,7 +271,7 @@ function tools(core: Core): ToolDef[] {
 
     look({
       name: 'try_page', title: 'Try out a web page',
-      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows, whether anything besides the text changed, what can be heard, and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Every call opens the page anew with nothing saved, so make the entries you need in the same call. Steps: "press ArrowLeft x3" (or Enter, Space, a letter, "press Ctrl+Z"), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "double click Milk", "right click Milk", "hover Menu", "drag Milk to #done" (with the real mouse; both are named as in click; or "drag .knob by 40,0"), "type hello in #name" (or in the field with that label; it replaces what stood there, and "type \"\" in #name" empties it; a date as 2026-12-31, and for a list the choice), "wait 500" (milliseconds; the clock of the page stands still between the steps, so it moves on by exactly this, and by 300 with a press or a click), "look" (a picture of the page at that moment, for models that can see; without it you get one of the end), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself).',
+      description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows, whether anything besides the text changed, what can be heard, and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Every call opens the page anew with nothing saved, so make the entries you need in the same call. Steps: "press ArrowLeft x3" (or Enter, Space, a letter, "press Ctrl+Z"), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "double click Milk", "right click Milk", "hover Menu", "drag Milk to #done" (with the real mouse; both are named as in click; or "drag .knob by 40,0"), "type hello in #name" (or in the field with that label; it replaces what stood there, and "type \"\" in #name" empties it; a date as 2026-12-31, and for a list the choice), "wait 500" (milliseconds; the clock of the page stands still between the steps, so it moves on by exactly this, and by 300 with a press or a click), "look" (a picture of the page at that moment, for models that can see; without it you get one of the end), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself), "watch 114: word, list.length" (from then on you see these values each time line 114 runs, or "watch app.js 20: total" for another file; give it before the step that runs the line), "watch errors" (from then on also errors that the page catches itself). When a value is wrong and you do not see why at once, watch the lines it comes through: that shows it in one trial, and reading the code again does not.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The page, for example "game.html".' },
         steps: { type: 'array', items: { type: 'string' }, description: `What to do on the page, in order, up to ${MOST_STEPS}. For example ["click New game", "press ArrowLeft", "js score"]. "click js [ball.x, ball.y]" clicks where a script says something is, and "reload" opens the page again with what it saved. Leave out to only open it.` } } },
       available: ctx => !!room && anyWorkspace() && !ctx.remote,
@@ -281,7 +283,7 @@ function tools(core: Core): ToolDef[] {
         aiLog(ctx.jobId ?? '--------', 'tried a page', { steps: steps.length, faults: t.faults.reduce((n, f) => n + f.times, 0), stuck: t.stuck !== undefined, missingFiles: t.missing.length, internet: t.outside.length });
         if (t.pictures?.length) ctx.show?.(t.pictures.map(p => ({ of: of(p.step, steps), data: p.data })));
         const over = Array.isArray(args.steps) ? args.steps.length - steps.length : 0;
-        return (over > 0 ? `Only the first ${steps.length} steps were done. ${over} did not fit in one trial: do them in the next one.\n\n` : '') + report(start, steps, t, undefined, !!ctx.show) + enough(ctx);
+        return (over > 0 ? `Only the first ${steps.length} steps were done. ${over} did not fit in one trial: do them in the next one.\n\n` : '') + report(start, steps, t, undefined, !!ctx.show) + enough(ctx, steps.some(s => s.do === 'watch'));
       },
     }),
 

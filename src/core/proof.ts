@@ -217,7 +217,7 @@ const twice = (steps: Step[]) => { if (steps.some(s => s.do === 'type')) return 
 export function judge(r: Ready, t: Trial): Verdict {
   const { steps, last, mark } = r, moves = Math.max(0, ...t.seen.map(v => v.self ?? 0)), seen = t.seen, end = seen.at(-1), bad: string[] = [], good: string[] = [], wrong: string[] = [];
   if (t.halted) return { ok: false, facts: `${BROKE}: ${flat(t.faults.find(f => !f.text.startsWith('console.'))?.text, 240)}. No step was done` };
-  if (t.stuck !== undefined || !end || seen.length < steps.length + 1 - r.wants.filter(w => 'left' in w && w.left !== undefined).length) return { ok: false, facts: t.dead || `the page stopped answering ${t.stuck ? `at "${words(steps[t.stuck - 1])}"` : 'while it was opening'}` };
+  if (t.stuck !== undefined || !end || seen.length < steps.length + 1 - r.wants.filter(w => 'left' in w && w.left !== undefined).length) return { ok: false, facts: t.dead || `the page stopped answering ${t.stuck ? `at "${words(steps[t.stuck - 1])}"` : 'while it was opening'}${t.hang ? `. It was in ${t.hang.at.join('; called from ')}${t.hang.vars.length ? `, with ${t.hang.vars.join(', ')}` : ''}: look for the loop that never ends there` : ''}` };
   const mine = new Set(r.wants.flatMap(w => [...(('at' in w && w.at) || []), ...('left' in w && w.left !== undefined ? [w.left] : [])]));
   steps.forEach((s, i) => { const v = seen[i + 1]; if (!v) return; if (v.said !== undefined && !mine.has(i) && s.do !== 'js') wrong.push(`"${words(s)}" could not be done: ${v.said.slice(0, 120)}`);
     else if (s.do === 'js' && !mine.has(i) && /^that failed/.test(v.said ?? '')) wrong.push(`the step "${words(s)}" itself has a fault and was not done: ${v.said!.slice(0, 160)}`); });

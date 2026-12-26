@@ -277,18 +277,67 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
 
   await wc.loadURL('about:blank');                                // there must be a page before it can be listened to
   wc.debugger.attach('1.3');
+  const scripts = new Map();
   wc.debugger.on('message', (_e, m, p) => {
     if (m === 'Runtime.exceptionThrown') { const d = p.exceptionDetails, says = String(d.exception?.description ?? d.exception?.value ?? d.text).split('\n')[0]; fault(`${says} (${d.url ? d.url.slice(0, 200) + ' ' : ''}line ${d.lineNumber + 1})`); }
     else if (m === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'assert')) fault('console.' + p.type + ': ' + p.args.map(a => a.value ?? a.description ?? '').join(' '));
     else if (m === 'Input.dragIntercepted') held = p.data;
+    else if (m === 'Debugger.paused') paused(p);
+    else if (m === 'Debugger.scriptParsed') scripts.set(p.scriptId, p.url);
     else if (m === 'Runtime.bindingCalled' && p.name === 'atlasTrySays' && boxes.length < MOST_SAID) { try { const [kind, text] = JSON.parse(p.payload); boxes.push({ kind: String(kind).slice(0, 10), text: String(text).slice(0, 300), step: now }); } catch { /* not ours */ } }
   });
   await Promise.all([cdp('Page.enable'), cdp('Runtime.enable')]);
+  if (SITE !== 'web') await cdp('Debugger.enable');
   await cdp('Runtime.addBinding', { name: 'atlasTrySays' });
   if (!SITE) await cdp('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK });
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: FIRST });
   if (SITE !== 'web') await cdp('Page.addScriptToEvaluateOnNewDocument', { source: HITS });
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+
+  // ---- What a debugger knows. A model that only hears "it stopped answering", or gets a wrong value, guesses for many rounds where that comes from.
+  const mineToo = u => (u ?? '').startsWith(SITE ? site.url : HOME), called = u => SITE ? new URL(u).pathname.slice(1) || 'the page' : decodeURIComponent(u.slice(HOME.length)).split(/[?#]/)[0];
+  const from = c => c.url || scripts.get(c.location?.scriptId ?? c.scriptId) || '';
+  const spots = f => (f ?? []).filter(c => mineToo(from(c))).slice(0, 5).map(c => `${c.functionName ? c.functionName + '()' : 'the script'}, ${called(from(c))} line ${c.location.lineNumber + 1}`);
+  const brief = o => o.type === 'string' ? JSON.stringify(o.value.slice(0, 60)) : 'value' in o ? String(o.value) : /^(array|set|map)$/.test(o.subtype) || o.className === 'Object' ? `${o.subtype === 'array' ? '' : o.description + ' '}${JSON.stringify((o.preview?.properties ?? o.preview?.entries ?? []).map(q => q.name && o.subtype !== 'array' ? `${q.name}: ${q.value}` : q.value ?? q.value?.description).slice(0, 8)).replaceAll('"', '').slice(0, 100)}` : String(o.unserializableValue ?? o.description ?? o.type).split('\n')[0].slice(0, 60);
+  let pausing = null, watched = [], watches = 0, thrown = 0;
+  async function paused(p) {
+    if (pausing) { const done = pausing; pausing = null; done(p); return; }
+    // An error the page catches itself is never reported by it: it only shows a wrong result.
+    if (p.reason === 'exception' || p.reason === 'promiseRejection') { const at = spots(p.callFrames)[0]; if (at && !/__atlas/.test(p.data?.description ?? '')) { thrown++; watched.push(`error ${brief(p.data ?? {})} thrown in ${at}`); } }
+    if (thrown === 60) { thrown++; cdp('Debugger.setPauseOnExceptions', { state: 'none' }).catch(() => {}); }
+    cdp('Debugger.resume').catch(() => {});
+  }
+  /** Where a page that no longer answers is, with the values it has there. */
+  async function whereNow() {
+    if (SITE === 'web') return undefined;
+    try {
+      const p = await soon(new Promise((ok, no) => { pausing = ok; cdp('Debugger.pause').catch(no); }), 1500), f = p.callFrames.find(c => mineToo(from(c))), vars = [];
+      for (const sc of f?.scopeChain ?? []) { if (!/^(local|block|closure)$/.test(sc.type) || vars.length >= 10) continue; const r = await soon(cdp('Runtime.getProperties', { objectId: sc.object.objectId, ownProperties: true, generatePreview: true }), 1000); for (const v of r.result) if (v.value && v.value.type !== 'function' && v.name !== 'arguments' && v.name !== 'this' && vars.length < 10) vars.push(`${v.name} = ${brief(v.value)}`); }
+      return f ? { at: spots(p.callFrames), vars } : undefined;
+    } catch { return undefined; } finally { pausing = null; }
+  }
+  /** "watch 114: word, i": the values at a line each time it runs, without a change to the file. "watch errors": also those the page catches itself. */
+  async function watch(s) {
+    if (SITE === 'web') return { said: 'nothing can be watched on a website' };
+    if (s.text === 'errors') { await cdp('Debugger.setPauseOnExceptions', { state: 'all' }); watches++; return; }
+    const m = /^(?:(\S+?)[: ]\s*)?(\d+)$/.exec(s.at), name = m[1] ?? (SITE ? '' : start), line = +m[2], n = ++watches;
+    for (const e of s.list) { try { new Function(`return (${e}\n)`); } catch (err) { return { said: `"${e.slice(0, 80)}" cannot be watched: ${String(err.message).slice(0, 120)}` }; } }
+    const condition = `(() => { const w = globalThis.__atlasWatched ??= [], v = []; ${s.list.map(e => `try { const x = (${e}\n); let t; try { t = typeof x === 'function' ? 'a function' : x instanceof Element ? x.outerHTML.slice(0, 80) : x instanceof Set || x instanceof Map ? x.constructor.name + ' ' + JSON.stringify([...x]) : JSON.stringify(x); } catch { t = String(x); } v.push([${JSON.stringify(e.slice(0, 60))}, String(t).slice(0, 160)]); } catch (e) { v.push([${JSON.stringify(e.slice(0, 60))}, 'failed: ' + e.message]); }`).join(' ')} if (w.length < 400) w.push([${n}, v]); else w.more = (w.more ?? 0) + 1; return false; })()`;
+    const where = SITE ? { urlRegex: name ? name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:[?#].*)?$' : '^' + site.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:[?#].*)?$' } : { url: HOME + name.split('/').map(encodeURIComponent).join('/') };
+    const r = await soon(cdp('Debugger.setBreakpointByUrl', { lineNumber: line - 1, ...where, condition })); lines.set(n, `${m[1] ? m[1] + ' ' : ''}line ${line}`);
+    const real = r.locations[0]?.lineNumber; if (real === undefined) return { said: `there is no script at ${lines.get(n)}, so nothing is watched there` };
+    if (real !== line - 1) { lines.set(n, `${m[1] ? m[1] + ' ' : ''}line ${real + 1}`); return { note: `nothing runs at line ${line} itself, so line ${real + 1} is watched` }; }
+  }
+  const lines = new Map();
+  /** What the watched lines saw since the last time. */
+  async function saw() {
+    if (!watches) return undefined;
+    const r = (await ask(`(() => { const w = globalThis.__atlasWatched ?? []; globalThis.__atlasWatched = []; return { w, more: w.more ?? 0 }; })()`)).result?.value ?? { w: [], more: 0 }, all = [...r.w.map(([n, v]) => `${lines.get(n)}: ${v.map(([e, t]) => `${e} = ${t}`).join(', ')}`), ...watched]; watched = [];
+    const out = []; for (const l of all) { const o = out.at(-1); if (o?.[0] === l) o[1]++; else out.push([l, 1]); }
+    // The first ones show how it began, the last ones how it ended.
+    const say = out.map(([l, n]) => l + (n > 1 ? ` (${n} times in a row)` : '')), MANY = 30;
+    return say.length > MANY ? [...say.slice(0, 20), `... ${say.length - MANY + r.more} more ...`, ...say.slice(20 - MANY)] : say;
+  }
 
   // exact: no more of the page's time passes than the steps say. Else more pictures are compared, which tells better whether something changed where everything moves.
   const exact = !SITE && !compare, ACT = 300, FRAME = 40;
@@ -429,19 +478,20 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
   async function doStep(s) {
     loose = false;
     if (s.do === 'look') return void await keep();
+    if (s.do === 'watch') return watch(s);
     if (s.do === 'wait') return void await run(s.ms);
     if (s.do === 'reload') { await soon(new Promise(ok => { wc.once('did-finish-load', ok); wc.reload(); }), 12000); return void await run(500); }
-    if (s.do === 'js') { let r = null; pure = onlyReads(s.text);
+    if (s.do === 'js') { let r = null; pure = !watches && onlyReads(s.text);
       // Chromium itself can say whether a script changes anything: it stops one that would, before it does. "rows().length" only reads, so no time passes for it.
-      if (exact && !pure) { r = await ask(s.text, { timeout: 500, replMode: true, returnByValue: false, throwOnSideEffect: true }); pure = !r.exceptionDetails && r.result?.subtype !== 'promise'; }
-      if (!pure || !r) { if (!pure && !SITE) await clock('go()'); r = await ask(s.text, { timeout: 3000, replMode: true, returnByValue: false }); }
+      if (exact && !pure && !watches) { r = await ask(s.text, { timeout: 500, replMode: true, returnByValue: false, throwOnSideEffect: true }).catch(e => { if (e.message === 'stuck') throw e; return { exceptionDetails: {} }; }); pure = !r.exceptionDetails && r.result?.subtype !== 'promise'; }
+      if (!pure || !r) { if (!pure && !SITE) await clock('go()'); r = await soon(cdp('Runtime.evaluate', { expression: s.text, awaitPromise: true, userGesture: true, replMode: true, returnByValue: false }), 5000); }
       // An answer that comes later (a promise) is waited for, but not for ever: that is slow, not stuck.
       const id = r.result?.objectId;
       if (id && !r.exceptionDetails) {
         if (r.result.subtype === 'promise') { let t; r = await Promise.race([cdp('Runtime.awaitPromise', { promiseObjectId: id, returnByValue: true }), new Promise(ok => { t = setTimeout(() => ok(null), 8000); })]); clearTimeout(t); if (!r) return { said: 'no answer came within 8 seconds' }; }
         else r = await soon(cdp('Runtime.callFunctionOn', { objectId: id, functionDeclaration: 'function () { return this; }', returnByValue: true })).catch(e => { if (e.message === 'stuck') throw e; return { result: { description: r.result.description } }; });
       }
-      if (r.exceptionDetails) return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) }; const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
+      if (r.exceptionDetails) { const at = spots(r.exceptionDetails.stackTrace?.callFrames.map(c => ({ ...c, location: c }))).slice(0, 3); return { said: 'that failed: ' + String(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text).split('\n')[0].slice(0, 300) + (at.length ? ` (in ${at.join(', called from ')})` : '') }; } const v = r.result; return { said: String(v.type === 'undefined' ? 'undefined' : JSON.stringify(v.value ?? v.description ?? null)).slice(0, 800) }; }
     if (s.do === 'type') {
       // Only where such a field is really there: "type meet me in Paris" is ordinary text.
       // 'type "" in #name' and "type   in #name" empty the field, which is how one tries what a page does with nothing typed. Two quotes were typed instead.
@@ -508,7 +558,7 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
 
   // What a step set in motion gets a moment. Something that comes once and soon, such as a search that waits until nobody types any more, is waited for.
   const settle = async wait => { if (SITE) return sleep(SETTLE); if (exact && wait) return; await run(exact ? ACT - 4 * FRAME : SETTLE); const more = wait ? 0 : await clock('soon(600)'); if (more > 0) await run(more + 5); };
-  const seen = []; let stuck = -1;
+  const seen = []; let stuck = -1, hang;
   try {
     const at = may ? site.url : HOME + start.split('/').map(encodeURIComponent).join('/');
     await soon(wc.loadURL(at).catch(e => { if (!/ERR_ABORTED/.test(String(e))) throw e; }), 12000);
@@ -517,11 +567,11 @@ async function trial({ start, steps, site, pictures, halt, glance, looks: compar
     let covered = await hits(); if (covered) { await run(150); covered = await hits(); } if (covered) seen[0].covered = covered;
     // Atlas's own checks end here when the page broke while it opened: nothing after that says anything, and the model waits for it.
     if (halt && steps.length && faults.some(f => !f.text.startsWith('console.'))) return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], halted: true };
-    for (const s of steps) { now++; const r = await doStep(s), wait = s.do === 'wait', reads = (s.do === 'js' && pure) || (exact && s.do === 'look');
+    for (const s of steps) { now++; const r = await doStep(s), wait = s.do === 'wait', reads = (s.do === 'js' && pure) || s.do === 'watch' || (exact && s.do === 'look');
       // Asking a server, or waiting for it, paints nothing on a page without a canvas. Three looks after each question made trying a small server take 25 seconds.
       const asks = !!SITE && !seen.at(-1).canvas && (wait || (s.do === 'js' && /\bfetch\s*\(/.test(s.text)));
-      if (!reads) await settle(wait); seen.push({ ...await look(wait, reads || glance || asks, exact && wait), ...r, ...(loose ? { loose } : {}) }); if (dead) break; }
+      if (!reads) await settle(wait); seen.push({ ...await look(wait, reads || glance || asks, exact && wait), ...r, ...(loose ? { loose } : {}) }); const w = await saw(); if (w) seen.at(-1).watched = w; if (dead) break; }
     if (!wants && !dead) await keep();
-  } catch (e) { if (dead || String(e.message) === 'stuck') stuck = now; else throw e; }
-  return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead } : {}) };
+  } catch (e) { if (dead || String(e.message) === 'stuck') { stuck = now; if (!dead) hang = await whereNow(); } else throw e; }
+  return { seen, faults, boxes, pictures: pics, outside: [...outside], missing: [...missing], ...(stuck >= 0 || dead ? { stuck: Math.max(stuck, 0), dead, hang } : {}) };
 }
