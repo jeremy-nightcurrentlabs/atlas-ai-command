@@ -87,44 +87,64 @@ class Reader {
 const EXPERT = /\.ffn_(up|down|gate|gate_up)_(ch|)exps\./;
 const TABLE_FROM = 4 * 1024 ** 3;       // the engine leaves a lookup table of this size or more on the disk
 
+/** The start of a file: its entries, and the list of its parts. */
+function front(r: Reader) {
+  if (r.size < 24) throw new NotAModel('the file is too small');
+  if (r.u32() !== 0x46554747) throw new NotAModel('the file does not start the way a model file does');   // the letters G G U F
+  const version = r.u32();
+  if (version < 2 || version > 3) throw new NotAModel(`this is version ${version} of the format, which this reader does not know`);
+  const parts = r.u64(), entries = r.u64();
+  if (parts > LIMIT.parts || entries > LIMIT.entries) throw new NotAModel('the file claims an impossible number of parts');
+  const meta = new Map<string, unknown>();
+  for (let i = 0; i < entries; i++) { const key = r.text(65_536); meta.set(key, r.value(r.u32())); }
+  const partsStart = r.pos, spots: { name: string; at: number }[] = [];
+  let parameters = 0; const partKinds: Record<string, number> = {};
+  for (let i = 0; i < parts; i++) {
+    const name = r.text(65_536);
+    const dims = r.u32();
+    if (dims > LIMIT.dims) throw new NotAModel('a part has an impossible shape');
+    let n = 1; for (let d = 0; d < dims; d++) n *= r.u64();
+    const kind = TENSOR_TYPES[r.u32()] ?? 'other';
+    spots.push({ name, at: r.u64() });                      // where the part's numbers start
+    parameters += n; partKinds[kind] = (partKinds[kind] ?? 0) + 1;
+  }
+  return { version, parts, meta, partsStart, spots, parameters, partKinds, headerBytes: r.pos };
+}
+
+/** The parts of one file with their size in bytes: a part ends where the next one starts. */
+function sizes(f: ReturnType<typeof front>, fileBytes: number): { name: string; bytes: number }[] {
+  const given = f.meta.get('general.alignment'), align = Number.isSafeInteger(given) && (given as number) > 0 ? given as number : 32, data = Math.ceil(f.headerBytes / align) * align;
+  const spots = [...f.spots].sort((a, b) => a.at - b.at);
+  return spots.map((s, i) => ({ name: s.name, bytes: Math.max(0, (i + 1 < spots.length ? spots[i + 1].at : fileBytes - data) - s.at) }));
+}
+/** The parts in the other files of a model that comes in several ("name-00001-of-00002.gguf"). Null when one is not there, or this is not the first. */
+function others(file: string, count: number): { name: string; bytes: number }[] | null {
+  const m = /^(.*-)00001(-of-(\d{5})\.gguf)$/i.exec(file); if (!m || Number(m[3]) !== count || count > 200) return null;
+  const all: { name: string; bytes: number }[] = [];
+  for (let i = 2; i <= count; i++) {
+    let r: Reader; try { r = new Reader(m[1] + String(i).padStart(5, '0') + m[2]); } catch { return null; }
+    try { all.push(...sizes(front(r), r.size)); } finally { r.close(); }
+  }
+  return all;
+}
+
 /** Describes a GGUF model file. Throws a plain-worded error if the file is not one. wholeBytes: the size of the whole file, when only its start is here. */
 export function readGguf(file: string, wholeBytes?: number): GgufInfo {
   const r = new Reader(file);
   try {
-    if (r.size < 24) throw new NotAModel('the file is too small');
-    if (r.u32() !== 0x46554747) throw new NotAModel('the file does not start the way a model file does');   // the letters G G U F
-    const version = r.u32();
-    if (version < 2 || version > 3) throw new NotAModel(`this is version ${version} of the format, which this reader does not know`);
-    const parts = r.u64(), entries = r.u64();
-    if (parts > LIMIT.parts || entries > LIMIT.entries) throw new NotAModel('the file claims an impossible number of parts');
-    const meta = new Map<string, unknown>();
-    for (let i = 0; i < entries; i++) { const key = r.text(65_536); meta.set(key, r.value(r.u32())); }
-    const partsStart = r.pos, spots: { name: string; at: number }[] = [];
-    let parameters = 0; const partKinds: Record<string, number> = {};
-    for (let i = 0; i < parts; i++) {
-      const name = r.text(65_536);
-      const dims = r.u32();
-      if (dims > LIMIT.dims) throw new NotAModel('a part has an impossible shape');
-      let n = 1; for (let d = 0; d < dims; d++) n *= r.u64();
-      const kind = TENSOR_TYPES[r.u32()] ?? 'other';
-      spots.push({ name, at: r.u64() });                      // where the part's numbers start
-      parameters += n; partKinds[kind] = (partKinds[kind] ?? 0) + 1;
-    }
+    const f = front(r), { version, parts, meta, partsStart, parameters, partKinds, headerBytes } = f;
     const arch = typeof meta.get('general.architecture') === 'string' ? meta.get('general.architecture') as string : undefined;
     const num = (k: string) => (typeof meta.get(k) === 'number' ? meta.get(k) as number : undefined);
     const str = (k: string) => (typeof meta.get(k) === 'string' ? (meta.get(k) as string).slice(0, 200) : undefined);
-    const fileBytes = wholeBytes ?? r.size, headerBytes = r.pos;
+    const fileBytes = wholeBytes ?? r.size;
     let experts: Experts | undefined;
     const count = arch ? num(`${arch}.expert_count`) : undefined;
     const whole = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
-    // A model in several files says so. Only the first is here, so nothing can be said about the whole.
-    if (arch && whole(count) && !((num('split.count') ?? 1) > 1)) {
-      const given = num('general.alignment'), align = whole(given) ? given : 32, data = Math.ceil(headerBytes / align) * align, sum = { experts: 0, table: 0, input: 0, rest: 0 };
-      spots.sort((a, b) => a.at - b.at);
-      spots.forEach((s, i) => {                               // a part ends where the next one starts
-        const n = Math.max(0, (i + 1 < spots.length ? spots[i + 1].at : fileBytes - data) - s.at);
-        sum[EXPERT.test(s.name) ? 'experts' : s.name === 'per_layer_token_embd.weight' && n > TABLE_FROM ? 'table' : /^(per_layer_)?token_embd\.weight$/.test(s.name) ? 'input' : 'rest'] += n;
-      });
+    // A model in several files says so. Without all of them nothing can be said about the whole.
+    const files = num('split.count') ?? 1, more = files > 1 ? wholeBytes === undefined ? others(file, files) : null : [];
+    if (arch && whole(count) && more) {
+      const sum = { experts: 0, table: 0, input: 0, rest: 0 };
+      for (const { name, bytes } of [...sizes(f, fileBytes), ...more]) sum[EXPERT.test(name) ? 'experts' : name === 'per_layer_token_embd.weight' && bytes > TABLE_FROM ? 'table' : /^(per_layer_)?token_embd\.weight$/.test(name) ? 'input' : 'rest'] += bytes;
       const u = meta.get(`${arch}.expert_used_count`), used = Array.isArray(u) ? Math.max(0, ...u.filter(whole)) : whole(u) ? u : 0;
       const mb = (n: number) => Math.round(n / 1048576);
       if (sum.experts > 0) experts = { expertsMb: mb(sum.experts), tableMb: mb(sum.table), inputMb: mb(sum.input), restMb: mb(sum.rest), share: Math.min(1, used > 0 ? used / count : 0.1) };

@@ -47,6 +47,13 @@ test('how much of a model file is experts is read from the file itself', () => {
     assert.ok(!e || Object.values(e).every(Number.isFinite), JSON.stringify(e));
     if (odd.length === 3) assert.equal(e, undefined);
   }
+  // In two files, with the table in the second: the same as in one, as soon as both are there.
+  const two = (n: number) => path.join(dir, `m-0000${n}-of-00002.gguf`), split = kv('split.count', 2, Buffer.from([2, 0]));
+  const first = head(PARTS.filter(([n]) => !/^per_layer/.test(n)), [...moe(), split]), second = head(PARTS.filter(([n]) => /^per_layer/.test(n)), [split]);
+  const put = (at: string, h: { start: Buffer; whole: number }) => { fs.writeFileSync(at, h.start); fs.truncateSync(at, h.whole); };
+  put(two(1), first); assert.equal(readGguf(two(1)).experts, undefined, 'the second file is missing');
+  put(two(2), second); assert.deepEqual(readGguf(two(1)).experts, { expertsMb: 160, tableMb: 5120, inputMb: 32, restMb: 15, share: 8 / 256 });
+  assert.equal(readGguf(two(2)).experts, undefined);
   const plain = head(PARTS); fs.writeFileSync(file, plain.start);
   assert.equal(readGguf(file, plain.whole).experts, undefined, 'an ordinary model');
   assert.equal(expertsOf(file), null); assert.equal(expertsOf(path.join(dir, 'none')), null);
