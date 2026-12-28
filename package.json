@@ -37,7 +37,7 @@
     "remark-preset-lint-consistent": "6.0.1",
     "remark-preset-lint-recommended": "7.0.1",
     "remark-validate-links": "13.1.0",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "xo": "5.0.1"
   },
   "author": "NightCurrent Labs LLC",
