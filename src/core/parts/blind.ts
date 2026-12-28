@@ -20,7 +20,8 @@ function install(d: PartDeps) {
   const { core } = d, { jobs, tools } = core, WIN = process.platform === 'win32', by = new Map<string, Mine>();
   jobs.on('touched', (job: Job) => { const m = by.get(job.helperOf ?? job.id); if (m) m.dirty = true; });
   jobs.on('finished', (job: Job) => { by.delete(job.id); });
-  const command = (py: boolean) => (py ? `${core.parts.checks.python()} ${WIN ? '$env:TESTS_BY_ATLAS' : '"$TESTS_BY_ATLAS"'}` : `node ${WIN ? '$env:TESTS_BY_ATLAS' : '"$TESTS_BY_ATLAS"'}`);
+  // The flag: without it Node looks at every folder above the file, and on Windows a command with reduced rights may not look at Atlas's own.
+  const command = (py: boolean) => (py ? `${core.parts.checks.python()} ${WIN ? '$env:TESTS_BY_ATLAS' : '"$TESTS_BY_ATLAS"'}` : `node --preserve-symlinks-main ${WIN ? '$env:TESTS_BY_ATLAS' : '"$TESTS_BY_ATLAS"'}`);
 
   /** What the changed files offer, of one language: the one with more of them. */
   const offers = (job: Job): Offer[] => {

@@ -29,9 +29,10 @@ export function parseWatch(raw: unknown): Watch[] {
 export function helperFiles(root: string, watch: Watch[]): Record<string, string> {
   return { [SPEC]: JSON.stringify({ root, watch }), [OUT]: '', 'watch.mjs': NODE, 'sitecustomize.py': PYTHON };
 }
+/** Loads the helper by reading it, not by its address: to load a file, Node looks at every folder above it, and on Windows a command with reduced rights may not look at Atlas's own. */
+const LOAD = `data:text/javascript;base64,${Buffer.from("import fs from 'node:fs'; await import('data:text/javascript;base64,' + fs.readFileSync(process.env.WATCH_BY_ATLAS + '/watch.mjs').toString('base64'));").toString('base64')}`;
 export function helperEnv(dir: string, env: Record<string, string>, sep: string): Record<string, string> {
-  const at = `file://${dir.startsWith('/') ? '' : '/'}${dir.replace(/\\/g, '/').split('/').map(p => (/^[A-Za-z]:$/.test(p) ? p : encodeURIComponent(p))).join('/')}/watch.mjs`;
-  return { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ? env.NODE_OPTIONS + ' ' : ''}--import ${at}`, PYTHONPATH: dir + (env.PYTHONPATH ? sep + env.PYTHONPATH : ''), PYTHONDONTWRITEBYTECODE: '1', WATCH_BY_ATLAS: dir };
+  return { ...env, NODE_OPTIONS: `${env.NODE_OPTIONS ? env.NODE_OPTIONS + ' ' : ''}--import ${LOAD}`, PYTHONPATH: dir + (env.PYTHONPATH ? sep + env.PYTHONPATH : ''), PYTHONDONTWRITEBYTECODE: '1', WATCH_BY_ATLAS: dir };
 }
 
 /** What a command gets put beside it, so that `watch` is seen in it, and what is thrown. */

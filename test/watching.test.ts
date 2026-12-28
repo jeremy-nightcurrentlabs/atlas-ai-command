@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { makeRig, tmpDir } from './helpers.ts';
-import { parseWatch, tellSeen } from '../src/core/watching.ts';
+import { beside, parseWatch, tellSeen } from '../src/core/watching.ts';
 
 const PY = ['python3', 'python', 'py'].find(p => { try { return /Python 3/.test(execFileSync(p, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch { return false; } });
 
@@ -67,4 +67,14 @@ test('Python: values at a line, and the variables where it failed', { skip: !PY 
     assert.match(r.text, /WATCH shop\/cart\.py:4, just before this line ran \(2 times\):\n  1\. t = 0; i\["n"\] = 2; zz = \(not there: .*\)\n  2\. t = 2; i\["n"\] = 4/);
     assert.match(r.text, /THROWN shop\/cart\.py:5 in total: ZeroDivisionError: division by zero\n  the variables at that moment: items = \[\]; t = 0\n  called by: <module> at main\.py:3/);
   } finally { await b.rig.close(); }
+});
+
+test('Node: the helper and a program beside it load without a look at the folders above them, which reduced rights on Windows refuse', () => {
+  // A folder reached through a link shows it: Node only learns the real address when it looks at the folders above.
+  const real = tmpDir('beside'), link = path.join(tmpDir('beside-link'), 'here'), b = beside(real, []); fs.symlinkSync(real, link, 'junction');
+  for (const [f, text] of Object.entries(b.files)) fs.writeFileSync(path.join(real, f), text);
+  fs.writeFileSync(path.join(real, 'main.mjs'), 'console.log(import.meta.url); const total = 3; throw new Error("stop " + total);');
+  const env = b.env(link, { ...process.env } as Record<string, string>); assert.doesNotMatch(env.NODE_OPTIONS, /watch\.mjs|file:/);
+  const r = spawnSync(process.execPath, ['--preserve-symlinks-main', path.join(link, 'main.mjs')], { env, encoding: 'utf8' });
+  assert.match(r.stdout, /\/here\/main\.mjs/); assert.match(r.stderr, /stop 3/); assert.doesNotMatch(r.stderr, /watch\.mjs|data:/);
 });
