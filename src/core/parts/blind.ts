@@ -56,7 +56,7 @@ function install(d: PartDeps) {
         const start = headOf(list).text, said = job.messages!.filter(x => x.role === 'user' && !x.own).slice(-1 - (job.added ?? 0)).map(x => asked(x.content).words), before = job.messages!.filter(x => x.role === 'user' && !x.own).slice(0, -said.length).slice(-2).map(x => asked(x.content).words.slice(0, 1500));
         // What was asked earlier in the conversation still holds, and the helper is told so.
         const answer = await core.parts.helpers.tester(ORDER, taskFor((before.length ? `Earlier in the same conversation:\n${before.join('\n\n')}\n\nNow:\n` : '') + said.join('\n\nAdded later:\n'), list, start), job, ctx); if (ctx.signal.aborted) return null;
-        const body = answer ? testsIn(answer, py) : null; if (!body) { m.none = true; aiLog(job.id, 'no tests from the request alone', { answer: !!answer }); return null; }
+        const body = answer ? testsIn(answer, py) : null; if (!body) { m.none = true; aiLog(job.id, 'no tests from the request alone', { letters: answer.length }); return null; }
         m.tests = body; m.file = fileFor(start, body, py);
       }
       if (m.none || !m.dirty || m.runs >= MOST_RUNS || (m.runs && !may(job, ctx, m.py))) return null;

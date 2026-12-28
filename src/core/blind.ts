@@ -53,7 +53,8 @@ export function headOf(offers: Offer[]): { text: string; have: string[] } {
 export const ORDER = 'You write tests for code you have not seen, for an assistant on the owner\'s own computer. You get what a person asked for, and the names that can be called. Work out from the request alone what must come out, by hand and with exact values, and test that. '
   + 'Rules. Test only what the request says, or what plainly follows from it. Where the request leaves something open (the words of a message, the order of a list, how a name is shown, what happens with input it does not mention), do not test it. Never guess how the code works inside, and do not test names that are not in the list. '
   + 'Prefer the cases that are easily forgotten: nothing there, one, the last one, twice in a row, two rules of the request at once, each kind of wrong input it names, a value exactly on a limit, text with other letters. One case in each test, with a name that quotes the part of the request it checks. '
-  + 'Use no network, no packages, and no files outside a new temporary folder. A test must end by itself within a second.';
+  + 'A program that is started from a command line is tested by starting it: spawnSync(process.execPath, [path.join(process.env.PROJECT_FOLDER, "file.mjs"), ...]) from node:child_process, or subprocess.run([sys.executable, ...]) in Python. Something that answers requests is tested on 127.0.0.1 with port 0, and closed again at the end of the test. '
+  + 'Use nothing on the internet, no packages, and no files outside a new temporary folder, and never end the process. A test must end by itself within a few seconds. Do not think for long: a few plain cases that are surely right are worth more than many.';
 
 export function taskFor(request: string, offers: Offer[], start: string): string {
   const py = offers[0].lang === 'py', list = offers.map(o => `${o.file}\n${o.names.map(x => `  ${x.s || x.n}${x.of?.length ? `\n${x.of.map(m => `    ${m}`).join('\n')}` : ''}`).join('\n')}${o.types.length ? `\n${o.types.join('\n')}` : ''}`).join('\n\n');
@@ -61,14 +62,27 @@ export function taskFor(request: string, offers: Offer[], start: string): string
     + `Write what comes after it: 5 to 15 tests, ${py ? 'as methods test_... of one class that extends unittest.TestCase' : "each like this: test('...', () => { assert.equal(..., ...); });"} Answer with one block of code and nothing else. If nothing the request says can be tested by calling these names, answer only: NOTHING TO TEST`;
 }
 
-/** The code in the answer. null: there is none, or it does something a test must not do. */
+/** What such a test must not do: end the run, delete, reach the internet, or start another program than the project's own. It is no fence: the rights of the command are. */
+const barred = (t: string, py: boolean) => (py
+  ? /\b(?:shutil\.rmtree|os\.(?:remove|unlink|system|rmdir)|os\._exit)\b|^\s*(?:import|from)\s+requests\b|\b(?:urlopen|HTTPS?Connection)\(\s*["'](?!(?:https?:\/\/)?(?:127\.0\.0\.1|localhost))/m.test(t) || (/\bsubprocess\.\w+\s*\(/.test(t) && !/\bsys\.executable\b/.test(t))
+  : /\bprocess\.exit\s*\(|\bnode:(?:dgram|worker_threads)\b|\b(?:fetch|get|request)\s*\(\s*["'`]https?:\/\/(?!127\.0\.0\.1|localhost|\[::1\])|\b(?:fs\.)?(?:rmSync|unlinkSync|rmdirSync)\s*\((?!\s*(?:dir|tmp|temp|folder))|\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)\s*\((?!\s*process\.execPath\b)/.test(t));
+/** The code in the answer. null: there is none, or nothing that can be used. */
 export function testsIn(said: string, py: boolean): string | null {
   const blocks = [...said.matchAll(/```[\w-]*\n([\s\S]*?)(?:\n```|$)/g)].map(m => m[1]), body = (blocks.sort((a, b) => b.length - a.length)[0] ?? '').trim();
   if (!body || !(py ? /\bdef\s+test_\w+/ : /\btest\s*\(/).test(body) || body.length > 40_000) return null;
   // It repeated the beginning all the same.
   const own = body.split('\n').filter(l => !(py ? /^\s*(?:import (?:unittest|os|sys|tempfile|importlib)\b[\w, ]*|unittest\.main\(.*\)|if __name__ ==.*)\s*$/ : /^\s*(?:import\b.*from\s*['"](?:node:)?(?:test|assert|assert\/strict|fs|os|path|url)['"];?|const \{[^}]*\} = await load\(.*)\s*$/).test(l)).join('\n');
-  if (py ? /\b(?:subprocess|socket|shutil\.rmtree|os\.(?:remove|unlink|system|rmdir))\b|^\s*(?:import|from)\s+(?:requests|urllib|http)\b/m.test(own) : /\b(?:child_process|process\.exit|node:(?:net|http|https|dgram|worker_threads))\b|\bfetch\s*\(|\b(?:fs\.)?(?:rmSync|unlinkSync|rmdirSync)\s*\((?!\s*(?:dir|tmp|temp|folder))/.test(own)) return null;
-  return own + '\n';
+  // A test that does something it must not is left out, and the others count. The same in the lines between them spoils them all.
+  const lines = own.split('\n'), out: string[] = []; let kept = 0;
+  for (let i = 0; i < lines.length;) {
+    const m = (py ? /^(\s*)(?:async\s+)?def\s+test_\w+/ : /^(\s*)test(?:\.\w+)?\s*\(/).exec(lines[i]);
+    if (!m) { if (barred(lines[i], py)) return null; out.push(lines[i++]); continue; }
+    let end = i + 1;
+    if (py) while (end < lines.length && (!lines[end].trim() || /^\s*/.exec(lines[end])![0].length > m[1].length)) end++;
+    else if (!/\);?\s*$/.test(lines[i]) || /(?:=>|\))\s*\{\s*$/.test(lines[i])) { while (end < lines.length && !(lines[end].startsWith(m[1] + '}') && /^\s*\}.*\);?\s*$/.test(lines[end]))) end++; end = Math.min(lines.length, end + 1); }
+    const one = lines.slice(i, end).join('\n'); if (!barred(one, py)) { out.push(one); kept++; } i = end;
+  }
+  return kept ? out.join('\n') + '\n' : null;
 }
 export const fileFor = (start: string, tests: string, py: boolean) => (py ? `${start}\n${tests}\nunittest.main(verbosity=2)\n` : `${start}\n${tests}`);
 /** The lines of one test, for the model whose code failed it. */

@@ -652,9 +652,13 @@ export class Jobs extends EventEmitter {
             if (cutShort) { sent = [...sent, { role: 'user' as const, own: true, content: THOUGHT_LONG + cutShort }]; cutShort = ''; }
             // A small wish needs little thinking, a hard one more, and one whose tests keep failing more than it had.
             const work = job.workspaceId && job.useTools && !job.theirTools ? this.d.effort?.(job) : undefined;
-            if (work && !job.effort) { job.effort = { level: levelOf(work.words, work.files) }; aiLog(job.id, 'how much it may think', job.effort); }
-            if (work?.trouble && job.effort && !job.effort.up) { job.effort = { ...job.effort, up: true }; aiLog(job.id, 'the work keeps failing, so it may think more', job.effort); }
-            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && specs.length > 0 && !plain; let thought = 0, mind = '';
+            if (work && !job.effort) {
+              // What a helper is told is long and full of hard words, whatever the work is. So it goes by the work it is for, and one that checks never thinks more than usual.
+              const whole = job.helperOf ? this.live.get(job.helperOf)?.effort?.level ?? 'usual' : levelOf(work.words, work.files);
+              job.effort = { level: job.role === 'checker' && whole === 'hard' ? 'usual' : whole }; aiLog(job.id, 'how much it may think', job.effort);
+            }
+            if (work?.trouble && job.effort && !job.effort.up && !job.helperOf) { job.effort = { ...job.effort, up: true }; aiLog(job.id, 'the work keeps failing, so it may think more', job.effort); }
+            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && (specs.length > 0 || job.role === 'tester') && !plain; let thought = 0, mind = '';
             const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();

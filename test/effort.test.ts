@@ -35,3 +35,24 @@ test('the level reaches the engine, stays the same through the work, and goes up
     assert.ok(!('effort' in rig.core.jobs.view(job)));
   } finally { await rig.close(); s.close(); }
 });
+
+test('a helper goes by the work it is for, one that checks thinks no more than usual, and one that writes tests has an end too', async () => {
+  const rig = await makeRig(); let go = () => {}; const open = new Promise<void>(r => { go = r; }), think: Record<string, any[]> = {};
+  try {
+    const { jobs, brains, workspaces } = rig.core, w = workspaces.add(tmpDir('helper-effort'), true), [b, b2] = ['M', 'N'].map(name => brains.add({ name, kind: 'builtin-text', config: { ...textCfg(1000), ctx: 32_768 } }));
+    for (const x of [b, b2]) (brains.get(x.row.id) as any).chat = async (req: any, ctx: any) => {
+      const who = req.messages.find((m: any) => m.role === 'user').content.split(' ')[0]; (think[who] ??= []).push(req.think);
+      if (who === 'Write') await open;
+      if (who === 'Tests' && req.think !== false) for (let i = 0; i < 200 && !ctx.signal.aborted; i++) { ctx.onThinking(1, 'x '); await new Promise(r => setTimeout(r, 1)); }
+      if (ctx.signal.aborted) throw new Error('stopped'); ctx.onDelta('fine');
+    };
+    jobs.thinkMost = 60;
+    const of = jobs.submitText({ brainId: b.row.id, messages: [{ role: 'user', content: 'Write a parser and an interpreter for a small language with recursion' }], tools: true, workspaceId: w.id });
+    while (!think.Write) await new Promise(r => setTimeout(r, 5));
+    assert.equal(of.effort?.level, 'hard');
+    const help = (role: any, content: string) => jobs.submitText({ brainId: b2.row.id, messages: [{ role: 'user', content }], tools: role === 'tester' ? false : ['read_file'], workspaceId: w.id, helper: { of, role } });
+    const all = [help('checker', 'Check the parser, the cache, the queue and the undo of the engine. Why does it crash?'), help('builder', 'Build it'), help('tester', 'Tests for it')];
+    for (const j of all) { const r = await finished(rig.core, j.id); assert.equal(r.result, 'ok', `${j.role}: ${r.detail}`); }
+    assert.deepEqual(all.map(j => j.effort?.level), ['usual', 'hard', undefined]); assert.deepEqual(think.Tests, [undefined, false], 'stopped once, and asked again without');
+  } finally { go(); await rig.close(); }
+});
