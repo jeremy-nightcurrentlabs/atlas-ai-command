@@ -97,6 +97,20 @@ export class Answers {
       ...a.moves.map(([, to]) => ({ path: to + '/', change: 'changed' as const })), ...a.folders.map(p => ({ path: p + '/', change: 'made' as const }))];
   }
 
+  /** What an answer made of each file it changed, as text. Files that usually hold passwords, and any whose earlier text is gone, are left out. */
+  texts(answer: string, ws: string): { path: string; before: string | null; after: string | null }[] {
+    const a = this.all.get(`${answer} ${ws}`), out: { path: string; before: string | null; after: string | null }[] = [];
+    for (const [p, w] of a?.files ?? []) {
+      if (w.dir || [p, w.orig ?? p].some(f => Workspaces.describe(f.split('/').pop()!, 0).sensitive)) continue;
+      const first = w.orig === null ? undefined : a!.steps.find(s => (s.do === 'write' || s.do === 'delete') && !!s.kept && (key(s.path) === key(w.orig!) || key(s.path) === key(p))) as { kept?: string } | undefined;
+      const before = w.orig === null ? null : first?.kept ? this.ws.keptText(ws, first.kept) : undefined; if (before === undefined || (w.orig !== null && before === null)) continue;
+      let after: string | null = null;
+      if (w.after !== null) { try { if (this.print(ws, p) !== w.after) continue; const f: any = this.ws.read(ws, p); if (f.kind !== 'text' || f.sensitive) continue; after = String(f.text); } catch { continue; } }
+      out.push({ path: p, before, after });
+    }
+    return out;
+  }
+
   /** again: some of it was left, and can be undone later when what is in its way is gone. */
   undo(answer: string, ws: string): { undone: string[]; left: { path: string; why: string }[]; again: boolean } {
     const a = this.all.get(`${answer} ${ws}`);

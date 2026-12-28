@@ -420,6 +420,11 @@ export class Workspaces {
     let names: string[] = []; try { names = fs.readdirSync(this.keepDir(w)); } catch { /* nothing kept yet */ }
     return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
+  /** The text of a kept version, for a look at what changed. null: it is gone, a folder, too large, or not text. */
+  keptText(id: string, keptId: string, most = 300_000): string | null {
+    if (!/^[\w-]+$/.test(keptId)) return null;
+    try { const f = path.join(this.keepDir(this.get(id)), keptId, 'item'), st = fs.lstatSync(f); if (!st.isFile() || st.size > most) return null; const t = fs.readFileSync(f); return t.includes(0) ? null : t.toString('utf8'); } catch { return null; }
+  }
   /** Puts a kept version back where it was. What is there now is kept first, so this can be undone too. again: what is there now has been kept already. */
   restore(id: string, keptId: unknown, again = false) {
     const w = this.get(id);

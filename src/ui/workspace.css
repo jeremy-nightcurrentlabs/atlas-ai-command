@@ -72,6 +72,9 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-kept { list-style: none; margin: 14px 0 0; padding: 0; max-height: min(380px, calc(var(--vh) * .46)); overflow-y: auto; border-top: 1px solid var(--line); }
 .ws-kept li { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
 .ws-kept .strong { overflow-wrap: anywhere; }
+.ws-kept details { min-width: 0; }
+.ws-kept summary { cursor: pointer; }
+.ws-learned { max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- search results ---- */
 .ws-results { display: grid; gap: 8px; }

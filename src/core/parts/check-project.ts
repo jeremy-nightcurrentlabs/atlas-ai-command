@@ -31,7 +31,7 @@ export { forThisPc };
 // In a comparison on this kind of model three tries solved half as many projects again as one, and the third try still added some.
 const MOST_VAIN = 3, MOST_BACK = 8;
 /** What is known of the project's tests in one answer. dirty: code changed since all of them ran. red: what failed when they last ran. */
-type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; sent: number; vain: number; best: number; moved: boolean };
+type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; first?: string; sent: number; vain: number; best: number; moved: boolean };
 
 type Plan = { w?: Workspace; look?: Look; check?: Check; say?: string; more?: string; note?: string };
 
@@ -52,7 +52,7 @@ export const part: Part = {
     const ranAll = (ctx: ToolCtx, w: Workspace, n: number, names: string[], text: string) => {
       const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return;
       const t = of(id); t.dirty = false; t.ran = true;
-      if (n) t.red = { n, key: names.sort().join('\n'), text }; else delete t.red;
+      if (n) { t.red = { n, key: names.sort().join('\n'), text }; t.first ??= text; } else delete t.red;
     };
 
     /** The project's files as checks.ts looks at them: with the rules of the file tools, so never a file that usually holds passwords. */
@@ -206,9 +206,11 @@ export const part: Part = {
         if (t.vain > MOST_VAIN) return null;
         const same = t.sent && !t.dirty && old?.key === red.key; t.sent++; t.moved = false;
         aiLog(job.id, 'tests still fail, so it is sent back', { failed: red.n, time: t.sent });
-        return `[Atlas] ${t.dirty ? 'Tests of this project failed when they last ran, and you changed code since. Run all of them again with check_project. If one still fails, go on as follows. This is what failed:' : `The work is not finished: ${may ? 'Atlas ran all tests of the project, and' : 'when all tests of the project last ran,'} ${red.n === 1 ? 'one failed' : `${red.n} failed`}${same ? ', the same as before, so your last change did not reach the cause' : ''}.`}\n${red.text}\n`
+        return `[Atlas] ${t.dirty ? 'Tests of this project failed when they last ran, and you changed code since. Run all of them again with check_project. If one still fails, go on as follows. This is what failed:' : `The work is not finished: ${may ? 'Atlas ran all tests of the project, and' : 'when all tests of the project last ran,'} ${red.n === 1 ? 'one failed' : `${red.n} failed`}${same ? ', the same as before, so your last change did not reach the cause' : ''}.`}\n${red.text}${core.parts.solutions?.met(job, ctx, red.text) ?? ''}\n`
           + 'Find the cause, not only the line that shows it. If it is not plain, look at the real values: check_project with "failed": true shows the variables where it failed, and with "watch" the values at any line. Read the whole request once more, repair the code, and then write your answer. Do not make a test pass by changing what it expects, unless it contradicts the request. If a test has nothing to do with the request or with what you changed, leave it, and say plainly in your answer that it fails.';
       },
+      /** For solutions.ts: did all tests pass after the last change, and what had failed on the way. null: nothing is known. */
+      proof(job: Job): { passed: boolean; failed?: string } | null { const t = tests.get(job.id); return !t || (!t.red && (!t.ran || t.dirty)) ? null : { passed: !t.red, failed: t.first?.split('\n').filter(l => !/^(?:Ran|RESULT|Repair the code)/.test(l)).join('\n') }; },
       /** For the person, at the end of an answer that changed code: how the tests stood when they last ran. '' : nothing is known. */
       stand(job: Job): string { const t = tests.get(job.id); return !t || job.helperOf || !job.touchedAny?.some(f => CODE.test(f)) ? '' : t.red ? 'some tests of the project still fail' : t.ran && !t.dirty ? 'all tests of the project passed after the last change' : ''; },
       /** For plan.ts, when an answer wants to end: code was changed in a project that has tests, and nothing was tried since. */

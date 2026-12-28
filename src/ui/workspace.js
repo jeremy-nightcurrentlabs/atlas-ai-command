@@ -616,7 +616,8 @@ function fileActions() {
     sel ? h('div', { class: 'ws-actions-grid' },
       h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
       h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))) : null,
-    h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)));
+    h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)),
+    h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-learned', onclick: () => learned() }, label('check', 'What Atlas learned', 15)));
 }
 
 function askName(title, intro, start, okLabel) {
@@ -704,6 +705,26 @@ async function keptVersions() {
     const t = st.tabs.find(x => x.key === 'file:' + out.path);
     if (t) await reloadTab(t);
   });
+}
+
+/** Solutions that worked, which Atlas looks up for new requests (see solutions.ts): the owner sees them, deletes them, or turns it off. */
+async function learned() {
+  let v;
+  try { v = await api('/api/solutions'); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+  const BY = { tests: 'Its tests passed', list: 'Atlas tried it out', checker: 'A checker tried it out' };
+  while (v) {
+    const what = await modal(done => widen(h('div', {},
+      h('h2', { id: 'dialog-title', text: 'What Atlas learned' }),
+      h('p', { text: 'When code that Atlas wrote is proven to work, it keeps your request and the change on this PC, and looks at it again when you ask for something similar.' }),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: v.on, 'data-key': 'learn-on', onchange: e => done({ on: e.target.checked }) }), h('span', { text: 'Keep solutions that work and use them again' })),
+      v.list.length ? h('ul', { class: 'ws-kept' }, v.list.map(s => h('li', {},
+        h('details', { class: 'grow' }, h('summary', {}, h('span', { class: 'strong', translate: 'no', text: s.asked.slice(0, 120) }), h('div', { class: 'row-sub', }, h('span', { translate: 'no', text: s.project }), h('span', { text: `, ${when(s.at)}. ` }), h('span', { text: BY[s.by] ?? '' }))), h('pre', { class: 'ws-learned', text: s.change })),
+        h('button', { type: 'button', class: 'btn small nowrap quiet-danger', onclick: () => done({ forget: s.id }) }, label('remove', 'Delete', 15)))))
+        : h('p', { class: 'empty', text: 'Nothing has been learned yet.' }),
+      h('div', { class: 'row end' }, v.list.length > 1 ? h('button', { type: 'button', class: 'btn quiet-danger', onclick: () => done({ forget: 'all' }), text: 'Delete all' }) : null, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' })))), { calm: true });
+    if (!what) return;
+    try { v = await api('/api/solutions', { method: 'POST', body: what }); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+  }
 }
 
 // ---------------- search ----------------

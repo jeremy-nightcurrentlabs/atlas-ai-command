@@ -386,7 +386,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     [`POST ${W}/folder`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.makeFolder(m[1], (await readJson(req)).path); },
     [`POST ${W}/rename`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.rename(m[1], b.from, b.to); },
     [`POST ${W}/delete`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.delete(m[1], (await readJson(req)).path); },
-    [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return core.answers.undo(String((await readJson(req)).answer), m[1]); },
+    [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const id = String((await readJson(req)).answer), r = core.answers.undo(id, m[1]); core.parts.solutions?.forget(id); return r; },
     [`POST ${W}/restore`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.restore(m[1], (await readJson(req)).kept); },
     [`GET ${W}/git`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitStatus(m[1]),
     [`GET ${W}/git/diff`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.gitDiff(m[1], u.searchParams.get('path'), u.searchParams.get('staged') === '1'),
