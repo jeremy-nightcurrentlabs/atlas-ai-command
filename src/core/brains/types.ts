@@ -1,4 +1,5 @@
 // A "brain" is anything that can answer, or make a picture or a video. Every kind has the same description.
+import type { Effort } from '../effort.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
 import type { Experts, Room } from '../experts.ts';
 import type { Wide } from '../split.ts';
@@ -25,6 +26,7 @@ export type ChatRequest = {
   tools?: ToolSpec[];           // tools the brain may ask for in this answer
   maxTokens?: number;
   temperature?: number;
+  effort?: Effort;              // how much there is to think about, for a model that knows levels (see effort.ts)
   think?: boolean;              // false: answer at once, without a hidden thinking phase, where the model can
 };
 

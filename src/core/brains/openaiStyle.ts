@@ -1,6 +1,7 @@
 // Talks to any server that speaks the OpenAI-style chat API: the built-in text engine
 // (llama-server), LM Studio, vLLM and many others.
 import crypto from 'node:crypto';
+import { toldAs } from '../effort.ts';
 import { pieces } from '../pace.ts';
 import { type ChatMessage, type ChatRequest, type RunCtx, streamLines, httpError } from './types.ts';
 
@@ -24,6 +25,7 @@ export type OpenAiOpts = {
   apiKey?: string;
   llamaExtras?: boolean;           // the built-in engine understands a few extra request fields
   thinking?: boolean;              // false: ask the model to skip its hidden thinking phase
+  levels?: string[];               // the levels of thinking its own template knows (see effort.ts)
   made?: Made;                     // the settings its makers recommend, where Atlas knows them
 };
 
@@ -44,7 +46,8 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     body.cache_prompt = true;
     // A reply that is being continued must not start a new hidden thinking phase.
     const plain = continuing || o.thinking === false || req.think === false;
-    if (plain) body.chat_template_kwargs = { enable_thinking: false };
+    const level = plain ? undefined : toldAs(req.effort, o.levels ?? []);
+    if (plain) body.chat_template_kwargs = { enable_thinking: false }; else if (level) body.chat_template_kwargs = { reasoning_effort: level };
     // Someone who asks for a temperature of their own gets that one, and the engine's other values with it.
     if (o.made && req.temperature === undefined) Object.assign(body, plain ? o.made.plain : o.made.thinking);
   }

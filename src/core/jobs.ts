@@ -21,6 +21,7 @@ import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
+import { levelOf, thinkShare, type Effort } from './effort.ts';
 import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
@@ -91,6 +92,7 @@ export type Job = {
   verdict?: 'good' | 'problems';   // what the last checker said
   byTrying?: boolean;              // the last checker used the page, and did not only read it
   nudged?: boolean;                // a checker that was sent back once to really try what it judged
+  effort?: Effort;                 // how much it may think about this work (see effort.ts)
   wordless?: boolean;              // it ended without a word once and was asked again: no more tools in this answer
   firstAnswer?: string;            // the answer that waits for the check
   // accounting
@@ -103,7 +105,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
@@ -130,6 +132,8 @@ type Deps = {
   nudge?: (job: Job, ctx: ToolCtx) => string | null | Promise<string | null>;
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
+  /** For the room to think: the request in the person's words, how many files of code the project has, and whether the work keeps failing. */
+  effort?: (job: Job) => { words: string; files: number; trouble: boolean };
   /** How the project's own tests stood when they last ran, for the person. '' : nothing is known. */
   stand?: (job: Job) => string;
   /** What a model is told about the workspace, in at most about so many letters. It may take a while (parts/first-look.ts): doing tells the person what goes on, and nothing ends it. */
@@ -646,6 +650,10 @@ export class Jobs extends EventEmitter {
             if (known && job.workspaceId && !job.partial && specs.some(s => s.name === 'write_file')) { const long = this.d.long?.(job, known - weightAll(sent) - (sight?.length ?? 0) * SIGHT_TOKENS - told.shown * SHOWN_TOKENS - tokens(JSON.stringify(specs))); if (long) sent = [...sent, { role: 'user' as const, own: true, content: long }]; }
             // It thought too long and was stopped: what it had come to is not lost.
             if (cutShort) { sent = [...sent, { role: 'user' as const, own: true, content: THOUGHT_LONG + cutShort }]; cutShort = ''; }
+            // A small wish needs little thinking, a hard one more, and one whose tests keep failing more than it had.
+            const work = job.workspaceId && job.useTools && !job.theirTools ? this.d.effort?.(job) : undefined;
+            if (work && !job.effort) { job.effort = { level: levelOf(work.words, work.files) }; aiLog(job.id, 'how much it may think', job.effort); }
+            if (work?.trouble && job.effort && !job.effort.up) { job.effort = { ...job.effort, up: true }; aiLog(job.id, 'the work keeps failing, so it may think more', job.effort); }
             const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && specs.length > 0 && !plain; let thought = 0, mind = '';
             const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
@@ -653,11 +661,11 @@ export class Jobs extends EventEmitter {
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
             try {
-              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, maxTokens: job.maxTokens, temperature: job.temperature,
+              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, effort: job.effort, maxTokens: job.maxTokens, temperature: job.temperature,
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
-                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkRoom(memory) * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkRoom(memory) * (job.effort ? thinkShare(job.effort) : 1) * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onThought: t => { mind += t; },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
                 onPace: (n, roughly) => pace.tick(n, roughly),
@@ -1118,7 +1126,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, ...rest } = job;
+    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial, ...(plan ? { plan } : {}) } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

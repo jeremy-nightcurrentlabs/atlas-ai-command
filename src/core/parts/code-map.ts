@@ -139,6 +139,8 @@ export const part: Part = {
     for (const t of tools(core, maps)) core.tools.register(t);
 
     core.parts.codeMap = {
+      /** How many files of code there are, as far as is known without looking. */
+      size(workspaceId: string): number { const m = maps.peek(workspaceId); return m ? Object.keys(m.files).length : 0; },
       /** For the start of a job: the code that fits the request. A map that takes long is not waited for: the next request has it. */
       async told(job: Job, ctx: ToolCtx, share: number): Promise<string> {
         if (core.tools.wouldAsk('code_find', ctx) || share < 3000) return '';

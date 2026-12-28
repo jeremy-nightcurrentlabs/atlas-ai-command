@@ -31,6 +31,7 @@ import { Content } from './content.ts';
 import { refusalsRemoved, runsOnInternet, type Brain } from './brains/types.ts';
 import { Handed } from './handed.ts';
 import { Answers } from './answers.ts';
+import { asked } from './parts/first-look.ts';
 import { briefOf } from './brief.ts';
 import { BASIC, planCtx } from './context.ts';
 import { Heat, type CpuReader } from './heat.ts';
@@ -212,6 +213,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
   let mesh: Mesh | null = null;
   const jobs = new Jobs({ late: (job, ctx) => core.parts.plan?.late(job, ctx) ?? '', stale: job => core.parts.plan?.stale(job) ?? false, nudge: async (job, ctx) => core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? null, stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return core.parts.checks?.stand(job) ?? ''; },
+    effort: job => ({ words: asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '').words, files: core.parts.codeMap?.size(job.workspaceId!) ?? 0, trouble: core.parts.checks?.trouble(job.helperOf ?? job.id) === true || (job.verdict === 'problems' && (job.checks ?? 0) > 1) }),
     long: (job, room) => core.parts.pages?.long?.(job, room) ?? '',
     brief: async (job, ctx, share, doing) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : [briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write), core.parts.knowHow?.told(job.workspaceId!, ctx, share, (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content) ?? '', core.parts.plan?.begin(job, ctx) ?? '',
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : '',

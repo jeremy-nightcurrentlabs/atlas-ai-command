@@ -4,6 +4,7 @@
 // This is the first brick of an engine of our own (see docs/OWN-ENGINE.md): an engine must be
 // able to open a model before it can run one. Today Atlas uses it to describe a model file and
 // to refuse a file that is not a model.
+import { levelsIn } from '../effort.ts';
 import fs from 'node:fs';
 import type { Experts } from '../experts.ts';
 
@@ -13,6 +14,7 @@ export type GgufInfo = {
   compression?: string;                 // how the numbers are stored, e.g. "Q4_K_M"
   contextLength?: number; layers?: number; width?: number; vocabulary?: number;
   hasChatTemplate: boolean;
+  thinkLevels?: string[];          // how much it can be told to think, when its template knows levels (see ../effort.ts)
   parts: number;                        // number of tensors
   parameters: number;                   // how many numbers the model is made of
   fileBytes: number;
@@ -160,13 +162,13 @@ export function readGguf(file: string, wholeBytes?: number): GgufInfo {
       const mb = all * row * 2 * 1024 / 1048576;
       if (Number.isFinite(mb) && mb > 0) kvMb = Math.round(mb * 10) / 10;
     }
-    const tokens = meta.get('tokenizer.ggml.tokens') as { count?: number } | unknown[] | undefined;
+    const levels = levelsIn(meta.get('tokenizer.chat_template')), tokens = meta.get('tokenizer.ggml.tokens') as { count?: number } | unknown[] | undefined;
     return {
       version, architecture: arch, name: str('general.name'), sizeLabel: str('general.size_label'), licence: str('general.license'),
       compression: FILE_TYPES[num('general.file_type') ?? -1],
       contextLength: arch ? num(`${arch}.context_length`) : undefined, layers: arch ? num(`${arch}.block_count`) : undefined, width: arch ? num(`${arch}.embedding_length`) : undefined,
       vocabulary: Array.isArray(tokens) ? tokens.length : tokens?.count,
-      hasChatTemplate: typeof meta.get('tokenizer.chat_template') === 'string',
+      hasChatTemplate: typeof meta.get('tokenizer.chat_template') === 'string', ...(levels.length ? { thinkLevels: levels } : {}),
       parts, parameters, fileBytes, partKinds, partsStart, headerBytes, kvMb, experts,
     };
   } catch (e) {

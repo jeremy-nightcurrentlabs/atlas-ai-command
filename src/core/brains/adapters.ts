@@ -77,14 +77,16 @@ export class BuiltinTextBrain implements Brain {
       ...withEnv(room || wide ? EAGER : undefined, (room || wide) && !process.env.CUDA_VISIBLE_DEVICES ? { CUDA_DEVICE_ORDER: 'PCI_BUS_ID', CUDA_VISIBLE_DEVICES: '0' } : undefined, await cardEnv(env, 'llama')) };
   }
   /** What its makers recommend. The owner's own settings for the engine go first. */
-  private made() {
-    const c = this.row.config; if (Array.isArray(c.extraArgs) || typeof c.modelPath !== 'string') return undefined;
-    if (this.known?.file !== c.modelPath) { let made; try { const g = readGguf(c.modelPath); made = madeFor(`${g.architecture} ${g.name}`); } catch { /* not a file Atlas can read: the engine's own values */ } this.known = { file: c.modelPath, made }; }
-    return this.known!.made;
+  private made() { return Array.isArray(this.row.config.extraArgs) ? undefined : this.about()?.made; }
+  /** What its file says about it, read once. */
+  private about() {
+    const c = this.row.config; if (typeof c.modelPath !== 'string') return undefined;
+    if (this.known?.file !== c.modelPath) { let made, levels: string[] = []; try { const g = readGguf(c.modelPath); made = madeFor(`${g.architecture} ${g.name}`); levels = g.thinkLevels ?? []; } catch { /* not a file Atlas can read: the engine's own values */ } this.known = { file: c.modelPath, made, levels }; }
+    return this.known!;
   }
-  private known?: { file: string; made: ReturnType<typeof madeFor> };
+  private known?: { file: string; made: ReturnType<typeof madeFor>; levels: string[] };
   chat(req: ChatRequest, ctx: RunCtx) {
-    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made() }, req, ctx);
+    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), levels: this.about()?.levels }, req, ctx);
   }
 }
 
