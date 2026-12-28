@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Part } from '../parts.ts';
+import { aiLog } from '../log.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { forThisPc, timeUp } from './terminal.ts';
@@ -25,6 +26,12 @@ const pythonHere = () => python ??= onPath(process.platform === 'win32' ? ['py',
 
 export { forThisPc };
 
+// The retry loop: how often an answer is sent back with the tests that still fail while no fewer fail than before, and how often at most.
+// In a comparison on this kind of model three tries solved half as many projects again as one, and the third try still added some.
+const MOST_VAIN = 3, MOST_BACK = 8;
+/** What is known of the project's tests in one answer. dirty: code changed since all of them ran. red: what failed when they last ran. */
+type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; sent: number; vain: number; best: number; moved: boolean };
+
 type Plan = { w?: Workspace; look?: Look; check?: Check; say?: string; more?: string; note?: string };
 
 export const part: Part = {
@@ -35,6 +42,17 @@ export const part: Part = {
     /** What failed in the last run of a workspace's tests. In memory only, and gone when Atlas closes. */
     const last = new Map<string, Failure[]>();
     const plans = new WeakMap<object, Plan>();
+    /** By answer. What a helper changes or runs counts for the answer it works for. */
+    const tests = new Map<string, Tests>();
+    const of = (id: string): Tests => { const t = tests.get(id) ?? { dirty: false, sent: 0, vain: 0, best: Infinity, moved: false }; tests.set(id, t); return t; };
+    core.jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const t = of(job.helperOf ?? job.id); t.dirty = true; t.moved = true; } });
+    core.tools.on('job ended', (id: string) => { tests.delete(id); });
+    /** All tests of the project ran to their end, or one of them never ended. */
+    const ranAll = (ctx: ToolCtx, w: Workspace, n: number, names: string[], text: string) => {
+      const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return;
+      const t = of(id); t.dirty = false; t.ran = true;
+      if (n) t.red = { n, key: names.sort().join('\n'), text }; else delete t.red;
+    };
 
     /** The project's files as checks.ts looks at them: with the rules of the file tools, so never a file that usually holds passwords. */
     const lookAt = (id: string): Look => ({
@@ -48,6 +66,8 @@ export const part: Part = {
       },
     });
     const projectOf = (id: string): Project => findChecks(lookAt(id), pythonHere());
+    /** The command that runs all tests of a workspace, when it can run. */
+    const whole = (id: string): string | undefined => { try { const c = projectOf(id).checks.find(c => c.what === 'tests'); return c && !c.needs ? forThisPc(c.command) : undefined; } catch { return undefined; } };
 
     /** What this call would run, worked out once for each call: the question shows it, and the run uses the very same. */
     function planOf(args: Record<string, any>, ctx: ToolCtx): Plan {
@@ -120,7 +140,7 @@ export const part: Part = {
         if (e.state === 'timed-out') {
           // Some tests had ended: that is worth more than "nothing is known", and it names the one that hangs.
           const known = c.what === 'tests' ? unfinished(out, p.look!) : null;
-          if (known) { last.delete(w.id); return `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; }
+          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return text; }
           const end = out.trim().split('\n').slice(-12).join('\n').slice(-900);
           throw Object.assign(new Error(`The check was stopped because it took longer than ${r.seconds} seconds, so nothing is known. ${args.only ? 'What was chosen with "only" never ended: something it waits for may never happen.' : 'Run a part of it with "only", or give it more time with "timeoutSeconds" (600 at most).'}`), end ? { forModel: `${ran}\nThe last it printed:\n${end}` } : {});
         }
@@ -134,7 +154,9 @@ export const part: Part = {
           throw Object.assign(new Error(args.only || args.failed ? 'No test was run: nothing matched. Check the file or name in "only", or leave it out.' : 'The test program ran, but it found no tests, so nothing is checked yet.'), args.only || args.failed ? {} : { forModel: findChecks(p.look!, pythonHere()).hint });
         }
         if (c.what === 'tests' && res.found && !args.only) last.set(w.id, res.failures);
-        return [p.note, report(c, res, out, e.exitCode, p.look!, w.path), e.note].filter(Boolean).join('\n');
+        const text = report(c, res, out, e.exitCode, p.look!, w.path);
+        if (c.what === 'tests' && c.command === whole(w.id)) ranAll(ctx, w, res.failed || (e.exitCode ? 1 : 0), res.failures.map(f => f.name), text);
+        return [p.note, text, e.note].filter(Boolean).join('\n');
       },
     });
 
@@ -149,6 +171,39 @@ export const part: Part = {
       none(workspaceId: string, command: string, out: string): string | null { return noneTried(command, read(out, ws.get(workspaceId).path), out, lookAt(workspaceId)); },
       /** For run_command: what is known of a test run in this workspace that never came to its end. */
       unfinished: (workspaceId: string, out: string): string | null => unfinished(out, lookAt(workspaceId)),
+      /** For run_command: a model often runs all tests that way. */
+      saw(ctx: ToolCtx, workspaceId: string, command: string, out: string, exitCode: number) {
+        if (command.trim() !== whole(workspaceId)) return;
+        const w = ws.get(workspaceId), res = read(clean(out), w.path); if (!res.found || (!exitCode && !res.passed)) return;
+        ranAll(ctx, w, res.failed || (exitCode ? 1 : 0), res.failures.map(f => f.name), report({ what: 'tests', command, kind: 'other', from: '' }, res, clean(out), exitCode, lookAt(workspaceId), w.path));
+      },
+      /**
+       * The retry loop, when an answer that changed code wants to end. Atlas runs all tests of the project itself, and an answer that
+       * leaves some failing is sent back with them, a few times. It never brings up a question by itself: where the owner would be
+       * asked first, the model is told to run them (nudge below), and only what it saw fail is held against it.
+       */
+      async retest(job: Job, ctx: ToolCtx): Promise<string | null> {
+        const t = tests.get(job.id);
+        if (!t || job.helperOf || !job.workspaceId || (!t.dirty && !t.red) || !core.tools.offer(ctx, ['check_project']).length || !whole(job.workspaceId)) return null;
+        const old = t.red, may = !core.tools.wouldAskFor('check_project', {}, ctx);
+        if (t.dirty && may) {
+          job.tool = { name: 'check_project', title: 'Run the project\'s own tests and checks', state: 'working', own: true }; core.jobs.emit('job', job);
+          let ok = false;
+          try { ok = (await core.tools.call({ id: `retest_${t.sent}`, name: 'check_project', args: {} }, ctx)).ok; } finally { job.tool = undefined; core.jobs.emit('job', job); }
+          if (ctx.signal.aborted || !ok || t.dirty) return null;
+        }
+        const red = t.red; if (!red) return null;
+        // It was shown this and changed nothing: it has said why, or it cannot do it. Asking again would not help.
+        if (t.sent >= MOST_BACK || (t.sent && !t.moved)) return null;
+        t.vain = red.n < t.best ? 1 : t.vain + 1; t.best = Math.min(t.best, red.n);
+        if (t.vain > MOST_VAIN) return null;
+        const same = t.sent && !t.dirty && old?.key === red.key; t.sent++; t.moved = false;
+        aiLog(job.id, 'tests still fail, so it is sent back', { failed: red.n, time: t.sent });
+        return `[Atlas] ${t.dirty ? 'Tests of this project failed when they last ran, and you changed code since. Run all of them again with check_project. If one still fails, go on as follows. This is what failed:' : `The work is not finished: ${may ? 'Atlas ran all tests of the project, and' : 'when all tests of the project last ran,'} ${red.n === 1 ? 'one failed' : `${red.n} failed`}${same ? ', the same as before, so your last change did not reach the cause' : ''}.`}\n${red.text}\n`
+          + 'Find the cause, not only the line that shows it. Read the whole request once more, repair the code, and then write your answer. Do not make a test pass by changing what it expects, unless it contradicts the request. If a test has nothing to do with the request or with what you changed, leave it, and say plainly in your answer that it fails.';
+      },
+      /** For the person, at the end of an answer that changed code: how the tests stood when they last ran. '' : nothing is known. */
+      stand(job: Job): string { const t = tests.get(job.id); return !t || job.helperOf || !job.touchedAny?.some(f => CODE.test(f)) ? '' : t.red ? 'some tests of the project still fail' : t.ran && !t.dirty ? 'all tests of the project passed after the last change' : ''; },
       /** For plan.ts, when an answer wants to end: code was changed in a project that has tests, and nothing was tried since. */
       nudge(job: Job, ctx: ToolCtx): string | null {
         if (!job.workspaceId || !job.touchedAny?.some(f => CODE.test(f)) || !core.tools.offer(ctx, ['check_project']).length) return null;

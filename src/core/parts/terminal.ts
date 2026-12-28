@@ -213,6 +213,7 @@ export const part: Part = {
       async run(args, ctx) {
         const no = better(args, ctx); if (no) throw new Error(no);
         const r = await door.run(args, args.workspace, typed(args), args.timeoutSeconds ?? 120, ctx, '', BELOW_LIMIT);
+        if (typeof r.ended.exitCode === 'number' && r.ended.state !== 'timed-out') core.parts.checks?.saw(ctx, r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode);
         // Tests that failed: what failed where comes first, and of what was printed only the beginning, where a test's own lines stand.
         const failed = r.ended.state === 'failed' && r.ended.exitCode ? core.parts.checks?.failures(r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode) : null;
         if (failed) { const all = r.tail(FULL).trim(); return `${said(r.ended, r.seconds, all.length > HEAD ? `${all.slice(0, HEAD)}\n[The rest is left out. What failed is listed below.]` : all)}\n\n${failed}`; }
