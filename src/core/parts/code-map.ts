@@ -2,9 +2,13 @@
 // defined and used, what would a change affect, what is in this file or folder) instead of reading
 // files one by one, and two routes for the screens. The map itself is built in ../codemap.ts.
 import type { Core } from '../core.ts';
+import type { Job } from '../jobs.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
 import { Workspaces } from '../workspace.ts';
+import { asked } from './first-look.ts';
+import { aiLog } from '../log.ts';
+import { changedFor, relevant } from '../relevant.ts';
 import { CodeMaps, answerFind, answerImpact, answerOutline, countNames, languages } from '../codemap.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
@@ -48,7 +52,7 @@ function tools(core: Core, maps: CodeMaps): ToolDef[] {
   return [
     {
       ...base, name: 'code_find', title: 'Find in the code map',
-      description: 'Finds where a function, class, type or file is defined in a workspace, and every place it is used (file, line, and the function each use is in). Much quicker than searching file by file. Matching is by name, so different things with the same name are listed together.',
+      description: 'Finds where a function, class, type or file is defined in a workspace, and every place it is used (file, line, and the function each use is in). Much quicker than searching file by file. Different things with the same name are listed apart, each with its own uses.',
       parameters: { type: 'object', required: ['name'], properties: { workspace: WORKSPACE, name: { type: 'string', description: 'A name such as loadConfig, or a file such as src/app.ts. Part of a name works too.' } } },
       async run(args, ctx) {
         const name = textArg(args.name, 'The name');
@@ -60,14 +64,14 @@ function tools(core: Core, maps: CodeMaps): ToolDef[] {
     },
     {
       ...base, name: 'code_impact', title: 'See what a change could affect',
-      description: 'Before changing code, shows what could break: the code that uses a name directly, the code that uses that, the files that import its file, and the test files that touch any of these. Give a name (function, class, type) or a file. Matching is by name only.',
+      description: 'Before changing code, shows what could break: the code that uses a name directly, the code that uses that, the files that import its file, and the test files that touch any of these. Give a name (function, class, type, or Class.method), a file, or both when several files have that name.',
       parameters: { type: 'object', properties: { workspace: WORKSPACE, name: { type: 'string', description: 'A function, class or type name.' }, file: { type: 'string', description: 'Or a file, such as src/app.ts.' } } },
       async run(args, ctx) {
         const name = textArg(args.name, 'The name'), file = textArg(args.file, 'The file');
         if (!name && !file) throw new Error('Give a "name" or a "file".');
         if (file && privateName(file)) throw new Error(PRIVATE);
         const { w, m } = await mapFor(args, ctx);
-        return answerImpact(m, w.name, name ? { name } : { file });
+        return answerImpact(m, w.name, { name, file });
       },
     },
     {
@@ -117,7 +121,7 @@ export const part: Part = {
       'GET /api/codemap': () => {
         // A workspace with no map yet has one started now; the answer does not wait for it.
         for (const w of core.workspaces.list()) if (w.exists && !maps.peek(w.id) && !maps.building(w.id)) void quietly(w);
-        return { workspaces: overview(), note: 'The code map lists names, line numbers and one-line signatures, kept on this PC only. It matches by name, so it is a guide, not an exact answer.' };
+        return { workspaces: overview(), note: 'The code map lists names, line numbers and one-line signatures, kept on this PC only. It is read from the text of the files, so it is a guide, not an exact answer.' };
       },
       'POST /api/codemap/rebuild': async (req: any) => {
         d.pin(req);
@@ -133,6 +137,21 @@ export const part: Part = {
     });
 
     for (const t of tools(core, maps)) core.tools.register(t);
+
+    core.parts.codeMap = {
+      /** For the start of a job: the code that fits the request. A map that takes long is not waited for: the next request has it. */
+      async told(job: Job, ctx: ToolCtx, share: number): Promise<string> {
+        if (core.tools.wouldAsk('code_find', ctx) || share < 3000) return '';
+        const w = core.workspaces.list().find(x => x.id === job.workspaceId && x.exists); if (!w || w.wide) return '';
+        const { words, open } = asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '');
+        let late: NodeJS.Timeout | undefined;
+        const m = await Promise.race([maps.get(w, { signal: ctx.signal }), new Promise<null>(r => { late = setTimeout(() => r(null), 8000); })]).catch(() => null).finally(() => clearTimeout(late)); if (!m) return '';
+        const text = relevant(m, w.path, words, { open, room: Math.floor(share * 0.3) }); if (text) aiLog(job.id, 'told which code fits the request', { files: Object.keys(m.files).length, letters: text.length });
+        return text;
+      },
+      /** After an edit: who else uses what was changed. From the map as it is, so nobody waits. */
+      changed(workspaceId: string, file: string, before: string, after: string): string { try { const m = maps.peek(workspaceId); return m ? changedFor(m, file, before, after) : ''; } catch { return ''; } },
+    };
   },
 
   state() {

@@ -175,7 +175,7 @@ test('code_find gives definitions and uses by file and function, and leaves comm
     const find = (name: string, ctx = owner(w.id)) => use(rig, 'code_find', { name }, ctx);
     const r = await find('loadConfig');
     assert.equal(r.ok, true, r.text);
-    assert.match(r.text, /Matches are by name, so different things with the same name are listed together\./);
+    assert.match(r.text, /Things with the same name are told apart by classes and imports/);
     assert.match(r.text, /- src\/config\.ts:2 function: export function loadConfig\(file: string\) \{/);
     assert.match(r.text, /- src\/app\.ts: top level \(1\), in boot \(4\)/);
     assert.match(r.text, /- src\/config\.ts: in Server\.start \(8\)/);

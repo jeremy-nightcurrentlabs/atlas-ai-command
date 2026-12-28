@@ -174,6 +174,8 @@ function tools(core: Core): ToolDef[] {
     // The reason can name something in the file. A model on another PC may not have been allowed to read it.
     return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;
   };
+  /** Who else uses what is declared differently now. It names other files, so a model on another PC is not told. */
+  const others = (w: { id: string }, p: string, was: string, now: string, ctx: ToolCtx) => (ctx.remote ? '' : core.parts.codeMap?.changed(w.id, p, was, now) ?? '');
   const anyChangeable = () => here().some(w => w.write);
   // In a folder without a version history these can only fail, and saving asks the owner first: an answer waited five minutes for a yes that could not have helped.
   const history = (ctx: ToolCtx) => { if (!ctx.workspaceId) return true; try { return ws.hasHistory(ctx.workspaceId); } catch { return true; } };
@@ -319,7 +321,7 @@ function tools(core: Core): ToolDef[] {
         if (had?.kind === 'text' && args.content.replace(/\r\n/g, '\n') === had.text.replace(/\r\n/g, '\n')) throw new Error('That is word for word what is in this file already, so nothing was written and nothing is different now. If something does not work, the reason is still there: change something, or look somewhere else.');
         if (had?.kind === 'text') keepsTests(w, p, had.text, args.content, ctx);
         const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r);
-        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}`;
+        return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}${had?.kind === 'text' ? others(w, r.path, had.text, args.content, ctx) : ''}`;
       },
     }),
 
@@ -374,7 +376,7 @@ function tools(core: Core): ToolDef[] {
         if (now === raw) throw new Error('That is how the file is already, so nothing would change.');
         keepsTests(w, p, raw, now, ctx);
         const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx); core.answers.wrote(answerOf(ctx), w.id, r);
-        return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}`;
+        return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}${others(w, r.path, raw, now, ctx)}`;
       },
     }),
 

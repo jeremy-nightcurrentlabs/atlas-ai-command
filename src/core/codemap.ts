@@ -3,7 +3,8 @@
 //
 //   - It holds names, line numbers and one-line signatures only, never whole files. It is never sent anywhere.
 //   - It is built by looking at the text with careful patterns for each language, not by a compiler.
-//     So matching is by name: two different things with the same name are counted together.
+//     Two different things with the same name are told apart by what a file imports, by the class a piece of code stands
+//     in, and by what a variable was made from. Where that says nothing, the answer says that it is not certain.
 //   - Files that usually hold passwords, git's own folder, generated and package folders, links and very
 //     large files are left out, the same way the file tools leave them out.
 //   - It is kept up to date lazily: when asked, files whose size and time changed are read again.
@@ -12,7 +13,7 @@ import path from 'node:path';
 import { writeFileAtomic } from './paths.ts';
 import { Workspaces, type Workspace } from './workspace.ts';
 
-export const MAP_VERSION = 2;
+export const MAP_VERSION = 3;
 export const MAX_FILE_BYTES = 400 * 1024;
 export const MAX_FILES = 20_000;
 export const FRESH_MS = 10_000;
@@ -24,9 +25,10 @@ const SIG = 120;                         // characters of a signature kept; a lo
 export type Kind = 'function' | 'method' | 'class' | 'type' | 'constant' | 'variable' | 'module' | 'property' | 'macro';
 /** One definition: name, kind, first and last line (1-based), the one-line signature, and what it is inside. */
 export type Def = { n: string; k: Kind; l: number; e: number; s: string; in?: string };
-/** One import: what was written, its line, and the workspace file (or folder, ending in /) it leads to when known. */
+/** One import: what was written, its line, and the workspace file (or folder, ending in /) it leads to when known. x: the names it brings ("*": all of them, "*util": all of them under that name). */
 export type Imp = { s: string; l: number; x?: string[]; to?: string };
-export type FileRec = { lang: string; size: number; mt: number; defs: Def[]; imps: Imp[]; ids: Record<string, number[]>; main?: boolean };
+/** on: for a name after a dot, "line:what stands before the dot". ty: what a variable is, when the text says so ("cart = new Cart()"). */
+export type FileRec = { lang: string; size: number; mt: number; defs: Def[]; imps: Imp[]; ids: Record<string, number[]>; on?: Record<string, string[]>; ty?: Record<string, string>; main?: boolean };
 export type CodeMap = {
   v: number; workspaceId: string; updatedAt: number; checkedAt: number; builtMs: number;
   files: Record<string, FileRec>; notes: string[]; capped: boolean; skipped?: string[]; goModule?: string;
@@ -40,9 +42,10 @@ const EXT: Record<string, string> = {
   '.c': 'c', '.h': 'c', '.cpp': 'cpp', '.cc': 'cpp', '.cxx': 'cpp', '.hpp': 'cpp', '.hh': 'cpp', '.hxx': 'cpp',
   '.php': 'php', '.rb': 'ruby',
   '.kt': 'other', '.kts': 'other', '.swift': 'other', '.scala': 'other', '.dart': 'other', '.lua': 'other', '.groovy': 'other',
+  '.html': 'html', '.htm': 'html',
   '.sh': 'other', '.bash': 'other', '.ps1': 'other', '.psm1': 'other', '.vue': 'other', '.svelte': 'other',
 };
-export const LANG_NAMES: Record<string, string> = { js: 'JavaScript', ts: 'TypeScript', py: 'Python', go: 'Go', rust: 'Rust', java: 'Java', cs: 'C#', c: 'C', cpp: 'C++', php: 'PHP', ruby: 'Ruby', other: 'Other code' };
+export const LANG_NAMES: Record<string, string> = { js: 'JavaScript', ts: 'TypeScript', py: 'Python', go: 'Go', rust: 'Rust', java: 'Java', cs: 'C#', c: 'C', cpp: 'C++', php: 'PHP', ruby: 'Ruby', html: 'Web pages', other: 'Other code' };
 export const langOf = (name: string): string | undefined => EXT[path.extname(name).toLowerCase()];
 
 /** Folders never mapped: package, build and tool folders. Hidden folders (starting with a dot) are left out too. */
@@ -175,8 +178,21 @@ function stripRuby(src: string): string {
   return out.join('');
 }
 
+/** Of a page: what its scripts say, and what its buttons call (onclick="start()"). All the rest is blanked. */
+function stripPage(src: string): string {
+  const out: string[] = []; let last = 0;
+  for (const m of src.matchAll(/<!--[\s\S]*?-->|(<script\b[^>]*>)([\s\S]*?)<\/script\s*>|\son\w+\s*=\s*("[^"]*"|'[^']*')/gi)) {
+    if (m[0].startsWith('<!--')) continue;
+    const code = m[3] !== undefined ? m[3].slice(1, -1) : m[2]; if (!code || (m[1] && /\btype\s*=\s*["']?(?!module|text\/javascript|application\/javascript|text\/babel)[\w/+-]+/i.test(m[1]))) continue;
+    const at = m[3] !== undefined ? m.index! + m[0].length - m[3].length + 1 : m.index! + m[1].length;
+    out.push(blank(src.slice(last, at)), stripBraces(code, { sq: 'string', regex: true, template: true })); last = at + code.length;
+  }
+  out.push(blank(src.slice(last))); return out.join('');
+}
+
 export function stripText(src: string, lang: string): string {
   switch (lang) {
+    case 'html': return stripPage(src);
     case 'js': case 'ts': return stripBraces(src, { sq: 'string', regex: true, template: true });
     case 'py': return stripPython(src);
     case 'ruby': return stripRuby(src);
@@ -385,10 +401,39 @@ function otherDefs(c: Ctx) {
   }
 }
 
+/** A page: the functions in its scripts, and the files it loads. */
+function pageDefs(c: Ctx) {
+  jsDefs(c);
+  for (let l = 0; l < c.o.length; l++) for (const m of c.o[l].matchAll(/<(?:script|link|iframe)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"'#?]+)/gi)) if (!/^(?:[a-z]+:|\/\/)/i.test(m[1])) c.imps.push({ s: './' + m[1].replace(/^\.?\//, ''), l: l + 1, x: ['*'] });
+}
+/** Which names an import brings, also when it stands on several lines. */
+function jsNames(stripped: string, lineOf: (at: number) => number, imps: Imp[]) {
+  const put = (end: number, x: string[]) => { const l = lineOf(end) + 1; for (const i of imps) if (i.l === l && !i.x) i.x = x; };
+  const list = (t: string) => t.split(',').map(p => p.trim().replace(/^type\s+/, '').split(/\s+as\s+|\s*:\s*/)[0].trim()).filter(p => /^[\w$]+$/.test(p));
+  for (const m of stripped.matchAll(/\b(?:import|export)\s+(?:type\s+)?([\w$*{][^;'"`()=]*?)\s*\bfrom\s*['"`]/g)) {
+    const all = /\*\s*(?:as\s+([\w$]+))?/.exec(m[1]), braces = /\{([^}]*)\}/.exec(m[1]), one = /^([\w$]+)\s*(?:,|$)/.exec(m[1].trim());
+    put(m.index! + m[0].length - 1, [...(all ? ['*' + (all[1] ?? '')] : []), ...(braces ? list(braces[1]) : []), ...(one ? [one[1]] : [])]);
+  }
+  for (const m of stripped.matchAll(/\b(?:const|let|var)\s+(?:\{([^}]*)\}|([\w$]+))\s*=\s*(?:await\s+)?(?:require|import)\s*\(\s*['"`]/g)) put(m.index! + m[0].length - 1, m[1] !== undefined ? list(m[1]) : ['*' + m[2], m[2]]);
+}
+
 const EXTRACT: Record<string, (c: Ctx) => void> = {
-  js: jsDefs, ts: jsDefs, py: pyDefs, go: goDefs, rust: rustDefs, java: c => javaLikeDefs(c, false), cs: c => javaLikeDefs(c, true),
+  js: jsDefs, ts: jsDefs, html: pageDefs, py: pyDefs, go: goDefs, rust: rustDefs, java: c => javaLikeDefs(c, false), cs: c => javaLikeDefs(c, true),
   c: cDefs, cpp: cDefs, php: phpDefs, ruby: rubyDefs, other: otherDefs,
 };
+
+/** What a variable is, where the text says it: "cart = new Cart()", "cart: Cart", "Cart cart". Two different answers for one name: none. */
+function typesIn(s: string, lang: string): Record<string, string> {
+  const out: Record<string, string> = {}, put = (v: string, t: string) => { if (KEYWORDS.has(v)) return; out[v] = Object.hasOwn(out, v) && out[v] !== t ? '' : t; };
+  const T = '([A-Z]\\w*)', V = '([A-Za-z_$][\\w$]*)', find = (re: RegExp, v = 1, t = 2) => { for (const m of s.matchAll(re)) put(m[v], m[t]); };
+  find(new RegExp(`${V}\\s*(?::[^=;\\n]*)?=\\s*(?:await\\s+)?new\\s+(?:\\w+\\.)*${T}`, 'g'));
+  if (lang === 'py' || lang === 'ruby' || lang === 'other') find(new RegExp(`${V}\\s*=\\s*(?:\\w+\\.)*${T}(?:\\(|\\.new\\b)`, 'g'));
+  if (['ts', 'py', 'rust', 'other'].includes(lang)) find(new RegExp(`${V}\\s*[?!]?:\\s*(?:&\\s*)?(?:mut\\s+)?${T}\\b(?!\\s*[:(])`, 'g'));
+  if (lang === 'rust') find(new RegExp(`let\\s+(?:mut\\s+)?${V}\\s*=\\s*(?:\\w+::)*${T}\\s*(?:::|\\{)`, 'g'));
+  if (lang === 'go') { find(new RegExp(`${V}\\s*:?=\\s*&?(?:\\w+\\.)?${T}\\{`, 'g')); find(new RegExp(`${V}\\s+\\*?(?:\\w+\\.)?${T}\\s*[,)=\\n]`, 'g')); find(new RegExp(`${V}\\s*:=\\s*(?:\\w+\\.)?New${T}\\(`, 'g')); }
+  if (['java', 'cs', 'c', 'cpp', 'php'].includes(lang)) find(new RegExp(`\\b${T}(?:<[^>;\\n]*>)?\\s*[*&]?\\s+[*&$]?${V}\\s*[=;,)({]`, 'g'), 2, 1);
+  return out;
+}
 
 /** Reads one file's text: its definitions, imports and the names it mentions. Comments and strings are taken out first. */
 export function extract(text: string, lang: string): Pick<FileRec, 'defs' | 'imps' | 'ids' | 'main'> {
@@ -414,6 +459,7 @@ export function extract(text: string, lang: string): Pick<FileRec, 'defs' | 'imp
   }
   const c: Ctx = { s, o, depth, raw: [], imps: [], main: false };
   EXTRACT[lang]?.(c);
+  if (lang === 'js' || lang === 'ts' || lang === 'html') jsNames(stripped, lineOf, c.imps);
 
   // Where each definition ends.
   const indentOf = (l: number) => s[l].length - s[l].trimStart().length;
@@ -472,7 +518,7 @@ export function extract(text: string, lang: string): Pick<FileRec, 'defs' | 'imp
   }
 
   // The names mentioned on each line.
-  const ids: Record<string, number[]> = {};
+  const ids: Record<string, number[]> = {}, on: Record<string, string[]> = {};
   const W = /[A-Za-z_$][\w$]*/g;
   for (let l = 0; l < s.length; l++) {
     const line = s[l]; if (!line.trim()) continue;
@@ -481,10 +527,18 @@ export function extract(text: string, lang: string): Pick<FileRec, 'defs' | 'imp
       const w = m[0];
       if (w.length < 2 || KEYWORDS.has(w) || w[0] === '$') continue;
       const list = Object.hasOwn(ids, w) ? ids[w] : (ids[w] = []);
-      if (list[list.length - 1] !== l + 1 && list.length < MAX_LINES_PER_NAME) list.push(l + 1);
+      const again = list[list.length - 1] === l + 1;
+      if (again || list.length < MAX_LINES_PER_NAME) {
+        if (!again) list.push(l + 1);
+        const before = line.slice(Math.max(0, m.index - 90), m.index);
+        if (/(?:\.|->|::)\s*$/.test(before) && !/\.\.\.$/.test(before)) {
+          const who = /\bnew\s+(?:\w+\.)*([A-Z]\w*)\([^()]*\)\s*\.\s*$/.exec(before) ?? /([A-Za-z_$][\w$]*)\s*(?:[?!]?\.|->|::)\s*$/.exec(before), at = `${l + 1}:${who?.[1] ?? '?'}`, l2 = Object.hasOwn(on, w) ? on[w] : (on[w] = []);
+          if (!l2.includes(at)) l2.push(at);
+        }
+      }
     }
   }
-  return { defs: kept, imps: c.imps.slice(0, 500), ids, ...(c.main ? { main: true } : {}) };
+  return { defs: kept, imps: c.imps.slice(0, 500), ids, ...(Object.keys(on).length ? { on } : {}), ty: typesIn(stripped, lang), ...(c.main ? { main: true } : {}) };
 }
 
 // ---------- imports: which workspace file each one leads to
@@ -526,7 +580,7 @@ export function resolveImports(map: CodeMap) {
       let to: string | undefined; const sp = imp.s;
       try {
         switch (rec.lang) {
-          case 'js': case 'ts': case 'other': {
+          case 'js': case 'ts': case 'html': case 'other': {
             let base: string | null = null;
             if (sp.startsWith('.')) base = join(dir, sp);
             else if (sp.startsWith('@/') || sp.startsWith('~/')) base = 'src/' + sp.slice(2);
@@ -726,7 +780,8 @@ export class CodeMaps {
         if (Object.keys(rec.ids).every(x => names.has(x))) continue;
         const ids: Record<string, number[]> = {};
         for (const [x, ls] of Object.entries(rec.ids)) if (names.has(x)) ids[x] = ls;
-        files[r] = { ...rec, ids };
+        const only = <T>(o: Record<string, T> | undefined, ok: (k: string, v: T) => boolean) => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => ok(k, v)));
+        files[r] = { ...rec, ids, on: only(rec.on, k => names.has(k)), ty: only(rec.ty, (_k, v) => names.has(v)) };
       }
       const notes: string[] = [];
       if (capped) notes.push(`Only the first ${MAX_FILES.toLocaleString('en-US')} code files were mapped. The rest were left out.`);
@@ -801,7 +856,7 @@ class View {
   /** The innermost definition a line is in. */
   inside(f: string, line: number): Def | null {
     let defs = this.sorted.get(f);
-    if (!defs) { defs = this.m.files[f].defs.filter(d => d.e > d.l).sort((a, b) => a.l - b.l); this.sorted.set(f, defs); }
+    if (!defs) { defs = this.m.files[f].defs.filter(d => d.e > d.l || d.k === 'function' || d.k === 'method').sort((a, b) => a.l - b.l); this.sorted.set(f, defs); }
     let best: Def | null = null;
     for (const d of defs) { if (d.l > line) break; if (d.e >= line && (!best || d.l >= best.l)) best = d; }
     return best;
@@ -815,6 +870,54 @@ class View {
       for (const l of lines) if (!defLines.has(l)) out.push({ f, l, inside: this.inside(f, l) });
     }
     return out;
+  }
+  /** The files a file can mean when it says this name: those it imports, and what they pass on ("export * from"). */
+  private reach(f: string, name: string): Set<string> {
+    const out = new Set<string>(), seen = new Set([f]); let at = [f];
+    for (let hop = 0; hop < 4 && at.length; hop++) {
+      const next: string[] = [];
+      for (const x of at) for (const i of this.m.files[x]?.imps ?? []) {
+        if (!i.to || (hop && !i.x?.some(n => n[0] === '*' || n === name)) || seen.has(i.to)) continue;
+        seen.add(i.to);
+        const there = i.to.endsWith('/') ? (this.byName.get(name) ?? []).filter(h => h.f.slice(0, h.f.lastIndexOf('/') + 1) === i.to).map(h => h.f) : this.m.files[i.to]?.defs.some(d => d.n === name) ? [i.to] : [];
+        if (there.length) for (const t of there) out.add(t); else if (!i.to.endsWith('/')) next.push(i.to);
+      }
+      at = next;
+    }
+    return out;
+  }
+  /**
+   * Which of the things with this name a line means. sure: only one can be meant, and there is a reason for it; otherwise all that
+   * may be meant. By what stands before the dot, the class around the line, the file itself, and what the file imports.
+   */
+  who(f: string, line: number, name: string): { hits: Hit[]; sure: boolean } {
+    const all = this.byName.get(name) ?? []; if (all.length < 2) return { hits: all, sure: true };
+    const r = this.m.files[f], on = Object.hasOwn(r.on ?? {}, name) ? r.on![name].filter(x => x.startsWith(`${line}:`)).map(x => x.slice(x.indexOf(':') + 1)) : [];
+    if (on.length < 2) return this.one(f, line, name, all, on[0]);
+    const each = on.map(o => this.one(f, line, name, all, o)); return { hits: [...new Set(each.flatMap(e => e.hits))], sure: each.every(e => e.sure) };
+  }
+  private one(f: string, line: number, name: string, all: Hit[], on?: string): { hits: Hit[]; sure: boolean } {
+    const r = this.m.files[f];
+    const pick = (l: Hit[]) => (l.length === 1 ? { hits: l, sure: true } : l.length ? { hits: l, sure: false } : null);
+    const here = (l: Hit[]) => { const own = l.filter(h => h.f === f); if (own.length) return own; const far = this.reach(f, name), got = l.filter(h => far.has(h.f)); return got.length ? got : l; };
+    let around: string | undefined; for (const d of r.defs) if ((d.k === 'class' || d.k === 'type' || d.in) && d.l <= line && d.e >= line) around = d.k === 'class' || d.k === 'type' ? d.n : d.in;
+    if (on !== undefined) {
+      const type = Object.hasOwn(r.ty ?? {}, on) ? r.ty![on] : this.byName.get(on)?.some(h => h.d.k === 'class' || h.d.k === 'type' || h.d.k === 'module') ? on : undefined;
+      if (/^(?:this|self|cls|Self|\$this)$/.test(on)) { const p = pick(here(all.filter(h => h.d.in && h.d.in === around))); if (p) return p; }
+      else if (type) { const p = pick(here(all.filter(h => h.d.in === type))); if (p) return p; }
+      const lent = r.imps.filter(i => i.to && i.x?.includes('*' + on)); if (lent.length) { const p = pick(all.filter(h => !h.d.in && lent.some(i => i.to === h.f || (i.to!.endsWith('/') && h.f.startsWith(i.to!))))); if (p) return p; }
+      const alike = pick(here(all.filter(h => h.d.in?.toLowerCase() === on.toLowerCase()))); if (alike) return alike;
+      return { hits: all, sure: false };
+    }
+    const top = all.filter(h => !h.d.in), own = pick(top.filter(h => h.f === f)); if (own) return own;
+    const inside = around && !['js', 'ts', 'html', 'py', 'rust', 'go'].includes(r.lang) ? pick(here(all.filter(h => h.d.in === around))) : null; if (inside) return inside;
+    const far = this.reach(f, name), seen = pick(top.filter(h => far.has(h.f))); if (seen) return seen;
+    if (r.lang === 'go') { const dir = f.slice(0, f.lastIndexOf('/') + 1), p = pick(top.filter(h => h.f.slice(0, h.f.lastIndexOf('/') + 1) === dir)); if (p) return p; }
+    return { hits: top.length ? top : all, sure: false };
+  }
+  /** The uses of one definition. Those that may as well mean another one are marked. */
+  usesOf(h: Hit): (Use & { maybe?: boolean })[] {
+    return this.uses(h.d.n).flatMap(u => { const w = this.who(u.f, u.l, h.d.n); return w.hits.some(x => x.d === h.d) ? [{ ...u, ...(w.sure ? {} : { maybe: true }) }] : []; });
   }
   /** Names asked for: exact first, then the same whatever the capitals, then names that contain it. */
   match(q: string): { names: string[]; how: 'exact' | 'capitals' | 'partial' | 'none' } {
@@ -849,7 +952,7 @@ class Answer {
 export const MAX_ANSWER = 3000;
 const BODY = MAX_ANSWER - 260;
 const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-const BY_NAME = 'Matches are by name, so different things with the same name are listed together.';
+const BY_NAME = 'Things with the same name are told apart by classes and imports; where that is not certain, it says so.';
 const label = (d: Def | null) => d ? (d.in ? `${d.in}.${d.n}` : d.n) : 'top level';
 
 /** Uses grouped by file and then by the definition they are in, as short lines. Returns how many places did not fit. */
@@ -909,7 +1012,18 @@ export function answerFind(m: CodeMap, wsName: string, q: string): string {
   for (const h of defsShown.slice(0, 15)) { if (!a.add(`- ${h.f}:${h.d.l} ${h.d.k}${h.d.in ? ` in ${h.d.in}` : ''}${h.d.s ? `: ${h.d.s}` : ''}`)) break; defsLeft--; }
   if (!exactish && found.names.length > 1) { tail.push(`${found.names.length - 1} other names contain "${name}"${found.names.length > 1 ? ` (such as ${found.names.slice(1, 6).join(', ')})` : ''}; ask with the exact name.`); }
   const uses = shownNames.flatMap(n => v.uses(n));
-  if (!uses.length) a.add(`"${shownNames[0]}" is not used anywhere else in the mapped files.`);
+  if (exactish && hits.length > 1 && hits.length <= 12 && uses.length) {
+    // Several things with this name: each with its own uses, and then those that nobody can tell apart from the text.
+    const open = new Set<string>(), mark = (u: Use) => `${u.f}:${u.l}`; let left = 0;
+    for (const h of hits) {
+      const mine = v.usesOf(h), sure = mine.filter(u => !u.maybe); for (const u of mine) if (u.maybe) open.add(mark(u));
+      a.add(`The one in ${h.f}:${h.d.l}${h.d.in ? ` (${h.d.in})` : ''} is ${sure.length ? `used in ${plural(sure.length, 'place')}:` : 'not used anywhere that is certain.'}`);
+      if (sure.length) left += writeUses(a, sure);
+    }
+    const unclear = uses.filter(u => open.has(mark(u)));
+    if (unclear.length) { a.add(`Not certain which one is meant in ${plural(unclear.length, 'place')}:`); left += writeUses(a, unclear); }
+    if (left > 0) tail.push(`${plural(left, 'more use')} not shown; ask for one of them, such as Class.name.`);
+  } else if (!uses.length) a.add(`"${shownNames[0]}" is not used anywhere else in the mapped files.`);
   else {
     const nFiles = new Set(uses.map(u => u.f)).size;
     a.add(`Used in ${plural(nFiles, 'file')} (${plural(uses.length, 'place')}), with the line numbers and the function each use is in:`);
@@ -925,7 +1039,7 @@ export function answerImpact(m: CodeMap, wsName: string, o: { name?: string; fil
   const v = viewOf(m);
   const a = new Answer(BODY); const tail: string[] = [];
   let targets: Hit[] = []; let targetFiles: string[] = []; let title: string;
-  if (o.file) {
+  if (o.file && !o.name) {
     const fs1 = v.files(o.file);
     if (!fs1.length) return `The file "${o.file.slice(0, 150)}" is not in the code map of "${wsName}". It may not be code, may be too large, may be private, or may be in a folder that is skipped. Use code_outline without a file to see what is mapped.`;
     if (fs1.length > 1) return `More than one file matches "${o.file.slice(0, 150)}": ${fs1.slice(0, 10).join(', ')}${fs1.length > 10 ? ', ...' : ''}. Give more of the path.`;
@@ -933,12 +1047,16 @@ export function answerImpact(m: CodeMap, wsName: string, o: { name?: string; fil
     targets = m.files[fs1[0]].defs.filter(d => !d.in).map(d => ({ f: fs1[0], d }));
     title = `What could be affected if the file ${fs1[0]} changes`;
   } else {
-    const q = (o.name ?? '').trim();
+    let q = (o.name ?? '').trim().replace(/\(\)$/, ''), part: string | undefined;
+    const dotted = /^([A-Za-z_$][\w$]*)(?:\.|::)([A-Za-z_$][\w$]*)$/.exec(q); if (dotted && !v.byName.has(q)) { part = dotted[1]; q = dotted[2]; }
     const found = v.match(q);
     if (found.how === 'none' || found.how === 'partial') {
       return `Nothing called exactly "${q.slice(0, 80)}" is defined in the code of "${wsName}".${found.how === 'partial' ? ` Names that contain it: ${found.names.slice(0, 8).join(', ')}${found.names.length > 8 ? ', ...' : ''}. Ask again with one of them.` : ' Use code_find with part of the name.'}`;
     }
     targets = found.names.flatMap(n => v.byName.get(n) ?? []);
+    if (part) { const own = targets.filter(t => t.d.in?.toLowerCase() === part!.toLowerCase()); if (own.length) targets = own; }
+    if (o.file) { const fs2 = v.files(o.file), own = targets.filter(t => fs2.includes(t.f)); if (!own.length) return `"${q.slice(0, 80)}" is not defined in ${o.file.slice(0, 150)}. It is defined in: ${targets.slice(0, 8).map(t => `${t.f}:${t.d.l}`).join(', ')}.`; targets = own; }
+    if (targets.length > 1) tail.push(`${plural(targets.length, 'thing')} with this name ${targets.length === 1 ? 'is' : 'are'} counted together. For one alone, give its "file" too, or ask for Class.name.`);
     targetFiles = [...new Set(targets.map(t => t.f))];
     title = `What could be affected if "${found.names[0]}" changes`;
   }
@@ -948,11 +1066,11 @@ export function answerImpact(m: CodeMap, wsName: string, o: { name?: string; fil
   const targetNames = new Set(targets.map(t => t.d.n));
   const key = (f: string, d: Def | null) => `${f}\0${d ? `${d.l}` : 'top'}`;
   // Level one: the code that uses the target directly.
-  const level1 = new Map<string, { f: string; d: Def | null; lines: number[] }>();
-  for (const n of [...targetNames].slice(0, 300)) for (const u of v.uses(n)) {
-    if (o.file && targetFiles.includes(u.f)) continue;                   // a file's own use of its names is not a risk elsewhere
+  const level1 = new Map<string, { f: string; d: Def | null; lines: number[]; maybe?: boolean }>();
+  for (const t of targets.slice(0, 300)) for (const u of v.usesOf(t)) {
+    if (o.file && !o.name && targetFiles.includes(u.f)) continue;                   // a file's own use of its names is not a risk elsewhere
     if (u.inside && targetNames.has(u.inside.n) && targetFiles.includes(u.f)) continue;
-    const k = key(u.f, u.inside); const e = level1.get(k); if (e) e.lines.push(u.l); else level1.set(k, { f: u.f, d: u.inside, lines: [u.l] });
+    const k = key(u.f, u.inside); const e = level1.get(k); if (e) { if (!e.lines.includes(u.l)) e.lines.push(u.l); e.maybe &&= u.maybe; } else level1.set(k, { f: u.f, d: u.inside, lines: [u.l], maybe: u.maybe });
   }
   // Level two: the code that uses those.
   const allL1 = new Set([...level1.values()].map(x => x.d?.n).filter((n): n is string => !!n && !targetNames.has(n)));
@@ -961,7 +1079,8 @@ export function answerImpact(m: CodeMap, wsName: string, o: { name?: string; fil
   const l1Names = new Set([...allL1].filter(n => !common.includes(n)));
   if (common.length) tail.push(`Not followed further because ${common.length === 1 ? 'its name is' : 'their names are'} defined in many places: ${common.slice(0, 6).join(', ')}${common.length > 6 ? ', ...' : ''}.`);
   const level2 = new Map<string, { f: string; d: Def | null; via: string }>();
-  for (const n of [...l1Names].slice(0, 60)) for (const u of v.uses(n)) {
+  for (const { f, d } of [...level1.values()].filter(x => x.d && l1Names.has(x.d.n)).slice(0, 60)) for (const u of v.usesOf({ f, d: d! })) {
+    const n = d!.n;
     const k = key(u.f, u.inside); if (level1.has(k) || level2.has(k)) continue;
     if (u.inside && (targetNames.has(u.inside.n) || u.inside.n === n)) continue;
     level2.set(k, { f: u.f, d: u.inside, via: n });
@@ -990,7 +1109,7 @@ export function answerImpact(m: CodeMap, wsName: string, o: { name?: string; fil
       .map(([f, items]) => { const row = `- ${f}: ${items.slice(0, 8).join(', ')}${items.length > 8 ? `, +${items.length - 8} more` : ''}`; return row.length > 300 ? row.slice(0, 297) + '...' : row; });
   };
   const l1 = [...level1.values()];
-  section(`1. Used directly by ${plural(l1.length, 'piece')} of code in ${plural(new Set(l1.map(x => x.f)).size, 'file')}:`, l1.length ? group(l1.map(x => ({ f: x.f, d: x.d, extra: ` (line${x.lines.length > 1 ? 's' : ''} ${x.lines.slice(0, 3).join(', ')}${x.lines.length > 3 ? ', ...' : ''})` }))) : ['- nothing else uses it']);
+  section(`1. Used directly by ${plural(l1.length, 'piece')} of code in ${plural(new Set(l1.map(x => x.f)).size, 'file')}:`, l1.length ? group(l1.map(x => ({ f: x.f, d: x.d, extra: ` (line${x.lines.length > 1 ? 's' : ''} ${x.lines.slice(0, 3).join(', ')}${x.lines.length > 3 ? ', ...' : ''}${x.maybe ? ', not certain' : ''})` }))) : ['- nothing else uses it']);
   const l2 = [...level2.values()];
   section(`2. Used by those in turn: ${plural(l2.length, 'piece')} of code in ${plural(new Set(l2.map(x => x.f)).size, 'file')}:`, l2.length ? group(l2.map(x => ({ f: x.f, d: x.d, extra: ` (via ${x.via})` }))) : ['- none']);
   const imp = [...new Set(importers)];
