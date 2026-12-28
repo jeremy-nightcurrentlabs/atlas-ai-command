@@ -12,6 +12,7 @@ import { EventEmitter } from 'node:events';
 import { StringDecoder } from 'node:string_decoder';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { Store } from './store.ts';
 import type { Guards } from './guards.ts';
@@ -112,10 +113,13 @@ function limitMs(v: unknown, fallback: number): number {
   return Math.round(v);
 }
 
+/** Files put beside a command in a folder of its own, the environment that points there, and which one to read afterwards. */
+export type Beside = { files: Record<string, string>; env: (dir: string, env: Record<string, string>) => Record<string, string>; read: string };
 /** Stop a command that has printed something like `after` and then nothing at all for `ms`: a test in it never ends. */
 export type Quiet = { ms: number; after: RegExp };
 
 type Live = RunInfo & {
+  beside?: Beside; laid?: string; left?: string;
   child: ChildProcess | null;          // null while a careful command's folder is still being made ready
   buf: string; base: number; ended: Promise<RunInfo>; done: (r: RunInfo) => void;
   stopAsked: boolean; timedOut: boolean; input: string[]; timer?: NodeJS.Timeout; late?: NodeJS.Timeout; quiet?: Quiet; silence?: NodeJS.Timeout;
@@ -425,7 +429,7 @@ export class Terminal extends EventEmitter {
    * setting those run with reduced rights. A careful command whose workspace folder must first be made ready
    * is already 'running' (and can be stopped or sent text) while that happens.
    */
-  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean; quiet?: Quiet }): RunInfo {
+  start(workspaceId: unknown, commandLine: unknown, o: { userId: string; timeoutMs?: number; forBrain?: boolean; strict?: Rules; apartLifted?: boolean; quiet?: Quiet; beside?: Beside }): RunInfo {
     const w = this.need(workspaceId);
     if (typeof commandLine !== 'string' || !commandLine.trim()) throw new TermError(400, 'Type a command');
     if (commandLine.length > MAX_LINE) throw new TermError(400, `A command can be up to ${MAX_LINE.toLocaleString('en-US')} characters long`);
@@ -440,12 +444,13 @@ export class Terminal extends EventEmitter {
     let done!: (r: RunInfo) => void;
     const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80),
       careful, how: careful ? canConfine().how : 'none', note: null,
-      child: null, buf: '', base: 0, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [], quiet: o.quiet };
+      child: null, buf: '', base: 0, beside: o.beside, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [], quiet: o.quiet };
 
     if (!careful) {
       let child: ChildProcess;
       try {
-        child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env: commandEnv(this.browser()?.env), shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
+        const env = this.lay(run, commandEnv(this.browser()?.env), os.tmpdir());
+        child = spawn(sh.program, sh.args, { cwd: fs.realpathSync(w.path), env, shell: false, windowsHide: true, detached: !WIN, windowsVerbatimArguments: sh.verbatim === true, stdio: ['pipe', 'pipe', 'pipe'] });
       } catch (e) { throw new TermError(500, `The command could not be started: ${(e as Error).message}`); }
       this.runs.set(run.id, run);
       this.attach(run, child, ms, 'The command could not be started');
@@ -470,7 +475,7 @@ export class Terminal extends EventEmitter {
       if (run.state !== 'running') return;                     // stopped while the folder was made ready
       if (run.note === PREPARING_NOTE || run.note === WAITING_NOTE) { run.note = null; this.emit('prepare', view(run)); }
       const cwd = ready.folder;
-      const c = confine({ program: sh.program, args: sh.args, cwd, env: commandEnv(this.browser()?.env), show: this.browser()?.dir, workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
+      const c = confine({ program: sh.program, args: sh.args, cwd, env: this.lay(run, commandEnv(this.browser()?.env), this.careful!.ownScratch(w.id)), show: this.browser()?.dir, workspace: cwd, scratch: realOr(ready.scratch), dataDir: realOr(this.d.dataDir!), verbatim: sh.verbatim, launcher: ready.launcher, outside: this.apart(apartLifted) ? ready.outside : undefined, noNetwork }, run.how);
       child = spawn(c.program, c.args, { cwd, env: c.env, shell: false, windowsHide: true, detached: !WIN, stdio: ['pipe', 'pipe', 'pipe'] });
     } catch (e) {
       this.finish(run, null, `The command was not run, because Atlas could not set up reduced rights for it: ${(e as Error).message}`);
@@ -478,6 +483,28 @@ export class Terminal extends EventEmitter {
     }
     this.attach(run, child, ms, 'The command was not run, because Atlas could not start it with reduced rights');
   }
+
+  /** Files a command needs beside it, in a new folder of its own (see watching.ts), and the environment that points to them. */
+  private lay(run: Live, env: Record<string, string>, under: string): Record<string, string> {
+    if (!run.beside) return env;
+    const dir = fs.mkdtempSync(path.join(under, 'beside-'));
+    for (const [name, text] of Object.entries(run.beside.files)) fs.writeFileSync(path.join(dir, name), text, { flag: 'wx' });
+    run.laid = dir; return run.beside.env(dir, env);
+  }
+  /** What the command left in one of those files. A link put in its place is not followed. The folder is thrown away with it. */
+  private takeUp(run: Live) {
+    if (!run.laid) return;
+    try {
+      const f = path.join(run.laid, run.beside!.read), st = fs.lstatSync(f);
+      if (st.isFile() && !fs.lstatSync(run.laid).isSymbolicLink() && st.nlink === 1) {
+        const fd = fs.openSync(f, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0)); try { const b = Buffer.alloc(Math.min(st.size, 4_000_000)); run.left = b.subarray(0, fs.readSync(fd, b, 0, b.length, 0)).toString('utf8'); } finally { fs.closeSync(fd); }
+      }
+    } catch { /* nothing was seen */ }
+    try { fs.rmSync(run.laid, { recursive: true, force: true }); } catch { /* swept with the scratch folder */ }
+    run.laid = undefined;
+  }
+  /** What was left in the file beside a command that has ended. */
+  leftBeside(id: string): string { return this.get(id).left ?? ''; }
 
   private add(run: Live, text: string) {
     if (!text) return;
@@ -511,6 +538,7 @@ export class Terminal extends EventEmitter {
     run.state = run.timedOut ? 'timed-out' : run.stopAsked ? 'stopped' : code === 0 ? 'done' : 'failed';
     run.exitCode = run.state === 'done' || run.state === 'failed' ? code : null;
     run.note = run.careful && run.state === 'failed' && run.exitCode !== null ? (NO_SECURE.test(run.buf) ? APART_NOTE : CAREFUL_NOTE) : null;
+    this.takeUp(run);
     const c = run.child;
     c?.stdout?.destroy(); c?.stderr?.destroy(); c?.stdin?.destroy();
     this.prune();

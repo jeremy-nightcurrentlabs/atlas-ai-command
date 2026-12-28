@@ -159,7 +159,9 @@ export const clean = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\]
 
 /** A path as the file tools want it: inside the project, with forward slashes. Null for a file outside (the test program's own, a library's). */
 function inside(root: string, file: string): string | null {
-  let f = file.trim().replace(/^file:\/\/\/?(?=[A-Za-z]:)/, '').replace(/^file:\/\//, '').replace(/\\/g, '/');
+  let f = file.trim();
+  if (f.startsWith('file:')) { try { f = decodeURIComponent(f); } catch { /* not written that way */ } }      // "Atlas%20Work%20Folder"
+  f = f.replace(/^file:\/\/\/?(?=[A-Za-z]:)/, '').replace(/^file:\/\//, '').replace(/\\/g, '/');
   const r = root.replace(/\\/g, '/').replace(/\/+$/, '');
   if (r && f.toLowerCase().startsWith(r.toLowerCase() + '/')) f = f.slice(r.length + 1);
   else if (/^([A-Za-z]:)?\//.test(f) || f.startsWith('node:')) return null;
@@ -172,7 +174,8 @@ function place(root: string, text: string, re: RegExp, last = false): { file?: s
   for (const m of text.matchAll(re)) { const file = inside(root, m[1]); if (!file) continue; hit = { file, line: Number(m[2]) }; if (!last) break; }
   return hit ?? {};
 }
-const FRAME = /\(?((?:file:\/\/)?(?:[A-Za-z]:)?[^\s():]+):(\d+):\d+\)?$/gm;
+/** One line of a stack: "at f (C:\\My Work\\a.js:3:7)" or "at C:\\My Work\\a.js:3:7". A folder's name may have spaces. */
+const FRAME = /(?:\(|^\s*at (?:async )?|(?<![\w:%./\\-]))((?:file:\/\/\/?)?(?:[A-Za-z]:(?=[\\/]))?[^\n():]+):(\d+):\d+\)?$/gm;
 const firstLine = (s: string) => s.split('\n').map(l => l.trim()).find(l => l) ?? '';
 
 type Reader = (out: string, root: string) => Result | null;
@@ -260,7 +263,7 @@ const jest: Reader = (out, root) => {
     const m = /^  \S (.+)\n\n([\s\S]*)$/.exec(b);
     if (!m || /^(Test Suites|Tests):/.test(m[1])) continue;
     const body = m[2].split(/^Test Suites:/m)[0], got = ['Expected', 'Received'].map(k => new RegExp(`^ +${k}.*: +(.+)$`, 'm').exec(body)?.[0].trim()).filter(Boolean);
-    failures.push({ name: m[1].replace(/ › /g, ' > '), ...place(root, body, /^ +at .*?\(?([^\s()]+):(\d+):\d+\)?$/gm), message: [firstLine(body), ...got].join('; '), id: suite });
+    failures.push({ name: m[1].replace(/ › /g, ' > '), ...place(root, body, FRAME), message: [firstLine(body), ...got].join('; '), id: suite });
     if (failures.at(-1)!.file === undefined) failures.at(-1)!.file = suite;
   }
   return { runner: 'jest', found: true, passed: n('passed'), failed: n('failed'), skipped: n('skipped') + n('todo'), failures };
@@ -273,8 +276,8 @@ const mocha: Reader = (out, root) => {
   for (const b of tail.split(/^(?= +\d+\) )/m).slice(1)) {
     const m = /^ +\d+\) ([\s\S]+?):\n([\s\S]*)$/.exec(b);
     if (!m) continue;
-    const at = place(root, m[2], /^ +at .*?\(?([^\s()]+):(\d+):\d+\)?$/gm);
-    failures.push({ name: m[1].split('\n').map(s => s.trim()).join(' > '), ...at, message: firstLine(m[2]), id: place(root, m[2], /^ +at .*?\(?([^\s()]+):(\d+):\d+\)?$/gm, true).file });
+    const at = place(root, m[2], FRAME);
+    failures.push({ name: m[1].split('\n').map(s => s.trim()).join(' > '), ...at, message: firstLine(m[2]), id: place(root, m[2], FRAME, true).file });
   }
   return { runner: 'mocha', found: true, passed: passed ?? 0, failed: failed ?? 0, skipped: num(/^ +(\d+) pending$/m.exec(out)?.[1]), failures };
 };

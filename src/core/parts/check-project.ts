@@ -8,6 +8,7 @@ import { aiLog } from '../log.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { forThisPc, timeUp } from './terminal.ts';
+import { WATCH_SAYS, parseWatch } from '../watching.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
 import { findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
@@ -99,7 +100,10 @@ export const part: Part = {
         }
       }
       if (check.needs) { p.say = check.needs; return p; }
-      p.check = { ...check, command: forThisPc(check.command) };
+      try { parseWatch(args.watch); } catch (e) { p.say = (e as Error).message; return p; }
+      // What is watched is worked out inside the program, so the question shows it with the command.
+      const eyes = Array.isArray(args.watch) && args.watch.length ? `${check.from ? `${check.from} ` : ''}Looks inside at: ${args.watch.map(String).join(' | ')}` : check.from;
+      p.check = { ...check, from: eyes, command: forThisPc(check.command) };
       return p;
     }
 
@@ -117,7 +121,8 @@ export const part: Part = {
         workspace: { type: 'string', description: 'The name or id of the workspace. Leave out to use the workspace this request is about.' },
         what: { type: 'string', enum: WHATS, description: 'What to check: "tests" if left out.' },
         only: { type: 'string', description: 'Run only one test file (its path) or only the tests with this text in their name.' },
-        failed: { type: 'boolean', description: 'true: run only what failed in the last run.' },
+        failed: { type: 'boolean', description: 'true: run only what failed in the last run. For Node and Python it also shows the variables at the moment it failed.' },
+        watch: { type: 'array', items: { type: 'string' }, description: WATCH_SAYS },
         timeoutSeconds: { type: 'integer', description: 'Stop after this many seconds. 300 if left out (60 with "only"), 600 at most.' },
       } },
       available: () => core.parts.terminal.term.where().some((w: any) => w.allowed),
@@ -134,13 +139,15 @@ export const part: Part = {
         const p = planOf(args, ctx);
         if (!p.check) throw Object.assign(new Error(p.say ?? 'Nothing was run.'), p.more ? { forModel: p.more } : {});
         const c = p.check, w = p.w!;
-        const r = await door.run(args, w.id, c.command, args.timeoutSeconds ?? (args.only ? 60 : 300), ctx, c.from);
+        // A few chosen tests are looked at from the inside: with the values asked for, and with the variables where it failed.
+        const watch = args.watch?.length ? parseWatch(args.watch) : c.what === 'tests' && (args.only || args.failed) ? [] : undefined;
+        const r = await door.run(args, w.id, c.command, args.timeoutSeconds ?? (args.only ? 60 : 300), ctx, c.from, undefined, watch);
         const e = r.ended, out = clean(r.tail(READ)), ran = `Ran: ${c.command}`;
         // Only a run that came to an end says something about the code. Anything else is an error, so that it does not count as a try.
         if (e.state === 'timed-out') {
           // Some tests had ended: that is worth more than "nothing is known", and it names the one that hangs.
           const known = c.what === 'tests' ? unfinished(out, p.look!) : null;
-          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return text; }
+          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return [text, r.seen].filter(Boolean).join('\n'); }
           const end = out.trim().split('\n').slice(-12).join('\n').slice(-900);
           throw Object.assign(new Error(`The check was stopped because it took longer than ${r.seconds} seconds, so nothing is known. ${args.only ? 'What was chosen with "only" never ended: something it waits for may never happen.' : 'Run a part of it with "only", or give it more time with "timeoutSeconds" (600 at most).'}`), end ? { forModel: `${ran}\nThe last it printed:\n${end}` } : {});
         }
@@ -156,7 +163,7 @@ export const part: Part = {
         if (c.what === 'tests' && res.found && !args.only) last.set(w.id, res.failures);
         const text = report(c, res, out, e.exitCode, p.look!, w.path);
         if (c.what === 'tests' && c.command === whole(w.id)) ranAll(ctx, w, res.failed || (e.exitCode ? 1 : 0), res.failures.map(f => f.name), text);
-        return [p.note, text, e.note].filter(Boolean).join('\n');
+        return [p.note, text, res.failed || e.exitCode || watch?.length ? r.seen : '', e.note].filter(Boolean).join('\n');
       },
     });
 
@@ -200,7 +207,7 @@ export const part: Part = {
         const same = t.sent && !t.dirty && old?.key === red.key; t.sent++; t.moved = false;
         aiLog(job.id, 'tests still fail, so it is sent back', { failed: red.n, time: t.sent });
         return `[Atlas] ${t.dirty ? 'Tests of this project failed when they last ran, and you changed code since. Run all of them again with check_project. If one still fails, go on as follows. This is what failed:' : `The work is not finished: ${may ? 'Atlas ran all tests of the project, and' : 'when all tests of the project last ran,'} ${red.n === 1 ? 'one failed' : `${red.n} failed`}${same ? ', the same as before, so your last change did not reach the cause' : ''}.`}\n${red.text}\n`
-          + 'Find the cause, not only the line that shows it. Read the whole request once more, repair the code, and then write your answer. Do not make a test pass by changing what it expects, unless it contradicts the request. If a test has nothing to do with the request or with what you changed, leave it, and say plainly in your answer that it fails.';
+          + 'Find the cause, not only the line that shows it. If it is not plain, look at the real values: check_project with "failed": true shows the variables where it failed, and with "watch" the values at any line. Read the whole request once more, repair the code, and then write your answer. Do not make a test pass by changing what it expects, unless it contradicts the request. If a test has nothing to do with the request or with what you changed, leave it, and say plainly in your answer that it fails.';
       },
       /** For the person, at the end of an answer that changed code: how the tests stood when they last ran. '' : nothing is known. */
       stand(job: Job): string { const t = tests.get(job.id); return !t || job.helperOf || !job.touchedAny?.some(f => CODE.test(f)) ? '' : t.red ? 'some tests of the project still fail' : t.ran && !t.dirty ? 'all tests of the project passed after the last change' : ''; },

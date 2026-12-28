@@ -640,18 +640,24 @@ export class Careful {
     }
   }
 
-  /**
-   * A new, empty file in a workspace's scratch folder, for Atlas to write into with full rights. A careful command can
-   * change the scratch folder, so the folder is checked to be the real one Atlas made (not a link), and the file is
-   * made under a fresh random name and must not exist yet, so nothing planted there can send the writing elsewhere.
-   */
-  freshScratchFile(workspaceId: string, prefix: string): { file: string; fd: number } {
+  /** The real path of a workspace's scratch folder, checked to be the one Atlas made. */
+  ownScratch(workspaceId: string): string {
     const scratch = this.scratchOf(workspaceId);
     const st = fs.lstatSync(scratch);
     if (!st.isDirectory() || st.isSymbolicLink()) throw new Error('the scratch folder is not the folder Atlas made');
     const real = fs.realpathSync.native(scratch);
     const expected = path.join(fs.realpathSync.native(path.join(this.root, 'scratch')), path.basename(scratch));
     if (foldCase(real) !== foldCase(expected)) throw new Error('the scratch folder is not the folder Atlas made');
+    return real;
+  }
+
+  /**
+   * A new, empty file in a workspace's scratch folder, for Atlas to write into with full rights. A careful command can
+   * change the scratch folder, so the folder is checked to be the real one Atlas made (not a link), and the file is
+   * made under a fresh random name and must not exist yet, so nothing planted there can send the writing elsewhere.
+   */
+  freshScratchFile(workspaceId: string, prefix: string): { file: string; fd: number } {
+    const real = this.ownScratch(workspaceId);
     const file = path.join(real, `${prefix}-${crypto.randomBytes(8).toString('hex')}.bundle`);
     const fd = fs.openSync(file, fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW ?? 0), 0o600);
     return { file, fd };

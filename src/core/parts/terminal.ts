@@ -9,6 +9,7 @@ import { ONE_ENDED, QUIET_MS, allTests, cutsTests } from '../checks.ts';
 import { isTest } from '../codemap.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
+import { TOO_OLD, WATCH_SAYS, beside, parseWatch, tellSeen, type Watch } from '../watching.ts';
 import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
@@ -159,9 +160,9 @@ export const part: Part = {
         return text.length <= ASK_LIMIT ? text : `${text.slice(0, 240)} ... (this command is too long to show in full, so it will be refused)`;
       },
       /** All of a long command, for below the question. '' : the question itself says it. */
-      below(workspace: unknown, command: unknown, ctx: ToolCtx): string { try { const { name, id } = findWorkspace(core, workspace, ctx); return askText(term.rightsNow(id, how(ctx)), name, String(command)).length > ASK_LIMIT ? `The whole command:\n\n${String(command)}` : ''; } catch { return ''; } },
+      below(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string { try { const { name, id } = findWorkspace(core, workspace, ctx); return askText(term.rightsNow(id, how(ctx)), name, String(command) + more).length > ASK_LIMIT ? `The whole command:\n\n${String(command)}${more}` : ''; } catch { return ''; } },
       /** Runs it and waits. Answers how it ended and a way to read the end of what it printed. */
-      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string }> {
+      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT, watch?: Watch[]): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string; seen: string }> {
         const w = findWorkspace(core, workspace, ctx);
         if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
         // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
@@ -169,16 +170,23 @@ export const part: Part = {
         if ((askText(term.rightsNow(w.id, how(ctx)), w.name, command) + visible(more)).length > most) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
         if (!Number.isInteger(seconds) || (seconds as number) < 1 || (seconds as number) > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
-        const run = term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: allTests(command) ? { ms: QUIET_MS, after: ONE_ENDED } : undefined });
+        const go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: allTests(command) ? { ms: QUIET_MS, after: ONE_ENDED } : undefined, beside: watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined });
+        let run = go(!!watch), blind = '';
         const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
         ctx.signal.addEventListener('abort', onAbort);
-        try { return { ended: await term.wait(run.id), seconds: seconds as number, tail: chars => term.tail(run.id, chars) }; }
+        try {
+          let ended = await term.wait(run.id);
+          if (watch && ended.exitCode && TOO_OLD.test(term.tail(run.id, 3000)) && !ctx.signal.aborted) { run = go(false); ended = await term.wait(run.id); blind = watch.length ? 'Nothing could be watched: this project is run by a version of Node older than 18.18.' : ''; }
+          return { ended, seconds: seconds as number, tail: chars => term.tail(run.id, chars), seen: !watch ? '' : blind || tellSeen(term.leftBeside(run.id), watch) };
+        }
         finally { ctx.signal.removeEventListener('abort', onAbort); }
       },
     };
     core.parts.terminal.door = door;
     /** What a model typed, as it can run here. The question, the rules and the run all get this one. */
     const typed = (args: Record<string, any>) => (typeof args.command === 'string' ? forThisPc(args.command) : args.command);
+    /** What is to be watched inside the command: shown to the owner with it, because these values are worked out in the program. */
+    const eyes = (args: Record<string, any>) => (Array.isArray(args.watch) && args.watch.length ? `\nand look inside at: ${args.watch.map(String).join(' | ')}` : '');
     /** Why a command is not run at all: it would hide what the project's tests have to say, and check_project says it in full. */
     const better = (args: Record<string, any>, ctx: ToolCtx): string | null => {
       // Tests are thrown away with delete_file, which asks once more and keeps a copy. A model took all tests of a project away here, and its steps were used up before it had written them anew.
@@ -200,26 +208,27 @@ export const part: Part = {
       parameters: { type: 'object', required: ['command'], properties: {
         workspace: { type: 'string', description: 'The name or id of the workspace to run in. Leave out to use the workspace this request is about.' },
         command: { type: 'string', description: 'The command line, exactly as it would be typed.' },
+        watch: { type: 'array', items: { type: 'string' }, description: WATCH_SAYS },
         timeoutSeconds: { type: 'integer', description: 'Stop the command after this many seconds. 120 if left out, 600 at most.' },
       } },
       available: () => term.where().some(w => w.allowed),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       noAsk: (args, ctx) => !!better(args, ctx),
-      trustKey: (args, ctx) => door.key(args.workspace, typed(args), ctx),
-      free: (args, ctx) => door.free(args.workspace, typed(args), ctx, '', BELOW_LIMIT),
+      trustKey: (args, ctx) => door.key(args.workspace, typed(args), ctx, eyes(args)),
+      free: (args, ctx) => door.free(args.workspace, typed(args), ctx, eyes(args), BELOW_LIMIT),
       warn: (_args, ctx) => door.warn(ctx),
-      summary: (args, ctx) => door.summary(args, args.workspace, typed(args), ctx, '', BELOW_LIMIT),
-      detail: (args, ctx) => door.below(args.workspace, typed(args), ctx),
+      summary: (args, ctx) => door.summary(args, args.workspace, typed(args), ctx, eyes(args), BELOW_LIMIT),
+      detail: (args, ctx) => door.below(args.workspace, typed(args), ctx, eyes(args)),
       async run(args, ctx) {
         const no = better(args, ctx); if (no) throw new Error(no);
-        const r = await door.run(args, args.workspace, typed(args), args.timeoutSeconds ?? 120, ctx, '', BELOW_LIMIT);
+        const r = await door.run(args, args.workspace, typed(args), args.timeoutSeconds ?? 120, ctx, eyes(args), BELOW_LIMIT, eyes(args) ? parseWatch(args.watch) : undefined);
         if (typeof r.ended.exitCode === 'number' && r.ended.state !== 'timed-out') core.parts.checks?.saw(ctx, r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode);
         // Tests that failed: what failed where comes first, and of what was printed only the beginning, where a test's own lines stand.
         const failed = r.ended.state === 'failed' && r.ended.exitCode ? core.parts.checks?.failures(r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode) : null;
-        if (failed) { const all = r.tail(FULL).trim(); return `${said(r.ended, r.seconds, all.length > HEAD ? `${all.slice(0, HEAD)}\n[The rest is left out. What failed is listed below.]` : all)}\n\n${failed}`; }
+        if (failed) { const all = r.tail(FULL).trim(); return `${said(r.ended, r.seconds, all.length > HEAD ? `${all.slice(0, HEAD)}\n[The rest is left out. What failed is listed below.]` : all)}\n\n${failed}${r.seen && `\n\n${r.seen}`}`; }
         const text = said(r.ended, r.seconds, r.tail(TAIL)), stuck = r.ended.state === 'timed-out' && allTests(args.command) ? core.parts.checks?.unfinished(r.ended.workspaceId, r.tail(TAIL)) : null;
         const none = r.ended.exitCode === 0 ? core.parts.checks?.none(r.ended.workspaceId, typed(args), r.tail(FULL)) : null;
-        return [text, none ?? stuck].filter(Boolean).join('\n\n');
+        return [text, none ?? stuck, r.seen].filter(Boolean).join('\n\n');
       },
     });
   },

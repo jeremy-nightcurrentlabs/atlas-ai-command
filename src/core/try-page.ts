@@ -40,7 +40,7 @@ export function roomCommand(): string[] | null {
 }
 
 /** "a, f(b, c), [d, e]" is three things. */
-function apart(t: string): string[] {
+export function apart(t: string): string[] {
   const out: string[] = []; let deep = 0, from = 0, quote = '';
   for (let i = 0; i < t.length; i++) { const c = t[i];
     if (quote) { if (c === '\\') i++; else if (c === quote) quote = ''; } else if (/["'`]/.test(c)) quote = c; else if (/[([{]/.test(c)) deep++; else if (/[)\]}]/.test(c)) deep--; else if (c === ',' && !deep) { out.push(t.slice(from, i)); from = i + 1; } }
