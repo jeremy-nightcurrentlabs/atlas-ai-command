@@ -54,7 +54,7 @@ export function codeBar(block, pre, o = {}) {
   return wrap;
 }
 
-const HELPER = { builder: ['Builder', 'Building'], looker: ['Looker', 'Looking something up'], checker: ['Checker', 'Checking the work'] };
+const HELPER = { builder: ['Builder', 'Building'], looker: ['Looker', 'Looking something up'], checker: ['Checker', 'Checking the work'], tester: ['Tester', 'Writing tests from your request alone'] };
 /** The helpers a model started for an answer: what each is doing now, or how it ended. */
 export function helperLines(helpers) {
   if (!helpers?.length) return null;
@@ -135,6 +135,7 @@ export function notesLines(notes) {
         : /^the check of the work did not finish/i.test(n) ? 'Atlas wanted to have this work checked, but the check did not finish.'
         : /^some tests of the project still fail/i.test(n) ? 'Some tests of this project still fail. Read what the answer says about them before you rely on this work.'
         : /^all tests of the project passed/i.test(n) ? 'All tests of this project passed after the last change.'
+        : /^it also passed tests written from your request/i.test(n) ? 'It also passed tests that a helper wrote from your request alone, without seeing the code.'
         : rounds ? `Atlas stopped using tools after ${rounds[1]} rounds, so the answer may not be finished.`
           : /could not take it, so it ran here$|^started again on this PC$|^stopped on .* at the pause|^these files changed while the work was being tried/i.test(n) ? n.charAt(0).toUpperCase() + n.slice(1) + '.' : '';
     if (words) out.push(h('div', { class: 'answer-note', 'data-key': 'answer-note' }, h('p', {}, icon('info', 15), h('span', { text: words }))));

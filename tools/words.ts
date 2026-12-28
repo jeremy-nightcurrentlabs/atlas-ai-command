@@ -29,7 +29,7 @@ const TITLES = ['own-tools', 'tools/registry', ...fs.readdirSync(at('src/core/pa
 const TECH = /^(?:class|className|type|id|for|href|method|role|key|ico|icon|rel|target|autocomplete|inputmode|spellcheck|data-.*|aria-(?!label$|valuetext$).*|style|kind|path|credentials|mode|accept|src|viewBox|d|fill|stroke.*|cursor|display|width|height|transform|tabindex|cls|event|wrap|preload|lang|language|dir|state|tone|cache|redirect|encoding|part|pattern|headers?|env|cmd|args|sql|file|prompt|system|instructions|content)$/;
 const CALLS = new Set(['icon', 'api', 'querySelector', 'querySelectorAll', 'getElementById', '$', 'addEventListener', 'removeEventListener', 'closest', 'matches', 'getAttribute', 'removeAttribute', 'hasAttribute', 'on', 'emit', 'toggle', 'contains', 'startsWith', 'endsWith',
   'includes', 'indexOf', 'test', 'has', 'get', 'split', 'join', 'createElement', 'createElementNS', 'Event', 'warn', 'error', 'matchMedia', 'RegExp', 'setProperty', 'execCommand', 'call', 'fetch', 'replaceAll', 'replace', 'match', 'matchAll', 'localeCompare', 'import', 'URL', 'run',
-  'all', 'exec', 'execFile', 'spawn', 'log', 'addColumn', 'writeHead', 'setHeader', 'getSetting', 'setSetting', 'readFileSync', 'writeFileSync', 'Blob', 'File', 'send']);
+  'all', 'exec', 'execFile', 'spawn', 'log', 'aiLog', 'addColumn', 'writeHead', 'setHeader', 'getSetting', 'setSetting', 'readFileSync', 'writeFileSync', 'Blob', 'File', 'send']);
 /** Text for people may stand in these properties as a single word. */
 const NAMED = /^(?:title|label|name|text|what|why|note|words?|hint|detail|summary|message|doing|problem|aria-label|placeholder|alt|short|long|say|sub|group|category)$/;
 /** Small words that stand on the screen by themselves. All others are names for the program. */

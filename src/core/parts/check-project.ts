@@ -168,6 +168,9 @@ export const part: Part = {
     });
 
     core.parts.checks = {
+      python: pythonHere,
+      /** Does this project have tests that can run? */
+      runs: (workspaceId: string): boolean => !!whole(workspaceId),
       project: projectOf,
       /** For run_command: the failures of a test run in this workspace, read out of what it printed. Null when it is not one, or nothing failed. */
       failures(workspaceId: string, command: string, out: string, exitCode: number): string | null {

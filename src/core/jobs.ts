@@ -25,7 +25,7 @@ import { levelOf, thinkShare, type Effort } from './effort.ts';
 import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
-export type HelperRole = 'builder' | 'looker' | 'checker';
+export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester';
 /** One line of the list an answer works through (see parts/plan.ts). seen: what the model says it saw. */
 export type PlanLine = { what: string; done: boolean; seen?: string;
   /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
@@ -134,8 +134,8 @@ type Deps = {
   stale?: (job: Job) => boolean;
   /** For the room to think: the request in the person's words, how many files of code the project has, and whether the work keeps failing. */
   effort?: (job: Job) => { words: string; files: number; trouble: boolean };
-  /** How the project's own tests stood when they last ran, for the person. '' : nothing is known. */
-  stand?: (job: Job) => string;
+  /** How the project's own tests stood when they last ran, for the person. */
+  stand?: (job: Job) => string[];
   /** What a model is told about the workspace, in at most about so many letters. It may take a while (parts/first-look.ts): doing tells the person what goes on, and nothing ends it. */
   /** Said when a file of the workspace is too long to be written anew in the room that is left. */
   long?: (job: Job, room: number) => string;
@@ -556,7 +556,7 @@ export class Jobs extends EventEmitter {
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
           let beat = 0, ran = 0, plain = false, spare = 1, cutShort = '';     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
-          const stands = () => { const n = this.d.stand?.(job); if (n) note(n); };
+          const stands = () => { for (const n of this.d.stand?.(job) ?? []) note(n); };
           // A conversation that would fill the model's memory: its older part is summed up first. Tools need room of their own.
           const compact = async (limit: number) => {
             if (job.theirTools || brain.pool || job.partial) return false;

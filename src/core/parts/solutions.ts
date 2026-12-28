@@ -70,7 +70,12 @@ function install(d: PartDeps) {
     ends(job: Job, tests: { passed: boolean; failed?: string } | null) {
       if (job.helperOf || job.userId !== 'owner') return;
       const list = job.plan ?? [], own = list.filter(l => l.done && l.by === 'atlas').length;
-      const by: By | null = tests && !tests.passed ? null : job.verdict === 'problems' ? null : tests?.passed ? 'tests' : list.length && list.every(l => l.done) && own >= 2 ? 'list' : job.verdict === 'good' && job.byTrying ? 'checker' : null;
+      const bad = (tests && !tests.passed) || core.parts.blind?.doubt(job) || job.verdict === 'problems';
+      let by: By | null = null;
+      if (bad) by = null;
+      else if (tests?.passed) by = 'tests';
+      else if (list.length && list.every(l => l.done) && own >= 2) by = 'list';
+      else if (job.verdict === 'good' && job.byTrying) by = 'checker';
       if (by) stood.set(job.id, { by, failed: tests?.failed }); else stood.delete(job.id);
     },
     forget: (id: string) => kept.forget(id),

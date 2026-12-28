@@ -17,7 +17,7 @@ you choose to share with. This is what it does and does not defend against today
 | A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
 | A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
 | A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
-| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. |
+| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. The second exception is what Atlas learned, described under Models from the internet, and your folders. |
 | Work leaving your computer without you knowing | Yes | "Where may Atlas send your work?" starts at "This PC only" and is checked every time a brain is used. |
 | Another person using your Windows account at the keyboard | Partly | An optional PIN stops casual or accidental changes. It is not a strong lock. |
 | Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
@@ -44,6 +44,10 @@ you choose to share with. This is what it does and does not defend against today
   allow changes. Whole drives, system folders, your whole user folder, key folders and Atlas's own data are
   refused. Links that lead out of a workspace are not followed.
 - Before Atlas changes or deletes a file, it keeps a copy in its own data folder, so it can be put back.
+- When code that Atlas wrote is proven to work, it keeps your request, what had failed and the changed lines in `solutions.json` in the data
+  folder, readable only by your account and not encrypted, at most 400 of them. Things that look like keys or passwords are blacked out first.
+  Only your own work is kept, not that of people you invited. It is never sent to another PC. A brain on the internet sees only solutions from
+  the project it is working in. "What Atlas learned" in the Workspace shows them, deletes them, and turns this off.
 - Pictures in a workspace are shown fenced in: a script in them does not run. A web page does run, in the live preview on the
   Workspace screen, closed off from everything else: it has no part in your session and cannot reach the screens, Atlas itself or
   other programs on this PC, and loads nothing from the internet. It gets only the kinds of files web pages use, from its own workspace,

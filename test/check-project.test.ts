@@ -236,6 +236,8 @@ function scripted(b: Awaited<ReturnType<typeof bench>>, name: string) {
   b.rig.core.tools.setPolicy('write_file', 'allow'); core.tools.unregister('use_helpers');
   let steps: (string | [string, any])[] = [], n = 0;
   (core.brains.get(id) as any).chat = async (req: any, ctx: any) => {
+    // The helper that writes tests from the request alone has a test file of its own (blind.test.ts); here it has nothing to say.
+    if (req.messages.some((x: any) => String(x.content).includes('You write tests for code you have not seen'))) { ctx.onDelta('No tests.'); return; }
     seen.push(req.messages); const s = steps.length > 1 ? steps.shift()! : steps[0];
     if (typeof s === 'string') ctx.onDelta(s); else ctx.onToolCalls([{ id: `s${++n}`, name: s[0], args: s[1] }]);
   };

@@ -716,7 +716,7 @@ async function learned() {
     const what = await modal(done => widen(h('div', {},
       h('h2', { id: 'dialog-title', text: 'What Atlas learned' }),
       h('p', { text: 'When code that Atlas wrote is proven to work, it keeps your request and the change on this PC, and looks at it again when you ask for something similar.' }),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: v.on, 'data-key': 'learn-on', onchange: e => done({ on: e.target.checked }) }), h('span', { text: 'Keep solutions that work and use them again' })),
+      h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: v.on, 'data-key': 'learn-on', onchange: e => done({ on: e.target.checked }) }), h('span', { text: 'Keep solutions that work and use them again' })),
       v.list.length ? h('ul', { class: 'ws-kept' }, v.list.map(s => h('li', {},
         h('details', { class: 'grow' }, h('summary', {}, h('span', { class: 'strong', translate: 'no', text: s.asked.slice(0, 120) }), h('div', { class: 'row-sub', }, h('span', { translate: 'no', text: s.project }), h('span', { text: `, ${when(s.at)}. ` }), h('span', { text: BY[s.by] ?? '' }))), h('pre', { class: 'ws-learned', text: s.change })),
         h('button', { type: 'button', class: 'btn small nowrap quiet-danger', onclick: () => done({ forget: s.id }) }, label('remove', 'Delete', 15)))))

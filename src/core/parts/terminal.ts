@@ -162,7 +162,7 @@ export const part: Part = {
       /** All of a long command, for below the question. '' : the question itself says it. */
       below(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string { try { const { name, id } = findWorkspace(core, workspace, ctx); return askText(term.rightsNow(id, how(ctx)), name, String(command) + more).length > ASK_LIMIT ? `The whole command:\n\n${String(command)}${more}` : ''; } catch { return ''; } },
       /** Runs it and waits. Answers how it ended and a way to read the end of what it printed. */
-      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT, watch?: Watch[]): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string; seen: string }> {
+      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT, watch?: Watch[], also?: { files: Record<string, string>; env: (dir: string, env: Record<string, string>) => Record<string, string> }): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string; seen: string }> {
         const w = findWorkspace(core, workspace, ctx);
         if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
         // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
@@ -170,7 +170,9 @@ export const part: Part = {
         if ((askText(term.rightsNow(w.id, how(ctx)), w.name, command) + visible(more)).length > most) throw new Error('That command is too long to show the owner in full, so it was not run. Put the steps in a script file and run that, or use a shorter command.');
         if (!Number.isInteger(seconds) || (seconds as number) < 1 || (seconds as number) > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
-        const go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: allTests(command) ? { ms: QUIET_MS, after: ONE_ENDED } : undefined, beside: watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined });
+        // Files beside the command: the helper that looks inside, and whatever the part that asked has laid there.
+        const lay = (watched: boolean) => { const eyes = watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined; return also ? { files: { ...eyes?.files, ...also.files }, read: eyes?.read ?? '', env: (dir: string, env: Record<string, string>) => also.env(dir, eyes ? eyes.env(dir, env) : env) } : eyes; };
+        const go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: allTests(command) ? { ms: QUIET_MS, after: ONE_ENDED } : undefined, beside: lay(watched) });
         let run = go(!!watch), blind = '';
         const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
         ctx.signal.addEventListener('abort', onAbort);

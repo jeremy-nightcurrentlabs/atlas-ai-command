@@ -9,6 +9,12 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Atlas sees what a failing program was doing:** when a test of a JavaScript or Python project fails, the model is shown the values the code held at the place where it stopped, not only the error. It can also ask what is in a variable at any line while a command runs.
+- **Atlas finds its way in a project:** at the start of a job the model is shown the files that matter for your request, and how they hang together. After it changes a function, it hears who else uses it. Two things with the same name are kept apart.
+- **Hard work gets more thought, easy work less:** Atlas looks at how much a request asks for, and gives the model more or less room to think. When an attempt fails, the next one gets more.
+- **A second pair of eyes that has not seen the code:** a helper writes tests from your request alone, and Atlas runs them on the finished work. What fails goes back to be repaired. The tests do not stay in your project.
+- **Atlas learns what worked:** a solution that was proven to work is kept on this PC, with your request and the lines that changed, and looked up again when you ask for something like it. In the Workspace, "What Atlas learned" shows them all. You can delete them there, or turn it off.
+- **Projects in folders with a space in the name:** when a test failed, the place where it failed was left out. Now it is named there too.
 - **Coding work is tested before it counts as finished:** when an answer in the Workspace changed code of a project that has tests, Atlas runs all of them itself at the end. If some fail, the model sees which ones and why, and tries again, a few times. Below the answer Atlas says how the tests stood. In a folder where Atlas asks before each command, it does not start them by itself, but still sends work back when the model saw a test fail.
 - **For your own models:** a small add-on (LoRA) can be laid over a built-in model (there is no button for it yet), and a mixture-of-experts model that comes in several files can now be shared between the graphics card and ordinary memory.
 - **Atlas can use your browser:** Brave, Chrome, Edge, Vivaldi or Chromium. Atlas opens a window of its own that you can watch, reads pages, clicks and types, on websites you sign in to there. It asks before each new site and before it sends, buys, posts or deletes anything. No extension is needed. Turn it on under Tools, "Your browser".

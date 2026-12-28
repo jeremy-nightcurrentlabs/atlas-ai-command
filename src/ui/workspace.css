@@ -74,7 +74,7 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-kept .strong { overflow-wrap: anywhere; }
 .ws-kept details { min-width: 0; }
 .ws-kept summary { cursor: pointer; }
-.ws-learned { max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-learned { max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; margin: 8px 0 0; overflow-wrap: anywhere; }
 
 /* ---- search results ---- */
 .ws-results { display: grid; gap: 8px; }

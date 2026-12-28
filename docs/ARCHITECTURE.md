@@ -131,8 +131,13 @@ on private network addresses, and only once the owner opened it for people, link
   what the person adds while an answer is written.
 - **Know-how sheets** (`knowhow.ts`, `tunes.ts`, `know-how/*.md`, the tool `how_to` in `parts/know-how.ts`): short sheets with code that `test/know-how.test.ts` runs and the checked notes of a few old tunes; a model in a workspace is told their names. A project adds its own in `.atlas/know-how/*.md` (first line = what it is for); private files are never read this way.
 - **A project's own checks** (`checks.ts`, `parts/check-project.ts`): `check_project` finds how a project is tested, type-checked, linted and built (package.json, node --test, vitest, jest, mocha, pytest, unittest, cargo, go, dotnet, make, or a command named in AGENTS.md), runs it through the door of `run_command` (`door` in `parts/terminal.ts`: same question, rights, limits and Stop), and tells the model in a few lines what failed where. It installs nothing, keeps nothing on disk, and a run counts as a try for the list in `parts/plan.ts`.
+- **What was in the variables** (`watching.ts`): the `watch` of `run_command` and `check_project` names places in the code ("src/a.js:12 total"), and the values at that moment come back beside the output. A small helper is laid in the command's scratch folder (`beside` in `terminal.ts`), never in the project: for Node a preload that sets breakpoints, for Python a `sitecustomize.py`. Without `watch`, a failing test shows the variables where it stopped.
+- **How hard a request is** (`effort.ts`): easy, usual or hard, from the words of the request and the files it touches, without asking a model. It sets the share of thinking room (`jobs.ts`), goes up after a failed attempt, and is passed on by name to a model whose template knows levels of thinking.
+- **Which files matter** (`relevant.ts`): scores the files of the code map against a request, follows imports and uses from the best ones, and gives the model a short list at the start of a job.
+- **Tests by someone who has not seen the code** (`blind.ts`, `parts/blind.ts`): when code was changed, a helper with the role `tester`, which has no tools, gets the request and the public names only, and writes tests. Atlas runs them from the scratch folder and hands what fails back, as something to look into, because such a test can be wrong too. Left out for easy work, and where running them would bring up a question.
+- **Solutions that worked** (`solutions.ts`, `parts/solutions.ts`): an answer is kept when the project's tests passed, when Atlas tried its points out, or when a checker did: the request, what had failed, and the changed lines, with keys blacked out. At most 400. They are looked up by words at the start of a job, when a failure comes back, and with the tool `past_solutions`. Undoing an answer, or saying that it still does not work, forgets it. No model is trained.
 - **Pictures in a request** (`shown.ts`, `src/ui/ask-pictures.js`): a screenshot or photo the owner puts in the Ask Atlas box. The screen draws it anew, smaller; the core takes only real PNG, JPEG, WebP and GIF, holds it in memory only (the saved request carries a key, `ChatMessage.pics`), shows it only to a model on this PC that can see, and keeps such a job on this PC.
-- **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker), each with an
+- **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker, tester), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take
   turns on the loaded model; the mesh may place some on other PCs, and those run at the same time. When an answer changed code that nobody
@@ -180,8 +185,8 @@ small index of the code in each workspace that a brain can ask instead.
 - **Screens.** `GET /api/codemap` says, for each workspace, how many files and names are mapped, in which
   languages, and when. `POST /api/codemap/rebuild` throws a map away and builds it again (it needs the PIN
   when one is set). Screens are told when a build starts and ends, with counts only.
-- **Limits.** Matching is by name, not by a compiler: two different things with the same name are listed
-  together, a method called `run` matches every `run`, and code written in unusual ways can be missed. The
+- **Limits.** Matching is by name and by imports, not by a compiler: things with the same name are told apart
+  where the imports show which is meant, a method called `run` can still match another `run`, and code written in unusual ways can be missed. The
   answers say so. Files over 400 KB and anything past the first 20,000 code files are left out, and the
   answers name that too. It is a guide to where to look, to be checked by reading the file.
 
@@ -204,4 +209,5 @@ small index of the code in each workspace that a brain can ask instead.
 | Downloaded models | the data folder, `models/` |
 | Kept earlier versions of workspace files | the data folder, `workspace-kept/` |
 | Code maps (names and lines only) | the data folder, `codemap/` |
+| Solutions that worked (requests and changed lines) | the data folder, `solutions.json`, readable by the owner's account only |
 | Engines | the app's `engines/` folder |
