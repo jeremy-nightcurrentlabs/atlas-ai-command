@@ -5,3 +5,6 @@
 
 # a made-up pass that the pretend eBay of the test hands out
 bcf7eae404a9a2abb7754b08a137051f2606e972:test/home-shopping.test.ts:generic-api-key:30
+
+# a made-up key, to test that keys are blacked out
+4863e6612a8c100d107b7d1a92ca11771d36d02c:test/solutions.test.ts:generic-api-key:14
