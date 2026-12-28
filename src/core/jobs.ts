@@ -130,6 +130,8 @@ type Deps = {
   nudge?: (job: Job, ctx: ToolCtx) => string | null | Promise<string | null>;
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
+  /** How the project's own tests stood when they last ran, for the person. '' : nothing is known. */
+  stand?: (job: Job) => string;
   /** What a model is told about the workspace, in at most about so many letters. It may take a while (parts/first-look.ts): doing tells the person what goes on, and nothing ends it. */
   /** Said when a file of the workspace is too long to be written anew in the room that is left. */
   long?: (job: Job, room: number) => string;
@@ -550,6 +552,7 @@ export class Jobs extends EventEmitter {
           const conf = brain.row.config, known = typeof conf.ctx === 'number' ? conf.ctx : typeof conf.numCtx === 'number' ? conf.numCtx : brain.managed ? 8192 : 0, memory = known || 32_000;
           let beat = 0, ran = 0, plain = false, spare = 1, cutShort = '';     // plain: asked again without hidden thinking. spare: less than 1 for that one round, so that there is more room for the answer
           const note = (n: string) => { (job.notes ??= []).includes(n) || job.notes!.push(n); };
+          const stands = () => { const n = this.d.stand?.(job); if (n) note(n); };
           // A conversation that would fill the model's memory: its older part is summed up first. Tools need room of their own.
           const compact = async (limit: number) => {
             if (job.theirTools || brain.pool || job.partial) return false;
@@ -604,7 +607,7 @@ export class Jobs extends EventEmitter {
               if (job.verdict !== 'problems') { job.messages!.splice(-2); job.partial = said;
                 // Something was added while the checker was at work: the answer goes on with that.
                 if (job.remarks?.length) { job.messages!.push({ role: 'assistant', content: said }); job.partial = ''; this.emit('reset', job); continue; }
-                note(job.verdict === 'good' ? (job.byTrying ? TRIED : CHECKED) : UNCHECKED);
+                note(job.verdict === 'good' ? (job.byTrying ? TRIED : CHECKED) : UNCHECKED); stands();
                 const open = this.openLines(job); if (open) note(open);
                 break;
               }
@@ -743,6 +746,7 @@ export class Jobs extends EventEmitter {
               const look = job.partial && !full && job.toolSteps < most ? this.d.check?.(job, toolCtx) : null;
               if (!look) {
                 if (job.verdict === 'problems') note(STILL);
+                stands();
                 const open = this.openLines(job); if (open) note(open);
                 break;
               }

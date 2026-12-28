@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Coding work is tested before it counts as finished:** when an answer in the Workspace changed code of a project that has tests, Atlas runs all of them itself at the end. If some fail, the model sees which ones and why, and tries again, a few times. Below the answer Atlas says how the tests stood. In a folder where Atlas asks before each command, it does not start them by itself, but still sends work back when the model saw a test fail.
+- **For your own models:** a small add-on (LoRA) can be laid over a built-in model (there is no button for it yet), and a mixture-of-experts model that comes in several files can now be shared between the graphics card and ordinary memory.
 - **Atlas can use your browser:** Brave, Chrome, Edge, Vivaldi or Chromium. Atlas opens a window of its own that you can watch, reads pages, clicks and types, on websites you sign in to there. It asks before each new site and before it sends, buys, posts or deletes anything. No extension is needed. Turn it on under Tools, "Your browser".
 - **Atlas checks itself every night:** its own files, settings, people and keys, its database, the free space on the disk, and searches or reminders that do not work. In the morning it tells the owner, and only the owner, what is different. On the Safety screen, or with `.check`. It looks after Atlas only, not after the PC.
 - **Reminders that fit real life:** on the days you choose, every other week, every few days, hours or minutes, until a date or a number of times, with a first word ahead of time. For another person or for everyone in the room, each in their own time zone.

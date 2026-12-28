@@ -196,6 +196,12 @@ export class Tools extends EventEmitter {
   }
   /** Would the owner be asked first? Also true when it may not be used at all. */
   wouldAsk(name: string, ctx: ToolCtx): boolean { const def = this.defs.get(name); return !def || !this.offered(def, ctx) || this.mustAsk(def, ctx); }
+  /** The same for exactly this use of it: what the owner allowed for the whole answer, or for this very command, counts too. */
+  wouldAskFor(name: string, args: Record<string, any>, ctx: ToolCtx): boolean {
+    const def = this.defs.get(name); if (!def || !this.offered(def, ctx)) return true;
+    if (!this.mustAsk(def, ctx, args) || (ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) return false;
+    try { const key = this.strict(ctx) ? null : def.trustKey?.(args, ctx) ?? null; return key === null || !this.trustedList().some(t => t.print === this.print(def.name, key)); } catch { return true; }
+  }
   private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string }> {
     const def = this.defs.get(c.name);
     if (!def || !this.offered(def, ctx)) return { ok: false, text: `There is no tool called "${String(c.name).slice(0, 60)}" available here.` };

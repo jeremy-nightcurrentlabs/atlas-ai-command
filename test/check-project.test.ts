@@ -229,3 +229,64 @@ test('run_command and tests: a failure is named with its place, and a command th
   assert.equal(forThisPc('node -v; npm test 2>&1', true, has), 'node -v; npm.cmd test 2>&1');
   assert.equal(forThisPc('git commit -m "a; npm b"', true, has), 'git commit -m "a; npm b"');
 });
+
+/** A brain that does these steps in turn: a use of a tool, or words with which it wants to end. The last one stays. */
+function scripted(b: Awaited<ReturnType<typeof bench>>, name: string) {
+  const core = b.rig.core, id = core.brains.add({ name, kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '2']), ctx: 32_768 } }).row.id, seen: any[][] = [];
+  b.rig.core.tools.setPolicy('write_file', 'allow'); core.tools.unregister('use_helpers');
+  let steps: (string | [string, any])[] = [], n = 0;
+  (core.brains.get(id) as any).chat = async (req: any, ctx: any) => {
+    seen.push(req.messages); const s = steps.length > 1 ? steps.shift()! : steps[0];
+    if (typeof s === 'string') ctx.onDelta(s); else ctx.onToolCalls([{ id: `s${++n}`, name: s[0], args: s[1] }]);
+  };
+  const run = async (...s: (string | [string, any])[]) => { steps = s; const j: any = await finished(core, core.jobs.submitText({ brainId: id, messages: [{ role: 'user', content: 'repair add' }], tools: true, workspaceId: b.w.id, space: 'workspace' }).id, 40_000); assert.equal(j.result, 'ok', j.detail); return j; };
+  return { run, seen, write: (content: string, p = 'calc.js'): [string, any] => ['write_file', { path: p, content }] };
+}
+const sent = (j: any, re = /^\[Atlas\] (The work is not finished|Tests of this project failed)/) => j.messages.filter((m: any) => m.own && re.test(m.content)).map((m: any) => m.content as string);
+const GOOD = 'exports.add = (a, b) => a + b;\n';
+
+test('the retry loop: Atlas runs all tests itself when an answer wants to end, and sends it back with what still fails', async () => {
+  const b = await bench({ 'calc.js': GOOD, 'test/calc.test.js': TEST(-2) });
+  try {
+    const m = scripted(b, 'Coder');
+    // The owner said yes to exactly this command before, so Atlas may run it without a question.
+    b.answer('trust'); await b.use(); const questions = b.asked.length;
+    // Wrong, less wrong, right: the tests are run three times, and each time it hears what failed and where.
+    let j = await m.run(m.write('exports.add = (a, b) => a * b - 9;\n'), 'All done.', m.write('exports.add = (a, b) => Math.abs(a + b);\n'), 'Now it works.', m.write(GOOD), 'Repaired: add works for negative numbers too.');
+    const back = sent(j);
+    assert.equal(back.length, 2); assert.match(back[0], /Atlas ran all tests of the project, and 2 failed\./); assert.match(back[0], /RESULT: 2 tests FAILED/);
+    assert.match(back[1], /and one failed\./); assert.match(back[1], /adds negative/); assert.match(back[1], /test\/calc\.test\.js:5/);
+    assert.equal(j.partial, 'Repaired: add works for negative numbers too.');
+    assert.ok(j.notes.includes('all tests of the project passed after the last change'), String(j.notes));
+    assert.equal(b.asked.length, questions, 'nobody was asked');
+    // Its first answer is still there for it to see, whole.
+    assert.ok(m.seen.at(-1)!.some((x: any) => x.role === 'assistant' && x.content === 'All done.'));
+    // Right at once: not sent back.
+    j = await m.run(m.write('exports.add = (a, b) => b + a;\n'), 'Done.'); assert.equal(sent(j).length, 0);
+    // Nothing changed after it was shown the failure: it has said why, and the person is told how the tests stand.
+    j = await m.run(m.write('exports.add = (a, b) => a - b;\n'), 'Done.', 'One test fails, and I cannot repair it.');
+    assert.equal(sent(j).length, 1); assert.equal(j.partial, 'One test fails, and I cannot repair it.');
+    assert.ok(j.notes.includes('some tests of the project still fail'), String(j.notes));
+    // Change after change that helps nothing: it ends after three times.
+    const poor = (n: number) => m.write(`exports.add = (a, b) => a * b - ${n};\n`);
+    j = await m.run(poor(10), 'Done.', poor(11), 'Done.', poor(12), 'Done.', poor(13), 'Done.', poor(14), 'Done.');
+    assert.equal(sent(j).length, 3); assert.match(sent(j)[1], /the same as before, so your last change did not reach the cause/);
+    // A question, or a change to notes, starts no tests.
+    const runs = b.runs().length; j = await m.run('add adds two numbers.'); j = await m.run(m.write('hello', 'notes.md'), 'Written.');
+    assert.equal(b.runs().length, runs); assert.equal((j.notes ?? []).some((n: string) => /tests of the project/.test(n)), false);
+  } finally { await b.rig.close(); }
+});
+
+test('the retry loop where the owner is asked first: Atlas starts nothing by itself, but failures the model saw send it back', async () => {
+  const b = await bench({ 'calc.js': GOOD, 'test/calc.test.js': TEST(-2) });
+  try {
+    const m = scripted(b, 'Coder'), check: [string, any] = ['check_project', {}];
+    let j = await m.run(m.write('exports.add = (a, b) => a - b;\n'), check, 'Done, one test fails.', m.write(GOOD), 'Done.', check, 'Repaired.');
+    assert.equal(sent(j).length, 2); assert.match(sent(j)[0], /when all tests of the project last ran, 2 failed|when all tests of the project last ran, one failed/); assert.match(sent(j)[1], /you changed code since\. Run all of them again/);
+    assert.equal(b.asked.length, 2, 'only for what the model asked for'); assert.equal(j.partial, 'Repaired.');
+    assert.ok(j.notes.includes('all tests of the project passed after the last change'), String(j.notes));
+    // All tests run with run_command count as well.
+    j = await m.run(m.write('exports.add = (a, b) => a - b;\n'), ['run_command', { command: 'node --test' }], 'Done.', m.write(GOOD), ['run_command', { command: 'node --test' }], 'Repaired.');
+    assert.equal(sent(j).length, 1); assert.equal(j.partial, 'Repaired.');
+  } finally { await b.rig.close(); }
+});
