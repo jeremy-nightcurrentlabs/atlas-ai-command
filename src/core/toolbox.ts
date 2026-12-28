@@ -165,8 +165,8 @@ export function tokens(text: string): number {
 const weigh = (m: ChatMessage) => tokens(m.content ?? '') + (m.thought ? tokens(m.thought) : 0) + (m.toolCalls?.length ? tokens(JSON.stringify(m.toolCalls)) : 0) + 8;
 /** Roughly how many tokens a conversation takes, what the model wrote into its requests for tools included. */
 export const weightAll = (l: ChatMessage[]) => l.reduce((n, m) => n + weigh(m), 0);
-/** Kept free for the answer, hidden thinking included. */
-export const answerRoom = (ctx: number, maxTokens?: number) => Math.min(maxTokens ?? Infinity, Math.max(256, Math.min(12_288, Math.floor(ctx * 0.3))));
+/** Kept free for the answer, hidden thinking included. own: what the owner chose for this model, at most half of its memory. */
+export const answerRoom = (ctx: number, maxTokens?: number, own?: unknown) => Math.min(maxTokens ?? Infinity, Math.max(256, typeof own === 'number' ? Math.min(own, Math.floor(ctx / 2)) : Math.min(12_288, Math.floor(ctx * 0.3))));
 
 const CUT = '\n[The rest was left out here to save room. Use the tool again if you need it.]';
 const KEEP = 300;                   // what is left of an older answer of a tool, at the least

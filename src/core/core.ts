@@ -28,12 +28,12 @@ import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
 import { Guards } from './guards.ts';
 import { Content } from './content.ts';
-import { refusalsRemoved, runsOnInternet, type Brain } from './brains/types.ts';
+import { refusalsRemoved, runsOnInternet } from './brains/types.ts';
 import { Handed } from './handed.ts';
 import { Answers } from './answers.ts';
 import { asked } from './parts/first-look.ts';
 import { briefOf } from './brief.ts';
-import { BASIC, planCtx } from './context.ts';
+import type { TuningDeps } from './parts/tuning.ts';
 import { Heat, type CpuReader } from './heat.ts';
 import { Door } from './door.ts';
 import { Pool } from './pool.ts';
@@ -62,6 +62,7 @@ export type CoreOpts = {
   signInPort?: number;           // tests: the port a browser comes back to after signing in to a connector
   askTimeoutMs?: number;         // tests: how long a tool waits for the owner's approval                   // tests: a stand-in for the model site
   serveApi?: boolean;
+  tuning?: TuningDeps;                         // tests only: see parts/tuning.ts
   updates?: UpdatesOpts;         // how the desktop app is told to start Atlas again; tests: a stand-in for GitHub
   cpuTemp?: CpuReader; heatEveryMs?: number;      // tests: a pretend processor, and shorter waits between looks
   splitTiming?: Partial<SplitTiming>; lendProgram?: LendProgram;      // tests: shorter waits, and a stand-in for the program that lends a card
@@ -72,7 +73,7 @@ export type Core = {
   rigName: string; paths: Paths; store: Store; gpu: Gpu; brains: BrainRegistry; governor: Governor; jobs: Jobs; ownerSwitch: OwnerSwitch;
   api: Api | null; token: string; url: string; safety: Safety; catalog: Catalog; workspaces: Workspaces; connectors: Connectors; people: People; tools: Tools; guards: Guards; content: Content; handed: Handed; answers: Answers; door: Door; pool: Pool; linking: Linking; mesh: Mesh; split: Split; heat: Heat;
   /** What each part of the core offers the others (for example parts.reminders), filled in as parts are installed. */
-  parts: Record<string, any>; installed: Part[]; updatesOpts?: UpdatesOpts;
+  parts: Record<string, any>; installed: Part[]; updatesOpts?: UpdatesOpts; tuningOpts?: TuningDeps;
   engineInfo(): Promise<any>;
   stop(): Promise<void>;
 };
@@ -243,15 +244,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   // Said at the start, and not only when the first model is loaded: a card the engines cannot reach.
   if (!o.supervisor && !o.gpu) for (const engine of ['llama', 'sd'] as EngineName[]) { const have = await installedEngine(engine).catch(() => null); if (have) await looked(engine, have.backend, have.exe); }
   await governor.measure();
-  // Each text model gets as much memory as this card has room for (see context.ts). Looked at again at every start.
-  const fit = (b: Brain) => {
-    const p = planCtx(b, governor.lastReading, store.getSetting('models.runMode', 'gpu') === 'mixed'), c = b.row.config;
-    if (!p || (p.ctx === c.ctx && p.kvMb === c.kvMb && p.eyesInRam === (c.eyesInRam === true))) return;
-    brains.update(b.row.id, { config: { ctx: p.ctx, kvMb: p.kvMb, ctxAuto: true, ...(p.eyesInRam || c.eyesInRam ? { eyesInRam: p.eyesInRam } : {}) } }, 'atlas');
-    if (p.ctx !== (c.ctx ?? BASIC)) { store.run('DELETE FROM measured WHERE brain_id = ?', b.row.id); log('core', `${b.row.name} can keep ${p.ctx.toLocaleString('en-US')} tokens in mind on this computer (before: ${(c.ctx ?? BASIC).toLocaleString('en-US')})`); }
-  };
-  for (const b of brains.list()) { try { fit(b); } catch (e) { log('core', `the memory of ${b.row.name} was left as it is: ${(e as Error).message}`); } }
-  brains.added = b => { try { fit(b); } catch { /* it works as it is */ } };
+  // Each text model gets as much memory as this computer has room for: see parts/tuning.ts.
   const recovered = jobs.recover();
   if (recovered) log('core', `${recovered} unfinished job(s) put back in line`);
 
@@ -265,7 +258,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, split, heat, parts: {}, installed: [], updatesOpts: o.updates, engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, split, heat, parts: {}, installed: [], updatesOpts: o.updates, tuningOpts: o.tuning, engineInfo, stop: async () => {} } as unknown as Core;
   jobs.on('finished', job => core.answers.ended(job));
   core.door = new Door(core, o.doorNets);
   core.linking = new Linking(core);
@@ -302,6 +295,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     tools.close();
     guards.close();
     core.handed.close();
+    core.parts.tuning?.stop();
     mesh!.stop();
     core.linking.stop();
     split!.stop();

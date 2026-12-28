@@ -568,7 +568,7 @@ export class Jobs extends EventEmitter {
             this.save(job);
             return true;
           };
-          if (known && !job.toolSteps) await compact(Math.floor((known - answerRoom(known, job.maxTokens)) * (job.useTools ? 0.45 : 1)));
+          if (known && !job.toolSteps) await compact(Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.useTools ? 0.45 : 1)));
           let halved = 0, lost: Error | null = null;
           // Said with the instructions and not kept: it is looked up again whenever the work starts. A PC in the pool never gets it.
           // A brain the owner connected themselves does, as it gets what read_file gives it.
@@ -635,7 +635,7 @@ export class Jobs extends EventEmitter {
             const sight = job.partial ? undefined : this.sights.get(job.id);
             // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
             const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
-            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
+            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];

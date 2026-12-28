@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Every model is fitted to your PC:** Atlas works out from the graphics card and the memory how much a model can keep in mind, and leaves room for your other programs. When nobody is using a new model, it tests it once: how fast it is, whether it still remembers everything when it is full, how much memory stays free, and whether it can use tools. If a size is too much, it takes a smaller one. On the Brains screen, "Fitted to this PC" shows the result in plain words. You can choose the sizes yourself there, or turn the testing off.
+- **Models from Ollama and LM Studio get the right size:** Atlas asks these servers how much a model can keep in mind instead of guessing. With Ollama it now sets the size itself, because Ollama's own is often so small that long work was cut off without a word.
 - **Atlas sees what a failing program was doing:** when a test of a JavaScript or Python project fails, the model is shown the values the code held at the place where it stopped, not only the error. It can also ask what is in a variable at any line while a command runs.
 - **Atlas finds its way in a project:** at the start of a job the model is shown the files that matter for your request, and how they hang together. After it changes a function, it hears who else uses it. Two things with the same name are kept apart.
 - **Hard work gets more thought, easy work less:** Atlas looks at how much a request asks for, and gives the model more or less room to think. When an attempt fails, the next one gets more. The helpers go by the work they are for, so a check of small work is not longer than the work.

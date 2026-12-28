@@ -50,7 +50,7 @@ const CONFIG: Record<string, (v: unknown, kind: string) => unknown> = {
   // "model" is a file for a built-in picture brain and a model's name for a server.
   model: (v, kind) => (kind === 'builtin-image' ? modelFile(v) : text(200, /^[\w.:/@ +-]+$/)(v)),
   url: text(2000), source: text(300), sampler: text(40, /^[\w .+-]+$/), scheduler: text(40, /^[\w .+-]+$/),
-  ctx: int(256, 1_048_576), numCtx: int(256, 1_048_576), gpuLayers: int(0, 999), steps: int(1, 150), width: int(64, 4096), height: int(64, 4096), frames: int(5, 241), fps: int(1, 60),
+  ctx: int(256, 1_048_576), numCtx: int(256, 1_048_576), answerRoom: int(256, 131_072), gpuLayers: int(0, 999), steps: int(1, 150), width: int(64, 4096), height: int(64, 4096), frames: int(5, 241), fps: int(1, 60),
   sizeBytes: int(0, Number.MAX_SAFE_INTEGER), vramEstimateMb: int(0, 1_048_576),
   cfg: num(0, 30), flowShift: num(0, 100), moeBoundary: num(0, 1), negative: text(2000),
   sigmas: v => { if (!Array.isArray(v) || v.length < 2 || v.length > 151) throw new HttpError(400, 'A list of numbers is needed'); return v.map(num(0, 1000)); },
@@ -218,8 +218,10 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (!old) throw new HttpError(404, 'That brain does not exist');
       const config = b.config ? safeConfig(b.config, old.row.kind) : undefined;
       if (config?.url !== undefined) await safety.allowUrl(config.url);
-      if (config?.ctx !== undefined) config.ctxAuto = false;       // the owner's own choice, kept from now on
-      return brains.view(brains.update(m[1], { name: b.name, config }));
+      if (config?.ctx !== undefined || config?.numCtx !== undefined) config.ctxAuto = false;       // the owner's own choice, kept from now on
+      const now = brains.update(m[1], { name: b.name, config });
+      if (config?.ctx !== undefined && config.ctx !== old.row.config.ctx) void governor.renew(m[1]).catch(() => { /* it is started anew later */ });
+      return brains.view(now);
     },
     // Removed from the list first, so a job in flight cannot bring it back; then its engine is stopped.
     'DELETE /api/brains/([\\w-]+)': async (req, _res, _u, m) => { safety.needUnlocked(ticket(req)); const removed = brains.remove(m[1]); await governor.unload(m[1], 'this brain was removed'); return { removed }; },

@@ -576,6 +576,14 @@ details.tech summary { cursor: pointer; font-weight: 600; width: fit-content; mi
 .table .num { text-align: end; }
 .table th.num, .table th.when { font: 650 12.5px/1.3 var(--font-body); letter-spacing: .04em; }
 .table td.when { color: var(--text-2); }
+#brain-tuning { margin-top: var(--gap); }
+.tune-rows .grow { display: grid; gap: 4px; min-width: min(420px, 100%); }
+.tune-rows .grow p { margin: 0; }
+.tune-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.tune-do { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.tune-own { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
+.tune-run { display: grid; gap: 6px; max-width: 520px; }
+.tune-itself { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
 .table.brains td { vertical-align: middle; }
 .table.brains td.fig, .table.brains td .btn, .table.brains td .pill { white-space: nowrap; }
 .table.brains .name-cell { white-space: normal; min-width: 210px; }

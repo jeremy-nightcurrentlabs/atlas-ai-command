@@ -28,6 +28,7 @@ export type Lease = {
   reserveMb: number;       // what this model may take at its busiest; held back even when it is idle
   loadedAt: number; lastUsed: number; abort?: AbortController;
   step?: number;           // which way of sharing it was loaded with
+  stale?: boolean;         // its settings changed while it was loaded: it is started anew before its next turn
   wide?: boolean;          // shared out over several PCs: what it takes here is only a part of what it needs
   shared?: boolean;        // a model of experts that is partly in ordinary memory: it fills the room it finds, so what it takes is no measure of what it needs
 };
@@ -205,6 +206,7 @@ export class Governor extends EventEmitter {
         if (lease?.state === 'loading') { this.setReason(t, 'loading the model'); continue; }
         if (lease?.state === 'idle') {
           if (blocked) { this.setReason(t, 'waiting for a turn'); continue; }
+          if (lease.stale) { await this.unload(t.brainId, 'its settings were changed'); this.again = true; continue; }
           this.grantManaged(t, brain, lease);
           continue;
         }
@@ -256,7 +258,8 @@ export class Governor extends EventEmitter {
       if (l && l === lease) {
         l.state = 'idle'; l.lastUsed = this.now();
         // The engine still runs but its card is gone: it is stopped, so the next job gets a fresh one.
-        if (l.proc?.alive && this.d.cardLost?.(t.brainId)) {
+        if (l.stale) this.unload(t.brainId, 'its settings were changed').then(() => this.pump(), () => {});
+        else if (l.proc?.alive && this.d.cardLost?.(t.brainId)) {
           const safer = this.d.crashed?.(t.brainId);
           if (!safer && l.shared) this.steps.set(t.brainId, { step: Math.min(SPLITS - 1, (l.step ?? 0) + 1), at: Date.now() });
           this.unload(t.brainId, 'the graphics card stopped answering it').then(() => this.pump(), () => {});
@@ -423,6 +426,12 @@ export class Governor extends EventEmitter {
       }
       this.pump();
     })();
+  }
+
+  /** The settings of a model were changed. If it is loaded it is stopped, as soon as it has nothing to do, and the next turn starts it with the new ones. */
+  async renew(brainId: string): Promise<void> {
+    const l = this.leases.get(brainId);
+    if (l?.state === 'idle') await this.unload(brainId, 'its settings were changed'); else if (l) l.stale = true;
   }
 
   /** Stop one model's engine and wait for the memory to show as free. */
