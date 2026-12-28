@@ -32,7 +32,7 @@ function tested(b) {
   const out = [];
   if (!t.stands) out.push(h('p', { class: 'row-sub', text: 'This PC or the model changed since the last test. Test it again.' }));
   if (t.late) out.push(h('p', { class: 'row-sub', text: 'The test took too long and was cut short. This PC is slow with this model, or other programs were busy.' }));
-  if (t.write && t.writeFull) out.push(h('p', { class: 'row-sub', text: `When tested it wrote ${num(Math.round(t.write))} tokens a second, and ${num(Math.round(t.writeFull))} with its memory nearly full.` }));
+  if (t.write && t.writeFull && !t.late) out.push(h('p', { class: 'row-sub', text: `When tested it wrote ${num(Math.round(t.write))} tokens a second, and ${num(Math.round(t.writeFull))} with its memory nearly full.` }));
   if (t.ramFreeMb && b.sets) out.push(h('p', { class: 'row-sub', text: `${mem(t.ramFreeMb)} of this PC's memory stayed free for other programs.` }));
   const why = b.problem || t.reason === 'good' ? '' : t.use < t.ctx ? SMALLER : TIGHT[t.reason] ?? (b.auto && b.sets ? '' : HEAVY);
   if (why) out.push(h('p', { class: 'row-sub strong', text: why }));

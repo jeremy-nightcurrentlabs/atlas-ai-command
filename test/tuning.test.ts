@@ -67,15 +67,15 @@ test('the room for an answer is a share of the memory, or what the owner chose',
 });
 
 /** A model server that writes, reads and uses tools like a real one, and refuses what is too long. */
-async function engine(o: { ctx: number; tools?: 'yes' | 'refuses' | 'ignores'; dies?: number }) {
-  const seen: number[] = [], s = http.createServer(async (req, res) => {
+async function engine(o: { ctx: number; tools?: 'yes' | 'refuses' | 'ignores'; dies?: number; perSec?: (request: number) => number }) {
+  const seen: number[] = []; let count = 0; const s = http.createServer(async (req, res) => {
     let body = ''; for await (const c of req) body += c;
     if (req.method !== 'POST') { res.writeHead(404); res.end(); return; }
     const j = JSON.parse(body), text = j.messages.map((m: any) => m.content).join('\n'), n = Math.ceil(text.length / 2.6);
     if (o.dies && n > o.dies) { res.destroy(); return; }
     if (n > o.ctx) { res.writeHead(400); res.end(`request (${n} tokens) exceeds the available context size (${o.ctx} tokens)`); return; }
     if (j.tools && o.tools === 'refuses') { res.writeHead(400); res.end('{}'); return; }
-    seen.push(n); await sleep(n / 100);
+    seen.push(n); await sleep(o.perSec ? n / o.perSec(count++) * 1000 : n / 100);
     res.writeHead(200, { 'Content-Type': 'text/event-stream' }); const send = (x: unknown) => res.write(`data: ${JSON.stringify(x)}\n\n`);
     if (j.tools && o.tools !== 'ignores') send({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'a', function: { name: 'save_note', arguments: '{"title":"Milk","count":3}' } }] }, finish_reason: 'tool_calls' }] });
     else for (const [i, w] of [/secret word is (\w+)/.exec(text)?.[1] ?? 'the', ...Array(40).fill('storm')].entries()) { send({ choices: [{ delta: { content: `${w} ` } }], timings: { prompt_n: n, cache_n: 0, predicted_n: i + 1 } }); await sleep(5); }
@@ -93,6 +93,13 @@ test('the tests measure speed, free memory and tools, and fill the memory withou
     assert.equal(m.failed, undefined); assert.equal(m.tools, 'yes'); assert.equal(m.recalled, true); assert.equal(m.ramFreeMb, 7000); assert.equal(m.cardFreeMb, 1200);
     assert.ok(m.write! > 20 && m.writeFull! > 20 && m.readPerSec! > 1000, JSON.stringify(m)); assert.ok(m.filled > 16_384 * 0.7 && m.filled < 16_384, String(m.filled));
   } finally { e.close(); }
+});
+
+test('a model that is still coming off the disk is measured again, and a memory that was not filled is never called full', async () => {
+  const at = async (perSec: (n: number) => number) => { const e = await engine({ ctx: 16_384, perSec }); try { return await measure(brain({ modelPath: 'x' }), 16_384, { ...probe(e.url), longest: 1 }); } finally { e.close(); } };
+  const [warm, slow] = await Promise.all([at(n => (n < 4 ? 6000 : 60_000)), at(() => 6000)]);
+  assert.ok(warm.filled > 16_384 * 0.7, String(warm.filled)); assert.equal(warm.late, undefined); assert.ok(warm.readPerSec! > 20_000, String(warm.readPerSec));
+  assert.ok(slow.filled < 16_384 * 0.5, String(slow.filled)); assert.equal(slow.late, true); assert.equal(slow.failed, undefined); assert.equal(judge({ ...good, late: true }, 32_000).roomy, false);
 });
 
 test('a model that cannot use tools, one that stops and tests that are ended are told apart', async () => {

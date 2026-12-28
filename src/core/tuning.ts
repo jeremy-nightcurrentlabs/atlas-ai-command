@@ -32,6 +32,8 @@ const WORK = 16_384;
 const READ_MOST = 300;
 /** Below this share of its first speed a full memory costs too much, unless it still writes quickly. */
 const DROP = 0.6, QUICK = 45;
+/** From this share on its memory counts as nearly full. */
+const FULL = 0.55;
 const TIGHT = { part: 0.03, least: 600, most: 1500 }, ROOMY = { part: 0.08, least: 2000 }, CARD_TIGHT = 100;
 /** Taking less in mind has to give at least this much ordinary memory back, in MB. Otherwise something else fills it. */
 export const GAIN_MB = 250;
@@ -44,7 +46,7 @@ export function judge(m: Measured, ramMb: number): { reason: Reason; roomy: bool
   if (m.ctx > BASIC && m.cardFreeMb !== null && m.cardFreeMb < CARD_TIGHT) return { reason: 'card', roomy: false };
   if (m.ctx > WORK && m.readPerSec && m.ctx / m.readPerSec > READ_MOST) return { reason: 'reading', roomy: false };
   if (m.ctx > WORK && ratio !== null && ratio < DROP && m.writeFull! < QUICK) return { reason: 'slow', roomy: false };
-  return { reason: 'good', roomy: ratio !== null && ratio >= 0.75 && m.recalled !== false && (m.ramFreeMb ?? 0) >= Math.max(ROOMY.least, ramMb * ROOMY.part) };
+  return { reason: 'good', roomy: !m.late && ratio !== null && ratio >= 0.75 && m.recalled !== false && (m.ramFreeMb ?? 0) >= Math.max(ROOMY.least, ramMb * ROOMY.part) };
 }
 /** The next size to use after this one was not right. */
 export function lower(m: Measured, reason: Reason): number {
@@ -90,7 +92,7 @@ export async function measure(b: Brain, ctx: number, p: Probe): Promise<Measured
   const timer = setInterval(() => void look(), 700), STEPS = 4; timer.unref?.();
   try {
     await look();
-    m.write = (await ask(user(STORY), 160)).perSec; p.step?.(1, STEPS);
+    await ask(user(STORY), 40); p.step?.(1, STEPS);                                  // to warm up
     // A short text first: how fast it reads, and how many tokens it really counts for a text like this.
     const size = Math.min(2000, Math.floor(ctx * 0.3)), first = longText(size, word()), a = await ask(user(`${first}\n\nSay "ready".`), 24), real = a.tin > size * 0.3 && a.tin < size * 3 ? a.tin / tokens(first) : 1.4;
     if (a.readMs > 0 && a.tin > 0) m.readPerSec = Math.round(a.tin / a.readMs * 1000);
@@ -102,17 +104,23 @@ export async function measure(b: Brain, ctx: number, p: Probe): Promise<Measured
       } catch (e) { if (p.signal.aborted || (e as any).late || !/\(code (400|404|422|500|501)\)/.test((e as Error).message)) throw e; m.tools = 'no'; break; }
     }
     p.step?.(3, STEPS);
-    // Then nearly full, as far as that can be read in the time there is.
-    let fill = Math.floor((ctx - 400) * 0.85); if (m.readPerSec) fill = Math.min(fill, Math.floor(m.readPerSec * p.longest * 0.8));
-    for (let i = 0; i < 2; i++) {
+    m.write = (await ask(user(STORY), 160)).perSec;
+    p.step?.(3, STEPS);
+    // Then nearly full, as far as that can be read in the time there is. The first readings are slow, because a big model still comes
+    // off the disk then. So when the time allows less than full, it is worked out again from what was read just now.
+    let most = Math.floor((ctx - 400) * 0.85);
+    const allowed = () => Math.min(most, m.readPerSec ? Math.floor(m.readPerSec * p.longest * 0.8) : most);
+    for (let i = 0, fill = allowed(); i < 4; i++) {
       const w = word();
       try {
         const f = await ask(user(`${longText(Math.floor(fill / real), w)}\n\nFirst say the secret word from the start of these notes. Then write a story of about 100 words with it.`), 160);
         m.writeFull = f.perSec; m.filled = f.tin || fill; m.recalled = f.text.trim() ? f.text.toLowerCase().includes(w) : null;
-        if (f.readMs > 0 && f.tin > size * 2) m.readPerSec = Math.round(f.tin / f.readMs * 1000);
-        break;
-      } catch (e) { if (!(e as any).tooLong || i) { if ((e as any).tooLong) break; throw e; } fill = Math.floor(fill * 0.7); }
+        if (f.readMs > 0 && f.tin > size) m.readPerSec = Math.round(f.tin / f.readMs * 1000);
+        const next = allowed(); if (fill >= most || next < fill * 1.3) break;
+        fill = next;
+      } catch (e) { if (!(e as any).tooLong) throw e; most = fill = Math.floor(fill * 0.7); }
     }
+    if (m.filled < ctx * FULL) m.late = true;
     p.step?.(4, STEPS); await look();
   } catch (e) {
     if (p.signal.aborted) throw e;
