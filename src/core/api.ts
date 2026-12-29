@@ -254,7 +254,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
           w?.free && w.write ? 'The owner is still asked before anything is sent outside this PC or a website is opened. If they say no, do not try again; tell them what you would have done.' : 'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
         ].filter(Boolean).join(' ') });
       }
-      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after }));
+      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, codeforge: b.codeforge === true, after: b.after }));
     },
     'POST /api/picture': async req => {
       const b = await readJson(req);
@@ -570,7 +570,9 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       if (url.pathname.startsWith('/api/') && typeof site === 'string' && !['same-origin', 'none'].includes(site)) throw new HttpError(403, 'Not allowed from another site');
       if (req.method !== 'GET') {
         const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || !!req.headers['transfer-encoding'];
-        if (hasBody && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON');
+        // One address takes a file. Its type is no more open to other sites than JSON is.
+        const file = /^\/api\/adapters\/import\/[\w-]+$/.test(url.pathname) && req.headers['content-type'] === 'application/octet-stream';
+        if (hasBody && !file && !/^application\/json\b/i.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'Send JSON');
       }
 
       // Sign-in: the token arrives once in the address, becomes a cookie, and leaves the address bar.

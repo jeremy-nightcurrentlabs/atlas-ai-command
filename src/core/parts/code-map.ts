@@ -151,6 +151,8 @@ export const part: Part = {
         const text = relevant(m, w.path, words, { open, room: Math.floor(share * 0.3) }); if (text) aiLog(job.id, 'told which code fits the request', { files: Object.keys(m.files).length, letters: text.length });
         return text;
       },
+      /** The files that these ones load directly, from the map as it is. */
+      loads(workspaceId: string, files: string[]): string[] { const m = maps.peek(workspaceId); return m ? [...new Set(files.flatMap(f => (m.files[f]?.imps ?? []).map(i => i.to ?? '')))].filter(p => p && !p.endsWith('/') && !files.includes(p)) : []; },
       /** After an edit: who else uses what was changed. From the map as it is, so nobody waits. */
       changed(workspaceId: string, file: string, before: string, after: string): string { try { const m = maps.peek(workspaceId); return m ? changedFor(m, file, before, after) : ''; } catch { return ''; } },
     };

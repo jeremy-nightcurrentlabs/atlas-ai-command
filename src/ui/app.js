@@ -17,6 +17,7 @@ import * as peopleChat from './people-chat.js';
 import * as peoplePool from './people-pool.js';
 import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
+import * as codeforge from './codeforge.js';
 import * as reminders from './reminders.js';
 import * as home from './home.js';
 import { paper } from './home-paper.js';
@@ -77,6 +78,7 @@ const SCREENS = {
     { id: 'own', key: 'own-tools', ico: 'pencil', label: 'Your own tools', title: 'Your own tools', mod: ownTools },
     { id: 'connectors', key: 'connectors', label: 'Connectors', title: 'Connectors', mod: connectors },
     { id: 'email', key: 'email', ico: 'mail', label: 'Email', title: 'Email', mod: email },
+    { id: 'codeforge', key: 'codeforge', ico: 'tools', label: 'CodeForge', title: 'CodeForge', mod: codeforge },
   ] },
   activity: { title: 'Activity', tabs: [
     { id: '', key: 'activity', label: 'Activity', title: 'Activity', mod: activity },

@@ -44,10 +44,15 @@ you choose to share with. This is what it does and does not defend against today
   allow changes. Whole drives, system folders, your whole user folder, key folders and Atlas's own data are
   refused. Links that lead out of a workspace are not followed.
 - Before Atlas changes or deletes a file, it keeps a copy in its own data folder, so it can be put back.
-- When code that Atlas wrote is proven to work, it keeps your request, what had failed and the changed lines in `solutions.json` in the data
-  folder, readable only by your account and not encrypted, at most 400 of them. Things that look like keys or passwords are blacked out first.
-  Only your own work is kept, not that of people you invited. It is never sent to another PC. A brain on the internet sees only solutions from
-  the project it is working in. "What Atlas learned" in the Workspace shows them, deletes them, and turns this off.
+- Atlas can learn from code that was proven to work. This is off until you turn it on under "What Atlas learned" in the Workspace. Then it keeps
+  your request, what had failed, the attempt that failed and the changed lines in `solutions.json` in the data folder, readable only by your
+  account and not encrypted, at most 400 of them. Passwords, keys, mail addresses, phone, card and bank account numbers, internet addresses of
+  computers and names of user folders are blacked out first, as far as Atlas recognizes them. It does not recognize names, street addresses or
+  business secrets, so each one waits until you have looked at it (you can turn that off). You can name projects that nothing is saved from,
+  and delete one, those of a project, or all. Only your own work is kept, not that of people you invited. They are told only to models on this
+  PC, never to one on the internet or on another PC, and no model is trained with them.
+- An adapter (an add-on for a model) is taken in only when the file is a whole LoRA adapter and nothing else. It is read as numbers and text; nothing in it
+  is run by Atlas. What it says about its own quality is never believed. If the file or the model changes, the adapter is off from the next start of Atlas.
 - Pictures in a workspace are shown fenced in: a script in them does not run. A web page does run, in the live preview on the
   Workspace screen, closed off from everything else: it has no part in your session and cannot reach the screens, Atlas itself or
   other programs on this PC, and loads nothing from the internet. It gets only the kinds of files web pages use, from its own workspace,

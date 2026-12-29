@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
 import { Solutions, changeOf, changesOf, tell, wordsOf } from '../src/core/solutions.ts';
+import { clean } from '../src/core/private.ts';
 
 const one = (asked: string, more: any = {}) => ({ ws: 'w1', project: 'shop', asked, by: 'tests' as const, texts: [{ path: 'src/csv.js', before: 'a\nb\nc\n', after: 'a\nB\nc\n' }], ...more });
 
@@ -23,7 +24,6 @@ test('the look-up finds what is alike, not what only shares everyday words', () 
   const l = s.like('The csv parser breaks when quoted fields hold commas. Please fix the code', { ws: 'w3', files: ['main.js'] });
   assert.equal(l.length, 1); assert.match(l[0].s.asked, /CSV/);
   assert.deepEqual(s.like('Please add a new function to this file and test it', { ws: 'w1' }), []);
-  assert.deepEqual(s.like('csv fields with quotes', { ws: 'w2', only: true }), [], 'only this project');
   assert.ok(wordsOf('parseCsvRow').has('csv'));
   // What did not help three times is not told any more.
   for (let i = 0; i < 3; i++) s.rate([l[0].s.id], false);
@@ -44,6 +44,51 @@ test('a failure that was met before is recognised, and the text for a model stay
   assert.ok(tell(hit!, true, 900).length < 1100); assert.match(tell(hit!, false, 900), /In another project \("shop"\).*There is more: past_solutions/s);
 });
 
+test('keys and personal details are taken out, and ordinary code stays as it is', () => {
+  const gone: [string, string][] = [
+    ['mail sam.b+shop@mail.test now', 'mail [email] now'], ['call +1 (212) 555-0147 or 212-555-0147', 'call [phone] or [phone]'], ['card 4111 1111 1111 1111.', 'card [card].'],
+    ['IBAN DE89 3704 0044 0532 0130 00', 'IBAN [account]'], ['ssn 078-05-1120', 'ssn [number]'], ['host 203.0.113.9:80', 'host [address]:80'],
+    ['C:\\Users\\Maria\\shop\\a.js and /home/name/x', 'C:\\Users\\[name]\\shop\\a.js and /home/[name]/x'],
+    ['postgres://shop:hunter2@db/shop', 'postgres://[hidden]@db/shop'], ['DB_PASSWORD=hunter22', 'DB_PASSWORD=[hidden]'], ['my password is hunter22', 'my password is [hidden]'], ['PIN: 4821', 'PIN: [hidden]'],
+    ['ghp_abcdefghijklmnopqrstuvwx1234', '[hidden]'], ['x = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9v"', 'x = "[hidden]"'], ['-----BEGIN KEY-----\nabc\n-----END KEY-----', '[hidden]'],
+  ];
+  for (const [a, b] of gone) { assert.equal(clean(a), b); assert.equal(clean(b), b, 'a second time changes nothing'); }
+  for (const code of ['const token = tokens[0];', 'maxTokens = 4096; token = next(3)', 'x = 1767000000000', 'fetch("/api/users/12/home")', '+10000\n+12345678', 'git@github.com:a/b.git', 'user@example.com', '127.0.0.1', '@media (min-width: 600px)', 'version 1.2.3', 'password: string'])
+    assert.equal(clean(code), code);
+  // The first line of a key did not change, so it is not in the change: its other lines are not told either.
+  const key = (l: string) => `const pem = \`-----BEGIN PRIVATE KEY-----\nAAAA\nBBBB\nCCCC\n${l}\nDDDD\n-----END PRIVATE KEY-----\`;\nrun(${l.length});\n`;
+  const t = changesOf([{ path: 'a.js', before: key('oldoldold'), after: key('newnew') }]); assert.doesNotMatch(t, /old|newnew|[A-D]{4}/); assert.match(t, /\+run\(6\)/);
+});
+
+test('nothing waits unseen: one that waits is told to nobody, a newer one takes the place of the older only when it is approved', () => {
+  const dir = tmpDir('solutions'), never = new Set<string>(), s = new Solutions(dir, { never: () => never }), ASK = 'Parse a CSV file whose fields have quotes', text = (after: string) => [{ path: 'csv.js', before: 'a\n', after }];
+  const a = s.add(one(ASK, { waits: true, texts: text('one\ntwo\nthree\n') }))!;
+  assert.deepEqual([s.waiting(), s.any(), s.get(a.id), s.like(ASK).length], [1, false, undefined, 0]);
+  s.approve(a.id); assert.equal(s.like(ASK).length, 1);
+  assert.equal(s.add(one(`${ASK} please`, { waits: true, texts: text('one\ntwo\nthree\n') })), null, 'the same again: nothing to look at');
+  const b = s.add(one(ASK, { waits: true, texts: text('four\nfive\nsix\n') }))!; assert.equal(s.like(ASK)[0].s.id, a.id);
+  s.approve(); assert.deepEqual(s.all().map(x => x.id), [b.id]);
+  // Nearly the same words and change, in one project: kept once, with what is known of the first. In two projects: both kept, told once.
+  s.rate([b.id], true); const c = s.add(one(`${ASK} in it`, { texts: text('four\nfive\nsix\n') }))!; assert.deepEqual(s.all().map(x => [x.id, x.good]), [[c.id, 1]]);
+  s.add(one(ASK, { ws: 'w2', texts: text('four\nfive\nsix\n') })); assert.equal(s.all().length, 2); assert.equal(s.like(ASK).length, 1);
+  never.add('w1'); assert.deepEqual(s.like(ASK).map(x => x.s.ws), ['w2']); never.add('w2'); assert.equal(s.any(), false); assert.equal(s.all().length, 2, 'left out is not deleted');
+  assert.equal(s.add(one('Sort the invoices by date', { by: 'hope' as any })), null, 'only what was confirmed');
+  // The attempt that failed is kept beside what solved it, and a short text leaves it out.
+  const d = s.add(one('Sort the invoices by their date', { ws: 'w3', tried: { texts: text('wrong way\n'), failed: 'Expected 2 for bob@shop.com' } }))!;
+  assert.match(d.tried!.change, /\+wrong way/); assert.equal(d.tried!.failed, 'Expected 2 for [email]'); assert.match(tell(d, true, 5000), /What solved it.*Do NOT do it this way.*wrong way/s); assert.doesNotMatch(tell(d, true, 900), /wrong way/);
+  // A list that cannot be written: nothing is said to be deleted.
+  fs.rmSync(path.join(dir, 'solutions.json')); fs.mkdirSync(path.join(dir, 'solutions.json', 'x'), { recursive: true }); assert.throws(() => s.forget(), /nothing was deleted/); assert.equal(s.all().length, 3);
+});
+
+test('what an earlier version kept stays, goes through the filter, and waits unless the owner had turned it on', () => {
+  const old = [{ id: 'a1', at: 5, ws: 'w1', project: 'shop', asked: 'Mail the invoice to ann@shop.com', failed: 'no ann@shop.com', by: 'tests', files: ['a.js'], change: 'CHANGED a.js\n-x\n+"ann@shop.com"', good: 2, bad: 0 }];
+  for (const agreed of [false, true]) {
+    const dir = tmpDir('solutions'), file = path.join(dir, 'solutions.json'); fs.writeFileSync(file, JSON.stringify(old));
+    const l = new Solutions(dir, { agreed }).all(); assert.equal(l.length, 1); assert.deepEqual([l[0].id, l[0].good, !!l[0].waits], ['a1', 2, !agreed]); assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /ann@/);
+    assert.equal(!!new Solutions(dir, { agreed: true }).all()[0].waits, !agreed, 'a later yes does not skip the look');
+  }
+});
+
 const TEST = 'const test = require("node:test"), assert = require("node:assert");\nconst { slug } = require("../slug.js");\ntest("slug", () => { assert.equal(slug("A b"), "a-b"); });\n';
 test('Atlas keeps a solution only when it was confirmed, tells it for a request like it, and forgets it when it is undone or did not work', async () => {
   delete process.env.NODE_TEST_CONTEXT;
@@ -59,10 +104,32 @@ test('Atlas keeps a solution only when it was confirmed, tells it for a request 
     const list = () => core.parts.solutions.list.all(), write = (code: string) => ['write_file', { path: 'slug.js', content: code }], first = () => JSON.stringify(seen[0]);
     const ASK = 'Make slug turn a title into lower case words with dashes', GOOD = 'exports.slug = s => s.toLowerCase().replace(/ /g, "-");\n';
 
+    // Off until the owner says yes: nothing is kept, not even in memory.
+    const post = async (body: any) => { const x = await fetch(`${core.url}/api/solutions`, { method: 'POST', headers: { Authorization: `Bearer ${core.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), v: any = await x.json(); assert.equal(x.status, 200, JSON.stringify(v)); return v; };
+    const reset = () => fs.writeFileSync(path.join(a.dir, 'slug.js'), 'exports.slug = s => s;\n');
+    await run(a, ASK, [write(GOOD), ['check_project', {}], 'Done.']); assert.equal(list().length, 0); reset();
+    // A project that is left out, also when it is only a folder inside the workspace.
+    await post({ on: true }); assert.equal((await post({ project: a.id, never: true })).projects.find((p: any) => p.name === 'one').never, true);
+    await run(a, ASK, [write(GOOD), ['check_project', {}], 'Done.']); assert.equal(list().length, 0); reset();
+    const left = core.store.getSetting<any[]>('solutions.never', [])[0].path; core.store.setSetting('solutions.never', [{ path: path.join(left, 'secret'), name: 'secret', ids: [] }]);
+    await run(a, ASK, [write(GOOD), ['write_file', { path: 'secret/x.js', content: '1' }], ['check_project', {}], 'Done.']); assert.equal(list().length, 0, 'one file of it rules out the whole answer'); reset();
+    assert.equal((await post({ project: path.join(left, 'secret'), never: false })).projects.some((p: any) => p.never), false);
+    // Turned on: it waits for the owner's look, and is not told before that.
+    const w0 = await run(a, ASK, [write(GOOD), ['check_project', {}], 'Done.']); assert.deepEqual(list().map((s: any) => [s.id, s.waits]), [[w0.id, true]]); reset();
+    await run(b, 'What would make slug turn titles into lower case words with dashes?', ['Hm.']); assert.doesNotMatch(first(), /Solved before/);
+    const v = await post({ approve: w0.id }); assert.deepEqual([v.list.length, v.list[0].waits], [1, false]);
+    await run(b, 'What would make slug turn titles into lower case words with dashes?', ['Hm.']); assert.match(first(), /Solved before/);
+    // A model on the internet is told nothing, not even in the same project.
+    const brain: any = core.brains.get(id); Object.defineProperty(brain, 'place', { value: 'cloud', configurable: true });
+    seen.length = 0; const guest = { isOwner: true, jobId: 'x', workspaceId: a.id } as any; core.jobs.live.set('x', { id: 'x', brainId: id } as any); assert.equal(core.parts.solutions.met({ id: 'x' }, guest, 'slug lower case dashes words'), '');
+    assert.equal(core.tools.offer(guest, ['past_solutions']).length, 0); delete brain.place; assert.equal(core.tools.offer(guest, ['past_solutions']).length, 1); core.jobs.live.delete('x');
+    await post({ forget: 'all' }); assert.equal(list().length, 0); await post({ review: false });
+
     // The tests fail at first and pass in the end: kept, with what had failed.
     const j = await run(a, ASK, [write('exports.slug = s => s.toLowerCase();\n'), ['check_project', {}], write(GOOD), ['check_project', {}], 'Done.']);
     assert.equal(list().length, 1); const s = list()[0];
     assert.deepEqual([s.id, s.by, s.project, s.files.join()], [j.id, 'tests', 'one', 'slug.js']); assert.match(s.failed!, /slug/); assert.match(s.change, /-exports\.slug = s => s;\n\+exports\.slug = s => s\.toLowerCase\(\)\.replace/);
+    assert.equal(s.waits, undefined); assert.match(s.tried!.change, /\+exports\.slug = s => s\.toLowerCase\(\);/, 'and the attempt that failed'); assert.match(s.tried!.failed, /slug/);
 
     // Another project, a request like it: it is told before the first step. A request about something else: nothing.
     fs.writeFileSync(path.join(b.dir, 'slug.js'), 'exports.slug = s => s;\n');

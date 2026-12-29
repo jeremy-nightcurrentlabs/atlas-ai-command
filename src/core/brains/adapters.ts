@@ -26,6 +26,11 @@ const EAGER = { CUDA_MODULE_LOADING: 'EAGER' };
 /** The engine's own settings, as a part of its description. Left out altogether when there are none. */
 const withEnv = (...sets: (Record<string, string> | undefined)[]): { env?: Record<string, string> } => { const all = Object.assign({}, ...sets.filter(Boolean)); return Object.keys(all).length ? { env: all } : {}; };
 
+/** Is an add-on laid over this model? One that was chosen on the CodeForge tab names the model file it was tested with, and stays off any other (see ../adapters.ts). */
+const addOn = (c: Record<string, any>) => typeof c.loraPath === 'string' && !!c.loraPath && (!c.lora || c.lora.model === c.modelPath);
+/** The engine takes a list here, so a path with a comma or a quotation mark in it goes between quotation marks. */
+const listed = (p: string) => (/[",]/.test(p) ? `"${p.replaceAll('"', '""')}"` : p);
+
 /** Built-in text model: llama-server started by the Governor. */
 export class BuiltinTextBrain implements Brain {
   row: BrainRow; managed = true; place: Place = 'this-pc'; usesLocalGpu = true;
@@ -38,13 +43,15 @@ export class BuiltinTextBrain implements Brain {
     if (typeof c.gpuLayers === 'number' && !String(c.source ?? '').startsWith('hf:')) return null;
     return expertsOf(c.modelPath);
   }
-  split() { const e = this.experts(), c = this.row.config; return e && { leastMb: bareMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb), goodMb: leastMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb), ramMb: ramMb(e) }; }
+  /** Memory for the add-on that is laid over it. */
+  private addOnMb() { const c = this.row.config; return addOn(c) ? fileMb(c.loraPath) : 0; }
+  split() { const e = this.experts(), c = this.row.config; const more = fileMb(c.mmprojPath) + this.addOnMb(); return e && { leastMb: bareMb(e, more, c.ctx ?? 8192, c.kvMb), goodMb: leastMb(e, more, c.ctx ?? 8192, c.kvMb), ramMb: ramMb(e) }; }
   needMb() {
     const c = this.row.config, e = this.experts();
-    if (e && !(c.vramEstimateMb && !String(c.source ?? '').startsWith('hf:'))) return fullMb(e, fileMb(c.mmprojPath), c.ctx ?? 8192, c.kvMb);
-    if (c.vramEstimateMb) return c.vramEstimateMb;
+    if (e && !(c.vramEstimateMb && !String(c.source ?? '').startsWith('hf:'))) return fullMb(e, fileMb(c.mmprojPath) + this.addOnMb(), c.ctx ?? 8192, c.kvMb);
+    if (c.vramEstimateMb) return c.vramEstimateMb + this.addOnMb();
     const ctx = c.ctx ?? 8192;
-    return Math.ceil(fileMb(c.modelPath) * 1.08 + (c.eyesInRam === true ? 0 : fileMb(c.mmprojPath)) + ctxMb(ctx, c.kvMb) + 350);
+    return Math.ceil(fileMb(c.modelPath) * 1.08 + (c.eyesInRam === true ? 0 : fileMb(c.mmprojPath)) + ctxMb(ctx, c.kvMb) + 350 + this.addOnMb());
   }
   /** All of it on graphics cards, wherever those are. The part that reads pictures stays with the processor then. Not where the owner chose by hand how much goes on the card. */
   wideMb(): number | null {
@@ -53,13 +60,13 @@ export class BuiltinTextBrain implements Brain {
     const own = !String(c.source ?? '').startsWith('hf:'); if (own && (typeof c.gpuLayers === 'number' || c.vramEstimateMb)) return null;
     const size = fileMb(c.modelPath); if (!size) return null;
     const e = this.experts(), ctx = c.ctx ?? 8192;
-    return e ? fullMb(e, 0, ctx, c.kvMb) : Math.ceil(size * 1.08 + ctxMb(ctx, c.kvMb) + 350);
+    return (e ? fullMb(e, 0, ctx, c.kvMb) : Math.ceil(size * 1.08 + ctxMb(ctx, c.kvMb) + 350)) + this.addOnMb();
   }
   /** room: given when the model does not fit on the card, and is shared with ordinary memory. wide: when it is shared out over several PCs. */
   async engineSpec(env: EngineEnv, room?: Room, wide?: Wide): Promise<EngineSpec> {
     const c = this.row.config, e = this.experts();
     const log = path.join(env.logDir, `engine-${this.row.id}.log`);
-    const place = wide ? wideArgs(wide) : e && room ? splitArgs(e, room) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
+    const place = wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, keepFreeMb: room.keepFreeMb + this.addOnMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
     if (c.flashAttention === 'off') place.push('--flash-attn', 'off');       // this model stopped the engine on this card: see core.ts
     if (Array.isArray(c.engineCmd)) {   // a stand-in engine, used by tests
       return { label: this.row.name, cmd: c.engineCmd[0], args: [...c.engineCmd.slice(1), ...(e || wide ? place : [])], healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
@@ -69,7 +76,7 @@ export class BuiltinTextBrain implements Brain {
     if (env.keyFile) args.push('--api-key-file', env.keyFile);
     if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...((c.eyesInRam === true && !e) || wide ? ['--no-mmproj-offload'] : []));
     // A small add-on (LoRA) trained for this very model: laid over it while it runs, the model's own file stays as it is.
-    if (typeof c.loraPath === 'string' && c.loraPath) args.push('--lora', c.loraPath);
+    if (addOn(c)) args.push('--lora', listed(c.loraPath));
     if (e && room && (c.ctx ?? 0) > MANY) args.push(...KEPT_STATES);
     if (Array.isArray(c.extraArgs)) args.push(...c.extraArgs);
     return { label: this.row.name, cmd: await env.resolveExe('llama'), args, healthPath: '/health', healthHeaders: engineAuth(), logFile: log, readyTimeoutMs: wide ? 1_800_000 : room ? 600_000 : 240_000,
@@ -86,7 +93,7 @@ export class BuiltinTextBrain implements Brain {
   }
   private known?: { file: string; made: ReturnType<typeof madeFor>; levels: string[] };
   chat(req: ChatRequest, ctx: RunCtx) {
-    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), levels: this.about()?.levels }, req, ctx);
+    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), levels: this.about()?.levels, ...(addOn(this.row.config) && this.row.config.lora?.strength ? { lora: this.row.config.lora.strength } : {}) }, req, ctx);
   }
 }
 

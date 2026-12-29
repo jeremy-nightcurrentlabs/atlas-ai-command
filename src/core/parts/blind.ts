@@ -5,6 +5,7 @@
 //   - It never brings up a question: it is left out where a command would be asked about.
 //   - One helper for an answer. After a repair the same tests run again, a few times.
 import fs from 'node:fs';
+import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
@@ -46,6 +47,13 @@ function install(d: PartDeps) {
   };
 
   core.parts.blind = {
+    /** For CodeForge's second look: runs a small program that lies beside the project, as these tests do, and gives what it printed. */
+    async beside(job: Job, ctx: ToolCtx, py: boolean, name: string, files: Record<string, string>, seconds: number): Promise<string> {
+      if (!may(job, ctx, py)) return '';
+      const w = core.workspaces.get(job.workspaceId!), root = fs.realpathSync.native(w.path);
+      const r = await core.parts.terminal.door.run({}, w.id, command(py), seconds, ctx, '', undefined, undefined, { files, env: (dir: string, env: Record<string, string>) => ({ ...envFor(root, name)(dir, env), CALLS_BY_ATLAS: path.join(dir, 'calls.json') }) });
+      return clean(r.tail(600_000));
+    },
     /** The last one asked before an answer may end. Null: nothing to say. */
     async nudge(job: Job, ctx: ToolCtx): Promise<string | null> {
       if (job.helperOf || !job.workspaceId || !job.touchedAny?.length || !ctx.aside || !ctx.isOwner || job.effort?.level === 'easy') return null;

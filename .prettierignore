@@ -8,6 +8,9 @@ website/src/sizes.json
 mobile/src-tauri/gen/
 mobile/src-tauri/target/
 
+# CodeForge, kept as it was handed over.
+src/core/codeforge/
+
 # Markdown is checked by remark (.remarkrc.mjs).
 *.md
 

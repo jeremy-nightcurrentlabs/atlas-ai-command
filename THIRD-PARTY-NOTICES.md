@@ -39,11 +39,12 @@ The exact list of the Rust packages is in `mobile/src-tauri/Cargo.lock`.
 
 | What | Where | Licence |
 |---|---|---|
+| CodeForge 2.0.0-alpha.10 (repairing code that fails its tests) | `src/core/codeforge/` | MIT |
 | Michroma (typeface) | `src/ui/fonts/` | SIL Open Font License 1.1 |
 | Inter (typeface) | `src/ui/fonts/` | SIL Open Font License 1.1 |
 | JetBrains Mono (typeface) | `src/ui/fonts/` | SIL Open Font License 1.1 |
 
-The licence text for each typeface is beside its files.
+The licence text for CodeForge and for each typeface is beside its files.
 
 ## Models
 

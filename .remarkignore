@@ -3,3 +3,5 @@ website/dist/
 # The apps for phones: what Tauri makes.
 mobile/src-tauri/gen/
 mobile/src-tauri/target/
+# CodeForge, kept as it was handed over.
+src/core/codeforge/

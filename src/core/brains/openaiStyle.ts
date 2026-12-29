@@ -26,6 +26,7 @@ export type OpenAiOpts = {
   llamaExtras?: boolean;           // the built-in engine understands a few extra request fields
   thinking?: boolean;              // false: ask the model to skip its hidden thinking phase
   levels?: string[];               // the levels of thinking its own template knows (see effort.ts)
+  lora?: number;                   // how strongly the add-on of a built-in model counts, 1 = as it was made. Sent with every request: the engine's own option for it cannot take a Windows path
   made?: Made;                     // the settings its makers recommend, where Atlas knows them
 };
 
@@ -44,6 +45,7 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
   if (o.llamaExtras) {
     body.timings_per_token = true;
     body.cache_prompt = true;
+    if (o.lora !== undefined) body.lora = [{ id: 0, scale: o.lora }];
     // A reply that is being continued must not start a new hidden thinking phase.
     const plain = continuing || o.thinking === false || req.think === false;
     const level = plain ? undefined : toldAs(req.effort, o.levels ?? []);

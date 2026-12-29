@@ -443,7 +443,7 @@ const MOST_SHOWN = 8, MOST_TEXT = 3600;
 const cut = (s: string, n: number) => { const t = s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(); return t.length > n ? `${t.slice(0, n)}...` : t; };
 
 /** The line of a failure with the one before and after, as the file is now. */
-function near(look: Look, f: Failure): string {
+export function near(look: Look, f: Failure): string {
   if (!f.file || !f.line) return '';
   const lines = look.text(f.file).split('\n');
   if (f.line > lines.length) return '';

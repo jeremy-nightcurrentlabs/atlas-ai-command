@@ -10,9 +10,11 @@ import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-di
 import { follow, keepNodes } from './follow.js';
 import { codeBar, copyAnswer, suggestName, notesLines, helperLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { paceLine } from './pace.js';
+import { label, learned, widen } from './ws-learned.js';
 import { chatPicture } from './picture-keep.js';
 import { earlier, openOf, finishWords } from './ask-talk.js';
 import { askPictures, thumbs, withShots } from './ask-pictures.js';
+import { adviceBox, canForge, forges, setForge } from './codeforge-answer.js';
 import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
@@ -55,12 +57,12 @@ const q = v => encodeURIComponent(v);
 const nameOf = p => String(p).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(p);
 const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const join = (dir, name) => (dir ? `${dir}/${name}` : name);
-const label = (ico, text, size = 17) => [icon(ico, size), h('span', { text })];
+/** Solutions that wait until the owner has looked at them. */
+const toLook = () => live?.state?.parts?.solutions?.waiting || 0;
 let moreOpen = false, mapOpen = false;
 const MODE_WORD = { look: 'Look only', write: 'Look and change', free: 'Works freely' };
 const modeOf = w => w.write ? w.free ? 'free' : 'write' : 'look';
 const size = n => (n < 1024 ? plural(n, 'byte') : bytes(n));
-const widen = el => { queueMicrotask(() => el.closest('dialog')?.classList.add('wide')); return el; };
 
 export function init(rootEl, liveBus) {
   root = rootEl; live = liveBus;
@@ -73,6 +75,8 @@ export function init(rootEl, liveBus) {
   let brainsSeen = '';
   startPreviews(live);
   live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); } });
+  let looked = 0;
+  live.on('state', () => { if (looked !== toLook()) { looked = toLook(); if (loaded && st.side === 'files' && !st.search) renderFiles(); } });
   live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
   live.on('reset', d => { const t = turnOf(d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
   live.on('finished', onAnswer);
@@ -617,7 +621,7 @@ function fileActions() {
       h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
       h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))) : null,
     h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)),
-    h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-learned', onclick: () => learned() }, label('check', 'What Atlas learned', 15)));
+    h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-learned', onclick: () => learned() }, label('check', 'What Atlas learned', 15), toLook() ? h('span', { class: 'ws-learn-new', text: `${toLook()} new` }) : null));
 }
 
 function askName(title, intro, start, okLabel) {
@@ -705,26 +709,6 @@ async function keptVersions() {
     const t = st.tabs.find(x => x.key === 'file:' + out.path);
     if (t) await reloadTab(t);
   });
-}
-
-/** Solutions that worked, which Atlas looks up for new requests (see solutions.ts): the owner sees them, deletes them, or turns it off. */
-async function learned() {
-  let v;
-  try { v = await api('/api/solutions'); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
-  const BY = { tests: 'Its tests passed', list: 'Atlas tried it out', checker: 'A checker tried it out' };
-  while (v) {
-    const what = await modal(done => widen(h('div', {},
-      h('h2', { id: 'dialog-title', text: 'What Atlas learned' }),
-      h('p', { text: 'When code that Atlas wrote is proven to work, it keeps your request and the change on this PC, and looks at it again when you ask for something similar.' }),
-      h('label', { class: 'check-line' }, h('input', { type: 'checkbox', checked: v.on, 'data-key': 'learn-on', onchange: e => done({ on: e.target.checked }) }), h('span', { text: 'Keep solutions that work and use them again' })),
-      v.list.length ? h('ul', { class: 'ws-kept' }, v.list.map(s => h('li', {},
-        h('details', { class: 'grow' }, h('summary', {}, h('span', { class: 'strong', translate: 'no', text: s.asked.slice(0, 120) }), h('div', { class: 'row-sub', }, h('span', { translate: 'no', text: s.project }), h('span', { text: `, ${when(s.at)}. ` }), h('span', { text: BY[s.by] ?? '' }))), h('pre', { class: 'ws-learned', text: s.change })),
-        h('button', { type: 'button', class: 'btn small nowrap quiet-danger', onclick: () => done({ forget: s.id }) }, label('remove', 'Delete', 15)))))
-        : h('p', { class: 'empty', text: 'Nothing has been learned yet.' }),
-      h('div', { class: 'row end' }, v.list.length > 1 ? h('button', { type: 'button', class: 'btn quiet-danger', onclick: () => done({ forget: 'all' }), text: 'Delete all' }) : null, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Close' })))), { calm: true });
-    if (!what) return;
-    try { v = await api('/api/solutions', { method: 'POST', body: what }); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
-  }
 }
 
 // ---------------- search ----------------
@@ -1197,6 +1181,12 @@ const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?
 const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
 const ASK_BRAIN = 'atlas.ws.brain';
 const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
+function forgeSwitch(b) {
+  if (!canForge(b) || !canWrite() || !live.state?.parts?.codeforge?.on.runtime) return null;
+  return h('label', { class: 'check-line ws-forge', for: 'ws-forge', title: 'If tests of your project still fail at the end, CodeForge repairs the code instead of Atlas. Atlas must be allowed to run the tests without asking you. This is new, and not yet proven to be better.' },
+    h('input', { type: 'checkbox', role: 'switch', id: 'ws-forge', 'data-key': 'ws-forge', checked: forges(b.id), onchange: e => { setForge(b.id, e.target.checked); if (e.target.checked && !askTools) toast('CodeForge works when "Let Atlas use tools" is on.'); } }),
+    h('span', { translate: 'no', text: 'CodeForge' }));
+}
 const MAX_SEND = 60_000;
 // Pictures that go with the next request: pasted, dropped, chosen, or the picture that is open (ask-pictures.js).
 const askPics = askPictures(() => renderAskForm());
@@ -1213,7 +1203,7 @@ function renderAskHead() {
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
-      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
+      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))), forgeSwitch(list.find(b => b.id === st.ask.brainId)))
       : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))),
     planLine(list.find(b => b.id === st.ask.brainId)));
 }
@@ -1375,7 +1365,7 @@ async function ask(text) {
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, codeforge: forges(st.ask.brainId), after } : {}) } });
     turn.jobId = job.id; waitFor(here, job.id);
     if (st.id === here) els.pace.follow(job.id);
     renderAskForm();
@@ -1394,6 +1384,7 @@ function onAnswer(j) {
   if (j.changes) { turn.canUndo = j.changes.length > 0; const known = new Set(j.changes.map(f => f.path)); turn.files = [...j.changes, ...(turn.files || []).filter(f => !known.has(f.path) && !f.path.endsWith('/'))]; }
   if (j.helpers) { turn.helpers = j.helpers; turn.teamKey = JSON.stringify(j.helpers); }
   if (turn.auto && j.brainName) turn.brain = j.brainName;
+  turn.advice = j.advice === true;
   turn.route = j.route || null;
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
@@ -1511,7 +1502,7 @@ function renderAskLog() {
     }
     // what stands under the words
     const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open]);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open, !!t.advice]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       swap(t.extraEl,
@@ -1524,6 +1515,7 @@ function renderAskLog() {
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes) : null,
+        t.done && t.advice && !t.undone ? adviceBox(t.jobId, { write: canWrite(), left: () => { t.advice = false; }, used: paths => { for (const p of paths) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab, true).catch(() => {}); } loadGit().then(() => renderSide()); } }) : null,
         t.note ? h('p', { class: 'hint', text: t.note }) : null,
         t.done ? routeLine(t.route) : null,
         t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text), t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,

@@ -99,15 +99,15 @@ function front(r: Reader) {
   if (parts > LIMIT.parts || entries > LIMIT.entries) throw new NotAModel('the file claims an impossible number of parts');
   const meta = new Map<string, unknown>();
   for (let i = 0; i < entries; i++) { const key = r.text(65_536); meta.set(key, r.value(r.u32())); }
-  const partsStart = r.pos, spots: { name: string; at: number }[] = [];
+  const partsStart = r.pos, spots: { name: string; at: number; dims: number[]; kind: string }[] = [];
   let parameters = 0; const partKinds: Record<string, number> = {};
   for (let i = 0; i < parts; i++) {
     const name = r.text(65_536);
     const dims = r.u32();
     if (dims > LIMIT.dims) throw new NotAModel('a part has an impossible shape');
-    let n = 1; for (let d = 0; d < dims; d++) n *= r.u64();
+    const shape: number[] = []; for (let d = 0; d < dims; d++) shape.push(r.u64()); const n = shape.reduce((a, b) => a * b, 1);
     const kind = TENSOR_TYPES[r.u32()] ?? 'other';
-    spots.push({ name, at: r.u64() });                      // where the part's numbers start
+    spots.push({ name, dims: shape, kind, at: r.u64() });                    // where the part's numbers start
     parameters += n; partKinds[kind] = (partKinds[kind] ?? 0) + 1;
   }
   return { version, parts, meta, partsStart, spots, parameters, partKinds, headerBytes: r.pos };
@@ -128,6 +128,21 @@ function others(file: string, count: number): { name: string; bytes: number }[] 
     try { all.push(...sizes(front(r), r.size)); } finally { r.close(); }
   }
   return all;
+}
+
+/** One part: its name, its shape, how its numbers are stored, and where they start in the file. */
+export type GgufPart = { name: string; dims: number[]; kind: string; at: number };
+/** The entries and the parts of one file, for work that needs more than a description (see ../adapters.ts). Throws like readGguf. */
+export function readParts(file: string): { meta: Map<string, unknown>; parts: GgufPart[]; headerBytes: number; fileBytes: number } {
+  const r = new Reader(file);
+  try {
+    const f = front(r), given = f.meta.get('general.alignment'), align = Number.isSafeInteger(given) && (given as number) > 0 ? given as number : 32, data = Math.ceil(f.headerBytes / align) * align;
+    return { meta: f.meta, parts: f.spots.map(s => ({ ...s, at: data + s.at })), headerBytes: f.headerBytes, fileBytes: r.size };
+  } catch (e) {
+    if (e instanceof NotAModel) throw new Error(`That is not a file Atlas can read: ${e.message}.`);
+    if (e instanceof RangeError) throw new Error('That is not a file Atlas can read: the file is damaged.');
+    throw e;
+  } finally { r.close(); }
 }
 
 /** Describes a GGUF model file. Throws a plain-worded error if the file is not one. wholeBytes: the size of the whole file, when only its start is here. */

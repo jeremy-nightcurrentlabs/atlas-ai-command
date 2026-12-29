@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
 import type { HelperRole, HelperView, Job } from '../jobs.ts';
+import type { ChatMessage } from '../brains/types.ts';
 import type { ToolCall, ToolCtx } from '../tools/types.ts';
 import { plainPath } from '../tools/registry.ts';
 
@@ -23,18 +24,20 @@ const TOOLS: Record<HelperRole, string[]> = {
   builder: [...LOOK, 'how_to', 'write_file', 'edit_file', 'make_folder', 'try_page', 'run_command', 'check_project', 'try_site'],
   checker: [...LOOK, 'show_changes', 'calculate', 'try_page', 'run_command', 'check_project', 'try_site'],
   tester: [],
+  repairer: [],
 };
 /** Files worth a check: something that runs or is shown. Notes and lists are not. */
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|kt|cs|c|cc|cpp|h|hpp|go|rs|rb|php|swift|lua|sh|ps1|bat|sql|vue|svelte|json|ya?ml|toml|xml|svg)$/i;
 
 const ORDERS: Record<HelperRole, string> = {
   tester: '',           // only Atlas starts one, with words of its own (see blind.ts)
+  repairer: '',         // the same, for CodeForge (see codeforge.ts)
   looker: 'Your part is to find something out. Read what you need and nothing more. You cannot change files. Report what you found, with the names of files and the numbers of lines.',
   builder: 'Your part is to build. Make the files or changes you were asked for, complete and working, with the file tools. Read a file before you change it. Do not do more than you were asked. Afterwards read your work once more and correct mistakes. Report which files you made or changed, and the names others need to use them (functions, ids, settings).',
   checker: 'Your part is to check work that somebody else did. Assume that it has mistakes and look for them. Before you open any file, write a list of 8 to 15 cases from the request alone: what is done, with exact values, and exactly what must come out. Work the results out by hand. Whoever reads the files first only sees what they do, and no longer what they should do. Then read every file you were given from start to end, and try your cases one by one. Follow what happens step by step with real values: the first use, the usual case, and the edges (nothing there, full, twice in a row, the last one). The usual case was tried before you came, so spend your trials on what was probably forgotten. Take the request sentence by sentence and make the hardest case that each one allows: two different ones at once where it says "all", "every" or names several; two of its rules together, such as a result that failed and is used again by something else; each kind of wrong input it names, one by one; the first and the last. After each trial, compare what came out with your list, letter for letter. When they differ, read the request once more before you decide which of the two is wrong. Look for names that are used but never made, values that never change, and parts of the request that are missing. If you have try_page, open each page with it and use it like a person would; if you have try_site and the work needs a server, start it with that and use it; if you have run_command and there are tests, run them. You cannot change files. When your trying made the work save something, such as a test entry, take it out again with a command, or name it in your report if you cannot. Say that you tried something only if you really did. '
     + 'Report only faults that keep the work from doing what was asked, each with the file, the line, what goes wrong and how to repair it. Do not report matters of taste. The last line of your report must be exactly "RESULT: GOOD" when you found no such fault, or "RESULT: PROBLEMS" when you did.',
 };
-const TITLE: Record<HelperRole, string> = { looker: 'Looker', builder: 'Builder', checker: 'Checker', tester: 'Tester' };
+const TITLE: Record<HelperRole, string> = { looker: 'Looker', builder: 'Builder', checker: 'Checker', tester: 'Tester', repairer: 'Repairer' };
 
 /** Size and time of every file in a workspace, large generated folders left out. For noticing what trying a program left behind. */
 function stamps(root: string): Map<string, string> {
@@ -59,7 +62,7 @@ export function wantsFrom(v: unknown): Want[] {
   if (!Array.isArray(v) || !v.length) throw new Error('"helpers" must be a list with at least one helper, each with a role and a task.');
   if (v.length > AT_ONCE) throw new Error(`At most ${AT_ONCE} helpers can be started in one go.`);
   const out = v.map((h: any, i): Want => {
-    if (!Object.hasOwn(TOOLS, String(h?.role)) || h.role === 'tester') throw new Error(`Helper ${i + 1} needs a role: builder, looker or checker.`);
+    if (!Object.hasOwn(TOOLS, String(h?.role)) || h.role === 'tester' || h.role === 'repairer') throw new Error(`Helper ${i + 1} needs a role: builder, looker or checker.`);
     if (typeof h.task !== 'string' || h.task.trim().length < 10) throw new Error(`Helper ${i + 1} needs a task in full sentences. It knows nothing of this conversation.`);
     const files = Array.isArray(h.files) ? h.files.filter((f: unknown): f is string => typeof f === 'string' && !!f.trim() && f.length <= 400).slice(0, 40) : [];
     return { role: h.role, task: h.task.trim().slice(0, 20_000), files };
@@ -106,13 +109,13 @@ function install(d: PartDeps) {
     return loaded[0]?.row.id ?? parent.brainId;
   };
   /** Starts one helper and waits for it. Never throws: what went wrong is in the report. */
-  const start = async (h: Want, parent: Job, ctx: ToolCtx, names: string[], order = instructions(h, ctx)): Promise<Done> => {
+  const start = async (h: Want, parent: Job, ctx: ToolCtx, names: string[], order = instructions(h, ctx), talk?: { messages: ChatMessage[]; maxTokens: number }): Promise<Done> => {
     const task = h.task + (h.files.length ? `\n\n${h.role === 'builder' ? 'Change only these files' : 'Files to look at'}: ${h.files.join(', ')}` : '');
     const page = h.role === 'checker' && [...h.files, h.task].some(f => /\.(html?|m?js|css)\b/i.test(f)) && canTry(ctx);
     let job: Job;
     try { job = jobs.submitText({ userId: parent.userId, space: parent.space, brainId: h.role === 'checker' || h.role === 'tester' ? otherEyes(parent) : parent.brainId, priority: parent.priority, workspaceId: ctx.workspaceId, tools: names.length ? names : false,
-      messages: [{ role: 'system', own: true, content: order }, { role: 'user', content: task }],
-      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page || h.role === 'tester' } }); }
+      messages: talk?.messages ?? [{ role: 'system', own: true, content: order }, { role: 'user', content: task }], maxTokens: talk?.maxTokens,
+      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page || h.role === 'tester' || h.role === 'repairer' } }); }
     catch (e) { return { result: 'failed', detail: (e as Error).message, partial: '' }; }
     if (page) pages.add(job.id);
     const seen: HelperView = { id: job.id, role: h.role, state: job.state };
@@ -209,7 +212,13 @@ function install(d: PartDeps) {
   };
   /** One answer of a helper without tools and without the workspace: it knows only what it is told. '' : it did not finish. */
   const tester = async (order: string, task: string, parent: Job, ctx: ToolCtx): Promise<string> => { const j = await ctx.aside!(() => start({ role: 'tester', task, files: [] }, parent, ctx, [], order)); return j.result === 'ok' ? j.partial : ''; };
-  core.parts.helpers = { check, nudge, tester };
+  /** One answer in a conversation of CodeForge, by the model that did the work, without tools. What was cut off is handed over as far as it came. */
+  const repairer = async (messages: ChatMessage[], maxTokens: number, parent: Job, ctx: ToolCtx): Promise<string> => {
+    const j = await ctx.aside!(() => start({ role: 'repairer', task: '', files: [] }, parent, ctx, [], '', { messages: messages.map(m => ({ ...m })), maxTokens }));
+    if (j.result !== 'ok') throw new Error(`The model gave no answer: ${j.detail ?? j.result}`);
+    return j.partial;
+  };
+  core.parts.helpers = { check, nudge, tester, repairer };
 }
 
 export const part: Part = { name: 'helpers', install };

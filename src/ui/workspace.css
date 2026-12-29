@@ -75,6 +75,17 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-kept details { min-width: 0; }
 .ws-kept summary { cursor: pointer; }
 .ws-learned { max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; margin: 8px 0 0; overflow-wrap: anywhere; }
+.ws-learn h3 { margin: 18px 0 0; font-size: 16px; }
+.ws-learn h4 { margin: 12px 0 0; font-size: 13px; color: var(--text-2); }
+.ws-learn .ws-kept { margin-top: 8px; max-height: none; }
+.ws-learn .ws-kept li { flex-wrap: wrap; align-items: start; }
+.ws-learn > .hint { margin-top: 10px; }
+.ws-learn .ws-kept details { flex: 1 1 260px; }
+.ws-learn .check-line + .check-line { margin-top: 6px; }
+.ws-learn-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; }
+.ws-learn-out { margin-top: 18px; }
+.ws-learn-out > summary { cursor: pointer; font-weight: 600; }
+.ws-learn-new { flex: none; white-space: nowrap; margin-inline-start: 6px; padding: 0 7px; border-radius: 9px; background: var(--brass-fill); color: var(--on-brass); font-size: 12px; }
 
 /* ---- search results ---- */
 .ws-results { display: grid; gap: 8px; }
@@ -257,7 +268,8 @@ dialog.confirm.wide { --box-w: 680px; }
 /* ---- Ask Atlas ---- */
 .ws-ask-head .panel-head { margin-bottom: 8px; }
 .ws-ask-brain { margin-bottom: 10px; }
-.ws-ask-brain select { flex: 1; max-width: none; }
+.ws-ask-brain select { flex: 1; max-width: none; min-width: 0; }
+.check-line.ws-forge { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
 .ws-ask-log { flex: 1; min-height: 120px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 14px; padding: 12px; margin-bottom: 10px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r-ctl); }
 .ws-turn { padding-inline-start: 12px; border-inline-start: 3px solid var(--star); min-width: 0; }
 .ws-turn.me { border-inline-start-color: var(--text-3); }
@@ -268,6 +280,11 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-turn-file { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 13.5px; color: var(--text-3); }
 .ws-prop { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--brass-fill); border-radius: var(--r-ctl); background: var(--brass-wash); }
 .ws-prop-line { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.codeforge-advice p { margin: 0 0 8px; }
+.codeforge-calls { border-collapse: collapse; margin: 0 0 8px; font-size: 14px; }
+.codeforge-calls th, .codeforge-calls td { text-align: start; vertical-align: top; padding: 4px 10px 4px 0; overflow-wrap: anywhere; }
+.codeforge-file { margin-bottom: 8px; }
+.codeforge-under { margin-top: 10px; padding-inline-start: 36px; }
 .ws-ask-form { display: grid; gap: 8px; flex: none; }
 .ws-ask-ctx { display: flex; gap: 7px; align-items: flex-start; margin: 0; font-size: 14px; color: var(--text-2); }
 .ws-ask-ctx .ico { flex: none; margin-top: 3px; }

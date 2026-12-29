@@ -22,6 +22,8 @@ import { part as preview } from './preview.ts';
 import { part as knowHow } from './know-how.ts';
 import { part as solutions } from './solutions.ts';
 import { part as blind } from './blind.ts';
+import { part as codeforge } from './codeforge.ts';
+import { part as adapters } from './adapters.ts';
 import { part as checkProject } from './check-project.ts';
 import { part as firstLook } from './first-look.ts';
 import { part as tuning } from './tuning.ts';
@@ -34,4 +36,4 @@ import { part as email } from './email.ts';
 import { part as selfCheck } from './self-check.ts';
 import { part as browserControl } from './browser-control.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, blind, firstLook, proof, plans, split, updates, home, apps, email, selfCheck];
+export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, codeforge, adapters, blind, firstLook, proof, plans, split, updates, home, apps, email, selfCheck];
