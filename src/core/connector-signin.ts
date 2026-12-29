@@ -49,11 +49,11 @@ export function challengeValue(header: string | null, name: string): string | un
   return undefined;
 }
 
-/** A small answer as JSON. Never follows a redirect, so a secret cannot be carried on to another address. */
-export async function ask(url: string, init: RequestInit = {}): Promise<{ status: number; body: any; headers: Headers }> {
+/** A small answer as JSON; most: the bytes it may have. Never follows a redirect, so a secret cannot be carried on to another address. */
+export async function ask(url: string, init: RequestInit = {}, most = 500_000): Promise<{ status: number; body: any; headers: Headers }> {
   const r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { Accept: 'application/json', 'User-Agent': 'atlas-ai-command', ...(init.headers as object ?? {}) } });
   let size = 0; const parts: Uint8Array[] = [];
-  if (r.body) for await (const c of r.body as any) { size += c.length; if (size > 500_000) throw new SignInError(502, 'The service sent too much at once.'); parts.push(c); }
+  if (r.body) for await (const c of r.body as any) { size += c.length; if (size > most) throw new SignInError(502, 'The service sent too much at once.'); parts.push(c); }
   let body: any = null; try { body = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { /* not JSON */ }
   return { status: r.status, body: body && typeof body === 'object' && !Array.isArray(body) ? body : null, headers: r.headers };
 }

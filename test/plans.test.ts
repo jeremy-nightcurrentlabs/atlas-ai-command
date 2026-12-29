@@ -47,6 +47,9 @@ test('ChatGPT: signing in goes through the browser, and adding a brain needs a c
     assert.equal((await s.call('POST', s.P, { model: 'gpt-9' })).status, 400, 'no yes');
     assert.equal((await s.call('POST', s.P, { agreed: true, model: 'gpt-hidden' })).status, 400);
     assert.notEqual((await s.call('POST', '/api/brains', { name: 'x', kind: 'chatgpt', config: { model: 'gpt-9' } })).status, 200, 'not by the ordinary way, which asks for no yes');
+    // The real list carries long texts with every model, and is much larger than the answers of a sign-in.
+    s.ai.odd.long = 3_000_000;
+    assert.deepEqual((await s.call('GET', s.P + '?models=1')).body.models, [{ id: 'gpt-9', name: 'GPT-9' }]);
     // A second sign-in uses the number OpenAI gave the first time.
     await s.signIn();
     assert.equal(s.ai.seen.asked[1].get('client_id'), 'oaiapp_1'); assert.equal(s.ai.seen.asked[1].get('agent_name_hint'), null); assert.equal(s.ai.seen.asked[1].get('ext_agent_host_id'), q.get('ext_agent_host_id'));

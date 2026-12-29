@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 
 export async function openAiService() {
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }), stranger = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
-  const odd: { nonce?: string; forged?: boolean; noPlan?: boolean; no?: boolean; client?: string; refresh?: number; refreshError?: string; answer?: (b: any, s: http.ServerResponse) => boolean; life?: number } = {};
+  const odd: { nonce?: string; forged?: boolean; noPlan?: boolean; no?: boolean; client?: string; refresh?: number; refreshError?: string; answer?: (b: any, s: http.ServerResponse) => boolean; life?: number; long?: number } = {};
   const seen = { asked: [] as URLSearchParams[], tokens: [] as Record<string, string>[], revoked: [] as Record<string, string>[], bodies: [] as any[], refused: 0 };
   const good = new Set<string>(); let origin = '', n = 0; const codes = new Map<string, URLSearchParams>();
   const json = (s: http.ServerResponse, status: number, b: unknown) => { s.writeHead(status, { 'Content-Type': 'application/json' }); s.end(JSON.stringify(b)); };
@@ -32,7 +32,7 @@ export async function openAiService() {
       return json(s, 200, give({ id_token: idToken(f.client_id, odd.nonce ?? p.get('nonce')!), scope: odd.noPlan ? 'openid email' : p.get('scope') }));
     }
     if (!good.has(q.headers.authorization?.slice(7) ?? '')) { seen.refused++; return json(s, 401, { detail: 'no' }); }
-    if (u.pathname === '/v1/models') return json(s, 200, { models: [{ slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide' }, { slug: 'gpt-9', display_name: 'GPT-9', visibility: 'list' }] });
+    if (u.pathname === '/v1/models') return json(s, 200, { models: [{ slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide', base_instructions: 'x'.repeat(odd.long ?? 0) }, { slug: 'gpt-9', display_name: 'GPT-9', visibility: 'list' }] });
     if (u.pathname === '/v1/responses') {
       const b = JSON.parse(raw); seen.bodies.push(b);
       if (odd.answer?.(b, s)) return;

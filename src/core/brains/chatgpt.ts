@@ -152,7 +152,8 @@ export class ChatGptAccount {
 
   /** The models this account may use. */
   async models(): Promise<{ id: string; name: string }[]> {
-    const get = async (p: string) => ask(where.api + '/models', { headers: { Authorization: `Bearer ${p}` } });
+    // OpenAI sends long texts with every model (such as its instructions), so this list is far larger than its names.
+    const get = async (p: string) => ask(where.api + '/models', { headers: { Authorization: `Bearer ${p}` } }, 20_000_000);
     let p = await this.pass(), r = await get(p);
     if (r.status === 401) { p = await this.pass(p); r = await get(p); }
     if (r.status !== 200 || !Array.isArray(r.body?.models)) throw new SignInError(502, r.status === 403 ? 'OpenAI does not allow the use of this plan here. It depends on your plan, your workspace and your country.' : `OpenAI did not give the list of models (it answered ${r.status}). Try again later.`);
