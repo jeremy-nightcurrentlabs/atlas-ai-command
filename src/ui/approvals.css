@@ -120,6 +120,7 @@ dialog .approval-buttons .btn { min-height: 44px; }
 .tools-used-line { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 14px; color: var(--text-2); }
 .tools-used-line span { display: inline-flex; align-items: center; gap: 5px; }
 .tools-used-line .bad { color: var(--stop); }
+.tools-used-line .tools-used-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
 
 /* ---- messages that stay until dismissed ---- */
 .notices { position: fixed; inset-inline-end: 18px; bottom: 18px; inset-inline-start: auto; z-index: 55; display: grid; gap: 10px; justify-items: stretch; width: min(400px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - 36px); overflow: auto; }

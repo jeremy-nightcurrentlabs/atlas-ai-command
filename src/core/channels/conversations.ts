@@ -307,7 +307,7 @@ export class Conversations {
     const talk = this.talk(this.talkKey(space, person.id)), given = talk?.given ?? [], pics = given.flatMap(g => (g.kind === 'picture' ? [g.pic] : [])), papers = given.flatMap(g => (g.kind === 'paper' ? [g.paper] : []));
     let brain = this.brainFor(person, space);
     // A picture needs a brain that can see: the chosen one when it can, else Atlas takes one that does.
-    if (pics.length && !(brain && canSee(brain)) && this.usable(person, 'text').some(canSee)) brain = null;
+    if (pics.length && !(brain && canSee(brain)) && this.usable(person, 'text').some(b => canSee(b) && !ownSignIn(b))) brain = null;
     if (!brain && !this.usable(person, 'text').length) return this.say(reply, 'There is no brain you may use on this rig yet. Ask the owner.');
     if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(said));
     const key = this.talkKey(space, person.id);

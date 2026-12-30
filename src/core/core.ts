@@ -28,7 +28,8 @@ import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
 import { Guards } from './guards.ts';
 import { Content } from './content.ts';
-import { refusalsRemoved, runsOnInternet } from './brains/types.ts';
+import { ownSignIn, refusalsRemoved, runsOnInternet } from './brains/types.ts';
+import { OnlineKeys, setOnlineKeys } from './brains/online-shared.ts';
 import { Handed } from './handed.ts';
 import { Answers } from './answers.ts';
 import { asked } from './parts/first-look.ts';
@@ -224,11 +225,11 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   const jobs = new Jobs({ late: (job, ctx) => core.parts.plan?.late(job, ctx) ?? '', stale: job => core.parts.plan?.stale(job) ?? false, nudge: async (job, ctx) => core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? await core.parts.blind?.nudge(job, ctx) ?? null, stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return [core.parts.checks?.stand(job), core.parts.blind?.stand(job)].filter(Boolean) as string[]; },
     effort: job => ({ words: asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '').words, files: core.parts.codeMap?.size(job.workspaceId!) ?? 0, trouble: core.parts.checks?.trouble(job.helperOf ?? job.id) === true || (job.verdict === 'problems' && (job.checks ?? 0) > 1) }),
     long: (job, room) => core.parts.pages?.long?.(job, room) ?? '',
-    brief: async (job, ctx, share, doing) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : [briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write), core.parts.knowHow?.told(job.workspaceId!, ctx, share, (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content) ?? '', core.parts.plan?.begin(job, ctx) ?? '',
+    brief: async (job, ctx, share, doing) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : [briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write), core.parts.knowHow?.told(job.workspaceId!, ctx, share, (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content) ?? '', (Array.isArray(job.useTools) && !job.useTools.includes('keep_plan') ? '' : core.parts.plan?.begin(job, ctx) ?? ''),
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : '',
       await core.parts.codeMap?.told(job, ctx, share) ?? '', core.parts.solutions?.told(job, ctx, share) ?? '',
       await core.parts.firstLook?.look(job, ctx, share, doing) ?? ''].filter(Boolean).join('\n\n')),
-    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list(), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list().filter(b => !ownSignIn(b)), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
   workspaces.onSaved = () => tools.workspacesChanged();
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
@@ -254,6 +255,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   if (!o.supervisor && !o.gpu) for (const engine of ['llama', 'sd'] as EngineName[]) { const have = await installedEngine(engine).catch(() => null); if (have) await looked(engine, have.backend, have.exe); }
   await governor.measure();
   // Each text model gets as much memory as this computer has room for: see parts/tuning.ts.
+  // Before unfinished work goes on: some of it may be for a model that needs one of these keys.
+  setOnlineKeys(new OnlineKeys({ file: path.join(paths.root, 'online-keys.json'), allowed: () => safety.reach() === 'internet' }));
   const recovered = jobs.recover();
   if (recovered) log('core', `${recovered} unfinished job(s) put back in line`);
 

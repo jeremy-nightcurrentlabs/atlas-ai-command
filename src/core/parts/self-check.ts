@@ -29,7 +29,7 @@ const WATCHED: [string, string][] = [
 ];
 /** Files with keys in the data folder. rolls: Atlas renews what is in it by itself, so only its being there counts. */
 const KEYS: [file: string, name: string, rolls?: boolean][] = [['home-keys.json', 'The keys for searches'], ['paper-keys.json', 'The key for stock prices'], ['home-calendars.json', 'The addresses of your calendars'], ['home-devices-key.json', 'The key for your smart home'], ['github-key.json', 'The key for GitHub'], ['chat-keys.json', 'The tokens of your bots for Telegram and Discord'], ['connector-keys.json', 'The keys of connectors'],
-  ['connector-signins.json', 'Sign-ins of connectors', true], ['chatgpt-signin.json', 'The sign-in with ChatGPT', true], ['pool-keys.json', 'The keys of PCs that share brains'], ['token', 'The sign-in key of your screens']];
+  ['connector-signins.json', 'Sign-ins of connectors', true], ['chatgpt-signin.json', 'The sign-in with ChatGPT', true], ['online-keys.json', 'The keys for models on the internet'], ['pool-keys.json', 'The keys of PCs that share brains'], ['token', 'The sign-in key of your screens']];
 
 /** Every file of the program itself, with a digest of each. */
 export function ownFiles(root: string): Map<string, string> {

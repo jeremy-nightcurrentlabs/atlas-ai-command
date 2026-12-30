@@ -17,7 +17,7 @@ you choose to share with. This is what it does and does not defend against today
 | A web page open in your browser | Yes | Every request needs a sign-in; requests that come from any other site or port are refused; the page cannot read anything. |
 | A model server you added that misbehaves | Mostly | Its replies are shown as plain text, never run. It cannot redirect your request elsewhere. |
 | A download that was tampered with | Yes, at install | Each engine download must match a fingerprint written in the source code, or it is refused. |
-| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. The second exception is what Atlas learned, described under Models from the internet, and your folders. |
+| Your questions and answers being kept | Yes | Atlas records counts (who, when, how much), never the words. A request is saved only until it has been answered, then wiped. A plan that waits for your yes in the Workspace is saved only until that work has ended. The Proof screen is the exception: it keeps what you asked for, the plan, the exam, the best few results with their pictures, and the card in `proofs` in the data folder, for your account only and not encrypted, until you delete that proof. `proof-key.pem` beside it signs the cards: whoever can read that file can sign cards as this Atlas. The second exception is what Atlas learned, described under Models from the internet, and your folders. |
 | Work leaving your computer without you knowing | Yes | "Where may Atlas send your work?" starts at "This PC only" and is checked every time a brain is used. |
 | Another person using your Windows account at the keyboard | Partly | An optional PIN stops casual or accidental changes. It is not a strong lock. |
 | Another program running as you | **No** | Anything running under your own account can read Atlas's files. This is true of almost every desktop program. |
@@ -235,6 +235,22 @@ You can sign in with ChatGPT or Grok (Brains, "Your ChatGPT plan" and "Your Grok
 - Limits to know about: Grok Build has the rights of your account, as when you start it yourself, so this rests on Grok Build keeping to its
   settings. What OpenAI and xAI do with what they receive follows from your agreement with them.
 
+## Models on the internet with a key of your own
+
+You can add models of Anthropic, OpenAI, Google, xAI and OpenRouter (Brains, "A model on the internet") with a key you make at that company.
+
+- What you ask such a brain, the pictures you add and the parts of your files it reads go to that company. So it is added only after a clear yes, and works
+  only while "Where may Atlas send your work?" allows the internet. That is checked again before every request. Until then nothing is sent, not even the key.
+- OpenRouter passes your work on to the company that runs the model you chose. Free models there often keep what they are sent.
+- Saving a key, removing one and adding a brain ask for your PIN if you set one. The keys are kept in `online-keys.json` in Atlas's data folder, which only
+  your account can read. They are not encrypted there: a program that runs as you could read them. No screen, log, error message or list of changes shows a key.
+- A key goes only to the address of its own company. These addresses are fixed in Atlas, and a redirect to another address is refused.
+- These brains are for you alone. People you invited and other PCs cannot use them, they cannot be shared, and Atlas never chooses them by itself.
+- They get the tools of Atlas and no others, with the same questions, limits, kept copies and records as any other brain.
+- Limits to know about: the company bills you for every answer, and Atlas sets no limit on what you spend. Set one at the company. Removing a key from
+  Atlas does not end it: delete it at the company if somebody may have seen it. What a company keeps follows from your agreement with it. Atlas asks
+  OpenAI and xAI not to store the answers, but they may still keep a copy for a while to look for misuse.
+
 ## Lifting a safeguard
 
 Atlas starts careful. When a safeguard is in your way, you can lift it, after Atlas says what could go wrong: for 15
@@ -331,6 +347,11 @@ share your PC only with people you trust.
   with the answer. A helper cannot start helpers, a looker and a checker get no tools that change files (a checker can ask to run a command,
   which you are asked about), and builders started together can each change only their own files. An answer has at most 12 helpers, plus
   the checks Atlas starts by itself.
+- You can choose, for each workspace, which model checks the work and which one is asked for help. If that model is on the internet,
+  Atlas asks you first, and says which model, which company, and that code from this project is sent there. A yes counts for one answer.
+  You can also allow it always in one workspace (this needs your PIN, if you set one) or never. No lifted safeguard counts as such a yes,
+  and models cannot give it. For requests planned for later, chat rooms, people you invited and answers a model on another PC had a hand
+  in, no online model is used for these parts. Files that usually hold passwords are never sent with a question to the expert.
 - A helper goes to another PC only under the rules for work with tools there. After that, the rest of the answer is held to the stricter
   rules for models on other PCs, because what the other PC wrote helps decide it.
 - What a checker says is the opinion of a model. "Found nothing wrong" is not a proof that there is nothing wrong.

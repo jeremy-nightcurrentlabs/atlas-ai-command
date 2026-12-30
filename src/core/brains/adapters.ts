@@ -9,6 +9,7 @@ import { httpError, streamLines } from './types.ts';
 import { madeFor, openAiChat } from './openaiStyle.ts';
 import { ChatGptBrain } from './chatgpt.ts';
 import { GrokBrain } from './grok.ts';
+import { OnlineBrain } from './online.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
 import { bareMb, expertsOf, fullMb, leastMb, ramMb, splitArgs, type Experts, type Room } from '../experts.ts';
 import { wideArgs, type Wide } from '../split.ts';
@@ -302,6 +303,7 @@ export function makeBrain(row: BrainRow): Brain {
     case 'openai': return new OpenAiStyleBrain(row);
     case 'chatgpt': return new ChatGptBrain(row);
     case 'grok': return new GrokBrain(row);
+    case 'online': return new OnlineBrain(row);
     default: throw new Error(`Unknown kind of brain: ${(row as any).kind}`);
   }
 }

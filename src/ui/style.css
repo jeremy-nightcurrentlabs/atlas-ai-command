@@ -100,7 +100,7 @@ a { color: var(--brass); }
   background: var(--tone-wash); transition: background-color .2s;
 }
 .lamp:hover { background: color-mix(in srgb, var(--tone) 18%, transparent); }
-.lamp-label { font: 500 13.5px/1.1 var(--font-body); color: var(--text-2); white-space: nowrap; }
+.lamp-label { min-width: 0; font: 500 13.5px/1.2 var(--font-body); color: var(--text-2); }
 .lamp-now { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; color: var(--tone); }
 :root.rail .lamp-now { margin: 0; }
 .lamp-word { font: 650 13.5px/1.1 var(--font-body); white-space: nowrap; }

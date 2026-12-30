@@ -2,7 +2,7 @@
 // and a brain answers from it. Reading files is done in home/papers.ts and home/pdf.ts.
 import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { runsOnInternet, type Brain } from '../brains/types.ts';
+import { ownSignIn, runsOnInternet, type Brain } from '../brains/types.ts';
 import { canSee } from '../shown.ts';
 import { parseLocal, plainWhen } from '../reminders.ts';
 import { sayRepeat } from '../home/zone.ts';
@@ -31,11 +31,11 @@ function install(d: PartDeps) {
     for await (const c of req) { size += c.length; if (size > BODY) throw big(); all.push(c); }
     try { return JSON.parse(Buffer.concat(all).toString('utf8')); } catch { throw d.fail(400, 'The file did not arrive whole. Try again.'); }
   };
-  const eyes = (): Brain[] => core.brains.list().filter(b => b.caps.text && canSee(b));
+  const eyes = (): Brain[] => core.brains.list().filter(b => b.caps.text && canSee(b) && !ownSignIn(b));
   /** Where it goes when it is sent, in one line. */
   const goes = (g: Given): { word: string; blind?: boolean } => {
     const b: Brain | null = core.parts.channels?.chosenHere(HERE) ?? null;
-    if (g.kind === 'picture') { const e = eyes(), who = b && canSee(b) ? b : e.length === 1 ? e[0] : null; return e.length ? { word: who ? `${who.row.name} looks at the picture. It stays on this PC.` : 'A model that can see looks at the picture. It stays on this PC.' } : { word: NO_EYES, blind: true }; }
+    if (g.kind === 'picture') { if (b && canSee(b) && runsOnInternet(b)) return { word: `${b.row.name} runs on the internet, so the picture is sent there with your question.` }; const e = eyes(), who = b && canSee(b) ? b : e.length === 1 ? e[0] : null; return e.length ? { word: who ? `${who.row.name} looks at the picture. It stays on this PC.` : 'A model that can see looks at the picture. It stays on this PC.' } : { word: NO_EYES, blind: true }; }
     return { word: b && runsOnInternet(b) ? `${b.row.name} runs on the internet, so the text of this file is sent there with your question.` : b?.place === 'network' ? `${b.row.name} runs on another computer${host(b)}, so the text of this file is sent there with your question.` : 'The text of your file stays on this PC and is not saved.' };
   };
   const view = (g: Given) => ({ id: g.id, name: g.name, kind: g.kind, ...(g.kind === 'paper' ? { of: g.paper.of, unit: g.paper.unit, note: g.paper.note } : {}), ...goes(g) });

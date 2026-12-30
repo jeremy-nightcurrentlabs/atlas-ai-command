@@ -231,7 +231,7 @@ export class Tools extends EventEmitter {
   }
   /** For screens: every tool, with the owner's choice for it. */
   list() {
-    return { enabled: this.enabled(), tools: [...this.defs.values()].map(d => ({ name: d.name, title: d.title, group: d.group, risk: d.risk, everyone: !!d.everyone, alwaysAsk: !!d.alwaysAsk, description: d.description, policy: this.policy(d), usual: d.usual ?? DEFAULT[d.risk] })),
+    return { enabled: this.enabled(), tools: [...this.defs.values()].map(d => ({ name: d.name, title: d.title, group: d.group, risk: d.risk, everyone: !!d.everyone, alwaysAsk: !!d.alwaysAsk, ...(d.neverFree ? { neverFree: true } : {}), description: d.description, policy: this.policy(d), usual: d.usual ?? DEFAULT[d.risk] })),
       waiting: this.approvals(), trusted: this.trusted(), session: this.allowedNow() };
   }
 
@@ -262,6 +262,8 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
+  /** The person started this anew: what they gave no yes to may be asked again. */
+  askAgain(id: string) { this.noes.delete(id); }
   jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); this.outside.delete(id); this.given.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(w => { const { done, trustKey, def, ctx, args, first, ...a } = w; return { ...a, scopes: this.scopesOf(w) }; }); }
   /**

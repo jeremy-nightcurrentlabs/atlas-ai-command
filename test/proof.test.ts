@@ -215,7 +215,7 @@ async function bench(real = false) {
   const use = (t: string, a: object) => `use ${t} ${JSON.stringify(a)}`, plan = (...lines: any[]) => use('keep_plan', { lines });
   const ask = (...c: string[]) => finished(core, core.jobs.submitText({ brainId: brain, messages: [{ role: 'user', content: [...c, 'report'].join(' then ') }], tools: true, workspaceId: ws, space: 'workspace' }).id, 110_000);
   const said = (j: any) => j.messages.filter((m: any) => m.role === 'tool' && m.name === 'keep_plan').map((m: any) => m.content as string);
-  return { rig, core, dir, use, plan, ask, said, runs, state, write: (p: string, content: string) => use('write_file', { path: p, content }) };
+  return { rig, core, dir, ws, brain, use, plan, ask, said, runs, state, write: (p: string, content: string) => use('write_file', { path: p, content }) };
 }
 
 test('only Atlas confirms a line that has a check, a line without one is marked as the model\'s word, and a change is checked again', async () => {
@@ -330,6 +330,20 @@ test('when Atlas confirmed the whole list itself, no checker goes over it again'
     assert.equal(b.core.parts.plan.settled({ ...j, id: 'other' }), false, 'it was another version of the code');
     b.state.next = [yes, yes, no];
     j = await b.ask(b.write('show.html', '<p>2</p>'), b.plan(line(1), line(2), line(3)), checker); assert.doesNotMatch(said(j), /No checker was started/);
+  } finally { await b.rig.close(); }
+});
+
+test('a page whose list Atlas confirmed is used once by somebody who never saw its code, and a made-up mouse event proves nothing', async () => {
+  assert.throws(() => ready('a card can be dragged', { page: 'a.html', steps: ["js card.dispatchEvent(new DragEvent('drop'))"], expect: ['text: Doing (1)'] }), /made-up mouse event/);
+  const b = await bench();
+  try {
+    const line = (n: number) => ({ what: `key ${n} switches the lights`, done: true, page: 'show.html', steps: [`press ${n}`], expect: 'looks changed' }), yes = trial(view('a'), view('b', 9)), seen: any[] = [];
+    b.core.jobs.on('job', (j: any) => { if (j.helperOf && !seen.includes(j)) seen.push(j); });
+    const go = async (check: boolean) => { b.state.next = [yes, yes, yes]; return finished(b.core, b.core.jobs.submitText({ brainId: b.brain, messages: [{ role: 'user', content: [b.write('show.html', `<p>${check}</p>`), b.plan(line(1), line(2), line(3)), 'report'].join(' then ') }], tools: true, check, workspaceId: b.ws, space: 'workspace' }).id, 110_000); };
+    const j: any = await go(true); assert.equal(j.result, 'ok', j.detail); assert.equal(j.helpers.length, 1, 'once');
+    const [order, task] = seen[0].messages; assert.match(order.content, /cannot see its code/); assert.match(task.content, /The page to use: show\.html$/); assert.doesNotMatch(task.content, /Go through these one by one/, 'the list of the one who made it stays out');
+    assert.deepEqual([...seen[0].useTools].sort(), ['calculate', 'try_page'], 'no tool that shows code');
+    assert.equal((await go(false) as any).helpers, undefined);
   } finally { await b.rig.close(); }
 });
 

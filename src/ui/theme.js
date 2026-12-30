@@ -31,11 +31,11 @@
   // The Mesh window has no menu. In a window that is not wide the menu folds to its pictures by itself.
   var STEPS = [1180, 1000], alone = /mesh\.html$/.test(location.pathname);
   function fit() {
-    var w = window.innerWidth / (SCALE[size()] || 1), phone = w <= 720, rail = !phone && !alone && (side() === 'small' || w <= 1100);
+    var w = window.innerWidth / (SCALE[size()] || 1), phone = w <= 720, rail = !phone && !alone && (side() === 'small' || w <= 1230);
     var room = phone || alone ? w : w - (rail ? 60 : 224);
     root.classList.toggle('le720', phone);
     root.classList.toggle('rail', rail);
-    root.classList.toggle('rail-only', !phone && !alone && w <= 1100);
+    root.classList.toggle('rail-only', !phone && !alone && w <= 1230);
     for (var i = 0; i < STEPS.length; i++) root.classList.toggle('le' + STEPS[i], room <= STEPS[i]);
   }
   function apply() {

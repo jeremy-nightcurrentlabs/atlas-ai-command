@@ -3,6 +3,7 @@
 // program printed to tell a model with a small memory, in a few lines, what passed and what failed where.
 // The readers were written against real output of node --test, unittest, pytest, vitest, jest, mocha, cargo, go and tsc.
 // The one for dotnet was written from its documentation and has never seen a real run.
+import { isTest } from './codemap.ts';
 
 export type What = 'tests' | 'types' | 'lint' | 'build';
 export const WHATS: What[] = ['tests', 'types', 'lint', 'build'];
@@ -12,7 +13,9 @@ export type Check = { what: What; command: string; kind: Kind; from: string; nee
 export type Project = { checks: Check[]; hint: string };
 /** How the project's files are looked at: the names in one folder, and the text of one file ('' when it cannot be read). */
 export type Look = { names(dir: string): { name: string; dir: boolean }[]; text(file: string): string };
-export type Failure = { name: string; file?: string; line?: number; message: string; id?: string };
+/** code: the first line of the project's own code in what was printed, when the failure names one that is not in a test. */
+export type Failure = { name: string; file?: string; line?: number; message: string; id?: string; code?: Place };
+type Place = { file: string; line: number };
 export type Result = { runner: string; found: boolean; passed?: number; failed: number; skipped?: number; failures: Failure[] };
 
 const SCRIPT = /^[\w:.-]{1,40}$/;
@@ -169,10 +172,10 @@ function inside(root: string, file: string): string | null {
   return /(^|\/)(node_modules|site-packages)\//.test(f) || f.startsWith('../') ? null : f;
 }
 /** The first place in these lines that is a file of the project. `re` must give the file and the line. */
-function place(root: string, text: string, re: RegExp, last = false): { file?: string; line?: number } {
-  let hit: { file: string; line: number } | undefined;
-  for (const m of text.matchAll(re)) { const file = inside(root, m[1]); if (!file) continue; hit = { file, line: Number(m[2]) }; if (!last) break; }
-  return hit ?? {};
+function place(root: string, text: string, re: RegExp, last = false): { file?: string; line?: number; code?: Place } {
+  let hit: Place | undefined, code: Place | undefined;
+  for (const m of text.matchAll(re)) { const file = inside(root, m[1]); if (!file) continue; const at = { file, line: Number(m[2]) }; if (last || !hit) hit = at; if (!isTest(file) && (last || !code)) code = at; }
+  return { ...hit, ...(code && { code }) };
 }
 /** One line of a stack: "at f (C:\\My Work\\a.js:3:7)" or "at C:\\My Work\\a.js:3:7". A folder's name may have spaces. */
 const FRAME = /(?:\(|^\s*at (?:async )?|(?<![\w:%./\\-]))((?:file:\/\/\/?)?(?:[A-Za-z]:(?=[\\/]))?[^\n():]+):(\d+):\d+\)?$/gm;
@@ -188,7 +191,7 @@ const nodeSpec: Reader = (out, root) => {
     const m = /^test at (.+):(\d+):\d+\n\W{0,3} ?(.+?)(?: \([\d.]+ms\))?\n([\s\S]*)$/.exec(b);
     if (!m) continue;
     const at = place(root, m[4], FRAME), file = inside(root, m[1]) ?? undefined;
-    failures.push({ name: m[3], file: at.file ?? file, line: at.line ?? Number(m[2]), message: firstLine(m[4]), id: file });
+    failures.push({ name: m[3], file: at.file ?? file, line: at.line ?? Number(m[2]), message: firstLine(m[4]), id: file, ...(at.code && { code: at.code }) });
   }
   // A group counts as failed when a test in it failed. Only the tests themselves are listed.
   return { runner: 'node --test', found: true, passed: count(out, /^\W{0,3} ?pass (\d+)$/m), failed: fail + num(/^\W{0,3} ?cancelled (\d+)$/m.exec(out)?.[1]), skipped: num(/^\W{0,3} ?skipped (\d+)$/m.exec(out)?.[1]) + num(/^\W{0,3} ?todo (\d+)$/m.exec(out)?.[1]), failures };
@@ -202,7 +205,7 @@ const nodeTap: Reader = (out, root) => {
     if (/^\s*type: 'suite'/m.test(m[3]) || /subtests? failed/.test(m[3])) continue;
     const loc = /location: '(.+):(\d+):\d+'/.exec(m[3]), at = place(root, m[3], FRAME), file = loc ? inside(root, loc[1]) ?? undefined : undefined;
     const said = /^\s*error: (?:'(.*)'|"(.*)")$/m.exec(m[3]), long = /^\s*error: \|-\n\s*(.+)$/m.exec(m[3]), kind = /^\s*name: '(.+)'$/m.exec(m[3])?.[1];
-    failures.push({ name: m[2].replace(/ # .*$/, ''), file: at.file ?? file, line: at.line ?? (loc ? Number(loc[2]) : undefined), message: `${kind ? `${kind}: ` : ''}${said?.[1] ?? said?.[2] ?? long?.[1] ?? ''}`, id: file });
+    failures.push({ name: m[2].replace(/ # .*$/, ''), file: at.file ?? file, line: at.line ?? (loc ? Number(loc[2]) : undefined), message: `${kind ? `${kind}: ` : ''}${said?.[1] ?? said?.[2] ?? long?.[1] ?? ''}`, id: file, ...(at.code && { code: at.code }) });
   }
   return { runner: 'node --test', found: true, passed: count(out, /^# pass (\d+)$/m), failed: fail + num(/^# cancelled (\d+)$/m.exec(out)?.[1]), skipped: num(/^# skipped (\d+)$/m.exec(out)?.[1]) + num(/^# todo (\d+)$/m.exec(out)?.[1]), failures };
 };
@@ -232,7 +235,7 @@ const pytest: Reader = (out, root) => {
   for (const m of out.matchAll(/^(FAILED|ERROR) (\S+?)(?: - (.*))?$/gm)) {
     const [file, ...rest] = m[2].split('::'), body = parts.get(rest.join('.') || file) ?? parts.get(rest.at(-1) ?? '') ?? '';
     const at = place(root, body, /^(\S+?):(\d+): /gm, true), said = /^E +(.+)$/m.exec(body)?.[1];
-    failures.push({ name: rest.join('.') || file, file: at.file ?? inside(root, file) ?? undefined, line: at.line, message: said ?? m[3] ?? '', id: m[2] });
+    failures.push({ name: rest.join('.') || file, file: at.file ?? inside(root, file) ?? undefined, line: at.line, message: said ?? m[3] ?? '', id: m[2], ...(at.code && { code: at.code }) });
   }
   return { runner: 'pytest', found: true, passed: n('passed'), failed: n('failed') + n('errors?'), skipped: n('skipped') + n('xfailed') + n('deselected'), failures };
 };
@@ -392,8 +395,12 @@ export const cutsTests = (command: string) => /\b(node --test|(npm|pnpm|yarn)(\.
 export const QUIET_MS = 30_000;
 const DEFINED = /(?:^|[^\w.])(?:test|it)(?:\.\w+)?\(\s*(?:'((?:[^'\\]|\\.)+)'|"((?:[^"\\]|\\.)+)"|`((?:[^`\\]|\\.)+)`)|^[ \t]*(?:async )?def (test_\w+)/gm;
 
+/** The names of the tests a file defines. Those that are skipped, or stand in a comment, are not run, so they are left out. */
+export const testsIn = (text: string): string[] => [...text.matchAll(DEFINED)].filter(m => !/\.(?:skip|todo)\(/.test(m[0]) && !/^\s*(?:\/\/|\*|#)/.test(text.slice(text.lastIndexOf('\n', m.index! + (m[0][0] === '\n' ? 1 : 0)) + 1, m.index! + m[0].length)))
+  .filter(m => !m[4] || !/@(?:[\w.]+\.)?skip\w*(?:\([^\n]*\))?\s*$/.test(text.slice(0, m.index))).map(m => (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\\(.)/g, '$1'));
+
 /** The project's test files, as far as they are where tests usually are. */
-function testFiles(look: Look): string[] {
+export function testFiles(look: Look): string[] {
   const files: string[] = [];
   const walk = (dir: string, deep: number, inTests: boolean) => {
     for (const e of look.names(dir)) {
@@ -407,18 +414,20 @@ function testFiles(look: Look): string[] {
   return files;
 }
 
+/** The tests that had ended, as they were printed. Node sums up when it is told to end, and would count whole files as tests there. */
+export const ended = (outIn: string) => [...clean(outIn).split(/^\W*(?:Interrupted while running|failing tests):/m)[0].matchAll(ENDED)].map(m => ({ name: (m[2] ?? m[4] ?? m[5].split('::').at(-1)!).trim(), ok: m[1] ? /[✔✓]/.test(m[1]) : m[3] ? m[3] === 'ok' : m[6] === 'PASSED' }));
+
 /**
  * What is known of a test run that was stopped because it did not end: what had passed and failed until then, and which test
  * it hangs in, which is the one that stands after the last one that ended. Null when no test had ended yet.
  */
 export function unfinished(outIn: string, look: Look): string | null {
-  // Node sums up when it is told to end, and would count whole files as tests there.
-  const ended = [...clean(outIn).split(/^\W*(?:Interrupted while running|failing tests):/m)[0].matchAll(ENDED)].map(m => ({ name: (m[2] ?? m[4] ?? m[5].split('::').at(-1)!).trim(), ok: m[1] ? /[✔✓]/.test(m[1]) : m[3] ? m[3] === 'ok' : m[6] === 'PASSED' }));
-  if (!ended.length) return null;
-  const names = new Set(ended.map(e => e.name)), bad = [...new Set(ended.filter(e => !e.ok).map(e => e.name))], good = ended.filter(e => e.ok).length;
+  const done = ended(outIn);
+  if (!done.length) return null;
+  const names = new Set(done.map(e => e.name)), bad = [...new Set(done.filter(e => !e.ok).map(e => e.name))], good = done.filter(e => e.ok).length;
   const said = [`RESULT: IT NEVER CAME TO ITS END. Until then ${plural(good, 'test')} passed and ${bad.length} failed.`];
   let hangs: Failure | undefined, home = '';
-  for (const e of [...ended].reverse()) {
+  for (const e of [...done].reverse()) {
     for (const file of testFiles(look)) {
       const text = look.text(file), all = [...text.matchAll(DEFINED)].map(m => ({ name: (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\\(.)/g, '$1'), line: text.slice(0, m.index! + m[0].length).split('\n').length }));
       const i = all.findIndex(t => t.name === e.name);

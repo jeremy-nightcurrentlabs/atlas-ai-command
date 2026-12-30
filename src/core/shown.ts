@@ -38,8 +38,8 @@ export function takePictures(v: unknown): string[] {
   });
 }
 
-/** Can this brain look at a picture? Only a model on this PC that has its picture-reading file. */
-export const canSee = (b: Brain | undefined): boolean => !!b && !b.pool && b.row.kind === 'builtin-text' && !!b.row.config.mmprojPath && b.caps.sees !== false;
+/** Can this brain look at a picture? A model on this PC that has its picture-reading file, or one on the internet whose company says so. */
+export const canSee = (b: Brain | undefined): boolean => !!b && !b.pool && ((b.row.kind === 'builtin-text' && !!b.row.config.mmprojPath && b.caps.sees !== false) || (b.row.kind === 'online' && b.row.config.knows?.sees === true));
 
 /** How many pictures a model with this much memory is shown at once. */
 export const roomFor = (memory: number) => Math.max(1, Math.min(MOST_SHOWN, Math.floor(memory * 0.3 / SHOWN_TOKENS)));

@@ -59,9 +59,20 @@ export function codeBlock(text, language) {
 const LANG_WORD = { javascript: 'JavaScript', typescript: 'TypeScript', html: 'HTML', css: 'CSS', json: 'JSON', markdown: 'Markdown', python: 'Python', text: 'Plain text', csv: 'Table of values', yaml: 'YAML', shell: 'Shell script', powershell: 'PowerShell', sql: 'SQL', xml: 'XML', csharp: 'C#', cpp: 'C++' };
 export const languageWord = l => LANG_WORD[l] || (l ? l.charAt(0).toUpperCase() + l.slice(1) : 'Plain text');
 
+const IN_NAME = /[\p{L}\p{N}_$]/u;
+/** The name in the code at a place in the text, or ''. */
+export function nameAt(text, at) {
+  let from = at, to = at;
+  while (from > 0 && IN_NAME.test(text[from - 1])) from--;
+  while (to < text.length && IN_NAME.test(text[to])) to++;
+  const name = text.slice(from, to);
+  return /^\p{N}/u.test(name) || name.length > 200 ? '' : name;
+}
+
 /**
- * Make an editor. o: { text, language, readOnly, onChange(text), onSave(), onCursor(line, col) }.
- * Returns { el, value(), setValue(t), focus(), goTo(line), find(query, step), setReadOnly(b) }.
+ * Make an editor. o: { text, language, readOnly, onChange(text), onSave(), onCursor(line, col), onName(name, line), choices(chosen) }.
+ * onName: a name was pressed with Ctrl held. choices: the buttons for the small bar on chosen text, or null for none.
+ * Returns { el, value(), setValue(t), renew(t), place(), focus(), goTo(line), find(query, step), setReadOnly(b), chosen() }.
  */
 export function makeEditor(o) {
   const gutter = h('div', { class: 'ed-gutter', 'aria-hidden': 'true' });
@@ -70,6 +81,8 @@ export function makeEditor(o) {
   const body = h('div', { class: 'ed-body' }, paint, area);
   const scroll = h('div', { class: 'ed-scroll' }, h('div', { class: 'ed-inner' }, gutter, body));
   const el = h('div', { class: 'editor' }, scroll);
+  let place = [0, 0];
+  scroll.addEventListener('scroll', () => { if (el.isConnected) place = [scroll.scrollLeft, scroll.scrollTop]; });
   let lines = 0, raf = 0, leaveNext = false;
 
   const repaint = () => {
@@ -91,6 +104,42 @@ export function makeEditor(o) {
     const before = area.value.slice(0, area.selectionStart).split('\n');
     o.onCursor(before.length, before[before.length - 1].length + 1);
   };
+  /** What is chosen: { text, from, to, name, line }. name: the one name that is chosen, or where the cursor stands. */
+  const chosen = () => {
+    const v = area.value, a = area.selectionStart, b = area.selectionEnd, text = v.slice(a, b);
+    const from = v.slice(0, a).split('\n').length, name = nameAt(v, a);
+    // A choice that ends at the start of a line does not mean that line.
+    return { text, from, to: from + text.replace(/\n$/, '').split('\n').length - 1, line: from, name: !text || text === name ? name : '' };
+  };
+
+  // The small bar on chosen text. It is inside the page of the editor, so it moves along when the text is scrolled.
+  const bar = h('div', { class: 'wi-bar', role: 'toolbar', 'aria-label': 'What to do with the chosen text', hidden: true });
+  const hideBar = () => { bar.hidden = true; };
+  const showBar = () => {
+    const c = chosen(), list = c.text.trim() ? o.choices?.(c) : null;
+    if (!list?.length) { hideBar(); return; }
+    bar.replaceChildren(...list);
+    bar.hidden = false;
+    bar.style.maxWidth = `${Math.max(200, Math.min(720, scroll.clientWidth - gutter.offsetWidth - 24))}px`;
+    // Above the first chosen line, or under the last one, and always where it can be seen.
+    const lh = lineHeight(), pad = 12, tall = bar.offsetHeight + 6, top = pad + (c.from - 1) * lh - tall, under = pad + c.to * lh + 6;
+    const low = scroll.scrollTop + scroll.clientHeight - tall;
+    bar.style.top = `${top >= scroll.scrollTop ? top : under <= low ? under : scroll.scrollTop + 6}px`;
+    const first = area.value.lastIndexOf('\n', area.selectionStart - 1) + 1, probe = h('span', { text: area.value.slice(first, area.selectionStart).replace(/\t/g, '  ') });
+    paint.append(probe); const x = probe.offsetWidth; probe.remove();
+    const left = scroll.scrollLeft, room = scroll.clientWidth - gutter.offsetWidth - bar.offsetWidth - 10;
+    bar.style.insetInlineStart = `${Math.max(left + 8, Math.min(14 + x, left + room))}px`;
+  };
+  body.append(bar);
+  // Shown when the choice is made, not while it is being made.
+  area.addEventListener('pointerup', () => setTimeout(showBar));
+  area.addEventListener('keyup', e => { if (e.shiftKey || e.key === 'Shift') showBar(); else if (area.selectionStart === area.selectionEnd) hideBar(); });
+  area.addEventListener('pointerdown', hideBar);
+  area.addEventListener('input', hideBar);
+  el.addEventListener('focusout', e => { if (!el.contains(e.relatedTarget)) hideBar(); });
+  bar.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); hideBar(); area.focus({ preventScroll: true }); } });
+  area.addEventListener('click', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) { const c = chosen(); if (c.name) o.onName?.(c.name, c.line); } });
+
   const insert = text => {
     // Typing through the browser keeps Undo working.
     if (!document.execCommand || !document.execCommand('insertText', false, text)) area.setRangeText(text, area.selectionStart, area.selectionEnd, 'end');
@@ -104,7 +153,9 @@ export function makeEditor(o) {
   area.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 's') { e.preventDefault(); o.onSave?.(); return; }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') { e.preventDefault(); o.onFind?.(); return; }
-    if (e.key === 'Escape') { leaveNext = true; return; }       // Escape, then Tab, leaves the editor by keyboard
+    // The small bar by keyboard. It would otherwise only be reached with a mouse.
+    if ((e.ctrlKey || e.metaKey) && e.key === '.') { e.preventDefault(); showBar(); bar.querySelector('button')?.focus(); return; }
+    if (e.key === 'Escape') { hideBar(); leaveNext = true; return; }       // Escape, then Tab, leaves the editor by keyboard
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (leaveNext || area.readOnly) { leaveNext = false; return; }
       e.preventDefault();
@@ -143,6 +194,11 @@ export function makeEditor(o) {
     el,
     value: () => area.value,
     setValue(t) { area.value = t; lines = 0; repaint(); },
+    /** The text as it is on disk now: the place in it stays. */
+    renew(t) { const a = area.selectionStart, b = area.selectionEnd, y = scroll.scrollTop, x = scroll.scrollLeft; this.setValue(t); area.setSelectionRange(Math.min(a, t.length), Math.min(b, t.length)); scroll.scrollTo(x, y); },
+    chosen,
+    /** Where the person was in the text. An element that is taken off the page and put back forgets it. */
+    place() { scroll.scrollTo(place[0], place[1]); },
     focus: () => area.focus({ preventScroll: true }),
     setReadOnly(b) { area.readOnly = !!b; },
     goTo(line) {
