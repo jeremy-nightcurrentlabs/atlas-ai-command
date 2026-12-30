@@ -49,7 +49,7 @@ test('what the project\'s own tests let through comes back to the model, and a r
   try {
     const dir = tmpDir('blind project'); fs.mkdirSync(path.join(dir, 'test')); fs.writeFileSync(path.join(dir, 'slug.js'), 'exports.slug = s => s;\n'); fs.writeFileSync(path.join(dir, 'test/slug.test.js'), TEST);
     const w = core.workspaces.add(dir, true, 'slugs'); core.parts.terminal.allow(w.id); let asked = 0; core.tools.on('ask', (id: string) => { asked++; setImmediate(() => core.tools.answer(id, true, false, true)); });
-    core.store.setSetting('solutions.on', true);
+    core.store.setSetting('solutions.on', true); assert.equal(core.store.getSetting('tests.fromRequest', false), false, 'off unless the owner wants it'); core.store.setSetting('tests.fromRequest', true);
     core.tools.setPolicy('write_file', 'allow');
     const id = core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(5000, ['--delay', '2']), ctx: 32_768 } }).row.id, seen: any[][] = []; let steps: any[] = [], tester = ANSWER, asks: any[] = [];
     (core.brains.get(id) as any).chat = async (req: any, ctx: any) => {

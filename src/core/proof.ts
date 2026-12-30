@@ -131,6 +131,7 @@ export function ready(line: string, check: Check): Ready {
   if (!/\.html?$/i.test(check.page)) throw new Error('give "page", the page to open, for example "index.html".');
   if (!check.expect.length) throw new Error(`say in "expect" what must be true after the steps: ${FORMS}.`);
   if (check.steps.length > MOST_CHECK_STEPS) throw new Error(`a check has at most ${MOST_CHECK_STEPS} steps. Do only what this line says, on the freshly opened page.`);
+  if (check.steps.some(s => /\bnew\s+(?:Drag|Mouse|Pointer|Touch)Event\b/.test(s))) throw new Error('a made-up mouse event proves nothing: the page can answer it and still not work with a real mouse. Use the steps of a person: "drag Milk to Eggs", "click Save", "double click Milk".');
   const steps = parseSteps(check.steps), asked = wantsOf(check.expect.map(e => mend(e, steps)), steps.some(s => s.do === 'js')), asks = asked.filter(w => w.kind !== 'looks'), has = (k: Want['kind']) => wants.some(w => w.kind === k); let wants = asked;
   // Reading a value is nothing the person does, unless the script itself clicks or sets something.
   const acts = (s: Step) => s.do !== 'wait' && s.do !== 'look' && s.do !== 'reload' && (s.do !== 'js' || /\bclick\s*\(|dispatchEvent|\.(?:value|checked)\s*=[^=]/.test(s.text));

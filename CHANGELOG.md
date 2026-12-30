@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **A finished page is used by somebody who has not seen its code:** when a model has built or changed a web page and its own checks all pass, a second helper gets only your request and the page, and uses it with mouse and keys like a person. What does not work goes back to be repaired. A made-up mouse event no longer counts as proof that something can be dragged or clicked.
+- **Tests written from your request alone are now off:** in nine finished jobs where such tests failed, they led to no repair and once to a page of results that was right before and wrong after.
 - **Asked again after reading from outside:** when Atlas has read a web page, a GitHub issue or anything else from outside, "Yes, for this session" no longer counts for commands in that answer. Atlas asks about each one and says why, because such a text could try to talk a model into something.
 - **Atlas is simpler: CodeForge and the Training Academy are gone.** Pick a model, open a project and start: there are no training screens and no repair switches any more. Atlas still runs your project's tests itself and has the model repair what fails. The coding comparisons that stood under CodeForge are gone with it. Nothing on your PC was deleted: trained adapters, results and downloads stay in Atlas's data folder.
 - **Adapters moved:** an adapter that was in use stays in use. Adding one, or turning one on or off, is now under **Brains**, folded shut at the end of the screen. Atlas no longer tests whether an adapter helps, so your own yes is enough to turn one on.
