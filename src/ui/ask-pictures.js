@@ -15,7 +15,7 @@ const KINDS = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 export const sees = b => !!b && !b.pool && b.kind === 'builtin-text' && !!b.config?.mmprojPath;
 
 /** The picture, drawn anew as a JPEG with its longest side at most LONGEST. Gives a data: address, or throws a plain sentence. */
-async function drawn(blob) {
+export async function drawn(blob) {
   let pic;
   try { pic = await createImageBitmap(blob); } catch { throw new Error('That file could not be read as a picture. PNG, JPEG, WebP and GIF pictures work.'); }
   try {

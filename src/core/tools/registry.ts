@@ -247,6 +247,8 @@ export class Tools extends EventEmitter {
 
   // ---------- asking the owner
 
+  /** Words of strangers came with the question itself, such as a file or a photo: from the first step on, the same holds as after a tool that is `theirs`. */
+  strangers(answer: string) { this.wary.add(answer); this.outside.add(answer); }
   /** An answer has ended: a yes that was for that answer only ends with it. */
   jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); this.outside.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(w => { const { done, trustKey, def, ctx, args, first, ...a } = w; return { ...a, scopes: this.scopesOf(w) }; }); }

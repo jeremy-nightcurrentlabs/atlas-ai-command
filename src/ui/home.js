@@ -6,6 +6,7 @@ import { locale } from './words.js';
 import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
 import { downloadText } from './answer-tools.js';
+import { drawn } from './ask-pictures.js';
 
 let live = null;
 let view = null, error = '';
@@ -92,13 +93,17 @@ export const assistant = {
     a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
     a.send = h('button', { type: 'submit', class: 'btn primary round', 'data-key': 'home-send', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
     a.clear = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-clear', hidden: true }, icon('plus', 16), h('span', { text: 'New conversation' }));
-    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); if (view) view.talk = []; draw(); }));
+    a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); for (const f of [...held]) takeOff(f); if (view) view.talk = []; draw(); }));
     a.chips = h('div', { class: 'home-chips try-examples', id: 'home-chips', role: 'group' });
     a.more = h('button', { type: 'button', class: 'pick-pill', 'data-key': 'home-examples', 'aria-controls': 'home-chips', onclick: () => { a.wide = !a.wide; drawChips(); a.follow.wrote(); } }, icon('wand', 16), h('span', { text: 'Examples' }));
     a.now = h('div', { class: 'home-now' });
+    a.pick = h('input', { type: 'file', multiple: true, hidden: true, accept: ACCEPT, 'aria-hidden': 'true', tabindex: -1, onchange: e => { attach([...e.target.files]); e.target.value = ''; } });
+    a.add = h('button', { type: 'button', class: 'pick-pill home-add', 'data-key': 'home-attach', title: 'Attach a picture or a document. You can also paste one, or drop it here.', onclick: () => a.pick.click() }, icon('plus', 17), h('span', { text: 'Attach' }));
+    a.files = h('div', { class: 'home-files', hidden: true });
     a.form = h('form', { class: 'home-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } }, h('div', { class: 'composer' },
-      h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.input,
-      h('div', { class: 'composer-row' }, a.more, h('span', { class: 'grow' }), a.send)));
+      h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.files, a.input, a.pick,
+      h('div', { class: 'composer-row' }, a.add, a.more, h('span', { class: 'grow' }), a.send)));
+    takesFiles();
     // A press anywhere in the box that is not a control goes to the words.
     a.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, label, textarea')) a.input.focus(); });
     a.trouble = h('p', { class: 'note bad', role: 'alert', hidden: true });
@@ -116,12 +121,70 @@ export const assistant = {
 };
 
 async function send(text, btn = a.send) {
-  text = text.trim(); if (!text || btn.disabled) return;
+  const files = btn === a.send ? [...held] : [];
+  text = text.trim(); if (!(text || files.length) || btn.disabled) return;
+  if (files.some(f => !f.id)) { toast('One moment: your file is still being read.'); return; }
   btn.disabled = true; a.trouble.hidden = true; a.follow.start();
-  try { await say(text); if (a.input.value.trim() === text) a.input.value = ''; }
-  catch (e) { if (!e.cancelled) { a.trouble.textContent = e.message; a.trouble.hidden = false; } }
+  try {
+    if (files.length) { await api('/api/home-files/say', { method: 'POST', body: { text, files: files.map(f => f.id) } }); held = held.filter(f => !files.includes(f)); drawFiles(); }
+    else await say(text);
+    if (a.input.value.trim() === text) a.input.value = '';
+  }
+  // The box says already why a picture cannot be looked at. It is asked again each time, because a model that can see may have been added.
+  catch (e) { if (e.status === 409 && files.some(f => f.blind)) toast('Take the picture off first, or add a model that can see it.', true); else if (!e.cancelled) { a.trouble.textContent = e.message; a.trouble.hidden = false; } }
   btn.disabled = false;
   if (btn === a.send) a.input.focus();
+}
+
+// Pictures and documents that go with the next words. They are read by the core as soon as they are chosen, so that what does not work is said at once.
+const MOST_FILES = 4, MOST_BYTES = 25_000_000, ACCEPT = 'image/png,image/jpeg,image/webp,.pdf,.txt,.md,.csv,.html,.htm,application/pdf,text/plain,text/markdown,text/csv,text/html';
+let held = [];           // { name, id?, pic?, word?, note?, blind?, of?, unit? }: without an id it is still being read
+const base64 = blob => new Promise((ok, bad) => { const r = new FileReader(); r.addEventListener('load', () => ok(String(r.result).replace(/^[^,]*,/, ''))); r.addEventListener('error', () => bad(new Error('That file could not be read.'))); r.readAsDataURL(blob); });
+async function attach(files) {
+  a.trouble.hidden = true;
+  for (const blob of files) {
+    if (held.length >= MOST_FILES) { toast(`At most ${MOST_FILES} files go with one message.`, true); break; }
+    const f = { name: blob.name || 'Pasted picture' }; held.push(f); drawFiles();
+    try {
+      let data;
+      if (/^image\//.test(blob.type)) { const d = await drawn(blob); f.pic = d.url; drawFiles(); data = d.url.replace(/^[^,]*,/, ''); }
+      else { if (blob.size > MOST_BYTES) throw new Error('This file is too big. I read PDFs of up to 25 MB.'); data = await base64(blob); }
+      const got = await api('/api/home-files', { method: 'POST', body: { name: f.name, data } });
+      if (held.includes(f)) Object.assign(f, got); else api('/api/home-files/' + got.id, { method: 'DELETE' }).catch(() => {});
+    } catch (e) { held = held.filter(x => x !== f); if (!e.cancelled) { a.trouble.textContent = `${f.name}: ${e.message}`; a.trouble.hidden = false; } }
+    drawFiles();
+  }
+  a.input.focus();
+}
+function takeOff(f) { held = held.filter(x => x !== f); if (f.id) api('/api/home-files/' + f.id, { method: 'DELETE' }).catch(() => {}); drawFiles(); }
+function drawFiles() {
+  a.files.hidden = !held.length; a.add.disabled = held.length >= MOST_FILES;
+  const words = [...new Set(held.filter(f => f.id && !f.blind).map(f => f.word))], blind = held.find(f => f.blind);
+  swap(a.files, h('ul', { 'aria-label': 'What goes with your message' }, held.map((f, i) => h('li', { class: 'home-file' },
+    f.pic ? h('img', { src: f.pic, alt: '' }) : icon('file', 20),
+    h('span', { class: 'home-file-words' }, h('span', { class: 'home-file-name', text: f.name }), f.id ? f.kind === 'paper' && f.unit === 'page' ? h('span', { class: 'row-sub', text: plural(f.of, 'page') }) : null : h('span', { class: 'row-sub', text: 'Reading...' })),
+    h('button', { type: 'button', class: 'home-file-off', 'data-key': 'home-file-off-' + i, title: 'Take this off', 'aria-label': `Take ${f.name} off`, onclick: () => { takeOff(f); a.input.focus(); } }, icon('cross', 14))))),
+  held.filter(f => f.note).map(f => h('p', { class: 'home-file-note', text: f.note })),
+  blind ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, blind.word, ' ', h('a', { href: '#/models', 'data-key': 'home-file-models', text: 'Open Models' }))) : null,
+  words.map(w => h('p', { class: 'home-file-note', role: 'status', text: w })));
+}
+/** Pasting into the box, and dropping anywhere on the conversation. Words go where they always went. */
+function takesFiles() {
+  const files = l => [...(l || [])].filter(x => x.kind === undefined || x.kind === 'file').map(x => (x.getAsFile ? x.getAsFile() : x)).filter(Boolean), has = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  a.input.addEventListener('paste', e => { const got = files(e.clipboardData?.items); if (got.length && !e.clipboardData.getData('text/plain')) { e.preventDefault(); attach(got); } });
+  for (const el of [a.log, a.form]) {
+    el.addEventListener('dragover', e => { if (has(e)) { e.preventDefault(); a.form.classList.add('home-over'); } });
+    el.addEventListener('dragleave', () => a.form.classList.remove('home-over'));
+    el.addEventListener('drop', e => { a.form.classList.remove('home-over'); if (!has(e)) return; e.preventDefault(); attach(files(e.dataTransfer.files)); });
+  }
+}
+/** What the person sent, in their line. A picture the conversation no longer holds is only named. */
+function givenOf(g) {
+  const chip = () => h('span', { class: 'home-file' }, icon(g.kind === 'picture' ? 'picture' : 'file', 18), h('span', { class: 'home-file-name', text: g.name }));
+  if (g.kind !== 'picture') return chip();
+  const img = h('img', { class: 'home-pic', src: `/api/home-files/${g.id}/picture`, alt: g.name });
+  img.addEventListener('error', () => img.replaceWith(chip()));
+  return img;
 }
 
 function bubble(t) {
@@ -129,6 +192,7 @@ function bubble(t) {
   if (!el) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
       h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })),
+      t.given ? h('div', { class: 'home-given' }, t.given.map(givenOf)) : null,
       t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
       t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,
       t.text ? h('div', { class: 'text' }, t.from === 'you' ? t.text : withLinks(t.text)) : null);

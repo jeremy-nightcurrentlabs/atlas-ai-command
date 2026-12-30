@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
+import type { Given } from '../home/papers.ts';
 import { Conversations, type RoomReply, type RoomVoice } from '../channels/conversations.ts';
 import { MatrixChannel, MatrixProblem, matrixFile } from '../channels/matrix.ts';
 import { KINDS, Rooms } from '../channels/rooms.ts';
@@ -94,7 +95,8 @@ async function install(d: PartDeps) {
     /** Who Atlas knows of the people in a room, or null when that is not known. */
     present: (space: string) => conv.present(space),
     /** The owner writes on a screen of this PC. The same conversation as in a chat room. */
-    here: (space: string, text: string, reply: RoomReply) => conv.here(space, text, reply),
+    here: (space: string, text: string, reply: RoomReply, given?: Given[]) => conv.here(space, text, reply, given),
+    given: (space: string) => conv.given(space), chosenHere: (space: string) => conv.chosenHere(space),
     voice: (kind: string, voice: RoomVoice) => conv.addChannel(kind, voice),
     /** Is this a chat, in a room or on the Home screen? */
     isRoom: (space: string) => typeof space === 'string' && conv.mine(space),

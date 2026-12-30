@@ -659,12 +659,15 @@ function install(d: PartDeps) {
   // ---------- the Home screen
 
   type Sent = { name: string; text: string };
-  type Line = { id: number; from: 'you' | 'atlas'; text: string; at: number; picture?: string; file?: Sent };
+  type Attached = { id: string; name: string; kind: 'picture' | 'paper' };
+  type Line = { id: number; from: 'you' | 'atlas'; text: string; at: number; picture?: string; file?: Sent; given?: Attached[] };
   const talk: Line[] = []; let n = Date.now(), typing = false;       // numbers go on after a restart, so an open screen never takes a new line for an old one
-  const put = (from: Line['from'], text: string, picture?: string, file?: Sent) => { talk.push({ id: ++n, from, text, at: rem.now(), ...(picture ? { picture } : {}), ...(file ? { file } : {}) }); while (talk.length > 80) talk.shift(); tell('home', { line: talk.at(-1) }); };
+  const put = (from: Line['from'], text: string, picture?: string, file?: Sent, given?: Attached[]) => { talk.push({ id: ++n, from, text, at: rem.now(), ...(picture ? { picture } : {}), ...(file ? { file } : {}), ...(given?.length ? { given } : {}) }); while (talk.length > 80) talk.shift(); tell('home', { line: talk.at(-1) }); };
   const reply = { say: async (t: string) => put('atlas', t), typing: async (on: boolean) => { if (on !== typing) { typing = on; tell('home', { typing: on }); } }, picture: async (png: Buffer, caption: string) => put('atlas', caption, `data:image/png;base64,${png.toString('base64')}`),
     file: async (f: { name: string; data: Buffer }) => put('atlas', '', undefined, { name: f.name, text: f.data.toString('utf8') }) };
   core.parts.channels?.voice('home', () => reply);
+  /** The owner's words with files, as a line on the screen, and then to the conversation (parts/files.ts). */
+  core.parts.home.hand = (text: string, given: (Attached & Record<string, unknown>)[]) => { put('you', text, undefined, undefined, given.map(({ id, name, kind }) => ({ id, name, kind }))); core.parts.channels.here(HERE, text, reply, given).catch(() => {}); };
 
   const words = (b: any, max = 300): string => { if (typeof b?.text !== 'string' || !b.text.trim()) throw d.fail(400, 'Type a few words first.'); if (b.text.length > max) throw d.fail(400, `That is too long. Use up to ${max} letters.`); return b.text.trim(); };
   const kindOf = (v: unknown): 'item' | 'car' => { if (v !== 'item' && v !== 'car') throw d.fail(400, 'Choose things or cars.'); return v; };

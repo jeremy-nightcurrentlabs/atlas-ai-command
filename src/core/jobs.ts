@@ -17,6 +17,7 @@ import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
 import { isTest } from './codemap.ts';
+import { Papers } from './home/papers.ts';
 import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
@@ -235,11 +236,15 @@ export class Jobs extends EventEmitter {
     // Pictures the person put in the request: only the owner's own, and a helper never gets them.
     const pics = who === 'owner' && !a.helper && !a.theirTools && a.messages.some(m => m.role === 'user' && !!m.images?.length);
     if (!pics) for (const m of a.messages) delete m.images;
+    // Files too, and they stay on this PC like the pictures do, unless the brain that was chosen is one elsewhere.
+    const papers = who === 'owner' && !a.helper && !a.theirTools && a.messages.some(m => m.role === 'user' && !!m.papers?.length);
+    if (!papers) for (const m of a.messages) delete m.papers;
     // Atlas chooses: with pictures it takes a model on this PC that can see, a loaded one first. Without one, the usual choice.
     const eye = pics && a.brainId === AUTO ? this.eye() : undefined;
     const placed = !eye && a.brainId === AUTO && mesh ? mesh.place({ kind: 'text', userId: who, sized: sized!, convo,
       hands: !!a.workspaceId || !!a.tools, stay: a.messages.some(m => m.role === 'tool' || !!m.toolCalls?.length) }) : null;
     const brain = eye ?? placed?.brain ?? this.need(a.brainId, 'text');
+    if (papers && brain.pool) throw Object.assign(new Error('Your file stays on this PC, and there is no brain here that can read it. Add one on the Models screen.'), { status: 409 });
     const job = this.blank('text', { ...a, brainId: brain.row.id }, brain);
     if (placed) { job.auto = true; job.route = placed.route; job.ask = placed.ask; }
     // A helper reads files and works in several rounds: its first words say little about how long it takes or how much it must keep in mind.
@@ -247,6 +252,7 @@ export class Jobs extends EventEmitter {
     job.task = job.sized?.task; job.convo = convo;
     job.messages = a.messages;
     if (pics) this.shown.takeIn(job.id, job.messages);       // the pictures stay in memory; the turns keep a key
+    if (papers) this.papers.takeIn(job.id, job.messages);
     job.maxTokens = maxTokens;
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
     if (Number.isInteger(a.seed)) job.seed = a.seed;
@@ -264,10 +270,12 @@ export class Jobs extends EventEmitter {
     if (a.here) job.awayTried = true;                        // asked for on this PC only: the pool is never asked
     job.useTools = a.theirTools ? false : a.tools === true ? true : Array.isArray(a.tools) && a.tools.length <= 64 && a.tools.every(t => typeof t === 'string' && t.length <= 48) ? a.tools : false;
     job.workspaceId = typeof a.workspaceId === 'string' && /^[0-9a-f]{12}$/.test(a.workspaceId) ? a.workspaceId : undefined;
-    try { return this.begin(job); } catch (e) { this.shown.end(job.id); throw e; }
+    try { return this.begin(job); } catch (e) { this.shown.end(job.id); this.papers.end(job.id); throw e; }
   }
   /** Pictures people put in their requests. In memory only (see shown.ts). */
   shown = new Shown();
+  /** Files people gave with their questions. In memory only as well (see home/papers.ts). */
+  papers = new Papers();
   /** A brain on this PC that can see and that this request may use: one that is loaded first. */
   private eye(): Brain | undefined {
     const loaded = new Set(this.d.governor.snapshot().loaded.map((l: any) => l.brainId));
@@ -439,7 +447,7 @@ export class Jobs extends EventEmitter {
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
   private consider(job: Job, inLine = false): boolean {
     if (job.kind === 'video') return false;
-    if (this.shown.has(job.id)) return false;      // a picture the person sent never leaves this PC
+    if (this.shown.has(job.id) || this.papers.has(job.id)) return false;      // a picture or a file the person sent never goes to another PC
     if (job.unclear) return false;         // first this PC's own rules, then perhaps another PC
     const mesh = this.d.mesh?.();
     if (job.auto && mesh) {
@@ -573,7 +581,8 @@ export class Jobs extends EventEmitter {
             this.save(job);
             return true;
           };
-          if (known && !job.toolSteps) await compact(Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.useTools ? 0.45 : 1)));
+          if (known && !job.toolSteps) await compact(Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.useTools ? 0.45 : 1) * (this.papers.has(job.id) ? 0.55 : 1)));
+          if (job.messages!.some(m => m.theirs)) this.d.tools?.strangers(job.id);
           let halved = 0, lost: Error | null = null;
           // Said with the instructions and not kept: it is looked up again whenever the work starts. A PC in the pool never gets it.
           // A brain the owner connected themselves does, as it gets what read_file gives it.
@@ -640,13 +649,13 @@ export class Jobs extends EventEmitter {
             const sight = job.partial ? undefined : this.sights.get(job.id);
             // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
             const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
-            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about)) : job.messages!;
+            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about) - this.papers.into(job.messages!, memory).size) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];
             const base = [...withAbout(fit), ...list];
             const seeing = sight ? [...base, { role: 'user' as const, own: true, content: LOOK_AT(sight.map(p => p.of)), images: sight.map(p => 'data:image/jpeg;base64,' + p.data) }] : base;
-            const told = this.shown.into(seeing, eyes, mostMine);
+            const told = this.shown.into(this.papers.into(seeing, memory).messages, eyes, mostMine);
             if (told.blind) note(job.noEyes ? 'the model could not take your picture, so it went by your words' : 'this model cannot see pictures, so it went by your words');
             if (told.gone) note('a picture you sent was no longer there, so the model went by your words');
             let sent = !job.partial && (few || last || job.wordless) ? [...told.messages, { role: 'user' as const, own: true, content: few && !job.wordless ? fewLeft(most - job.toolSteps) : CLOSE }] : told.messages;
@@ -709,6 +718,7 @@ export class Jobs extends EventEmitter {
                 if ((e as any).tooLong) job.handWhy = 'tooLong'; else if (specs.length && NO_TOOLS.test((e as Error).message)) job.handWhy = 'noTools';
                 throw job.handWhy ? Object.assign(e as Error, { final: true }) : e;
               }
+              if (!ac.signal.aborted && !job.partial && (e as any).tooLong && this.papers.less(job.id)) { note('read less of your file at once to fit this model\'s memory'); continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && fit !== job.messages && (job.squeeze ?? 1) > 0.4) { job.squeeze = (job.squeeze ?? 1) * 0.75; continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && job.toolSteps && lighten(job.messages!)) { note('shortened earlier steps to fit this model\'s memory'); this.save(job); continue; }
               if (!ac.signal.aborted && !job.partial && (e as any).tooLong && halved++ < 3 && await compact(Math.floor(weight(job.messages!) / 2))) continue;
@@ -1049,7 +1059,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.shown.end(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.shown.end(job.id); this.papers.end(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {
