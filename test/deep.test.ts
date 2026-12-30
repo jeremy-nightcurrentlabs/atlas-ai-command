@@ -88,6 +88,7 @@ with tempfile.TemporaryDirectory() as d:
         pass
 `],{encoding:'utf8',windowsHide:true});
   if (r.error && 'code' in r.error && r.error.code==='ENOENT') return t.skip('Python unavailable');
+  if (/No module named 'numpy'/.test(r.stderr)) return t.skip('NumPy unavailable. GitHub\'s tests on Linux have it.');
   assert.ifError(r.error);
   assert.equal(r.status,0,r.stderr);
 });

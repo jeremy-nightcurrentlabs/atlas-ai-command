@@ -34,6 +34,7 @@ with tempfile.TemporaryDirectory() as d:
     del filebacked
 `],{encoding:'utf8',windowsHide:true});
   if (check.error && 'code' in check.error && check.error.code === 'ENOENT') return t.skip('Python unavailable');
+  if (/No module named 'numpy'/.test(check.stderr)) return t.skip('NumPy unavailable. GitHub\'s tests on Linux have it.');
   assert.ifError(check.error);
   assert.equal(check.status,0,check.stderr);
 });

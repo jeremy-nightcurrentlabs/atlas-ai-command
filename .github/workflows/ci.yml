@@ -119,12 +119,12 @@ jobs:
         env: { ATLAS_SKIP_ENGINES: '1' }
       # Electron fetches its program when it is first used. Here it is fetched before the tests, so that none of them waits for it.
       - run: node node_modules/electron/install.js
-      # Without these the tests of careful commands and of real pages are skipped. Ubuntu 24.04 also keeps ordinary
+      # Without these the tests of careful commands, of real pages and of the Academy's sums are skipped. Ubuntu 24.04 also keeps ordinary
       # programs from making a sandbox. Atlas's own installer asks for that right; this copy from the source cannot.
       - name: A sandbox for commands and a screen for pages
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y bubblewrap xvfb > /dev/null
+          sudo apt-get install -y bubblewrap xvfb python3-numpy > /dev/null
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --ro-bind / / --unshare-all true
       # A careful command sees neither the home folder nor /tmp. The code is in the home folder here, and so would be the
