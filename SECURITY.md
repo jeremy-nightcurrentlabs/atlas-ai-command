@@ -171,7 +171,8 @@ you choose to share with. This is what it does and does not defend against today
 ## Calendar, packages, weather and reminders for others
 
 - The private address of a calendar works like a password. It is kept in `home-calendars.json`, readable only by your account, is taken only as https, and is never shown again or written to a log. Atlas can only read the calendar.
-- `.calendar` and `.packages` answer only the owner, on this PC's own screens or in an encrypted room with nobody else, and that is looked at again just before the answer is sent. No model sees them. `.packages` opens the mailbox to read only, and never repeats a link from a mail.
+- `.calendar` and `.packages` answer only the owner, on this PC's own screens or in an encrypted room with nobody else, and that is looked at again just before the answer is sent. No model reads the emails.
+  Your calendar reaches a model in two cases only: when you put `.calendar` in a routine with other steps, where the model you use there gets it, and when you turn on "Keep an eye on". That one also gets your parcels, and the senders and subjects of unread email. `.packages` opens the mailbox to read only, and never repeats a link from a mail.
 - `.weather` sends the name of the place to Open-Meteo, and for places in the United States its position to the National Weather Service.
 - A reminder for somebody else is limited in number, is told only in the room where it was made, and that person can remove it. In a shared room your list shows only the reminders set there. A reminder for the room may call everyone, at most 10 a day for each person.
 

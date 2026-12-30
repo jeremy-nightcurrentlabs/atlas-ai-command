@@ -186,20 +186,22 @@ function install(d: PartDeps) {
 
   // ---------- tools: a brain finds the right one, and can offer to keep a job as a routine
 
-  const byName = (v: unknown): Row => { const n = typeof v === 'string' ? v : '', r = all().find(x => low(x.name) === low(n)); if (!r) throw new Error('There is no routine with that name. list_routines gives the names.'); return r; };
+  /** Those that are only for the owner are not told to a brain that answers where others read along. Looked at anew each time. */
+  const here = async (ctx: ToolCtx): Promise<Row[]> => { if (ctx.space === 'phone') return all(); try { await home.mineOnly({ person: core.people.get('owner')!, space: ctx.space, solo: true, encrypted: true, say: async () => {} }); return all(); } catch { return all().filter(r => r.who === 'all'); } };
+  const byName = (v: unknown, l: Row[]): Row => { const n = typeof v === 'string' ? v : '', r = l.find(x => low(x.name) === low(n)); if (!r) throw new Error('There is no routine with that name. list_routines gives the names.'); return r; };
   core.tools.register({
     name: 'list_routines', title: 'List the routines', group: 'Home', risk: 'look',
     description: 'Lists the routines (jobs the owner taught Atlas once and runs by name), each with what it is for. Use it when the owner asks for a job that may be one of them.',
     parameters: { type: 'object', properties: {} }, available: (ctx: ToolCtx) => ctx.isOwner && all().length > 0,
-    async run() { return all().map(r => `${r.name}${r.about ? `: ${r.about}` : ''}${r.on ? '' : ' (switched off: do not do this one)'}`).join('\n') || 'There are none yet.'; },
+    async run(_a, ctx: ToolCtx) { return (await here(ctx)).map(r => `${r.name}${r.about ? `: ${r.about}` : ''}${r.on ? '' : ' (switched off: do not do this one)'}`).join('\n') || 'There are none yet.'; },
   });
   core.tools.register({
     name: 'read_routine', title: 'Read a routine', group: 'Home', risk: 'look',
     description: 'Reads the steps of one routine by its name, so that you can do them. Only for a routine that the owner clearly asked for.',
     parameters: { type: 'object', required: ['name'], properties: { name: { type: 'string', description: 'The name of the routine, exactly as list_routines gives it.' } } },
     available: (ctx: ToolCtx) => ctx.isOwner && all().length > 0,
-    async run(a) {
-      const r = byName(a.name); if (!r.on) throw new Error('That routine is switched off. The owner reads it and turns it on on the Home screen, under Abilities.');
+    async run(a, ctx: ToolCtx) {
+      const r = byName(a.name, await here(ctx)); if (!r.on) throw new Error('That routine is switched off. The owner reads it and turns it on on the Home screen, under Abilities.');
       const w = blanks(r.steps); return `The steps of "${r.name}":\n${r.steps}\n\n${w.length ? `Ask the owner for these if you do not know them: ${w.join(', ')}. ` : ''}A step that starts with a dot is a command for the chat. You cannot send it: use a tool that does the same, or tell the owner that .run ${r.name} does it.`;
     },
   });

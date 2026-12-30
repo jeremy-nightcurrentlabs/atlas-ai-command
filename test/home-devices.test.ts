@@ -227,3 +227,27 @@ test('Fahrenheit, a key without rooms, and a restart', async () => {
     sm.disconnect(); assert.equal(fs.existsSync(path.join(dir, 'home-devices-key.json')), false); assert.deepEqual(sm.devices(), []); assert.match(await c.here('.home'), /not connected/); assert.deepEqual(rig.core.store.getSetting('home.deviceUse', null), {});
   } finally { w.close(); await rig.close(); }
 });
+
+test('a scene or a group with a lock or a garage door in it counts as one that opens the house', async () => {
+  const w = await house(), rig = await makeRig(), c = await chat(rig), sm = rig.core.parts.devices, T = rig.core.tools;
+  w.list.push(['scene.home', 'unknown', { friendly_name: 'Welcome home', entity_id: ['light.bedroom', 'lock.front'] }, ''], ['scene.dinner', 'unknown', { friendly_name: 'Dinner', entity_id: ['light.bedroom', 'switch.coffee'] }, ''],
+    ['cover.inner', 'closed', { friendly_name: 'Both covers', entity_id: ['cover.blinds', 'cover.garage'] }, ''], ['cover.outer', 'closed', { friendly_name: 'Every cover', entity_id: ['cover.inner'] }, ''], ['scene.odd', 'unknown', { friendly_name: 'Odd', entity_id: 'lock.front' }, '']);
+  try {
+    await connected(rig, w); rig.core.store.setSetting('home.devicesForPeople', true); const by = (id: string) => sm.devices().find((x: any) => x.id === id);
+    for (const id of ['scene.home', 'cover.inner', 'cover.outer']) { assert.equal(by(id).guarded, true, id); assert.equal(by(id).use, 'hidden', id); } assert.equal(by('scene.dinner').guarded, false); assert.equal(by('cover.blinds').guarded, false);
+    assert.match(await c.hear('@s', '.device welcome home on'), /no device/); assert.match(await c.hear('@s', '.device dinner on'), /Dinner is started/); const n = w.calls.length;
+    // Also when the owner lets Atlas use it, and allowed the tool for good: a guest never, the owner after a yes, and not by itself.
+    sm.choose('scene.home', 'use'); T.setPolicy('home_device_set', 'allow'); assert.match(await c.hear('@s', '.device welcome home on'), /no device/); assert.match(await c.here('.device welcome home on'), /Shall I really start Welcome home/); assert.equal(w.calls.length, n);
+    const q = T.call({ id: '1', name: 'home_device_set', args: { device: 'welcome home', action: 'on' } }, ctx() as any); await until(() => T.approvals().length === 1); T.answer(T.approvals()[0].id, false); assert.equal((await q).ok, false);
+    assert.match((await T.call({ id: '2', name: 'home_device_set', args: { device: 'welcome home', action: 'on' } }, ctx({ later: true }) as any)).text, /only work on the Atlas screens/); assert.equal(w.calls.length, n);
+  } finally { w.close(); await rig.close(); }
+});
+
+test('a room that is not encrypted, or a stranger to the lights, does not learn what the devices are called', async () => {
+  const w = await house(), rig = await makeRig(), c = await chat(rig);
+  try {
+    await connected(rig, w); c.room.encrypted = false;
+    for (const t of ['turn on the kitchen light', 'set the heating to 21']) { const said = await c.hear('@o', t); assert.match(said, /not encrypted/); assert.doesNotMatch(said, /ceiling|counter|thermostat/i); }
+    c.room.encrypted = true; assert.match(await c.hear('@o', 'turn on the kitchen light'), /Which one\? Kitchen ceiling/);
+  } finally { w.close(); await rig.close(); }
+});

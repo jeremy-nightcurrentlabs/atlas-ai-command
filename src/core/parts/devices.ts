@@ -123,7 +123,9 @@ function install(d: PartDeps) {
         const room = about === 'temperature' ? kinds.filter(x => x.area && x.area.toLowerCase() === w.what.toLowerCase().replace(/^the /, '')) : [], f = room.length ? { hits: room } : find(w.what, kinds, true), got = f?.hits ?? f?.several; if (!got?.length) return null;
         if (off()) return off(); await home.mineOnly(a); if (bad) throw bad; return got.slice(0, 8).map(line).join('\n');
       }
-      const o = aim(w.op, w.what, w.value, w.unit ?? '', pool, true); if (!o) return null;
+      let o: Order | null; try { o = aim(w.op, w.what, w.value, w.unit ?? '', pool, true); }
+      catch (e) { if (off()) return off(); await mayChange(a); throw e; }              // what is wrong with it may name devices, so it is only said to somebody who may use them
+      if (!o) return null;
       if (off()) return off(); await mayChange(a); if (bad) throw bad; return await change(o, a);
     } catch (e) { if (!(e as any)?.status) throw e; return (e as Error).message; }
   };
