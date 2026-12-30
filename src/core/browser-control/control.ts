@@ -34,6 +34,7 @@ export class Control extends EventEmitter {
   private line: Line | null = null;
   private tabs: Tab[] = [];                    // the tabs Atlas opened, or that its own tabs opened; the last one is the one it works in
   private doing = false;
+  private opened = '';                         // the tab that Atlas's last click opened: it is empty for a moment, until its page comes
   private said: string[] = [];                 // what boxes of the page said while Atlas was doing something
   private asking = new Set<string>();          // what the page asked its server for since the step began, and still waits for
   private box = false;                         // a box of the page is open and waits for the owner
@@ -74,8 +75,7 @@ export class Control extends EventEmitter {
     if (m === 'Target.targetInfoChanged') { const t = this.tabs.find(x => x.target === p.targetInfo.targetId); if (t && t.url !== p.targetInfo.url) { t.url = p.targetInfo.url; t.seen = null; this.emit('change'); } }
     else if (m === 'Target.targetDestroyed') { const n = this.tabs.length; this.tabs = this.tabs.filter(x => x.target !== p.targetId); if (n !== this.tabs.length) this.emit('change'); }
     // A page that a page of Atlas opened in a new tab is where the work goes on, but only when Atlas's own click opened it.
-    else if (m === 'Target.targetCreated' && this.doing && p.targetInfo.type === 'page' && this.tabs.some(x => x.target === p.targetInfo.openerId)) void this.join(p.targetInfo.targetId).catch(() => { /* it closed again */ });
-    else if (m === 'Network.requestWillBeSent') { if (this.doing && ['Document', 'XHR', 'Fetch'].includes(p.type) && this.tabs.some(x => x.session === session)) this.asking.add(p.requestId); }
+    else if (m === 'Target.targetCreated' && this.doing && p.targetInfo.type === 'page' && this.tabs.some(x => x.target === p.targetInfo.openerId)) { this.opened = p.targetInfo.targetId; void this.join(p.targetInfo.targetId).catch(() => { /* it closed again */ }); } else if (m === 'Network.requestWillBeSent') { if (this.doing && ['Document', 'XHR', 'Fetch'].includes(p.type) && this.tabs.some(x => x.session === session)) this.asking.add(p.requestId); }
     else if (m === 'Network.loadingFinished' || m === 'Network.loadingFailed') this.asking.delete(p.requestId);
     else if (m === 'Page.javascriptDialogOpening') {
       const mine = this.tabs.find(x => x.session === session); if (!mine) return;
@@ -105,20 +105,21 @@ export class Control extends EventEmitter {
     await this.send('Runtime.evaluate', { contextId: t.world, expression: `(${inPage.toString()})()` });
     return run();
   }
+  private empty(): boolean { const t = this.tabs.find(x => x.target === this.opened); return !!t && (!t.url || t.url === 'about:blank'); }
   /** Waits until the page has come to rest: loaded, and nothing changed for a moment. Eight seconds at most. */
   private async rest(signal: AbortSignal) {
     const began = Date.now(), until = began + 8000; await sleep(250);
     while (Date.now() < until) {
       if (signal.aborted) throw new Error('Stopped.');
       if (this.box) return;
-      try { const quiet = await this.eyes('quiet()'), r = await this.send('Runtime.evaluate', { expression: 'document.readyState', contextId: this.tab.world, returnByValue: true }); if (r.result.value === 'complete' && (quiet > 500 || Date.now() - began > 4000) && (!this.asking.size || Date.now() - began > 5000)) return; } catch (e) { if (!this.running || !this.tabs.length) throw e; }
+      try { const quiet = await this.eyes('quiet()'), r = await this.send('Runtime.evaluate', { expression: 'document.readyState', contextId: this.tab.world, returnByValue: true }); if (r.result.value === 'complete' && (quiet > 500 || Date.now() - began > 4000) && (!this.asking.size || Date.now() - began > 5000) && (!this.empty() || Date.now() - began > 4000)) return; } catch (e) { if (!this.running || !this.tabs.length) throw e; }
       await sleep(200);
     }
   }
   /** Everything that does something goes through here, so that what the page answers in boxes is dealt with and told. */
   private async act(signal: AbortSignal, fn: () => Promise<void>): Promise<string[]> {
     if (this.doing) throw new Error('The browser is busy with something else. Try again in a moment.');
-    this.doing = true; this.said = []; this.asking.clear();
+    this.doing = true; this.said = []; this.opened = ''; this.asking.clear();
     try { await fn(); await this.rest(signal); return this.said; } finally { this.doing = false; }
   }
 
