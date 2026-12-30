@@ -3,20 +3,19 @@
 <p>A <a href="/guides/words.html#safeguard">safeguard</a> is a rule that holds a model back, such as asking you before it runs a command. All nine are on when you start. When one is in your way you can turn it off, and Atlas first tells you what could go wrong. {{state:works}}</p>
 
 <h2 id="question">When a model asks you</h2>
-<p>A box with <b class="ui">Atlas wants to do this</b> opens over whatever screen you are on. It says what kind of thing it is, and shows exactly what would be done.</p>
+<p>The question stands in the conversation it belongs to. On another screen it is a small card in the corner. It says what kind of thing it is, and shows exactly what would be done.</p>
 <ol class="steps">
 <li><p>Read the line in the middle. For a command it starts with <b class="ui">Run with reduced rights</b> or <b class="ui">Run with FULL rights</b>, followed by the whole command.</p></li>
-<li><p>Press <b class="ui">Yes</b> or <b class="ui">No</b>. The buttons wake up after a moment, so that a key you pressed for something else cannot answer. If you have set a PIN, a yes asks for it.</p></li>
+<li><p>Press <b class="ui">Yes, once</b> or <b class="ui">No</b>. The buttons wake up after a moment, so that a key you pressed for something else cannot answer. If you have set a PIN, a yes asks for it.</p></li>
 <li><p>Not sure? Press <b class="ui">Decide later</b>. A line at the top of the screen keeps the question, with <b class="ui">Answer now</b> beside it.</p></li>
 </ol>
 <p>No answer within five minutes counts as no. The model is told, and goes on without it.</p>
 
 <h2 id="less">Fewer questions, without turning anything off</h2>
-<p>Often a smaller step is enough. The box may offer one of these as a tick box:</p>
+<p>Often a smaller step is enough. Besides a yes for this once, the question may offer a longer one. It says exactly what that would cover:</p>
 <ul>
-<li><b class="ui">Yes to writing files for the rest of this answer</b> covers new files, changes in files and new folders. Deleting still asks.</li>
-<li><b class="ui">Do not ask again for this tool</b> sets that one tool to Allow. You can set it back on the <a href="/guides/tools.html">Tools screen</a>.</li>
-<li><b class="ui">Do not ask again for exactly this command in this workspace</b> counts letter for letter. A command that differs by one character asks again.</li>
+<li><b class="ui">Yes, for this session</b> covers this kind of thing in this workspace, until Atlas closes or for 12 hours at most. For files that means new files, changes in files and new folders. Deleting still asks.</li>
+<li><b class="ui">Always</b> sets that one tool to Allow. For a command it counts letter for letter, in that workspace only: one that differs by one character asks again. You can take both back on the <a href="/guides/tools.html">Tools screen</a>.</li>
 </ul>
 <p>For a project folder you can also choose <b class="ui">Atlas may work freely in this folder</b>. Then a model changes files and runs commands there with reduced rights and no questions. The <a href="/guides/workspace.html">workspace guide</a> covers that choice.</p>
 
