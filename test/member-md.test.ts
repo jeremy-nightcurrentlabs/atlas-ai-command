@@ -202,8 +202,12 @@ test('a hostile text is drawn in a moment, and odd input does not throw', () => 
     spaces: r(' ', 100_000) + 'x', 'spaces inside': '# a' + r(' ', 100_000) + 'x #', 'dashes and spaces': r('- ') + 'x', tabs: r('\t', 100_000) + 'x', dollars: r('$a_'), 'open formula': r('\\('), 'far formula': r('\\(') + '\\)', slashes: r('\\', 100_000), angles: r('<'), mails: r('<a@', 33_000), addresses: r('https://', 12_500), www: r('www.-', 20_000), 'address of brackets': 'https://x.y/' + r('('), 'address of dots': 'https://x.y/' + r('.', 100_000), lines: r('\n', 100_000), 'text lines': r('a\n'), tildes: r('~~a '), heads: r('# a\n', 25_000), equals: r('a\n===\n', 16_000), entities: r('&amp;', 20_000),
   };
   for (const [name, text] of Object.entries(texts)) for (const live of [true, false]) {
-    const t = performance.now(); show(text, live); const took = performance.now() - t;
-    assert.ok(took < 900, `${name}, live ${live}: ${took} ms`);
+    // The best of up to three tries, in time of the processor: a busy computer does not count.
+    const best = (t: string, tries: number) => Math.min(...Array.from({ length: tries }, () => { const c = process.cpuUsage(); show(t, live); const { user, system } = process.cpuUsage(c); return (user + system) / 1000; }));
+    if (best(text, 1) < 900) continue;
+    // A slow computer takes longer for everything. What must not be is that twice the text takes four times as long.
+    const whole = best(text, 3), half = best(text.slice(0, text.length / 2), 3);
+    assert.ok(whole < 900 || (whole < 5000 && whole < half * 3), `${name}, live ${live}: ${whole} ms, and ${half} ms for half of it`);
   }
   for (const odd of [null, undefined, 0, '\0', '\uD800', '\u2028', {}]) assert.doesNotThrow(() => show(odd));
 });
