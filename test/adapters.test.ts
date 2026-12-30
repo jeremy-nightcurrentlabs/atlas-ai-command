@@ -1,16 +1,12 @@
-// Adapters for models on this PC: only a whole adapter is taken in, only a tested one is turned on, and the model file is never touched.
-// The files here are tiny made-up ones, and the comparisons are made-up results. What a real engine does with an adapter is not tested here.
+// Adapters for models on this PC: only a whole adapter is taken in, only the owner turns one on, and the model file is never touched.
+// The files here are tiny made-up ones. What a real engine does with an adapter is not tested here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import http from 'node:http';
-import { freshGrammar } from '../src/core/academy/exam.ts';
-import {setTimeout as sleep} from 'node:timers/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { AdapterStore, fits, modelMark, readAdapter } from '../src/core/adapters.ts';
 import { BuiltinTextBrain } from '../src/core/brains/adapters.ts';
-import { runPairs } from '../src/core/parts/benchmarks.ts';
 import { finished, makeRig, textCfg, tmpDir, type Rig } from './helpers.ts';
 
 const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
@@ -47,7 +43,7 @@ test('an adapter fits a model only when every part has its place there', () => {
   assert.equal(ok([[Q[0][0], [16, 3]], Q[1]]), false, 'the halves do not match'); assert.equal(ok(Q, { ...LORA, 'general.architecture': 'qwen4' }), false, 'another kind of model'); assert.equal(ok(Q, LORA, put(adapter())), false, 'not a model');
 });
 
-test('the engine gets the adapter, with its strength in each request, and only over the model it was tested with', async () => {
+test('the engine gets the adapter, with its strength in each request, and only over the model it was turned on for', async () => {
   const env = { logDir: '/l', resolveExe: async () => '/e' } as any, m = put(model()), l = put(adapter(), 'a,b.gguf'), args = async (c: any) => (await new BuiltinTextBrain({ id: 'x', name: 'M', kind: 'builtin-text', config: { modelPath: m, ...c } }).engineSpec(env)).args;
   const after = (a: string[]) => a[a.indexOf('--lora') + 1];
   assert.equal(after(await args({ loraPath: l, lora: { strength: 0.5, model: m } })), `"${l}"`, 'a comma does not cut the path in two'); assert.equal(after(await args({ loraPath: '/m/a.gguf' })), '/m/a.gguf');
@@ -67,105 +63,23 @@ const caller = (r: Rig): Call => async (method, p, body, file) => {
 };
 const bring = async (call: Call, b: Buffer, to?: string) => { const s = await call('POST', '/adapters/import', { bytes: b.length, to }); assert.equal(s.status, 200, s.body.error); return call('POST', `/adapters/import/${s.body.id}`, undefined, b); };
 
-function freshReply(prompt: string, adapter: boolean) {
-  if (!adapter || !prompt.includes('xs.slice(1, -1)')) return '999999';
-  const xs: number[] = JSON.parse(prompt.slice(prompt.indexOf('['), prompt.indexOf(']') + 1));
-  return String(xs.slice(1,-1).reduce((a,b) => a+b, 0));
-}
-
-test('a complete overnight grade follows the verified Academy file on import and still requires owner approval', async t=>{
-  const rig=await makeRig(), call=caller(rig);
-  try {
-    const {core}=rig, base=put(model()), bytes=adapter(), hash=sha(bytes);
-    const brainId=core.brains.add({name:'Coder',kind:'builtin-text',config:{modelPath:base}}).row.id;
-    const repairs:Record<string,string[]>={offset:['-','+'],consensus:['some','every'],queue:['pop','shift'],expiry:['<=','<'],retries:['0','1'],quota:['||','??']};
-    const result=await runPairs(async(task,side)=>{
-      if (task.grammar === freshGrammar) return {tokens:5,text:freshReply(task.prompt,side==='adapter')};
-      if (task.id === 'function-odd-squares' && side === 'adapter') return {tokens:5,text:'["odd","square"]'};
-      if (task.category === 'Function tests') return {tokens:5,text:'["abs"]'};
-      if (task.category === 'Regression tests') {
-        const rows = [0, []].map(v => Array(3).fill([0,v])).find(task.formatted);
-        return {tokens:10,text:JSON.stringify(rows)};
-      }
-      const pair=repairs[task.id];
-      return {tokens:10,text:side==='adapter'&&pair?JSON.stringify({before:pair[0],after:pair[1]}):'{"before":"x","after":"y"}'};
-    },()=>{},new AbortController().signal);
-    const save=(r:unknown)=>core.parts.benchmarks.saveNight(r,brainId,'Coder',hash,base,modelMark(base));
-    assert.throws(()=>save({...result,checks:result.checks.slice(1)}));
-    assert.equal(save(result).verdict,'better');
-    assert.deepEqual((await call('GET','/benchmarks')).body.history,[]);
-    assert.equal((await call('GET','/codeforge')).body.on.adapters,false);
-    await call('POST','/codeforge',{adapters:true});
-    core.parts.adapters.addAcademy(bytes,'Overnight');
-    core.parts.benchmarks.attachNight(sha(adapter(2)));
-    assert.equal(core.parts.adapters.academyEntry(hash).result,undefined);
-    core.parts.benchmarks.attachNight(hash);
-    const entry=core.parts.adapters.academyEntry(hash);
-    assert.ok(entry.result.won);
-    assert.equal(entry.result.strength,1);
-    assert.equal(core.brains.get(brainId)!.row.config.lora,undefined);
-    const url='/adapters/'+entry.ref.split('@')[0]+'/1/on';
-    assert.equal((await call('POST',url,{brainId,strength:1})).status,400);
-    assert.equal((await call('POST',url,{brainId,strength:.5,approve:true})).status,409);
-    assert.equal((await call('POST',url,{brainId,strength:1,approve:true})).status,200);
-    const history=()=>core.parts.benchmarks.scoresFor(entry.ref);
-    core.parts.benchmarks.attachNight(hash);
-    assert.equal(history().length,1);
-    const old = core.store.getSetting('academy.grades',[]);
-    // Emulate a later failure for the same verified file, then reattach
-    // the original overnight grade from before the manual comparison.
-    const failed = structuredClone(result);
-    for (const pair of failed.checks) pair.adapter=pair.stock;
-    failed.setups.adapter=structuredClone(failed.setups.stock);
-    failed.against.adapter={verdict:'unclear',gained:0,lost:0,p:1};
-    // Even identical timestamps must resolve conservatively.
-    const time = history()[0].at;
-    const clock = t.mock.method(Date,'now',()=>time);
-    try { assert.equal(save(failed).verdict,'unclear'); }
-    finally { clock.mock.restore(); }
-    const newest = history()[0].runId;
-    core.store.setSetting('academy.grades',old);
-    core.parts.benchmarks.attachNight(hash);
-    assert.equal(history()[0].runId,newest);
-    assert.equal((await call('POST',url,{brainId,strength:1,approve:true})).status,409);
-  } finally {await rig.close();}
-});
-
-test('from the file to the brain and back: nothing is turned on without a passed test and a yes', async () => {
-  const r = await makeRig(), call = caller(r), runs: any[] = [];
+test('from the file to the brain and back: nothing is turned on without a yes', async () => {
+  const r = await makeRig(), call = caller(r);
   try {
     const m = put(model()), before = sha(m), id = r.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(1000, ['--delay', '1']), modelPath: m } }).row.id, conf = () => r.core.brains.get(id)!.row.config;
-    assert.equal((await call('POST', '/adapters/import', { bytes: 100 })).status, 409, 'nothing comes in while the switch is off');
-    await call('POST', '/codeforge', { adapters: true });
-    const one = await bring(call, adapter(1)); assert.equal(one.status, 200, one.body.error); const a = one.body.added.id, ref = (v: number) => `${a}@${v}`;
+    const one = await bring(call, adapter(1)); assert.equal(one.status, 200, one.body.error); const a = one.body.added.id;
     assert.equal(one.body.added.name, 'Tidy code'); assert.equal(conf().loraPath, undefined, 'a new one is off');
     assert.match((await bring(call, adapter(1))).body.error, /already/); assert.match((await bring(call, model())).body.error, /not an adapter/);
     { const s = await call('POST', '/adapters/import', { bytes: 9999 }); assert.match((await call('POST', `/adapters/import/${s.body.id}`, undefined, adapter(5))).body.error, /whole/); assert.equal((await call('POST', `/adapters/import/${s.body.id}`, undefined, adapter(5))).status, 409, 'an address works once'); }
     assert.equal((await bring(call, adapter(2), a)).body.added.version, 2); assert.deepEqual(fs.readdirSync(path.join(r.dir, 'adapters')).filter(f => f.endsWith('.part')), [], 'nothing is left behind');
     const turn = (v: number, o: any = {}) => call('POST', `/adapters/${a}/${v}/on`, { brainId: id, strength: 1, approve: true, ...o });
-    assert.equal((await turn(1)).status, 409, 'not tested, and nobody to ask');
-
-    // The other part's results, made up here.
-    r.core.parts.benchmarks = { scoresFor: (x: string) => runs.filter(s => s.lora.id === x) };
-    const run = (v: number, o: any = {}, verdict = 'better') => { const c = r.core.parts.adapters.configWith(conf(), ref(v), o.strength ?? 1); runs.unshift({ runId: String(runs.length), at: 1, brainName: 'Coder', finished: true, tasks: 24, setups: {}, against: { adapter: { gained: 9, lost: 0, verdict } }, ...o, lora: { ...c.lora, ...o.lora } }); };
-    assert.deepEqual(r.core.parts.adapters.forBenchmark(id).map((x: any) => x.id), [ref(1), ref(2)]); assert.equal(conf().loraPath, undefined, 'a test turns nothing on');
-    for (const [o, verdict] of [[{}, 'worse'], [{}, 'unclear'], [{}, 'too-small'], [{ finished: false, against: null }, ''], [{ lora: { sha256: 'x' } }, 'better'], [{ lora: { mark: 'x' } }, 'better'], [{ strength: 0.5 }, 'better']] as const) { run(1, o, verdict); assert.equal((await turn(1)).status, 409, JSON.stringify([o, verdict])); }
-    run(1); assert.equal((await turn(1, { approve: undefined })).status, 400, 'the yes is missing'); assert.equal((await turn(1, { strength: 0.75 })).status, 409); assert.equal(conf().loraPath, undefined);
-    run(1, {}, 'worse');
-    assert.equal((await turn(1)).status, 409, 'a later loss overrides a previous win');
-    assert.deepEqual((await call('GET', '/adapters')).body.adapters[0].versions[0].passed[id], [0.5]);
-    run(1);
+    assert.equal((await turn(1, { approve: undefined })).status, 400, 'the yes is missing'); assert.equal((await turn(1, { strength: 9 })).status, 400); assert.equal(conf().loraPath, undefined);
+    const other = await bring(call, adapter(1, [['blk.0.attn_q.weight.lora_a', [12, 2]], Q[1]])); assert.equal((await call('POST', `/adapters/${other.body.added.id}/1/on`, { brainId: id, strength: 1, approve: true })).status, 409, 'made for another model');
     const good = await turn(1); assert.equal(good.status, 200, good.body.error); assert.equal(conf().lora.sha256, sha(adapter(1))); assert.equal(sha(conf().loraPath), sha(adapter(1)));
     await finished(r.core, r.core.jobs.submitText({ brainId: id, messages: [{ role: 'user', content: 'hi' }] }).id);
-    run(2); await turn(2); assert.equal(conf().lora.version, 2); await turn(1); assert.equal(conf().lora.version, 1);
-    assert.deepEqual(good.body.adapters[0].versions[0].passed, { [id]: [0.5, 1] }); assert.equal((await call('GET', '/adapters')).body.adapters[0].log.at(-1).what, 'back');
-
-    // The comparison's own "stock" is without it, also while it is on.
-    assert.equal(r.core.parts.adapters.configWith(conf(), null).loraPath, undefined); assert.ok(conf().loraPath);
-    // It stays on without the comparisons, and the switch alone takes it away and brings it back.
-    delete r.core.parts.benchmarks; r.core.parts.adapters.apply(); assert.ok(conf().loraPath);
-    await call('POST', '/codeforge', { adapters: false }); assert.equal(conf().loraPath, undefined); assert.equal(fs.existsSync(path.join(r.dir, 'adapters', `${a}-1.gguf`)), true);
-    await call('POST', '/codeforge', { adapters: true }); assert.equal(conf().lora.version, 1);
+    await turn(2); assert.equal(conf().lora.version, 2); await turn(1); assert.equal(conf().lora.version, 1);
+    assert.equal((await call('GET', '/adapters')).body.adapters[0].log.at(-1).what, 'back');
+    r.core.safety.setPin('4071'); assert.equal((await turn(2)).status, 423); r.core.safety.removePin('4071');
 
     // Out again, exactly as it came in.
     const out = await fetch(`${r.core.url}/api/adapters/${a}/1/file`, { headers: { Authorization: `Bearer ${r.core.token}` } }); assert.equal(sha(Buffer.from(await out.arrayBuffer())), sha(adapter(1)));
@@ -175,14 +89,14 @@ test('from the file to the brain and back: nothing is turned on without a passed
   } finally { await r.close(); }
 });
 
-test('what is on survives a restart, and ends when the file or the model is no longer the tested one', async () => {
+test('what is on survives a restart, and ends when the file or the model is no longer the same', async () => {
   const dir = tmpDir('adapters'), m = put(model()); let r = await makeRig({ dir }), call = caller(r);
   const id = r.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(1000), modelPath: m } }).row.id, conf = () => r.core.brains.get(id)!.row.config;
   const again = async () => { await r.close(); r = await makeRig({ dir }); call = caller(r); };
   try {
-    await call('POST', '/codeforge', { adapters: true }); const a = (await bring(call, adapter())).body.added.id;
-    const on = async () => { r.core.parts.benchmarks = { scoresFor: () => [{ finished: true, against: { adapter: { verdict: 'better' } }, setups: {}, lora: r.core.parts.adapters.configWith(conf(), `${a}@1`).lora }] }; const x = await call('POST', `/adapters/${a}/1/on`, { brainId: id, strength: 1, approve: true }); assert.equal(x.status, 200, x.body.error); };
-    await on(); await again(); assert.equal(conf().lora.version, 1, 'still on, without any test results there');
+    const a = (await bring(call, adapter())).body.added.id;
+    const on = async () => { const x = await call('POST', `/adapters/${a}/1/on`, { brainId: id, strength: 1, approve: true }); assert.equal(x.status, 200, x.body.error); };
+    await on(); await again(); assert.equal(conf().lora.version, 1, 'still on');
     fs.writeFileSync(m, model(2)); await again(); assert.equal(conf().loraPath, undefined); assert.match((await call('GET', '/adapters')).body.brains.find((b: any) => b.id === id).problem, /model file/);
     await on(); fs.appendFileSync(path.join(dir, 'adapters', `${a}-1.gguf`), 'x'); await again(); assert.equal(conf().loraPath, undefined); assert.match((await call('GET', '/adapters')).body.brains.find((b: any) => b.id === id).problem, /missing or was changed/);
   } finally { await r.close(); }
@@ -194,156 +108,23 @@ test('a list that cannot be read is put aside and turns nothing on; a model in t
   assert.notEqual(modelMark(put(model(1))), modelMark(put(model(2)))); assert.equal(modelMark(put(model(1))), modelMark(put(model(1))));
 });
 
-test('Academy imports only an intact recorded file, keeps the original and never activates it', async () => {
-  const rig = await makeRig(), call = caller(rig);
-  const previous = process.env.ATLAS_NO_OPEN;
-  process.env.ATLAS_NO_OPEN = '1';
-  try {
-    const bytes = adapter(), sha256 = sha(bytes), file = 'qwen4-' + sha256 + '.gguf';
-    const dir = path.join(rig.dir, 'academy'), full = path.join(dir, file);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(full, bytes);
-    rig.core.store.setSetting('academy.adapters', [{
-      file, sha256, mode: 'hybrid', at: Date.now(), ms: 123, before: .4, after: .3, initial: .5, final: .2,
-      wins: 25, regressions: 7, tokens: 10998, heldTokens: 1792, cpu: 1400, gpu: 1400, card: 'RTX',
-    }]);
-    const post = (action: string, more = {}) => call('POST', '/academy/adapter', { action, sha256, ...more });
-    const first = (await call('GET', '/academy')).body;
-    assert.equal(first.adapters[0].path, full);
-    assert.equal(first.adapters[0].imported, null);
-    assert.equal((await post('show')).status, 200);
-    assert.equal((await post('import')).status, 409);
-    await call('POST', '/codeforge', { adapters: true });
-    assert.equal((await post('show', { path: 'other' })).status, 400);
-    assert.equal((await post('import', { sha256: 'f'.repeat(64) })).status, 404);
-    fs.writeFileSync(full, adapter(2));
-    assert.equal((await post('import')).status, 409);
-    fs.writeFileSync(full, bytes);
-    const result = await post('import');
-    assert.equal(result.status, 200);
-    assert.deepEqual(result.body.adapters[0].imported.active, []);
-    assert.equal(result.body.adapters[0].imported.ref, rig.core.parts.adapters.view().adapters[0].id+'@1');
-    assert.equal((await post('import')).status, 200);
-    assert.equal((await call('GET','/adapters')).body.adapters.length, 1);
-    assert.equal(sha(full), sha256);
-    assert.deepEqual(rig.sup.started, []);
-    rig.core.safety.setPin('4071');
-    assert.equal((await post('show')).status, 423);
-    assert.equal((await post('import')).status, 423);
-  } finally {
-    if (previous === undefined) delete process.env.ATLAS_NO_OPEN;
-    else process.env.ATLAS_NO_OPEN = previous;
-    await rig.close();
-  }
-});
-
-test('comparison routes verify the local engine, stop safely and persist only complete scores for the exact strength', async () => {
-  let rig = await makeRig(), call = caller(rig);
-  let stall = true, wrong = false, released = 0;
-  const edits = [['-','+'],['some','every'],['pop','shift'],['<=','<'],['0','1'],['||','??']];
-  const scales:number[] = [];
-  const server = http.createServer(async (req,res) => {
-    if (req.url === '/lora-adapters') {
-      const file = rig.core.parts.benchmarks.brain().row.config.loraPath;
-      res.end(JSON.stringify([{id:0,path:wrong?'other':file}]));
-      return;
-    }
-    if (stall) return;
-    let raw = '';
-    for await (const part of req) raw += part;
-    const body = JSON.parse(raw), scale = body.lora[0].scale;
-    assert.ok(body.grammar);
-    if(body.max_tokens===128){
-      res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content:'[1,2,3,4]'}}]}));
-      return;
-    }
-    scales.push(scale);
-    const i = Math.floor((scales.length-1)/4);
-    const task = Math.floor((scales.length-1)/2);
-    const content = task >= 44 ? freshReply(body.messages[0].content, !!scale) : task >= 32
-      ? scale && body.messages[0].content.startsWith('Square each odd entry') ? '["odd","square"]' : '["abs"]'
-      : task % 2
-        ? JSON.stringify(scale && edits[i] ? {before:edits[i][0],after:edits[i][1]} : {before:'x',after:'y'})
-        : JSON.stringify(Array(3).fill([0, [6,7,8,12,13,15].includes(i) ? 0 : []]));
-    res.end(JSON.stringify({choices:[{finish_reason:'stop',message:{content}}]}));
-  });
-  try {
-    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
-    const engineUrl = 'http://127.0.0.1:'+(server.address() as {port:number}).port;
-    const {core,dir} = rig;
-    core.engineInfo = async()=>({text:{backends:[{installed:true,backend:'cpu'}]}});
-    core.governor.acquire = async()=>({brain:core.parts.benchmarks.brain(),engineUrl,release(){released++;}});
-    const brainId=core.brains.add({name:'Coder',kind:'builtin-text',config:{modelPath:put(model())}}).row.id;
-    await call('POST','/codeforge',{adapters:true});
-    const a=(await bring(call,adapter())).body.added.id, ref=a+'@1';
-    const start={action:'start',brainId,ref,strength:.75};
-    const run=(body:object=start)=>call('POST','/benchmarks',body);
-    const wait=async(phase:string)=>{
-      for(let i=0;i<200;i++){
-        const {body}=await call('GET','/benchmarks');
-        if(body.current.phase===phase && (phase==='running'||!body.busy))return body;
-        if(!body.busy)assert.fail(JSON.stringify(body.current));
-        await sleep(15);
-      }
-      assert.fail('Timeout waiting for '+phase);
-    };
-    assert.equal((await run()).status,409);
-    await call('POST','/codeforge',{benchmarks:true});
-    assert.equal((await run({...start,ref:'other@1'})).status,400);
-    assert.equal((await run({...start,extraArgs:[]})).status,400);
-    assert.equal((await run()).status,200);
-    await wait('running');
-    assert.equal((await run()).status,409);
-    assert.equal((await call('POST','/academy',{action:'start'})).status,409);
-    await core.ownerSwitch.pause();
-    assert.equal((await wait('stopped')).history.length,0);
-    await core.ownerSwitch.resume();
-    await run(); await wait('running');
-    await call('POST','/codeforge',{benchmarks:false});
-    assert.equal((await wait('stopped')).history.length,0);
-    await call('POST','/codeforge',{benchmarks:true});
-    wrong=true;
-    await run();
-    assert.equal((await wait('failed')).history.length,0);
-    wrong=false; stall=false;
-    await run();
-    const out=await wait('done');
-    assert.equal(released,4);
-    const diagnostic=await run({...start,action:'diagnose'});
-    assert.equal(diagnostic.body.current.total,256);
-    const checked=await wait('done');
-    assert.equal(checked.diagnostics[0].rows.length,32);
-    assert.equal(checked.history.length,1);
-    assert.equal(checked.history[0].runId,out.history[0].runId);
-    assert.equal(core.parts.benchmarks.scoresFor(ref).length,1);
-    assert.equal(out.history[0].ref,ref);
-    assert.equal(out.history[0].examSeed,undefined);
-    assert.equal(out.current.total,120);
-    assert.equal(out.history[0].lora,undefined);
-    assert.equal(out.history[0].against.adapter.verdict,'better');
-    assert.equal(core.parts.adapters.academyEntry(sha(adapter())).result.adapter,8);
-    assert.equal(scales.filter(n=>n===0).length,60);
-    assert.equal(scales.filter(n=>n===.75).length,60);
-    assert.equal(core.brains.get(brainId)!.row.config.lora,undefined);
-    await rig.close();
-    rig=await makeRig({dir}); call=caller(rig);
-    assert.equal((await call('GET','/benchmarks')).body.diagnostics.length,1);
-    const turn=(strength:number,approve?:boolean)=>call('POST','/adapters/'+a+'/1/on',{brainId,strength,approve});
-    assert.equal((await turn(1,true)).status,409);
-    assert.equal((await turn(.75)).status,400);
-    assert.equal((await turn(.75,true)).status,200);
-    assert.equal(rig.core.brains.get(brainId)!.row.config.lora.strength,.75);
-    rig.core.safety.setPin('4071');
-    assert.equal((await run()).status,423);
-    await rig.close();
-    const file=path.join(dir,'codeforge-comparisons.json');
-    const reports=JSON.parse(fs.readFileSync(file,'utf8'));
-    reports[0].checks[0].stock=true;
-    fs.writeFileSync(file,JSON.stringify(reports));
-    rig=await makeRig({dir}); call=caller(rig);
-    assert.equal(rig.core.parts.benchmarks.scoresFor(ref).length,0);
-  } finally {
-    server.closeAllConnections(); server.close();
-    await rig.close();
+test('an older Atlas is carried on: an adapter in use stays in use, and one that the old switch held back is not turned on', async () => {
+  for (const was of [true, false]) {
+    const dir = tmpDir('adapters'), m = put(model()); let r = await makeRig({ dir });
+    try {
+      const id = r.core.brains.add({ name: 'Coder', kind: 'builtin-text', config: { ...textCfg(1000), modelPath: m } }).row.id, a = (await bring(caller(r), adapter())).body.added.id;
+      await caller(r)('POST', `/adapters/${a}/1/on`, { brainId: id, strength: 1, approve: true });
+      // As 0.1.0-beta.8 left it: its switches, what the Academy and the comparisons kept, and folders of their own.
+      r.core.store.run("DELETE FROM settings WHERE key = 'adapters.withoutSwitch'");
+      for (const [k, v] of Object.entries({ 'codeforge.adapters': was, 'codeforge.runtime': true, 'codeforge.second': true, 'codeforge.benchmarks': true, 'academy.live': true, 'academy.adapters': [{ file: 'a.gguf' }], 'academy.probeHistory.v1': [{ x: 1 }], 'academy.grades': [{}] })) r.core.store.setSetting(k, v);
+      const kept = { 'academy/a.gguf': 'trained', 'academy/night.json': '{', 'codeforge/1.json': '{', 'benchmarks/1.json': '{}', 'codeforge-comparisons.json': '[]' };
+      for (const [f, t] of Object.entries(kept)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); }
+      await r.close(); r = await makeRig({ dir }); const call = caller(r);
+      assert.equal(!!r.core.brains.get(id)!.row.config.loraPath, was); assert.equal(!!(await call('GET', '/adapters')).body.brains.find((b: any) => b.id === id).active, was);
+      assert.equal((await call('GET', '/adapters')).body.adapters.length, 1, 'the file stays in either case');
+      for (const [f, t] of Object.entries(kept)) assert.equal(fs.readFileSync(path.join(dir, f), 'utf8'), t, `${f} is left alone`);
+      for (const p of ['/academy', '/codeforge', '/benchmarks', '/real-tasks']) assert.equal((await call('GET', p)).status, 404, p);
+      const job = r.core.jobs.submitText({ brainId: r.text2, messages: [{ role: 'user', content: 'hi' }], codeforge: true } as any); assert.equal((await finished(r.core, job.id)).result, 'ok', 'an open page of the older version may still say it');
+    } finally { await r.close(); }
   }
 });

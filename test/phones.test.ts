@@ -217,39 +217,6 @@ test('the phone cannot reach settings, people or lines of PCs, and there are fiv
   } finally { await rig.close(); }
 });
 
-test('training and tests are shown when this Atlas has them, and paused by the rules of the Academy itself', async () => {
-  const { rig, pc, link } = await open();
-  try {
-    const { phone } = await pair(pc, link), { phones } = rig.core.parts, pressed: any[] = [];
-    // What the Training Academy tells the owner's screens (its view), as far as the phone reads it.
-    phones.routes['GET /api/academy'] = () => ({ stage: 'idle', phase: 'selector', step: 0, passes: 40, night: { busy: true, stopping: false, probeReplies: 9, layerReplies: 7, gradingAnswers: 120, topics: { react: 'React' }, goals: [{ id: 'fullstack', name: 'Full-stack developer' }],
-      run: { phase: 'grading', progress: 30, started: 1, end: 2, name: 'Qwen4', card: 'RTX', goal: 'fullstack', rounds: 3, kept: 2, rejected: 1, examples: 192, message: '' } } });
-    phones.routes['POST /api/academy/night'] = async (req: any) => { rig.core.safety.needUnlocked(req.headers['x-atlas-unlock']); let t = ''; for await (const c of req) t += c; pressed.push(JSON.parse(t)); };
-    rig.core.parts.benchmarks = { progress: () => ({ phase: 'running', done: 4, total: 120, brainName: 'Qwen4', name: 'Night' }) };
-    const s = (await phone('/api/owner')).body;
-    assert.deepEqual([s.training.night.busy, s.training.night.goal, s.training.night.step, s.training.night.of, s.training.night.rounds], [true, 'Full-stack developer', 30, 120, 3]);
-    assert.deepEqual(s.test, { name: 'Qwen4', done: 4, of: 120 });
-    rig.core.parts.benchmarks = { busy: () => false }; rig.core.parts.realTasks = { busy: () => true };
-    phones.routes['GET /api/real-tasks'] = () => ({ now: { id: 'a' }, runs: [{ id: 'a', brainName: 'Text 1GB', done: 2, of: 24 }] });
-    assert.deepEqual((await phone('/api/owner')).body.test, { name: 'Text 1GB', done: 2, of: 24 });
-    assert.equal((await phone('/api/owner/training', { action: 'pause' })).status, 200); assert.deepEqual(pressed, [{ action: 'pause' }]);
-    // Starting one: what can be chosen, why not, and the very request the PC's screen would make.
-    assert.deepEqual(s.training.start, { can: false, why: 'A training is running already.', hours: [2, 4, 8, 12], goals: [{ id: 'fullstack', name: 'Full-stack developer' }] });
-    assert.equal((await phone('/api/owner/training', { action: 'start', hours: 4, goal: 'fullstack', approve: true })).status, 200); assert.deepEqual(pressed.at(-1), { action: 'start', hours: 4, goal: 'fullstack' });
-    const never = (extra: any) => { phones.routes['GET /api/academy'] = () => ({ stage: 'idle', phase: '', step: 0, passes: 0, devices: { cuda: true }, ...extra, night: { busy: false, model: 'Qwen4', goals: [], ...extra.night } }); };
-    const start = async () => (await phone('/api/owner')).body.training.start; rig.core.parts.realTasks = { busy: () => false };
-    never({}); assert.equal((await phone('/api/owner')).body.training.night, null); assert.equal((await start()).can, true); assert.equal((await start()).why, '');
-    for (const [extra, why] of [[{ night: { model: undefined } }, /not on this PC/], [{ devices: { cuda: false } }, /still needs something/], [{ stage: 'paused' }, /Lessons/]] as [any, RegExp][]) { never(extra); const v = await start(); assert.equal(v.can, false); assert.match(v.why, why); }
-    never({}); await rig.core.ownerSwitch.pause(); assert.match((await start()).why, /paused/); await rig.core.ownerSwitch.resume();
-    assert.equal((await phone('/api/owner/training', { action: 'burn' })).status, 400);
-    await pc('/api/safety/pin', { pin: '4071' });
-    assert.equal((await phone('/api/owner/training', { action: 'pause' })).status, 423); assert.equal((await phone('/api/owner/training', { action: 'start', hours: 2, goal: 'fullstack' })).status, 423);
-    // A part that breaks does not take the page with it.
-    phones.routes['GET /api/academy'] = () => { throw new Error('no'); };
-    assert.equal((await phone('/api/owner')).body.training, null);
-  } finally { await rig.close(); }
-});
-
 /** A workspace on the PC. */
 function folder(rig: any, name: string, write = true) { const dir = path.join(tmpDir('phone-ws'), name); fs.mkdirSync(dir); return rig.core.workspaces.add(dir, write, name); }
 /** Lets a phone in, asks for something in a workspace and says yes to everything it asks. */
@@ -330,16 +297,15 @@ test('what the owner allowed is listed on the phone and taken back there, and en
 test('news: what waits, and what ended after it took a while', async () => {
   const { rig, pc, link } = await open();
   try {
-    const { phone } = await pair(pc, link), { phones } = rig.core.parts, shop = folder(rig, 'Shop'), long = 'word '.repeat(60);
-    const job = (o: any) => ({ id: crypto.randomUUID(), kind: 'text', userId: 'owner', space: 'phone', result: 'ok', createdAt: Date.now() - 20_000, finishedAt: Date.now(), messages: told(long), ...o });
+    const { phone } = await pair(pc, link), shop = folder(rig, 'Shop'), long = 'word '.repeat(60);
+    const job = (o: any) => ({ id: crypto.randomUUID(), kind: 'text', brainId: 'gone', userId: 'owner', space: 'phone', result: 'ok', createdAt: Date.now() - 20_000, finishedAt: Date.now(), messages: told(long), ...o });
     const mine = job({}), broke = job({ result: 'failed', space: 'workspace', workspaceId: shop.id, messages: told('Fix it') });
-    for (const j of [mine, broke, job({ createdAt: Date.now() - 1000 }), job({ userId: 'ann' }), job({ space: 'dashboard' }), job({ helperOf: 'x' }), job({ result: 'stopped' }), job({ space: 'benchmark', workspaceId: shop.id })]) rig.core.jobs.emit('finished', j);
-    phones.trained('n1', 'paused'); phones.trained('n2', 'done');
+    for (const j of [mine, broke, job({ createdAt: Date.now() - 1000 }), job({ userId: 'ann' }), job({ space: 'dashboard' }), job({ helperOf: 'x' }), job({ result: 'stopped' })]) rig.core.jobs.emit('finished', j);
     const q = question(rig); await until(() => rig.core.tools.approvals().length === 1);
     const n = (await phone('/api/owner/news?since=0')).body; assert.deepEqual(n.asks, [{ id: rig.core.tools.approvals()[0].id, title: 'Run a test program' }]);
-    assert.deepEqual(n.done.map((d: any) => [d.id, d.ok]), [[mine.id, true], [broke.id, false], ['n2', true]]); assert.equal(n.done[1].title, 'Fix it'); assert.equal(n.done[2].title, 'The training'); assert.ok(n.done[0].title.length <= 80);
+    assert.deepEqual(n.done.map((d: any) => [d.id, d.ok]), [[mine.id, true], [broke.id, false]]); assert.equal(n.done[1].title, 'Fix it'); assert.ok(n.done[0].title.length <= 80);
     assert.deepEqual((await phone('/api/owner/news?since=' + n.at)).body.done, []); for (const bad of ['x', '-1', '1e9']) assert.equal((await phone('/api/owner/news?since=' + bad)).status, 400);
-    for (let i = 0; i < 40; i++) phones.trained('t' + i, 'done'); assert.equal((await phone('/api/owner/news?since=0')).body.done.length, 30);
+    for (let i = 0; i < 40; i++) rig.core.jobs.emit('finished', job({})); assert.equal((await phone('/api/owner/news?since=0')).body.done.length, 30);
     q.end(); await q.said;
   } finally { await rig.close(); }
 });

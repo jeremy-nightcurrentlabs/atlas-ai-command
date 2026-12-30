@@ -269,7 +269,6 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-ask-head .panel-head { margin-bottom: 8px; }
 .ws-ask-brain { margin-bottom: 10px; }
 .ws-ask-brain select { flex: 1; max-width: none; min-width: 0; }
-.check-line.ws-forge { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; }
 .ws-ask-log { flex: 1; min-height: 120px; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 14px; padding: 12px; margin-bottom: 10px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r-ctl); }
 .ws-turn { padding-inline-start: 12px; border-inline-start: 3px solid var(--star); min-width: 0; }
 .ws-turn.me { border-inline-start-color: var(--text-3); }
@@ -280,11 +279,6 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-turn-file { display: inline-flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 13.5px; color: var(--text-3); }
 .ws-prop { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--brass-fill); border-radius: var(--r-ctl); background: var(--brass-wash); }
 .ws-prop-line { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
-.codeforge-advice p { margin: 0 0 8px; }
-.codeforge-calls { border-collapse: collapse; margin: 0 0 8px; font-size: 14px; }
-.codeforge-calls th, .codeforge-calls td { text-align: start; vertical-align: top; padding: 4px 10px 4px 0; overflow-wrap: anywhere; }
-.codeforge-file { margin-bottom: 8px; }
-.codeforge-under { margin-top: 10px; padding-inline-start: 36px; }
 .ws-ask-form { display: grid; gap: 8px; flex: none; }
 .ws-ask-ctx { display: flex; gap: 7px; align-items: flex-start; margin: 0; font-size: 14px; color: var(--text-2); }
 .ws-ask-ctx .ico { flex: none; margin-top: 3px; }
@@ -559,7 +553,6 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-coding { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-ctl); }
 .ws-coding > summary { cursor: pointer; padding: 8px 10px; font-weight: 600; }
 .ws-coding .ws-ask-ticks { padding: 2px 10px 10px; }
-.ws-coding .check-line.ws-forge { white-space: normal; }
 .ws-mode-more:not(:empty) { margin-top: 12px; padding: 12px 14px; border-inline-start: 3px solid var(--brass-fill); background: var(--surface-2); display: grid; gap: 8px; }
 .ws-mode-more p { margin: 0; color: var(--text-2); font-size: 15px; max-width: 70ch; }
 
@@ -593,11 +586,3 @@ dialog.confirm.wide { --box-w: 680px; }
 .ask-pic-word .grow { flex: 1 1 200px; }
 .ask-pic-word.warn { color: var(--pause); font-weight: 600; }
 .ws-ask-form.pic-over { outline: 2px dashed var(--brass-fill); outline-offset: 4px; border-radius: var(--r-ctl); }
-.bench-setups { border: 0; margin: 8px 0; padding: 0; min-width: 0; }
-.bench-setups legend { font-size: 14.5px; font-weight: 600; padding: 0; }
-.bench-now { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 12px 0; }
-.bench-now .grow { min-width: 220px; }
-.bench-said { margin: 10px 0; }
-.bench-head { margin-top: 24px; }
-.bench-runs > li > .grow { flex: 1 1 260px; min-width: 0; max-width: 100%; }
-.bench-runs .tech, .bench-runs .table-wrap { min-width: 0; max-width: 100%; }

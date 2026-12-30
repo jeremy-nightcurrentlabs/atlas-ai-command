@@ -185,7 +185,7 @@ export class Terminal extends EventEmitter {
   /** For work the owner's own tools start: the owner may have lifted reduced rights. */
   private own(): Rules { return this.d.guards?.lifted('careful') ? 'lifted' : 'usual'; }
   /** Windows: is a careful command kept out of the other workspaces? With only one workspace there is nothing to keep it out of. */
-  private apart(lifted = this.d.guards?.lifted('apart') === true): boolean { return !lifted && this.d.workspaces.all().length > 1; }
+  private apart(lifted = this.d.guards?.lifted('apart') === true): boolean { return !lifted && this.d.workspaces.list().length > 1; }
 
   // ---------- Atlas's own git calls in workspaces where reduced-rights commands have run (see workspace.ts)
 
@@ -207,12 +207,12 @@ export class Terminal extends EventEmitter {
   /** The workspace this folder is, or is inside (the closest one). */
   private workspaceOf(cwd: string): (Workspace & { exists: boolean }) | undefined {
     const real = realNative(cwd);
-    return this.d.workspaces.all().map(w => ({ w, r: realNative(w.path) })).filter(x => x.w.exists && insideFolder(real, x.r)).sort((x, y) => y.r.length - x.r.length)[0]?.w;
+    return this.d.workspaces.list().map(w => ({ w, r: realNative(w.path) })).filter(x => x.w.exists && insideFolder(real, x.r)).sort((x, y) => y.r.length - x.r.length)[0]?.w;
   }
   /** This workspace and every workspace whose folder is inside or around its folder: a command in any of them can change the others' files. */
   private related(w: Workspace): Set<string> {
     const real = realNative(w.path);
-    return new Set([w.id, ...this.d.workspaces.all().filter(x => x.exists && overlapping(real, realNative(x.path))).map(x => x.id)]);
+    return new Set([w.id, ...this.d.workspaces.list().filter(x => x.exists && overlapping(real, realNative(x.path))).map(x => x.id)]);
   }
   /** A command has run with reduced rights in the workspace this folder belongs to: its version history is no longer trusted. */
   marked(cwd: string): boolean {
@@ -224,7 +224,7 @@ export class Terminal extends EventEmitter {
     // Also by folder: a folder that was marked once stays untrusted, whatever workspace it is in now, and so does a folder around it.
     if (this.careful.markedFolders().some(f => overlapping(real, f))) return true;
     if (!m.size) return false;
-    return this.d.workspaces.all().some(w => m.has(w.id) && insideFolder(real, realNative(w.path)));
+    return this.d.workspaces.list().some(w => m.has(w.id) && insideFolder(real, realNative(w.path)));
   }
   private busyIn(ids: Set<string>): boolean {
     if ([...this.runs.values()].some(r => r.state === 'running' && r.careful && ids.has(r.workspaceId))) return true;
@@ -350,7 +350,7 @@ export class Terminal extends EventEmitter {
     if (typeof b.workspaceId !== 'string') throw new TermError(400, 'Choose a workspace');
     if (typeof b.fullRights !== 'boolean') throw new TermError(400, 'Yes or no is needed');
     const w = this.d.workspaces.get(b.workspaceId);
-    const known = new Set(this.d.workspaces.all().map(x => x.id));
+    const known = new Set(this.d.workspaces.list().map(x => x.id));
     const next = this.fullRights().filter(id => id !== w.id && known.has(id));
     if (b.fullRights) next.push(w.id);
     this.d.store.setSetting('commands.fullRights', next);
@@ -360,8 +360,8 @@ export class Terminal extends EventEmitter {
   /** Folders made ready for careful commands that no longer need it are put back the way they were. */
   private sweep() {
     if (!this.careful) return;
-    const mode = this.carefulMode(), full = new Set(this.fullRights()), on = new Set(this.open());
-    const live = new Map(this.d.workspaces.all().map(w => [w.id, w]));
+    const mode = this.carefulMode(), full = new Set(this.fullRights()), on = new Set(this.ids());
+    const live = new Map(this.d.workspaces.list().map(w => [w.id, w]));
     this.careful.forgetMarks(new Set(live.keys()));             // a removed workspace is forgotten, mark and all
     const marked = new Set(this.careful.marked());
     for (const id of Object.keys(this.careful.prepared())) {
@@ -379,11 +379,9 @@ export class Terminal extends EventEmitter {
   // ---------- where commands may be run
 
   private ids(): string[] { const v = this.d.store.getSetting<unknown>('terminal.workspaces', []); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; }
-  /** The same, with the folder of a benchmark while one runs (see workspace.ts). */
-  private open(): string[] { const g = this.d.workspaces.guest; return g ? [...this.ids(), g.id] : this.ids(); }
   /** Commands may be run here: the owner turned it on, the folder is still a workspace, and changes are allowed in it. */
   allowed(workspaceId: unknown): boolean {
-    if (typeof workspaceId !== 'string' || !this.open().includes(workspaceId)) return false;
+    if (typeof workspaceId !== 'string' || !this.ids().includes(workspaceId)) return false;
     try { if (this.d.workspaces.get(workspaceId).write === true) return true; } catch { /* no longer a workspace */ }
     this.forget(workspaceId);          // set to look only, or removed: the permission is gone for good, not just hidden
     return false;
@@ -399,7 +397,7 @@ export class Terminal extends EventEmitter {
   setAllowed(workspaceId: unknown, allow: unknown) {
     if (typeof workspaceId !== 'string') throw new TermError(400, 'Choose a workspace');
     if (typeof allow !== 'boolean') throw new TermError(400, 'Yes or no is needed');
-    const known = new Set(this.d.workspaces.all().map(w => w.id));
+    const known = new Set(this.d.workspaces.list().map(w => w.id));
     if (allow) {
       const w = this.d.workspaces.get(workspaceId);
       if (!w.write) throw new TermError(403, `"${w.name}" is set to look only. Allow changes for this workspace first.`);
@@ -414,7 +412,7 @@ export class Terminal extends EventEmitter {
     if (typeof workspaceId !== 'string') throw new TermError(400, 'Choose a workspace');
     const w = this.d.workspaces.get(workspaceId);
     if (!w.write) throw new TermError(403, `"${w.name}" is set to look only, so no commands are run there.`);
-    if (!this.open().includes(w.id)) throw new TermError(403, `Running commands is not turned on for "${w.name}". The owner can turn it on in the Workspace screen.`);
+    if (!this.ids().includes(w.id)) throw new TermError(403, `Running commands is not turned on for "${w.name}". The owner can turn it on in the Workspace screen.`);
     this.checkPlace(w);
     return w;
   }

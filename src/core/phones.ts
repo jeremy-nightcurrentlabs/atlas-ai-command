@@ -11,17 +11,14 @@
 //     where the PC's own screens could say the same, and it can take such a yes back.
 //   - It can ask for work in the workspaces that are on the list, with pictures, see what an answer changed there, and undo it.
 //     Where a folder lies is not told. "Work freely" and lifted safeguards do not count for what the phone asks: it is asked.
-//   - It can stop work, pause Atlas, and start, pause or end a training. It cannot add or change workspaces, lift safeguards,
+//   - It can stop work and pause Atlas. It cannot add or change workspaces, lift safeguards,
 //     let anybody in, or change any other setting.
-//   - A yes to anything that changes something, every yes that lasts, undoing, and training need the PIN where one is set,
+//   - A yes to anything that changes something, every yes that lasts, and undoing need the PIN where one is set,
 //     the same as on this PC.
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { Readable } from 'node:stream';
-import type http from 'node:http';
 import type { Core } from './core.ts';
-import type { RouteFn } from './parts.ts';
-import { BENCH_SPACE, GAME_SPACE, type Job } from './jobs.ts';
+import { GAME_SPACE, type Job } from './jobs.ts';
 import { APP_VERSION } from './app.ts';
 import { aiLog, log } from './log.ts';
 import { sealOf, tidyCode } from './sealed.ts';
@@ -37,20 +34,18 @@ const OWN = 'MINE-';
 const TOOL = 'tool-';
 const CODE_MS = 10 * 60_000, MOST_PHONES = 5, WORDS = 160;
 /** News for the phone: only work that took so long that nobody waited for it, the newest few. */
-const LONG_MS = 15_000, MOST_NEWS = 30, SHORT = 80, HOURS = [2, 4, 8, 12];
+const LONG_MS = 15_000, MOST_NEWS = 30, SHORT = 80;
 const shorter = (s: string, most: number) => (s.length > most ? s.slice(0, most - 3).trimEnd() + '...' : s);
 /** Letters of changes one answer to the phone holds. */
 const MOST_CHANGES = 400_000, MOST_FILES = 200;
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
-/** How many steps the parts of an overnight training have. The others have no end that is known beforehand. */
-const nightSteps = (n: any): number => ({ validation: 32, training: 64, probing: n.probeReplies, tuning: n.layerReplies, grading: n.gradingAnswers } as Record<string, number>)[n.run?.phase] ?? 0;
 const quietly = <T>(fn: () => T): T | undefined => { try { return fn(); } catch { return undefined; } };
 
 export class Phones extends EventEmitter {
-  private core: Core; private routes: Record<string, RouteFn>;
+  private core: Core;
   private code: { hash: string; name: string; until: number } | null = null;
-  constructor(core: Core, routes: Record<string, RouteFn>) {
-    super(); this.core = core; this.routes = routes;
+  constructor(core: Core) {
+    super(); this.core = core;
     core.store.db.exec('CREATE TABLE IF NOT EXISTS owner_phones (hash TEXT PRIMARY KEY, name TEXT NOT NULL, added_at INTEGER NOT NULL, last_used INTEGER NOT NULL)');
   }
 
@@ -130,31 +125,6 @@ export class Phones extends EventEmitter {
     const s = typeof said === 'string' ? said.replace(/\s+/g, ' ').trim() : '';
     return shorter(s, WORDS);
   }
-  /** What another part tells the owner's screens. A part that is not in this Atlas is simply left out. */
-  private ask(route: string): any { return quietly(() => (this.routes[route] as (() => any) | undefined)?.()); }
-  private training() {
-    const v = this.ask('GET /api/academy'); if (!v || typeof v.stage !== 'string') return null;
-    const run = v.night?.run, n = v.night;
-    return {
-      start: this.canTrain(v),
-      lessons: { state: v.stage, about: v.phase, step: v.step, of: v.passes },
-      night: run ? { busy: n.busy === true, stopping: n.stopping === true, phase: run.phase, step: nightSteps(n) ? run.progress : 0, of: nightSteps(n), startedAt: run.started, until: run.end, endedAt: run.ended ?? null, model: run.name, card: run.card,
-        goal: Array.isArray(run.goal) ? run.goal.map((g: string) => n.topics?.[g] ?? g).join(', ') : n.goals?.find((g: any) => g.id === run.goal)?.name ?? '',
-        rounds: run.rounds, kept: run.kept, rejected: run.rejected, examples: run.examples, message: run.message ?? '', canResume: ['paused', 'failed'].includes(run.phase) && Date.now() < run.end,
-        grade: run.grade ? { before: run.grade.stock, after: run.grade.adapter, of: run.grade.tasks, verdict: run.grade.verdict } : null } : null,
-    };
-  }
-  /** Can a training for the night be started now, by the rules of the Academy (parts/academy.ts, academy/night.ts)? */
-  private canTrain(v: any): { can: boolean; why: string; hours: number[]; goals: { id: string; name: string }[] } {
-    const { parts, ownerSwitch } = this.core, n = v.night ?? {};
-    const why = n.busy ? 'A training is running already.' : ownerSwitch.state !== 'open' ? 'Atlas is paused. Let it go on first.'
-      : ['training', 'paused'].includes(v.stage) ? 'Lessons are under way. End them first.'
-      : quietly(() => parts.benchmarks?.busy?.()) || quietly(() => parts.realTasks?.busy?.()) ? 'A test is running. Wait until it has ended.'
-      : !n.model ? 'The model that can be trained is not on this PC yet: Qwen4 35B A3B Q4_K_M.'
-      : !v.devices?.cuda ? 'The PC still needs something for training. Its Training Academy screen says what.' : '';
-    return { can: !why, why, hours: [...HOURS], goals: (n.goals ?? []).map((g: any) => ({ id: String(g.id), name: String(g.name) })) };
-  }
-
   // ---------- what happened since the phone last looked. In memory only.
 
   private done: { id: string; title: string; ok: boolean; at: number }[] = [];
@@ -165,12 +135,10 @@ export class Phones extends EventEmitter {
   }
   /** Work has ended. Only the owner's own, asked on the phone or in a workspace, and only what took a while. What the owner stopped is no news. */
   worked(j: Job) {
-    if (j.userId !== 'owner' || j.helperOf || !j.result || j.result === 'stopped' || j.space === BENCH_SPACE || j.space === GAME_SPACE) return;
+    if (j.userId !== 'owner' || j.helperOf || !j.result || j.result === 'stopped' || j.space === GAME_SPACE) return;
     if (!(j.space === 'phone' || j.workspaceId) || (j.finishedAt ?? Date.now()) - j.createdAt <= LONG_MS) return;
     this.happened(j.id, shorter(this.about(j), SHORT) || (j.kind === 'image' ? 'A picture' : 'An answer'), j.result === 'ok');
   }
-  /** A training for the night has ended by itself. */
-  trained(id: string, phase: string) { if (phase === 'done' || phase === 'failed') this.happened(String(id), 'The training', phase === 'done'); }
   private news(since: number) {
     return { at: this.told = Math.max(this.told, Date.now()), asks: this.core.tools.approvals().map(a => ({ id: a.id, title: shorter(visible(a.title), SHORT) })), done: this.done.filter(d => d.at > since) };
   }
@@ -193,7 +161,7 @@ export class Phones extends EventEmitter {
   /** One of the owner's own answers in a workspace. Anybody else's looks the same as none. */
   private work(id: string): { id: string; ws: string; live: boolean } {
     const j = this.core.jobs.get(id);
-    if (!j || j.userId !== 'owner' || j.helperOf || !j.workspaceId || j.space === BENCH_SPACE) throw new PhoneError(404, 'Atlas does not know that answer any more');
+    if (!j || j.userId !== 'owner' || j.helperOf || !j.workspaceId) throw new PhoneError(404, 'Atlas does not know that answer any more');
     return { id, ws: j.workspaceId, live: !j.result };
   }
   private changes(a: { id: string; ws: string; live: boolean }) {
@@ -223,13 +191,6 @@ export class Phones extends EventEmitter {
     else throw new PhoneError(404, 'That is not on the list any more');
   }
 
-  /** What is being measured right now: a trained model, or real coding tasks. Never both at once. */
-  private test(): { name: string; done: number; of: number } | null {
-    const t = quietly(() => this.core.parts.benchmarks?.progress?.()); if (t) return { name: t.brainName ?? t.name ?? '', done: t.done, of: t.total };
-    if (!quietly(() => this.core.parts.realTasks?.busy())) return null;
-    const v = this.ask('GET /api/real-tasks'), r = v?.now && v.runs?.find((x: any) => x.id === v.now.id);
-    return r ? { name: r.brainName, done: r.done, of: r.of } : null;
-  }
   status(ticket?: string) {
     const { core } = this, g = core.governor.snapshot();
     const users = new Map(core.people.list().map(p => [p.id, p.name])), part = (name: string): any => quietly(() => core.installed.find(p => p.name === name)?.state?.());
@@ -250,8 +211,6 @@ export class Phones extends EventEmitter {
         tool: j.tool ? { title: j.tool.title, asking: j.tool.state === 'asking' } : null, progress: j.progress ? { step: j.progress.done, of: j.progress.total } : null,
         helpers: (j.helpers ?? []).map(h => ({ role: h.role, state: h.state, where: h.where ?? '', doing: h.doing ?? '', found: h.found ?? '' })), ...waits.get(j.id),
       })),
-      training: this.training(),
-      test: this.test(),
       downloads: core.catalog.downloads().filter(d => ['waiting', 'downloading', 'checking'].includes(d.state)).map(d => ({ name: d.name, state: d.state, doneBytes: d.doneBytes, totalBytes: d.totalBytes })),
       more: { proof: proof?.running ?? 0, proofWaiting: proof?.waiting ?? 0, commands: terminal?.running ?? 0, reminders: reminders?.open ?? 0, nextReminder: reminders?.nextAt ?? null, drafts: email?.drafts ?? 0, searches: home?.busy ?? 0 },
     };
@@ -259,12 +218,6 @@ export class Phones extends EventEmitter {
 
   // ---------- what the phone may do
 
-  /** The same request the owner's own screen would make, so that the same rules and the same PIN hold for it. */
-  private async press(route: string, body: unknown, ticket?: string) {
-    const fn = this.routes[route]; if (!fn) throw new PhoneError(404, 'This Atlas does not have that');
-    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', headers: { 'content-type': 'application/json', ...(ticket ? { 'x-atlas-unlock': ticket } : {}) } });
-    await fn(req as unknown as http.IncomingMessage, undefined as never, new URL('http://127.0.0.1/'), [] as unknown as RegExpMatchArray);
-  }
   /** Everything a phone can ask for, below /api/owner. ticket: the proof that the PIN was entered on this phone. */
   async answer(method: string, path: string, body: () => Promise<any>, phone: Phone, ticket?: string, query = new URLSearchParams()): Promise<unknown> {
     const { core } = this;
@@ -308,16 +261,6 @@ export class Phones extends EventEmitter {
       const s = core.ownerSwitch;
       if (act === 'pause') await s.pause(); else if (act === 'drain') await s.drain(); else if (act === 'resume') await s.resume(); else throw new PhoneError(400, 'Unknown switch action');
       return { switch: s.state };
-    }
-    if (path === '/training') {
-      const night = ['pause', 'resume', 'finish', 'stop'].includes(act), lessons = /^lessons-(pause|resume|stop)$/.exec(String(act));
-      if (act === 'start') {
-        await this.press('POST /api/academy/night', { action: act, hours: said.hours, goal: said.goal }, ticket);
-        core.store.logChange('owner', `A training was started on the phone "${phone.name}"`, null, null);
-      } else if (night) await this.press('POST /api/academy/night', { action: act }, ticket);
-      else if (lessons) await this.press('POST /api/academy', { action: lessons[1] }, ticket);
-      else throw new PhoneError(400, 'Unknown training action');
-      return { ok: true };
     }
     throw new PhoneError(404, 'No such address');
   }

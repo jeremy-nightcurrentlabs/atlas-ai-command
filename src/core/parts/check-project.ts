@@ -8,11 +8,10 @@ import { aiLog } from '../log.ts';
 import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { forThisPc, timeUp } from './terminal.ts';
-import type { Forged, Trial } from './codeforge.ts';
 import { WATCH_SAYS, parseWatch } from '../watching.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
-import { findChecks, narrow, near, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
+import { findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
 const CODE = /\.(m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php)$/i;
 const READ = 600_000;             // characters of output that are read for the result; they are not kept
@@ -33,12 +32,8 @@ const plainly = (text: string) => text.split('\n').filter(l => !/^(?:Ran|RESULT|
 // The retry loop: how often an answer is sent back with the tests that still fail while no fewer fail than before, and how often at most.
 // In a comparison on this kind of model three tries solved half as many projects again as one, and the third try still added some.
 const MOST_VAIN = 3, MOST_BACK = 8;
-/** With CodeForge on: the same failure so often in a row, and it takes over in the middle of the work. A model that is stuck uses up its rounds and never comes to its end. */
-const STUCK = 3;
 /** What is known of the project's tests in one answer. dirty: code changed since all of them ran. red: what failed when they last ran. */
-type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; first?: string; sent: number; vain: number; best: number; moved: boolean;
-  same: number;                                                    // how often in a row the very same tests failed, with a change of the code before each run
-  forged?: boolean; gave?: string };                               // CodeForge had its turn, and the failure it could not repair
+type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; first?: string; sent: number; vain: number; best: number; moved: boolean; };
 
 type Plan = { w?: Workspace; look?: Look; check?: Check; say?: string; more?: string; note?: string };
 
@@ -52,13 +47,13 @@ export const part: Part = {
     const plans = new WeakMap<object, Plan>();
     /** By answer. What a helper changes or runs counts for the answer it works for. */
     const tests = new Map<string, Tests>();
-    const of = (id: string): Tests => { const t = tests.get(id) ?? { dirty: false, sent: 0, vain: 0, best: Infinity, moved: false, same: 0 }; tests.set(id, t); return t; };
+    const of = (id: string): Tests => { const t = tests.get(id) ?? { dirty: false, sent: 0, vain: 0, best: Infinity, moved: false }; tests.set(id, t); return t; };
     core.jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const t = of(job.helperOf ?? job.id); t.dirty = true; t.moved = true; } });
     core.tools.on('job ended', (id: string) => { tests.delete(id); });
     /** All tests of the project ran to their end, or one of them never ended. */
     const ranAll = (ctx: ToolCtx, w: Workspace, n: number, names: string[], text: string) => {
       const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return;
-      const t = of(id), key = names.sort().join('\n'); if (!n) t.same = 0; else if (t.red?.key !== key) t.same = t.dirty ? 1 : 0; else if (t.dirty) t.same++;
+      const t = of(id), key = names.sort().join('\n');
       t.dirty = false; t.ran = true;
       if (n) { t.red = { n, key, text }; t.first ??= text; core.parts.solutions?.failed(id, w.id, plainly(text)); } else delete t.red;
     };
@@ -171,38 +166,9 @@ export const part: Part = {
         if (c.what === 'tests' && res.found && !args.only) last.set(w.id, res.failures);
         const text = report(c, res, out, e.exitCode, p.look!, w.path);
         if (c.what === 'tests' && c.command === whole(w.id)) ranAll(ctx, w, res.failed || (e.exitCode ? 1 : 0), res.failures.map(f => f.name), text);
-        if (c.what === 'tests') { const better = await stuck(ctx, w); if (better) return better; }
         return [p.note, text, res.failed || e.exitCode || watch?.length ? r.seen : '', e.note].filter(Boolean).join('\n');
       },
     });
-
-    /** One run of all tests that only looks: it does not count as a run of the answer, because the files may be only a try. */
-    const trial = async (w: Workspace, c: Check, command: string, ctx: ToolCtx): Promise<Trial> => {
-      const r = await door.run({}, w.id, command, 300, ctx, c.from, undefined, []), out = clean(r.tail(READ)), look = lookAt(w.id), code = r.ended.exitCode;
-      if (ctx.signal.aborted || r.ended.state === 'stopped') throw new Error('Stopped.');
-      if (r.ended.state === 'timed-out' || code === null) return { res: null, ok: false, seen: r.seen, places: [], text: (r.ended.state === 'timed-out' && unfinished(out, look)) || `The tests did not come to an end.\n${out.trim().slice(-900)}` };
-      const res = read(out, w.path), ran = { ...c, command };
-      return { res, ok: res.found && code === 0 && !res.failed && !!(res.passed ?? 1), seen: r.seen, text: report(ran, res, out, code, look, w.path), places: res.failures.map(x => near(look, x)) };
-    };
-
-    /** CodeForge's one turn in an answer. early: in the middle of the work. Null: it did not take this, or was stopped. */
-    const forge = async (job: Job, ctx: ToolCtx, w: Workspace, early: boolean): Promise<Forged | null> => {
-      const t = of(job.id), red = t.red!, c = projectOf(w.id).checks.find(x => x.what === 'tests')!, command = forThisPc(c.command); t.forged = true; core.parts.realTasks?.firstEnd(job);
-      const f: Forged = await core.parts.codeforge.repair(job, ctx, {
-        early, failed: (last.get(w.id) ?? []).map(x => x.file ?? '').filter(Boolean),
-        all: (signal: AbortSignal) => trial(w, c, command, { ...ctx, signal }),
-        prove: async () => { await core.tools.call({ id: `codeforge_${job.id}`, name: 'check_project', args: {} }, ctx); return !t.dirty && !t.red; },
-      });
-      core.parts.realTasks?.forged(job, f);
-      if (ctx.signal.aborted || !f.mine) return null;
-      if (!f.say) { t.dirty = false; t.red = red; t.gave = red.key; }
-      return f;
-    };
-    const stuck = async (ctx: ToolCtx, w: Workspace): Promise<string | null> => {
-      const job = ctx.jobId ? core.jobs.get(ctx.jobId) : undefined, t = job && tests.get(job.id);
-      if (!job?.codeforge || job.helperOf || !t?.red || t.dirty || t.forged || t.same < STUCK || job.workspaceId !== w.id || !core.parts.codeforge?.on('runtime') || core.tools.wouldAskFor('check_project', {}, ctx)) return null;
-      return (await forge(job, ctx, w, true))?.say ?? null;
-    };
 
     core.parts.checks = {
       python: pythonHere,
@@ -211,12 +177,6 @@ export const part: Part = {
       /** Does this project have tests that can run? */
       runs: (workspaceId: string): boolean => !!whole(workspaceId),
       project: projectOf,
-      /** For CodeForge's second look: runs all tests and only looks. Null: they cannot be run without a question, or are not known to pass. */
-      looker(job: Job, ctx: ToolCtx): ((signal: AbortSignal) => Promise<Trial>) | null {
-        const t = tests.get(job.id); if (!t?.ran || t.dirty || t.red || !job.workspaceId || !core.tools.offer(ctx, ['check_project']).length || core.tools.wouldAskFor('check_project', {}, ctx)) return null;
-        const c = projectOf(job.workspaceId).checks.find(x => x.what === 'tests'); if (!c || c.needs) return null;
-        const w = ws.get(job.workspaceId); return signal => trial(w, c, forThisPc(c.command), { ...ctx, signal });
-      },
       /** For run_command: the failures of a test run in this workspace, read out of what it printed. Null when it is not one, or nothing failed. */
       failures(workspaceId: string, command: string, out: string, exitCode: number): string | null {
         const look = lookAt(workspaceId), root = ws.get(workspaceId).path, res = read(clean(out), root);
@@ -248,12 +208,6 @@ export const part: Part = {
           if (ctx.signal.aborted || !ok || t.dirty) return null;
         }
         const red = t.red; if (!red) return null;
-        // With CodeForge on, it has the first try, and what it could not repair is not tried again here. What it does not take goes on as usual.
-        if (job.codeforge && t.gave === red.key) return null;
-        if (job.codeforge && !t.forged && !t.sent && !t.dirty && may && core.parts.codeforge?.on('runtime')) {
-          const f = await forge(job, ctx, ws.get(job.workspaceId), false);
-          if (f || ctx.signal.aborted) return f?.say ?? null;
-        }
         // It was shown this and changed nothing: it has said why, or it cannot do it. Asking again would not help.
         if (t.sent >= MOST_BACK || (t.sent && !t.moved)) return null;
         t.vain = red.n < t.best ? 1 : t.vain + 1; t.best = Math.min(t.best, red.n);

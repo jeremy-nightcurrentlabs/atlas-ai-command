@@ -8,7 +8,7 @@ import type { Job } from '../jobs.ts';
 const live: { core: Core; stop(): void }[] = [];
 
 function install({ core, routes, readJson, pin, changed }: PartDeps) {
-  const phones = core.parts.phones = new Phones(core, routes);
+  const phones = core.parts.phones = new Phones(core);
   phones.on('change', changed);
   core.safety.phones = () => phones.list().map(p => p.name);
   routes['GET /api/phones'] = () => phones.view();

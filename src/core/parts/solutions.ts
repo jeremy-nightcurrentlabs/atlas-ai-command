@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Part, PartDeps } from '../parts.ts';
-import { BENCH_SPACE, type Job } from '../jobs.ts';
+import type { Job } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { runsOnInternet } from '../brains/types.ts';
@@ -44,7 +44,7 @@ function install(d: PartDeps) {
   };
   /** May this work see them? Not a model on another PC or on the internet: what was kept here stays here. */
   const may = (ctx: ToolCtx): boolean => {
-    if (!on() || ctx.space === BENCH_SPACE || !ctx.isOwner || ctx.remote || core.guards.strict(ctx)) return false;
+    if (!on() || !ctx.isOwner || ctx.remote || core.guards.strict(ctx)) return false;
     const job = ctx.jobId ? core.jobs.live.get(ctx.jobId) : undefined, brain = job && core.brains.get(job.awayId ?? job.brainId);
     return !(brain && (brain.pool || runsOnInternet(brain)));
   };
@@ -93,7 +93,7 @@ function install(d: PartDeps) {
     },
     /** The tests failed on the way: the attempt is remembered, to be kept beside what solved it. The last one before that counts. */
     failed(id: string, ws: string, failed: string) {
-      const job = core.jobs.live.get(id); if (!job || job.userId !== 'owner' || job.space === BENCH_SPACE || job.workspaceId !== ws) return;
+      const job = core.jobs.live.get(id); if (!job || job.userId !== 'owner' || job.workspaceId !== ws) return;
       try { const texts = textsOf(id, ws); if (texts.length) missed.set(id, { texts, failed }); } catch { /* it is kept without */ }
     },
     /** How an answer stood at its end. `tests`: of the project's tests, when they ran after the last change (see check-project.ts). */
@@ -113,7 +113,7 @@ function install(d: PartDeps) {
 
   core.jobs.on('finished', (job: Job) => {
     const how = stood.get(job.id), was = told.get(job.id), tried = missed.get(job.id); missed.delete(job.id); stood.delete(job.id); told.delete(job.id);
-    if (job.helperOf || job.space === BENCH_SPACE || !job.workspaceId || !job.touchedAny?.some(f => CODE.test(f))) return;
+    if (job.helperOf || !job.workspaceId || !job.touchedAny?.some(f => CODE.test(f))) return;
     if (was?.size && job.result !== 'stopped') kept.rate([...was], job.result === 'ok' && !!how);
     if (!on() || job.result !== 'ok' || !how) return;
     try {

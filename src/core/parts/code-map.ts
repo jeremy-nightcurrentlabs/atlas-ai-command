@@ -24,7 +24,7 @@ const PRIVATE = 'That file usually holds passwords or keys. Files like that are 
 
 /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
 function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
-  const all = core.workspaces.listFor(ctx).filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
+  const all = core.workspaces.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
   const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
   const names = core.guards.strict(ctx) ? '' : all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet. The owner adds a folder in the Workspace screen.';
   if (!want) throw new Error(`Say which workspace. ${names}`);
@@ -44,7 +44,7 @@ const textArg = (v: unknown, what: string): string | undefined => {
 const privateName = (p: string) => Workspaces.describe(p.replace(/\\/g, '/').split('/').pop() ?? '', 0).sensitive || Workspaces.inGit(p);
 
 function tools(core: Core, maps: CodeMaps): ToolDef[] {
-  const base = { group: 'Code map', risk: 'look' as const, usual: 'allow' as const, available: (ctx: ToolCtx) => core.workspaces.listFor(ctx).some(w => w.exists) };
+  const base = { group: 'Code map', risk: 'look' as const, usual: 'allow' as const, available: (ctx: ToolCtx) => core.workspaces.list().some(w => w.exists) };
   const mapFor = async (args: Record<string, any>, ctx: ToolCtx) => {
     const w = findWorkspace(core, args.workspace, ctx);
     return { w, m: await maps.get(w, { signal: ctx.signal }) };
@@ -145,15 +145,13 @@ export const part: Part = {
       /** For the start of a job: the code that fits the request. A map that takes long is not waited for: the next request has it. */
       async told(job: Job, ctx: ToolCtx, share: number): Promise<string> {
         if (core.tools.wouldAsk('code_find', ctx) || share < 3000) return '';
-        const w = core.workspaces.listFor(job).find(x => x.id === job.workspaceId && x.exists); if (!w || w.wide) return '';
+        const w = core.workspaces.list().find(x => x.id === job.workspaceId && x.exists); if (!w || w.wide) return '';
         const { words, open } = asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '');
         let late: NodeJS.Timeout | undefined;
         const m = await Promise.race([maps.get(w, { signal: ctx.signal }), new Promise<null>(r => { late = setTimeout(() => r(null), 8000); })]).catch(() => null).finally(() => clearTimeout(late)); if (!m) return '';
         const text = relevant(m, w.path, words, { open, room: Math.floor(share * 0.3) }); if (text) aiLog(job.id, 'told which code fits the request', { files: Object.keys(m.files).length, letters: text.length });
         return text;
       },
-      /** The files that these ones load directly, from the map as it is. */
-      loads(workspaceId: string, files: string[]): string[] { const m = maps.peek(workspaceId); return m ? [...new Set(files.flatMap(f => (m.files[f]?.imps ?? []).map(i => i.to ?? '')))].filter(p => p && !p.endsWith('/') && !files.includes(p)) : []; },
       /** After an edit: who else uses what was changed. From the map as it is, so nobody waits. */
       changed(workspaceId: string, file: string, before: string, after: string): string { try { const m = maps.peek(workspaceId); return m ? changedFor(m, file, before, after) : ''; } catch { return ''; } },
     };

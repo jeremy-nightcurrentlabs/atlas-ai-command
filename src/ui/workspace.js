@@ -14,7 +14,6 @@ import { label, learned, widen } from './ws-learned.js';
 import { chatPicture } from './picture-keep.js';
 import { earlier, openOf, finishWords } from './ask-talk.js';
 import { askPictures, thumbs, withShots } from './ask-pictures.js';
-import { adviceBox, canForge, forges, setForge } from './codeforge-answer.js';
 import { splitter } from './splitter.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
@@ -86,7 +85,7 @@ export function init(rootEl, liveBus) {
   // Tools: what the brain is using for the answer being written, and whether tools are switched on at all.
   let toolsSeen;
   live.on('state', s2 => {
-    const availability = `${s2?.toolsOn}|${s2?.parts?.codeforge?.on?.runtime}`;
+    const availability = s2?.toolsOn;
     if (loaded && availability !== toolsSeen) { toolsSeen = availability; renderAskForm(); }
     const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
     if (!t || t.done) return;
@@ -1192,41 +1191,20 @@ const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?
 const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
 const ASK_BRAIN = 'atlas.ws.brain';
 const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
-function forgeBlocker() {
-  const brain = texters().find(b => b.id === st.ask.brainId);
-  if (!canForge(brain)) return 'For CodeForge, choose a model on this PC under “Answered by”.';
-  if (!live.state?.parts?.codeforge?.on?.runtime) return 'CodeForge is off on this PC.';
-  if (!canWrite()) return 'Code repair is unavailable in read-only folders.';
-  return '';
-}
 function codingMode(useLine, checkLine, enabled) {
-  const reason = forgeBlocker();
-  const id = st.ask.brainId;
-  const active = enabled && !reason && forges(id);
-  const setup = (title, explanation, path, body, then) => h('button', {
-    type: 'button', class: 'btn small', text: title,
-    onclick: e => act(e.currentTarget, async () => {
-      if (!await confirmBox(title + '?', explanation, title, false)) return;
-      await api(path, {method: 'POST', body, pinFor: title});
-      then();
-      renderAskForm();
-    }),
-  });
-  const runtime = live.state?.parts?.codeforge?.on?.runtime;
-  const status = !enabled ? 'Tools off' : active ? 'Tools + CodeForge' : canWrite() ? 'Tools on' : 'Look only';
+  const status = !enabled ? 'Tools off' : canWrite() ? 'Tools on' : 'Look only';
   return h('details', { class: 'ws-coding', open: els.askForm.querySelector('.ws-coding')?.open },
     h('summary', { 'data-key': 'ws-coding' }, 'Coding mode · ', status),
     h('div', { class: 'ws-ask-ticks' }, useLine, checkLine,
-      live.state?.toolsOn === false && setup('Enable tools', 'Enable tools across Atlas and for Workspace? Existing folder permissions and approval rules still apply.',
-        '/api/tools/settings', {enabled: true}, () => { askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); }),
-      enabled && runtime === false && canWrite() && canForge(texters().find(b => b.id === id)) &&
-        setup('Enable code repair', 'Enable CodeForge repair on this PC and select it for this model? Existing model preferences resume. Folder permissions stay unchanged.',
-          '/api/codeforge', {runtime: true}, () => setForge(id, true)),
-      enabled && !reason ? h('label', { class: 'check-line ws-forge', for: 'ws-forge' },
-        h('input', { type: 'checkbox', role: 'switch', id: 'ws-forge', 'data-key': 'ws-forge', checked: active,
-          onchange: e => { setForge(id, e.target.checked); renderAskForm(); } }),
-        'Code repair (CodeForge)') : null,
-      enabled && h('span', { class: 'check-sub', text: reason || 'Retries fixes when tests can run without asking. Saved per model.' })));
+      live.state?.toolsOn === false ? h('button', {
+        type: 'button', class: 'btn small', text: 'Enable tools',
+        onclick: e => act(e.currentTarget, async () => {
+          if (!await confirmBox('Enable tools?', 'Enable tools across Atlas and for Workspace? Existing folder permissions and approval rules still apply.', 'Enable tools', false)) return;
+          await api('/api/tools/settings', { method: 'POST', body: { enabled: true }, pinFor: 'Enable tools' });
+          askTools = true; window.atlasKeep.set('atlas.tools.ws', '1');
+          renderAskForm();
+        }),
+      }) : null));
 }
 const MAX_SEND = 60_000;
 // Pictures that go with the next request: pasted, dropped, chosen, or the picture that is open (ask-pictures.js).
@@ -1406,7 +1384,7 @@ async function ask(text) {
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, codeforge: forges(st.ask.brainId), after } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}) } });
     turn.jobId = job.id; waitFor(here, job.id);
     if (st.id === here) els.pace.follow(job.id);
     renderAskForm();
@@ -1425,7 +1403,6 @@ function onAnswer(j) {
   if (j.changes) { turn.canUndo = j.changes.length > 0; const known = new Set(j.changes.map(f => f.path)); turn.files = [...j.changes, ...(turn.files || []).filter(f => !known.has(f.path) && !f.path.endsWith('/'))]; }
   if (j.helpers) { turn.helpers = j.helpers; turn.teamKey = JSON.stringify(j.helpers); }
   if (turn.auto && j.brainName) turn.brain = j.brainName;
-  turn.advice = j.advice === true;
   turn.route = j.route || null;
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
@@ -1543,7 +1520,7 @@ function renderAskLog() {
     }
     // what stands under the words
     const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open, !!t.advice]);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       swap(t.extraEl,
@@ -1556,7 +1533,6 @@ function renderAskLog() {
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
         t.done ? notesLines(t.notes) : null,
-        t.done && t.advice && !t.undone ? adviceBox(t.jobId, { write: canWrite(), left: () => { t.advice = false; }, used: paths => { for (const p of paths) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab, true).catch(() => {}); } loadGit().then(() => renderSide()); } }) : null,
         t.note ? h('p', { class: 'hint', text: t.note }) : null,
         t.done ? routeLine(t.route) : null,
         t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text), t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,

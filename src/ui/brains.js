@@ -3,6 +3,7 @@ import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, f
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
 import * as tuning from './tuning.js';
+import * as adapters from './adapters.js';
 
 let root, live;
 let els = {};
@@ -21,6 +22,8 @@ export function init(el, l) {
   els.add = h('div', { id: 'brain-add', class: 'panel', hidden: true });
   els.engines = h('div', { id: 'brain-engines' });
   els.settings = h('div', { id: 'brain-settings' });
+  els.adapters = h('div', { id: 'brain-adapters', class: 'panel adapters' });
+  adapters.init(els.adapters, live);
   els.share = h('div', { id: 'brain-share', class: 'panel', hidden: true });
   els.pool = h('div', { id: 'brain-pool' });
   els.rows = h('ul', { class: 'brain-rows' });
@@ -35,7 +38,7 @@ export function init(el, l) {
     h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }), els.open,
       h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw.' })),
     h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share,
-      h('div', { class: 'brains-more detail-only' }, els.settings, els.engines)));
+      h('div', { class: 'brains-more detail-only' }, els.settings, els.engines, els.adapters)));
   live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); renderSettings(st); } });
   live.on('safety', () => { if (!root.hidden) renderShare(live.state); });
 }
@@ -44,6 +47,7 @@ export function show(st) {
   if (st) { renderList(st); renderSettings(st); renderShare(st); }
   loadEngines();
   tuning.load();
+  adapters.show();
 }
 
 /** The form for a new brain is there only while it is wanted. */

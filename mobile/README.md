@@ -24,7 +24,7 @@ asks whether Atlas may show them. From then on the phone says:
 
 - **Atlas needs your answer**, when a question waits for your yes or no. A tap opens the app, where you read it and answer. There is no "yes" in the
   notification itself. When the question is answered elsewhere, it goes away.
-- **Finished**, when something you asked for on the phone or in a workspace took longer than 15 seconds, or when a training has ended.
+- **Finished**, when something you asked for on the phone or in a workspace took longer than 15 seconds.
 
 There is no server of ours that could send them, and nothing goes through Google. So the phone itself keeps one line open to your PC, and as long as it
 does, Android shows **Watching** with the name of the PC and a button **Turn off**. What that means:
