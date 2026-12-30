@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import readline from 'node:readline';
 import { once } from 'node:events';
@@ -17,6 +17,32 @@ const [kind, ...rest] = process.argv.slice(2);
 const program = kind === 'linux' || kind === 'line' ? path.resolve(rest.shift()) : '', pictures = path.resolve(rest.shift()), address = rest.shift();
 const APP = 'com.atlasaicommand.mobile';
 fs.mkdirSync(pictures, { recursive: true });
+
+// Android closes an app together with Google Play services when it uses something of theirs, and web pages do. On a new emulator they
+// start over at any moment. That says nothing about this app, so the whole trial then begins anew, as with a new phone. Android's own
+// record has to say that this was the reason; everything else that ends the app stays a failure.
+const ANEW = 75, RUNS = 3, turn = Number(process.env.ATLAS_TRIAL_TURN ?? 0);
+if (kind === 'android' && !turn) {
+  for (let i = 1; ; i++) {
+    const { status } = spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, ATLAS_TRIAL_TURN: String(i) } });
+    if (status !== ANEW) process.exit(status ?? 1);
+    if (i === RUNS) { console.log(`Google Play services ended the app in each of ${RUNS} runs.`); process.exit(1); }
+    console.log(`\nGoogle Play services ended, and Android closed the app with them (DEPENDENCY DIED). The trial begins anew: run ${i + 1} of ${RUNS}.\n`);
+    execFileSync('adb', ['shell', 'pm', 'clear', APP], { stdio: 'inherit' });
+  }
+}
+
+/** Why the app ended, each time, as Android wrote it down. The trial itself ends it with force-stop, which is USER_REQUESTED. */
+const ends = () => {
+  const adb = (...a) => execFileSync('adb', ['shell', ...a], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return (Number(adb('getprop', 'ro.build.version.sdk')) < 30 ? '' : adb('dumpsys', 'activity', 'exit-info', APP)).split(/(?=ApplicationExitInfo #)/).slice(1);
+};
+// 4 and 5: it crashed. 6: it hung.
+const crashes = () => ends().filter(e => /reason=[456] \(/.test(e));
+const byGoogle = () => ends().filter(e => e.includes(` process=${APP} `) && /reason=12 \(DEPENDENCY DIED\)/.test(e) && /com\.google\.android\.gms/.test(e)).map(e => /timestamp=(\S+ \S+)/.exec(e)?.[1]);
+const before = new Set(kind === 'android' ? byGoogle() : []);
+/** Has Android closed the app together with Google Play services during this run, and did nothing of the app break down? */
+const outside = () => { try { return kind === 'android' && byGoogle().some(at => !before.has(at)) && !crashes().length; } catch { return false; } };
 
 const DONE = Symbol('nothing more to try'), OLDEST = 85;   // the same number as in app/old.js
 async function until(what, look, ms = 30_000) {
@@ -61,8 +87,6 @@ async function android() {
     line.addEventListener('message', m => { const j = JSON.parse(m.data); waiting.get(j.id)?.(j); waiting.delete(j.id); });
   };
   const pids = () => { try { return adb('shell', 'pidof', APP).trim(); } catch { return ''; } };
-  /** Why the app ended, each time, as Android wrote it down. The trial itself ends it with force-stop, which is USER_REQUESTED. */
-  const ends = () => (Number(adb('shell', 'getprop', 'ro.build.version.sdk')) < 30 ? '' : adb('shell', 'dumpsys', 'activity', 'exit-info', APP)).split(/(?=ApplicationExitInfo #)/).slice(1);
   const ended = () => {
     console.log('Why the app ended:\n' + ends().map(e => e.replace(/\s+/g, ' ').slice(0, 500)).join('\n'));
     console.log(adb('shell', 'logcat -d -b crash -v time | tail -80; logcat -d -b main,system,events -v time | grep -E "am_proc_died|am_kill|am_crash|am_anr|lowmemorykiller|lmkd|RustStdoutStderr|has died|F libc|F DEBUG|/libc *\\(|/DEBUG *\\(" | tail -60'));
@@ -115,8 +139,7 @@ async function android() {
     /** Opens it again without ending it first: the same program, and the same page. */
     back: async () => { adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`); await until('the app in front', () => front().includes(APP), 60_000); },
     pids,
-    // 4 and 5: it crashed. 6: it hung.
-    crashes: () => ends().filter(e => /reason=[456] \(/.test(e)),
+    crashes,
     end: async () => { stop(); },
   };
 }
@@ -176,6 +199,7 @@ try {
   let failed = 0;
   const part = async (name, what) => {
     try { await what(); } catch (e) {
+      if (outside()) { console.log(`${name}: ${e.message}`); throw e; }
       failed++; console.log(`✗ ${name}: ${e.message}`); await look(name);
       await app.again().catch(x => console.log('It did not start again:', x.message));
     }
@@ -473,7 +497,8 @@ try {
   if (app.adb) assert.equal(app.crashes().length, 0, 'the app broke down on the way');
   console.log('Everything worked.');
 } catch (e) {
-  if (e !== DONE) {
+  if (e !== DONE && outside()) { app?.ended(); console.log(e.message); process.exitCode = ANEW; }
+  else if (e !== DONE) {
     await app?.picture('failed').catch(() => {});
     console.log('On the page:', await app?.run(`return location.href + ' ' + (document.getElementById('atlas-said')?.textContent ?? '')`).catch(x => x.message));
     if (app?.adb) console.log(app.adb('shell', 'ls -l /sdcard/Download; logcat -d -v brief Atlas:V AndroidRuntime:E chromium:W "*:S" | tail -40'));
