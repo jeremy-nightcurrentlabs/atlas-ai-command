@@ -136,6 +136,8 @@ export class Tools extends EventEmitter {
 
   /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. */
   heard(answer: string) { this.wary.add(answer); this.outside.add(answer); }
+  /** Has this answer read an email, or a file somebody gave it? For tools with questions of their own. */
+  isWary(answer: string): boolean { return this.wary.has(answer); }
   /** Has this answer read words from outside? For the warning beside a question. */
   hasHeard(ctx: ToolCtx): boolean { const id = ctx.root ?? ctx.jobId ?? ''; return this.wary.has(id) || this.outside.has(id); }
   /** Has this answer read words from outside, and is this a command? Then what the owner said for the session does not count. */

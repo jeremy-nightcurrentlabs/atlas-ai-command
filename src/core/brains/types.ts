@@ -11,11 +11,15 @@ export type Place = 'this-pc' | 'network' | 'cloud' | 'pool';
 export type BrainRow = { id: string; name: string; kind: BrainKind; config: Record<string, any> };
 
 import type { ToolCall } from '../tools/types.ts';
+import type { Paper } from '../home/papers.ts';
 
 /** One turn. An assistant turn may ask for tools (toolCalls); a 'tool' turn carries one tool's answer back. */
 export type ChatMessage = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string; toolCalls?: ToolCall[]; toolCallId?: string; name?: string;
   images?: string[];            // pictures that go with a user turn, as data: addresses. Only for the round they are made for: never kept
   pics?: string;                // a key to pictures the person attached to this turn. The pictures are in memory only (shown.ts), never in the saved turn
+  papers?: Paper[];             // files with words that the person gave with this turn, on their way in. Never kept: the turn gets a key
+  paper?: string;               // that key. The words are in memory only (home/papers.ts)
+  theirs?: boolean;             // a file or a picture came with this conversation: what it says was written by others, so the answer counts as one that has read words of strangers
   thought?: string;             // what the model thought before this turn, for the built-in engine only: a model that is made to think goes on from it (see thoughts in toolbox.ts)
   own?: boolean };              // Atlas wrote it itself, about the tools of this PC: it says nothing to a brain elsewhere that has none of them
 export type ToolSpec = { name: string; description: string; parameters: unknown };
