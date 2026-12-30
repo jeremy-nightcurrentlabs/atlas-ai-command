@@ -12,7 +12,7 @@ import { WATCH_SAYS, parseWatch } from '../watching.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
 import { Trail, WAY_OUT } from '../test-trail.ts';
-import { ended, findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
+import { allOver, ended, findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
 const CODE = /\.(m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php)$/i;
 const READ = 600_000;             // characters of output that are read for the result; they are not kept
@@ -158,9 +158,9 @@ export const part: Part = {
         // Only a run that came to an end says something about the code. Anything else is an error, so that it does not count as a try.
         if (e.state === 'timed-out') {
           // Some tests had ended: that is worth more than "nothing is known", and it names the one that hangs.
-          const known = c.what === 'tests' ? unfinished(out, p.look!) : null;
+          const known = c.what === 'tests' ? unfinished(out, p.look!, c.command) : null;
           let circling = ''; if (known) circling = follow(ctx, w, partly(out));
-          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return [text, circling, r.seen].filter(Boolean).join('\n'); }
+          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds, allOver(c.command, out, p.look!))}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return [text, circling, r.seen].filter(Boolean).join('\n'); }
           const end = out.trim().split('\n').slice(-12).join('\n').slice(-900);
           throw Object.assign(new Error(`The check was stopped because it took longer than ${r.seconds} seconds, so nothing is known. ${args.only ? 'What was chosen with "only" never ended: something it waits for may never happen.' : 'Run a part of it with "only", or give it more time with "timeoutSeconds" (600 at most).'}`), end ? { forModel: `${ran}\nThe last it printed:\n${end}` } : {});
         }
@@ -193,11 +193,13 @@ export const part: Part = {
         const circling = heard?.id === workspaceId && heard.command === command ? heard.text : ''; heard = undefined;
         return res.found && res.failures.length ? [report({ what: 'tests', command, kind: 'other', from: '' }, res, out, exitCode, look, root), circling].filter(Boolean).join('\n') : null;
       },
+      /** For a test run that goes on in silence: has every test it runs ended? */
+      over: (workspaceId: string, command: string, out: string): boolean => allOver(command, out, lookAt(workspaceId)),
       /** For run_command: a run for tests of one name that matched none, which the test program calls good. */
       none(workspaceId: string, command: string, out: string): string | null { return noneTried(command, read(out, ws.get(workspaceId).path), out, lookAt(workspaceId)); },
       /** For run_command: what is known of a test run in this workspace that never came to its end. Which answer ran it is not said here, so each that follows tests of this workspace hears what passed and failed: without it a test that had passed there was taken for one that never did. */
-      unfinished(workspaceId: string, out: string): string | null {
-        const look = lookAt(workspaceId), known = unfinished(out, look); if (!known) return null;
+      unfinished(workspaceId: string, out: string, command = ''): string | null {
+        const look = lookAt(workspaceId), known = unfinished(out, look, command); if (!known) return null;
         const circling = [...tests.values()].filter(t => t.ws === workspaceId).map(t => t.trail.ran(partly(clean(out)), look));
         return [known, circling.find(Boolean)].filter(Boolean).join('\n');
       },

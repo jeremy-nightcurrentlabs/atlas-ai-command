@@ -399,5 +399,10 @@ test('a test run that falls silent is stopped long before its time is up, and on
     assert.equal(slow.state, 'done');
     const late = await go("setTimeout(()=>console.log('ok 1'),2500)");
     assert.equal(late.state, 'done', 'silence before the first result does not count');
+    // Every test has ended: it is not waited for as long. As long as one has not, it is.
+    const sure = { ms: 60_000, soon: 500, after: /^ok/m, over: (s: string) => s.includes('ok 2') }, at = (code: string, limit: number) => term.wait(term.start(w.id, `node -e "${code}"`, { userId: 'owner', timeoutMs: limit, quiet: sure }).id);
+    const over = await at("console.log('ok 1');setTimeout(()=>console.log('ok 2'),1500);setInterval(()=>{},1000)", 40_000);
+    assert.equal(over.state, 'timed-out'); assert.ok(over.endedAt - over.startedAt >= 1500 && over.endedAt - over.startedAt < 20_000);
+    assert.equal((await at("console.log('ok 1');setTimeout(()=>{},2500)", 40_000)).state, 'done');
   } finally { await rig.close(); }
 });

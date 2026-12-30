@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { ROOT, tmpDir } from './helpers.ts';
-import { allTests, findChecks, narrow, ONE_ENDED, read, problems, missing, noneTried, report, unfinished, type Look, type Check } from '../src/core/checks.ts';
+import { allOver, allTests, findChecks, narrow, ONE_ENDED, read, problems, missing, noneTried, report, unfinished, type Look, type Check } from '../src/core/checks.ts';
 
 const printed = (name: string) => fs.readFileSync(path.join(ROOT, 'test', 'checks-output', `${name}.txt`), 'utf8');
 /** A pretend project: file paths and their text. */
@@ -186,6 +186,19 @@ test('a real run of Python\'s unittest is read, with the command Atlas works out
   }
 });
 
+test('whether every test of a run has ended is only said when it is sure', () => {
+  const js = "test('one', () => {});\ntest('two', () => {});\n", out = '✔ one (0.5ms)\n✖ two (1ms)\n', p = project({ 'test/a.test.js': js });
+  assert.equal(allOver('node --test', out, p), true);
+  assert.equal(allOver('node --test', '✔ one (0.5ms)\n', p), false, 'two has not ended');
+  assert.equal(allOver('node --test --test-name-pattern="one"', '✔ one (0.5ms)\n', p), true, 'only one was chosen');
+  assert.equal(allOver('node server.js', out, p), false, 'not a test run');
+  const both = project({ 'test/a.test.js': js, 'test/b.test.js': js });
+  assert.equal(allOver('node --test', out, both), false, 'another file has tests of the same names');
+  assert.equal(allOver('node --test test/a.test.js', out, both), true);
+  for (const more of ['for (const n of names) test(n, () => {});', 'test.each([1, 2])("n %d", () => {});', 'for (const n of [1, 2]) test(`n ${n}`, () => {});']) assert.equal(allOver('node --test', out, project({ 'test/a.test.js': js + more })), false, more);
+  assert.equal(allOver('node --test', out, project({ 'test/a.test.js': js, 'test/b.test.js': 'run();' })), false, 'a file whose tests cannot be seen');
+});
+
 test('a run that never came to its end: the next test in the file is named, or what may still be running', () => {
   const js = "test('one', () => {});\ntest('it\\'s two', () => {});\nit.only(`three`, async () => {});\n";
   assert.match(unfinished("✔ one (0.5ms)\r\n✖ it's two (1.2ms)\r\n", project({ 'test/a.test.js': js }))!, /1 test passed and 1 failed[\s\S]*"three" \(test\/a\.test\.js:3\)[\s\S]*- it's two/);
@@ -193,6 +206,10 @@ test('a run that never came to its end: the next test in the file is named, or w
   assert.match(unfinished('test_a.py::test_x PASSED  [ 50%]\n', project({ 'test_a.py': 'def test_x():\n    pass\n\nasync def test_y():\n    pass\n' }))!, /"test_y" \(test_a\.py:4\)/);
   assert.match(unfinished('✔ from elsewhere (1ms)\n', project({}))!, /could not see which test/);
   assert.equal(unfinished('building...\n', project({ 'test/a.test.js': js })), null);
+  // Of a few chosen tests, one that was not chosen is never named as the one that hangs.
+  const two = project({ 'test/a.test.js': js });
+  assert.match(unfinished('✔ one (1ms)\n', two, 'node --test --test-name-pattern="one"')!, /All tests that were chosen ended/);
+  assert.match(unfinished('✔ one (1ms)\n', two, 'node --test --test-name-pattern="one|three"')!, /"three"/);
   // Silence only counts for all tests at once, and only after one of them has ended.
   assert.deepEqual(['npm.cmd test', 'node --test test/a.test.js', 'python -m pytest -q', 'node --test --test-name-pattern "a"', 'pytest -k a', 'npm run build'].map(allTests), [true, true, true, false, false, false]);
   assert.deepEqual(['✔ one (0.5ms)\n', '> job@1.0.0 test\n> node --test\n'].map(s => ONE_ENDED.test(s)), [true, false]);
