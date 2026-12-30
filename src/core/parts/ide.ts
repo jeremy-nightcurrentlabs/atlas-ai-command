@@ -150,6 +150,6 @@ export const part: Part = {
         return { ...r, files: core.answers.review(answer, w.id) };
       },
     });
-    ws.onSaved = (had => () => { had?.(); const ids = new Set(ws.all().map(w => w.id)); for (const [id, r] of last) if (!ids.has(id)) { r.stop.abort(); last.delete(id); } })(ws.onSaved);
+    ws.onSaved = (had => () => { had?.(); const ids = new Set(ws.list().map(w => w.id)); for (const [id, r] of last) if (!ids.has(id)) { r.stop.abort(); last.delete(id); } })(ws.onSaved);
   },
 };
