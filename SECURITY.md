@@ -313,6 +313,11 @@ share your PC only with people you trust.
   with the answer. A helper cannot start helpers, a looker and a checker get no tools that change files (a checker can ask to run a command,
   which you are asked about), and builders started together can each change only their own files. An answer has at most 12 helpers, plus
   the checks Atlas starts by itself.
+- You can choose, for each workspace, which model checks the work and which one is asked for help. If that model is on the internet,
+  Atlas asks you first, and says which model, which company, and that code from this project is sent there. A yes counts for one answer.
+  You can also allow it always in one workspace (this needs your PIN, if you set one) or never. No lifted safeguard counts as such a yes,
+  and models cannot give it. For requests planned for later, chat rooms, people you invited and answers a model on another PC had a hand
+  in, no online model is used for these parts. Files that usually hold passwords are never sent with a question to the expert.
 - A helper goes to another PC only under the rules for work with tools there. After that, the rest of the answer is held to the stricter
   rules for models on other PCs, because what the other PC wrote helps decide it.
 - What a checker says is the opinion of a model. "Found nothing wrong" is not a proof that there is nothing wrong.

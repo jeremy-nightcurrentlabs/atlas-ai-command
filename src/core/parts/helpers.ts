@@ -110,25 +110,32 @@ function install(d: PartDeps) {
     return loaded[0]?.row.id ?? parent.brainId;
   };
   /** Starts one helper and waits for it. Never throws: what went wrong is in the report. */
-  const start = async (h: Want, parent: Job, ctx: ToolCtx, names: string[], order = instructions(h, ctx), talk?: { messages: ChatMessage[]; maxTokens: number }): Promise<Done> => {
+  const start = async (h: Want, parent: Job, ctx: ToolCtx, names: string[], order = instructions(h, ctx), talk?: { messages: ChatMessage[]; maxTokens: number }, brain?: string): Promise<Done> => {
+    // brain: this one and no other. Otherwise the owner may have chosen who checks (see team.ts), which can take a question.
+    const usual = h.role === 'checker' || h.role === 'tester' ? otherEyes(parent) : parent.brainId, { team } = core.parts;
+    const chosen = brain ?? (h.role === 'checker' && team && parent.space !== BENCH_SPACE ? await team.pick('check', ctx.workspaceId, usual, ctx, h.files.length ? `Files to check: ${h.files.join(', ')}` : undefined) : usual);
+    const picked = chosen !== usual && chosen !== parent.brainId; let cut = false;
+    if (chosen !== usual && ctx.signal.aborted) return { result: 'stopped', detail: 'Stopped.', partial: '' };
+    /** The model the owner chose could not do it: the usual one does. */
+    const instead = () => { team.note(ctx, `"${core.brains.get(chosen)?.row.name ?? 'the chosen model'}" could not finish its part, so that part was done without it`); return start(h, parent, ctx, names, order, talk, usual); };
     const task = h.task + (h.files.length ? `\n\n${h.role === 'builder' ? 'Change only these files' : 'Files to look at'}: ${h.files.join(', ')}` : '');
     const page = h.role === 'checker' && [...h.files, h.task].some(f => /\.(html?|m?js|css)\b/i.test(f)) && canTry(ctx);
     let job: Job;
-    try { job = jobs.submitText({ userId: parent.userId, space: parent.space, brainId: h.role === 'checker' || h.role === 'tester' ? otherEyes(parent) : parent.brainId, priority: parent.priority, workspaceId: ctx.workspaceId, tools: names.length ? names : false, seed: parent.seed, here: parent.space === BENCH_SPACE,
+    try { job = jobs.submitText({ userId: parent.userId, space: parent.space, brainId: chosen, priority: parent.priority, workspaceId: ctx.workspaceId, tools: names.length ? names : false, seed: parent.seed, here: parent.space === BENCH_SPACE || picked,
       messages: talk?.messages ?? [{ role: 'system', own: true, content: order }, { role: 'user', content: task }], maxTokens: talk?.maxTokens,
-      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page || h.role === 'tester' || h.role === 'repairer' } }); }
-    catch (e) { return { result: 'failed', detail: (e as Error).message, partial: '' }; }
+      helper: { of: parent, role: h.role, mayChange: h.role === 'builder' && h.files.length ? h.files.map(plainPath) : undefined, stay: page || picked || h.role === 'tester' || h.role === 'repairer' } }); }
+    catch (e) { if (picked && !brain) return instead(); return { result: 'failed', detail: (e as Error).message, partial: '' }; }
     if (page) pages.add(job.id);
-    const seen: HelperView = { id: job.id, role: h.role, state: job.state };
+    const seen: HelperView = { id: job.id, role: h.role, state: job.state, model: job.brainName };
     (parent.helpers ??= []).push(seen);
-    return new Promise(resolve => {
+    const done = await new Promise<Done>(resolve => {
       const look = (j: Job) => {
         if (j.id !== job.id) return;
         const was = JSON.stringify(seen);
-        seen.state = j.state; seen.where = j.ranOn; seen.doing = j.tool?.title;
+        seen.state = j.state; seen.where = j.ranOn; seen.model = j.brainName; seen.online = team?.online(j.brainId) === true; seen.doing = j.tool?.title;
         if (j.result === 'ok' && h.role === 'checker') seen.found = verdictOf(j.partial);
         if (JSON.stringify(seen) !== was) jobs.emit('job', parent);
-        if (!j.result) return;
+        if (!j.result) { if (picked && !cut && !team.still(ctx.workspaceId, chosen, ctx)) { cut = true; stop(); } return; }
         pages.delete(job.id); jobs.off('job', look); ctx.signal.removeEventListener('abort', stop);
         // Kept now: a finished job is emptied after a few minutes, and on one card the others may still be at work by then.
         resolve({ result: j.result, detail: j.detail, partial: j.partial, changed: j.changed, touchedBy: j.touchedBy, ranOn: j.ranOn, messages: j.messages });
@@ -138,6 +145,7 @@ function install(d: PartDeps) {
       look(job);
       if (ctx.signal.aborted) stop();
     });
+    return picked && !brain && !ctx.signal.aborted && (cut || done.result === 'failed') ? instead() : done;
   };
 
   const work = async (wants: Want[], parent: Job, ctx: ToolCtx, own: boolean): Promise<string> => {
@@ -219,7 +227,9 @@ function install(d: PartDeps) {
     if (j.result !== 'ok') throw new Error(`The model gave no answer: ${j.detail ?? j.result}`);
     return j.partial;
   };
-  core.parts.helpers = { check, nudge, tester, repairer };
+  /** One question to the model the owner chose as the expert (see team.ts, which asked the owner first). It has no tools. */
+  const expert = (order: string, task: string, brainId: string, parent: Job, ctx: ToolCtx): Promise<Done> => start({ role: 'looker', task, files: [] }, parent, ctx, [], order, undefined, brainId);
+  core.parts.helpers = { check, nudge, tester, repairer, expert };
 }
 
 export const part: Part = { name: 'helpers', install };

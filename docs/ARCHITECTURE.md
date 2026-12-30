@@ -155,6 +155,10 @@ on private network addresses, and only once the owner opened it for people, link
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take
   turns on the loaded model; the mesh may place some on other PCs, and those run at the same time. When an answer changed code that nobody
   has looked at, Atlas starts a checker itself, hands its findings back to be repaired, and checks at most twice.
+- **Team** (`parts/team.ts`): which model does which part of the work in a workspace, and whether one on the internet may. The owner's
+  yes is a question of the tool registry that only Atlas can bring up; it covers one answer, and what it rests on is looked at again
+  while the model works. Without a yes the usual model does the part and the answer says so. The tool `ask_expert` puts one question
+  to a stronger model.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.
 - **What this PC refuses** (`content.ts`): looked at in `jobs.ts` when a request comes in and again at each turn in line, so every
