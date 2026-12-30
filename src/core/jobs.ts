@@ -30,7 +30,7 @@ export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester';
 export type PlanLine = { what: string; done: boolean; seen?: string;
   /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
   by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[] } };
-export type HelperView = { id: string; role: HelperRole; state: JobState; where?: string; doing?: string; found?: 'good' | 'problems' };
+export type HelperView = { id: string; role: HelperRole; state: JobState; where?: string; doing?: string; found?: 'good' | 'problems'; model?: string; online?: boolean };
 export type JobKind = 'text' | 'image' | 'video';
 
 export type Job = {
