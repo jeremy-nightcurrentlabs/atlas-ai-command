@@ -280,11 +280,16 @@ dialog.confirm:has(.rt-box) { --box-w: 620px; }
 :root.le1000 .home-talk:has(.home-files:not([hidden])) { height: auto; }
 :root.le1000 #part-home .home-talk:has(.home-files:not([hidden])) .chat-log { flex: none; height: 200px; }
 
+/* ================= abilities: the way to each panel (home-abilities.js) ================= */
+.ab-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ab-jump + .stack > .panel { scroll-margin-top: calc(var(--bar-h, 0px) + 14px); }
+.ab-jump + .stack > .panel:focus { outline: none; }
+
 /* ================= your browser (home-browser.js), and what Atlas is doing in the chat ================= */
 .home-stop { margin-top: 10px; }
 #home-browser { display: grid; gap: 18px; }
 #home-browser > * { margin: 0; }
-#home-browser > .panel-head { margin-bottom: -12px; }
+#home-browser > .panel-head { margin-bottom: -6px; }
 #home-browser h3 { font: 600 14.5px/1.4 var(--font-body); margin: 0 0 4px; }
 #home-browser :is(.hint, .home-p, .chromium-line) { margin: 0; }
 .hb-window, .hb-try { display: grid; gap: 10px; }

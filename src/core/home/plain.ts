@@ -38,15 +38,15 @@ const DO = /^(?:(?:give|tell|send|show|write|read|find|get|post)(?: me| us) |(?:
 /** With the time at the end it may belong to the words: "find me a gym that opens every day at 5am". */
 const DO_LAST = /^(?:give|tell|send|write|read|post|suggest|recommend|summari[sz]e)\b/i, PART_OF_IT = /\b(?:that|which|who|whose|what|why|whether|where|when|how|if|about|open|opens|starts?|with)\b/i;
 /** "every weekday at 6:30am give me the weather for Austin": the time, and what to do then. null: not such a request.
- *  When only am or pm is missing, that is said by an error. */
-export function readTimed(input: string, now: number): Timed | null {
+ *  When only am or pm is missing, that is said by an error. order: more words that a command does, such as those about the lights. */
+export function readTimed(input: string, now: number, order?: (text: string) => string | null): Timed | null {
   if (input.length > 2300 || !OFTEN.test(input)) return null;
   const s = input.trim().replace(/\s+/g, ' ').replace(NAME, '').replace(POLITE, '').replace(/ please([.!?]*)$/i, '$1'), w = s.split(' '); let unsure: unknown = null;
   if (/["“”]/.test(s)) return null;
   const asks = /\?$/.test(s);
   const both = (time: string, rest: string, last = false): Timed | null => {
     const when = time.replace(/[,:;]+$/, ''), sure = CLOCK.test(when); if (!OFTEN.test(when) || (!sure && !NEARLY.test(when))) return null;
-    const dot = /^\.([a-z]+)(?: [\s\S]*)?$/i.exec(rest), cmd = dot ? rest.slice(1) : asCommand(rest, now);
+    const dot = /^\.([a-z]+)(?: [\s\S]*)?$/i.exec(rest), cmd = dot ? rest.slice(1) : asCommand(rest, now) ?? order?.(rest) ?? null;
     const text = rest.replace(POLITE, '').trim(); if (cmd === null && (!DO.test(text) || text.includes('?') || (last && (asks || !DO_LAST.test(text) || PART_OF_IT.test(text))))) return null;
     if (NEARLY.test(when) && !/\b(?:0\d|1[3-9]|2[0-3])[:.]\d{2}$/.test(when)) {
       if (cmd === null) return null;

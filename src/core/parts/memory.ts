@@ -91,7 +91,7 @@ function install(d: PartDeps) {
     commands: ['remember', 'memory', 'forget'], run, topics: { remember: HELP + HELP_OWNER, memory: HELP + HELP_OWNER, forget: HELP + HELP_OWNER },
     help: ['remember that the bins go out on Tuesday - I keep it until you delete it', '.memory - what I remember for you', '.forget <number or words> - delete one of them', '.help memory - more about that'],
     safe: (name: string, rest: string) => !rest || (name === 'memory' && !/^(?:un)?share\b/i.test(rest)),
-    works: (name: string, _p: Person, only: boolean) => name !== 'forget' || only,
+    works: (name: string, _p: Person, only: boolean, safe: boolean) => (name === 'forget' ? only : name !== 'remember' || safe),
     pin: (text: string) => !!readRemember(text) || (() => { const f = readForget(text); return !!f && meant(mem.of('owner'), f).length > 0; })(),
     plainly(text: string, a: Asker) {
       const told = readRemember(text), gone = told ? null : readForget(text); if (!told && !gone) return null;

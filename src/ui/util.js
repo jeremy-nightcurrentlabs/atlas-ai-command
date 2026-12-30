@@ -408,8 +408,13 @@ export function notice(title, lines, { ico = null, okLabel = 'Dismiss', key = ''
 export const conn = { online: true };
 export async function act(button, fn) {
   if (!conn.online) { toast('Atlas is not answering, so this cannot be done right now.', true); return undefined; }
+  // A button that is off loses the keyboard. It gets it back, or the one drawn in its place does.
+  const had = !!button && document.activeElement === button, key = button?.dataset.key;
   if (button) button.disabled = true;
-  try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally { if (button) button.disabled = false; }
+  try { return await fn(); } catch (e) { toast(e.message, true); return undefined; } finally {
+    if (button) button.disabled = false;
+    if (had && document.activeElement === document.body) (button.isConnected ? button : key && document.querySelector(`[data-key="${CSS.escape(key)}"]`))?.focus({ preventScroll: true });
+  }
 }
 
 /** A pool brain is called "Writer on Sam's PC". Beside a "Ran on Sam's PC" tag the plain name is enough. */

@@ -186,3 +186,10 @@ test('unread mail and parcels: senders and subjects, the important ones by code,
     await mail.close(); (rig.core.parts.email as any).close(); assert.match(await cmd('brief'), /Unread email: this did not work just now/); assert.equal(C.view().brief.came, '2 of 4 parts could not be read');
   } finally { delete mailTest.ca; await rig.close(); await mail.close().catch(() => {}); }
 });
+
+test('Atlas can be closed while a summary waits for something slow', async () => {
+  const rig = await makeRig(), { core } = rig;
+  core.store.setSetting('home.place', { town: 'Austin' }); core.parts.home.weather.say = () => new Promise(() => {});
+  const summary = core.parts.checkins.brief().then(() => 'said', (e: Error) => e.message); await new Promise(r => { setTimeout(r, 50); });
+  const at = Date.now(); await rig.close(); assert.ok(Date.now() - at < 20_000); assert.equal(await summary, 'Atlas is closing.');
+});

@@ -13,12 +13,12 @@ import { KINDS } from '../channels/rooms.ts';
 import { MENU } from '../channels/help.ts';
 import { seems } from '../toolbox.ts';
 import { HomeError } from '../home/search.ts';
-import { CAN, DEFAULT_ADDRESS, find, KIND_WORDS, line, lookOnly, names, NOT_SET, overview, readOrder, readWish, sayDone, SmartHome, type Device, type Op } from '../home/devices.ts';
+import { asOrder, CAN, DEFAULT_ADDRESS, find, KIND_WORDS, line, lookOnly, names, NOT_SET, overview, readOrder, readWish, sayDone, SmartHome, type Device, type Op } from '../home/devices.ts';
 
 const SMALL = new Set(['light', 'switch', 'scene']), ALONE = new Set(['light', 'switch', 'scene', 'climate']);      // for people the owner knows; and at a set time
-const SCREENS = /^(?:dashboard|workspace|home)(?::|$)/, SURE_MS = 60_000, A_MINUTE = 20;
+const SCREENS = /^(?:dashboard|workspace|home)(?::|$)/, SURE_MS = 60_000, A_MINUTE = 20, LATER = 'At a set time I only do lights, plugs, scenes and heating.';
 const TOPICS: Record<string, string> = {
-  home: ['Your smart home', '.home - what is on, open and warm right now', '.lights off - every light. .lights kitchen off - the ones in the kitchen', '.light bedroom 40% - how bright', '.device coffee maker on - a plug, a blind, a TV or a scene by its name', '.heating 20, or .heating living room 20', '.schedule every day 10pm .lights off - by itself at a set time', 'Or just write: turn off the kitchen lights, turn everything off, dim the bedroom to 30%, is the garage open?', 'This works through the Home Assistant app (home-assistant.io). The owner connects it on the Home screen, under Abilities, and chooses there what I may use.'].join('\n'),
+  home: ['Your smart home', '.home - what is on, open and warm right now', '.lights off - every light. .lights kitchen off - the ones in the kitchen', '.light bedroom 40% - how bright', '.device coffee maker on - a plug, a blind, a TV or a scene by its name', '.heating 20, or .heating living room 20', '.schedule every day 10pm .lights off - by itself at a set time. Or just write: every day at 10pm turn off the lights', 'Or just write: turn off the kitchen lights, turn everything off, dim the bedroom to 30%, is the garage open?', 'This works through the Home Assistant app (home-assistant.io). The owner connects it on the Home screen, under Abilities, and chooses there what I may use.'].join('\n'),
   lights: ['Lights', '.lights - which are on', '.lights off - all of them', '.lights kitchen off - the ones in one room', '.light kitchen on, .light bedroom 40%', '.schedule every day 10pm .lights off'].join('\n'),
   device: ['One device', '.device coffee maker on, .device movie night on', '.device blinds close, .device blinds 50%', '.device coffee maker - how it is', 'Locks, alarms, garage doors and gates always ask again, and only work on the Atlas screens.'].join('\n'),
   heating: ['Heating', '.heating - how warm it is', '.heating 20, .heating living room 20', '.heating off and .heating on', '.schedule every weekday 6am .heating 20'].join('\n'),
@@ -79,7 +79,7 @@ function install(d: PartDeps) {
   /** Something that opens or guards the house waits for a second yes, for a minute, on the Home screen. */
   let sure: { until: number; o: Order } | null = null;
   const change = async (o: Order, a: Asker): Promise<string> => {
-    if (a.wait && o.l.some(x => x.guarded || !ALONE.has(x.kind))) throw new HomeError(403, 'At a set time I only do lights, plugs, scenes and heating.');
+    if (a.wait && o.l.some(x => x.guarded || !ALONE.has(x.kind))) throw new HomeError(403, LATER);
     if (!o.l.some(x => x.guarded)) return carryOut(o);
     if (a.space !== HERE || a.person.role !== 'owner') throw new HomeError(403, 'Locks, alarms, garage doors and gates only work on the Atlas screens, where I ask the owner each time.');
     sure = { until: Date.now() + SURE_MS, o }; return `Shall I really ${verb(o)}? Send .device yes within a minute.`;
@@ -104,12 +104,16 @@ function install(d: PartDeps) {
       if (!l.length) throw new HomeError(404, o.what ? `I see no device called "${o.what.slice(0, 60)}". .home shows what there is.` : name === 'heating' ? 'I see no heating.' : 'I see no lights.');
       return [...l.slice(0, 30).map(line), ...(l.length > 30 ? [`And ${l.length - 30} more.`] : [])].join('\n');
     }
-    await mayChange(a);
-    const pool = poolOf(a.person, await sm.look()), l = name === 'heating' ? pool.filter(x => x.kind === 'climate') : name === 'light' || name === 'lights' ? pool.filter(x => x.kind === 'light' || (name === 'light' && x.kind === 'switch')) : pool;
+    await mayChange(a); return change(meant(name, o as Asked, poolOf(a.person, await sm.look())), a);
+  };
+  type Asked = ReturnType<typeof readOrder> & { op: Op };
+  /** The devices a command is for. Throws, in plain words, when there are none. */
+  const meant = (name: string, o: Asked, pool: Device[], careful = false): Order => {
+    const l = name === 'heating' ? pool.filter(x => x.kind === 'climate') : name === 'light' || name === 'lights' ? pool.filter(x => x.kind === 'light' || (name === 'light' && x.kind === 'switch')) : pool;
     const what = name === 'heating' ? (/^(?:all|everything)$/i.test(o.what) ? 'all heating' : `${o.what} heating`.trim()) : name === 'lights' ? `all ${o.what.replace(/^all\b/i, '').replace(/\blights?\b/i, '')} lights`.replace(/\s+/g, ' ') : o.what;
     if (!what) throw new HomeError(400, name === 'light' ? 'Which light? For example: .light kitchen on. All of them: .lights off' : 'Which device? For example: .device coffee maker on');
-    const got = aim(o.op, what, o.value, o.unit ?? '', l); if (!got) throw new HomeError(404, `I know no device "${what.slice(0, 60)}" that can do that. It may be hidden from me. .home shows what there is.`);
-    return change(got, a);
+    const got = aim(o.op, what, o.value, o.unit ?? '', l, careful); if (!got) throw new HomeError(404, `I know no device "${what.slice(0, 60)}" that can do that. It may be hidden from me. .home shows what there is.`);
+    return got;
   };
   const plainly = async (text: string, a: Asker): Promise<string | null> => {
     if (!sm.ready()) return null; const w = readWish(text); if (!w) return null;
@@ -135,11 +139,15 @@ function install(d: PartDeps) {
     help: ['.home - what is on, open and warm at home', '.lights off, .light bedroom 40%, .device coffee maker on - lights, plugs and more', '.heating 20 - the heating', '.help home - more about your smart home'],
     safe: (name: string, rest: string) => name === 'home' || (!/^yes$/i.test(rest) && !readOrder(name === 'devices' ? 'device' : name, rest).op),
     pin: (text: string) => { const w = sm.ready() ? readWish(text) : null; return !!w && w.op !== 'ask'; },
-    works: (name: string, p: Person, solo: boolean) => sm.ready() && (p.role === 'owner' ? name !== 'home' || solo : forPeople() && (name === 'lights' || name === 'light' || name === 'device')),
+    order: (text: string) => (sm.ready() ? asOrder(text) : null),
+    works: (name: string, p: Person, solo: boolean, safe: boolean) => sm.ready() && safe && (p.role === 'owner' ? name !== 'home' || solo : forPeople() && (name === 'lights' || name === 'light' || name === 'device')),
     timed: ['lights', 'light', 'device', 'heating'],
     async ready(name: string, rest: string, a: Asker) {
       if (!sm.ready()) throw new HomeError(409, NOT_SET); await home.mineOnly(a);
       const o = readOrder(name, rest); if (!o.op || !['on', 'off', 'dim', 'heat'].includes(o.op)) throw new HomeError(400, 'At a set time I only do lights, plugs, scenes and heating, for example: .schedule every day 10pm .lights off');
+      // A name that is not there, or only half of one, is said now, and not every night. When the house does not answer right now, the time is set all the same.
+      let l: Device[]; try { l = await sm.look(); } catch { return; }
+      const got = meant(name === 'devices' ? 'device' : name, o as Asked, poolOf(a.person, l).map(x => ({ ...x, reachable: true })), true); if (got.l.some(x => x.guarded || !ALONE.has(x.kind))) throw new HomeError(403, LATER);
     },
     prompt: (p: Person, space: string, solo: boolean, question: string) => {
       if (p.role !== 'owner') return ''; if (alone.size > 300) alone.clear(); alone.set(space, solo);
