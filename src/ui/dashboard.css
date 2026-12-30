@@ -1,0 +1,78 @@
+/* The Dashboard: the owner switch, ways to begin, what is running, the room on the card and the log. */
+
+/* ---- the owner switch ---- */
+.switch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; align-items: center; padding: 16px; padding-inline-start: 20px; }
+.switch-read { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.switch-sign { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--tone); background: var(--tone-wash); }
+.switch-words { min-width: 0; }
+.switch-now { font: 650 21px/1.25 var(--font-body); letter-spacing: -.015em; }
+.switch-text { margin: 1px 0 0; font-size: 14.5px; color: var(--text-2); }
+.report { margin: 4px 0 0; font-size: 13.5px; color: var(--text-2); }
+.report-at { color: var(--text-3); white-space: nowrap; }
+.switch-keys { display: grid; grid-template-columns: repeat(4, minmax(118px, 1fr)); gap: 3px; padding: 4px; border-radius: 13px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
+.key {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; align-items: center; align-content: center; min-height: 58px; padding: 8px 12px;
+  font: inherit; text-align: start; color: var(--text); background: none; border: 0; border-radius: 10px; cursor: pointer; transition: background-color .15s;
+}
+.key .ico { color: var(--tone); }
+.key-label { font-size: 14px; font-weight: 600; line-height: 1.25; }
+.key-hint { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.3; color: var(--text-2); max-width: 21ch; }
+.key:hover:not(:disabled, .on) { background: var(--surface-2); }
+.key.on { background: color-mix(in srgb, var(--tone) 17%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent); cursor: default; }
+.key:disabled { cursor: not-allowed; }
+.switch.stale :is(.switch-sign, .key .ico) { color: var(--text-3); background: none; }
+.switch.stale .key { color: var(--text-3); }
+.switch.stale .key.on { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+
+/* ---- ways to begin ---- */
+.starts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
+.start-card { display: flex; align-items: center; gap: 14px; padding: 15px 18px; text-decoration: none; color: inherit; transition: border-color .15s, background-color .15s; }
+.start-card > .ico:first-child { color: var(--brass); }
+.start-card > .ico:last-child, .safe-card > .ico { color: var(--text-3); }
+.start-card:hover { border-color: var(--line-2); background: var(--surface-2); }
+:is(.start-card, .safe-card) .grow { display: grid; }
+:is(.start-card, .safe-card, .dash-link) .row-sub { margin: 0; font-size: 13.5px; }
+
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gap); margin-top: var(--gap); align-items: start; }
+.dash-now { min-height: 150px; }
+.busy-line { margin: 0 0 2px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.busy-sub { margin: 0 0 4px; font-size: 14.5px; color: var(--text-2); }
+.safe-card { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
+.safe-card .check-sign { flex: none; }
+.dash-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.dash-link .grow { min-width: 220px; }
+.dash-link h2 { font-size: 15px; }
+
+/* ---- room on the card ---- */
+.mem-bar { display: flex; gap: 2px; height: 10px; border-radius: 99px; overflow: hidden; background: var(--track); }
+.mem-bar span { min-width: 3px; transition: width .6s var(--ease); }
+.mem-bar .atlas { background: var(--brass-fill); }
+.mem-bar .other { background: var(--data-3); }
+.mem-words { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 10px 0 0; font-size: 14.5px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.mem-words strong { font-weight: 600; color: var(--text); }
+.legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
+.legend li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mem-legend { display: grid; margin-top: 12px; font-size: 14px; }
+.mem-legend li { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; padding: 6px 0; color: var(--text-2); }
+.mem-legend b { font-weight: 550; color: var(--text); font-variant-numeric: tabular-nums; }
+.loaded { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.sw.atlas { background: var(--brass-fill); }
+.sw.other { background: var(--data-3); }
+.sw.free { background: var(--track); }
+
+/* ---- recent decisions: a short log on a meridian line ---- */
+.events { list-style: none; padding: 0; margin: 4px 0 0 3px; margin-inline: 3px 0; border-inline-start: 1px solid var(--line-2); display: grid; gap: 12px; }
+.events li { position: relative; padding-inline-start: 15px; display: grid; gap: 1px; font-size: 14.5px; color: var(--text-2); line-height: 1.4; }
+.events li::before { content: ""; position: absolute; inset-inline-start: -4px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--surface); border: 1px solid var(--text-3); }
+.events li:first-child::before { background: var(--star); border-color: var(--star); }
+.events li:first-child span { color: var(--text); }
+.events time { font: 500 13px/1.3 var(--font-mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+
+:root.le1180 .switch { grid-template-columns: minmax(0, 1fr); }
+:root.le1000 .start-card .row-sub { display: none; }
+:root.le720 {
+  .starts, .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .switch-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1,4 +1,4 @@
-// Brains: the one list, adding a brain four simple ways, the engines, and the idle unload setting.
+// Brains: the one list, where each brain has its own settings (tuning.js), adding a brain, the engines, and the idle unload setting.
 import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
@@ -17,24 +17,30 @@ let addRefused = '';        // the core's own words when Safety does not allow a
 
 export function init(el, l) {
   root = el; live = l;
+  els.open = h('button', { type: 'button', class: 'btn primary small brains-add', 'data-key': 'brain-add-open', 'aria-expanded': 'false', 'aria-controls': 'brain-add', onclick: () => showAdd(els.add.hidden) }, icon('plus', 15), h('span', { text: 'Add a brain' }));
   els.list = h('div', { id: 'brain-list' });
-  els.add = h('div', { id: 'brain-add', class: 'panel' });
-  els.engines = h('div', { id: 'brain-engines', class: 'panel' });
-  els.side = h('div', { class: 'stack detail-only' });
-  els.settings = h('div', { id: 'brain-settings', class: 'panel' });
-  els.tuning = h('div', { id: 'brain-tuning', class: 'panel', hidden: true });
-  tuning.init(els.tuning, live);
+  els.add = h('div', { id: 'brain-add', class: 'panel', hidden: true });
+  els.engines = h('div', { id: 'brain-engines' });
+  els.settings = h('div', { id: 'brain-settings' });
   els.adapters = h('div', { id: 'brain-adapters', class: 'panel adapters detail-only' });
   adapters.init(els.adapters, live);
   els.share = h('div', { id: 'brain-share', class: 'panel', hidden: true });
+  els.pool = h('div', { id: 'brain-pool' });
+  els.rows = h('ul', { class: 'brain-rows' });
+  els.empty = h('div', { class: 'brains-empty', hidden: true }, h('p', { text: 'No brains yet. Download a model, or add one you already have.' }),
+    h('div', { class: 'row wrap' }, h('a', { class: 'btn', href: '#/brains/models', 'data-key': 'brains-to-models' }, icon('download', 16), h('span', { text: 'Choose a model' })),
+      h('button', { type: 'button', class: 'btn', onclick: () => showAdd(true) }, icon('plus', 16), h('span', { text: 'Add a brain' }))));
+  els.itself = h('div', { class: 'brains-foot' });
+  els.trouble = h('div', {});
+  els.list.append(h('div', { class: 'panel flush' }, els.empty, els.rows, els.itself), els.trouble);
+  tuning.init(live, () => { if (!root.hidden) renderList(live.state); });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }),
-      h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw. Here is every brain Atlas knows about. Add one or remove one here.' })),
-    els.list, els.tuning, els.share,
-    h('div', { class: 'grid brains-lower' }, els.add, (els.side.append(els.settings, els.engines), els.side)), els.adapters);
-  live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); } });
+    h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }), els.open,
+      h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw.' })),
+    h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share,
+      h('div', { class: 'brains-more detail-only' }, els.settings, els.engines), els.adapters));
+  live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); renderSettings(st); } });
   live.on('safety', () => { if (!root.hidden) renderShare(live.state); });
-  renderAdd();
 }
 
 export function show(st) {
@@ -42,7 +48,18 @@ export function show(st) {
   loadEngines();
   tuning.load();
   adapters.show();
+}
+
+/** The form for a new brain is there only while it is wanted. */
+function showAdd(on) {
+  els.add.hidden = !on;
+  els.open.setAttribute('aria-expanded', on ? 'true' : 'false');
+  els.open.classList.toggle('primary', !on);
+  if (!on) { if (!els.open.contains(document.activeElement)) els.open.focus({ preventScroll: true }); return; }
+  renderAdd();
   if (addMode === 'store' && !found.store) discover('store');
+  els.add.scrollIntoView({ block: 'nearest' });
+  els.add.querySelector('input[name="addmode"]:checked')?.focus({ preventScroll: true });
 }
 
 // ---------------- sharing an online brain with invited people ----------------
@@ -104,32 +121,67 @@ function loadedWord(b, st) {
   return { text: 'Loaded, idle', tone: 'go' };
 }
 
+const rows = new Map();        // brain id -> its row. A row stays the same element, so that an open list or a typed word in it is not lost.
+const opened = new Map();      // brain id -> whether its settings are open
+const kindIcon = b => icon(b.caps?.video ? 'video' : b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17);
+
+function newRow(id) {
+  const r = { li: h('li', { class: 'brain-row', 'data-brain': id }), head: h('div', { class: 'brain-head' }), fold: h('div', { class: 'brain-fold', id: 'brain-fold-' + id, hidden: true }), seen: '', drawn: '' };
+  r.li.append(r.head, r.fold);
+  return r;
+}
+
+function removeButton(b) {
+  const rm = h('button', { type: 'button', class: 'btn small ghost brain-remove', 'data-key': 'rm-' + b.id, 'aria-label': `Remove ${b.name}` }, icon('remove', 14), h('span', { text: 'Remove' }));
+  rm.addEventListener('click', async () => {
+    if (!(await confirmBox(`Remove ${b.name}?`, 'Atlas will forget this brain, and nobody can use it until you add it again. If it is loaded it is unloaded now. No files are deleted from this PC.', 'Remove it'))) return;
+    act(rm, async () => { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); toast(`Removed ${b.name}.`); });
+  });
+  return rm;
+}
+
+function drawRow(r, b, st) {
+  const lw = loadedWord(b, st), tune = tuning.of(b.id);
+  // Something that needs the owner is not left folded away, unless the owner folds it.
+  const open = !!tune && (opened.get(b.id) ?? !!tune.problem);
+  const seen = JSON.stringify([b.name, b.kind, b.where, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, open, tuning.stamp(b.id)]);
+  if (r.seen === seen) return;
+  r.seen = seen;
+  const set = tune ? h('button', { type: 'button', class: 'btn small ghost brain-set', 'data-key': 'set-' + b.id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': r.fold.id, 'aria-label': `Settings: ${b.name}` },
+    icon('sliders', 15), h('span', { text: 'Settings' })) : null;
+  set?.addEventListener('click', () => { opened.set(b.id, !open); drawRow(r, b, live.state); });
+  swap(r.head,
+    h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, kindIcon(b)),
+    h('div', { class: 'brain-words' },
+      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), tuning.pills(b.id)),
+      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: cap1(b.where || '') })),
+      h('div', { class: 'brain-what detail-only' }, h('span', { text: BRAIN_KIND[b.kind] || b.kind }), h('span', { text: `Memory it needs: ${memoryWord(b)}` }), b.resume ? h('span', { text: `On pause: ${b.resume}` }) : null)),
+    h('span', { class: `pill ${lw.tone} brain-now`, text: lw.text }),
+    h('div', { class: 'brain-acts' }, set, removeButton(b)));
+  r.fold.hidden = !open;
+  if (!open) { swap(r.fold); r.drawn = ''; return; }
+  const drawn = tuning.stamp(b.id);
+  if (r.drawn !== drawn) { r.drawn = drawn; swap(r.fold, tuning.part(b.id), h('p', { class: 'hint', text: 'The more a brain keeps in mind, the longer the conversations and the bigger the projects it can work on. It also takes more memory and can be slower. Atlas chooses what suits this PC.' })); }
+}
+
+let order = '', footSeen = '', poolDrawn = '';
 function renderList(st) {
   if (!st) return;
-  const brains = (st.brains || []).filter(b => !b.pool);
-  const lent = (st.brains || []).filter(b => b.pool);
+  const brains = (st.brains || []).filter(b => !b.pool), lent = (st.brains || []).filter(b => b.pool);
   poolNews(st);
-  if (!brains.length) { swap(els.list, h('div', { class: 'panel' }, h('p', { class: 'empty', text: 'No brains yet. Add one below.' })), poolList(lent)); return; }
-  swap(els.list, h('div', { class: 'panel flush' }, h('div', { class: 'table-wrap' }, h('table', { class: 'table brains' },
-    h('thead', {}, h('tr', {},
-      [['Name'], ['Kind', 1], ['Where it runs'], ['What it can do'], ['Memory it needs', 1], ['On pause', 1], ['Now'], ['']].map(([t, d]) => h('th', { scope: 'col', class: d ? 'detail-only' : null }, t || h('span', { class: 'sr-only', text: 'Remove' }))))),
-    h('tbody', {}, brains.map(b => {
-      const lw = loadedWord(b, st);
-      const rm = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'rm-' + b.id }, icon('remove', 14), h('span', { text: 'Remove' }));
-      rm.addEventListener('click', async () => {
-        if (!(await confirmBox(`Remove ${b.name}?`, 'Atlas will forget this brain, and nobody can use it until you add it again. If it is loaded it is unloaded now. No files are deleted from this PC.', 'Remove it'))) return;
-        act(rm, async () => { await api(`/api/brains/${encodeURIComponent(b.id)}`, { method: 'DELETE' }); toast(`Removed ${b.name}.`); });
-      });
-      return h('tr', {},
-        h('td', { class: 'strong name-cell' }, h('div', { class: 'name-in' }, h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.video ? 'video' : b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)), nameNode(b.name))),
-        h('td', { class: 'detail-only', text: BRAIN_KIND[b.kind] || b.kind }),
-        h('td', { text: cap1(b.where || '') }),
-        h('td', { text: canDo(b) }),
-        h('td', { class: 'fig detail-only', text: memoryWord(b) }),
-        h('td', { class: 'detail-only', text: cap1(b.resume) }),
-        h('td', {}, h('span', { class: `pill ${lw.tone}`, text: lw.text })),
-        h('td', { class: 'right' }, rm));
-    }))))), poolList(lent));
+  for (const id of rows.keys()) if (!brains.some(b => b.id === id)) { rows.delete(id); opened.delete(id); }
+  for (const b of brains) { if (!rows.has(b.id)) rows.set(b.id, newRow(b.id)); drawRow(rows.get(b.id), b, st); }
+  const now = JSON.stringify(brains.map(b => b.id));
+  if (now !== order) { order = now; els.rows.replaceChildren(...brains.map(b => rows.get(b.id).li)); }
+  els.empty.hidden = !!brains.length; els.rows.hidden = !brains.length;
+  const foot = `${tuning.itselfStamp()} ${tuning.problem()}`;
+  if (foot !== footSeen) {
+    footSeen = foot;
+    swap(els.itself, tuning.itself());
+    swap(els.trouble, tuning.problem() ? h('p', { class: 'note bad', text: tuning.problem() }) : null);
+  }
+  const pool = JSON.stringify([lent, poolView]);
+  if (pool !== poolDrawn) { poolDrawn = pool; swap(els.pool, poolList(lent)); els.pool.hidden = !els.pool.firstChild; }
 }
 
 // Brains that other PCs in the pool lend. They are not this PC's to rename or remove: the pool is managed on the People screen.
@@ -154,7 +206,7 @@ function poolList(lent) {
       h('h3', { class: 'people-sub' }, icon('server', 16), h('span', { text: pc })),
       h('p', { class: 'row-sub', text: `Runs on ${pc}. That PC's owner could see what you ask.` }),
       h('ul', { class: 'share-rows' }, lent.filter(b => b.pool.peerName === pc).map(b => h('li', {},
-        h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.video ? 'video' : b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)),
+        h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, kindIcon(b)),
         h('div', { class: 'grow' }, h('div', { class: 'strong', text: b.pool.name || b.name }),
           h('div', { class: 'row-sub', text: canDo(b) }))))))),
     down.map(p => h('div', { class: 'pool-brains-pc', 'data-key': 'brains-pool-down-' + p.id },
@@ -203,7 +255,7 @@ function refusedNote(text) {
 async function run(btn, fn) {
   addRefused = '';
   if (btn) btn.disabled = true;
-  try { await fn(); } catch (e) { if (e.status === 403) { addRefused = e.message; } else if (!e.cancelled) toast(e.message, true); else toast(e.message); }
+  try { await fn(); showAdd(false); } catch (e) { if (e.status === 403) { addRefused = e.message; } else if (!e.cancelled) toast(e.message, true); else toast(e.message); }
   if (btn && btn.isConnected) btn.disabled = false;
   if (addRefused) renderAdd();
 }
@@ -231,18 +283,18 @@ function pickList(mode, items, toOption) {
 }
 
 function renderAdd() {
-  const tabs = h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'What kind of brain' }, MODES.map(m => {
+  if (els.add.hidden) return;
+  const kinds = h('div', { class: 'choice', role: 'radiogroup', 'aria-label': 'What kind of brain' }, MODES.map(m => {
     const id = 'add-' + m.key;
-    const input = h('input', { type: 'radio', name: 'addmode', id, value: m.key, checked: addMode === m.key });
+    const input = h('input', { type: 'radio', name: 'addmode', id, value: m.key, checked: addMode === m.key, 'data-key': id });
     input.addEventListener('change', () => { addMode = m.key; keep = {}; renderAdd(); if (m.key === 'store' && !found.store) discover('store'); });
-    return h('label', { for: id, class: `choice-item${addMode === m.key ? ' on' : ''}` }, input,
-      h('span', { class: 'choice-ico', 'aria-hidden': 'true' }, icon(m.ico, 18)),
-      h('span', { class: 'choice-words' }, h('span', { class: 'strong', text: m.label }), h('span', { class: 'muted small block', text: m.sub })));
+    return h('label', { for: id, class: `choice-item${addMode === m.key ? ' on' : ''}` }, input, icon(m.ico, 17), h('span', { text: m.label }));
   }));
   const refused = addRefused; addRefused = '';
-  swap(els.add, h('div', { class: 'panel-head' }, h('h2', { text: 'Add a brain' })),
-    h('p', { class: 'muted', text: 'Choose where the brain is. Nothing is downloaded or changed on this PC by adding one.' }),
-    tabs, h('div', { class: 'add-form' }, formFor(addMode)), refused ? refusedNote(refused) : null);
+  swap(els.add, h('div', { class: 'panel-head' }, h('h2', { text: 'Add a brain' }),
+    h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'brain-add-close', onclick: () => showAdd(false) }, icon('cross', 15), h('span', { text: 'Close' }))),
+    h('div', { class: 'add-two' }, kinds,
+      h('div', { class: 'add-form' }, h('p', { class: 'add-about', text: MODES.find(m => m.key === addMode).sub }), formFor(addMode), refused ? refusedNote(refused) : null)));
 }
 
 function remember(form) {
@@ -351,23 +403,28 @@ function renderEngines() {
     return h('div', { class: 'engine' },
       h('div', { class: 'strong', text: title }),
       e.preferred ? h('div', { class: 'muted small', text: `Best for this PC: the version for ${VARIANT[e.preferred] || e.preferred}` }) : null,
-      h('ul', { class: 'variants' }, (e.backends || []).map(b => h('li', {},
+      h('ul', { class: 'engine-list' }, (e.backends || []).map(b => h('li', {},
         h('span', { class: `pill ${b.installed ? 'go' : 'grey'}` }, b.installed ? icon('check', 11) : null, b.installed ? 'Installed' : 'Not installed'), ' ', VARIANT[b.backend] || b.backend))),
       (e.backends || []).some(b => !b.installed) ? h('p', { class: 'hint', text: 'Not installed is fine: Atlas downloads it the first time it is needed.' }) : null);
   };
-  swap(els.engines, h('div', { class: 'panel-head' }, h('h2', { text: 'What runs the models' })),
+  const text = els.engines.querySelector('details')?.open;
+  swap(els.engines, h('details', { class: 'tech', open: !!text }, h('summary', { 'data-key': 'brain-engines' }, icon('down', 14), 'What runs the models'),
     h('p', { class: 'muted small', text: 'The programs Atlas uses to run built-in models.' }),
     enginesError ? h('p', { class: 'note bad', text: enginesError }) : null,
     engines ? [part('For text', engines.text), part('For pictures and videos', engines.picture),
-      h('details', { class: 'tech' }, h('summary', { text: 'Technical details' }),
-        h('p', { class: 'details', text: `Text part build ${engines.text?.build || 'unknown'}, picture part build ${engines.picture?.build || 'unknown'}` }))] : h('p', { class: 'muted', text: 'Looking...' }));
+      h('p', { class: 'details', text: `Text part build ${engines.text?.build || 'unknown'}, picture part build ${engines.picture?.build || 'unknown'}` })] : h('p', { class: 'muted', text: 'Looking...' })));
 }
 
+let idleSeen = -1;
 function renderSettings(st) {
-  const min = Math.round((st.settings?.idleUnloadMs ?? 300000) / 60000);
+  const min = Math.round((st?.settings?.idleUnloadMs ?? 300000) / 60000);
+  // The same setting stands behind the Settings button: a change made there is shown here too.
+  if (min === idleSeen) return;
+  idleSeen = min;
+  const wasOpen = els.settings.querySelector('details')?.open;
   const input = h('input', { id: 'idle-min', type: 'number', min: 0, max: 1440, value: min, class: 'narrow' });
-  const save = h('button', { type: 'submit', class: 'btn', text: 'Save' });
-  swap(els.settings, h('div', { class: 'panel-head' }, h('h2', { text: 'Freeing room' })),
+  const save = h('button', { type: 'submit', class: 'btn', 'data-key': 'idle-save', text: 'Save' });
+  swap(els.settings, h('details', { class: 'tech', open: !!wasOpen }, h('summary', { 'data-key': 'brain-room' }, icon('down', 14), 'Freeing room'),
     h('form', { class: 'row wrap baseline', onsubmit: e => {
       e.preventDefault();
       const v = Number(input.value);
@@ -379,5 +436,5 @@ function renderSettings(st) {
       });
     } },
       h('label', { for: 'idle-min', text: 'Unload a model nobody has used for' }), input, h('span', { text: 'minutes' }), save),
-    h('p', { class: 'hint', text: '0 means never. Unloading frees graphics memory for other programs.' }));
+    h('p', { class: 'hint', text: '0 means never. Unloading frees graphics memory for other programs.' })));
 }

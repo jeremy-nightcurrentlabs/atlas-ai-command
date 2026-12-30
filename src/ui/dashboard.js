@@ -1,8 +1,8 @@
 // Dashboard: the owner switch, the graphics card, what is running, who is waiting, recent decisions.
-import { h, s, swap, api, act, confirmBox, toast, mb, mem, num, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
+import { h, swap, api, act, confirmBox, toast, mb, mem, dur, ago, clock, plural, who, kindWord, plainReason, stepText, stageWord, stepBar, nameNode, TOKENS_HINT, plainBrain } from './util.js';
 import { icon } from './icons.js';
 import { linkButton } from './link.js';
-import { seal, verdictWords } from './safety.js';
+import { verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
 
 const POSITIONS = {
@@ -13,10 +13,10 @@ const POSITIONS = {
 };
 
 const BUTTONS = [
-  { action: 'resume', label: 'Open', tone: 'go', state: 'open', hint: 'Let work run', more: 'Let work run. Atlas becomes Open.' },
-  { action: 'pause', label: 'Pause', tone: 'pause', state: 'paused', hint: 'Stop now and save the place', more: 'Stop now and save the place. Atlas becomes Paused.' },
-  { action: 'drain', label: 'Finish, then hold', tone: 'finish', state: 'draining', hint: 'Let running work end, start nothing new', more: 'Running work ends, nothing new starts. Then Atlas is Held.' },
-  { action: 'stop', label: 'Stop', tone: 'stop', state: 'held', hint: 'End all work now and hold', more: 'End all work now. Atlas becomes Held.' },
+  { action: 'resume', label: 'Open', tone: 'go', state: 'open', hint: 'Let work run' },
+  { action: 'pause', label: 'Pause', tone: 'pause', state: 'paused', hint: 'Stop now and save the place' },
+  { action: 'drain', label: 'Finish, then hold', tone: 'finish', state: 'draining', hint: 'Let running work end, start nothing new' },
+  { action: 'stop', label: 'Stop', tone: 'stop', state: 'held', hint: 'End all work now and hold' },
 ];
 
 let root, live;
@@ -25,31 +25,36 @@ let busy = false;
 let shownState = null;     // the switch position last drawn, so a change can be marked once
 const gpuEls = {};
 
+/** The three ways to begin: what one comes to Atlas for, one press away. */
+const STARTS = [
+  ['workspace', 'folder', 'Open a project', 'Build and change code with Atlas.'],
+  ['try', 'try', 'Ask a question', 'Or have a picture or a video made.'],
+  ['brains/models', 'models', 'Get a model', 'See which ones suit this computer.'],
+];
+
 export function init(el, l) {
   root = el; live = l;
   gpuEls.head = h('div', { class: 'panel-head' });
   gpuEls.note = h('div', {});
-  gpuEls.gauge = buildGauge();
-  gpuEls.legend = h('ul', { class: 'legend mem-legend' });
-  gpuEls.approx = h('div', {});
+  gpuEls.bar = h('div', { class: 'mem-bar', role: 'img' });
+  gpuEls.words = h('p', { class: 'mem-words' });
+  gpuEls.legend = h('ul', { class: 'legend mem-legend detail-only' });
+  gpuEls.approx = h('div', { class: 'detail-only' });
   gpuEls.loaded = h('div', { class: 'loaded' });
-  gpuEls.room = h('p', { class: 'room-line simple-only' });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Dashboard' }), h('p', { class: 'lead', text: 'See what Atlas is doing, and pause or stop it at any time.' })),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Dashboard' })),
     h('div', { id: 'dash-switch', class: 'panel switch' }),
+    h('nav', { class: 'starts', 'aria-label': 'Begin' }, STARTS.map(([to, ico, name, sub]) => h('a', { class: 'panel start-card', href: '#/' + to, 'data-key': 'start-' + ico },
+      icon(ico, 20), h('span', { class: 'grow' }, h('span', { class: 'strong', text: name }), h('span', { class: 'row-sub', text: sub })), icon('right', 16)))),
     h('div', { class: 'dash-grid' },
-      h('div', { id: 'dash-gpu', class: 'panel gpu' }, gpuEls.head, gpuEls.note,
-        h('div', { class: 'gpu-body' }, gpuEls.gauge.el, h('div', { class: 'gpu-figures detail-only' }, gpuEls.legend, gpuEls.approx)),
-        gpuEls.room,
-        gpuEls.loaded),
-      h('div', { class: 'stack dash-work' },
-        h('div', { id: 'dash-working', class: 'panel' }),
-        h('div', { id: 'dash-heat', class: 'panel' }),
-        h('div', { id: 'dash-waiting', class: 'panel' })),
-      h('div', { class: 'stack dash-side' },
+      h('div', { class: 'stack' },
+        h('div', { class: 'panel dash-now' }, h('div', { id: 'dash-working' }), h('div', { id: 'dash-waiting' })),
         h('div', { id: 'dash-safety', class: 'panel' }),
         h('a', { id: 'dash-pool', class: 'panel dash-pool', href: '#/people/pool', 'data-key': 'dash-pool', hidden: true }),
-        h('div', { id: 'dash-link', class: 'panel', hidden: true }, h('div', { class: 'panel-head' }, h('h2', { text: 'Another PC with Atlas?' })), h('p', { class: 'question-sub', text: 'Press this on both PCs, then Accept on one. They can then use each other\'s models.' }), h('div', { class: 'row' }, linkButton('dash-link-start', ''))),
+        h('div', { id: 'dash-link', class: 'panel dash-link', hidden: true }, h('div', { class: 'grow' }, h('h2', { class: 'strong', text: 'Another PC with Atlas?' }), h('p', { class: 'row-sub', text: 'Press this on both PCs, then Accept on one. They can then use each other\'s models.' })), linkButton('dash-link-start', ''))),
+      h('div', { class: 'stack' },
+        h('div', { id: 'dash-gpu', class: 'panel gpu' }, gpuEls.head, gpuEls.note, gpuEls.bar, gpuEls.words, gpuEls.legend, gpuEls.approx, gpuEls.loaded),
+        h('div', { id: 'dash-heat', class: 'panel' }),
         h('div', { id: 'dash-events', class: 'panel log detail-only' }))));
   live.on('safety', renderSafety);
   renderSafety(live.safety);
@@ -120,126 +125,34 @@ function renderSwitch(st) {
   el.classList.toggle('stale', stale);
   swap(el,
     h('div', { class: 'switch-read' },
-      h('div', { class: 'switch-dial', 'aria-hidden': 'true' }, dialRing(), icon(stale ? 'off' : POSITIONS[state] ? state : 'open', 26)),
+      h('span', { class: 'switch-sign', 'aria-hidden': 'true' }, icon(stale ? 'off' : POSITIONS[state] ? state : 'open', 20)),
       h('div', { class: 'switch-words' },
-        h('h2', { class: 'eyebrow', text: 'Owner switch' }),
-        h('div', { class: 'switch-now', 'aria-live': 'polite' }, stale ? h('span', { class: 'switch-last', text: 'Last known' }) : null, h('span', { text: pos.label })),
+        h('h2', { class: 'eyebrow', text: stale ? 'Last known' : 'Owner switch' }),
+        h('div', { class: 'switch-now', 'aria-live': 'polite' }, h('span', { text: pos.label })),
         h('p', { class: 'switch-text', text: stale ? 'Atlas is not answering, so this may be out of date.' : state === 'paused' && st?.heat?.tripped ? 'Atlas paused itself because this PC got too hot. Running work kept its place. Press Open when it has cooled down.' : pos.text }),
         rep && state !== 'open' && !stale ? h('p', { class: 'report' }, reportText(rep, st), ' ', h('span', { class: 'report-at', text: `(at ${clock(rep.at)})` })) : null)),
     h('div', { class: 'switch-keys', role: 'group', 'aria-label': 'Owner switch' },
       BUTTONS.map(b => {
         const on = b.state === state;
-        const btn = h('button', {
-          type: 'button', class: `key ${b.tone}${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false',
-          'data-key': 'sw-' + b.action, title: stale ? 'Atlas is not answering' : b.hint,
-        },
-          h('span', { class: 'key-top' }, h('span', { class: 'key-glyph' }, icon(stale ? 'lock' : b.state, 18))),
+        const btn = h('button', { type: 'button', class: `key ${b.tone}${on ? ' on' : ''}`, 'aria-pressed': on ? 'true' : 'false', 'data-key': 'sw-' + b.action },
+          icon(stale ? 'lock' : b.state, 16),
           // The lit key carries the name of the position, so it agrees with the big word beside it.
           h('span', { class: 'key-label', text: on && !stale ? pos.label : b.label }),
-          h('span', { class: 'key-hint', text: stale ? (on ? `Last known: ${pos.label}` : 'Not available now') : on ? 'You are here' : b.more }));
+          h('span', { class: 'key-hint', text: stale ? 'Not available now' : on ? 'You are here' : b.hint }));
         btn.addEventListener('click', () => press(b, btn));
         return btn;
       })));
 }
 
-/** The ring round the big sign of the switch: the arc and star of the Atlas mark. */
-function dialRing() {
-  return s('svg', { viewBox: '0 0 64 64', class: 'dial-ring' },
-    s('circle', { cx: 32, cy: 32, r: 29, class: 'dial-track' }),
-    s('path', { d: 'M5.8 44.2A29 29 0 1 1 58.2 44.2', class: 'dial-arc' }),
-    s('circle', { cx: 52.5, cy: 11.5, r: 3.2, class: 'dial-star' }));
-}
+// ---------------- graphics card: one bar, a piece for each loaded model ----------------
 
-// ---------------- graphics card: the memory dial ----------------
-
-const G = { cx: 140, cy: 140, r: 106, from: 200, sweep: 220 };
-const polar = (deg, r = G.r) => {
-  const a = deg * Math.PI / 180;
-  return [Math.round((G.cx + r * Math.cos(a)) * 100) / 100, Math.round((G.cy - r * Math.sin(a)) * 100) / 100];
-};
-const ARC = `M${polar(G.from).join(' ')}A${G.r} ${G.r} 0 1 1 ${polar(G.from - G.sweep).join(' ')}`;
-
-function buildGauge() {
-  const seg = cls => s('path', { d: ARC, pathLength: 1000, class: `dial-seg ${cls}`, 'stroke-dasharray': '0 1000' });
-  const ticks = s('g', { class: 'dial-ticks' });
-  const atlas = s('g', {});
-  const other = seg('other');
-  other.setAttribute('stroke', 'url(#dial-hatch)');
-  // Free memory is an empty, outlined channel: an edge colour with the panel colour laid inside it.
-  const freeEdge = seg('free-edge'), freeFill = seg('free-fill');
-  const svg = s('svg', { viewBox: '0 0 280 200', class: 'dial', 'aria-hidden': 'true' },
-    s('defs', {}, s('pattern', { id: 'dial-hatch', width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
-      s('rect', { width: 5, height: 5, class: 'hatch-bg' }), s('rect', { width: 2.2, height: 5, class: 'hatch-line' }))),
-    ticks,
-    s('path', { d: ARC, class: 'dial-seg track' }),
-    freeEdge, freeFill, other, atlas);
-  const numEl = h('span', { class: 'dial-num detail-only', text: '0' });
-  const subEl = h('span', { class: 'dial-sub detail-only', text: '' });
-  const plainEl = h('span', { class: 'dial-plain simple-only', text: '' });
-  const plainSub = h('span', { class: 'dial-plain-sub simple-only', text: '' });
-  const zero = h('span', { class: 'dial-end left detail-only', text: '0' });
-  const full = h('span', { class: 'dial-end right detail-only', text: '' });
-  const el = h('div', { class: 'dial-wrap', role: 'img' }, svg,
-    h('div', { class: 'dial-read' }, plainEl, plainSub, numEl, h('span', { class: 'dial-unit detail-only', text: 'MB free' }), subEl), zero, full);
-  return { el, seg, ticks, atlas, other, freeEdge, freeFill, numEl, subEl, plainEl, plainSub, full, models: new Map(), total: 0, first: true };
-}
-
-function drawTicks(g, total) {
-  const gs = gpuEls.gauge;
-  if (gs.total === total) return;
-  gs.total = total;
-  let step = 1024;
-  while (total / step > 12) step *= 2;
-  const marks = [];
-  for (let v = 0; v <= total + 1; v += step) marks.push([v, true]);
-  if (total / step <= 6) for (let v = step / 2; v < total; v += step) marks.push([v, false]);
-  gs.ticks.replaceChildren(...marks.map(([v, major]) => {
-    const deg = G.from - (v / total) * G.sweep;
-    const [x1, y1] = polar(deg, G.r + 13), [x2, y2] = polar(deg, G.r + (major ? 20 : 17));
-    return s('line', { x1, y1, x2, y2, class: major ? 'major' : 'minor' });
-  }));
-  gs.full.textContent = mb(total);
-}
-
-function setSeg(path, start, len) {
-  const l = Math.max(0, len * 1000 - (len > 0.012 ? 4 : 0));
-  path.style.strokeDasharray = `${l} 1000`;
-  path.style.strokeDashoffset = String(-start * 1000);
-}
-
-function drawGauge(loaded, other, free, total, label) {
-  const gs = gpuEls.gauge;
-  gs.el.setAttribute('aria-label', label);
-  drawTicks(gs, total);
-  gs.numEl.textContent = num(free);
-  gs.subEl.textContent = `of ${mb(total)}`;
-  // One plain sentence for the Simple view.
+function drawBar(loaded, other, free, total, label) {
   const share = total ? free / total : 0;
-  gs.plainEl.textContent = share >= 0.4 ? 'Plenty of room' : share >= 0.15 ? 'Some room left' : 'Nearly full';
-  gs.plainSub.textContent = `about ${Math.round(share * 100)}% free`;
-  // One brass piece of the arc for each loaded model.
-  const seen = new Set();
-  for (const l of loaded) {
-    seen.add(l.brainId);
-    if (!gs.models.has(l.brainId)) { const p = gs.seg('atlas'); gs.atlas.append(p); gs.models.set(l.brainId, p); }
-  }
-  for (const [id, p] of gs.models) if (!seen.has(id)) { p.remove(); gs.models.delete(id); }
-  const apply = () => {
-    let at = 0;
-    for (const l of loaded) { const f = (Number(l.vramMb) || 0) / total; const p = gs.models.get(l.brainId); if (p) setSeg(p, at, f); at += f; }
-    setSeg(gs.other, at, other / total);
-    at = Math.min(1, at + other / total);
-    const f = Math.max(0, Math.min(1 - at, free / total));
-    setSeg(gs.freeEdge, at, f);
-    setSeg(gs.freeFill, at + 0.0032, Math.max(0, f - 0.0064));
-  };
-  // Only the newest reading is ever drawn. The timer is a fallback for a window that is not being painted.
-  gs.apply = apply;
-  if (gs.queued) return;
-  gs.queued = true;
-  const run = () => { if (!gs.queued) return; gs.queued = false; gs.apply(); };
-  if (gs.first) { gs.first = false; requestAnimationFrame(() => requestAnimationFrame(run)); } else requestAnimationFrame(run);
-  setTimeout(run, 160);
+  gpuEls.bar.setAttribute('aria-label', label);
+  const piece = (cls, size, title) => (size > 0 ? h('span', { class: cls, title, style: { width: `${Math.min(100, size / total * 100)}%` } }) : null);
+  swap(gpuEls.bar, loaded.map(l => piece('atlas', Number(l.vramMb) || 0, l.name)), piece('other', other, 'Other programs'));
+  // One plain sentence. The Detailed view adds the figures below it.
+  swap(gpuEls.words, h('strong', { text: share >= 0.4 ? 'Plenty of room' : share >= 0.15 ? 'Some room left' : 'Nearly full' }), h('span', { text: `${mem(free)} free of ${mem(total)}` }));
 }
 
 function renderGpu(st) {
@@ -250,14 +163,12 @@ function renderGpu(st) {
   const other = Math.max(0, (g.usedMb || 0) - atlas);
   const free = Math.max(0, g.freeMb || 0);
   const total = g.totalMb || atlas + other + free || 1;
-  const system = g.kind === 'system', shares = system || !!g.builtIn;      // no memory of its own
-  gpuEls.room.textContent = `Brains need room ${shares ? 'in this computer\'s memory' : 'on the graphics card'} to work. Atlas makes room by itself.`;
+  const system = g.kind === 'system';
 
   swap(gpuEls.head,
-    h('h2', {}, h('span', { class: 'simple-only', text: 'Room for brains' }), h('span', { class: 'detail-only', text: 'Graphics card' })),
-    h('span', { class: 'panel-meta detail-only', text: system ? 'None found' : `${g.name || 'Unknown card'} · ${mb(total)}` }));
+    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }));
   swap(gpuEls.note, system ? h('p', { class: 'note warn' }, icon('warn', 16), h('span', { text: 'No graphics card was found. Models run on the processor, slowly.' })) : null);
-  drawGauge(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
+  drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
   swap(gpuEls.legend,
     h('li', {}, h('i', { class: 'sw atlas' }), h('span', { text: 'Atlas models' }), h('b', { text: mb(atlas) })),
     h('li', {}, h('i', { class: 'sw other' }), h('span', { text: 'Other programs' }), h('b', { text: mb(other) })),
@@ -266,13 +177,11 @@ function renderGpu(st) {
     : g.builtIn ? 'These numbers are approximate. The graphics are built into the processor and borrow ordinary memory, so what other programs leave free counts too.'
       : 'These numbers are approximate. This card does not report its memory exactly.' }) : null);
   swap(gpuEls.loaded,
-    h('h3', { class: 'sub-head' }, h('span', { text: 'Loaded models' }), loaded.length ? h('span', { class: 'count', text: String(loaded.length) }) : null),
-    loaded.length ? h('p', { class: 'hint', text: 'Unload: frees the room a model takes. Atlas loads it again when it is needed.' }) : null,
     loaded.length === 0
-      ? h('p', { class: 'empty', text: 'No model is loaded. The room is free for other programs.' })
+      ? h('p', { class: 'row-sub', text: 'No model is loaded. The room is free for other programs.' })
       : h('ul', { class: 'rows' }, loaded.map(l => {
           const stateWord = l.state === 'busy' ? 'Working' : l.state === 'loading' ? 'Loading' : `Idle for ${dur(Date.now() - (l.lastUsed || l.loadedAt))}`;
-          const btn = h('button', { type: 'button', class: 'btn small', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
+          const btn = h('button', { type: 'button', class: 'btn small', title: 'Unload: frees the room a model takes. Atlas loads it again when it is needed.', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
           btn.addEventListener('click', () => act(btn, async () => {
             await api(`/api/brains/${encodeURIComponent(l.brainId)}/unload`, { method: 'POST' });
             toast(`Unloaded ${l.name}.`);
@@ -352,14 +261,13 @@ function renderWaiting(st) {
   const el = root.querySelector('#dash-waiting');
   if (!st) return;
   const q = st.queue || [];
-  swap(el,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Waiting in line' }), h('span', { class: 'panel-meta detail-only', text: q.length ? `${q.length} in line` : '' })),
-    q.length === 0 ? h('p', { class: 'empty big' }, icon('clock', 26), h('span', { text: 'Nobody is waiting.' })) :
+  el.hidden = q.length === 0;      // "Nobody else is waiting" stands above already
+  swap(el, q.length === 0 ? null : [h('h3', { class: 'sub-head' }, h('span', { text: 'Waiting in line' }), h('span', { class: 'count', text: String(q.length) })),
       h('ol', { class: 'rows numbered' }, q.map(item => h('li', { class: 'row-item' },
         h('div', { class: 'grow' },
           h('div', { class: 'strong' }, `${(item.userName || who(item.userId))} · ${kindWord(item.kind)} · `, nameNode(item.brainName)),
           h('div', { class: 'row-sub', text: plainReason(item.reason) })),
-        h('span', { class: 'fig nowrap wait-time', text: `waiting ${dur(item.waitingMs)}` })))));
+        h('span', { class: 'fig nowrap wait-time', text: `waiting ${dur(item.waitingMs)}` }))))]);
 }
 
 
@@ -391,11 +299,9 @@ function renderSafety(v) {
   if (!el) return;
   if (!v) { swap(el, h('div', { class: 'panel-head' }, h('h2', { text: 'Safety' })), h('p', { class: 'muted', text: 'Checking...' })); return; }
   const w = verdictWords(v);
-  swap(el,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Safety' })),
-    h('div', { class: 'safe-card' }, seal(w.state, true),
-      h('div', { class: 'grow' }, h('p', { class: 'verdict-line', text: w.line }), h('p', { class: 'row-sub', text: w.sub })),
-      h('a', { class: 'btn', href: '#/safety', 'data-key': 'open-safety' }, icon('safety', 16), h('span', { text: 'Open Safety' }))));
+  swap(el, h('a', { class: `safe-card ${w.state === 'good' ? 'go' : 'pause'}`, href: '#/safety', 'data-key': 'open-safety' },
+    h('span', { class: 'check-sign' }, icon(w.state === 'good' ? 'check' : 'warn', 16)),
+    h('span', { class: 'grow' }, h('span', { class: 'strong', text: w.line }), h('span', { class: 'row-sub', text: w.sub })), icon('right', 16)));
 }
 
 // ---------------- recent decisions ----------------

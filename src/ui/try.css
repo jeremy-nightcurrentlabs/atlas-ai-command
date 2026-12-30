@@ -1,0 +1,167 @@
+/* Try it: the conversation, pictures and videos. Home and the Workspace use parts of the conversation too. */
+
+/* ================= the screen =================
+   A conversation fills the window: the words scroll, the box to type in stays at the bottom. */
+:root:has(#screen-try:not([hidden]) > .try-chat:not([hidden])) main { flex-shrink: 0; height: calc(var(--vh) - var(--bar-h)); min-height: 460px; }
+:root:has(#screen-try:not([hidden]) > .try-chat:not([hidden])) .foot { margin-top: 0; padding: 0 0 8px; }
+:root:has(#screen-try:not([hidden]) > .try-chat:not([hidden])) .foot::before { display: none; }
+#screen-try:not([hidden]):has(> .try-chat:not([hidden])) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:root:has(#screen-try:not([hidden]) > .try-chat:not([hidden])) body > .sr-only { top: 0; }
+#screen-try .page-head { margin-bottom: 14px; }
+.try-modes .ico { color: var(--text-3); }
+.try-chat { --col: 760px; --side: max(0px, calc((100% - var(--col)) / 2)); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#screen-try .chat-log { flex: 1 1 0; min-height: 0; max-height: none; margin: 0; padding: 10px 0 24px; padding-inline: calc(var(--side) + 4px); gap: 26px; scrollbar-width: thin; }
+.try-chat > :is(.pace, .try-form, div:not([class])) { width: min(100%, var(--col)); margin-inline: auto; }
+.try-chat > .pace { margin: 10px auto 8px; padding-inline: 4px; }
+
+/* why this brain answered: a quiet line, the comparison opens on a press */
+#screen-try .route-line { margin-top: 12px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+#screen-try .route-line p .ico { margin-top: 2px; color: var(--text-3); }
+#screen-try .route-line summary { min-height: 34px; padding-inline-start: 24px; color: var(--text-2); font-weight: 550; }
+#screen-try .route-line summary:hover { color: var(--text); }
+#screen-try .route-options { padding-inline-start: 24px; }
+
+/* nothing asked yet */
+.try-hello { margin: auto; display: grid; justify-items: center; gap: 16px; text-align: center; }
+.try-hello h2 { font: 600 24px/1.25 var(--font-body); letter-spacing: -.018em; }
+.try-hello p { margin: 0; color: var(--text-2); }
+.try-examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 4px; }
+.try-examples .btn { border-radius: 99px; font-weight: 450; color: var(--text-2); background: none; }
+.try-examples .btn:hover:not(:disabled) { color: var(--text); }
+
+/* the box to type in: the words above, who answers, the tools and Send below */
+.composer { padding: 8px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 20px; cursor: text; transition: border-color .15s; }
+.composer:focus-within { border-color: var(--text-3); }
+.composer textarea { min-height: 44px; max-height: calc(var(--vh) * .34); padding: 8px 10px; border: 0; background: none; resize: none; outline: none; field-sizing: content; font-size: 15.5px; line-height: 1.5; scrollbar-width: thin; }
+.composer-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.composer-note { margin: 8px 12px 0; font-size: 13px; line-height: 1.45; color: var(--text-2); text-align: center; }
+.pick-pill { position: relative; display: inline-flex; align-items: center; gap: 7px; min-width: 0; min-height: 34px; padding: 0 11px; border-radius: 99px; font: 550 13.5px/1.2 var(--font-body); color: var(--text-2); cursor: pointer; }
+.pick-pill:hover { color: var(--text); background: var(--surface-3); }
+.pick-pill.on { color: var(--brass); background: var(--brass-wash); }
+.pick-pill.is-off { color: var(--text-3); background: none; cursor: default; }
+.pick-pill:focus-within:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; }
+.pick-pill input { position: absolute; opacity: 0; pointer-events: none; min-height: 0; }
+.pick-pill select { max-width: 210px; min-height: 34px; margin-inline: -4px -8px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; field-sizing: content; text-overflow: ellipsis; outline: none; }
+.pick-pill select option { background: var(--surface-2); color: var(--text); }
+.btn.round .ico { rotate: -90deg; }
+[dir="rtl"] .btn.round .ico { transform: none; }
+.btn.round { flex: none; width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; }
+
+/* ================= a picture, a video: what is asked at the left, what was made at the right ================= */
+.make { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 28px; padding: 22px; align-items: start; }
+.make-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+.make-form h2 { font: 600 16px/1.35 var(--font-body); }
+.make-form :is(.field, .hint, .pic-status) { margin: 0; }
+.make-form select { width: 100%; }
+.make-form textarea { min-height: 118px; }
+.make-none { grid-column: 1 / -1; display: grid; justify-items: center; gap: 10px; padding: 90px 16px; text-align: center; }
+.make-none h2 { font: 600 18px/1.35 var(--font-body); }
+.make-none > .ico { color: var(--text-3); }
+.make-none p { margin: 0 0 8px; max-width: 46ch; color: var(--text-2); }
+.pic-opts { align-items: flex-end; gap: 10px; }
+.pic-opts .field { flex: 1 1 84px; }
+.pic-opts input[type="number"] { width: 100%; }
+.pic-status:empty { display: none; }
+.pic-now { padding-top: 14px; border-top: 1px solid var(--line); }
+.pic-line { font-size: 14.5px; margin-bottom: 6px; }
+.make-out { min-width: 0; }
+.make-out .answer-foot { margin-top: 12px; }
+.pic-frame { position: relative; width: 100%; height: clamp(300px, calc(var(--vh) - 270px), 760px); border-radius: 12px; background: var(--inset); overflow: hidden; }
+.pic-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 12px; text-align: center; font-size: 14.5px; color: var(--text-2); }
+.pic-empty .ico { color: var(--text-3); }
+.pic-big { display: block; width: 100%; height: 100%; object-fit: contain; }
+.placeholder { display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--text-2); font-size: 14px; background: var(--surface-2); }
+.strip { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.strip:empty { display: none; }
+.thumb { padding: 0; border: 0; border-radius: 9px; background: var(--inset); cursor: pointer; width: 60px; height: 60px; overflow: hidden; }
+.thumb.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brass-fill); }
+.thumb-img { width: 100%; height: 100%; object-fit: cover; display: grid; font-size: 0; }
+.thumb .placeholder span { display: none; }
+
+/* ================= a conversation, here and on Home ================= */
+.chat-card { display: flex; flex-direction: column; }
+.chat-log { flex: 1 1 300px; min-height: 300px; max-height: max(300px, calc(var(--vh) - 420px)); overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 4px 6px 12px; margin-bottom: 12px; scrollbar-width: thin; }
+.chat-log > .empty { margin: auto; max-width: 44ch; text-align: center; }
+.msg { max-width: 100%; min-width: 0; }
+.msg.user { align-self: flex-end; max-width: 82%; padding: 9px 15px; border-radius: 18px; border-end-end-radius: 6px; background: var(--surface-3); }
+.msg .who { font: 550 13px/1.3 var(--font-body); color: var(--text-3); margin-bottom: 4px; }
+.msg.user .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.msg .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15.5px; line-height: 1.6; }
+.msg.writing .text::after { content: ""; display: inline-block; width: 7px; height: 15px; margin-inline-start: 3px; vertical-align: -2px; border-radius: 2px; background: var(--star); animation: caret 1s steps(2, jump-none) infinite; }
+@keyframes caret { to { opacity: .15; } }
+.meta { font: 400 13px/1.5 var(--font-body); color: var(--text-3); margin: 8px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.msg-note { font-size: 14px; margin-top: 6px; color: var(--text-2); }
+.msg-note.paused { color: var(--pause); font-weight: 600; }
+.msg-note.failed { color: var(--stop); }
+.msg-note.stopped { color: var(--text-2); }
+.typing { color: var(--text-3); letter-spacing: 3px; }
+.chat-form .row { margin-top: 10px; }
+
+/* how fast the answer is being written: one line under the conversation */
+.pace { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 22px; margin: 0 0 12px; font: 400 13.5px/1.5 var(--font-body); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pace[hidden] { display: none; }
+.pace-fig { color: var(--text); }
+.pace-fig b { font-weight: 600; }
+.pace.live .pace-word::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px; vertical-align: 1px; border-radius: 50%; background: var(--star); }
+.pace-more { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; }
+
+/* ---- an answer: laid-out text, code with Copy above it, Copy answer ---- */
+.msg .text.rich { white-space: normal; }
+.msg .text.rich .md { font-size: 15.5px; line-height: 1.6; max-width: none; }
+.msg .text, .ws-turn .text, .md, .ws-code, .approval-detail { user-select: text; -webkit-user-select: text; cursor: auto; }
+.code-wrap { margin: 10px 0; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--field); min-width: 0; max-width: 100%; overflow: hidden; }
+.code-wrap .ws-code { margin: 0; border: 0; border-radius: 0; max-width: 100%; }
+.code-bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; padding-inline: 12px 6px; background: var(--surface-2); border-bottom: 1px solid var(--line); min-height: 40px; flex-wrap: wrap; }
+.code-lang { font: 650 13.5px/1.2 var(--font-body); color: var(--text-2); }
+.code-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); color: var(--text); font: 600 14px/1.2 var(--font-body); cursor: pointer; white-space: nowrap; }
+.code-btn:hover { border-color: var(--brass-fill); }
+.code-btn .ico { color: var(--text-2); }
+.code-said { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 7px 12px; border-top: 1px solid var(--line); font-size: 14.5px; font-weight: 600; overflow-wrap: anywhere; }
+.code-said:empty { display: none; }
+.code-said .ico { color: var(--go); flex: none; }
+.answer-foot { display: flex; justify-content: flex-start; margin-top: 8px; }
+.msg-extra:empty { display: none; }
+
+/* ---- notes under an answer, and a picture a brain asked for ---- */
+.answer-note { margin-top: 8px; padding: 9px 13px; background: var(--star-wash); border-radius: var(--r-ctl); font-size: 14px; }
+.answer-note p { margin: 0; }
+.answer-note .ico { display: inline-block; vertical-align: -2px; margin-inline-end: 7px; color: var(--star); }
+.answer-note-why { margin-top: 6px !important; color: var(--text-2); }
+.chat-pic { margin-top: 10px; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); display: grid; gap: 8px; min-width: 0; }
+.chat-pic-line { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-weight: 650; }
+.chat-pic-line.done .ico { color: var(--go); }
+.chat-pic-step { font-weight: 500; color: var(--text-2); }
+.chat-pic .pic-frame.small { height: clamp(180px, calc(var(--vh) * .34), 360px); }
+.chat-pic .pic-keep { margin-top: 0; }
+
+/* ---- the buttons and lines under a finished picture or video ---- */
+.pic-keep { display: grid; gap: 8px; margin-top: 12px; justify-items: start; }
+.pic-keep-row { gap: 8px; }
+.pic-keep a.btn { text-decoration: none; }
+.pic-keep .btn.kept:disabled { border-style: solid; border-color: var(--go); color: var(--go); }
+.pic-keep-line { margin: 0; font-size: 14px; color: var(--text-2); }
+.pic-kept-line { margin: 0; display: flex; gap: 8px; align-items: flex-start; font-weight: 650; color: var(--go); }
+.pic-kept-line .ico { margin-top: 4px; flex: none; }
+.pic-kept-line span { color: var(--text); }
+.pic-path { margin: 0; font-size: 14.5px; color: var(--text-2); overflow-wrap: anywhere; user-select: all; }
+dialog.confirm:has(.pic-dialog) { --box-w: 640px; }
+.pic-dialog { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+dialog.confirm .pic-dialog .row { margin-top: 0; }
+.pic-frame.small { height: clamp(200px, calc(var(--vh) * .42), 420px); }
+.pic-dialog .pic-frame.small { height: clamp(180px, calc(var(--vh) - 400px), 560px); }
+.kept-mark { margin-inline-start: 6px; }
+
+:root.le1000 {
+  .make { grid-template-columns: 280px minmax(0, 1fr); gap: 20px; padding: 18px; }
+  .home-chat .chat-log { max-height: 46vh; }
+}
+:root.le720 {
+  #screen-try .page-head { gap: 8px; }
+  .try-modes { order: 4; width: 100%; }
+  .try-modes .seg-btn { flex: 1; min-height: 40px; }
+  .pick-pill, .pick-pill select { min-height: 44px; }
+  .pick-pill select { max-width: 150px; }
+  .btn.round { width: 44px; height: 44px; }
+  .make { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .make-out .pic-frame { height: clamp(260px, calc(var(--vh) * .5), 520px); }
+}

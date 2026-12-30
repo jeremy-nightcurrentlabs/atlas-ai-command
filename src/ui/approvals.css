@@ -91,7 +91,7 @@
 :root.asking:has(.approval-dock.other) .notices { inset-inline: auto 18px; }
 
 /* the box for linking two PCs shares these two */
-.approval-kicker { font: 650 14px/1.2 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+.approval-kicker { font: 550 13.5px/1.2 var(--font-body); color: var(--text-2); }
 dialog .approval-buttons { gap: 10px; margin-top: 20px; }
 dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-width: 2px; }
 .linkish { font: 600 15px/1.3 var(--font-body); color: var(--brass); background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-align: start; }
@@ -102,7 +102,7 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
 .approval-banner {
   margin: 0; padding: 10px 12px 10px 16px; padding-inline: 16px 12px;      /* it stays at the top of the window inside .top-lines (guards.css) */
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 16px; color: var(--text);
-  background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border: 1px solid var(--brass-fill); border-inline-start-width: 4px; border-radius: var(--r-ctl); box-shadow: var(--shadow);
+  background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border: 1px solid var(--brass-fill); border-radius: 12px; box-shadow: var(--shadow);
 }
 .approval-banner[hidden] { display: none; }
 .approval-banner > .ico { color: var(--brass); flex: none; }
@@ -127,7 +127,7 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
 .notices { position: fixed; inset-inline-end: 18px; bottom: 18px; inset-inline-start: auto; z-index: 55; display: grid; gap: 10px; justify-items: stretch; width: min(400px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - 36px); overflow: auto; }
 .notices:empty { display: none; }
 .notice-all { justify-self: end; background: var(--surface-3); }
-.notice-card { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-inline-start: 4px solid var(--brass-fill); border-radius: var(--r-ctl); padding: 13px 15px 12px; box-shadow: var(--shadow); animation: rise .22s var(--ease); }
+.notice-card { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 13px 15px 12px; box-shadow: var(--shadow); animation: rise .22s var(--ease); }
 .notice-head { display: flex; align-items: center; gap: 9px; font-size: 16px; margin-bottom: 4px; }
 .notice-head .ico { color: var(--brass); flex: none; }
 .notice-card p { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
@@ -135,15 +135,15 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
 .notice-card .row { margin-top: 8px; }
 
 /* ---- tabs inside a menu item ---- */
-.subnav { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 0 0 18px; padding: 0 0 0; border-bottom: 1px solid var(--line-2); }
+.subnav { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 20px; }
 .subnav[hidden] { display: none; }
 .subnav a {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; margin-bottom: -1px; text-decoration: none; white-space: nowrap;
-  font: 600 16px/1.2 var(--font-body); color: var(--text-2); border: 1px solid transparent; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0;
+  display: inline-flex; align-items: center; min-height: 34px; padding: 0 13px; border-radius: 99px; text-decoration: none; white-space: nowrap;
+  font: 550 14px/1.2 var(--font-body); color: var(--text-2); transition: color .12s, background-color .12s;
 }
+.subnav a .ico { display: none; }
 .subnav a:hover { color: var(--text); background: var(--surface-2); }
-.subnav a[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--line-2); border-bottom-color: var(--brass-fill); }
-.subnav a[aria-current="page"] .ico { color: var(--brass); }
+.subnav a[aria-current="page"] { color: var(--text); background: var(--surface-3); }
 .subscreen[hidden] { display: none; }
 
 :root.le720 {
@@ -154,12 +154,8 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
   &.asking .toast { bottom: calc(var(--dock-h, 0px) + 122px + env(safe-area-inset-bottom)); }
   .notices { inset-inline-end: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
   /* every tab stays in sight on a phone: two to a row, none hidden off the edge */
-  .subnav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; border-bottom: 0; margin-bottom: 14px; }
-  .subnav a { padding: 0 10px; font-size: 15px; margin: 0; border: 1px solid var(--line-2); border-radius: 8px; white-space: normal; line-height: 1.15; }
-  .subnav a[aria-current="page"] { border-color: var(--brass-fill); border-bottom-width: 3px; background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface); }
-  /* two rows of menu items: the open one is marked by its own tint, not by a line that sits under the row above */
-  .nav a::after { display: none; }
-  .nav a[aria-current="page"] { background: var(--brass-wash); border-radius: 8px; }
+  .subnav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
+  .subnav a { min-height: 44px; justify-content: center; text-align: center; background: var(--surface); white-space: normal; line-height: 1.15; }
   .approval-banner .btn { width: 100%; }
 }
 .use-tools.is-off { color: var(--text-2); cursor: default; }

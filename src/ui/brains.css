@@ -1,0 +1,79 @@
+/* Brains: the list with each brain's own settings in its row, and adding one. */
+
+/* ================= the list ================= */
+.brains-add { order: 1; }
+.brain-rows { list-style: none; margin: 0; padding: 0; }
+.brain-row { border-bottom: 1px solid var(--line); }
+.brain-head { display: flex; align-items: center; gap: 10px 14px; padding: 13px 14px 13px 18px; }
+.brain-head .kind-ico { flex: none; color: var(--text-3); }
+.brain-words { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.brain-name { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 12px; font-size: 15px; overflow-wrap: anywhere; }
+.brain-name .pill { font-size: 12.5px; }
+.brain-name .pill.grey { color: var(--text-3); font-weight: 450; }
+.brain-name .pill.grey::before { display: none; }
+.brain-what { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.brain-what.detail-only { color: var(--text-3); }
+.brain-now { flex: none; min-width: 108px; }
+.brain-acts { display: flex; align-items: center; gap: 2px; flex: none; justify-content: flex-end; min-width: 206px; }
+.brain-set[aria-expanded="true"] { background: var(--surface-3); color: var(--text); }
+.brain-fold { padding: 2px 18px 18px 66px; }
+.brain-fold > .hint { max-width: 78ch; margin-top: 12px; }
+.brains-foot { padding: 9px 18px; }
+.brains-foot:empty { display: none; }
+.brains-empty { padding: 26px 20px; display: grid; gap: 14px; }
+.brains-empty p { margin: 0; }
+.brains-more { display: grid; gap: 4px; }
+.brains-more summary .ico { transition: transform .15s; }
+.brains-more details:not([open]) summary .ico { transform: rotate(-90deg); }
+:root[dir="rtl"] .brains-more details:not([open]) summary .ico { transform: rotate(90deg); }
+
+/* how much one brain keeps in mind, inside its row (the tests of Code Forge use the same words and rows) */
+.tune { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 14px 24px; }
+.tune .grow, .tune-rows .grow { display: grid; gap: 4px; min-width: min(420px, 100%); }
+.tune .grow p, .tune-rows .grow p { margin: 0; }
+.tune .grow p { max-width: 72ch; }
+.tune-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.tune-do { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.tune-own { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 8px; }
+.tune-own .field { margin: 0; }
+.tune-run { display: grid; gap: 6px; max-width: 520px; }
+.tune-itself { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 14.5px; color: var(--text-2); cursor: pointer; }
+
+/* ================= adding one ================= */
+.add-two { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 24px; align-items: start; }
+.choice { display: grid; gap: 2px; }
+.choice-item {
+  display: flex; gap: 11px; align-items: center; min-height: var(--ctl-h); padding: 6px 11px; position: relative;
+  border-radius: var(--r-ctl); cursor: pointer; color: var(--text-2); font-size: 14.5px; font-weight: 550; line-height: 1.25; transition: background-color .12s, color .12s;
+}
+.choice-item .ico { flex: none; color: var(--text-3); }
+.choice-item:hover { color: var(--text); background: var(--surface-2); }
+.choice-item input { position: absolute; opacity: 0; pointer-events: none; }
+.choice-item:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 1px; }
+.choice-item.on { color: var(--text); background: var(--surface-3); }
+.choice-item.on .ico { color: var(--brass); }
+.add-form { min-width: 0; max-width: 680px; }
+.add-about { margin: 7px 0 12px; color: var(--text-2); }
+.add-form form > .hint { margin: -4px 0 8px; }
+
+/* ================= what runs the models, and freeing room ================= */
+.engine { padding: 12px 0; border-top: 1px solid var(--line); }
+.engine-list { list-style: none; padding: 0; margin: 7px 0 0; display: grid; gap: 6px; font-size: 14.5px; color: var(--text-2); }
+.engine-list li { display: flex; align-items: center; gap: 9px; }
+.engine-list .pill { min-width: 122px; }
+details.tech { border-top: 1px solid var(--line); padding-top: 4px; margin: 2px 0 0; font-size: 14.5px; color: var(--text-2); }
+details.tech summary { cursor: pointer; font-weight: 600; width: fit-content; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.details { font: 400 13.5px/1.5 var(--font-mono); color: var(--text-2); margin: 2px 0 0; }
+#brain-settings form { gap: 8px 10px; }
+#brain-settings label { font-weight: 600; }
+
+:root.le1000 .add-two { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+:root.le1000 .choice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:root.le720 {
+  .brain-head { flex-wrap: wrap; padding-inline: 14px; }
+  .brain-words { flex: 1 1 calc(100% - 52px); }
+  .brain-now { margin-inline-start: 48px; }
+  .brain-acts { margin-inline-start: auto; min-width: 0; }
+  .brain-fold { padding-inline: 14px; }
+}
+@media (max-width: 560px) { :root .choice { grid-template-columns: minmax(0, 1fr); } }

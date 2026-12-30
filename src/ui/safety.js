@@ -387,7 +387,7 @@ function renderKeep() {
 
 // ---------------- going to the internet: model downloads, and sending projects to GitHub ----------------
 
-const NET = [
+export const NET = [
   { key: 'modelDownloads', id: 'q-downloads', q: 'May Atlas download models when you ask?',
     sub: 'Only when you press Download or Look for new models on the Models screen.',
     yes: 'Yes, when I ask', no: 'No, never',
