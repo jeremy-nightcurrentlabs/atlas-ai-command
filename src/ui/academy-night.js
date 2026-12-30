@@ -1,4 +1,4 @@
-import { evidence } from './evaluation.js';
+import { evidence, webEvidence } from './evaluation.js';
 import { h, num, when } from './util.js';
 let hours = 2;
 let goal = 'fullstack';
@@ -9,11 +9,20 @@ export function goalName(night, value) {
   return night.goals?.find(g => g.id === value)?.name ?? 'General coding';
 }
 
+function selectedSummary(score) {
+  const skills = score.skills ?? [];
+  const goal = skills.length
+    ? ' · Goal ' + skills.reduce((n,s)=>n+s.adapter,0) + '/' + skills.reduce((n,s)=>n+(s.of ?? 4),0)
+    : '';
+  return 'Practice checks · Selected at round ' + score.round + goal + ' · General ' +
+    score.adapter.reduce((a,b)=>a+b,0) + '/64';
+}
+
 function practiceResult(check, topics) {
   const general = ['Python','JavaScript','SQL','Algorithms'].map((name,i) =>
     name+' '+check.base[i]+' → '+check.adapter[i]);
   return [
-    check.skills && note('Goal checks out of 4 · ' +
+    check.skills && note('Goal checks out of ' + (check.skills[0]?.of ?? 4) + ' · ' +
       check.skills.map(s=>topics[s.topic]+' '+s.base+' → '+s.adapter).join(' · ')),
     note('General checks out of 16 · '+general.join(' · ')),
   ];
@@ -34,7 +43,8 @@ function goalPicker({ goals, topics, run }, render) {
             custom = e.target.checked ? [...custom,id] : custom.filter(t => t!==id);
             render();
           }}), name))) : chosen.length > 0 && note(chosen.map(id => topics[id]).join(' · ')),
-    note(chosen.length ? 'Each round mixes 32 goal exercises with 32 general coding exercises.'
+    goal === 'fullstack' && note('Build a feature across the UI, API and database. Finish with a separate 64-task full-stack check.'),
+    note(chosen.length ? '32 goal exercises + 32 general exercises per round.'
       : goal === 'custom' ? 'Pick at least one topic to start.' : '64 exercises in Python, JavaScript, SQL and algorithms.'));
 }
 const stages = {
@@ -73,7 +83,14 @@ export function nightCard(state, refresh, render, select) {
   const baseline = previous.find((p) => p.grade && p.brainId === r?.brainId && (p.best?.sha256 ?? p.seed) === r?.seed)?.grade;
   const file = r?.best?.sha256 || r?.seed;
   const canFind = state.adapters.some((a) => a.sha256 === file);
-  const limit = r?.phase === 'tuning' ? state.night.layerReplies : r?.phase === 'probing' ? state.night.probeReplies : r?.phase === 'validation' ? 32 : r?.phase === 'grading' ? state.night.gradingAnswers : 64;
+  const testingWeb = r?.phase==='grading' && r.practical && !!grade;
+  const stage = testingWeb ? 'Full-stack check' :
+    r?.phase==='probing' && r.tuningStarted ? 'Verifying tuned adapter' : stages[r?.phase];
+  const limits = {
+    tuning:state.night.layerReplies, probing:state.night.probeReplies, validation:state.night.validationCount ?? 32,
+    grading:testingWeb ? state.night.webAnswers : state.night.gradingAnswers,
+  };
+  const limit = limits[r?.phase] ?? 64;
   const progress = r && ['validation', 'training', 'probing', 'tuning', 'grading'].includes(r.phase);
   const start = h(
     'div',
@@ -109,7 +126,7 @@ export function nightCard(state, refresh, render, select) {
       h('strong', {
         class: 'academy-stage',
         role: 'status',
-        text: stopping ? 'Saving progress…' : r ? stages[r.phase] : blocked ? 'Setup needed' : 'Ready',
+        text: stopping ? 'Saving progress…' : r ? stage : blocked ? 'Setup needed' : 'Ready',
       }),
     ),
     h(
@@ -168,14 +185,15 @@ export function nightCard(state, refresh, render, select) {
       h(
         'div',
         {},
-        note(stages[r.phase] + ' · ' + r.progress + ' / ' + limit),
-        h('progress', { value: r.progress, max: limit, 'aria-label': stages[r.phase] }),
+        note(stage + ' · ' + r.progress + ' / ' + limit),
+        h('progress', { value: r.progress, max: limit, 'aria-label': stage }),
       ),
     r?.varied && h('details', {},
       h('summary', {text: 'Attention layers · ' + (r.tuning ? (r.tuning.kept ? 'Kept' : 'Original retained') :
-        r.phase === 'tuning' ? 'Checking' : 'After practice')}),
+        r.phase === 'tuning' || (r.tuningStarted && r.phase==='probing') ? 'Checking' : 'After practice')}),
       note('Atlas tests small changes inside three layers. It keeps them only if prediction loss improves on separate examples and no subject loses correct answers.'),
       r.tuning?.reason && note(r.tuning.reason),
+      r.layerCheck && [h('strong',{text:'Tuned version · Original → adapter'}),practiceResult(r.layerCheck,state.night.topics)],
       r.tuning?.after && note('Layer check · Correct out of 32 · ' +
         r.tuning.before.correct.reduce((a,b)=>a+b,0) + ' → ' + r.tuning.after.correct.reduce((a,b)=>a+b,0)),
       note('Extra exercises based on mistakes · ' + num(r.corrections ?? 0))),
@@ -183,9 +201,10 @@ export function nightCard(state, refresh, render, select) {
     r?.early && note('Finished practice early · ' + r.early),
     r?.checks && h('details', {'data-fold':'practice'},
       h('summary', {text: r.selected
-        ? 'Practice checks · Selected at round ' + r.selected.score.round + ' · General ' + r.selected.score.adapter.reduce((a,b)=>a+b,0) + '/64'
+        ? selectedSummary(r.selected.score)
         : 'Practice checks · First check after ' + (r.varied ? 10 : 20) + ' rounds'}),
       note('Every ' + (r.varied ? 10 : 20) + ' rounds, both models predict code results. Three checks without improvement end practice. Only the final coding test can qualify an adapter.'),
+      r.selectionNote && note(r.selectionNote),
       r.mix && note('General exercises · ' + ['Python','JavaScript','SQL','Algorithms'].map((name,i) => name + ' ' + r.mix[i]).join(' · ')),
       r.topicMix && note('Goal exercises · ' + Object.entries(r.topicMix).map(([k,n])=>state.night.topics[k]+' '+n).join(' · ')),
       r.selected && [h('strong',{text:'Selected round · Original → adapter'}),
@@ -205,17 +224,27 @@ export function nightCard(state, refresh, render, select) {
       ),
     r?.curriculum === 2 && h('details', {},
       h('summary', {text: 'Subject checks · ' + num(r.protectedRounds) + ' rounds blocked'}),
-      note('Each round checks eight examples per subject. A drop in exact predictions or a rise in loss above tolerance blocks that checkpoint.'),
+      note('Each round checks eight examples per general subject' + (r.balancedPractice && r.topicMix ? ' and four per goal topic' : '') + '. Drops in exact answers or excessive loss block the update.'),
+      r.balancedPractice && note('Smaller updates kept after a full update failed checks · '+(r.reducedSteps ?? 0)),
       r.blocked?.length > 0 && note('Latest regression · ' + r.blocked.join(', ')),
       r.subjects && ['Python','JavaScript','SQL','Algorithms'].map((name,i) =>
-        note(name + ' · Exact predictions out of 8 · Original ' + r.subjects.base[i].exact + ' → Saved ' + r.subjects.candidate[i].exact))),
+        note(name + ' · Exact predictions out of 8 · Original ' + r.subjects.base[i].exact + ' → Saved ' + r.subjects.candidate[i].exact)),
+      r.subjects && r.balancedPractice && Object.keys(r.topicMix ?? {}).map((key,i) =>
+        note(state.night.topics[key] + ' · Exact predictions out of 4 · Original ' +
+          r.subjects.base[i+4].exact + ' → Saved ' + r.subjects.candidate[i+4].exact))),
+    r?.web && webEvidence(r.web),
+    r?.webNote && note(r.webNote),
     grade &&
       h(
         'div',
         { class: 'night-grade' },
         h('h3', {
-          text: verdict(grade) + ' · Base ' + grade.stock + '/' + grade.tasks + ' · Adapter ' + grade.adapter + '/' + grade.tasks,
+          text: 'Coding test · ' + verdict(grade) + ' · Base ' + grade.stock + '/' + grade.tasks + ' · Adapter ' + grade.adapter + '/' + grade.tasks,
         }),
+        r.selected?.score.skills?.length > 0 && note('Goal practice before layer tuning · Original ' +
+          r.selected.score.skills.reduce((n,s)=>n+s.base,0)+' → adapter '+
+          r.selected.score.skills.reduce((n,s)=>n+s.adapter,0)+' out of '+
+          r.selected.score.skills.reduce((n,s)=>n+(s.of??4),0)+'. Separate from the final coding test.'),
         r.selected && note('Graded the version checked at round '+r.selected.score.round+' of '+r.rounds+
           (r.tuning?.kept ? ' with layer tuning.' : '.')),
         baseline && note('The starting adapter previously scored ' + baseline.adapter + '/' + baseline.tasks + ' on this test.'),
@@ -224,7 +253,9 @@ export function nightCard(state, refresh, render, select) {
         note(
           (!grade.constrained || grade.tasks < 60) ? 'Earlier test format. Run the new coding test for this saved adapter.'
             : grade.verdict === 'better'
-            ? 'Open the saved adapter to review activation at 100%.'
+            ? r.web && r.web.adapter < r.web.stock
+              ? 'The coding test passed, but the adapter scored lower on full-stack work. Keep the original for now.'
+              : 'Open the saved adapter to review activation at 100%.'
             : 'Keep the original model. Open the saved adapter for a separate logic check.',
         ),
       ),

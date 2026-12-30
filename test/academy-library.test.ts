@@ -15,6 +15,14 @@ function sample() {
   };
 }
 
+test('a web score stays with its matching hash after a new run',()=>{
+  const state:any=sample();
+  state.night.previous=[{best:{sha256:'seed'},web:{of:64,adapter:43}}];
+  const rows=libraryRows(state);
+  assert.equal(rows.find(r=>r.hash==='seed')!.web.adapter,43);
+  assert.equal(rows.find(r=>r.hash==='best')!.web,undefined);
+});
+
 test('best checkpoint is first even with an older import first and repeated files', () => {
   const rows = libraryRows(sample());
   assert.deepEqual(rows.map(r=>r.hash),['best','step','seed']);

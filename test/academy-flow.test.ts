@@ -14,7 +14,7 @@ const mocks = new Map([
     export const verifyBase = () => {}, checkedFile = (_,hash) => hash;
     export const features = () => async (_,validation,fix,correction) => {
       if (correction) globalThis.academySim.correct(validation,correction);
-      return {labels:[0]};
+      return {labels:[0],x:"synthetic"};
     };
     export const nightWorker = () => globalThis.academySim.worker;
   `],
@@ -43,21 +43,28 @@ test('new overnight runs keep trusted corrections out of validation and grade th
   });
   t.after(() => { hook.deregister(); delete (globalThis as any).academySim; });
   const { Night } = await import('../src/core/academy/night.ts');
-  for (const outcome of ['accepted','unavailable','late win','late loss','short budget']) await t.test(outcome, async t => {
+  for (const outcome of ['accepted','unavailable','late win','late loss','short budget','layer regression','interrupted web','web deadline']) await t.test(outcome, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(),'academy-flow-'));
     t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
     const temp = path.join(dir,'round.part');
     const hashes:string[] = [];
+    const full = ['accepted','layer regression','interrupted web','web deadline'].includes(outcome);
+    let webCalls = 0, validationExamples = 0;
     const early = outcome.startsWith('late') || outcome==='short budget';
     const cases = diagnosticCases(27);
-    let boundaries = 0, lessons = 0, corrections = 0, graded, published, tuning = 0;
+    let boundaries = 0, lessons = 0, corrections = 0, graded:string|undefined, published:string|undefined, tuning = 0;
     (globalThis as any).academySim = {
       reply(prompt:string,scale:number) {
         const task = cases.find(c=>prompt.startsWith(c.instruction+'\n'));
-        const wins = early && hashes.length===20 ? outcome!=='late win' : hashes.length===29 && outcome==='late win';
+        const wins = (outcome==='layer regression' && !tuning) || early && hashes.length===20 ? outcome!=='late win' : hashes.length===29 && outcome==='late win';
         return JSON.stringify({answers:task && scale && wins ? task.expected.slice(0,4) : [999,999,999,999]});
       },
       correct(validation:boolean,task:{answer:string;topic?:string}) {
+        if (validation && task.topic) {
+          validationExamples++;
+          assert.ok(full);
+          return;
+        }
         assert.equal(validation,false);
         if (task.topic) { lessons++; return; }
         if (Array.isArray(JSON.parse(task.answer))) { boundaries++; return; }
@@ -74,20 +81,21 @@ test('new overnight runs keep trusted corrections out of validation and grade th
             throw new Error('User finished practice');
           }
           assert.equal(msg.batch.length,64);
-          if (hashes.length%10===0) assert.equal(msg.validation.length,32);
+          assert.equal(msg.balanced,full);
+          if (hashes.length%10===0) assert.equal(msg.validation.length,full ? 48 : 32);
           assert.ok(hashes.length<40,'early stopping did not fire');
           const bytes = Buffer.from('GGUF'+hashes.length);
           fs.writeFileSync(temp,bytes);
           const sha256 = createHash('sha256').update(bytes).digest('hex');
           hashes.push(sha256);
-          const scores = Array(4).fill({loss:.1,exact:3});
+          const scores = Array(4+msg.topicCount).fill({loss:.1,exact:3});
           return {sha256,tokens:64,card:'RTX',cpu:0,gpu:1,previous:1,before:1,after:1-hashes.length/1000,
             initial:1,final:.5,subjects:{base:scores,candidate:scores,previous:scores}};
         },
       },
       select(row:any) {
         tuning++;
-        if (outcome!=='accepted') throw new Error('Unavailable');
+        if (!full) throw new Error('Unavailable');
         return {report:{kept:true,scales:[.125,0,0]},row:{...row,sha256:'combined'}};
       },
     };
@@ -98,12 +106,24 @@ test('new overnight runs keep trusted corrections out of validation and grade th
       safety:{allowBrain:async()=>{}}, gpu:{measure:async()=>({kind:'nvidia',name:'RTX'})},
       engineInfo:async()=>({text:{backends:[{installed:true,backend:'cuda'}]}}),
       store:{getSetting:(_:string,d:unknown)=>d,setSetting:()=>{}},
-      parts:{benchmarks:{evaluateNight:async(_:string,file:string)=>{graded=file;},saveNight:()=>({tasks:60})}},
+      parts:{benchmarks:{
+        evaluateNight:async(_:string,file:string)=>{
+          graded=file;
+          if (outcome==='web deadline') night.state.end=Date.now()+10000;
+        },saveNight:()=>({tasks:60}),
+        evaluateWeb:async(_:string,file:string)=>{
+          webCalls++;
+          assert.equal(graded,file);
+          assert.equal(night.state.grade.tasks,60);
+          if (outcome==='interrupted web') throw new Error('Simulated truncated reply');
+          return {of:64};
+        },
+      }},
     };
     const coach:any = {publishNight:(row:any)=>{published=row.sha256;}};
     const night:any = new Night(core,dir,()=>coach);
     night.state = {phase:'checking',end:Date.now()+3600000,brainId:'b',rounds:0,cursor:0,validation:0,kept:0,
-      goal:outcome==="accepted" ? "fullstack" : undefined,rejected:0,examples:0,tokens:0,checks:[],probeSeed:27,varied:true,curriculum:2};
+      practical:full,balancedPractice:full,goal:full ? 'fullstack' : undefined,rejected:0,examples:0,tokens:0,checks:[],probeSeed:27,varied:true,curriculum:2};
     night.work = night.run(night.state);
     await night.work;
     assert.equal(night.state.phase,'done');
@@ -118,19 +138,31 @@ test('new overnight runs keep trusted corrections out of validation and grade th
       return;
     }
     assert.equal(hashes.length,40);
-    const full = outcome==='accepted';
+    assert.equal(webCalls,full && outcome!=='web deadline' ? 1 : 0);
+    assert.equal(validationExamples,full ? 16 : 0);
+    if (full) {
+      assert.equal(night.state.layerCheck.skills.length,4);
+      assert.match(night.state.selectionNote,/Round 10/);
+      if (outcome==='interrupted web' || outcome==='web deadline') {
+        assert.equal(night.state.web,undefined);
+        assert.match(night.state.webNote,outcome==='web deadline' ? /No time left/ : /incomplete/);
+      } else assert.equal(night.state.web.of,64);
+    }
     assert.equal(boundaries,full ? 160 : 0);
     assert.equal(lessons,full ? 40*32 : 0);
     assert.equal(night.state.checks[0].skills?.length,full ? 4 : undefined);
+    if (full) assert.equal(night.state.checks[0].skills[0].of,16);
     if (full) assert.deepEqual(night.state.topicMix,{design:8,react:8,node:8,data:8});
     assert.equal(night.state.checks.length,4);
     assert.equal(night.state.selected.row.sha256,hashes[9]);
-    assert.ok(corrections>0);
+    if (outcome==='layer regression') assert.equal(corrections,0);
+    else assert.ok(corrections>0);
     assert.equal(night.state.corrections,corrections);
     assert.equal(tuning,1);
-    assert.equal(graded,outcome==='accepted'?'combined':hashes[9]);
+    const promoted = full && outcome!=='layer regression';
+    assert.equal(graded,promoted?'combined':hashes[9]);
     assert.equal(published,graded);
     assert.equal(night.state.grade.tasks,60);
-    assert.equal(night.state.tuning.kept,outcome==='accepted');
+    assert.equal(night.state.tuning.kept,promoted);
   });
 });

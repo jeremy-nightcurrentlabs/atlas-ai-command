@@ -9,6 +9,7 @@ export type Task = 'selector' | 'adapter' | 'all' | 'compare';
 export type Hardware = { cpu: number; gpu: number; card: string };
 export type Adapter = Hardware & {
   night?: boolean;
+  stepFraction?: number;
   wins: number;
   regressions: number;
   before: number;

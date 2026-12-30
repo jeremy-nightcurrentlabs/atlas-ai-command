@@ -1,16 +1,86 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attempts, optimize, probability, questions } from '../src/core/academy/deep.ts';
+import { diagnosticCases } from '../src/core/academy/diagnostic.ts';
+import { probe } from '../src/core/academy/probes.ts';
 import { spawnSync } from 'node:child_process';
 import { interpreter } from '../src/core/academy/worker.ts';
 
-test('layer fitting and selection are balanced and use distinct inputs', () => {
-  for (let seed=0;seed<32;seed++) {
-    const training=questions(seed,false), validation=questions(seed,true);
-    assert.equal(new Set([...training,...validation].map(q=>q.prompt)).size,48);
-    for (let i=0;i<4;i++) for (const label of ['A','B']) {
-      assert.equal(training.filter(q=>q.subject===i && q.label===label).length,2);
-      assert.equal(validation.filter(q=>q.subject===i && q.label===label).length,4);
+const seeds = [...Array.from({ length: 32 }, (_, i) => i), 0x12345678, 0x80000000, 0xffffffff];
+const instruction = (q: ReturnType<typeof questions>[number]) => q.prompt.split('\nxs = ')[0];
+
+test('layer checks reserve four families per subject and never reuse a fitting or practice family', async () => {
+  for (const seed of seeds) {
+    const training = questions(seed, false), validation = questions(seed, true);
+    assert.equal(training.length, 16);
+    assert.equal(validation.length, 32);
+    const practice = new Set<string>();
+    await probe(seed, 10, async prompt => {
+      practice.add(prompt.split('\nSolve separately')[0]);
+      return '{"answers":[0,0,0,0]}';
+    }, new AbortController().signal, () => {});
+    assert.equal(practice.size, 16);
+    assert.deepEqual(new Set(training.map(instruction)), practice);
+    for (let subject = 0; subject < 4; subject++) {
+      const held = validation.filter(q => q.subject === subject);
+      const families = new Set(held.map(instruction));
+      assert.equal(families.size, 4);
+      for (const family of families) {
+        assert.ok(!practice.has(family));
+        assert.deepEqual(held.filter(q => instruction(q) === family).map(q => q.label).sort(), ['A', 'B']);
+      }
+    }
+  }
+});
+
+test('layer answer positions are reproducible, balanced and shuffled independently between splits', () => {
+  const patterns = Array.from({ length: 4 }, () => new Map<string, Set<string>>());
+  for (const seed of seeds) {
+    const training = questions(seed, false), validation = questions(seed, true);
+    assert.deepEqual(questions(seed, true), validation);
+    assert.deepEqual(questions(seed, false), training);
+    for (const [subject, byFit] of patterns.entries()) {
+      const labels = (rows: typeof training) => rows.filter(q => q.subject === subject).map(q => q.label).join('');
+      const fit = labels(training), held = labels(validation);
+      assert.equal([...fit].sort().join(''), 'AABB');
+      assert.equal([...held].sort().join(''), 'AAAABBBB');
+      if (!byFit.has(fit)) byFit.set(fit, new Set());
+      byFit.get(fit)!.add(held.slice(0, fit.length));
+    }
+  }
+  for (const byFit of patterns) {
+    assert.ok(byFit.size > 1);
+    // The first four validation labels used to copy the fitting labels.
+    assert.ok([...byFit.values()].some(orders => orders.size > 1));
+  }
+});
+
+test('layer inputs are unique and choices match the reference with a plausible alternative', () => {
+  for (const seed of seeds) {
+    const cases = diagnosticCases((seed ^ 0x7103fcda) >>> 0);
+    const seen = new Set<string>();
+    for (const q of [...questions(seed, false), ...questions(seed, true)]) {
+      const family = cases.slice(8 * q.subject, 8 * q.subject + 8).find(f => f.instruction === instruction(q));
+      assert.ok(family);
+      const [xs, , a, b] = q.prompt.split('\nxs = ')[1].split('\n');
+      assert.ok(!seen.has(xs));
+      seen.add(xs);
+      const index = family.inputs.findIndex(input => JSON.stringify(input) === xs);
+      assert.ok(index >= 0);
+      const choices = [Number(a.slice(3)), Number(b.slice(3))];
+      assert.ok(choices.every(Number.isSafeInteger));
+      const [correct, other] = q.label === 'A' ? choices : choices.reverse();
+      // JavaScript formats -0 as 0 in the question.
+      assert.equal(String(correct), String(family.expected[index]));
+      assert.notEqual(other, correct);
+      const alternatives = family.expected.filter(n => n !== correct);
+      const similar = family.expected.filter((n, i) =>
+        n !== correct && family.inputs[i].length === family.inputs[index].length);
+      const candidates = similar.length ? similar : alternatives;
+      if (candidates.length) {
+        assert.ok(candidates.includes(other));
+        assert.equal(Math.abs(other - correct), Math.min(...candidates.map(n => Math.abs(n - correct))));
+      } else assert.equal(Math.abs(other - correct), 1);
     }
   }
 });

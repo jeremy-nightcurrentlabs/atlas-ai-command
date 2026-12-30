@@ -56,7 +56,11 @@ test('goal checks score both versions independently and penalize regressions',as
 
 test('training controls default to full stack and block an empty custom goal',t=>{
   const nodes = new Map<string,any>();
+  const labels:string[]=[];
   class Element {
+    style = {};
+    get textContent(){ return ''; }
+    set textContent(text:string){ labels.push(text); }
     append() {}
     setAttribute(k:string,v:string) { if (k==='data-key') nodes.set(v,this); }
     addEventListener(name:string,fn:(...args:any[])=>unknown) { (this as any)[name]=fn; }
@@ -68,6 +72,7 @@ test('training controls default to full stack and block an empty custom goal',t=
   const state:any = {night:{goals,topics,previous:[],model:'mock'},devices:{cuda:true},available:true,adapters:[]};
   let request;
   function render() {
+    labels.length=0;
     nodes.clear();
     nightCard(state,(action:string,options:object)=>{request=[action,options];},render,()=>{});
   }
@@ -80,6 +85,38 @@ test('training controls default to full stack and block an empty custom goal',t=
   nodes.get('topic-ai').change({target:{checked:true}});
   nodes.get('night-start').click();
   assert.deepEqual(request,['night-start',{hours:2,goal:['ai']}]);
+  const scores = Array(8).fill({exact:1});
+  const score = {round:10,adapter:[2,3,4,5],base:[1,2,3,4],
+    skills:goals[0].topics.map(topic=>({topic,of:16,base:10,adapter:12}))};
+  state.night.run = {goal:'fullstack',phase:'done',started:Date.now(),rounds:10,examples:640,
+    kept:6,rejected:4,tokens:120,protectedRounds:2,curriculum:2,balancedPractice:true,
+    checks:[score],selected:{score},topicMix:{design:8,react:8,node:8,data:8},
+    subjects:{base:scores,candidate:scores},grade:{stock:10,adapter:11,tasks:60,gained:2,lost:1}};
+  render();
+  assert.ok(nodes.has('night-start'));
+  const run=state.night.run;
+  Object.assign(run,{practical:true,phase:'grading',progress:66,selectionNote:'Round 10 performed best.'});
+  state.night.busy=true;
+  state.night.webAnswers=128;
+  render();
+  assert.ok(labels.includes('Full-stack check · 66 / 128'));
+  state.night.busy=false;
+  run.phase='done';
+  const group={of:16,stock:8,adapter:9};
+  run.web={stock:32,adapter:36,of:64,groups:goals[0].topics.map(topic=>({...group,topic})),
+    review:{stock:16,adapter:18,of:32},repairs:group,workflows:group,
+    checks:[{topic:'node',id:'flow-range-response',stock:false,adapter:true},
+      {topic:'react',id:'flow-stale-replies',stock:false,adapter:false}],
+    comparison:{gained:5,lost:1,p:.22,verdict:'unclear'}};
+  render();
+  assert.ok(labels.includes('Full-stack check · Original 32/64 → adapter 36/64 · Inconclusive'));
+  assert.ok(labels.includes('Trace app behavior'));
+  assert.ok(labels.includes('Round 10 performed best.'));
+  assert.ok(labels.includes('Practice checks · Selected at round 10 · Goal 48/64 · General 14/64'));
+  assert.ok(labels.includes('Gained · Node.js & APIs · range response'));
+  assert.ok(labels.includes('Both missed · 1 task'));
+  assert.ok(labels.includes('React & TypeScript · stale replies'));
+  delete state.night.run;
   delete state.night.goals;
   render();
   assert.ok(!nodes.has('training-goal'));

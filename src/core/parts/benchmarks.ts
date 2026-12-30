@@ -8,6 +8,7 @@ import { engineAuth } from '../engines/key.ts';
 import { writeFileAtomic } from '../paths.ts';
 import { modelMark, STRENGTHS } from '../adapters.ts';
 import { answer, compare, integerRule, problems, type Problem } from '../academy/problems.ts';
+import { assessWeb, webAnswers } from '../academy/web-assessment.ts';
 import { freshCount, freshExam } from '../academy/exam.ts';
 import { functionalProblems } from '../academy/functional.ts';
 import { diagnose, diagnosticAnswers, grammar } from '../academy/diagnostic.ts';
@@ -248,6 +249,17 @@ export async function verifyLoaded(url: string, file: string, signal: AbortSigna
     throw new Error('The local engine could not verify the loaded adapter.');
 }
 
+// Reattaching an overnight report must not move it ahead of a later
+// comparison at the same strength. Also repair old ordering on reload.
+function newestFirst(a: Report, b: Report) {
+  // A timestamp tie must never let a pass hide an inconclusive or failed test.
+  const pass = (r: Report) => Number(r.against?.adapter?.verdict === 'better');
+  return (b.at ?? 0) - (a.at ?? 0) || pass(a) - pass(b);
+}
+function recent(reports: Report[]) {
+  return reports.sort(newestFirst).slice(0, 40);
+}
+
 function install({ core, routes, pin, readJson, fail, changed }: PartDeps) {
   const { governor, brains, ownerSwitch } = core;
   const file = path.join(core.paths.root, 'codeforge-comparisons.json');
@@ -260,13 +272,13 @@ function install({ core, routes, pin, readJson, fail, changed }: PartDeps) {
   let history: Report[] = [];
   try {
     const records = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (Array.isArray(records)) history = records.filter(complete).slice(0, 40);
+    if (Array.isArray(records)) history = recent(records.filter(complete));
   } catch {
     /* No completed comparisons on a new installation. */
   }
   function record(report: Report) {
     if (!complete(report) || report.suite !== suite) throw new Error('Cannot save an incomplete comparison.');
-    const next = [report, ...history.filter((r) => r.runId !== report.runId)].slice(0, 40);
+    const next = recent([report, ...history.filter((r) => r.runId !== report.runId)]);
     writeFileAtomic(file, JSON.stringify(next));
     history = next;
   }
@@ -279,6 +291,8 @@ function install({ core, routes, pin, readJson, fail, changed }: PartDeps) {
     const b = brains.get(pending.brainId);
     if (!b || b.row.config.modelPath !== pending.lora.model || modelMark(pending.lora.model) !== pending.lora.mark) return;
     const { lora } = core.parts.adapters.configWith(b.row.config, entry.ref, 1);
+    if (history.some(r => r.suite === suite && r.lora.id === lora.id && r.lora.sha256 === hash &&
+        r.lora.mark === lora.mark && r.lora.strength === 1 && (r.runId === pending.runId || newestFirst(r, pending) <= 0))) return;
     if (lora.sha256 === hash && lora.mark === pending.lora.mark) record({ ...pending, lora, name: entry.name });
   }
   let trial: BuiltinTextBrain | undefined, current: Status | undefined;
@@ -451,6 +465,16 @@ function install({ core, routes, pin, readJson, fail, changed }: PartDeps) {
   core.parts.benchmarks = {
     attachNight,
     answers: taskCount * 2,
+    webAnswers,
+    async evaluateWeb(url:string, file:string, signal:AbortSignal, progress:(n:number)=>void) {
+      await verifyLoaded(url,file,signal);
+      const report = await assessWeb(async (prompt,grammar,scale) => {
+        const reply = await localAnswer(url,prompt,scale,signal,grammar,96);
+        return reply.text;
+      },progress,signal);
+      await verifyLoaded(url,file,signal);
+      return report;
+    },
     nightDetails(hash:string,brainId:string,started:number,ended:number){
       const r=core.store.getSetting<Report[]>('academy.grades',[]).find(row=>complete(row)&&row.lora.sha256===hash&&row.brainId===brainId&&row.at>=started&&row.at<=ended);
       return r && breakdown(r);

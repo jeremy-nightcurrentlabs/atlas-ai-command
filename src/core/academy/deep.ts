@@ -19,25 +19,61 @@ export type Tuning = { scales: number[]; kept: boolean; before?: Stats; after?: 
 type Ask = (q: Question, scales: number[]) => Promise<number>;
 type Engine = (files: string[], use: (url: string) => Promise<void>) => Promise<void>;
 
-// Separate examples for fitting and checking. Both choices are plausible
-// outputs from the same family. Balance the answer position per subject.
+// Each shuffle uses its own seed so changing the input sample or the fitting
+// order cannot change the validation answer positions. At most 16 items.
+function shuffled<T>(items: T[], key: string) {
+  const bytes = createHash('sha256').update(key).digest();
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(bytes.readUInt16LE(2 * (i - 1)) * (i + 1) / 65536);
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+
+function distractor(family: ReturnType<typeof diagnosticCases>[number], index: number) {
+  const correct = family.expected[index];
+  const length = family.inputs[index].length;
+  // Prefer a nearby result observed on an equally long input, especially
+  // for indices and counts. Only use an off-by-one if all results agree.
+  const alternatives = family.expected.flatMap((value, i) => value === correct ? [] : [{
+    value, sameLength: family.inputs[i].length === length, distance: Math.abs(value - correct),
+  }]);
+  alternatives.sort((a, b) => Number(b.sameLength) - Number(a.sameLength) || a.distance - b.distance);
+  return alternatives[0]?.value ?? (correct > 0 ? correct - 1 : correct + 1);
+}
+
 export function questions(seed: number, held: boolean): Question[] {
   const families = diagnosticCases((seed ^ 0x7103fcda) >>> 0);
-  return Array.from({length: held ? 32 : 16}, (_,i) => {
-    const subject = i % 4;
-    const j = Math.floor(i/4);
-    const family = families[8 * subject + ((j + (seed >>> (subject*3))) % 8)];
-    const index = held ? 9 : 6;
-    const correct = family.expected[index];
-    const other = family.expected.find((n,k) => k !== index && n !== correct) ?? correct + 1;
-    const first = ((seed >>> (subject*4 + Math.floor(j/2))) ^ j) & 1;
-    const choices = first ? [correct,other] : [other,correct];
-    return {
-      subject, label:first ? 'A' : 'B',
-      prompt: family.instruction + '\nxs = ' + JSON.stringify(family.inputs[index]) +
-        '\nWhich result is correct? Reply with only A or B.\nA: ' + choices[0] + '\nB: ' + choices[1],
-    };
-  });
+  const result: Question[] = [];
+  for (let subject = 0; subject < 4; subject++) {
+    const key = `layers/${seed >>> 0}/${held ? 'validation' : 'fit'}/${subject}`;
+    const rows: Question[] = [];
+    // Match probe()'s rotation. Only its first four families can receive
+    // practice corrections. Stride three visits all eight without repeats.
+    const offset = (seed >>> (subject * 3)) & 7;
+    const labels = shuffled<Question['label']>(['A', 'A', 'B', 'B'], key + '/labels');
+    for (let j = 0; j < 4; j++) {
+      const slot = (held ? 4 : 0) + j;
+      const family = families[8 * subject + (offset + 3 * slot) % 8];
+      const indices = shuffled(family.inputs.map((_, i) => i), key + '/inputs/' + j);
+      // Two distinct checks per held family, one correct on each side.
+      const first = labels[j];
+      const sides: Question['label'][] = held ? [first, first === 'A' ? 'B' : 'A'] : [first];
+      for (const [sample, label] of sides.entries()) {
+        const index = indices[sample];
+        const correct = family.expected[index];
+        const other = distractor(family, index);
+        const [a, b] = label === 'A' ? [correct, other] : [other, correct];
+        rows.push({
+          subject, label,
+          prompt: family.instruction + '\nxs = ' + JSON.stringify(family.inputs[index]) +
+            '\nWhich result is correct? Reply with only A or B.\nA: ' + a + '\nB: ' + b,
+        });
+      }
+    }
+    shuffled(rows, key + '/order').forEach((q, i) => { result[4 * i + subject] = q; });
+  }
+  return result;
 }
 
 // Optimize the coefficients of three rank-eight internal updates by coordinate

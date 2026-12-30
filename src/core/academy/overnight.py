@@ -68,11 +68,31 @@ def subject_scores(lengths, losses, correct):
     starts = np.cumsum([0] + lengths[:-1])
     means = np.add.reduceat(losses, starts) / lengths
     exact = np.logical_and.reduceat(correct, starts)
-    return [dict(loss=float(means[i::4].mean()), exact=int(exact[i::4].sum())) for i in range(4)]
+    groups = [slice(i,32,4) for i in range(4)]
+    groups.extend(slice(i,i+4) for i in range(32,len(lengths),4))
+    return [dict(loss=float(means[g].mean()), exact=int(exact[g].sum())) for g in groups]
 
 
-def round_fit(mm, head, valid, batch, start, dest, seed, rate):
-    tx, ty, _ = unpack(batch)
+def example_weights(lengths):
+    # Every exercise receives the same total weight, regardless of how many
+    # tokens are needed to express its answer. Keep the average weight at one.
+    sizes = np.asarray(lengths, dtype=np.int64)
+    if not len(sizes) or np.any(sizes <= 0):
+        raise ValueError('Empty exercise')
+    return np.repeat(sizes.mean() / sizes, sizes).astype('f')
+
+
+def guarded_step(base_scores, previous_scores, scores, previous_loss, loss):
+    if not loss + 1e-5 < previous_loss:
+        return False
+    return all(s['exact'] >= ref['exact'] and s['loss'] <= ref['loss'] + .005
+               for baseline in (base_scores, previous_scores)
+               for s, ref in zip(scores, baseline))
+
+
+def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
+    tx, ty, train_lengths = unpack(batch)
+    weights = example_weights(train_lengths) if balanced else None
     vx, vy, lengths = valid
     train = len(tx)
     scale = float(np.median(np.linalg.norm(tx, axis=1)))
@@ -92,6 +112,8 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate):
     y = np.searchsorted(active, np.concatenate([ty, vy]))
     base, outside_max = project(mm, head, x, active)
     x /= scale
+    if balanced:
+        origin_a, origin_b = a.copy(), b.copy()
     moments = [(np.zeros_like(t), np.zeros_like(t)) for t in (a, b)]
     step = 0
 
@@ -115,7 +137,17 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate):
         if update:
             step += 1
             p /= total[:, None]
+            if balanced:
+                # A small KL(stock || adapter) penalty limits drift on the
+                # current inputs. Frozen tokens share one log-sum-exp bucket.
+                reference = base[ix].copy()
+                reference -= reference.max(axis=1, keepdims=True)
+                np.exp(reference, out=reference)
+                reference /= reference.sum(axis=1, keepdims=True)
+                p += .1 * (p - reference)
             p[target] -= 1
+            if balanced:
+                p *= weights[ix, None]
             g = p[:, :-1] / len(ix)
             da = mm.mul(mm.mul(g, b).T, h)
             db = mm.mul(g.T, hidden)
@@ -139,6 +171,24 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate):
     order = rng.permutation(train)
     for i in range(0, train, 96):
         loss(order[i:i+96], update=True)
+    fraction = 1.0
+    if balanced:
+        # Try smaller steps using cached logits and the exact F16 precision
+        # of the saved file. No extra model loads or final exam queries.
+        before_scores = subject_scores(lengths, stock, np.concatenate(stock_hits))
+        prior_scores = subject_scores(lengths, previous, np.concatenate(previous_hits))
+        delta_a, delta_b = a - origin_a, b - origin_b
+        for fraction in (1.0, .5, .25):
+            proposed_a = origin_a + fraction * delta_a
+            proposed_b = origin_b + fraction * delta_b
+            a = (proposed_a / scale).astype('<f2').astype('f') * scale
+            b = proposed_b.astype('<f2').astype('f')
+            trial_hits = []
+            trial = score(test, hits=trial_hits)
+            scores = subject_scores(lengths, trial, np.concatenate(trial_hits))
+            if guarded_step(before_scores, prior_scores, scores, previous.mean(), trial.mean()):
+                break
+        a, b = proposed_a, proposed_b
     af = (a / scale).astype('<f2')
     bf = b0.copy()
     bf[active] = b
@@ -152,11 +202,13 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate):
     candidate = score(test, hits=candidate_hits)
     final = score(np.arange(train)).mean()
     differences = np.add.reduceat(stock - candidate, np.cumsum([0] + lengths[:-1])) / lengths
+    # Preserve the existing 32-example adapter history counters.
+    differences = differences[:32]
     emit(before=stock.mean(), previous=previous.mean(), after=candidate.mean(), initial=initial, final=final,
          subjects=dict(base=subject_scores(lengths, stock, np.concatenate(stock_hits)),
                        previous=subject_scores(lengths, previous, np.concatenate(previous_hits)),
                        candidate=subject_scores(lengths, candidate, np.concatenate(candidate_hits))),
-         tokens=train, heldTokens=len(test), sha256=hashlib.sha256(blob).hexdigest(),
+         stepFraction=fraction, tokens=train, heldTokens=len(test), sha256=hashlib.sha256(blob).hexdigest(),
          wins=int((differences > 1e-6).sum()), regressions=int((differences < -1e-6).sum()), **mm.report())
 
 
@@ -173,9 +225,10 @@ def main():
         msg = json.loads(line)
         if 'validation' in msg:
             valid = unpack(msg['validation'])
-        if valid is None or len(valid[2]) != 32 or len(msg['batch']) != 64:
+        topics = msg.get('topicCount', 0)
+        if not isinstance(topics, int) or not 0 <= topics <= 5 or valid is None or len(valid[2]) != 32 + 4 * topics or len(msg['batch']) != 64:
             raise ValueError('Incomplete round')
-        round_fit(mm, head, valid, msg['batch'], msg['start'], Path(dest), msg['seed'], msg['rate'])
+        round_fit(mm, head, valid, msg['batch'], msg['start'], Path(dest), msg['seed'], msg['rate'], msg.get('balanced') is True)
 
 
 if __name__ == '__main__':

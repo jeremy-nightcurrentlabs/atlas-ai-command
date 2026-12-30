@@ -7,6 +7,26 @@ function chart(groups){
   return h('div',{class:'eval-grid'},label('Measure'),label('Base'),label('Adapter'),
     groups.map(g=>[label(g.name),score(g.stock,g.of),score(g.adapter,g.of)]));
 }
+export function webEvidence(report) {
+  const names = {design:'HTML, CSS & accessibility',react:'React & TypeScript',node:'Node.js & APIs',data:'SQL & data access'};
+  const {comparison,stock,adapter,of,groups,review,repairs,workflows,checks} = report;
+  const changes = checks.filter(c=>c.stock!==c.adapter);
+  const missed = checks.filter(c=>!c.stock && !c.adapter);
+  const taskName = c=>names[c.topic]+' · '+c.id.replace(/^web-[a-z]+-|^fill-|^flow-/,'').replaceAll('-',' ');
+  const label = comparison.verdict==='better' ? 'Adapter ahead' :
+    comparison.verdict==='worse' ? 'Original ahead' : 'Inconclusive';
+  return h('details', {class:'night-grade'},
+    h('summary',{text:'Full-stack check · Original '+stock+'/'+of+' → adapter '+adapter+'/'+of+' · '+label}),
+    note('Both versions took the same test with the adapter off and at 100%. The separate coding test controls activation.'),
+    comparison.verdict==='worse' && note('Keep the original for web work. The adapter did worse on this check.'),
+    chart([...groups.map(g=>({...g,name:names[g.topic]})),{...review,name:'Choose a patch'},{...repairs,name:'Fill code gaps'},{...workflows,name:'Trace app behavior'}]),
+    note(comparison.gained+' gained · '+comparison.lost+' lost · Paired test p = '+comparison.p.toPrecision(3)),
+    changes.length>0 && h('details',{},h('summary',{text:'Which results changed?'}),
+      changes.map(c=>note((c.adapter?'Gained':'Lost')+' · '+taskName(c)))),
+    missed.length>0 && h('details',{},h('summary',{text:'Both missed · '+missed.length+(missed.length===1?' task':' tasks')}),
+      missed.map(c=>note(taskName(c)))));
+}
+
 export function evidence(details,total,baseInvalid,adapterInvalid){
   if(!details)return note('Unreadable replies · Base '+baseInvalid+' · Adapter '+adapterInvalid);
   const {groups,paired,p,seconds,tokens}=details;

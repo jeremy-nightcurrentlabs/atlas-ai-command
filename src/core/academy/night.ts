@@ -11,10 +11,13 @@ import { checkedFile, features, nightWorker, verifyBase } from './night-worker.t
 
 import { attempts, tune, type Tuning } from './deep.ts';
 import { goals, topics, subjectsFor, plan, isGoal, type Goal } from './goals.ts';
+import { labPlan, labValidation, usesWebLabs } from './labs.ts';
+import type { WebReport } from './web-assessment.ts';
+import { goalValidation, practicePlan, skillPrompts } from './transfer.ts';
 import { boundaryLesson } from './boundaries.ts';
 import { correction, familyFor } from './corrections.ts';
 import { adaptiveIndices } from './curriculum.ts';
-import { due, focus, interval, probe, replies, updateSelection, type Probe } from './probes.ts';
+import { due, focus, interval, preservesPractice, probe, replies, selectionReason, updateSelection, type Probe } from './probes.ts';
 import { probeAnswer, verifyLoaded } from '../parts/benchmarks.ts';
 
 const ID = 'academy-night',
@@ -37,20 +40,23 @@ class TrainingBrain extends BuiltinTextBrain {
     return super.engineSpec(env, room ? { ...room, keepFreeMb: room.keepFreeMb + 768, ramFreeMb: Math.max(0,room.ramFreeMb - 3072) } : room, wide);
   }
 }
+type Feature = Awaited<ReturnType<Awaited<ReturnType<typeof features>>>>;
+type RoundCache = {validation?: Feature[]};
 type SubjectScore = { loss: number; exact: number };
 type Subjects = Record<'base' | 'previous' | 'candidate', SubjectScore[]>;
 export const subjects = ['Python', 'JavaScript', 'SQL', 'Algorithms'];
 
-// Eight validation exercises per subject. Enforce the original baseline as
+// Eight checks per general subject and four per goal. Enforce the original as
 // well as the current champion so small regressions cannot compound unnoticed.
-export function regressions(scores: Subjects) {
+export function regressions(scores: Subjects, extra:string[] = []) {
+  const names = [...subjects,...extra];
   for (const group of [scores?.base, scores?.previous, scores?.candidate]) {
-    if (!Array.isArray(group) || group.length !== subjects.length ||
-      !group.every(s => s && Number.isFinite(s.loss) && s.loss >= 0 &&
-        Number.isInteger(s.exact) && s.exact >= 0 && s.exact <= 8))
+    if (!Array.isArray(group) || group.length !== names.length ||
+      !Array.from(group).every((s,i) => s && Number.isFinite(s.loss) && s.loss >= 0 &&
+        Number.isInteger(s.exact) && s.exact >= 0 && s.exact <= (i<4 ? 8 : 4)))
       throw new Error('The worker did not return complete subject scores.');
   }
-  return subjects.filter((_, i) => {
+  return names.filter((_, i) => {
     const candidate = scores.candidate[i];
     return [scores.base[i], scores.previous[i]].some(ref =>
       candidate.exact < ref.exact || candidate.loss > ref.loss + 0.005);
@@ -61,6 +67,12 @@ type State = {
   curriculum?: 2;
   varied?: boolean;
   goal?: Goal;
+  balancedPractice?: boolean;
+  practical?: boolean;
+  selectionNote?: string;
+  layerCheck?: Probe;
+  web?: WebReport;
+  webNote?: string;
   topicMix?: Record<string,number>;
   corrections?: number;
   tuning?: Tuning;
@@ -74,6 +86,7 @@ type State = {
   early?: string;
   mix?: number[];
   protectedRounds?: number;
+  reducedSteps?: number;
   blocked?: string[];
   subjects?: Subjects;
   id: string;
@@ -144,9 +157,11 @@ export class Night {
     return {
       model: m?.row.name,
       goals, topics,
-      probeReplies: replies + subjectsFor(this.state?.goal).length * 2,
+      validationCount: 32 + (this.state?.balancedPractice ? subjectsFor(this.state.goal).length*4 : 0),
+      probeReplies: replies + subjectsFor(this.state?.goal).length * 2 * (this.state?.balancedPractice ? skillPrompts : 1),
       layerReplies: attempts,
       gradingAnswers: this.core.parts.benchmarks?.answers ?? 120,
+      webAnswers: this.core.parts.benchmarks?.webAnswers,
       busy: this.busy(),
       stopping: !!this.intent && this.busy(),
       run: this.state,
@@ -195,6 +210,8 @@ export class Night {
       this.state = {
         curriculum: 2,
         varied: true,
+        balancedPractice: true,
+        practical: usesWebLabs(goal),
         goal,
         corrections: 0,
         probeSeed: randomInt(2 ** 32),
@@ -261,22 +278,25 @@ export class Night {
     }
   }
 
-  private async train(s: State, model: string, offset: number, url: string, signal: AbortSignal) {
+  private async train(s: State, model: string, offset: number, url: string, signal: AbortSignal, cache:RoundCache) {
     const worker = nightWorker(this.dir, model, offset, signal);
     try {
       const ready = await worker.next();
       if (!ready.ready || !ready.card.includes('RTX')) throw new Error('An NVIDIA RTX card is required.');
       s.card = ready.card;
       const extract = await features(url, signal, s.curriculum === 2, s.varied);
+      const goalTopics = s.balancedPractice ? subjectsFor(s.goal) : [];
       let count = 0;
       const collect = async (start: number, validation: boolean) => {
         s.phase = validation ? 'validation' : 'training';
         s.progress = 0;
-        const rows = [];
+        const rows:Feature[] = [];
         const indices = !validation && s.probeSeed !== undefined
-          ? adaptiveIndices(start, focus(s.subjects?.candidate.map(x => x.exact) ?? [], s.checks?.at(-1)))
+          ? adaptiveIndices(start, focus(s.subjects?.candidate.slice(0,4).map(x => x.exact) ?? [], s.checks?.at(-1)))
           : undefined;
-        const lessons = validation ? [] : plan(s.goal,start);
+        const lessons = validation ? [] : s.practical
+          ? labPlan(s.goal,start,s.checks?.at(-1)?.skills) : s.balancedPractice
+          ? practicePlan(s.goal,start,s.checks?.at(-1)?.skills) : plan(s.goal,start);
         const general = 64 - lessons.length;
         if (indices) {
           s.mix = subjects.map((_,j) => indices.slice(0,general).filter(n => n % 4 === j).length);
@@ -309,9 +329,22 @@ export class Night {
           rows.push(await extract(index, validation, fix, extra));
           s.progress = i + 1;
         }
+        if (validation && goalTopics.length) {
+          const validationTasks = s.practical ? labValidation : goalValidation;
+          for (const task of validationTasks(s.goal,s.probeSeed!)) {
+            signal.throwIfAborted();
+            rows.push(await extract(start+rows.length,true,false,task));
+            s.progress = rows.length;
+          }
+        }
         return rows;
       };
-      let validation: Awaited<ReturnType<typeof collect>> | undefined = await collect(s.validation, true);
+      // Practice reloads the same frozen model after every probe. Reuse its
+      // immutable validation vectors in this run only. Never persist them.
+      let validation:Feature[]|undefined = cache.validation ?? await collect(s.validation,true);
+      if (s.practical && validation.reduce((bytes,r)=>bytes+r.x.length,0) <= 48*1024**2) {
+        cache.validation = validation;
+      }
       while (true) {
         const started = Date.now();
         count = 0;
@@ -323,6 +356,8 @@ export class Night {
           batch,
           start: digest ? checkedFile(this.dir, digest) : null,
           seed: 4201 + s.cursor,
+          balanced: !!s.balancedPractice,
+          topicCount: goalTopics.length,
           rate: 0.0015 / Math.sqrt(1 + s.kept / 12),
         });
         signal.throwIfAborted();
@@ -340,7 +375,7 @@ export class Night {
         )
           throw new Error('The checkpoint failed verification.');
         const { subjects: scores, ...measurements } = out;
-        const blocked = s.curriculum === 2 ? regressions(scores) : [];
+        const blocked = s.curriculum === 2 ? regressions(scores,goalTopics.map(t=>topics[t])) : [];
         const row: Adapter = {
           ...measurements,
           mode: 'rtx',
@@ -363,6 +398,7 @@ export class Night {
           if (s.curriculum === 2) s.subjects = scores;
           s.bestLoss = row.after;
           s.kept++;
+          if (s.balancedPractice && (row.stepFraction ?? 1) < 1) s.reducedSteps = (s.reducedSteps ?? 0) + 1;
           s.rejectedInRow = 0;
         } else {
           s.rejected++;
@@ -421,7 +457,9 @@ export class Night {
         loraPath: undefined,
         lora: undefined,
       };
-      const checkCandidate = async (row: Adapter, seed: number, signal: AbortSignal) => {
+      const cache:RoundCache = {};
+      const measure = async (row: Adapter, seed: number, signal: AbortSignal) => {
+        let measured: Probe | undefined;
         const file = checkedFile(this.dir, row.sha256);
         s.phase = 'probing';
         s.progress = 0;
@@ -429,14 +467,22 @@ export class Night {
           await verifyLoaded(url, file, signal);
           const score = await probe(seed, s.rounds,
             (prompt, scale) => probeAnswer(url, prompt, scale, signal),
-            signal, n => { s.progress = n; }, s.goal);
+            signal, n => { s.progress = n; }, s.goal, s.balancedPractice, s.practical);
           signal.throwIfAborted();
           checkedFile(this.dir, row.sha256);
           if (modelMark(model) !== mark) throw new Error('The base model changed during a practice check.');
-          (s.checks ??= []).push(score);
-          Object.assign(s, updateSelection(s.selected, { score, row, subjects: s.subjects }, s.stale));
-          this.save();
+          measured = score;
         });
+        signal.throwIfAborted();
+        if (!measured) throw new Error('Missing checkpoint comparison.');
+        return measured;
+      };
+      const checkCandidate = async (row:Adapter,seed:number,signal:AbortSignal) => {
+        const score = await measure(row,seed,signal);
+        s.selectionNote = selectionReason(score,s.selected?.score);
+        (s.checks ??= []).push(score);
+        Object.assign(s, updateSelection(s.selected, { score, row, subjects: s.subjects }, s.stale));
+        this.save();
       };
       while (!this.intent && !s.grading && !s.early && !s.tuningStarted && !s.tuning && Date.now() < s.end - reserve) {
         s.phase = 'loading';
@@ -453,7 +499,7 @@ export class Night {
           await this.engine(
             { ...config, extraArgs: ['--embeddings', '--pooling', 'none', '--embd-normalize', '-1', '-b', '1024', '-ub', '1024'] },
             check.signal,
-            (url) => this.train(s, model, head.at, url, check.signal),
+            (url) => this.train(s, model, head.at, url, check.signal, cache),
           );
         } catch (e) {
           if (this.intent !== 'finish') throw e;
@@ -462,6 +508,7 @@ export class Night {
       }
       if (this.intent && this.intent !== 'finish') throw new Error('Interrupted.');
       this.intent = '';
+      cache.validation = undefined;
       finishing = true;
       // Finishing between checks used to discard every improvement since the
       // last scheduled check. Compare the latest accepted weights on the same
@@ -514,7 +561,14 @@ export class Night {
           },controller.signal,n=>{s.progress=n;});
           controller.signal.throwIfAborted();
           if (modelMark(model) !== mark) throw new Error('Model changed.');
-          if (result.row) {
+          if (result.row && result.report.kept && s.practical) {
+            if (!s.selected) throw new Error('No prior full-stack check to confirm layer tuning.');
+            s.layerCheck = await measure(result.row,s.probeSeed,controller.signal);
+            if (!preservesPractice(s.layerCheck,s.selected.score)) {
+              result.report = {...result.report,kept:false,reason:'The tuned version lost correct answers on the practice check.'};
+            }
+          }
+          if (result.row && result.report.kept) {
             this.coach().publishNight(result.row);
             s.best = result.row;
           }
@@ -542,14 +596,45 @@ export class Night {
       this.save();
       const grade = (this.cancel = new AbortController());
       await this.engine({ ...config, loraPath: file }, grade.signal, async (url) => {
-        const result = await this.core.parts.benchmarks.evaluateNight(url, file, grade.signal, (n: number) => {
-          s.progress = n;
-        });
-        grade.signal.throwIfAborted();
-        checkedFile(this.dir, digest);
-        if (this.core.brains.get(s.brainId)?.row.config.modelPath !== model || modelMark(model) !== mark)
-          throw new Error('Base model changed during training.');
-        s.grade = this.core.parts.benchmarks.saveNight(result, s.brainId, s.name, digest, model, mark);
+        const benchmark = this.core.parts.benchmarks;
+        const verify = () => {
+          grade.signal.throwIfAborted();
+          checkedFile(this.dir, digest);
+          if (this.core.brains.get(s.brainId)?.row.config.modelPath !== model || modelMark(model) !== mark)
+            throw new Error('Base model changed during training.');
+        };
+        const progress = (n:number) => { s.progress = n; };
+        if (!s.grade) {
+          const result = await benchmark.evaluateNight(url, file, grade.signal, progress);
+          verify();
+          s.grade = benchmark.saveNight(result, s.brainId, s.name, digest, model, mark);
+          if (s.practical) s.progress = 0;
+          this.save();
+        }
+        // The general exam is final before any held-out web prompts run.
+        // Only a complete paired web comparison is displayed. It cannot
+        // grant permission to turn an adapter on or change the winner.
+        if (s.practical && !s.web) {
+          s.progress = 0;
+          const remaining = s.end - Date.now() - 5000;
+          if (remaining < 30000) {
+            s.webNote = 'No time left for the full-stack check. The coding test is saved.';
+            return;
+          }
+          const signal = AbortSignal.any([grade.signal,AbortSignal.timeout(Math.min(remaining,10*minute))]);
+          try {
+            const report = await benchmark.evaluateWeb(url,file,signal,progress);
+            signal.throwIfAborted();
+            verify();
+            s.web = report;
+            this.save();
+          } catch (error) {
+            if (grade.signal.aborted) throw error;
+            verify();
+            s.webNote = signal.aborted ? 'Full-stack check timed out. No partial score was used.' :
+              'Full-stack check incomplete. The general coding test is saved.';
+          }
+        }
       });
       this.complete(
         'done',

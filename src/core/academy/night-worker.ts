@@ -41,8 +41,12 @@ export async function features(url: string, signal: AbortSignal, balanced = fals
   const end = await tokens('<|im_end|>');
   if (end.length !== 1) throw new Error('Unsupported Qwen4 tokenizer.');
   return async (index: number, validation: boolean, fix = false, extra?: {prompt:string;answer:string}) => {
-    const original = varied ? diverse(index, validation) : balanced ? curriculum(index, validation) : practice(index, validation);
-    const task = extra ?? (fix && balanced && !validation ? repair(original, index) : original);
+    let task = extra;
+    if (!task && (balanced || varied)) {
+      const original = varied ? diverse(index, validation) : curriculum(index, validation);
+      task = fix && balanced && !validation ? repair(original, index) : original;
+    }
+    task ??= practice(index, validation);
     const { prompt } = await post('/apply-template', {
       messages: [{ role: 'user', content: task.prompt }],
       add_generation_prompt: true,

@@ -73,7 +73,7 @@ function freshReply(prompt: string, adapter: boolean) {
   return String(xs.slice(1,-1).reduce((a,b) => a+b, 0));
 }
 
-test('a complete overnight grade follows the verified Academy file on import and still requires owner approval', async()=>{
+test('a complete overnight grade follows the verified Academy file on import and still requires owner approval', async t=>{
   const rig=await makeRig(), call=caller(rig);
   try {
     const {core}=rig, base=put(model()), bytes=adapter(), hash=sha(bytes);
@@ -108,6 +108,26 @@ test('a complete overnight grade follows the verified Academy file on import and
     assert.equal((await call('POST',url,{brainId,strength:1})).status,400);
     assert.equal((await call('POST',url,{brainId,strength:.5,approve:true})).status,409);
     assert.equal((await call('POST',url,{brainId,strength:1,approve:true})).status,200);
+    const history=()=>core.parts.benchmarks.scoresFor(entry.ref);
+    core.parts.benchmarks.attachNight(hash);
+    assert.equal(history().length,1);
+    const old = core.store.getSetting('academy.grades',[]);
+    // Emulate a later failure for the same verified file, then reattach
+    // the original overnight grade from before the manual comparison.
+    const failed = structuredClone(result);
+    for (const pair of failed.checks) pair.adapter=pair.stock;
+    failed.setups.adapter=structuredClone(failed.setups.stock);
+    failed.against.adapter={verdict:'unclear',gained:0,lost:0,p:1};
+    // Even identical timestamps must resolve conservatively.
+    const time = history()[0].at;
+    const clock = t.mock.method(Date,'now',()=>time);
+    try { assert.equal(save(failed).verdict,'unclear'); }
+    finally { clock.mock.restore(); }
+    const newest = history()[0].runId;
+    core.store.setSetting('academy.grades',old);
+    core.parts.benchmarks.attachNight(hash);
+    assert.equal(history()[0].runId,newest);
+    assert.equal((await call('POST',url,{brainId,strength:1,approve:true})).status,409);
   } finally {await rig.close();}
 });
 

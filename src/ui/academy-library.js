@@ -1,6 +1,6 @@
 import { h, when, modal, confirmBox, toast } from './util.js';
 import { goalName } from './academy-night.js';
-import { diagnosticReport, evidence } from './evaluation.js';
+import { diagnosticReport, evidence, webEvidence } from './evaluation.js';
 
 const pct = n => Math.round(n * 100) + '%';
 const line = (...items) => h('div', { class: 'academy-actions' }, items);
@@ -33,22 +33,25 @@ export function libraryRows(state) {
     }
   }
   for (const file of files.values()) rows.push({ file, hash: file.sha256 });
-  for (const r of rows) {
+  const runs = [night.run, ...(night.previous ?? [])];
+  const entries = rows.map(r => {
     const { file, version: v, hash, ref } = r;
-    r.key = ref || hash;
-    r.best = hash === best && !!night.run?.best;
-    r.seed = hash === night.run?.seed && !r.best;
-    r.at = file?.at ?? v.addedAt;
-    r.label = r.best ? (night.run.goal ? goalName(night,night.run.goal) : 'Overnight') + ' · Best saved' : r.seed ? 'Overnight · Starting version'
+    const selected = hash === best && !!night.run?.best;
+    const seed = hash === night.run?.seed && !selected;
+    const grade = hash === best ? night.run?.grade : undefined;
+    const web = runs.find(run => run?.best?.sha256 === hash && run.web)?.web;
+    const label = selected ? (night.run.goal ? goalName(night,night.run.goal) : 'Overnight') + ' · Best saved' : seed ? 'Overnight · Starting version'
       : file?.night ? 'Earlier checkpoint' : file ? 'Quick training · ' + file.mode.toUpperCase() : r.name + ' · v' + v.version;
-    r.active = (managed?.brains ?? []).filter(b => b.active && b.active.id === r.id && b.active.version === v?.version);
-    r.logic = ref && tests?.diagnostics?.find(d => d.ref === ref);
-    r.check = ref && tests?.history.find(t => t.ref === ref);
-    r.qualified = v && Object.values(v.passed).some(values => values.length);
-    r.grade = hash === best ? night.run?.grade : undefined;
-    r.intermediate = file?.night && !r.best && !r.seed && !v && !r.grade;
-  }
-  return rows.sort((a,b) => Number(b.best) - Number(a.best) || b.at - a.at);
+    return {
+      ...r, key:ref || hash, best:selected, seed, label, grade, web, at:file?.at ?? v.addedAt,
+      active:(managed?.brains ?? []).filter(b => b.active && b.active.id === r.id && b.active.version === v?.version),
+      logic:ref && tests?.diagnostics?.find(d => d.ref === ref),
+      check:ref && tests?.history.find(t => t.ref === ref),
+      qualified:v && Object.values(v.passed).some(values => values.length),
+      intermediate:file?.night && !selected && !seed && !v && !grade && !web,
+    };
+  });
+  return entries.sort((a,b) => Number(b.best) - Number(a.best) || b.at - a.at);
 }
 
 const total = (d, key) => d.rows.reduce((n, r) => n + r[key], 0);
@@ -126,6 +129,7 @@ export function library(state, ui, draw, send) {
             send('off', {brainId:b.id});
         },false,locked))),
       v && enabled && !locked && brain && note('Logic check · up to 90 min. Coding test · up to 30 min.'),
+      r.web && webEvidence(r.web),
       diagnostic && diagnosticReport(diagnostic),
       report && h('details',{},h('summary',{text:'Coding test · '+when(report.at)}),
         evidence(report.details,report.tasks,report.setups.stock.unreadable,report.setups.adapter.unreadable)),

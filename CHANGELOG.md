@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Training Academy, better full-stack practice (experimental):** lessons now follow one feature through the screen, the server and the database. Every exercise counts the same, and a step that would hurt is tried again smaller before it is dropped. Each topic you chose is checked before a version is kept. After the coding test, a separate check of 64 full-stack tasks shows what got better or worse. That check cannot turn an adapter on: the coding test and your yes still decide.
 - **The Android app no longer asks Google Play services for a font when it starts.** On a test phone with Android 13, Android sometimes closed the app when Play services stopped.
 
 ## 0.1.0-beta.7 (2026-12-30)
