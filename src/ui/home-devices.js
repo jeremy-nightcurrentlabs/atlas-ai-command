@@ -58,6 +58,8 @@ function row(d) {
     if (d.kind === 'lock') go(d.state === 'locked' ? 'unlock' : 'lock', d.state === 'locked' ? 'Unlock' : 'Lock');
     if (d.kind === 'alarm') go(d.state === 'disarmed' ? 'arm' : 'disarm', d.state === 'disarmed' ? 'Turn on' : 'Turn off');
     if (d.kind === 'switch') go(d.on ? 'off' : 'on', d.on ? 'Turn off' : 'Turn on');
+    if (d.kind === 'scene') go('on', 'Start');                  // one with a lock or a gate in it
+    if (d.kind === 'blind') go(d.state === 'closed' ? 'open' : 'close', d.state === 'closed' ? 'Open' : 'Close');
   } else if (may) {
     if (d.dims && (d.kind === 'blind' || d.on)) {
       const s = h('input', { type: 'range', class: 'dev-dim', min: d.kind === 'blind' ? 0 : 1, max: 100, value: d.pct ?? 100, 'data-key': key + '-dim', 'aria-label': `${d.kind === 'blind' ? 'How far open' : 'How bright'}: ${d.name}` });

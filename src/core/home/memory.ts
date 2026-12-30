@@ -76,9 +76,9 @@ function near(a: string, b: string): number {
   let i = 0; while (i < a.length && a[i] === b[i]) i++;
   return i >= 5 && i >= 0.7 * Math.max(a.length, b.length) ? 0.6 : 0;
 }
-/** How well each one fits the words, best first, the newer one first when two fit the same. Those that do not fit at all are left out. A word that stands in nearly every memory counts little. */
+/** How well each one fits the first hundred words that say something (more would keep Atlas busy for seconds), best first, the newer one first when two fit the same. Those that do not fit at all are left out. A word that stands in nearly every memory counts little. */
 export function rank<T extends { text: string }>(list: T[], question: string): T[] {
-  const q = [...keywords(question)], docs = list.map((m, i) => ({ m, i, w: [...keywords(m.text)] })); if (!q.length) return [];
+  const q = [...keywords(question)].slice(0, 100), docs = list.map((m, i) => ({ m, i, w: [...keywords(m.text)] })); if (!q.length) return [];
   const best = (w: string, d: { w: string[] }) => d.w.reduce((n, x) => Math.max(n, near(w, x)), 0);
   const value = q.map(w => Math.log(1 + docs.length / (1 + docs.filter(d => best(w, d) > 0).length)));
   return docs.map(d => ({ ...d, score: q.reduce((n, w, k) => n + value[k] * best(w, d), 0) })).filter(d => d.score > 0).sort((a, b) => b.score - a.score || b.i - a.i).map(d => d.m);

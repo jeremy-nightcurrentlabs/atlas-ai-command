@@ -46,7 +46,7 @@ export type Job = {
   toolSteps: number;               // how many times the brain has asked for tools in this job
   touchedBy?: string;              // a model on this PC in the pool decided some of the steps: stricter rules hold to the end of the job (see guards.ts)
   later?: boolean;                 // planned for later by the owner: nothing that is lifted counts for it
-  heard?: boolean;                 // words of strangers came with the request itself: what goes out, runs or lasts is asked about from the start
+  heard?: boolean;                 // words of strangers came with the request itself, or a tool brought some: what goes out, runs or lasts is asked about, also after a restart
   chain?: string;                  // work in rounds with a model on another PC: the thread that keeps the rounds together there
   // this PC lends its model for work whose tools are on the PC that asked (see hands.ts): what the model may ask for, and what it asked for
   theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
@@ -986,6 +986,7 @@ export class Jobs extends EventEmitter {
         // Interrupted before the tool did anything: leave it unanswered, so it is asked again after Resume.
         if (ctx.signal.aborted && !out.ok) return;
         msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text + this.again(job, call, out.text) });
+        if (this.d.tools?.hasHeard(ctx)) job.heard = true;       // kept with the job, so that a restart in the middle does not make it forget
         if (out.ok && (call.name === 'write_file' || call.name === 'edit_file')) this.touched(job, [String(call.args.path)]);
         this.save(job);
       }

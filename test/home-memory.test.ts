@@ -148,3 +148,8 @@ test('the panel: the owner’s own list, only a count of others, every field che
     assert.ok(!/tea|bins|dollars/.test(JSON.stringify(rig.core.store.all('SELECT * FROM change_log'))));
   } finally { c.conv.stop(); await rig.close(); }
 });
+
+test('a long message does not keep Atlas busy, however much is remembered', () => {
+  const abc = [...'abcdefghijklmnopqrstuvwxyz0123456789'], two = abc.flatMap(a => abc.map(b => a + b)), full = Array.from({ length: 300 }, (_, i) => M(Array.from({ length: 166 }, (_x, k) => two[(i * 166 + k) % two.length]).join(' '), i));
+  const long = [...two, ...Array.from({ length: 2000 }, (_, i) => 'q' + i)].join(' ').slice(0, 12_000), t = Date.now(); assert.ok(pick(full, long).length); assert.ok(Date.now() - t < 1500, `${Date.now() - t} ms`);
+});

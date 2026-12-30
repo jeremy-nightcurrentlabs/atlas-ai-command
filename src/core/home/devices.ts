@@ -44,6 +44,8 @@ const OPENS = /(?:^|[^a-z])(?:garage[ _]?(?:door|opener)|gate|doors?|locks?|unlo
 const DOORS = new Set(['door', 'garage_door', 'window', 'opening']);
 const WORDS: Record<string, [string, string]> = { motion: ['motion', 'no motion'], occupancy: ['somebody is there', 'nobody there'], presence: ['somebody is there', 'nobody there'], moisture: ['wet', 'dry'], smoke: ['SMOKE', 'no smoke'], gas: ['GAS', 'no gas'], carbon_monoxide: ['CARBON MONOXIDE', 'no carbon monoxide'], lock: ['unlocked', 'locked'], battery: ['battery low', 'battery fine'], connectivity: ['connected', 'not connected'], problem: ['a problem', 'no problem'], safety: ['not safe', 'safe'] };
 
+/** What a scene or a group is made of, as the server says it. */
+const membersOf = (x: any): string[] => { const l = x?.attributes?.entity_id; return typeof x?.entity_id === 'string' && Array.isArray(l) ? l.filter(id => typeof id === 'string') : []; };
 /** One entry of /api/states, or null when it is not one. */
 export function readDevice(x: any, unit: string): Omit<Device, 'use' | 'area'> | null {
   const id = x?.entity_id; if (typeof id !== 'string' || id.length > 200 || !/^[a-z0-9_]+\.[a-z0-9_]+$/.test(id)) return null;
@@ -86,7 +88,7 @@ const AREAS = '{% set ns = namespace(l=[]) %}{% for a in areas() %}{% set ns.l =
 
 export class SmartHome {
   private d: Deps; private list: Device[] = []; private readAt = 0; private getting: Promise<Device[]> | null = null; private round = 0;
-  private areas = new Map<string, string>(); private areasAt = 0; unit = '\u00b0C';
+  private areas = new Map<string, string>(); private areasAt = 0; private opening = new Set<string>(); unit = '\u00b0C';
   /** Why the last look did not work, or ''. */ trouble = '';
   constructor(d: Deps) { this.d = d; }
   private now() { return (this.d.now ?? Date.now)(); }
@@ -170,11 +172,15 @@ export class SmartHome {
       this.areas = next; this.areasAt = this.now();
     }
     const l = this.json(this.good(await this.ask(to, 'GET', '/api/states'))); if (!Array.isArray(l)) throw new HomeError(502, 'Your smart home sent an answer I cannot read.');
-    return l.slice(0, MOST * 3).map(x => this.whole(x)).filter((x): x is Device => !!x).slice(0, MOST).sort((a, b) => (a.area || '\uffff').localeCompare(b.area || '\uffff') || a.name.localeCompare(b.name));
+    // A scene or a group does what its members do. One with a lock, a gate or an alarm in it opens the house just as well, also when a group stands in a group.
+    const all = l.slice(0, MOST * 3), next = new Set<string>(all.filter(x => readDevice(x, '')?.guarded).map(x => x.entity_id));
+    for (let had = -1; had !== next.size;) { had = next.size; for (const x of all) if (membersOf(x).some(id => next.has(id) || /^(?:lock|alarm_control_panel)\./.test(id))) next.add(x.entity_id); }
+    this.opening = next;
+    return all.map(x => this.whole(x)).filter((x): x is Device => !!x).slice(0, MOST).sort((a, b) => (a.area || '\uffff').localeCompare(b.area || '\uffff') || a.name.localeCompare(b.name));
   }
   private chosen(): Record<string, Use> { const c = this.d.store.getSetting<Record<string, Use>>('home.deviceUse', {}); return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; }
   private useOf(d: { id: string; kind: Kind; guarded: boolean }, all = this.chosen()): Use { const c = Object.hasOwn(all, d.id) ? all[d.id] : null; return c === 'hidden' || c === 'look' || (c === 'use' && CAN[d.kind]) ? c : d.guarded ? 'hidden' : USUAL[d.kind]; }
-  private whole(x: any): Device | null { const d = readDevice(x, this.unit); return d && { ...d, area: this.areas.get(d.id) ?? '', use: this.useOf(d) }; }
+  private whole(x: any): Device | null { const r = readDevice(x, this.unit), d = r && { ...r, guarded: r.guarded || this.opening.has(r.id) }; return d && { ...d, area: this.areas.get(d.id) ?? '', use: this.useOf(d) }; }
   /** The owner chooses what Atlas may do with a device. */
   choose(id: unknown, use: unknown) {
     const d = this.list.find(x => x.id === id); if (!d) throw new HomeError(404, 'That device is not there any more.');
