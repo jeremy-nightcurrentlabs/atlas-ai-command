@@ -6,7 +6,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { makeRig, finished, until, sleep, textCfg, tmpDir } from './helpers.ts';
-import { BENCH_SPACE } from '../src/core/jobs.ts';
+const BENCH_SPACE = 'benchmark';      // of an earlier version of Atlas
 
 type Say = { text?: string; call?: { name: string; args: object }; status?: number };
 /** A stand-in for a model on the internet: an Ollama whose model is one it passes on to its cloud. It keeps all it was ever sent. */

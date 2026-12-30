@@ -154,6 +154,7 @@ on private network addresses, and only once the owner opened it for people, link
   yes is a question of the tool registry that only Atlas can bring up; it covers one answer, and what it rests on is looked at again
   while the model works. Without a yes the usual model does the part and the answer says so. The tool `ask_expert` puts one question
   to a stronger model.
+- **Ways of working** (`flows.ts`, `parts/flows.ts`): a plan with tools that only look, the owner's yes, then the usual request of the Workspace with that plan in it, and how its check stands. Every step is an ordinary job. One at a time in a workspace; on disk (`flows.json`) only while unfinished, and shown as stopped after a restart.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.
 - **What this PC refuses** (`content.ts`): looked at in `jobs.ts` when a request comes in and again at each turn in line, so every
