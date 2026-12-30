@@ -78,7 +78,7 @@ export function splitForChat(text: string, max = MAX_PART): string[] {
     let cut = head.lastIndexOf('\n\n');
     if (cut < max / 4) cut = head.lastIndexOf('\n');
     if (cut < max / 4) cut = head.lastIndexOf(' ');
-    if (cut < max / 4) cut = max;
+    if (cut < max / 4) cut = /[\ud800-\udbff]/.test(rest[max - 1]) ? max - 1 : max;      // never in the middle of one sign
     parts.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }
@@ -93,7 +93,7 @@ export class Conversations {
   private seen = new Set<string>();
   private told = new Map<string, number>();                    // unknown sender -> when they were last told to ask the owner
   private talks = new Map<string, Talk>();                     // room and person -> the short conversation so far (memory only)
-  private rooms = new Map<string, { channel: string; reply: RoomReply; alone: boolean }>();   // space -> the latest way to answer into that room
+  private rooms = new Map<string, { channel: string; reply: RoomReply; alone: boolean; plain?: boolean }>();   // space -> the latest way to answer into that room
   private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
   private pictures = new Map<string, Buffer>();                // room -> the last picture made there, for .pic (memory only)
   private voices = new Map<string, RoomVoice>();
@@ -226,7 +226,7 @@ export class Conversations {
     if (!msg.direct && !msg.mentioned && !known && !this.chosen?.get(space).everything) return;
 
     this.rooms.delete(space);                   // put it at the end: the map keeps the most recently used rooms
-    this.rooms.set(space, { channel: msg.channel, reply, alone: msg.direct && msg.encrypted === true });
+    this.rooms.set(space, { channel: msg.channel, reply, alone: msg.direct && msg.encrypted === true, plain: msg.encrypted !== true });
     if (this.rooms.size > 500) this.rooms.delete(this.rooms.keys().next().value!);
 
     if (cmd && (known || msg.direct)) return this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), person, space, reply, msg.encrypted === true, msg.direct);
@@ -464,7 +464,7 @@ export class Conversations {
     const a = this.core.tools.approvals().find(x => x.id === id);
     if (!a || !this.rooms.has(a.space)) return;
     if (a.space.startsWith('home:')) return;      // the question itself stands in the Home chat, with its buttons (ui/home.js)
-    await this.say(this.rooms.get(a.space)!.reply, `Before I go on, I need the owner to agree to this:\n\n${a.summary}\n\n${a.risk === 'run' || a.detail ? 'This can only be agreed to on the PC itself, where all of it is shown. The owner can answer .no here.' : 'The owner can answer .yes or .no here.'}`);
+    await this.say(this.rooms.get(a.space)!.reply, `Before I go on, I need the owner to agree to this:\n\n${a.summary}\n\n${a.risk === 'run' || a.detail ? 'This can only be agreed to on the PC itself, where all of it is shown. The owner can answer .no here.' : this.rooms.get(a.space)!.plain ? 'The owner agrees to this on the Atlas screens, because this chat is not encrypted, or answers .no here.' : 'The owner can answer .yes or .no here.'}`);
   }
 
   // ---------- commands

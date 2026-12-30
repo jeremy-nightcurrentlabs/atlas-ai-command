@@ -201,6 +201,19 @@ you choose to share with. This is what it does and does not defend against today
 - Buying, selling, voting and betting do not ask for your PIN, as nothing in them is worth anything. Saving a key and starting an account over do.
 - A stock that is split (two new shares for one old) is not adjusted, so a holding can look as if it lost half its worth.
 
+## Telegram and Discord
+
+- Both are off until you save the token of a bot you made and turn them on. Atlas asks them for news. Nothing on your PC is opened to the outside.
+- **They are not encrypted from end to end.** The company behind each one can read what is said there, and could write in anybody's name. So everything there counts
+  as a room that is not encrypted: no calendar, mail, memories of yours or summary of the day, no tools of yours, no `.yes`, no room settings, and only the reminders that were set in that chat.
+  Forged messages could still do what any linked person may do there: ask a brain, set reminders, search, and send `.pause` or `.resume` as you.
+- People are known by the number the service gives them, never by a name. A code links them: it works once, for ten minutes, in a private chat, and ends after ten wrong tries.
+  Atlas keeps only its fingerprint, in memory.
+- The token is in `chat-keys.json` in the data folder, which only you can read. It goes to `api.telegram.org`, or to `discord.com` and Discord's own line at `discord.gg`, and no redirect is followed.
+  It is never shown again and is not logged. `chat-apps.json` holds the numbers and names of the chats, and no words that were said.
+- Pictures and files that people send there are not fetched. Words that were passed on from somebody else do not count as a request.
+- Answers never call a whole room, and links are sent without a preview where the service allows that. Nothing is passed on from one service to another.
+
 ## Your own ChatGPT or Grok plan as a brain
 
 You can sign in with ChatGPT or Grok (Brains, "Your ChatGPT plan" and "Your Grok plan") and use your own subscription.

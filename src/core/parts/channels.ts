@@ -7,12 +7,15 @@ import fs from 'node:fs';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import type { Given } from '../home/papers.ts';
+import type { Channel, Incoming, Reply } from '../channels/types.ts';
 import { Conversations, type RoomReply, type RoomVoice } from '../channels/conversations.ts';
 import { MatrixChannel, MatrixProblem, matrixFile } from '../channels/matrix.ts';
 import { KINDS, Rooms } from '../channels/rooms.ts';
 import type { Mention } from '../channels/types.ts';
 import { log } from '../log.ts';
 
+/** Another chat app beside Matrix (parts/chat-apps.ts). What is said there is never counted as encrypted, and never as private. */
+export type MoreChat = Channel & { known(): { room: string; name: string; shared: boolean }[]; replyFor(room: string): RoomReply | null };
 type Live = { conv: Conversations; matrix: MatrixChannel };
 // One entry per running core (tests may run more than one in a process).
 const live = new Map<Core, Live>();
@@ -41,12 +44,14 @@ async function install(d: PartDeps) {
   };
   const stopMatrix = async () => { await matrix.stop(); conv.removeChannel('matrix'); d.changed(); };
 
+  const more: MoreChat[] = [], others = () => more.flatMap(m => m.known().map(r => ({ space: `${m.kind}:${r.room}`, name: r.name, shared: r.shared, open: true as const })));
+  const stateOf = (s: { name: string; state: string; detail: string; rooms?: number }) => (s.state === 'on' ? `${s.name} is on, ${s.rooms} ${s.rooms === 1 ? 'room' : 'rooms'}.` : s.state === 'problem' ? `${s.name} has a problem: ${s.detail}` : s.state === 'starting' ? `${s.name} is signing in.` : '');
   const view = () => ({
     channels: [matrix.status()],
     settings: { defaultBrain: store.getSetting<string>('channels.defaultBrain', ''), rooms: rooms() },
     voice: settings.general,
     kinds: Object.entries(KINDS).map(([id, k]) => ({ id, name: k.name })),
-    roomList: matrix.known().map(r => { const space = `matrix:${r.room}`.slice(0, 80); return { space, name: r.name, shared: r.shared, ...settings.get(space) }; }),
+    roomList: [...matrix.known().map(r => ({ ...r, space: `matrix:${r.room}` })), ...others()].map(r => { const space = r.space.slice(0, 80); return { space, name: r.name, shared: r.shared, ...settings.get(space) }; }),
     matrix: { on: wanted(), fileExists: fs.existsSync(file), filePath: file },
   });
 
@@ -82,7 +87,7 @@ async function install(d: PartDeps) {
     'POST /api/channels/room': async (req: any) => {
       d.pin(req);
       const b = await d.readJson(req);
-      if (typeof b?.space !== 'string' || !matrix.known().some(r => `matrix:${r.room}`.slice(0, 80) === b.space)) throw d.fail(400, 'Atlas is not in that room.');
+      if (typeof b?.space !== 'string' || ![...matrix.known().map(r => `matrix:${r.room}`), ...others().map(r => r.space)].some(s => s.slice(0, 80) === b.space)) throw d.fail(400, 'Atlas is not in that room.');
       settings.set(b.space, b);
       d.changed();
       return view();
@@ -101,11 +106,17 @@ async function install(d: PartDeps) {
     /** Is this a chat, in a room or on the Home screen? */
     isRoom: (space: string) => typeof space === 'string' && conv.mine(space),
     /** For the owner's .status: is the chat signed in, without names or addresses. */
-    state: () => { const s = matrix.status(); return s.state === 'on' ? `Matrix is on, ${s.rooms} ${s.rooms === 1 ? 'room' : 'rooms'}.` : s.state === 'problem' ? `Matrix has a problem: ${s.detail}` : s.state === 'starting' ? 'Matrix is signing in.' : 'Matrix is off.'; },
+    state: () => { const s = matrix.status(), rest = more.map(m => stateOf(m.status())).filter(Boolean).map(x => ' ' + x).join(''); return (s.state === 'on' ? `Matrix is on, ${s.rooms} ${s.rooms === 1 ? 'room' : 'rooms'}.` : s.state === 'problem' ? `Matrix has a problem: ${s.detail}` : s.state === 'starting' ? 'Matrix is signing in.' : 'Matrix is off.') + rest; },
     /** Is this an encrypted chat room with nobody but the owner and Atlas in it? Asked right before something private is said there. */
     private: async (space: string): Promise<boolean> => space.startsWith('matrix:') && matrix.private(space.slice(7), id => core.people.byHandle('matrix', id)?.role === 'owner'),
     /** The chat rooms something can be sent to. */
-    rooms: () => matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })),
+    rooms: () => [...matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })), ...others()],
+    /** Is this a room of an app whose company can read what is said there? */
+    open: (space: string): boolean => typeof space === 'string' && more.some(m => space.startsWith(m.kind + ':')),
+    /** Another chat app joins in: the same conversation, commands and rules as Matrix. */
+    attach: (m: MoreChat) => { more.push(m); return {
+      on: () => conv.addChannel(m.kind, room => m.replyFor(room)), off: () => conv.removeChannel(m.kind),
+      hear: (msg: Incoming, reply: Reply) => { conv.handle({ ...msg, encrypted: false }, reply).catch(() => {}); } }; },
   };
 
   // Not awaited: signing in takes network time, and the core must not wait for it.

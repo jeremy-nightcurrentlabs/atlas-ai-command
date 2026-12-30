@@ -323,7 +323,7 @@ function doing(j) {
   if (j.helpers.some(p => p.state === 'running' || p.state === 'queued')) return 'Its helpers are at work';
   return j.thinking ? 'Thinking' : 'Working';
 }
-const where = j => (j.by ? `For ${j.by}` : j.folder ? `Workspace: ${j.folder}` : j.space === 'phone' ? 'From your phone' : j.space === 'reminder' ? 'A scheduled request' : j.space.startsWith('matrix:') ? 'From a chat room' : j.space === 'home game' ? 'A game' : j.space === 'app' ? 'From another program' : '');
+const where = j => (j.by ? `For ${j.by}` : j.folder ? `Workspace: ${j.folder}` : j.space === 'phone' ? 'From your phone' : j.space === 'reminder' ? 'A scheduled request' : /^(?:matrix|telegram|discord):/.test(j.space) ? 'From a chat room' : j.space === 'home game' ? 'A game' : j.space === 'app' ? 'From another program' : '');
 function work(j) {
   const title = make('h3', '', j.about || KIND[j.kind] || KIND.text), helpers = make('ul', 'mg-helpers'); helpers.append(...j.helpers.map(helperRow));
   if (j.about) own(title);

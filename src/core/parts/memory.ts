@@ -144,7 +144,7 @@ function install(d: PartDeps) {
 
   const names = (): Map<string, string> => new Map((core.parts.channels?.rooms() ?? []).map((r: { space: string; name: string }) => [r.space.slice(0, 80), r.name]));
   const view = () => {
-    const rooms = names(), where = (m: Memory) => (m.space === 'home:pc' ? { place: 'home' } : m.space.startsWith('matrix:') ? { place: 'chat', room: rooms.get(m.space) ?? '' } : { place: 'screen' });
+    const rooms = names(), where = (m: Memory) => (m.space === 'home:pc' ? { place: 'home' } : m.space.startsWith('matrix:') || core.parts.channels?.open?.(m.space) ? { place: 'chat', room: rooms.get(m.space) ?? '' } : { place: 'screen' });
     // Of other people only how many there are. Not one word of theirs leaves the store for the screen.
     return { mine: mem.of('owner').map(m => ({ id: m.id, text: m.text, all: m.all, at: m.at, how: m.how, ...where(m) })).reverse(), most: MOST,
       others: core.people.list().filter(p => p.role !== 'owner').map(p => ({ id: p.id, name: p.name, count: mem.count(p.id) })).filter(p => p.count) };

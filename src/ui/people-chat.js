@@ -1,8 +1,9 @@
-// People, Chat tab: writing to Atlas from a chat app. One chat network for now (Matrix).
+// People, Chat tab: writing to Atlas from a chat app: Matrix here, Telegram and Discord in people-chat-apps.js.
 // The sign-in details never pass through the screens: they go in a file on this PC.
 import { h, swap, api, act, toast, confirmBox, plural } from './util.js';
 import { icon } from './icons.js';
 import { copyText, yesNo } from './people.js';
+import * as apps from './people-chat-apps.js';
 
 let root, live;
 let view = null, error = '';
@@ -34,19 +35,20 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Chat' }),
       h('p', { class: 'lead', text: 'Write to Atlas from a chat app on your phone or another computer. You and the people you added can ask it things there.' })),
-    h('div', { class: 'stack' }, els.card, h('div', { class: 'people-grid' }, els.settings, els.rooms)));
+    h('div', { class: 'stack' }, els.card, apps.init(() => load(true)), h('div', { class: 'people-grid' }, els.settings, els.rooms)));
   let seen = '';
-  live.on('state', st => { const k = JSON.stringify([st.parts?.channels, (st.brains || []).map(b => b.id)]); if (k !== seen) { seen = k; later(); } });
+  live.on('state', st => { const k = JSON.stringify([st.parts?.channels, st.parts?.['chat-apps'], (st.brains || []).map(b => b.id)]); if (k !== seen) { seen = k; later(); } });
   live.on('look', () => { if (view) render(); });
 }
 
 export function show() { load(); }
 function later() { if (root.hidden) return; clearTimeout(timer); timer = setTimeout(load, 400); }
 
-async function load() {
+async function load(rest = false) {
   try { view = await api('/api/channels', { noPin: true }); error = ''; }
   catch (e) { error = e.message; }
   render();
+  if (rest !== true) apps.load();
 }
 
 function render() {
@@ -136,7 +138,7 @@ function renderSettings() {
     h('div', { class: 'field' }, h('label', { for: 'talk-brain', text: 'Which brain answers in chat?' }), brain,
       h('span', { class: 'hint', text: 'Someone in a chat can still ask for another brain they are allowed to use.' })),
     h('p', { class: 'row-sub simple-only', text: n ? `Atlas answers in ${plural(n, 'chosen room')} only. Switch to Detailed to change them.` : 'Atlas answers in any room it was invited to by someone it knows.' }),
-    h('div', { class: 'field detail-only' }, h('label', { for: 'chat-rooms', text: 'Rooms Atlas may answer in' }), rooms,
+    h('div', { class: 'field detail-only' }, h('label', { for: 'chat-rooms', text: 'Matrix rooms Atlas may answer in' }), rooms,
       h('span', { class: 'hint', text: 'One room id on each line. Leave it empty to answer in every room Atlas was invited to by someone it knows. Your chat app shows a room\'s id in the room settings, under Advanced.' }),
       roomsError ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: roomsError })) : null,
       h('div', { class: 'row end' }, save)));
@@ -182,5 +184,5 @@ function renderRooms() {
     rooms.length ? rooms.map((r, i) => h('div', { class: 'chat-room' },
       h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', { text: r.name }), h('p', { class: 'row-sub', text: said(r) })),
         h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'room-open-' + i, 'aria-expanded': String(open === r.space), 'aria-label': `Settings of ${r.name}`, onclick: () => { open = open === r.space ? '' : r.space; roomDraft = null; roomError = ''; render(); } }, h('span', { text: open === r.space ? 'Close' : 'Change' }))),
-      open === r.space ? form(r) : null)) : h('p', { class: 'row-sub', text: 'The rooms Atlas is in are listed here once Matrix is on.' }));
+      open === r.space ? form(r) : null)) : h('p', { class: 'row-sub', text: 'The rooms Atlas is in are listed here once a chat app is on.' }));
 }

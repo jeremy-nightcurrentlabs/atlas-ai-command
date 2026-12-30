@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS tool_use (id INTEGER PRIMARY KEY AUTOINCREMENT, at IN
 `;
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const name = (v: unknown, what: string) => { if (typeof v !== 'string' || !v.trim() || v.length > 60 || /[\0-\x1f<>]/.test(v)) throw new PeopleError(400, `${what} needs a name of up to 60 letters`); return v.trim(); };
+/** On these a person is a number. A name there can be changed and taken by somebody else, so it never stands for a person here. */
+const NUMBERED = ['telegram', 'discord'];
 const HANDLE = /^[^\s\0-\x1f]{2,255}$/;
 
 const MAX_LIVE = 6;          // requests one invited person may have waiting or running at once
@@ -133,7 +135,7 @@ export class People extends EventEmitter {
   /** Links a person to their name on a chat network (for example kind "matrix", handle "@sam:example.org"). */
   link(id: string, kind: unknown, handle: unknown) {
     if (!this.get(id)) throw new PeopleError(404, 'That person does not exist');
-    if (typeof kind !== 'string' || !/^[a-z]{2,20}$/.test(kind) || typeof handle !== 'string' || !HANDLE.test(handle)) throw new PeopleError(400, 'That is not a usable chat name');
+    if (typeof kind !== 'string' || !/^[a-z]{2,20}$/.test(kind) || typeof handle !== 'string' || !HANDLE.test(handle) || (NUMBERED.includes(kind) && !/^\d{2,20}$/.test(handle))) throw new PeopleError(400, 'That is not a usable chat name');
     const taken = this.s.get<{ user_id: string }>('SELECT user_id FROM user_handles WHERE kind = ? AND handle = ?', kind, handle);
     if (taken && taken.user_id !== id) throw new PeopleError(409, 'That chat name already belongs to someone else here');
     this.s.run('INSERT OR REPLACE INTO user_handles (kind, handle, user_id) VALUES (?,?,?)', kind, handle, id);

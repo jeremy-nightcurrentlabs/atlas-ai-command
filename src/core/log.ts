@@ -23,7 +23,7 @@ function openOne(file: string) {
 
 export function closeLog() { stream?.end(); ai?.end(); stream = ai = null; }
 
-const SECRET = /\b(sk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{8,}|[A-Fa-f0-9]{40,})\b/g;
+const SECRET = /\b(sk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._-]{8,}|[A-Fa-f0-9]{40,}|(?:bot)?\d{5,20}:[A-Za-z0-9_-]{30,})\b/g;
 export function mask(s: string): string { return s.replace(SECRET, '[hidden]'); }
 
 export function log(area: string, msg: string, data?: Record<string, unknown>) {

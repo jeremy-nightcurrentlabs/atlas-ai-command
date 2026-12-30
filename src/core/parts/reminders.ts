@@ -36,6 +36,8 @@ function install(d: PartDeps) {
     const usable = core.brains.list().filter(b => b.caps.text && !b.pool && core.people.mayUse(r.userId, b));
     return usable.find(b => b.row.id === r.brainId) ?? usable.find(b => !ownSignIn(b));      // the owner's own plan is only ever used when the owner chose it
   };
+  /** For the owner, told in an app whose company can read along: the owner's own tools and what they find stay out of it. */
+  const ownOpen = (r: Reminder) => core.people.isOwner(r.userId) && core.parts.channels?.open?.(r.space) === true;
   const onDue = (due: Due) => {
     const r = due.reminder;
     if (r.kind !== 'ask') return deliver(due);
@@ -52,7 +54,7 @@ function install(d: PartDeps) {
     const first = errand?.before ? `${errand.before}\n\n` : '';
     if (!brain) return deliver(due, first + 'This scheduled request could not be answered, because there is no brain you may use right now.');
     try {
-      const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: turns(errand ?? { words: r.text }), tools: true, later: true, heard: errand?.outside } as any);
+      const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: turns(errand ?? { words: r.text }), tools: ownOpen(r) ? ['look_up'] : true, later: true, heard: errand?.outside } as any);
       asking.set(job.id, errand?.before ? { ...due, before: errand.before } : due);
     } catch (e) { deliver(due, `${first}This scheduled request could not be answered: ${String((e as Error).message).slice(0, 300)}`); }
   };
