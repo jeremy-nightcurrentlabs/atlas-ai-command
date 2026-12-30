@@ -103,7 +103,7 @@ function install(d: PartDeps) {
     run: async () => 'yes',
   });
   const ask = async (wsId: string, b: Brain, ctx: ToolCtx, part: TeamPart | 'work', about?: string): Promise<string> => {
-    const project = core.workspaces.listFor({ workspaceId: wsId }).find(w => w.id === wsId)?.name ?? '';
+    const project = core.workspaces.list().find(w => w.id === wsId)?.name ?? '';
     const mine: ToolCtx = { ...ctx, workspaceId: wsId, aside: undefined, show: undefined }; own.add(mine);
     const out = await tools.call({ id: 'team', name: ASK, args: { model: line(b.row.name), company: line(companyOf(b)), part: PART[part], project: line(project), ...(about ? { about } : {}) } }, mine);
     return out.ok ? 'yes' : ctx.signal.aborted ? 'stopped' : /^Nobody/.test(out.text) ? 'nobody was there to say yes' : 'you did not agree to it';
