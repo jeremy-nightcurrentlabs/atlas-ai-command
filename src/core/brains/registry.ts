@@ -4,12 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Store } from '../store.ts';
 import type { Brain, BrainKind, BrainRow } from './types.ts';
-import { placeLabel } from './types.ts';
+import { placeLabel, runsOnInternet } from './types.ts';
 import { makeBrain } from './adapters.ts';
 import { endGrok } from './grok.ts';
+import { MODEL_ID } from './online.ts';
+import { hasOnlineKey, isProvider, PROVIDERS } from './online-shared.ts';
 import { ollamaModelsDir } from '../paths.ts';
 
-const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai', 'chatgpt', 'grok'];
+const KINDS: BrainKind[] = ['builtin-text', 'builtin-image', 'builtin-video', 'ollama', 'openai', 'chatgpt', 'grok', 'online'];
+/** The company a brain's questions go to, where that is known. */
+const companyOf = (b: Brain): string | undefined => (b.row.kind === 'chatgpt' ? 'OpenAI' : b.row.kind === 'grok' ? 'xAI' : b.row.kind === 'online' && isProvider(b.row.config.provider) ? PROVIDERS[b.row.config.provider].company : undefined);
 
 export class BrainRegistry {
   private store: Store;
@@ -86,12 +90,19 @@ export class BrainRegistry {
       if (typeof c.agreedAt !== 'number') throw new Error('Using your own plan needs your clear yes first, on the Brains screen');
       if (typeof c.model !== 'string' || !/^[\w][\w.:-]{0,99}$/.test(c.model)) throw new Error('Choose one of the models in the list');
     }
+    if (kind === 'online') {
+      if (typeof c.agreedAt !== 'number') throw new Error('Using a model on the internet needs your clear yes first, on the Brains screen');
+      if (!isProvider(c.provider)) throw new Error('Atlas does not know that company');
+      if (typeof c.model !== 'string' || !MODEL_ID.test(c.model)) throw new Error('Choose one of the models in the list');
+    }
   }
 
   view(b: Brain, remembered?: number) {
+    const company = companyOf(b);
     return { id: b.row.id, name: b.row.name, kind: b.row.kind, place: b.place, where: placeLabel(b.place), managed: b.managed,
       usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: remembered ?? b.needMb(), measured: remembered !== undefined, ...(b.split?.() ? { sharesFromMb: b.split()!.leastMb } : {}),
       resume: b.caps.image || b.caps.video ? 'restarts with the same seed' : b.caps.canContinue ? 'continues where it stopped' : 'restarts on resume',
+      ...(runsOnInternet(b) ? { online: true } : {}), ...(company ? { company } : {}), ...(b.row.kind === 'online' && !hasOnlineKey(b.row.config.provider) ? { keyGone: true } : {}),
       config: b.row.config, ...(b.pool ? { pool: b.pool } : {}) };
   }
 }

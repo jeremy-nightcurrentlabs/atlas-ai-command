@@ -28,7 +28,7 @@ import { People } from './people.ts';
 import { Tools } from './tools/registry.ts';
 import { Guards } from './guards.ts';
 import { Content } from './content.ts';
-import { refusalsRemoved, runsOnInternet } from './brains/types.ts';
+import { ownSignIn, refusalsRemoved, runsOnInternet } from './brains/types.ts';
 import { Handed } from './handed.ts';
 import { Answers } from './answers.ts';
 import { asked } from './parts/first-look.ts';
@@ -231,7 +231,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : '',
       await core.parts.codeMap?.told(job, ctx, share) ?? '', core.parts.solutions?.told(job, ctx, share) ?? '',
       await core.parts.firstLook?.look(job, ctx, share, doing) ?? ''].filter(Boolean).join('\n\n')),
-    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list(), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list().filter(b => !ownSignIn(b)), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
   workspaces.onSaved = () => tools.workspacesChanged();
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,

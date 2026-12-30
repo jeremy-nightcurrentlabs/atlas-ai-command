@@ -2,6 +2,7 @@
 import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
+import { onlineForm } from './online.js';
 import * as tuning from './tuning.js';
 
 let root, live;
@@ -48,7 +49,7 @@ export function show(st) {
 let shareKey = '';
 function renderShare(st) {
   const online = new Set((live.safety?.brains || []).filter(b => b.where === 'internet').map(b => b.id));
-  const list = (st?.brains || []).filter(b => !b.managed && b.kind !== 'chatgpt' && b.kind !== 'grok' && online.has(b.id));
+  const list = (st?.brains || []).filter(b => !b.managed && b.kind !== 'chatgpt' && b.kind !== 'grok' && b.kind !== 'online' && online.has(b.id));
   const key = JSON.stringify(list.map(b => [b.id, b.name, b.config?.shareWithOthers === true]));
   if (key === shareKey && els.share.hidden === !list.length) return;
   shareKey = key;
@@ -93,6 +94,7 @@ function memoryWord(b) {
 }
 
 function loadedWord(b, st) {
+  if (b.keyGone) return { text: 'Its key is gone', tone: 'stop' };
   const l = (st.loaded || []).find(x => x.brainId === b.id);
   if (!l) return b.managed ? { text: 'Not loaded', tone: 'grey' } : { text: 'Runs elsewhere', tone: 'grey' };
   if (l.state === 'busy') return { text: 'Loaded, working', tone: 'go' };
@@ -119,7 +121,7 @@ function renderList(st) {
       return h('tr', {},
         h('td', { class: 'strong name-cell' }, h('div', { class: 'name-in' }, h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(b.caps?.video ? 'video' : b.caps?.image && !b.caps?.text ? 'picture' : 'try', 17)), nameNode(b.name))),
         h('td', { class: 'detail-only', text: BRAIN_KIND[b.kind] || b.kind }),
-        h('td', { text: cap1(b.where || '') }),
+        h('td', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') }),
         h('td', { text: canDo(b) }),
         h('td', { class: 'fig detail-only', text: memoryWord(b) }),
         h('td', { class: 'detail-only', text: cap1(b.resume) }),
@@ -166,6 +168,7 @@ const MODES = [
   { key: 'store', ico: 'store', label: 'Models already on this PC', sub: 'Models another program downloaded earlier. Atlas runs them itself, so that program does not need to be running.' },
   { key: 'ollama', ico: 'server', label: 'A model server on this PC or your network', sub: 'A program that keeps its own models and lists them at its address. Atlas sends work to it.' },
   { key: 'openai', ico: 'plug', label: 'Another model server', sub: 'Any program that offers the common /v1 address, on this PC or your network.' },
+  { key: 'online', ico: 'connectors', label: 'A model on the internet', sub: 'Claude, GPT, Gemini, Grok and many others, with a key of your own. What you ask it is sent to that company.' },
   { key: 'chatgpt', ico: 'lock', label: 'Your ChatGPT plan', sub: 'Sign in with ChatGPT and use your own plan. What you ask it is sent to OpenAI.' },
   { key: 'grok', ico: 'lock', label: 'Your Grok plan', sub: 'Sign in with Grok and use your own subscription. What you ask it is sent to xAI.' },
   { key: 'file', ico: 'file', label: 'A model file on this PC', sub: 'A model you downloaded yourself, or the files of a picture model.' },
@@ -301,6 +304,7 @@ function buildForm(mode) {
       items?.length ? h('div', { class: 'row end' }, addBtn) : null);
   }
 
+  if (mode === 'online') return onlineForm({ live, run, redraw: () => { if (addMode === mode) renderAdd(); } });
   if (mode === 'chatgpt' || mode === 'grok') return planForm(mode, { live, run, redraw: () => { if (addMode === mode) renderAdd(); } });
 
   // A model file on this PC: text or picture.
