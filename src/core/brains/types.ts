@@ -85,7 +85,8 @@ export interface Brain {
   readonly managed: boolean;        // true: the Governor starts and stops its engine
   readonly place: Place;
   readonly usesLocalGpu: boolean;   // true: running it takes graphics memory on this machine
-  readonly caps: { text: boolean; image: boolean; video?: boolean; canContinue: boolean };
+  /** hears: it can write down speech. sees: false when its second file is for sound alone. */
+  readonly caps: { text: boolean; image: boolean; video?: boolean; canContinue: boolean; hears?: boolean; sees?: boolean };
   /** Estimated graphics memory in MB before anything has been measured. */
   needMb(): number;
   engineSpec?(env: EngineEnv, room?: Room, wide?: Wide): Promise<EngineSpec>;

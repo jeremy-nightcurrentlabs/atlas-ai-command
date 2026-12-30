@@ -1,0 +1,113 @@
+// Talking to the home assistant (the logic is in home/voice.ts, the page in ui/home-voice.js). The page records, a model on this PC
+// writes down what was said, and the words go into the chat box. No sound leaves the PC, none is written to disk, and it is dropped
+// as soon as the words are there. Reading answers aloud happens in the page alone, with a voice of the computer.
+//
+// Words that were spoken are the owner's, typed by a machine that can mishear. They never answer a question Atlas asks the owner.
+import crypto from 'node:crypto';
+import type { Part, PartDeps } from '../parts.ts';
+import type { Brain } from '../brains/types.ts';
+import { engineAuth } from '../engines/key.ts';
+import { canHear } from '../hears.ts';
+import { log } from '../log.ts';
+import { heardWords, isSilence, MOST_SOUND, noCommand, readSound, settingsFrom, SPEEDS, VoiceError, type VoiceSettings } from '../home/voice.ts';
+import { HERE } from './home.ts';
+
+const BODY = Math.ceil(MOST_SOUND / 3) * 4 + 200, WAIT_MS = 4 * 60_000, TURNS = 200;
+export const ON_SCREEN = 'Atlas is waiting for your answer to a question. Answer it with the buttons on the screen first. A spoken answer does not count there.';
+const NOBODY = 'No model on this PC can write down what you say yet. Look under Abilities, at "Voice".';
+
+function install(d: PartDeps) {
+  const { core } = d, { store, governor, brains } = core;
+  const settings = (): VoiceSettings => settingsFrom(store.getSetting<unknown>('home.voice', null));
+  const able = (): Brain[] => brains.list().filter(canHear);
+  /** The one the owner chose; else one that is loaded already; else the one that needs least. */
+  const listener = (): Brain | null => {
+    const l = able(), mine = l.find(b => b.row.id === settings().brain); if (mine) return mine;
+    return l.sort((a, b) => Number(!!b.usesLocalGpu && governor.snapshotLease(b.row.id) !== null) - Number(!!a.usesLocalGpu && governor.snapshotLease(a.row.id) !== null) || Number(a.usesLocalGpu) - Number(b.usesLocalGpu) || a.needMb() - b.needMb())[0] ?? null;
+  };
+  const say = (b: Brain) => ({ id: b.row.id, name: b.row.name, processor: !b.usesLocalGpu, only: !b.caps.text });
+  const view = async () => {
+    const l = listener(), v = { settings: settings(), speeds: SPEEDS, models: able().map(say), listener: l && say(l), offers: [] as unknown[], canFetch: false, small: false };
+    if (l) return v;
+    const c = await core.catalog.list(), under = new Set(c.downloads.map((x: any) => x.id));
+    v.canFetch = c.canFetch; v.small = c.models.some(m => m.hears && m.tasks.includes('listening'));
+    v.offers = c.models.filter(m => m.hears && m.usable && !m.abliterated).sort((a, b) => Number(b.tasks.includes('listening')) - Number(a.tasks.includes('listening')) || (a.paramsB ?? 99) - (b.paramsB ?? 99)).slice(0, 2)
+      .map(m => { const best = m.variants.find(x => x.file === m.best)!; return { id: m.id, file: m.best, name: m.name, licence: m.licence, bytes: best.downloadBytes, only: m.tasks.includes('listening'), under: under.has(m.id) }; });
+    return v;
+  };
+
+  /** This route alone takes a recording. Its size is checked while it arrives. */
+  const body = async (req: any): Promise<Buffer> => {
+    const big = () => { try { readSound(Buffer.alloc(MOST_SOUND + 1)); } catch (e) { return e as Error; } return d.fail(413, 'Too long'); };
+    if (Number(req.headers['content-length']) > BODY) throw big();
+    const all: Buffer[] = []; let size = 0; for await (const c of req) { size += c.length; if (size > BODY) throw big(); all.push(c); }
+    let sound: unknown; try { sound = JSON.parse(Buffer.concat(all).toString('utf8'))?.sound; } catch { /* said below */ }
+    if (typeof sound !== 'string' || !sound || !/^[A-Za-z0-9+/]*={0,2}$/.test(sound)) throw d.fail(400, 'The recording did not arrive whole. Try again.');
+    return Buffer.from(sound, 'base64');
+  };
+  let busy = false;
+  /** One turn at the model, in the same line as everything else that uses this PC. */
+  const write = async (sound: Buffer, gone: AbortSignal): Promise<string> => {
+    const b = listener(); if (!b) throw d.fail(409, NOBODY);
+    if (!governor.isOpen()) throw d.fail(409, 'Atlas is on hold. Press Open at the top first, then talk again.');
+    const id = 'voice-' + crypto.randomBytes(6).toString('hex'), late = AbortSignal.timeout(WAIT_MS), over = AbortSignal.any([gone, late]);
+    const drop = () => { governor.cancel(id, 'no longer needed'); }; over.addEventListener('abort', drop, { once: true });
+    let grant;
+    try { grant = await governor.acquire({ id, brainId: b.row.id, userId: 'owner', priority: 9 }); }
+    catch (e) { throw late.aborted ? d.fail(503, 'This PC is busy with other work. Try again in a moment.') : d.fail(503, `${b.row.name} could not start: ${(e as Error).message}`.slice(0, 300)); }
+    finally { over.removeEventListener('abort', drop); }
+    try {
+      over.throwIfAborted();
+      const form = new FormData(); form.set('file', new Blob([new Uint8Array(sound)], { type: 'audio/wav' }), 'speech.wav');
+      // Without the last one a model that thinks first writes several times as much, and nobody sees it. The engine's own question is left as it is:
+      // tried with a real model, a longer one of Atlas gave worse sentences, and words where there was only noise.
+      for (const [k, v] of [['response_format', 'json'], ['temperature', '0'], ['max_tokens', '700'], ['reasoning_effort', 'none']]) form.set(k, v);
+      const r = await fetch(grant.engineUrl + '/v1/audio/transcriptions', { method: 'POST', headers: engineAuth(), body: form, signal: over, redirect: 'error' });
+      if (!r.ok) { await r.arrayBuffer().catch(() => {}); log('voice', `the engine refused a recording (code ${r.status})`); throw d.fail(502, r.status === 501 || r.status === 400 ? `${b.row.name} could not work with the recording. Choose another model under Abilities, at "Voice".` : 'The model had a problem with this recording. Try again.'); }
+      return heardWords(((await r.json()) as any)?.text);
+    } catch (e) {
+      if ((e as any).status) throw e;
+      if (late.aborted) throw d.fail(504, 'This took too long. Try a shorter sentence, or a smaller model under Abilities, at "Voice".');
+      if (!gone.aborted) log('voice', 'a recording could not be written down: ' + String((e as Error).message).slice(0, 120));
+      throw d.fail(502, 'The model stopped before it was done. Try again.');
+    } finally { grant.release(); }
+  };
+
+  const told: string[] = [];
+  Object.assign(d.routes, {
+    'GET /api/home-voice': () => view(),
+    'POST /api/home-voice/settings': async (req: any) => {
+      d.pin(req); const b = await d.readJson(req), next: any = settings(); if (!b || typeof b !== 'object' || Array.isArray(b)) throw d.fail(400, 'Nothing to change.');
+      for (const [k, v] of Object.entries(b)) {
+        const good = k === 'aloud' || k === 'reminders' || k === 'alone' ? typeof v === 'boolean' : k === 'speed' ? SPEEDS.includes(v as number) : k === 'voice' ? typeof v === 'string' && v.length <= 300 && !/\p{C}/u.test(v) : k === 'brain' ? v === '' || able().some(x => x.row.id === v) : false;
+        if (!good) throw d.fail(400, k === 'brain' ? 'That model cannot write down speech.' : 'That value is not allowed.');
+        next[k] = v;
+      }
+      store.setSetting('home.voice', next); d.changed(); return view();
+    },
+    'POST /api/home-voice/hear': async (req: any, res: any) => {
+      if (busy) { req.resume?.(); throw d.fail(429, 'I am still writing down the last thing you said.'); }
+      busy = true; const gone = new AbortController(); res.on?.('close', () => { if (!res.writableEnded) gone.abort(); });
+      try {
+        const sound = await body(req), about = readSound(sound); if (isSilence(about)) return { text: '', silent: true };
+        const text = await write(sound, gone.signal); return { text, silent: !text };
+      } catch (e) { if (e instanceof VoiceError) throw d.fail(e.status, e.message); throw e; } finally { busy = false; }
+    },
+    /** Atlas may be open in the app and in a browser at once. The first one that asks reads this aloud, the others stay quiet. */
+    'POST /api/home-voice/turn': async (req: any) => {
+      const id = (await d.readJson(req))?.id; if (typeof id !== 'string' || !id || id.length > 120) throw d.fail(400, 'Nothing to read.');
+      if (told.includes(id)) return { mine: false }; told.push(id); if (told.length > TURNS) told.shift(); return { mine: true };
+    },
+  });
+
+  core.parts.voice = {
+    settings, listener,
+    /** Words that came in by voice, on their way into the Home chat: never a command, and never while the owner is asked something. */
+    spoken: (text: string): string => {
+      if (core.tools.approvals().some(a => a.userId === 'owner' && a.space === HERE)) throw d.fail(409, ON_SCREEN);
+      const t = noCommand(text); if (!t) throw d.fail(400, 'I heard no words.'); return t;
+    },
+  };
+}
+
+export const part: Part = { name: 'voice', install };

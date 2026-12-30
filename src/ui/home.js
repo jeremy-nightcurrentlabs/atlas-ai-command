@@ -8,6 +8,7 @@ import { follow, keepNodes } from './follow.js';
 import { downloadText } from './answer-tools.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
+import { readButton, talkBox } from './home-voice.js';
 
 let live = null;
 let view = null, error = '';
@@ -51,7 +52,7 @@ const screen = (root, drawIt) => { screens.push({ root, draw: drawIt }); };
 const loading = () => (error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'One moment...' }));
 const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const away = (url, text, cls) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', class: cls || null }, text);
-const say = text => api('/api/home/say', { method: 'POST', body: { text } });
+const say = (text, voice = false) => api('/api/home/say', { method: 'POST', body: { text, ...(voice ? { voice } : {}) } });
 const isText = b => b.caps?.text;
 
 /** Setup that folds itself away once it is done, and is opened by itself while something is missing, until the person opens or folds it. */
@@ -101,9 +102,10 @@ export const assistant = {
     a.pick = h('input', { type: 'file', multiple: true, hidden: true, accept: ACCEPT, 'aria-hidden': 'true', tabindex: -1, onchange: e => { attach([...e.target.files]); e.target.value = ''; } });
     a.add = h('button', { type: 'button', class: 'pick-pill home-add', 'data-key': 'home-attach', title: 'Attach a picture or a document. You can also paste one, or drop it here.', onclick: () => a.pick.click() }, icon('plus', 17), h('span', { text: 'Attach' }));
     a.files = h('div', { class: 'home-files', hidden: true });
+    a.voice = talkBox({ input: a.input, send: () => send(a.input.value), busy: () => !!view?.typing || working().length > 0, asks: () => working().some(j => (live.state?.approvals || []).some(q => q.jobId === j.id || q.root === j.id)) }, l);
     a.form = h('form', { class: 'home-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } }, h('div', { class: 'composer' },
       h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.files, a.input, a.pick,
-      h('div', { class: 'composer-row' }, a.add, a.more, h('span', { class: 'grow' }), a.send)));
+      h('div', { class: 'composer-row' }, a.add, a.more, h('span', { class: 'grow' }), a.voice.button, a.send)));
     takesFiles();
     // A press anywhere in the box that is not a control goes to the words.
     a.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, label, textarea')) a.input.focus(); });
@@ -114,7 +116,7 @@ export const assistant = {
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
       h('div', { class: 'home-ask' },
-        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.form)),
+        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.voice.bar, a.form)),
         h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
     screen(el, drawAssistant);
     // A question Atlas has about a request from here stands here, with its buttons.
@@ -131,8 +133,8 @@ async function send(text, btn = a.send) {
   btn.disabled = true; a.trouble.hidden = true; a.follow.start();
   try {
     if (files.length) { await api('/api/home-files/say', { method: 'POST', body: { text, files: files.map(f => f.id) } }); held = held.filter(f => !files.includes(f)); drawFiles(); }
-    else await say(text);
-    if (a.input.value.trim() === text) a.input.value = '';
+    else await say(text, btn === a.send && a.voice.heard());
+    if (a.input.value.trim() === text) { a.input.value = ''; a.voice.sent(); }
   }
   // The box says already why a picture cannot be looked at. It is asked again each time, because a model that can see may have been added.
   catch (e) { if (e.status === 409 && files.some(f => f.blind)) toast('Take the picture off first, or add a model that can see it.', true); else if (!e.cancelled) { a.trouble.textContent = e.message; a.trouble.hidden = false; } }
@@ -195,7 +197,7 @@ function bubble(t) {
   let el = bubbles.get(t.id);
   if (!el) {
     el = h('div', { class: `msg ${t.from === 'you' ? 'user' : 'brain'}` },
-      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) })),
+      h('div', { class: 'who' }, t.from === 'you' ? 'You' : 'Atlas', h('span', { class: 'home-at', text: new Date(t.at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }), t.from === 'atlas' && t.text ? readButton(t) : null),
       t.given ? h('div', { class: 'home-given' }, t.given.map(givenOf)) : null,
       t.picture ? h('img', { class: 'home-pic', src: t.picture, alt: t.text || 'A picture Atlas made' }) : null,
       t.file ? h('div', { class: 'text' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'home-file-' + t.id, onclick: () => downloadText(t.file.name, t.file.text) }, icon('download', 16), h('span', { text: t.file.name }))) : null,

@@ -105,6 +105,7 @@ function canDo(b) {
   if (c.text) bits.push('Writes answers');
   if (c.image) bits.push('Draws pictures');
   if (c.video) bits.push('Makes videos');
+  if (c.hears) bits.push(c.text ? 'Hears speech' : 'Writes down speech');
   return bits.join(', ') || 'Nothing yet';
 }
 

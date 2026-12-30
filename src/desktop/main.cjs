@@ -6,7 +6,7 @@ if (process.argv.includes('--try-page')) { require('./try-page.cjs'); return; }
 // The same for the test room of Atlas Proof, in the packed app, which can only start itself.
 if (process.argv.includes('--proof-room')) { require('../marker/room.cjs'); return; }
 const crypto = require('node:crypto');
-const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, nativeTheme, shell, dialog, Notification, systemPreferences } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -310,9 +310,16 @@ function showWindow() {
   const reveal = () => { if (win && !win.isDestroyed() && !win.isVisible()) win.show(); };
   win.once('ready-to-show', reveal);
   setTimeout(reveal, 6000);
-  // The screens never need the camera, microphone, location or anything else: every such request is refused.
-  win.webContents.session.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
-  win.webContents.session.setPermissionCheckHandler(() => false);
+  // The screens need the microphone, when the owner presses the button to talk to Atlas (src/ui/home-voice.js). The camera, the location and
+  // everything else is refused, and so is every other window and everything that is shown in a frame, such as a page a model made.
+  const ours = (wc, perm, kinds, from, d) => perm === 'media' && !!win && wc === win.webContents && d.isMainFrame === true && kinds.length > 0 && kinds.every(k => k === 'audio') && String(from).replace(/\/$/, '').split('/', 3).join('/') === core.url;
+  win.webContents.session.setPermissionRequestHandler((wc, perm, cb, d) => {
+    if (!ours(wc, perm, d.mediaTypes || [], d.requestingUrl, d)) { cb(false); return; }
+    // A Mac asks the person itself, once.
+    if (process.platform !== 'darwin') { cb(true); return; }
+    systemPreferences.askForMediaAccess('microphone').then(cb, () => cb(false));
+  });
+  win.webContents.session.setPermissionCheckHandler((wc, perm, from, d) => ours(wc, perm, [d.mediaType], from, d));
   // The window needs this PC only. Everything else is sent to a proxy that is not there, so that a page a model made (it runs in the
   // live preview, see src/core/parts/preview.ts) cannot get anything out either, not by a name that is looked up or a direct link.
   win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');

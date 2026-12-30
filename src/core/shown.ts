@@ -39,7 +39,7 @@ export function takePictures(v: unknown): string[] {
 }
 
 /** Can this brain look at a picture? Only a model on this PC that has its picture-reading file. */
-export const canSee = (b: Brain | undefined): boolean => !!b && !b.pool && b.row.kind === 'builtin-text' && !!b.row.config.mmprojPath;
+export const canSee = (b: Brain | undefined): boolean => !!b && !b.pool && b.row.kind === 'builtin-text' && !!b.row.config.mmprojPath && b.caps.sees !== false;
 
 /** How many pictures a model with this much memory is shown at once. */
 export const roomFor = (memory: number) => Math.max(1, Math.min(MOST_SHOWN, Math.floor(memory * 0.3 / SHOWN_TOKENS)));

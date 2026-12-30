@@ -691,7 +691,7 @@ function install(d: PartDeps) {
     'GET /api/home': async () => ({ talk, typing, now: rem.now(), reminders: rem.open('owner').slice(0, 5), services: search.view(), internet: core.safety.reach() === 'internet', place: place(),
       searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
-      const text = words(await d.readJson(req), 12_000);
+      const b = await d.readJson(req), text = b?.voice === true ? core.parts.voice.spoken(words(b, 12_000)) : words(b, 12_000);
       const cmd = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text), extra = cmd && abilityOf(cmd[1].toLowerCase());
       if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text) && !(extra && extra.safe?.(cmd![1].toLowerCase(), (cmd![2] ?? '').trim()))) || abilities.some(x => x.pin?.(text.replace(/^(?:\.ask\s+)+/i, ''))) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
       let set = false; try { set = !!readTimed(text.replace(/^(?:\.ask\s+)+/i, ''), rem.now()); } catch { /* the time is not clear yet, so nothing is set */ } if (set) d.pin(req);

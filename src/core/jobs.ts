@@ -443,7 +443,7 @@ export class Jobs extends EventEmitter {
   private repeats = new Map<string, Map<string, { says: string; n: number; at?: number }>>();      // what each running job asked its tools, and how often in vain
   private sights = new Map<string, { of: string; data: string }[]>();
   private ctx(job: Job, signal: AbortSignal, brain?: Brain): ToolCtx {
-    const sees = !!brain && !brain.pool && !job.touchedBy && brain.row.kind === 'builtin-text' && !!brain.row.config.mmprojPath;
+    const sees = !job.touchedBy && canSee(brain);
     return { ...(sees ? { show: p => { this.sights.set(job.id, [...(this.sights.get(job.id) ?? []), ...p].slice(-MOST_SIGHTS)); } } : {}), userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, root: job.helperOf, mayChange: job.mayChange, remote: brain?.pool?.peerName ?? job.touchedBy };
   }
   private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.role && job.role !== 'builder' ? ROUNDS_LOOK : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }

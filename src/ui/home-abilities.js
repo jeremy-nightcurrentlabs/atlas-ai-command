@@ -5,8 +5,9 @@ import { panel as memory } from './home-memory.js';
 import { panel as checkins } from './home-checkins.js';
 import { panel as routines } from './home-routines.js';
 import { panel as devices } from './home-devices.js';
+import { panel as voice } from './home-voice.js';
 
-const PANELS = [memory, checkins, routines, browser, devices];
+const PANELS = [memory, checkins, routines, browser, devices, voice];
 
 export const abilities = {
   init(el, live) {
