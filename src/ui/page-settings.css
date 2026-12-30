@@ -2,9 +2,9 @@
 .page-settings-btn { order: 2; }
 dialog.confirm:has(> .page-settings) {
   --box-w: 420px;
+  --box-h: calc(var(--vh) - 24px);
 
-  margin: 0; margin-inline-start: auto; height: var(--vh); max-height: none; padding: 0 22px 22px;
-  background: var(--surface); border-width: 0; border-inline-start: 1px solid var(--line-2); border-radius: 0;
+  margin: auto 12px; margin-inline-start: auto; padding: 0 22px 22px; background: var(--surface);
 }
 dialog.confirm[open]:has(> .page-settings) { animation: slide-in .2s var(--ease); }
 @keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }

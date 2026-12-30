@@ -424,6 +424,7 @@ details.start-advanced:not([open]) .opened, details.start-advanced[open] .closed
 
 /* ================= dialogs, toast, the not-answering banner ================= */
 dialog.confirm {
+  height: var(--box-h, fit-content);
   background: var(--surface-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 16px; padding: 0 24px 22px;
   /* A box is never larger than the window, at any text size: a rule for one kind of box sets --box-w and nothing else. What does not fit in height scrolls. */
   width: min(var(--box-w, 480px), calc(var(--vw) - 24px)); max-width: none; max-height: calc(var(--vh) - 24px);
