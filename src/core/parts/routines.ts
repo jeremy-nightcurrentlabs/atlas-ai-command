@@ -126,7 +126,7 @@ function install(d: PartDeps) {
     ready: (name: string, rest: string, a: Asker) => { if (name !== 'run' && /^(?:new|add|make|show|read|delete|remove|list|help|on|off)\b/i.test(rest)) throw new HomeError(400, 'At a set time I can run a routine, and nothing else with it. For example: .schedule every sunday 5pm .run weekly shop'); pick(rest.replace(/^run\s+/i, ''), a); },
     topics: { run: HELP, routine: HELP, routines: HELP },
     help: ['.run weekly shop - a job you taught me once, .routines - all of them', '.routine new weekly shop: <steps> - teach me a job, for the owner', '.help run - more about routines'],
-    works: (name: string, p: Person) => owns(p) || (name !== 'routine' && seen(p).length > 0),
+    works: (name: string, p: Person, alone: boolean) => (owns(p) && alone) || (name !== 'routine' && seen(p).some(r => r.who === 'all')),
     plainly: (text: string, a: Asker) => {
       const said = unnamed(text), l = seen(a.person), at = readTimedRun(said, l); if (at) return home.command('schedule', `${at.when} .run ${at.routine.name}${at.rest ? `: ${at.rest}` : ''}`, a);
       const now = readAsked(said, l); return now ? home.command('run', `${now.routine.name}${now.rest ? `: ${now.rest}` : ''}`, a) : null;

@@ -132,13 +132,16 @@ export class Checkins {
       const now = this.now(), b = this.state.brief, since = b.at ? Math.max(b.at, now - 7 * DAY) : now - DAY, zone = this.zone(), wanted = SECTIONS.filter(s => !b.off.includes(s.id) && this.ready(s.id));
       this.d.changed();
       const parts = await Promise.all(wanted.map(async s => { try { return await this.slow(this.part(s.id, now, since)); } catch (e) { return { id: s.id, lines: [], trouble: reason(e) }; } }));
+      if (this.halt.signal.aborted) throw new NotNow('Atlas is closing.');
       const day = plainWhen(now, zone).replace(/ \d{4} at .*$/, ''), text = sayBrief(parts, day, late > 5 * MIN ? ` It is late, because I was not awake at ${sayClock(b.minute)}.` : '', CREDIT), bad = parts.filter(p => p.trouble).length;
       this.last = text; this.save(s => { s.brief.at = now; s.brief.came = bad ? `${bad} of ${parts.length} parts could not be read` : ''; });
       return text;
     })().finally(() => { this.briefing = null; this.d.changed(); }));
   }
   private slow<T>(p: Promise<T>): Promise<T> {
-    return new Promise((ok, no) => { const t = setTimeout(() => no(new HomeError(504, 'It took too long.')), SLOW); t.unref(); p.then(ok, no).finally(() => clearTimeout(t)); });
+    return new Promise((ok, no) => { const t = setTimeout(() => no(new HomeError(504, 'It took too long.')), SLOW), halted = () => no(new NotNow('Atlas is closing.')), { signal } = this.halt; t.unref();
+      // Atlas does not wait for a slow mailbox when it is closed.
+      if (signal.aborted) halted(); else signal.addEventListener('abort', halted); p.then(ok, no).finally(() => { clearTimeout(t); signal.removeEventListener('abort', halted); }); });
   }
 
   // ---------- keeping an eye
@@ -223,6 +226,7 @@ export class Checkins {
     this.d.changed();
     const b = this.brain(); await this.free(b);
     const parts = await Promise.all(SECTIONS.filter(s => s.id !== 'self' && this.ready(s.id)).map(s => this.facts(s.id)));
+    if (this.halt.signal.aborted) throw new NotNow('Atlas is closing.');
     if (parts.every(p => p.trouble && !p.facts.length)) throw new HomeError(502, `I could not read anything. ${parts[0]?.trouble ?? ''}`.trim());
     const now = this.now(), seen = print(list, parts), done = (came: string) => { this.waits = ''; this.save(s => { Object.assign(s.eye, { at: now, came, seen, fails: 0, wait: 0 }); }); };
     // What is still there stays told. What is long gone is forgotten.

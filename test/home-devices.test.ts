@@ -7,7 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { Conversations } from '../src/core/channels/conversations.ts';
-import { find, readAddress, readDevice, readOrder, readWish, SmartHome } from '../src/core/home/devices.ts';
+import { asOrder, find, readAddress, readDevice, readOrder, readWish, SmartHome } from '../src/core/home/devices.ts';
 import { makeRig, tmpDir, until, type Rig } from './helpers.ts';
 
 const KEY = 'made-up-for-this-test';
@@ -225,5 +225,23 @@ test('Fahrenheit, a key without rooms, and a restart', async () => {
     await connected(rig, w); rig.core.parts.devices.choose('climate.living_room', 'use'); rig.core.parts.devices.choose('light.bedroom', 'hidden'); await rig.close(); rig = await makeRig({ dir }); const c = await chat(rig), sm = rig.core.parts.devices;
     assert.equal(sm.ready(), true); assert.match(await c.here('.heating 70'), /set to 70 °F/); assert.match(await c.here('.heating 20 c'), /set to 68 °F/); assert.match(await c.here('.heating 90'), /from 45 to 86 °F/); assert.match(await c.here('.light bedroom on'), /no device/); assert.equal(sm.devices().every((x: any) => x.area === ''), true);
     sm.disconnect(); assert.equal(fs.existsSync(path.join(dir, 'home-devices-key.json')), false); assert.deepEqual(sm.devices(), []); assert.match(await c.here('.home'), /not connected/); assert.deepEqual(rig.core.store.getSetting('home.deviceUse', null), {});
+  } finally { w.close(); await rig.close(); }
+});
+
+test('a set time in plain words is the command for it, and what cannot work then is said at once', async () => {
+  assert.equal(asOrder('turn off the kitchen lights'), 'device kitchen lights off'); assert.equal(asOrder('dim the bedroom to 30%'), 'device bedroom 30%');
+  assert.equal(asOrder('set the heating to 20'), 'heating 20'); assert.equal(asOrder('set the living room heating to 68 f'), 'heating living room 68f');
+  for (const s of ['open the blinds', 'unlock the front door', 'is the garage open?', 'tell me a joke']) assert.equal(asOrder(s), null, s);
+  const w = await house(), rig = await makeRig(), c = await chat(rig), open = () => rig.core.parts.reminders.open('owner').map((r: any) => r.text);
+  try {
+    assert.doesNotMatch(await c.here('.help'), /\.help home/, 'no help about what is not connected');
+    await connected(rig, w); assert.match(await c.here('.help'), /\.help home/);
+    assert.match(await c.here('every day at 10pm turn off the kitchen lights'), /I will do this by myself .*\.device kitchen lights off/);
+    assert.match(await c.here('.schedule tomorrow at 7am turn on the coffee maker'), /\.device coffee maker on/); assert.equal(c.jobs.length, 0);
+    assert.deepEqual(open().sort(), ['.device coffee maker on', '.device kitchen lights off']);
+    // Half a name is not enough for something that happens every night, and neither is one that is not there.
+    for (const s of ['every day at 10pm turn off the computer', '.schedule every day 10pm .device cofee maker off']) assert.match(await c.here(s), /I know no device/, s);
+    assert.match(await c.here('.schedule every day 10pm .device garage door relay on'), /know no device|At a set time I only do/); assert.match(await c.here('.schedule every day 8am .brief'), /\.brief at 7:30/); assert.equal(open().length, 2);
+    c.room.encrypted = false; assert.doesNotMatch(await c.hear('@o', '.help'), /\.lights|\.heating|\.help home/, 'nothing at home changes from a room that is not encrypted');
   } finally { w.close(); await rig.close(); }
 });

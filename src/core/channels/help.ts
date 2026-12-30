@@ -48,7 +48,8 @@ export function nearest(name: string, real: Iterable<string>): string {
 export const MENU: { title: string; items: [command: string, words: string][] }[] = [
   { title: 'Pictures', items: [['draw', '.draw a lighthouse at sunset']] },
   { title: 'Reminders', items: [['remind', '.remind me friday 3pm call the vet'], ['reminders', '.reminders'], ['schedule', '.schedule']] },
-  { title: 'Today', items: [['weather', '.weather Austin tomorrow'], ['calendar', '.calendar'], ['packages', '.packages'], ['check', '.check']] },
+  { title: 'Today', items: [['weather', '.weather Austin tomorrow'], ['calendar', '.calendar'], ['packages', '.packages'], ['brief', '.brief'], ['eye', '.eye'], ['check', '.check']] },
+  { title: 'Routines', items: [['run', '.run weekly shop'], ['routines', '.routines']] },
   { title: 'Look it up', items: [['research', '.research which robot vacuum is best'], ['events', '.events in Austin this weekend']] },
   { title: 'Shopping', items: [['find', '.find standing desk under 300'], ['car', '.car'], ['watch', '.watch']] },
   { title: 'Games', items: [['trivia', '.trivia'], ['price', '.price'], ['bet', '.bet'], ['scores', '.scores']] },
@@ -64,11 +65,11 @@ export function menu(works: (command: string) => boolean, o: { direct: boolean; 
 /** A list of help lines, without the ones about commands that do not work here. The last kind of line, ".help a, b or c", keeps only its working names. */
 export function onlyWorking(text: string, works: (command: string) => boolean): string {
   return text.split('\n').flatMap(line => {
-    const list = /^\.help ([a-z]+(?:(?:, | or )[a-z]+)+) - (.*)$/.exec(line);
+    const list = /^\.help ([a-z]+(?:(?:, | or )[a-z]+)*) - (.*)$/.exec(line);
     if (list) { const w = list[1].split(/, | or /).filter(works); return w.length ? [`.help ${w.length > 1 ? `${w.slice(0, -1).join(', ')} or ${w.at(-1)}` : w[0]} - ${list[2]}`] : []; }
     // Several commands on one line, each with its own words: ".recap - ..., .chatter - ...".
     const parts = (line.match(/ - /g)?.length ?? 0) > 1 ? line.split(/, (?=\.[a-z]+ - )/) : [line];
-    const kept = parts.filter(p => { const c = /(?:^|\s)\.([a-z]+)/i.exec(p)?.[1] ?? (/^remind me /.test(p) ? 'remind' : ''); return !c || works(c.toLowerCase()); });
+    const kept = parts.filter(p => { const c = /(?:^|\s)\.([a-z]+)/i.exec(p)?.[1] ?? /^(remind|remember) /.exec(p)?.[1] ?? ''; return !c || works(c.toLowerCase()); });
     // An example inside the example: a command to do at a set time that does not work here.
     return kept.length ? [kept.join(', ').replace(/^(\.schedule [^.]*)\.([a-z]+)[^-]*(?= - )/, (all, when, c) => (works(c) ? all : `${when}what should I cook?`))] : [];
   }).join('\n');

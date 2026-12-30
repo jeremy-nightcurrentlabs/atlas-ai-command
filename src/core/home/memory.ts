@@ -48,7 +48,7 @@ const ALL = String.raw`for (?:everyone|everybody|all of us|(?:the )?(?:whole |en
 const KEEP = new RegExp(String.raw`^(?:(?:please|(?:can|could|will|would) you(?: please)?)[,:]? +)?(?:remember|(?:don['’]?t|do not|never)(?: ever)? forget)(?: +(${ALL}))?(?: +this)?(?: *: *| +that\b(?: *: *| +))(\S[\s\S]*)$`, 'i');
 /** "Remember that time we went to Waco" is a story, and "remember that, and ..." is about something else. */
 const STORY = /^(?:one|time|day|night|evening|morning|week(?:end)?|year|summer|winter|guy|man|woman|person|song|movie|film|show|book|place|thing|trip|joke|party|talk|conversation)s? (?:we|you|i|he|she|they|when|where|that|who|which|in|at|from|about|with|of)\b/i;
-const FORGET = /^(?:(?:please|(?:can|could|will|would) you(?: please)?)[,:]? +)?forget +(?:that|about)(?: *: *| +)(\S[\s\S]*)$/i;
+const FORGET = /^(?:(?:please|(?:can|could|will|would) you(?: please)?)[,:]? +)?forget +(?:that|about)(?: *: *| +)(?!(?:the |my )?(?:last|previous) (?:question|one|message|thing|answer|part|bit)\b)(\S[\s\S]*)$/i;
 /** "Please remember that ...": what to keep, and whether it is for everyone. null: these words are for somebody else to read. */
 export function readRemember(said: string): { text: string; all: boolean } | null {
   const m = KEEP.exec(unnamed(said.trim())); if (!m || m[2].includes('?') || STORY.test(m[2]) || !/^["'“‘(\p{L}\p{N}$€£]/u.test(m[2])) return null;

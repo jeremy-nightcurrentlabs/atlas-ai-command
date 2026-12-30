@@ -6,12 +6,16 @@ import { panel as checkins } from './home-checkins.js';
 import { panel as routines } from './home-routines.js';
 import { panel as devices } from './home-devices.js';
 
-const PANELS = [memory, checkins, routines, browser, devices];
+const PANELS = [[memory, 'What it remembers'], [checkins, 'By itself'], [routines, 'Routines'], [browser, 'Your browser'], [devices, 'Your smart home']];
+/** The way to one panel, with the keyboard going there too. */
+const to = el => { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); };
 
 export const abilities = {
   init(el, live) {
+    const all = PANELS.map(([p, name]) => { const x = p.init(live); x.tabIndex = -1; if (!x.hasAttribute('aria-labelledby')) x.setAttribute('aria-label', name); return x; });
     el.append(h('div', { class: 'page-head' }, h('h1', { text: 'Abilities' }), h('p', { class: 'lead', text: 'What your assistant remembers, does by itself, and may use.' })),
-      h('div', { class: 'stack' }, PANELS.map(p => p.init(live))));
+      h('nav', { class: 'ab-jump', 'aria-label': 'On this page' }, PANELS.map(([, name], i) => h('button', { type: 'button', class: 'btn small', 'data-key': 'ab-to-' + i, onclick: () => to(all[i]), text: name }))),
+      h('div', { class: 'stack' }, all));
   },
-  show() { for (const p of PANELS) p.show(); },
+  show() { for (const [p] of PANELS) p.show(); },
 };

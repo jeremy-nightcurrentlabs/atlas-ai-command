@@ -93,7 +93,7 @@ export class Conversations {
   private seen = new Set<string>();
   private told = new Map<string, number>();                    // unknown sender -> when they were last told to ask the owner
   private talks = new Map<string, Talk>();                     // room and person -> the short conversation so far (memory only)
-  private rooms = new Map<string, { channel: string; reply: RoomReply; alone: boolean }>();   // space -> the latest way to answer into that room
+  private rooms = new Map<string, { channel: string; reply: RoomReply; alone: boolean; open?: boolean }>();   // space -> the latest way to answer into that room
   private last = new Map<string, string>();                    // room and person -> their last finished answer, for .good and .bad
   private pictures = new Map<string, Buffer>();                // room -> the last picture made there, for .pic (memory only)
   private voices = new Map<string, RoomVoice>();
@@ -226,7 +226,7 @@ export class Conversations {
     if (!msg.direct && !msg.mentioned && !known && !this.chosen?.get(space).everything) return;
 
     this.rooms.delete(space);                   // put it at the end: the map keeps the most recently used rooms
-    this.rooms.set(space, { channel: msg.channel, reply, alone: msg.direct && msg.encrypted === true });
+    this.rooms.set(space, { channel: msg.channel, reply, alone: msg.direct && msg.encrypted === true, open: msg.encrypted !== true });
     if (this.rooms.size > 500) this.rooms.delete(this.rooms.keys().next().value!);
 
     if (cmd && (known || msg.direct)) return this.command(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), person, space, reply, msg.encrypted === true, msg.direct);
@@ -434,7 +434,7 @@ export class Conversations {
     if (this.chosen?.refused(name, space)) return false;
     if (name === 'draw' || name === 'pic') return this.usable(person, 'image').length > 0;
     if (name === 'file') return !!this.replyFor(space)?.file;
-    return this.core.parts.home?.works(name, person, this.rooms.get(space)?.alone === true) ?? true;
+    return this.core.parts.home?.works(name, person, this.rooms.get(space)?.alone === true, this.rooms.get(space)?.open !== true) ?? true;
   }
   private menuFor(person: Person, space: string, direct: boolean) { return menu(c => this.works(c, person, space), { direct, web: this.core.parts.home?.webReady(space) === true, everything: !!this.chosen?.get(space).everything }); }
   private helpFor(person: Person, space: string) {

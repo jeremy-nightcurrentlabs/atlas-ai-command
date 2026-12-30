@@ -267,6 +267,12 @@ export function readWish(text: string): Wish | null {
   if ((m = /^(?:what(?:'s| is|s) (?:the )?temperature|how (?:warm|cold|hot) is it) (?:in|of) (.+)$/i.exec(s)) || (m = /^what(?:'s| is|s) (?:the )?(?!the temp)(.+) temperature$/i.exec(s))) return { op: 'ask', what: m[1], about: 'temperature' };
   return null;
 }
+/** The same wish as a command, without its dot, for a set time. Only what may be done then. */
+export function asOrder(text: string): string | null {
+  const w = readWish(text); if (!w || w.op === 'ask') return null; const what = w.what.replace(/^(?:the|my|our) /i, '');
+  if (w.op === 'heat') return `heating ${what.replace(/ ?heating$/i, '')} ${w.value}${w.unit}`.replace(/ {2,}/g, ' ');
+  return w.op === 'on' || w.op === 'off' ? `device ${what} ${w.op}` : w.op === 'dim' ? `device ${what} ${w.value}%` : null;
+}
 const DOING: Record<string, Op> = { on: 'on', off: 'off', open: 'open', close: 'close', lock: 'lock', unlock: 'unlock', arm: 'arm', disarm: 'disarm' };
 /** What stands after .lights, .light, .device or .heating. what '' with no op: only to look. */
 export function readOrder(command: string, rest: string): { op: Op | null; what: string; value?: number; unit?: string } {

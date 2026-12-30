@@ -40,12 +40,14 @@ export type Ability = {
   commands: string[]; run(name: string, rest: string, a: Asker): Promise<string> | string; safe?(name: string, rest: string): boolean;
   /** Help about a command (first line is the title), and one line for the list of commands. */
   topics: Record<string, string>; help: string[];
-  /** Can it do its work for this person here? alone: only this person reads along, over an encrypted link or on this PC. */
-  works?(name: string, p: Person, alone: boolean): boolean;
+  /** Can it do its work for this person here? alone: only this person reads along, over an encrypted link or on this PC. safe: whoever is there, the link is encrypted. */
+  works?(name: string, p: Person, alone: boolean, safe: boolean): boolean;
   /** Commands that may run by themselves at a set time. ready: throws when these words cannot be done then. hands: those that hand work to a brain, with its tools. */
   timed?: string[]; ready?(name: string, rest: string, a: Asker): Promise<void> | void; hands?: string[];
   /** Plain words that code can read for certain, such as "remember that ...". null: not for this one. pin: such words change something. */
   plainly?(text: string, a: Asker): string | null | Promise<string | null>; pin?(text: string): boolean;
+  /** The command, without its dot, that does what these plain words ask for: for requests that are set for a time. null: not for this one. */
+  order?(text: string): string | null;
   /** What a brain is told before a question of this person in this room. '' for nothing. */
   prompt?(p: Person, space: string, alone: boolean, question: string): string;
   /** Somebody was removed: what belonged to them goes too. */
@@ -323,12 +325,15 @@ function install(d: PartDeps) {
     const at = rest.search(/(?:^|\s)\.[a-z]/i); let cmd = at < 0 ? null : /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rest.slice(at).trim());
     if (cmd) { try { read(`"x" ${rest.slice(0, at).trim()}`, a.person); } catch (e) { try { read(rest, a.person); cmd = null; } catch { throw e; } } }
     const extra = cmd ? abilityOf(cmd[1].toLowerCase()) : undefined;
+    if (cmd?.[1].toLowerCase() === 'brief') throw new HomeError(400, 'Your summary has a time of its own. Send for example .brief at 7:30, or .brief at 7:30 weekdays.');
     if (cmd && !TIMED.has(cmd[1].toLowerCase()) && !extra?.timed?.includes(cmd[1].toLowerCase())) throw new HomeError(400, `I cannot do .${cmd[1]} by myself at a set time. These work: ${[...TIMED, ...abilities.flatMap(x => x.timed ?? [])].filter(x => !['search', 'cars', 'event'].includes(x)).map(x => '.' + x).join(', ')}.`);
     // In a room that is not encrypted, the chat server could write in the owner's name. A brain works for the owner with the owner's tools, so that is not set up from there.
     if ((!cmd || extra?.hands?.includes(cmd[1].toLowerCase())) && a.person.role === 'owner' && a.encrypted === false) throw new HomeError(403, 'I only take a question for later from you in an encrypted room or on the Atlas screens. A command, such as .events, works here too.');
     const off = cmd && core.parts.rooms?.refused(cmd[1].toLowerCase(), a.space); if (off) throw new HomeError(403, off);
     if (cmd) await extra?.ready?.(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), a);
     const r = cmd ? read(`"x" ${rest.slice(0, at).trim()}`, a.person) : read(rest, a.person), text = cmd ? rest.slice(at).trim() : r.text;
+    // "Turn off the lights" at that time is the command for it: a brain would have to ask first, with nobody there.
+    const order = cmd ? null : orderOf(text); if (order) return schedule(`${rest.slice(0, rest.lastIndexOf(text))} .${order}`.trim(), a);
     const made = rem.create(a.person.id, { ...r, text, ask: true, space: a.space.slice(0, 80) });
     return `I will do this by myself ${say1(made, a.person)}`;
   };
@@ -343,7 +348,7 @@ function install(d: PartDeps) {
   /** Everyday requests in plain words that need no model. null: they are for a brain. */
   const inWords = async (text: string, a: Asker): Promise<string | null> => {
     try {
-      allowed(a.person); const t = readTimed(text, rem.now()); if (t) return await timed(t, a);
+      allowed(a.person); const t = readTimed(text, rem.now(), orderOf); if (t) return await timed(t, a);
       const m = /^(weather|calendar|packages)(?: (.*))?$/.exec(asCommand(text, rem.now()) ?? ''); if (!m) return null;
       if (m[1] === 'weather' ? !readWeather(m[2] ?? '').place && !near(a.person).town : a.person.role !== 'owner' || !(m[1] === 'calendar' ? calendars.ready() : core.parts.email?.ready())) return null;
       try { return await command(m[1], m[2] ?? '', { ...a, wait: true }); } catch (e) { if (m[1] === 'weather' && status(e) === 404) return null; throw e; }
@@ -496,7 +501,7 @@ function install(d: PartDeps) {
   const later = async (a: Asker, note: string, work: () => Promise<string>): Promise<string> => { if (a.wait) return work(); if (note) await a.say(note); work().then(async t => { if (t) await a.say(t); }, async e => { if (live.has(core)) await a.say(plain(e)); }).catch(() => {}); return ''; };
   const plain = (e: unknown) => (status(e) ? (e as Error).message : 'Something went wrong on my side. Please try again.');
 
-  const abilities: Ability[] = [], abilityOf = (name: string) => abilities.find(x => x.commands.includes(name));
+  const abilities: Ability[] = [], abilityOf = (name: string) => abilities.find(x => x.commands.includes(name)), orderOf = (text: string): string | null => { for (const x of abilities) { const o = x.order?.(text); if (o) return o; } return null; };
   const command = async (name: string, rest: string, a: Asker): Promise<string> => {
     allowed(a.person);
     const off = core.parts.rooms?.refused(name, a.space); if (off) return off;
@@ -597,8 +602,8 @@ function install(d: PartDeps) {
     /** Does this command of an ability only look something up, so that it may run by itself? */
     looksOnly: (name: string, rest: string): boolean => { const x = abilityOf(name); return !!x?.timed?.includes(name) && !x.hands?.includes(name) && x.safe?.(name, rest) === true; },
     /** Can this command do its work for this person at all: is the key there, may Atlas go on the internet, is there a model? */
-    works: (name: string, p: Person, alone = true): boolean => {
-      const extra = abilityOf(name); if (extra) return extra.works?.(name, p, alone) ?? true;
+    works: (name: string, p: Person, alone = true, safe = true): boolean => {
+      const extra = abilityOf(name); if (extra) return extra.works?.(name, p, alone, safe) ?? true;
       const net = core.safety.reach() === 'internet', model = () => core.brains.list().some(b => b.caps.text && core.people.mayUse(p.id, b));
       switch (TOPIC[name] ?? name) {
         case 'research': return net && search.ready('item') && model();
@@ -694,7 +699,7 @@ function install(d: PartDeps) {
       const text = words(await d.readJson(req), 12_000);
       const cmd = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text), extra = cmd && abilityOf(cmd[1].toLowerCase());
       if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text) && !(extra && extra.safe?.(cmd![1].toLowerCase(), (cmd![2] ?? '').trim()))) || abilities.some(x => x.pin?.(text.replace(/^(?:\.ask\s+)+/i, ''))) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
-      let set = false; try { set = !!readTimed(text.replace(/^(?:\.ask\s+)+/i, ''), rem.now()); } catch { /* the time is not clear yet, so nothing is set */ } if (set) d.pin(req);
+      let set = false; try { set = !!readTimed(text.replace(/^(?:\.ask\s+)+/i, ''), rem.now(), orderOf); } catch { /* the time is not clear yet, so nothing is set */ } if (set) d.pin(req);
       if (!core.parts.channels) throw d.fail(503, 'The chat is not ready yet.');
       put('you', text);
       // Not waited for: what is said comes back line by line.
