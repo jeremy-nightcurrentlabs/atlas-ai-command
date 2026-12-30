@@ -107,6 +107,23 @@ test('an answer that passes stands as written; problems that stay are said; note
   } finally { await b.close(); }
 });
 
+test('work that used up its steps is still checked, and what the check found can be repaired, once', async () => {
+  const b = await bench(['--checks', 'problems,good,problems', '--delay', '2']); b.yes();
+  const make = (f: string) => `use write_file {"path":"${f}","content":"bad"}`, fix = (f: string, n: number) => `repair write_file {"path":"${f}","content":"good${n}"}`, reads = (n: number) => Array(n).fill('use list_files {}');
+  const rounds = () => [...fs.readFileSync(path.join(b.rig.dir, 'logs', 'ai.log'), 'utf8').matchAll(/there are rounds to repair them \{"most":(\d+)\}/g)].map(m => Number(m[1]));
+  try {
+    const one = await finished(b.rig.core, b.ask([make('g.js'), ...reads(50), fix('g.js', 1)].join(' then '), { check: true }).id);
+    assert.equal(one.result, 'ok', one.detail); assert.deepEqual(rounds(), [53], '40 steps, the check, and 12 more');
+    assert.equal(fs.readFileSync(path.join(b.dir, 'g.js'), 'utf8'), 'good1'); assert.deepEqual(one.helpers!.map((h: any) => h.found), ['problems', 'good']);
+    assert.doesNotMatch(one.detail, /stopped using tools after 40/); assert.equal((b.rig.core.jobs.view(one) as any).room, undefined);
+    // A checker that is never content: the answer ends all the same.
+    const two = await finished(b.rig.core, b.ask([make('h.js'), ...reads(50), ...Array.from({ length: 20 }, (_, i) => fix('h.js', i))].join(' then '), { check: true }).id);
+    assert.equal(two.result, 'ok', two.detail); assert.equal(rounds().length, 2); assert.ok(two.toolSteps <= 53, String(two.toolSteps)); assert.ok(two.partial);
+    // With steps enough left nothing is added.
+    await finished(b.rig.core, b.ask([make('i.js'), fix('i.js', 1)].join(' then '), { check: true }).id); assert.equal(rounds().length, 2);
+  } finally { await b.close(); }
+});
+
 test('a checker that only read a page it could have opened is sent back to try it, and the answer says which it was', async () => {
   const b = await bench(); b.yes(); let opened = 0;
   try {
