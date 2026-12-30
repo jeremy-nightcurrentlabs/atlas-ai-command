@@ -59,6 +59,7 @@ export class Tools extends EventEmitter {
   private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
   private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
   private away = new Set<string>();            // answers in which a question was not answered in time
+  private given = new Set<string>();             // answers whose request came with a file, a photo or the like
   private wary = new Set<string>();              // answers that have read words of strangers (email): what goes out or runs is asked about
   private outside = new Set<string>();           // answers that have read words from outside, such as a web page: a yes for the session does not count for commands
   private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
@@ -142,9 +143,9 @@ export class Tools extends EventEmitter {
   private each(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): boolean { try { return def.each?.(args, ctx) === true; } catch { return true; } }
 
   /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. */
-  heard(answer: string) { this.wary.add(answer); this.outside.add(answer); }
-  /** Has this answer read an email, or a file somebody gave it? For tools with questions of their own. */
-  isWary(answer: string): boolean { return this.wary.has(answer); }
+  heard(answer: string) { this.wary.add(answer); this.outside.add(answer); this.given.add(answer); }
+  /** Did words of strangers come with the request itself, such as a file? For tools with questions of their own. */
+  wasGiven(answer: string): boolean { return this.given.has(answer); }
   /** Has this answer read words from outside? For the warning beside a question. */
   hasHeard(ctx: ToolCtx): boolean { const id = ctx.root ?? ctx.jobId ?? ''; return this.wary.has(id) || this.outside.has(id); }
   /** Has this answer read words from outside, and is this a command? Then what the owner said for the session does not count. */
@@ -261,7 +262,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); this.outside.delete(id); }
+  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); this.outside.delete(id); this.given.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(w => { const { done, trustKey, def, ctx, args, first, ...a } = w; return { ...a, scopes: this.scopesOf(w) }; }); }
   /**
    * The owner's answer. `always` remembers "allow" for this tool from now on. `more.scope`: one of the longer yeses the question

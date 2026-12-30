@@ -100,7 +100,7 @@ export const part: Part = {
     // ---------- what is asked
 
     const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId ?? '';
-    const wary = (ctx: ToolCtx) => mail.has(answerOf(ctx)) || core.tools.isWary(answerOf(ctx));        // an email, or a file somebody gave it
+    const wary = (ctx: ToolCtx) => mail.has(answerOf(ctx)) || core.tools.wasGiven(answerOf(ctx));        // an email, or a file somebody gave it
     const yes = new Map<string, Set<string>>(), mail = new Set<string>();
     core.tools.on('job ended', (id: string) => { yes.delete(id); mail.delete(id); looked.delete(id); if (user === id) user = ''; if (visit?.answer === id) void inLine(() => leave(true)); });
 
