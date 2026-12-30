@@ -80,6 +80,7 @@ const SETTING_WORDS: Record<string, string> = {
   'mesh.mode': 'How Atlas chooses a brain by itself was changed', 'mesh.shareWork': 'Showing your queue to the PCs in your pool was turned on or off', 'mesh.shareVotes': 'Sharing votes with the PCs in your pool was turned on or off',
   'browserControl': 'What Atlas may do in your browser was changed',
   'home.deviceUse': 'Which devices of your home Atlas may use was changed', 'home.devicesForPeople': 'Lights and plugs in chat for people you know were turned on or off',
+  'home.voice': 'How Atlas talks and listens was changed',
   'email.trusted': 'The list of trusted email addresses was changed',
   'home.caps': 'How many searches a month Atlas may use was changed', 'home.place': 'The place Atlas looks around for cars was changed',
   'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.telegram.on': 'Chat through Telegram was turned on or off', 'channels.discord.on': 'Chat through Discord was turned on or off', 'channels.roomSettings': 'What Atlas does in its chat rooms was changed', 'channels.voice': 'How Atlas sounds in chat was changed', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',

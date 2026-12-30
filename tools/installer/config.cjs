@@ -60,6 +60,8 @@ module.exports = {
     entitlements: 'tools/installer/mac.entitlements', entitlementsInherit: 'tools/installer/mac.entitlements',
     signIgnore: ['/Contents/Resources/app/engines/'],
     extraFiles: [{ from: 'tools/installer/atlas-server', to: 'Resources/atlas-server' }],
+    // What the Mac says when it asks whether Atlas may use the microphone.
+    extendInfo: { NSMicrophoneUsageDescription: 'Atlas listens when you press the microphone button, and writes down what you say on this Mac.' },
   },
   dmg: { title: 'Atlas AI Command', sign: false },
   linux: {

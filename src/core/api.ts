@@ -70,6 +70,8 @@ function safeConfig(c: unknown, kind: string): Record<string, any> {
 // Sent with every answer: nothing may be embedded elsewhere, guessed at, cached by a shared cache, or told to other sites.
 const BASE_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), payment=()' };
+// The owner's own page may ask the browser for the microphone, to talk to Atlas (parts/voice.ts). Nothing else may: no answer, no other page, and nothing shown in a frame.
+const PAGE_HEADERS = { ...BASE_HEADERS, 'Permissions-Policy': BASE_HEADERS['Permissions-Policy'].replace('microphone=()', 'microphone=(self)') };
 const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 class HttpError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -618,7 +620,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const rel = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
       const file = path.normalize(path.join(UI_DIR, rel));
       if (!file.startsWith(UI_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) throw new HttpError(404, 'Not found');
-      res.writeHead(200, { ...BASE_HEADERS, 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache', 'Content-Security-Policy': CSP });
+      res.writeHead(200, { ...(rel === 'index.html' ? PAGE_HEADERS : BASE_HEADERS), 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache', 'Content-Security-Policy': CSP });
       fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
     } catch (e) {
       const known = Number.isInteger((e as any).status);

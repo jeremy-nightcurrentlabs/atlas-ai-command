@@ -15,6 +15,7 @@ const aside = m => m.role === 'user' && (Array.isArray(m.content) || /^(?:You ca
 // --ctx: a small memory, like a real model's (a token is about 3.6 letters). A request that is too long is refused, and hidden
 // thinking (--think-tokens) that does not fit in what is left ends the answer before its first word, as it really does.
 const memory = Number(arg('ctx', '0')), thinkTokens = Number(arg('think-tokens', '0'));
+let heard = null;
 const started = Date.now(), needed = arg('rpc', '').split(',').filter(Boolean).length; let linked = 0;
 // For tests of tool use. A first request such as:  use echo {"text":"hi"} then use other {}
 // makes this stand-in ask for those tools one after the other, then answer "done: <the last tool's answer>".
@@ -89,6 +90,15 @@ http.createServer(async (req, res) => {
     }
     if (!closed) { send({ choices: [], usage: { prompt_tokens: promptN, completion_tokens: n } }); res.write('data: [DONE]\n\n'); res.end(); }
     return;
+  }
+  // Speech: --hears "first|second" is what it writes down, one after the other; the last one stays. --deaf: refused with this code. --hear-ms: how long it takes.
+  if (req.url === '/v1/audio/transcriptions' && req.method === 'POST' && arg('hears', null) !== null) {
+    const all = []; for await (const c of req) all.push(c); const got = Buffer.concat(all), at = got.indexOf('RIFF');
+    await new Promise(r => setTimeout(r, Number(arg('hear-ms', '0'))));
+    if (arg('deaf', '')) { res.writeHead(Number(arg('deaf'))); res.end('{}'); return; }
+    if (at < 0 || got.toString('latin1', at + 8, at + 12) !== 'WAVE' || !got.includes('name="reasoning_effort"\r\n\r\nnone')) { res.writeHead(400); res.end('{}'); return; }
+    heard ??= arg('hears', '').split('|'); const text = heard.length > 1 ? heard.shift() : heard[0];
+    res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ type: 'transcript.text.done', text })); return;
   }
   res.writeHead(404); res.end();
 }).listen(port, '127.0.0.1');

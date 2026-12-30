@@ -38,6 +38,7 @@ export type Entry = {
   extras?: (Variant & { role: 'llm' | 'vae' | 't5xxl' })[]; recipe?: Record<string, number | string | boolean | number[]>; workingMb?: number; note?: string;
   terms?: string;          // what the licence does not allow, in plain words
   untried?: boolean;       // set up from its makers' instructions, not yet run on a real card by this project
+  hears?: boolean;         // it writes down speech and does nothing else: kept apart from the models that answer
   abliterated?: boolean;   // its built-in refusals were taken out: shown only when the owner asks for these
 };
 export type Fit = 'great' | 'ok' | 'split' | 'mixed' | 'slow' | 'no';
@@ -63,6 +64,12 @@ const NOT_DECENT = /uncensor|nsfw|erotic|lewd|heretic|role-?play|derestrict|jail
 const NOT_CHAT = /embed|rerank|whisper|\basr\b|\btts\b|guard|bitnet|translat|ocr\b|imatrix/i;
 // Small companions that only help a bigger model along: they cannot answer by themselves.
 export const HELPER = /(?:^|\/)(?:mtp|dspark|dflash|eagle\d?)[-_/]/i;
+/** Models that understand speech, by the names under which the engine's own list has them (docs/multimodal.md of llama.cpp b13528). Once a model is
+ *  downloaded, its own file says it for certain (see hears.ts). */
+const HEARS = /gemma-4-E[24]B|ultravox|qwen[23](?:\.5)?-(?:omni|asr)|voxtral/i;
+export const hearsSpeech = (e: Pick<Entry, 'id' | 'kind' | 'mmproj' | 'hears'>): boolean => e.kind === 'text' && !!e.mmproj && (e.hears === true || HEARS.test(e.id));
+/** Small ones that only write down speech, from the same list. They are looked up by name, because they stand in no list of models to talk to. */
+export const SCRIBES = [{ id: 'ggml-org/Qwen3-ASR-0.6B-GGUF', base: 'Qwen/Qwen3-ASR-0.6B' }, { id: 'ggml-org/Qwen3-ASR-1.7B-GGUF', base: 'Qwen/Qwen3-ASR-1.7B' }];
 const PIPELINES = new Set(['text-generation', 'image-text-to-text', 'any-to-any']);
 // Compression levels, best quality first. Q4_K_M is the usual balance of quality and size.
 const QUANTS = ['Q8_0', 'Q6_K', 'Q5_K_M', 'Q4_K_M', 'Q4_0', 'Q4_K_S', 'Q3_K_M'];
@@ -290,6 +297,11 @@ export async function fetchCatalog(hf: string, onProgress: (msg: string) => void
     }
   };
   await Promise.all([work(), work(), work(), work()]);
+  for (const s of SCRIBES) {
+    const m = await getJson<HfModel>(`${hf}/api/models/${s.id}`).catch(() => null); if (m?.id !== s.id || m.private || m.gated) continue;
+    const files = await getJson<HfFile[]>(`${hf}/api/models/${s.id}/tree/main?recursive=true`).catch(() => null), e = files && entryFrom(m, files, s.base);
+    if (e?.mmproj) { out.push({ ...e, tasks: ['listening'], hears: true, note: 'It only writes down what you say, for talking to Atlas. It does not answer questions. It works on the processor.' }); onProgress(`found ${e.name}`); }
+  }
   return out.sort((a, b) => b.downloads - a.downloads);
 }
 
@@ -419,7 +431,7 @@ export class Catalog extends EventEmitter {
       const pick = variants.find(v => v.fit === 'great') ?? variants.find(v => v.quant === 'Q4_K_M' && v.usable) ?? [...variants].reverse().find(v => v.fit === 'ok')
         ?? variants.find(v => v.quant === 'Q4_K_M' && v.fit !== 'no') ?? [...variants].reverse().find(v => v.usable) ?? variants[variants.length - 1];
       return { id: e.id, kind: e.kind, name: e.name, publisher: e.publisher, licence: e.licence ?? 'not stated', paramsB: e.paramsB, tasks: e.tasks, downloads: e.downloads, createdAt: e.createdAt,
-        note: e.note, terms: e.terms, untried: e.untried, abliterated: e.abliterated, readsPictures: !!e.mmproj, best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
+        note: e.note, terms: e.terms, untried: e.untried, abliterated: e.abliterated, readsPictures: !!e.mmproj && !e.hears, hears: hearsSpeech(e), best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
         page: `https://huggingface.co/${e.id}` };
     });
     // Recommended: for each kind of work, the largest models that run fully on the graphics card (larger usually means more capable).

@@ -72,7 +72,7 @@ export async function lockNow() {
 }
 
 async function send(path, opts = {}) {
-  const init = { method: opts.method || 'GET', headers: {}, credentials: 'same-origin' };
+  const init = { method: opts.method || 'GET', headers: {}, credentials: 'same-origin', signal: opts.signal };
   if (opts.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
   if (opts.file) { init.headers['Content-Type'] = 'application/octet-stream'; init.body = opts.file; }
   if (isUnlocked()) init.headers['X-Atlas-Unlock'] = lock.ticket;

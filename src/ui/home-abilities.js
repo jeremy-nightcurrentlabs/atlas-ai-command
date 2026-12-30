@@ -5,8 +5,9 @@ import { panel as memory } from './home-memory.js';
 import { panel as checkins } from './home-checkins.js';
 import { panel as routines } from './home-routines.js';
 import { panel as devices } from './home-devices.js';
+import { panel as voice } from './home-voice.js';
 
-const PANELS = [[memory, 'What it remembers'], [checkins, 'By itself'], [routines, 'Routines'], [browser, 'Your browser'], [devices, 'Your smart home']];
+const PANELS = [[memory, 'What it remembers'], [checkins, 'By itself'], [routines, 'Routines'], [browser, 'Your browser'], [devices, 'Your smart home'], [voice, 'Voice']];
 /** The way to one panel, with the keyboard going there too. */
 const to = el => { el.scrollIntoView({ block: 'start' }); el.focus({ preventScroll: true }); };
 

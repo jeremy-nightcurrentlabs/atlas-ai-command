@@ -49,7 +49,7 @@ export function planCtx(b: Brain, card: GpuReading | null | undefined, mayShare:
   const c = b.row.config;
   if (b.row.kind !== 'builtin-text' || Array.isArray(c.engineCmd) || typeof c.modelPath !== 'string') return null;
   if (c.ctxAuto !== true && (c.ctxAuto === false || (c.ctx ?? BASIC) !== BASIC)) return null;      // the owner's own choice
-  if (!card?.totalMb) return null;
+  if (!card?.totalMb || !b.usesLocalGpu) return null;
   let info; try { info = readGguf(c.modelPath); } catch { return null; }
   if (!info.kvMb) return null;
   if (typeof c.gpuLayers === 'number' || c.vramEstimateMb) return halved(b, card, info, ramMb, tested);

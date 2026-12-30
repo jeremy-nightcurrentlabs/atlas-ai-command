@@ -363,3 +363,51 @@ dialog.confirm:has(.rt-box) { --box-w: 620px; }
 #dev-choose { border-top: 1px solid var(--line); }
 #dev-find { width: 100%; max-width: 360px; margin-bottom: 4px; }
 .dev-people { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; font-size: 14.5px; cursor: pointer; }
+
+/* ================= talking and listening (home-voice.js) ================= */
+.voice-read { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-block: -8px; margin-inline: 4px 0; padding: 0; border: 0; border-radius: var(--r-ctl); background: none; color: var(--text-3); vertical-align: middle; cursor: pointer; }
+.voice-read[hidden] { display: none; }
+.voice-read:hover, .voice-read:focus-visible { background: var(--surface-3); color: var(--text); }
+.voice-read.on { color: var(--brass); background: var(--brass-wash); }
+button.voice-mic { justify-content: center; min-width: 38px; min-height: 38px; padding: 0 9px; }
+button.voice-mic.on { color: var(--on-state); background: var(--stop); }
+.voice-bar { display: flex; align-items: center; gap: 8px 12px; min-height: 46px; margin: 0 0 10px; padding-block: 5px; padding-inline: 14px 6px; border-radius: var(--r-ctl); background: var(--inset); font-size: 14.5px; }
+.voice-bar[hidden] { display: none; }
+.voice-bar > .ico { flex: none; color: var(--text-2); }
+.voice-bar .btn { flex: none; }
+.voice-words { flex: 1; min-width: 0; line-height: 1.4; }
+.voice-words.working { margin: 0; }
+.voice-dot { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--stop); }
+.voice-time { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.voice-meter { --level: 0; flex: none; display: inline-flex; align-items: center; gap: 3px; height: 24px; }
+.voice-meter i { width: 4px; height: calc(4px + 20px * var(--level) * var(--w)); border-radius: 2px; background: var(--stop); transition: height .1s linear; }
+.voice-meter i:nth-child(odd) { --w: .55; }
+.voice-meter i:nth-child(2n) { --w: .85; }
+.voice-meter i:nth-child(3) { --w: 1; }
+.voice-bar.free { padding: 16px 18px; gap: 16px; border-radius: 16px; }
+.voice-bar.free.hot { background: var(--stop-wash); box-shadow: inset 0 0 0 1px var(--stop); }
+.voice-sign { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--surface-3); color: var(--text-2); }
+.voice-bar.hot .voice-sign { background: var(--stop); color: var(--on-state); }
+.voice-bar p { margin: 0; }
+.voice-big { font: 600 20px/1.3 var(--font-body); }
+.voice-sub { color: var(--text-2); font-size: 14.5px; }
+#home-voice .check-line { min-height: 44px; }
+#home-voice .ck-fields { margin-top: 8px; }
+#home-voice .ck-fields .field { min-width: 0; }
+#home-voice .ck-fields select { max-width: min(100%, 320px); }
+#home-voice .note { margin: 0 0 12px; }
+.voice-line { display: flex; gap: 10px; margin: 0 0 10px; font-size: 14.5px; line-height: 1.5; }
+.voice-line .ico { flex: none; margin-top: 2px; color: var(--text-2); }
+.voice-got { margin: 12px 0 0; font-size: 15px; overflow-wrap: anywhere; }
+#home-voice .ck-two .row { gap: 8px; margin-top: 10px; }
+#home-voice .note[role="status"] { margin: 12px 0 0; }
+.voice-offers li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.voice-offers .row-sub { grid-column: 1; }
+.voice-offers .btn { grid-column: 2; grid-row: 1 / span 2; }
+.voice-kept { margin-top: 16px; max-width: 74ch; }
+:root.le1000 .voice-read { width: 38px; height: 38px; margin-block: -10px; }
+:root.le720 .voice-bar { flex-wrap: wrap; }
+:root.le720 .voice-bar:not(.free) .voice-words { flex-basis: calc(100% - 40px); }
+:root.le720 button.voice-mic { min-width: 44px; min-height: 44px; }
+:root.le720 .voice-bar.free > .btn { width: 100%; justify-content: center; }
+:root.le720 .voice-bar.free .voice-meter { display: none; }

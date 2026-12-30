@@ -12,6 +12,7 @@ import { GrokBrain } from './grok.ts';
 import type { EngineSpec } from '../engines/supervisor.ts';
 import { bareMb, expertsOf, fullMb, leastMb, ramMb, splitArgs, type Experts, type Room } from '../experts.ts';
 import { wideArgs, type Wide } from '../split.ts';
+import { earsOf, type Ears } from '../hears.ts';
 
 const isLocalUrl = (u: string) => { try { return ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(new URL(u).hostname); } catch { return false; } };
 
@@ -33,9 +34,12 @@ const listed = (p: string) => (/[",]/.test(p) ? `"${p.replaceAll('"', '""')}"` :
 
 /** Built-in text model: llama-server started by the Governor. */
 export class BuiltinTextBrain implements Brain {
-  row: BrainRow; managed = true; place: Place = 'this-pc'; usesLocalGpu = true;
-  caps = { text: true, image: false, canContinue: true };
+  row: BrainRow; managed = true; place: Place = 'this-pc';
   constructor(row: BrainRow) { this.row = row; }
+  private ears(): Ears | null { const c = this.row.config; return Array.isArray(c.engineCmd) ? { hears: c.hears === true, sees: !!c.mmprojPath, only: c.scribe === true } : earsOf(c.modelPath, c.mmprojPath); }
+  get caps() { const e = this.ears(); return { text: !e?.only, image: false, canContinue: true, ...(e?.hears ? { hears: true, sees: e.sees } : {}) }; }
+  /** A model that only writes down speech is small, and works on the processor: the graphics card stays with the model that answers. */
+  get usesLocalGpu() { return !this.ears()?.only; }
   /** Null for an ordinary model, and where the owner set by hand how much goes on the card. What an older Atlas worked out when it downloaded the model is not kept to. */
   experts(): Experts | null {
     const c = this.row.config;
@@ -48,6 +52,7 @@ export class BuiltinTextBrain implements Brain {
   split() { const e = this.experts(), c = this.row.config; const more = fileMb(c.mmprojPath) + this.addOnMb(); return e && { leastMb: bareMb(e, more, c.ctx ?? 8192, c.kvMb), goodMb: leastMb(e, more, c.ctx ?? 8192, c.kvMb), ramMb: ramMb(e) }; }
   needMb() {
     const c = this.row.config, e = this.experts();
+    if (!this.usesLocalGpu) return c.vramEstimateMb ?? Math.ceil(fileMb(c.modelPath) * 1.08 + fileMb(c.mmprojPath) + ctxMb(c.ctx ?? 8192, c.kvMb) + 350);      // ordinary memory
     if (e && !(c.vramEstimateMb && !String(c.source ?? '').startsWith('hf:'))) return fullMb(e, fileMb(c.mmprojPath) + this.addOnMb(), c.ctx ?? 8192, c.kvMb);
     if (c.vramEstimateMb) return c.vramEstimateMb + this.addOnMb();
     const ctx = c.ctx ?? 8192;
@@ -66,7 +71,7 @@ export class BuiltinTextBrain implements Brain {
   async engineSpec(env: EngineEnv, room?: Room, wide?: Wide): Promise<EngineSpec> {
     const c = this.row.config, e = this.experts();
     const log = path.join(env.logDir, `engine-${this.row.id}.log`);
-    const place = wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, keepFreeMb: room.keepFreeMb + this.addOnMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
+    const place = !this.usesLocalGpu ? ['--device', 'none'] : wide ? wideArgs(wide) : e && room ? splitArgs(e, { ...room, keepFreeMb: room.keepFreeMb + this.addOnMb() }) : ['-ngl', String((e ? undefined : c.gpuLayers) ?? 999)];
     if (c.flashAttention === 'off') place.push('--flash-attn', 'off');       // this model stopped the engine on this card: see core.ts
     if (Array.isArray(c.engineCmd)) {   // a stand-in engine, used by tests
       return { label: this.row.name, cmd: c.engineCmd[0], args: [...c.engineCmd.slice(1), ...(e || wide ? place : [])], healthPath: '/health', logFile: log, readyTimeoutMs: c.readyTimeoutMs };
@@ -74,7 +79,7 @@ export class BuiltinTextBrain implements Brain {
     const args = ['-m', c.modelPath, '--host', '127.0.0.1', '--port', '{port}', '-c', String(c.ctx ?? 8192),
       ...place, '-np', '1', '--no-webui', '--jinja'];
     if (env.keyFile) args.push('--api-key-file', env.keyFile);
-    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...((c.eyesInRam === true && !e) || wide ? ['--no-mmproj-offload'] : []));
+    if (c.mmprojPath) args.push('--mmproj', c.mmprojPath, ...((c.eyesInRam === true && !e) || wide || !this.usesLocalGpu ? ['--no-mmproj-offload'] : []));
     // A small add-on (LoRA) trained for this very model: laid over it while it runs, the model's own file stays as it is.
     if (addOn(c)) args.push('--lora', listed(c.loraPath));
     if (e && room && (c.ctx ?? 0) > MANY) args.push(...KEPT_STATES);

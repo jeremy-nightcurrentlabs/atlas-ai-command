@@ -315,7 +315,7 @@ function card(m) {
   return h('li', { class: `model-card${m.usable ? '' : ' cannot'}` },
     h('div', { class: 'pick-words' },
       h('h3', { class: 'model-name', text: m.name }),
-    byLine(m, v, [m.readsPictures ? h('span', { text: 'Reads pictures' }) : null, labels.length ? h('span', { class: 'model-tasks', text: 'Good for: ' + labels.join(', ').toLowerCase() }) : null]),
+    byLine(m, v, [m.readsPictures ? h('span', { text: 'Reads pictures' }) : null, m.hears ? h('span', { text: 'Hears speech' }) : null, labels.length ? h('span', { class: 'model-tasks', text: 'Good for: ' + labels.join(', ').toLowerCase() }) : null]),
     h('p', { class: 'model-words', text: m.words }),
     m.abliterated ? h('p', { class: 'model-note' }, h('strong', { text: 'Abliterated. ' }), 'Its built-in refusals were taken out, so it answers things the original would not. It can also be a little less accurate.') : null,
     m.note ? h('p', { class: 'model-note', text: m.note }) : null,

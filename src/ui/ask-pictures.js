@@ -12,7 +12,7 @@ const MOST = 4, LONGEST = 1500, MOST_LETTERS = 1_800_000;      // letters of a d
 const KINDS = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 /** Can this brain look at a picture? The same rule as the core's: a model on this PC with its picture-reading file. */
-export const sees = b => !!b && !b.pool && b.kind === 'builtin-text' && !!b.config?.mmprojPath;
+export const sees = b => !!b && !b.pool && b.kind === 'builtin-text' && !!b.config?.mmprojPath && b.caps?.sees !== false;
 
 /** The picture, drawn anew as a JPEG with its longest side at most LONGEST. Gives a data: address, or throws a plain sentence. */
 export async function drawn(blob) {

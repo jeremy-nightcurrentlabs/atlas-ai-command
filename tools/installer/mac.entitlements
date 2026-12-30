@@ -7,5 +7,7 @@
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
   <!-- The encryption for chat is a library of its maker, signed by somebody else. -->
   <key>com.apple.security.cs.disable-library-validation</key><true/>
+  <!-- The microphone, for talking to Atlas. The Mac still asks the person. -->
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict>
 </plist>
