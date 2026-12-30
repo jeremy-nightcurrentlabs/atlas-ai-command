@@ -60,6 +60,7 @@ async function android() {
     line = new WebSocket(page.webSocketDebuggerUrl); await once(line, 'open');
     line.addEventListener('message', m => { const j = JSON.parse(m.data); waiting.get(j.id)?.(j); waiting.delete(j.id); });
   };
+  const front = () => adb('shell', 'dumpsys window | grep mCurrentFocus').trim();
   const stop = () => { line.close(); adb('shell', 'am', 'force-stop', APP); };
   await start();
   return {
@@ -73,7 +74,14 @@ async function android() {
     },
     picture: async name => fs.writeFileSync(path.join(pictures, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 })),
     // The way a person does it: first the home screen, then the app is swiped away.
-    again: async () => { adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await sleep(2000); stop(); await sleep(1000); await start(); },
+    // A busy emulator shows the home screen late. If the app is started before that, the home screen then covers it, and the page is paused.
+    again: async () => {
+      adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
+      await until('the home screen', () => /launcher/i.test(front()), 60_000);
+      await sleep(2000); stop(); await sleep(1000); await start();
+      await until('the app in front', () => front().includes(APP), 60_000);
+    },
+    front,
     end: async () => { stop(); },
   };
 }
@@ -205,7 +213,7 @@ try {
   };
   /** Everything that helps to see why, in the log itself. It is all from a pretend PC. */
   const look = async name => {
-    console.log('What the PC was asked last:', JSON.parse(await ask('asked')).slice(-12).join(', '));
+    console.log('What the PC was asked last:', JSON.parse(await ask('asked')).slice(-40).join(', '));
     console.log('On the page:', await run(`const seen = id => { const e = document.getElementById(id); return id + (e ? e.hidden ? ' hidden' : ' shown' : ' missing'); };
       const hello = await Promise.race([fetch('/api/hello').then(async r => r.status + ' ' + (await r.text()).slice(0, 200), e => 'failed: ' + e.message), new Promise(r => setTimeout(r, 5000, 'no answer in 5 seconds'))]);
       return [location.href, document.visibilityState, document.hasFocus() ? 'has focus' : 'no focus', ...['join', 'room', 'ask'].map(seen), document.getElementById('status')?.textContent, document.getElementById('problem')?.textContent, 'hello: ' + hello].join(' | ');`).catch(x => x.message));
@@ -217,8 +225,12 @@ try {
 
   // The owner's own phone: a guest signs out, and the owner's code opens another page.
   await part('owner', async () => {
-  await run(`document.getElementById('sign-out').click();`);
-  await until('the page to join', () => run(`return !document.getElementById('join').hidden`));
+  const before = JSON.parse(await ask('asked')).length;
+  await run(`window.trial = [document.readyState, Math.round(performance.now())]; document.getElementById('sign-out').addEventListener('click', () => window.trial.push('pressed')); document.getElementById('sign-out').click();`);
+  await until('the page to join', () => run(`return !document.getElementById('join').hidden`)).catch(async e => {
+    console.log('Since the press:', JSON.parse(await ask('asked')).slice(before).join(', ') || 'nothing was asked', '| in the page:', await run(`return JSON.stringify([window.trial ?? 'another page than the one that was pressed', Math.round(performance.now())])`).catch(x => x.message));
+    throw e;
+  });
   assert.equal(await run(`return document.querySelector('.mg-lamp') === null`), true, 'a guest never sees the page of the owner');
   const own = await ask('phone');
   await run(`document.getElementById('code').value = ${JSON.stringify(own)}; document.getElementById('join-form').requestSubmit();`);
@@ -274,8 +286,11 @@ try {
   // Another certificate at the same address: the app says so, and the web view itself refuses it too.
   await part('changed', async () => {
   await ask('home');
-  await run(`setTimeout(() => location.reload(), 300);`); await sleep(3000);
-  assert.notEqual(await run(`return document.querySelector('.mg-lamp')?.textContent ?? ''`).catch(() => ''), 'Atlas is running', 'the web view must refuse another certificate');
+  const reached = JSON.parse(await ask('asked')).length;
+  await run(`setTimeout(() => location.reload(), 300);`); await sleep(4000);
+  // Some web views then leave the old page standing. What counts is that nothing goes to the PC, and nothing comes from it.
+  assert.deepEqual(JSON.parse(await ask('asked')).slice(reached), [], 'the web view must refuse another certificate');
+  assert.doesNotMatch(String(await run(`return fetch('${home}api/hello').then(() => 'answered', () => 'refused')`).catch(() => 'no page')), /answered/);
   await app.again();
   assert.match(await until('a word about the other certificate', needsCode, 60_000), /certificate is another one/);
   await app.picture('11-changed');
