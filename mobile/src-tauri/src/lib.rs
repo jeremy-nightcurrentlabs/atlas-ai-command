@@ -6,8 +6,10 @@
 //!   - It opens private addresses only, and stays on the PC you chose (address.rs).
 //!   - At home, a PC encrypts with a certificate of its own. Only the one it proved with your code is accepted (look.rs, own.rs).
 //!   - A page from a PC can not call the app: only the app's own page has the permission (capabilities/main.json).
-//!     It can do one thing, ask to go back to the list, by opening `atlas-pcs:`.
-//!   - The sign-in is the cookie the PC sets. The app never reads it, except on Android to fetch a file from that PC.
+//!     It can ask to go back to the list, by opening `atlas-pcs:`, and on Android to switch notifications for itself,
+//!     by opening `atlas-notify:on` or `atlas-notify:off`. MainActivity.kt decides about that.
+//!   - The sign-in is the cookie the PC sets. The app never reads it, except on Android to fetch a file from that PC, and to wait for its
+//!     questions when notifications are on (Watch.kt).
 mod address;
 mod look;
 mod own;
@@ -73,8 +75,30 @@ fn open_pc(app: AppHandle, now: State<'_, Now>, pc: String, code: Option<String>
 
 /// A PC was taken off the list, so its certificate is not kept either.
 #[tauri::command]
-fn forget(pc: &str) {
+fn forget(app: AppHandle, pc: &str) {
+    if address::exact(pc).is_some() {
+        notify(&app, format!("gone {pc}"));
+    }
     pins::put(pc, None);
+}
+
+/// Tells MainActivity.kt something about notifications: atlasNotify() there. Only Android has them.
+#[cfg_attr(not(target_os = "android"), allow(unused_variables))]
+fn notify(app: &AppHandle, what: String) {
+    #[cfg(target_os = "android")]
+    if let Some(w) = app.get_webview_window(WINDOW) {
+        let _ = w.with_webview(move |view| {
+            view.jni_handle().exec(move |env, activity, _| {
+                let done = env
+                    .new_string(&what)
+                    .and_then(|s| env.call_method(activity, "atlasNotify", "(Ljava/lang/String;)V", &[(&s).into()]).map(|_| ()));
+                if done.is_err() {
+                    // An error left standing would end the app at the next call.
+                    let _ = env.exception_clear();
+                }
+            });
+        });
+    }
 }
 
 /// True once each time the app starts: then the PC used last opens by itself. Coming back to the list does not open it again.
@@ -95,6 +119,14 @@ fn may_show(app: &AppHandle, url: &Url) -> bool {
         let app = app.clone();
         // Not from inside the question itself: the window waits for the answer.
         tauri::async_runtime::spawn(async move { go(&app, Url::parse(HOME).unwrap()) });
+        return false;
+    }
+    if url.scheme() == "atlas-notify" {
+        // Three words and no more. Which PC it is about is not for the page to say.
+        if let what @ ("on" | "off" | "ask") = url.path() {
+            let (app, what) = (app.clone(), what.to_owned());
+            tauri::async_runtime::spawn(async move { notify(&app, what) });
+        }
         return false;
     }
     let home = Url::parse(HOME).unwrap();

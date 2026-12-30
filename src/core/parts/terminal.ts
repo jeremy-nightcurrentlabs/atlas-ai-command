@@ -80,7 +80,7 @@ export const part: Part = {
 
     Object.assign(d.routes, {
       'GET /api/terminal': () => overview(),
-      'POST /api/terminal/allow': async (req: any) => { d.pin(req); const b = await d.readJson(req); term.setAllowed(b?.workspaceId, b?.allow); d.changed(); return overview(); },
+      'POST /api/terminal/allow': async (req: any) => { d.pin(req); const b = await d.readJson(req); term.setAllowed(b?.workspaceId, b?.allow); if (b?.allow === false) core.tools.endSession(g => g.risk === 'run' && g.place === b.workspaceId, 'commands were switched off there'); d.changed(); return overview(); },
       // Careful commands: { mode: 'brains' | 'all' | 'off' }, or { workspaceId, fullRights: true | false } for one workspace.
       'POST /api/terminal/careful': async (req: any) => {
         d.pin(req);

@@ -9,6 +9,9 @@ What you can do with it:
 * Read answers with tables, lists and code, and save files and code to your phone
 * On your own phone, see what Atlas is doing and answer its questions
 * Keep a list of several PCs, and stay signed in to them
+* On your own phone, get a notification when Atlas needs your answer or has finished something. This is off until you switch it on.
+
+About notifications: no server and no Google service sends them. While they are on, the app keeps a line open to your PC and shows that it does. The phone has to reach the PC, on your home Wi-Fi or with Tailscale. It uses some battery, and in deep sleep Android may hand them over late.
 
 How it stays private:
 

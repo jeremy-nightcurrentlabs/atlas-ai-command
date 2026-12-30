@@ -58,6 +58,8 @@ export type ToolDef = {
   onlyLooks?: boolean;
   /** true: it leaves something that speaks later, or takes that away, so after such words it is asked about like what goes out. */
   lasts?: boolean;
+  /** What else makes it this tool and no other, such as the address it sends to or the program it runs. A yes for the session ends when it changes. Never shown. */
+  made?: string;
   everyone?: boolean;           // true: people other than the owner may use it too (default: owner only)
   /** Not offered when this returns false. */
   available?(ctx: ToolCtx): boolean;

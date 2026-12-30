@@ -17,6 +17,33 @@ It is built with [Tauri](https://tauri.app). The desktop app is a different prog
 After that the app opens that PC by itself. The arrow at the top left leads to the list of your PCs, and so does Android's own way back.
 The page of your own phone has two sides, **Overview** and **Chat**, with the switch at the top. **Sign out** is in the menu with the three dots.
 
+### Notifications on Android
+
+They are off. To switch them on, open the page of your own phone, then the menu with the three dots, and press **Notifications**. Android then
+asks whether Atlas may show them. From then on the phone says:
+
+- **Atlas needs your answer**, when a question waits for your yes or no. A tap opens the app, where you read it and answer. There is no "yes" in the
+  notification itself. When the question is answered elsewhere, it goes away.
+- **Finished**, when something you asked for on the phone or in a workspace took longer than 15 seconds, or when a training has ended.
+
+There is no server of ours that could send them, and nothing goes through Google. So the phone itself keeps one line open to your PC, and as long as it
+does, Android shows **Watching** with the name of the PC and a button **Turn off**. What that means:
+
+- **The phone has to reach the PC:** on your home Wi-Fi, or anywhere with Tailscale or a VPN on. Otherwise nothing arrives. The app tries again by itself, at
+  least every 5 minutes while the phone is awake, and at once when a network comes back. Questions that still wait then are shown.
+  To a PC without **Encrypt the link** it speaks only while a VPN such as Tailscale is on, on this phone itself.
+  Most questions count as No when nobody answers for 5 minutes.
+- **Battery:** a word comes from the PC every 25 seconds, and more while Atlas writes. That uses some battery all day,
+  more on mobile data than on Wi-Fi. We have not measured how much. Android shows it under Settings, Battery.
+- **They can be late.** The app does not keep the phone awake. When it has been lying still for long, or saves battery, Android may hold back what arrives. If that
+  bothers you, set the battery use of Atlas to **Unrestricted** in Android's settings. Some makers of phones end such apps all the same.
+- **After a restart of the phone** nothing is watched until you open the app once.
+- One PC at a time: switching them on for another PC ends them for the first.
+- On the lock screen only "Atlas needs your answer" is shown where Android hides private contents. What it is about is not.
+- Signing out, taking the PC off the list, or taking the phone away on the PC ends them.
+
+On an iPhone there are none: iOS lets no app hold such a line open.
+
 Files a model made for you are saved in **Downloads** on Android, and in the Files app under **Atlas** on an iPhone.
 
 What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-own-phone). Guests see the page for asking, and nothing else.
@@ -32,6 +59,7 @@ What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-
 | `src-tauri/src/own.rs`, `android/OwnPc.kt` | Accept that certificate and no other, on an iPhone and on Android |
 | `src-tauri/src/lib.rs` | The window: it stays on the PC you chose |
 | `src-tauri/src/on-pc.js` | Adds the way back to the page of a PC, and what Android's way back does there |
+| `android/Watch.kt` | Notifications: keeps the line to the PC, as a program of its own beside the app |
 | `android/` | What Android needs beside that |
 | `prepare.mjs` | Makes the Android and iPhone projects new for each build. They are not kept in git |
 | `test/try-app.mjs` | Uses the real app the way a person does |
@@ -39,8 +67,9 @@ What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-
 What keeps it safe:
 
 - It opens addresses of home networks, VPNs and Tailscale, never an address on the internet, and a page can't lead it elsewhere.
-- A page from a PC can't call the app. Only the app's own page may.
-- The sign-in is a cookie on the phone. It is not copied into backups on Android.
+- A page from a PC can't call the app. Only the app's own page may. On Android the page can ask to switch notifications on or off, only for the very PC that is
+  shown, and only after a touch. It can't name an address.
+- The sign-in is a cookie on the phone. It is not copied into backups on Android. While notifications are on, a copy of it is in the app's private folder.
 - On home Wi-Fi with **Encrypt the link**, the PC uses a certificate of its own. The app accepts only the one the PC proved with your code.
 - An invitation without **Encrypt the link** is not encrypted on home Wi-Fi, as with any browser. Tailscale and VPNs encrypt by themselves.
 

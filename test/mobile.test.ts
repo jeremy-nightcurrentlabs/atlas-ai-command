@@ -34,6 +34,10 @@ test('the apps agree with the core about its name, its port and which addresses 
   // The proof of a certificate is made in door.ts and checked in look.rs. A code of the owner begins the same way in both.
   for (const words of ['atlas door certificate', '/api/vouch']) { assert.ok(door.includes(words)); assert.ok(look.includes(words)); }
   assert.equal(/const OWN: &str = "([^"]+)";/.exec(look)?.[1], /const OWN = '([^']+)';/.exec(read('src', 'core', 'phones.ts'))?.[1]);
+  // Watch.kt keeps a line to the PC for notifications, only to an address the app itself would open.
+  assert.match(read('mobile', 'android', 'Watch.kt'), /a == 10 \|\| \(a == 172 && b in 16\.\.31\) \|\| \(a == 192 && b == 168\) \|\| \(a == 100 && b in 64\.\.127\)/);
+  assert.match(read('mobile', 'android', 'Watch.kt'), /private fun ask\([^\n]*\n\s*if \(!closed\(\)\) throw/, 'and without encryption only through a VPN');
+  assert.match(address, /ip\.is_private\(\) \|\| \(a == 100 && \(64\.\.128\)\.contains\(&b\)\)/);
   const page = read('src', 'ui', 'member', 'index.html');
   assert.match(page, /<header class="bar">/, 'on-pc.js puts the way back there'); assert.match(page, /id="code"/, 'on-pc.js fills in the code there');
 });

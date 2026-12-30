@@ -4,12 +4,17 @@ import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import type { Store } from '../store.ts';
 import { aiLog, plainReason } from '../log.ts';
-import type { Guards } from '../guards.ts';
+import { SCREENS, type Guards } from '../guards.ts';
+import { FILES, SessionYes, printOfTool, type Kind, type Place, type Rights } from './session.ts';
+import { everyCommand, everyFile, everyUse, everywhere, exactCommand } from './covers.ts';
 import type { ToolCall, ToolCtx, ToolDef, ToolPolicy, ToolRisk } from './types.ts';
 
 class ToolError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
 
-export type Approval = { id: string; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; userId: string; jobId?: string; root?: string; space: string; askedAt: number };
+/** How long a yes may last, beyond this once. what: a full sentence saying exactly what it would cover. */
+export type Scope = { id: 'session' | 'always'; what: string };
+/** answer: the answer the question belongs to. scopes: the longer yeses that are possible for it, if any. */
+export type Approval = { id: string; answer?: string; scopes: Scope[]; tool: string; title: string; group: string; risk: ToolRisk; summary: string; detail?: string; canTrust?: boolean; remote?: string; canJob?: boolean; reads?: boolean; warn?: string; userId: string; jobId?: string; root?: string; space: string; askedAt: number; until: number };
 const NAME = /^[a-z][a-z0-9_]{1,47}$/;
 const MAX_RESULT = 60_000;                   // characters of a tool's answer handed back to the brain
 const DEFAULT: Record<ToolRisk, ToolPolicy> = { look: 'allow', change: 'ask', outside: 'ask', run: 'ask' };
@@ -32,18 +37,31 @@ const JOB_YES = new Set(['write_file', 'edit_file', 'make_folder']);
 const REMOTE_GROUPS = new Set(['Files', 'Code map', 'Commands', 'GitHub', 'Everyday', 'Helpers']);
 /** Tools that look beyond the open workspace. */
 const REMOTE_NOT = new Set(['list_workspaces']);
-type Deps = { store: Store; guards?: Guards; allowedFor?: (userId: string, tool: ToolDef) => boolean; askTimeoutMs?: number };
+/** Where the owner's own work comes from: this PC's screens and the owner's phones. A yes for the session counts for nothing else. */
+const OWNER_SPACES = new Set([...SCREENS, 'phone']);
+/** Tools whose words come from somewhere else. What they call a workspace is not one of Atlas's. */
+const FOREIGN = new Set(['Connectors', 'Your own tools']);
+/** A name inside a sentence for the owner: nothing hides in it, and it cannot end the quotation marks early. */
+const quoted = (s: string) => `"${visible(s).replace(/["\u201C\u201D\u201E\u201F\uFF02]/g, '\'').slice(0, 120)}"`;
+type Deps = { store: Store; guards?: Guards;
+  /** The workspace a request means, found as the tools find it. Throws when there is none. */
+  place?: (named: unknown, ctx: ToolCtx) => Place;
+  /** A workspace as it is now, or null. */
+  workspace?: (id: string) => Place | null;
+  /** The rights a command of this request gets there. */
+  rights?: (workspaceId: string, ctx: ToolCtx) => Rights; allowedFor?: (userId: string, tool: ToolDef) => boolean; askTimeoutMs?: number };
 
 export class Tools extends EventEmitter {
   private d: Deps;
   private defs = new Map<string, ToolDef>();
-  private waiting = new Map<string, Approval & { done: (ok: boolean) => void; trustKey: string | null }>();
+  private waiting = new Map<string, Omit<Approval, 'scopes'> & { done: (ok: boolean) => void; trustKey: string | null; def: ToolDef; ctx: ToolCtx; args: Record<string, any>; first: Kind | null }>();
+  private session: SessionYes;                   // what the owner allowed until Atlas closes
   private yes = new Map<string, number>();       // answers for which the owner said yes to every file change
   private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
   private away = new Set<string>();            // answers in which a question was not answered in time
   private wary = new Set<string>();              // answers that have read words of strangers (email): what goes out or runs is asked about
   private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
-  constructor(d: Deps) { super(); this.d = d; }
+  constructor(d: Deps) { super(); this.d = d; this.session = new SessionYes(id => this.d.workspace?.(id) ?? null, k => this.covered(k)); }
 
   /** The owner can turn kinds of things off in a chat room: true when this tool is one of them there. */
   barred: ((tool: string, space: string) => boolean) | null = null;
@@ -56,11 +74,17 @@ export class Tools extends EventEmitter {
   }
   unregister(name: string) { if (this.defs.delete(name)) this.emit('change'); }
   get(name: string) { return this.defs.get(name); }
+  /** A new tool takes this name. Nothing the owner chose for the one that had it before counts for it. */
+  forget(name: string) {
+    const { [name]: had, ...rest } = this.d.store.getSetting<Record<string, ToolPolicy>>('tools.policy', {});
+    if (had) this.d.store.setSetting('tools.policy', rest);
+    this.endSession(g => g.kind === name, 'another tool has that name now');
+  }
 
   // ---------- the owner's choices
 
   enabled(): boolean { return this.d.store.getSetting('tools.enabled', true) === true; }
-  setEnabled(v: unknown) { if (typeof v !== 'boolean') throw new ToolError(400, 'Yes or no is needed'); this.d.store.setSetting('tools.enabled', v); this.emit('change'); }
+  setEnabled(v: unknown) { if (typeof v !== 'boolean') throw new ToolError(400, 'Yes or no is needed'); this.d.store.setSetting('tools.enabled', v); if (!v) this.endSession(() => true, 'tools were switched off'); this.emit('change'); }
   policy(def: ToolDef): ToolPolicy {
     const set = this.d.store.getSetting<Record<string, ToolPolicy>>('tools.policy', {})[def.name];
     const p = set === 'ask' || set === 'allow' || set === 'off' ? set : def.usual ?? DEFAULT[def.risk];
@@ -73,6 +97,10 @@ export class Tools extends EventEmitter {
     const all = { ...this.d.store.getSetting<Record<string, ToolPolicy>>('tools.policy', {}) };
     if (p === 'default') delete all[name]; else all[name] = p;
     this.d.store.setSetting('tools.policy', all);
+    const def = this.defs.get(name)!, words = { ask: 'asks every time', allow: 'is allowed without asking', off: 'is off', default: 'is as it was in the beginning' }[p];
+    this.d.store.logChange('owner', `The tool ${quoted(def.title)} ${words}`, null, null);
+    // An owner who wants to be asked is asked, also where they had said yes for this session.
+    if (p !== 'allow') this.endSession(g => g.kind === this.kindOf(def), '');
     this.emit('change');
   }
 
@@ -94,12 +122,83 @@ export class Tools extends EventEmitter {
     if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
     if (def.neverFree) return true;
     // An email may try to talk a model into sending something away. What the owner allowed for ordinary work does not count here; a lifted safeguard does.
-    if ((def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? '')) return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
+    if (this.heedful(def, ctx)) return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
     if (p !== 'ask') return false;
     // The owner lets their own models work freely in this workspace, or already said yes to this. Anything unclear is asked about.
     if (def.free && g?.mayBeFree(ctx)) { try { if (def.free(args, ctx)) return false; } catch { /* asked about */ } }
+    // "Yes, for this session" covers this kind of thing in this place.
+    { const k = this.sessionKind(def, ctx, args); if (k && this.session.covers(k)) return false; }
     return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
   }
+  /** Has this answer read words of strangers, and is this something that goes out, runs or lasts? */
+  private heedful(def: ToolDef, ctx: ToolCtx) { return (!!def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? ''); }
+
+  // ---------- "yes, for this session"
+
+  private kindOf(def: ToolDef) { return JOB_YES.has(def.name) && def.group === 'Files' && def.risk === 'change' ? FILES : def.name; }
+  /** The workspace this use is really about, whatever the request itself is about. null: none. Throws when it cannot be told. */
+  private placeOf(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Place | null {
+    if (FOREIGN.has(def.group)) return null;
+    const names = Object.hasOwn(def.parameters.properties, 'workspace');
+    if (!names && !(this.inWorkspace(def) && ctx.workspaceId)) return null;
+    if (!this.d.place) throw new Error('not known');
+    return this.d.place(names ? args.workspace : undefined, ctx);
+  }
+  /**
+   * What a yes for the session would cover for this use, or null when there can be none: only what the owner asks on this
+   * PC's screens or their phone, now, by their own models, and never what must be looked at each time.
+   */
+  private sessionKind(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Kind | null {
+    if (!ctx.isOwner || ctx.remote || this.strict(ctx) || ctx.later || !OWNER_SPACES.has(ctx.space)) return null;
+    if (def.neverFree || this.heedful(def, ctx)) return null;
+    // It brings in words of strangers and goes out as well: from the second use on it would be asked about anyway.
+    if (def.theirs && def.risk === 'outside' && !def.onlyLooks) return null;
+    // What it leaves is carried out later, with nobody there, and outlasts the session: the owner reads each one.
+    if (def.alwaysAsk && def.lasts) return null;
+    let place: Place | null, rights: Rights | null = null;
+    try { place = this.placeOf(def, ctx, args); if (place && def.risk === 'run') rights = this.d.rights?.(place.id, ctx) ?? 'refused'; } catch { return null; }
+    // In a whole drive or a system folder Atlas always asks.
+    if (place?.wide || rights === 'refused') return null;
+    const kind = this.kindOf(def);
+    return { kind, title: kind === FILES ? 'Write files' : def.title, risk: def.risk, place, rights, print: kind === FILES ? FILES : printOfTool(def) };
+  }
+  /** What such a yes covers, in words. */
+  private covered(k: Kind): string {
+    const w = k.place ? quoted(k.place.name) : '';
+    return k.kind === FILES ? everyFile(w) : k.kind === 'run_command' ? everyCommand(w, k.rights === 'full') : everyUse(quoted(k.title), w, k.risk);
+  }
+  /** Which longer yeses are possible for a question, as things are at this moment. */
+  private scopesOf(w: { def: ToolDef; ctx: ToolCtx; args: Record<string, any>; trustKey: string | null; tool: string; first: Kind | null }): Scope[] {
+    const def = this.defs.get(w.tool), { ctx, args } = w;
+    if (!def || printOfTool(def) !== printOfTool(w.def) || !ctx.isOwner || ctx.remote || this.strict(ctx)) return [];
+    const out: Scope[] = [], k = this.policy(def) === 'ask' ? this.sessionKind(def, ctx, args) : null, was = w.first;
+    // What the owner reads is what they say yes to: not when the name means another folder by now, or commands get other rights.
+    if (k && was && k.place?.id === was.place?.id && k.place?.path === was.place?.path && k.rights === was.rights) out.push({ id: 'session', what: this.covered(k) });
+    if (def.neverFree || this.heedful(def, ctx)) return out;
+    if (!def.alwaysAsk && def.risk !== 'run') {
+      out.push({ id: 'always', what: this.everywhere(def) });
+    } else if (w.trustKey) out.push({ id: 'always', what: this.exactly(def, ctx, args) });
+    return out;
+  }
+  private everywhere(def: ToolDef) { return everywhere(quoted(def.title), def.risk, !!def.everyone); }
+  private exactly(def: ToolDef, ctx: ToolCtx, args: Record<string, any>) {
+    let w = ''; try { const p = this.placeOf(def, ctx, args); if (p) w = quoted(p.name); } catch { /* without a name */ }
+    return exactCommand(w);
+  }
+  /** What is allowed for this session. */
+  allowedNow() { return this.session.view(); }
+  /** Takes one of them back. */
+  takeBack(id: string) { if (!this.endSession(g => g.id === id, '')) throw new ToolError(404, 'That is not on the list'); }
+  /** Ends every yes for the session that fits. why: said in the record. Answers how many there were. */
+  endSession(which: Parameters<SessionYes['end']>[0], why: string): number {
+    const gone = this.session.end(which);
+    for (const what of gone) this.d.store.logChange('owner', `No longer allowed for this session${why && ` (${why})`}: ${what}`, null, null);
+    if (gone.length) this.emit('change');
+    return gone.length;
+  }
+  /** A workspace was changed or removed. */
+  workspacesChanged() { if (this.session.check()) this.emit('change'); }
+
   /** What a brain is told about a tool. A model on another PC works in the open workspace only, so it is not told it could name one. */
   describe(def: ToolDef, ctx: ToolCtx): ToolDef {
     if (!this.strict(ctx) || !Object.hasOwn(def.parameters.properties, 'workspace')) return def;
@@ -114,7 +213,7 @@ export class Tools extends EventEmitter {
   /** For screens: every tool, with the owner's choice for it. */
   list() {
     return { enabled: this.enabled(), tools: [...this.defs.values()].map(d => ({ name: d.name, title: d.title, group: d.group, risk: d.risk, everyone: !!d.everyone, alwaysAsk: !!d.alwaysAsk, description: d.description, policy: this.policy(d), usual: d.usual ?? DEFAULT[d.risk] })),
-      waiting: this.approvals(), trusted: this.trusted() };
+      waiting: this.approvals(), trusted: this.trusted(), session: this.allowedNow() };
   }
 
   // ---------- exact things the owner said need no question any more
@@ -129,21 +228,45 @@ export class Tools extends EventEmitter {
     if (list.length >= 200) throw new ToolError(409, 'That is a lot of things allowed without asking. Remove some on the Tools screen first.');
     this.d.store.setSetting('tools.trusted', [...list, { id: crypto.randomBytes(6).toString('hex'), tool, print, words: words.slice(0, 400), at: Date.now() }]);
   }
+  /** Tools the owner chose to allow without asking. */
+  allowedTools(): { name: string; title: string; what: string }[] {
+    const set = this.d.store.getSetting<Record<string, ToolPolicy>>('tools.policy', {});
+    return [...this.defs.values()].filter(d => Object.hasOwn(set, d.name) && set[d.name] === 'allow' && this.policy(d) === 'allow').map(d => ({ name: d.name, title: d.title, what: this.everywhere(d) }));
+  }
   untrust(id: string) {
     const list = this.trustedList();
     if (!list.some(t => t.id === id)) throw new ToolError(404, 'That is not on the list');
-    this.d.store.setSetting('tools.trusted', list.filter(t => t.id !== id)); this.emit('change');
+    this.d.store.setSetting('tools.trusted', list.filter(t => t.id !== id));
+    this.d.store.logChange('owner', 'A command that was allowed without asking is asked about again', null, null); this.emit('change');
   }
 
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
   jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); }
-  approvals(): Approval[] { return [...this.waiting.values()].map(({ done, trustKey, ...a }) => a); }
-  /** The owner's answer. `always` remembers "allow" for this tool from now on. */
-  answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown): boolean {
+  approvals(): Approval[] { return [...this.waiting.values()].map(w => { const { done, trustKey, def, ctx, args, first, ...a } = w; return { ...a, scopes: this.scopesOf(w) }; }); }
+  /**
+   * The owner's answer. `always` remembers "allow" for this tool from now on. `more.scope`: one of the longer yeses the question
+   * offers. One that is not possible is refused, never quietly made smaller or bigger. `more.by`: the phone it came from.
+   */
+  answer(id: string, allow: unknown, always?: unknown, trust?: unknown, job?: unknown, more: { scope?: unknown; by?: { id: string; name: string } } = {}): boolean {
     const w = this.waiting.get(id);
     if (!w) return false;
+    const { scope } = more;
+    if (scope !== undefined && scope !== 'session' && scope !== 'always') throw new ToolError(400, 'Choose once, for this session or always');
+    if (allow === true && scope !== undefined) {
+      if (!this.scopesOf(w).some(s => s.id === scope)) throw new ToolError(409, 'That answer is not possible for this question. Say yes once, or no.');
+      const from = more.by ? `, said on the phone ${quoted(more.by.name)}` : '';
+      if (scope === 'session') {
+        const k = this.sessionKind(w.def, w.ctx, w.args)!;
+        this.session.grant(k, more.by?.id);
+        this.d.store.logChange('owner', `Allowed for this session${from}: ${this.covered(k)}`, null, null);
+      } else if (this.defs.get(w.tool)!.alwaysAsk || w.def.risk === 'run') { this.trust(w.tool, w.trustKey!, w.summary); this.d.store.logChange('owner', `Allowed from now on${from}: ${this.exactly(w.def, w.ctx, w.args)}`, null, null); }
+      else this.setPolicy(w.tool, 'allow');
+      this.covering(w, scope);          // questions of the same kind that already wait
+      w.done(true);
+      return true;
+    }
     if (allow === true && job === true && w.canJob && w.jobId) {
       const answer = w.root ?? w.jobId;
       this.yes.set(answer, Date.now());
@@ -163,14 +286,24 @@ export class Tools extends EventEmitter {
     w.done(allow === true);
     return true;
   }
-  private ask(def: ToolDef, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string, wait = 1): Promise<boolean | 'nobody'> {
+  /** Answers the other questions of the same kind that already wait and are covered by the owner's yes now. */
+  private covering(w: { id: string; def: ToolDef; tool: string; trustKey: string | null }, scope: 'session' | 'always') {
+    for (const o of [...this.waiting.values()]) {
+      if (o.id === w.id || this.strict(o.ctx) || o.ctx.remote || !o.ctx.isOwner) continue;
+      const same = scope === 'session' ? this.kindOf(o.def) === this.kindOf(w.def) : o.tool === w.tool;
+      if (!same) continue;
+      const known = scope === 'always' && o.trustKey !== null && o.trustKey === w.trustKey;
+      if (known || !this.mustAsk(o.def, o.ctx, o.args)) o.done(true);
+    }
+  }
+  private ask(def: ToolDef, args: Record<string, any>, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string, wait = 1): Promise<boolean | 'nobody'> {
     return new Promise(resolve => {
       const id = crypto.randomBytes(8).toString('hex');
       const finish = (ok: boolean | 'nobody') => { if (!this.waiting.delete(id)) return; clearTimeout(timer); ctx.signal.removeEventListener('abort', onAbort); this.emit('change'); resolve(ok); };
       const onAbort = () => finish(false);
-      const timer = setTimeout(() => finish('nobody'), (this.d.askTimeoutMs ?? 5 * 60_000) * wait);
+      const ms = (this.d.askTimeoutMs ?? 5 * 60_000) * wait, timer = setTimeout(() => finish('nobody'), ms);
       ctx.signal.addEventListener('abort', onAbort);
-      this.waiting.set(id, { id, tool: def.name, title: def.title, group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), space: ctx.space, askedAt: Date.now(), done: finish, trustKey });
+      this.waiting.set(id, { id, tool: def.name, title: visible(def.title), group: def.group, risk: def.risk, summary, ...(detail ? { detail } : {}), ...(warn ? { warn } : {}), canTrust: !!trustKey, ...(ctx.remote ? { remote: ctx.remote } : {}), canJob: this.canJob(def, ctx), ...(this.readsAsk(def, ctx) ? { reads: true } : {}), userId: ctx.userId, jobId: ctx.jobId, ...(ctx.root ? { root: ctx.root } : {}), ...(ctx.root ?? ctx.jobId ? { answer: ctx.root ?? ctx.jobId } : {}), space: ctx.space, askedAt: Date.now(), until: Date.now() + ms, done: finish, trustKey, def, ctx, args, first: this.sessionKind(def, ctx, args) });
       this.emit('change');
       this.emit('ask', id);
     });
@@ -241,7 +374,7 @@ export class Tools extends EventEmitter {
       const answer = ctx.root ?? ctx.jobId, same = this.print(def.name, JSON.stringify(args));
       if (!known && answer && this.noes.get(answer)?.has(same)) return { ok: false, text: 'The owner was already asked exactly this during this answer and did not say yes, so it was not done and they are not asked again. Go on without it, and say in your answer what was left out.' };
       // Nobody answered a question of this answer: the next ones wait a fifth as long, until one is answered.
-      const said = known || await this.ask(def, summary, ctx, key, detail, warn, answer && this.away.has(answer) ? 0.2 : 1);
+      const said = known || await this.ask(def, args, summary, ctx, key, detail, warn, answer && this.away.has(answer) ? 0.2 : 1);
       if (answer) { if (said === 'nobody') this.away.add(answer); else if (!known) this.away.delete(answer); }
       if (said !== true) {
         if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };

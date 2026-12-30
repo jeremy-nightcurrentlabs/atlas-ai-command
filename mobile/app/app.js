@@ -125,8 +125,14 @@ window.atlasBack = () => {
   else toList();
   return true;
 };
+/** A notification was touched (MainActivity.kt). Only a PC that is on the list is opened. */
+window.atlasOpen = address => {
+  const pc = pcs().find(p => p.address === address);
+  if (pc) connect(pc);
+  return !!pc;
+};
 // Coming back with the back gesture shows this page as it was left, while it was still opening a PC.
 addEventListener('pageshow', e => { if (e.persisted) { turn++; waiting(); draw(); } });
 
 draw();
-invoke('first_start').then(first => { const [last] = pcs(); if (first && last) connect(last); });
+invoke('first_start').then(first => { const [last] = pcs(); if (first && last && !turn) connect(last); });

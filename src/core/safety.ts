@@ -104,6 +104,8 @@ export class Safety {
   mail: (() => { mailboxes: string[]; sends: boolean; trusted: number }) | null = null;
   /** Set by the core: what else is forgotten when the owner deletes the records. */
   onForget: (() => void) | null = null;
+  /** Set by core.ts: a PIN was turned on or changed. */
+  onPin: (() => void) | null = null;
   private d: Deps;
   private tickets = new Map<string, number>();   // who has entered the PIN, and until when
   private codes = new Map<string, number>();
@@ -225,6 +227,7 @@ export class Safety {
     const had = this.pinSet();
     this.d.store.run("INSERT INTO settings (key, value) VALUES ('safety.pin', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", value);
     this.d.store.logChange('owner', had ? 'PIN changed' : 'PIN for changes turned on', null, null);
+    this.onPin?.();
     this.tickets.clear();
     return this.newTicket();
   }

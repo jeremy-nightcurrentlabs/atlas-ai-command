@@ -2,7 +2,7 @@
 // Files on the left, the viewer and editor in the middle, "Ask Atlas" on the right.
 import { h, swap, api, modal, confirmBox, toast, act, plainReason, plural, bytes, when, ago, plainBrain } from './util.js';
 import { icon } from './icons.js';
-import { toolLine, usedLine, toolNow } from './approvals.js';
+import { toolLine, usedLine, toolNow, place, sync as showQuestion } from './approvals.js';
 import { makeEditor, languageWord } from './ws-editor.js';
 import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
@@ -124,6 +124,14 @@ export function init(rootEl, liveBus) {
   live.on('state', s2 => { const now = !!s2?.guards?.lifted?.some(g => g.id === 'folders'); if (foldersLifted !== now) { const first = foldersLifted === null; foldersLifted = now; if (!first && loaded && st.list.some(w => w.wide)) loadList(); } });
   term = makeTerminal({ live, get: () => ws(), allowChanges: btn => changeMode(btn), onOpen: open => { root.querySelector('.ws')?.classList.toggle('term-open', open); if (open && els.ws) applyCols(); } });
   window.addEventListener('resize', () => { if (els.ws?.isConnected) applyCols(); });
+  // A question of Atlas stands at the end of the answer it belongs to, also when that is in the workspace that is not on screen.
+  place({ find: id => turnOf(id)?.askEl, has: id => !!turnOf(id), follow: card => askFollow.show(card), go: async id => {
+    location.hash = '#/workspace';
+    const there = [...talks].find(([, t]) => t.turns.some(x => x.jobId === id));
+    if (there) await openWorkspace(there[0]);
+    if (cols.askShut) setCols({ askShut: false });
+    showQuestion();
+  } });
   window.addEventListener('beforeunload', e => { if (st.tabs.some(t => t.dirty)) { e.preventDefault(); e.returnValue = ''; } });
 }
 
@@ -282,6 +290,7 @@ function layout() {
   applyCols();
   term.refresh();
   renderPicker(); renderSide(); renderTabs(); renderViewer(); renderAskHead(); renderAskLog(); renderAskForm();
+  showQuestion();
 }
 
 // ---------------- the columns: handles to drag, folding away, the wide reading layout ----------------
@@ -326,6 +335,7 @@ function setCols(change) {
   window.atlasKeep.set('atlas.ws.cols', JSON.stringify(cols));
   applyCols();
   renderAskHead();
+  showQuestion();
   // Bring the keyboard to the button that undoes what was just done.
   const key = change.sideShut === true ? 'ws-side-open' : change.sideShut === false ? 'ws-side-shut' : change.askShut === true ? 'ws-ask-open' : change.askShut === false ? 'ws-ask-shut' : 'ws-ask-wide';
   els.ws.querySelector(`[data-key="${key}"]`)?.focus({ preventScroll: true });
@@ -1514,7 +1524,7 @@ function renderAskLog() {
   keepNodes(els.askLog, st.ask.turns.flatMap(t => {
     t.meEl ||= h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.question }),
       t.withFile ? h('div', { class: 'ws-turn-file' }, icon('file', 13), h('span', { text: `with ${t.withFile}` })) : null, seenLines(t.seen), thumbs(t.shots));
-    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.bodyEl, t.extraEl); }
+    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.askEl = h('div', { class: 'approval-slot' }); t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.bodyEl, t.extraEl, t.askEl); }
     const whoKey = t.brain + '|' + (t.ranOn || '');
     if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, h('span', { text: plainBrain(t.brain, t.ranOn) }), t.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${t.ranOn}` })) : null); }
     // the words

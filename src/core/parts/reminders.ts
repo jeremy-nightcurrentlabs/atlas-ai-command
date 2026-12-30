@@ -129,7 +129,7 @@ function install(d: PartDeps) {
   // the owner sees the whole text and the times first, every time, and only the owner's brain is offered this.
   const repeatWords = (r: unknown) => (r === undefined || r === 'none' ? 'once' : r === 'weekdays' ? 'every weekday' : `repeating ${String(r)}`);
   core.tools.register({
-    name: 'schedule_request', title: 'Schedule a request', group: 'Reminders', risk: 'change', alwaysAsk: true,
+    name: 'schedule_request', title: 'Schedule a request', group: 'Reminders', risk: 'change', alwaysAsk: true, lasts: true,
     description: 'Schedules a request: at that time the text is given to a brain as a request from the owner and the owner is sent the answer. The owner is shown the text and the times and must agree. '
       + 'Give "when" as a local date and time like 2026-12-24T09:00, or "inMinutes". "repeat" may be none, daily, weekdays, weekly or monthly. The text can be up to 250 letters.',
     parameters: { type: 'object', required: ['text'], properties: {

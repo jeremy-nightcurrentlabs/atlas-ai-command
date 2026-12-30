@@ -110,6 +110,10 @@ async function android() {
     },
     front,
     ended,
+    /** Leaves the app the way a person does, and it goes on behind the home screen. */
+    leave: async () => { adb('shell', 'input', 'keyevent', 'KEYCODE_HOME'); await until('the home screen', () => !front().includes(APP), 60_000); },
+    /** Opens it again without ending it first: the same program, and the same page. */
+    back: async () => { adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`); await until('the app in front', () => front().includes(APP), 60_000); },
     pids,
     // 4 and 5: it crashed. 6: it hung.
     crashes: () => ends().filter(e => /reason=[456] \(/.test(e)),
@@ -342,6 +346,9 @@ try {
   await app.again();
   await until('the owner, still signed in', () => run(`return document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`), 60_000);
   await app.picture('8-owner');
+  // Notifications can only be switched where the app can keep a line open, and that is Android.
+  await run(`document.getElementById('menu-open').click();`); await sleep(300);
+  assert.equal(await run(`return !!document.getElementById('atlas-notify');`), !!app.adb); await run(`window.atlasBack();`);
   step('With the code for the owner\'s phone it shows what Atlas is doing, answers a question, and stays signed in');
   });
 
@@ -377,6 +384,60 @@ try {
   await app.again();
   await until('the owner at home, still signed in', () => run(`return location.href === ${JSON.stringify(home)} && document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`), 60_000);
   step('At home it needs no Tailscale: the code proves the PC, the line is encrypted, and the phone stays signed in');
+  });
+
+  // Notifications: the app keeps a line to the PC while something else is in front. Here it is the encrypted one, with the PC's own certificate.
+  if (app.adb) await part('notifications', async () => {
+    const adb = (...a) => app.adb('shell', ...a);
+    const service = () => adb(`dumpsys activity services ${APP}`), watches = () => /ServiceRecord\{[^}]*\.Watch\b/.test(service());
+    /** What Android shows of the app, each one with its number (Watch.kt) and its title. */
+    const shown = () => adb('dumpsys notification --noredact').split(/(?=NotificationRecord\()/).filter(r => r.startsWith('NotificationRecord(') && r.includes(`pkg=${APP} `))
+      .map(r => `${/ id=(-?\d+)/.exec(r)?.[1]}: ${/android\.title=\w+ \((.*)\)/.exec(r)?.[1]} | ${/android\.text=\w+ \((.*)\)/.exec(r)?.[1] ?? ''}`);
+    const has = words => () => shown().some(n => n.includes(words)), hasNot = words => () => !shown().some(n => n.includes(words));
+    const row = () => run(`const r = document.getElementById('atlas-notify'); return r && r.querySelector('.small').textContent;`);
+    const menu = async want => {
+      if (!await run(`return document.getElementById('menu').hasAttribute('open');`)) await run(`document.getElementById('menu-open').click();`);
+      await until(`"${want}" in the menu`, async () => await row() === want); await sleep(700);
+    };
+    // Only a touch on the screen counts, so the row is really touched. Where that misses, a key is pressed, which counts as well.
+    const press = async done => {
+      const [left, top] = app.corner(), [x, y, dots] = await run(`const r = document.getElementById('atlas-notify').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio];`);
+      adb('input', 'tap', String(Math.round(left + x * dots)), String(Math.round(top + y * dots)));
+      if (await until('the touch', done, 10_000).catch(() => false)) return;
+      console.log(`A touch at ${left}+${x}, ${top}+${y} (times ${dots}) did nothing, so a key and the page do it.`);
+      adb('input', 'keyevent', 'KEYCODE_SHIFT_LEFT'); await run(`document.getElementById('atlas-notify').click();`); await until('the switch', done, 10_000);
+    };
+    try {
+      if (Number(adb('getprop', 'ro.build.version.sdk')) >= 33) adb('pm', 'grant', APP, 'android.permission.POST_NOTIFICATIONS');
+      await until('the owner', () => run(`return document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`));
+      await menu('Off'); await app.picture('notify-1-menu');
+      await press(watches);
+      await until('the notification of the line', has('1: Watching'));
+      assert.match(service(), /isForeground=true/);
+      await app.leave(); await sleep(4000);
+      await ask('question');
+      await until('the question as a notification', has('Atlas needs your answer | Run a command in a workspace'), 45_000);
+      adb('cmd', 'statusbar', 'expand-notifications'); await sleep(1500); await app.picture('notify-2-question'); adb('cmd', 'statusbar', 'collapse');
+      await app.back();
+      await until('the question on the page', () => run(`return document.querySelector('.mg-ask .mg-what')?.textContent === 'npm test'`));
+      await until('its notification to go, because the page shows it', hasNot('Atlas needs your answer'));
+      await app.leave();
+      await until('it to come back, because nobody answered', has('Atlas needs your answer'), 45_000);
+      assert.equal(await ask('no'), '1');
+      await until('it to go, because it was answered on the PC', hasNot('Atlas needs your answer'), 45_000);
+      await ask('finished');
+      await until('a word about finished work', has('Finished: Herbs for a balcony'), 45_000);
+      await app.back(); await until('no question on the page', () => run(`return !document.querySelector('.mg-ask')`));
+      await menu('On'); await press(() => !watches());
+      await until('nothing of it to be left', () => !shown().length);
+      await menu('Off'); await run(`window.atlasBack();`);
+      assert.equal(app.crashes().length, 0, 'something of the app broke down');
+      step('Notifications: a question shows on the phone while the app is behind, goes when it is answered on the PC, and all of it ends when it is switched off');
+    } catch (e) {
+      console.log('Notifications of the app:', shown().join(' || ') || 'none', '\nIts service:', service().split('\n').slice(0, 25).join('\n'));
+      console.log(adb('logcat -d -v time Atlas:V AndroidRuntime:E ActivityManager:W "*:S" | tail -40'));
+      throw e;
+    }
   });
 
   // Another certificate at the same address: the app says so, and the web view itself refuses it too.

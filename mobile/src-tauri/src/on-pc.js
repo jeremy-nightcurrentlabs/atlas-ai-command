@@ -19,6 +19,30 @@
     const bar = document.querySelector('header.bar');
     if (bar) bar.prepend(back);
     else { style(back, { position: 'fixed', left: '4px', bottom: '4px', zIndex: '9' }); document.body.append(back); }
+    if (/Android/.test(navigator.userAgent)) notifying();
+  };
+
+  // A row in the menu that switches notifications for this PC, on the owner's own page only. Android itself does the work and checks it
+  // (MainActivity.kt). An iPhone lets no app hold a line open, so there it is missing.
+  const notifying = () => {
+    const menu = document.getElementById('menu'), list = document.getElementById('menu-list');
+    if (!menu || !list) return;
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), line = document.createElementNS(NS, 'path');
+    const row = document.createElement('button'), words = document.createElement('span'), name = document.createElement('span'), caption = document.createElement('span');
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '20', height: '20', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    line.setAttribute('d', 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4'); svg.append(line);
+    row.type = 'button'; row.id = 'atlas-notify'; row.className = 'sheet-row'; row.setAttribute('role', 'switch');
+    name.textContent = 'Notifications'; caption.className = 'small'; words.append(name, caption); row.append(svg, words);
+    let on = false;
+    window.atlasNotify = now => { on = now === true; caption.textContent = on ? 'On' : 'Off'; row.setAttribute('aria-checked', String(on)); };
+    window.atlasNotify(false);
+    row.addEventListener('click', () => { location.href = on ? 'atlas-notify:off' : 'atlas-notify:on'; });
+    new MutationObserver(() => {
+      if (!menu.hasAttribute('open')) return;
+      if (!document.body.dataset.page) { row.remove(); return; }       // a guest
+      if (list.lastChild !== row) list.append(row);
+      location.href = 'atlas-notify:ask';
+    }).observe(menu, { attributes: true, attributeFilter: ['open'] });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 

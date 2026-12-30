@@ -60,17 +60,23 @@ You can look after Atlas from your own phone. This is not an invitation: people 
 
 | On the phone you can | Only on the PC |
 | --- | --- |
-| See what is running, who asked, and which helpers are at work | Change settings, brains, tools and people |
-| See the Training Academy, tests, downloads and reminders | Start a training |
-| Read what waits for your permission, and say yes or no | Say "do not ask again" |
-| Stop work, pause Atlas, and pause, resume or end a training | Let another phone in |
-| Ask questions and make pictures | |
+| See what is running, who asked, and which helpers are at work | Change settings, brains and people |
+| See the Training Academy, tests, downloads and reminders | Add a workspace, or allow changes in one |
+| Read what waits for your permission, and say no, yes, yes for this session, or always | Lift a safeguard |
+| See what is allowed without asking, and take it back | Let another phone in |
+| Stop work, pause Atlas, and start, pause, resume or end a training | Set or change the PIN |
+| Ask questions, also with pictures, and make pictures | |
+| Have Atlas work in one of your workspaces, see what changed there, and undo it | |
 
-- **Set a PIN on the Safety screen.** Then a yes on the phone needs the PIN too. Without one, anyone who holds your unlocked
-  phone can say yes in your name.
-- Atlas waits about five minutes for an answer, then takes it as No. The phone shows a question while the page is open. It
-  does not notify you yet.
-- **Lost the phone?** Under **Your own phone** on the PC, press **Take off**. It is out at once.
+- **Set a PIN on the Safety screen.** Then a yes on the phone, undoing and training need the PIN too. Without one, anyone who
+  holds your unlocked phone can have work done on your PC in your name, commands included.
+- **Yes, for this session** covers one kind of thing in one workspace, until Atlas closes or for at most 12 hours. The question says
+  exactly what. It counts on the PC and on your phones.
+- In a folder where Atlas may work freely, it still asks about what you ask from the phone.
+- Atlas waits about five minutes for an answer, then takes it as No. The phone shows a question while the page is open. In the
+  Android app you can also switch on **Notifications** in the menu, see [the app](../mobile/README.md#notifications-on-android).
+- **Lost the phone?** Under **Your own phone** on the PC, press **Take off**. It is out at once. Then look at the Tools screen for
+  anything that was allowed always.
 - On your home Wi-Fi the line is encrypted with a certificate the PC made itself. The app checks with the code that the certificate
   is really the one of your PC, so it shows no warning. A browser cannot check that, so it warns the first time.
 - Home networks hand out a new address now and then. The door then closes, and Atlas asks you to choose again. Your phone needs a new

@@ -52,7 +52,8 @@ export const FIXED = [
   { title: 'No sexual content involving anyone under 18', why: 'This PC refuses it from everybody, you included. The check cannot be turned off.' },
   { title: 'The safeguards of other PCs', why: 'The person at each PC decides for that PC only. You cannot turn off theirs, and they cannot turn off yours.' },
 ];
-const SCREENS = new Set(['dashboard', 'workspace']);
+/** This PC's own screens. */
+export const SCREENS = new Set(['dashboard', 'workspace']);
 const MINUTES = [15, 60, 480];
 const FOREVER = 0;
 
@@ -99,6 +100,7 @@ export class Guards extends EventEmitter {
       const names = this.now().map(g => g.title);
       this.store.setSetting('guards.lifted', {});
       if (names.length) this.store.logChange('owner', `Safeguards put back: ${names.join('; ')}`, null, null);
+      this.emit('all back');                   // also ends what was allowed for this session (core.ts)
     } else {
       const g = GUARDS.find(x => x.id === b.id);
       if (!g) throw new GuardError(404, 'There is no such safeguard');

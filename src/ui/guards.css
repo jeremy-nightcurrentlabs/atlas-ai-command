@@ -64,9 +64,7 @@ dialog.confirm p.lift-after { margin: 12px 0 0; font-size: 15px; }
 .pool-hands h3 { margin: 0 0 4px; font: 650 16px/1.35 var(--font-body); letter-spacing: 0; text-transform: none; color: var(--text); }
 .pool-hands .question-sub { margin: 0 0 10px; }
 
-/* ---- the offer in the question a model asks, and in the Commands panel ---- */
-.approval-lift { margin-top: 6px; }
-.approval-lift .approval-note { margin: 0; }
+/* ---- the offer in the Commands panel ---- */
 .ws-lift { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); font-size: 14.5px; }
 .ws-lift p { margin: 0; flex: 1 1 260px; }
 .ws-lift.is-off { border-color: var(--pause); background: var(--pause-wash); }

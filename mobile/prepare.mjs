@@ -30,10 +30,26 @@ export function swap(text, from, to, where) {
   return text.replace(from, () => to);
 }
 export function manifest(xml) {
-  xml = swap(xml, '<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />', 'AndroidManifest.xml');
+  const may = name => `<uses-permission android:name="android.permission.${name}" />`;
+  // The last four are for notifications (android/Watch.kt): to show them, to keep a line to the PC, and to see when the network comes back.
+  xml = swap(xml, may('INTERNET'), ['INTERNET', 'ACCESS_LOCAL_NETWORK', 'POST_NOTIFICATIONS', 'FOREGROUND_SERVICE', 'FOREGROUND_SERVICE_SPECIAL_USE', 'ACCESS_NETWORK_STATE'].map(may).join('\n    '), 'AndroidManifest.xml');
+  // It runs as a program of its own, so that it goes on without the app and can not take the app down with it. None of Android's named
+  // purposes fits, and the special one has to be explained: people at Google Play read this.
+  xml = swap(xml, '</application>', `    <service
+            android:name=".Watch"
+            android:exported="false"
+            android:process=":watch"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Off until the user switches it on. Keeps one line open from this phone to the user's own PC on a private network, to say when the program there needs an answer or has finished work. There is no server in between that could send push messages." />
+        </service>
+    </application>`, 'AndroidManifest.xml');
   // The sign-in to a PC stays on this phone: it is not copied to a backup or to another phone.
   return swap(xml, 'android:usesCleartextTraffic="${usesCleartextTraffic}"', 'android:networkSecurityConfig="@xml/network_security_config"\n        android:allowBackup="false"\n        android:dataExtractionRules="@xml/data_extraction_rules"', 'AndroidManifest.xml');
 }
+/** lib.rs calls this by its name, which the build would otherwise shorten or leave out. */
+const KEEP = '-keepclassmembers class com.atlasaicommand.mobile.MainActivity {\n  public void atlasNotify(java.lang.String);\n}\n';
 /** Signs with the key named in the environment. Without one, the file stays unsigned. */
 export function gradle(kts) {
   kts = swap(kts, '    buildTypes {\n', `    signingConfigs {
@@ -82,9 +98,14 @@ const steps = {
     change(at('src-tauri', 'gen', 'android', 'app', 'build.gradle.kts'), gradle);
     fs.copyFileSync(at('android', 'network_security_config.xml'), path.join(main, 'res', 'xml', 'network_security_config.xml'));
     fs.writeFileSync(path.join(main, 'res', 'xml', 'data_extraction_rules.xml'), NO_COPY);
+    // Tauri's build takes every .pro file it finds there.
+    if (!fs.readFileSync(at('src-tauri', 'gen', 'android', 'app', 'build.gradle.kts'), 'utf8').includes('include("**/*.pro")')) throw new Error('build.gradle.kts no longer takes every .pro file. Look at mobile/prepare.mjs.');
+    fs.writeFileSync(at('src-tauri', 'gen', 'android', 'app', 'atlas.pro'), KEEP);
+    fs.mkdirSync(path.join(main, 'res', 'drawable'), { recursive: true });
+    fs.copyFileSync(at('android', 'ic_atlas.xml'), path.join(main, 'res', 'drawable', 'ic_atlas.xml'));
     const activity = path.join(main, 'java', 'com', 'atlasaicommand', 'mobile', 'MainActivity.kt');
     if (!fs.existsSync(activity)) throw new Error('MainActivity.kt is not where it was. Look at mobile/prepare.mjs.');
-    for (const f of ['MainActivity.kt', 'OwnPc.kt']) fs.copyFileSync(at('android', f), path.join(path.dirname(activity), f));
+    for (const f of ['MainActivity.kt', 'OwnPc.kt', 'Watch.kt']) fs.copyFileSync(at('android', f), path.join(path.dirname(activity), f));
   },
   ios() {
     steps.app();

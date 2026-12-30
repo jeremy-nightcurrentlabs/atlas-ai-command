@@ -36,11 +36,12 @@ export function init(el, l) {
   els.master = h('div', { class: 'panel choice-card', id: 'tools-master' });
   els.groups = h('div', { class: 'tools-groups', id: 'tools-groups' });
   els.recent = h('div', { class: 'panel', id: 'tools-recent' });
+  els.session = h('div', { class: 'panel', id: 'tools-session' });
   els.trusted = h('div', { class: 'panel', id: 'tools-trusted' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Tools' }),
       h('p', { class: 'lead', text: 'Tools let a brain do things for you while it answers, such as read a file or set a reminder. You decide what it may do.' })),
-    els.master, h('div', { class: 'panel', id: 'tools-your-browser' }, browserControl(l)), els.groups, els.trusted, h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)), els.recent,
+    els.master, h('div', { class: 'panel', id: 'tools-your-browser' }, browserControl(l)), els.groups, els.session, els.trusted, h('div', { class: 'panel', id: 'tools-browser' }, chromiumBlock(l)), els.recent,
     h('p', { class: 'tools-honest' }, icon('info', 18), h('span', { text: 'A brain only gets tools when you switch on "Let Atlas use tools" for a question. Atlas keeps which tool was used, by whom and when. It never keeps what was asked or answered.' })));
   live.on('tool', () => later());
   let seen = '';
@@ -60,11 +61,11 @@ async function load() {
 function render() {
   if (!view) {
     swap(els.master, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the tools...' }));
-    els.groups.hidden = els.recent.hidden = els.trusted.hidden = true;
+    els.groups.hidden = els.recent.hidden = els.session.hidden = els.trusted.hidden = true;
     return;
   }
-  els.groups.hidden = els.recent.hidden = els.trusted.hidden = false;
-  renderMaster(); renderGroups(); renderTrusted(); renderRecent();
+  els.groups.hidden = els.recent.hidden = els.session.hidden = els.trusted.hidden = false;
+  renderMaster(); renderGroups(); renderSession(); renderTrusted(); renderRecent();
 }
 
 // ---------------- the one switch over everything ----------------
@@ -112,7 +113,7 @@ function toolRow(t, off) {
       h('div', { class: 'tool-tags' }, riskTag(t.risk),
         t.everyone ? h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: 'Also for people you invited' })) : null,
         t.alwaysAsk ? h('span', { class: 'tag ask-tag', text: 'Always asks first' }) : null),
-      t.name === 'run_command' ? h('div', { class: 'row-sub', 'data-key': 'run-command-note', text: 'You can stop being asked for single commands when Atlas asks, or for a whole folder with "Change" on the Workspace screen.' }) : null),
+      t.name === 'run_command' ? h('div', { class: 'row-sub', 'data-key': 'run-command-note', text: 'You can stop being asked when Atlas asks: for this session, or always for one command. Or for a whole folder, with "Change" on the Workspace screen.' }) : null),
     h('div', { class: 'tool-choice' }, seg, usual));
 }
 
@@ -154,24 +155,54 @@ function renderGroups() {
     groupsOf().map(([name, list]) => groupCard(name, list)));
 }
 
-// ---------------- single things the owner said need no question ----------------
+// ---------------- what the owner said needs no question ----------------
+
+const titleOf = t => t.title || view.tools.find(x => x.name === t.tool)?.title || t.tool;
+/** One thing that is allowed, with the button that takes it back. */
+function allowedRow({ title, times, what, mono, key, word, back }) {
+  const btn = h('button', { type: 'button', class: 'btn small', 'data-key': key }, icon('hand', 15), h('span', { text: word }));
+  btn.addEventListener('click', () => act(btn, async () => { await back(); await load(); }));
+  return h('li', {},
+    h('div', { class: 'grow' },
+      h('div', { class: 'trusted-head' }, h('span', { class: 'strong', text: title }), times.map(t => h('time', { class: 'row-sub', text: t }))),
+      h('div', { class: `trusted-words${mono ? ' mono' : ''}`, text: what })),
+    btn);
+}
+
+let sessionEnds = 0;
+function renderSession() {
+  const list = (view.session || []).filter(s => !s.until || s.until > Date.now());
+  // One that runs out leaves the list by itself.
+  clearTimeout(sessionEnds);
+  const ends = list.map(s => s.until).filter(Boolean);
+  if (ends.length) sessionEnds = setTimeout(renderSession, Math.min(...ends) - Date.now() + 100);
+  swap(els.session,
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Allowed for this session' }), h('span', { class: 'panel-meta', text: list.length ? plural(list.length, 'thing') : '' })),
+    h('p', { class: 'question-sub', text: 'What you answered "Yes, for this session" to. It ends when Atlas closes, after 12 hours at most, or when you take it back.' }),
+    list.length
+      ? h('ul', { class: 'trusted-rows' }, list.map(s => allowedRow({
+        title: titleOf(s), times: [`since ${when(s.at)}`, s.until ? `until ${when(s.until)}` : 'until Atlas closes'], what: s.what, key: 'session-back-' + s.id, word: 'Take back',
+        back: async () => { await api(`/api/tools/session/${s.id}`, { method: 'DELETE' }); toast('Taken back: Atlas asks you again.'); },
+      })))
+      : h('p', { class: 'empty', text: 'Nothing right now.' }));
+}
 
 function renderTrusted() {
-  const list = view.trusted || [];
-  const title = t => t.title || view.tools.find(x => x.name === t.tool)?.title || t.tool;
+  const list = view.trusted || [], tools = view.tools.filter(t => t.policy === 'allow' && t.usual !== 'allow');
+  const n = list.length + tools.length;
   swap(els.trusted,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Allowed without asking' }), h('span', { class: 'panel-meta', text: list.length ? plural(list.length, 'thing') : '' })),
-    h('p', { class: 'question-sub', text: 'Single commands you told Atlas not to ask about again. Each is allowed only letter for letter, in its own workspace.' }),
-    list.length
-      ? h('ul', { class: 'trusted-rows' }, list.map(t => {
-        const back = h('button', { type: 'button', class: 'btn small', 'data-key': 'trusted-ask-' + t.id }, icon('hand', 15), h('span', { text: 'Ask me again' }));
-        back.addEventListener('click', () => act(back, async () => { await api(`/api/tools/trusted/${t.id}`, { method: 'DELETE', pinFor: 'ask you again about this command' }); toast('Saved: Atlas will ask you again before it does that.'); await load(); }));
-        return h('li', {},
-          h('div', { class: 'grow' },
-            h('div', { class: 'trusted-head' }, h('span', { class: 'strong', text: title(t) }), h('time', { class: 'row-sub', text: `allowed ${when(t.at)}` })),
-            h('div', { class: 'trusted-words mono', text: t.words })),
-          back);
-      }))
+    h('div', { class: 'panel-head' }, h('h2', { text: 'Always allowed' }), h('span', { class: 'panel-meta', text: n ? plural(n, 'thing') : '' })),
+    h('p', { class: 'question-sub', text: 'What you answered "Always" to, and tools you set to "Allow". A command is allowed only letter for letter, in its own workspace.' }),
+    n
+      ? h('ul', { class: 'trusted-rows' },
+        list.map(t => allowedRow({
+          title: titleOf(t), times: [`allowed ${when(t.at)}`], what: t.words, mono: true, key: 'trusted-ask-' + t.id, word: 'Ask me again',
+          back: async () => { await api(`/api/tools/trusted/${t.id}`, { method: 'DELETE', pinFor: 'ask you again about this command' }); toast('Saved: Atlas will ask you again before it does that.'); },
+        })),
+        tools.map(t => allowedRow({
+          title: t.title, times: [], what: 'Every use of this tool, on every screen and in chat rooms.', key: 'allowed-ask-' + t.name, word: 'Ask me again',
+          back: async () => { await api(`/api/tools/${t.name}/policy`, { method: 'POST', body: { policy: 'ask' }, pinFor: 'ask you again about this tool' }); toast(`Saved: "${t.title}" asks you first.`); },
+        })))
       : h('p', { class: 'empty', text: 'Nothing yet. Atlas asks before every command.' }));
 }
 

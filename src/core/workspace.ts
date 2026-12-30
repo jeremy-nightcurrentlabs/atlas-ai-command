@@ -125,7 +125,9 @@ export class Workspaces {
   private visible(p: string): boolean {
     try { realPath(p); fs.readdirSync(p); return true; } catch { return false; }
   }
-  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); }
+  /** Set by core.ts: called after a folder was added, changed or removed. */
+  onSaved: (() => void) | null = null;
+  private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); this.onSaved?.(); }
   get(id: string): Workspace {
     const w = this.listFor({ workspaceId: id }).find(x => x.id === id);
     if (!w) throw new WsError(404, 'That workspace does not exist');

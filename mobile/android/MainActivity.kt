@@ -1,6 +1,8 @@
 package com.atlasaicommand.mobile
 
+import android.app.NotificationManager
 import android.content.ContentValues
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
@@ -8,10 +10,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.util.Log
 import android.view.View
+import android.view.accessibility.AccessibilityManager
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
@@ -30,10 +35,12 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 
-/** What a phone needs beside the pages: room for the system bars, the question about the local network, the way back, and saving files. */
+/** What a phone needs beside the pages: room for the system bars, the question about the local network, the way back, saving files, and switching notifications (Watch.kt). */
 class MainActivity : TauriActivity() {
   private var page: WebView? = null
   private var asked = false
+  private var resumed = false
+  private var touched = 0L
 
   /**
    * Android's own way back. First the page closes what lies over it (atlasBack in on-pc.js and app.js). Otherwise it leads from a PC
@@ -63,6 +70,7 @@ class MainActivity : TauriActivity() {
     super.onWebViewHistoryChanged(webView)
     back.remove()
     onBackPressedDispatcher.addCallback(this, back)
+    tend()
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,6 +86,7 @@ class MainActivity : TauriActivity() {
     }
     paint(resources.configuration)
     askForLocalNetwork()
+    if (savedInstanceState == null) bring(intent)
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -90,6 +99,139 @@ class MainActivity : TauriActivity() {
   override fun onPause() {
     CookieManager.getInstance().flush()
     super.onPause()
+    resumed = false
+    tend()
+  }
+
+  override fun onResume() {
+    super.onResume()
+    resumed = true
+    tend()
+  }
+
+  override fun onUserInteraction() {
+    super.onUserInteraction()
+    touched = SystemClock.elapsedRealtime()
+  }
+
+  // ---------- notifications: Watch.kt does the work, this only switches it
+
+  /**
+   * Called by lib.rs. "on", "off" and "ask" come from the page of a PC, which has no say in the address: it is always the page that is
+   * shown. "gone 1.2.3.4:47800" comes from the app itself, when a PC is taken off the list.
+   */
+  fun atlasNotify(what: String) {
+    try {
+      when {
+        what.startsWith("gone ") -> if (Watching.read(this, true)?.pc?.substringAfter("//") == what.substring(5)) unwatch()
+        what == "ask" -> { tend(); answer() }
+        !byHand() -> Log.w("Atlas", "The page wanted to switch notifications without a touch")
+        what == "on" -> askThenWatch()
+        what == "off" -> if (here() != null && Watching.read(this)?.pc == here()) { unwatch(); say("Notifications are off."); answer() }
+      }
+    } catch (e: Throwable) {
+      Log.w("Atlas", "Notifications could not be switched", e)
+    }
+  }
+
+  private fun here() = Watching.origin(this, page?.url)
+
+  /** One touch switches once. A screen reader or a switch presses without touching the app, so with one of them this can not be told. */
+  private fun byHand(): Boolean {
+    val by = SystemClock.elapsedRealtime() - touched < 3000 || getSystemService(AccessibilityManager::class.java).isEnabled
+    touched = -3000
+    return by
+  }
+
+  private fun askThenWatch() {
+    val pc = here() ?: return
+    if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(NOTIFY) == PackageManager.PERMISSION_GRANTED) return watch(pc, false)
+    val began = SystemClock.elapsedRealtime()
+    // Android asks twice at most. After that the answer is no at once, and only its settings help.
+    requestPermissions(arrayOf(NOTIFY)) { _ -> watch(pc, SystemClock.elapsedRealtime() - began > 700) }
+  }
+
+  private fun watch(pc: String, refused: Boolean) {
+    try {
+      if (here() != pc) return
+      if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+        say("Android does not let Atlas show notifications. You can allow it in the settings of your phone.")
+        if (!refused) startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        return
+      }
+      val cookie = CookieManager.getInstance().getCookie("$pc/") ?: return
+      Watching.write(this, Watched(pc, cookie))
+      tend()
+      say("Notifications are on for this PC.")
+      answer()
+    } catch (e: Throwable) {
+      Log.w("Atlas", "Notifications could not be switched on", e)
+    }
+  }
+
+  private fun unwatch() {
+    Watching.end(this)
+    stopService(Intent(this, Watch::class.java))
+  }
+
+  /** Tells the page of the PC what its row in the menu has to say (on-pc.js). */
+  private fun answer() {
+    val on = here() != null && Watching.read(this)?.pc == here()
+    page?.evaluateJavascript("window.atlasNotify && window.atlasNotify($on)", null)
+  }
+
+  /**
+   * Keeps what is watched up to date: the sign-in may have changed or ended, and the PC may have begun to encrypt. And it tells the
+   * service whether the page of that PC is in front. The service starts here again too, after a restart of the phone for example.
+   */
+  private fun tend() {
+    try {
+      val on = Watching.read(this) ?: return
+      if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return unwatch()
+      val here = here()
+      val pc = if (here?.substringAfter("//") == on.pc.substringAfter("//")) here ?: on.pc else on.pc
+      // Signed out on this phone: that needs no words.
+      val now = Watched(pc, CookieManager.getInstance().getCookie("$pc/") ?: return unwatch())
+      if (now != on) Watching.write(this, now)
+      // Not startForegroundService: Android ends an app that begins with it and then may not go on. In front, this is enough.
+      startService(Intent(this, Watch::class.java).putExtra(Watch.FRONT, resumed && here == pc))
+    } catch (e: Throwable) {
+      Log.w("Atlas", "Watching could not be brought up to date", e)
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    bring(intent)
+  }
+
+  /** A notification was touched: show the PC it is about. Which one that is stands in the app's own file, not in what was sent. */
+  private fun bring(intent: Intent?) {
+    if (intent?.action != Watch.OPEN || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+    val pc = Watching.read(this)?.pc ?: return
+    val all = findViewById<View>(android.R.id.content)
+    var left = 40
+    var opened = false
+    var again = 0
+    fun step() {
+      if (left-- <= 0 || isDestroyed || here() == pc) return
+      val page = page
+      val url = page?.url
+      if (page != null && url != null) {
+        if (Uri.parse(url).host != Uri.parse(OWN_PAGE).host) {
+          // Another PC is open. The way leads over the list, because only the app's own page may open one.
+          if (again-- <= 0) {
+            again = 10
+            opened = false
+            page.loadUrl(OWN_PAGE)
+          }
+        } else if (!opened) {
+          page.evaluateJavascript("!!window.atlasOpen && window.atlasOpen('${pc.substringAfter("//")}')") { if (it == "true") opened = true }
+        }
+      }
+      all.postDelayed(::step, 500)
+    }
+    step()
   }
 
   /** Behind the system bars: the colour of the page, Night or Day. */
@@ -197,6 +339,9 @@ class MainActivity : TauriActivity() {
   private fun say(words: String) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()
 
   private companion object {
+    // By its name as well: it is new in Android 13.
+    const val NOTIFY = "android.permission.POST_NOTIFICATIONS"
+
     // By its name: the constant is missing in older SDKs.
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 

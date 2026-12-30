@@ -113,6 +113,7 @@ on private network addresses, and only once the owner opened it for people, link
   queue. Everything about a proof is in `proofs/<id>` in the data folder. The method is described in [PROOF.md](PROOF.md).
 - **Talking about the preview** (`parts/preview-report.ts`, `src/ui/ws-point.js`, `src/ui/point-words.js`): a helper in a previewed page reports its faults and the thing the person points at; the screen reads that strictly, as words of a stranger, and sends it with the next request marked as reported by the page.
 - **Working freely** (`Workspace.free`, `ToolDef.free`, `guards.mayBeFree`): a yes the owner gave for a whole folder. The registry looks at it only for the owner's own requests on this PC.
+- **Yes, for this session** (`tools/session.ts`, `sessionKind` in `tools/registry.ts`): one kind of thing in one workspace, in memory, for the PC's screens and the owner's phones. Each question says in `scopes` which longer yeses are possible and what they cover. Whether one counts is decided anew at every use, after the rules for models on other PCs, `neverFree` and words of strangers.
 - **Dependable work in a workspace.** `patch.ts` finds the place of an edit when only line numbers or spaces differ, never between two
   candidates. `codecheck.ts` reads a file right after it was written (never runs it) and names the line that is broken. `parts/plan.ts` keeps
   the list of what was asked for: no tick without saying what was seen, none while a change is untried, and an answer with open lines is sent

@@ -34,6 +34,8 @@ import { modelLabel, runsOnInternet } from './brains/types.ts';
 import { log } from './log.ts';
 import { wordsForGuest } from './parts/handed.ts';
 import { isEncrypted, isSealed, takeSealed } from './sealed.ts';
+import { canSee, takePictures } from './shown.ts';
+import { workWords } from './told.ts';
 import { doorCert, type DoorCert } from './door-cert.ts';
 
 export type DoorMode = 'off' | 'tailscale' | 'address';
@@ -92,7 +94,7 @@ export class Door extends EventEmitter {
   private admitted = new Map<string, number>();                       // addresses opened for a PC that is being linked, and when
   /** Set by link.ts: may PCs that are not linked yet ask this one? */
   ear: () => boolean = () => false;
-  private streams = new Map<http.ServerResponse, { who: string; mark: string; at: Opening; phone: boolean }>();   // open event streams, whose they are, and a fingerprint of the key each one used
+  private streams = new Map<http.ServerResponse, { who: string; mark: string; at: Opening; phone: boolean; brief: boolean }>();   // open event streams, whose they are, and a fingerprint of the key each one used
   private hits = new Map<string, Hit>();                              // requests per person per minute
   private retry: NodeJS.Timeout | null = null;
   private onPool: () => void;
@@ -101,7 +103,7 @@ export class Door extends EventEmitter {
   tellPhones: () => void;
   constructor(core: Core, nets?: () => NetAddress[]) {
     super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
-    const mine = (job: Job) => job.space === GAME_SPACE ? [] : [...this.streams].filter(([, s]) => s.who === job.userId).map(([res]) => res);
+    const mine = (job: Job) => job.space === GAME_SPACE ? [] : [...this.streams].filter(([, s]) => s.who === job.userId && !s.brief).map(([res]) => res);
     const send = (res: http.ServerResponse, event: string, data: unknown) => { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* the stream closed */ } };
     this.tellPhones = () => { for (const [r, s] of this.streams) if (s.phone) send(r, 'owner', {}); };
     this.onJob = (job: Job) => { for (const r of mine(job)) send(r, 'job', this.view(job)); };
@@ -264,7 +266,7 @@ export class Door extends EventEmitter {
   private view(job: Job, withText = false) {
     return { id: job.id, kind: job.kind, state: job.state, brainName: this.core.brains.get(job.awayId ?? '')?.pool?.name ?? job.brainName, createdAt: job.createdAt, result: job.result, detail: job.detail, refused: job.refused, thinking: job.thinking,
       tool: job.tool ? { title: job.tool.title } : undefined, progress: job.progress, wrote: job.wrote, picture: job.kind === 'image' && job.result === 'ok' ? `/api/pictures/${job.id}.png` : undefined,
-      files: this.core.handed.list(job.id, job.userId),
+      files: this.core.handed.list(job.id, job.userId), ...(job.userId === 'owner' && job.workspaceId ? { workspaceId: job.workspaceId } : {}),      // only the owner's phone gets to see work of the owner
       ...(withText ? { text: job.partial, tokensIn: job.tokensIn, tokensOut: job.tokensOut, ...(job.theirTools ? { toolCalls: job.handBack, handWhy: job.handWhy } : {}), vote: job.vote ?? null } : {}) };
   }
   private keyOf(req: http.IncomingMessage): string | undefined {
@@ -407,7 +409,7 @@ export class Door extends EventEmitter {
       if (/^\/api\/owner(\/|$)/.test(p)) {
         if (!phone) throw new DoorError(404, 'No such address');      // for everybody else this is not here at all
         const ticket = req.headers['x-atlas-unlock'];
-        return json(200, await this.phones!.answer(method, p.slice('/api/owner'.length), () => this.body(req), phone, typeof ticket === 'string' ? ticket : undefined));
+        return json(200, await this.phones!.answer(method, p.slice('/api/owner'.length), () => this.body(req), phone, typeof ticket === 'string' ? ticket : undefined, url.searchParams));
       }
       // Besides that, the owner's phone can do what an invited person can: ask, draw, watch and stop.
       if (phone && !/^\/api\/(me|queue|chat|picture|events|sign-out|(jobs|pictures)\/.+)$/.test(p)) throw new DoorError(404, 'No such address');
@@ -423,7 +425,7 @@ export class Door extends EventEmitter {
           // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
           ...(me.pc && isSealed(req) ? { split: this.core.split.offerFor(me.id) } : {}),       // what this card could lend, where the owner allows it
           auto: !me.pc && this.core.mesh.can(me.id),
-          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers',
+          brains: (await allowed()).map(b => ({ id: b.row.id, name: b.row.name, makes: b.caps.image ? 'pictures' : 'answers', ...(phone && canSee(b) ? { sees: true } : {}),
             // hands: a PC in a pool may have this brain ask for that PC's own tools. ctx: how much it can keep in mind.
             ...(me.pc && b.caps.text ? { hands: b.row.config.tools !== false, ctx: typeof b.row.config.ctx === 'number' ? b.row.config.ctx : b.managed ? 8192 : undefined } : {}), model: modelLabel(b.row), here: (b.managed || b.usesLocalGpu) && !runsOnInternet(b) })) });
       }
@@ -448,7 +450,7 @@ export class Door extends EventEmitter {
       }
       if (p === '/api/mesh/offer' && method === 'POST') return json(200, this.core.mesh.offer(me.id, await this.body(req)));
       if (p === '/api/chat' && method === 'POST') {
-        const b = await this.body(req, me.pc ? 12_000_000 : undefined);
+        const b = await this.body(req, me.pc || phone ? 12_000_000 : undefined);      // pictures come along from the owner's phone only
         // The model thinks here, the work is done there: a PC in a pool sends along what its own Atlas can do for it.
         if (me.pc && Array.isArray(b.tools)) {
           const messages = turnsFrom(b.messages), brain = brains.get(String(b.brainId));
@@ -462,15 +464,17 @@ export class Door extends EventEmitter {
           return json(200, { ...this.view(job), chain: thread });
         }
         if (!Array.isArray(b.messages) || !b.messages.length || b.messages.length > 100) throw new DoorError(400, 'Nothing to answer');
-        const all = b.messages.map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' as const : 'user' as const, content: String(m?.content ?? '').slice(0, 100_000) }));
+        const all = b.messages.map((m: any) => ({ role: m?.role === 'assistant' ? 'assistant' as const : 'user' as const, content: String(m?.content ?? '').slice(0, 100_000),
+          ...(phone && m?.role !== 'assistant' && m?.images !== undefined ? { images: takePictures(m.images) } : {}) }));
         // A question with no words in it is refused. Earlier turns that are empty (an answer that was stopped before its first word) are left out.
         if (!all[all.length - 1].content.trim()) throw new DoorError(400, 'There is nothing to answer. Write something first.');
         const messages = all.filter((m: { content: string }) => m.content.trim());
-        const words = phone ? null : wordsForGuest(this.core, me.id); if (words) messages.unshift(words);
+        const folder = phone ? this.phones!.folder(b.workspaceId) : undefined;
+        const words = folder ? workWords(this.core, { workspaceId: folder.id, space, messages }) : phone ? null : wordsForGuest(this.core, me.id); if (words) messages.unshift(words);
         const auto = b.brainId === 'auto' && !me.pc, brain = brains.get(String(b.brainId));
         if (!brain && !auto) throw new DoorError(404, 'That brain does not exist');
         if (brain) await this.core.safety.allowPerson(me.id, brain);
-        const job = jobs.submitText({ userId: me.id, space, brainId: brain?.row.id ?? 'auto', messages, tools: true });
+        const job = jobs.submitText({ userId: me.id, space, brainId: brain?.row.id ?? 'auto', messages, tools: true, ...(folder ? { workspaceId: folder.id, after: b.after } : {}) });
         this.core.mesh.arrived(me.id, b.hold);
         return json(200, this.view(job));
       }
@@ -504,7 +508,7 @@ export class Door extends EventEmitter {
         if ([...this.streams.values()].filter(s => s.who === me.id && s.phone === !!phone).length >= 5) throw new DoorError(429, 'Too many open pages');
         res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         res.write(': connected\n\n');
-        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)), at, phone: !!phone });
+        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)), at, phone: !!phone, brief: !!phone && url.searchParams.get('only') === 'owner' });   // brief: for notifications, only that something changed
         const beat = setInterval(() => { try { res.write(': still here\n\n'); } catch { /* closed */ } }, 25_000);
         res.on('close', () => { clearInterval(beat); this.streams.delete(res); });
         return;

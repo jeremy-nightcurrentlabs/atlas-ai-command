@@ -31,6 +31,10 @@ const side = http.createServer((req, res) => {
   if (req.url === '/code') return void res.end(rig.core.people.invite({ name: 'Sam' }).code);
   if (req.url === '/phone') return void res.end(rig.core.parts.phones.newCode('Trial phone').code);
   if (req.url === '/question') { void rig.core.tools.call({ id: 'trial', name: 'trial', args: {} }, { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal }); return void res.end('asked'); }
+  // The question is answered on the PC itself, not on the phone.
+  if (req.url === '/no') { const all = rig.core.tools.approvals(); for (const a of all) rig.core.tools.answer(a.id, false); return void res.end(String(all.length)); }
+  // As if a long answer had just ended. Real ones count only after 15 seconds.
+  if (req.url === '/finished') { (rig.core.parts.phones as any).happened('trial', 'Herbs for a balcony', true); return void res.end('said'); }
   // The same PC at home: on a plain home network, encrypted with a certificate of its own, and without Tailscale. Each call makes a new
   // certificate, so the second one is as if another computer had taken the place of the PC.
   if (req.url === '/home') { own.kind = 'home'; own.name = 'Wi-Fi'; void (async () => {

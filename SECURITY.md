@@ -269,17 +269,24 @@ share your PC only with people you trust.
 
 - A brain can only use tools Atlas offers it for that request. A name it makes up, or a tool that was not offered, is refused.
 - Tools that only look things up run without asking. Tools that change something, run a program, or reach outside wait for your yes. You can say "always" for one tool, switch any tool off, or turn tools off altogether.
-- Running a command can never be set to "always" as a whole. You can say "do not ask again for exactly this command in this workspace". Atlas then stops asking only for that command, letter for letter, in that one workspace, and only for your own requests. A command that differs by one character asks again. The Tools screen lists what you allowed this way and lets you take it back.
+- A question can offer up to four answers: no, yes once, yes for this session, and always. Atlas works out for each question which are possible, and says in a full sentence what each would cover.
+- **Yes, for this session** covers one kind of thing (one tool; writing files, changing files and making folders count as one) in one workspace. It is the workspace the tool really works in, whatever the request is about. It means you no longer see what a command does or what a tool sends, so give it only for work you follow.
+  - It counts for what you ask on this PC's screens and on your own phones. Never for chat rooms, requests planned for later, guests, other programs or models on other PCs.
+  - It is kept in memory only: until Atlas closes, for at most 12 hours, or until you take it back. It also ends when the workspace is removed, made look only or gets another folder, when you turn on or change the PIN, put all safeguards back or turn tools off, and when the phone it was said on is taken off the list.
+  - Commands keep the rights that the question showed. If commands would get more rights later, Atlas asks again. It is not offered for a whole drive or a system folder.
+  - It does not count for sending email or for planning a request for later, nor, once an answer has read words of strangers such as email, for anything that goes out, runs or lasts. Those are asked about each time.
+  - Only your own answer to a question gives one. No model, web page or guest can. Each one given and taken back is written in the list of changes. The Tools screen shows what is allowed now.
+- Running commands can never be set to "always" as a whole. "Always" for a command means exactly this command in this workspace. Atlas then stops asking only for that command, letter for letter, in that one workspace, and only for your own requests. A command that differs by one character asks again. The Tools screen lists what you allowed this way and lets you take it back.
 - For one folder you can choose "Atlas may work freely in this folder" (Workspace screen, "Change"). Your own models then change files,
   run commands and tests, and try sites there without asking each time. What stays:
-  - Only for what you ask on this PC's screens. Requests planned for later, chat rooms and models on other PCs ask as before.
+  - Only for what you ask on this PC's screens. Your own phone, requests planned for later, chat rooms and models on other PCs ask as before.
   - Only while commands there get reduced rights (see "Careful commands"). With full rights, or where this PC cannot reduce them, each command asks.
   - Opening a website, using a service, sending to GitHub and installing Chromium still ask. Whole drives and system folders cannot have this choice.
   - The risk you take: a command can read many of your files and use the internet, and text a model read can mislead it. So it could send
     something out without you seeing it. Use it for project folders. Atlas keeps a copy of what its own file tools change, not of what a command changes.
 - A brain can run a project's own tests, type check, linter or build ("Run the project's own tests and checks"). That is a command like any other: the same question with the
   whole command, the same reduced rights and time limit, the same Stop. When the command comes from a file of the project (a script in package.json, a Makefile, AGENTS.md),
-  the question shows what that file says, letter for letter, and "do not ask again for exactly this" ends when the script changes. Atlas never installs packages for it.
+  the question shows what that file says, letter for letter, and "always" for that command ends when the script changes. Atlas never installs packages for it.
 - A question that got no yes is not asked a second time in the same answer.
 - A tool you made that runs a program asks every time, unless you mark that tool as trusted. Only you can do that, a tool a brain suggested can never arrive trusted, and changing what the tool runs takes the trust away. Be careful with a trusted tool that has blanks a brain fills in: text a brain read somewhere (a web page, a file) could steer what it puts in them.
 - A question nobody answers is treated as no after five minutes.
@@ -292,7 +299,7 @@ share your PC only with people you trust.
 - A brain can start a project's own server and use the site ("Start a site and try it out"). The server is a command like any other. The
   closed browser reaches only the ports named for that server, and only when nothing else was using them before.
 - A brain can open a website in the closed browser ("Open a website"). You are asked, with the address and every step. A yes counts for that
-  site until the end of the answer; a script of the model asks every time. The browser is signed in nowhere and keeps nothing. It refuses
+  site until the end of the answer; a script of the model asks every time, unless you allowed the whole tool for the session or always. The browser is signed in nowhere and keeps nothing. It refuses
   addresses of this PC and your home network. The page may load parts from other sites. What a site says is only text to the brain, but it can be meant to mislead it.
 - You can install a separate Chromium for tests that start a browser of their own. It is downloaded from Google's store only after your
   yes, one exact version, and refused when its SHA-256 fingerprint is not the one in Atlas. It lies beside Atlas's data, not in it, and runs
@@ -495,9 +502,13 @@ Limits to know about:
   - Only over Tailscale, a VPN or **Encrypt the link**. Without that, no code is made, a code that comes in plain is thrown away, and a phone that is in gets nothing.
   - Its key is made by the PC, kept there only as a fingerprint and apart from the keys of people, and on the phone in a cookie that pages cannot read. It does not open the PC's own screens.
   - It sees what is running, with the first words of your own requests. What guests ask is never shown.
-  - It can say yes or no, stop work, and pause. A yes to anything that changes something needs the PIN where one is set, and a yes to a program or the internet needs two touches. It cannot say "do not ask again", and cannot change settings, tools or people.
-  - Without a PIN, the lock of the phone is all that stands between somebody who holds it and a yes in your name.
-  - Every phone is on a list on the PC. Taking one off ends it and its open lines at once.
+  - It can do much of what you can do at the PC: ask for work in the workspaces on your list, also with pictures, say yes or no, also for this session or always, see what an answer changed and undo it, stop work, pause Atlas, and start, pause or end a training. It can take back what you allowed.
+  - A yes to anything that changes something, every yes that lasts, undoing an answer and training need the PIN where one is set. Saying no, stopping work, pausing or resuming Atlas and taking a yes back do not.
+  - Lifted safeguards and "Atlas may work freely in this folder" do not count for what the phone asks. Atlas asks, and a yes to a program or the internet needs two touches.
+  - It sees the names of your workspaces and the files an answer changed, not where the folders lie. What changed in files that usually hold passwords is left out.
+  - It cannot add or change workspaces, lift safeguards, change the PIN, let anybody in, or change other settings.
+  - Without a PIN, the lock of the phone is all that stands between somebody who holds it and all of this: they can have commands run on your PC in your name. Set a PIN if you use a phone.
+  - Every phone is on a list on the PC. Taking one off ends it and its open lines at once, and what was allowed for the session with it. What it allowed "always" stays: look at the Tools screen after you lose a phone.
 - Another PC in a pool never speaks to the door in plain. See "The sealed line" below.
 - The name of your PC is told only to people who were let in, not to anyone who merely reaches the door.
 - Brains that reach the internet are not shared unless you switch that on for the one brain. Check your provider's terms first.

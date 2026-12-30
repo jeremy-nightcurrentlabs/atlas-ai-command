@@ -22,6 +22,7 @@ import { openAiListModels } from './brains/openaiStyle.ts';
 import { log } from './log.ts';
 import { DOOR_HELP } from './door.ts';
 import { takePictures } from './shown.ts';
+import { workWords } from './told.ts';
 
 export type Api = { port: number; url: string; close(): Promise<void> };
 
@@ -237,23 +238,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       { const br = brains.get(String(b.brainId)); if (br) await safety.allowPerson(b.userId, br); }
       const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? ''), ...(m.role === 'user' && m.images !== undefined ? { images: takePictures(m.images) } : {}) }));
       // A brain that may use tools is told where it is and what is expected of it, unless the caller wrote its own instructions.
-      if (b.tools && !messages.some((m: any) => m.role === 'system')) {
-        const w = typeof b.workspaceId === 'string' ? workspaces.list().find(x => x.id === b.workspaceId) : undefined;
-        const canTry = !!w && core.tools.offer({ userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: w.id }, ['try_page']).length > 0;
-        const canRun = !!w && !!(core.parts as any).terminal?.allowed?.(w.id);
-        messages.unshift({ role: 'system', own: true, content: [
-          `You are Atlas, an assistant running on the owner's own computer. It is ${new Date().toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
-          'You have tools. Use a tool when it does the job better than words; do not describe what a tool would do, use it.',
-          w ? (w.write
-            ? `You are working in the workspace "${w.name}", a folder on this computer whose files you may read and change. When the person asks you to make, build, write or change a file (a web page, a script, a document), create or change that file in the workspace with the file tools. Do not paste the whole file into your answer. ${canTry ? 'When it is a web page or a game, try it with try_page before you say it is finished: use every key and button it has, check that the values it shows are right, repair what is wrong and try again. Say honestly what you tried and what you could not. ' : ''}Afterwards say in one or two sentences what you made and the name of the file.`
-            : `You are working in the workspace "${w.name}", a folder on this computer that is look only: you can read its files but you cannot make or change files. If the person asks you to make or change a file, say first that this workspace is look only and that they can press "Change" beside "Look only" to allow it, then give the content in your answer.`)
-            : 'No workspace is open, so you cannot see or change files on this computer. When the person asks for a file, code, a web page, a script or a document and you have the tool give_file, use it: one call for each file, with the whole content. They then get a Download button, so do not repeat the content in your answer. Without that tool, give the content in your answer. They can open a folder on the Workspace screen to have you work on files there.',
-          w && w.write ? (canRun && w.free ? 'You may change files and run commands in this workspace without asking: the owner chose that. Use it to finish the job: install what the project needs, run its tests and its build, read what goes wrong, repair it and run them again. When it needs a server, try it with try_site. Stay inside this folder, and start nothing that has to keep running after your answer.' : canRun ? 'You may also ask to run a command in this workspace; the owner is shown it first.' : 'You cannot run commands in this workspace.') : '',
-          w && w.write ? 'When the person asks for more than two things, first make a list with keep_plan: one line for each thing asked for. Do small jobs yourself. For a job with several separate parts, or to have finished work tested by someone who did not write it, use use_helpers.' : '',
-          b.userId && b.userId !== 'owner' ? '' : core.parts.emailWords?.told(String(b.space ?? 'dashboard'), messages) ?? '',
-          w?.free && w.write ? 'The owner is still asked before anything is sent outside this PC or a website is opened. If they say no, do not try again; tell them what you would have done.' : 'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
-        ].filter(Boolean).join(' ') });
-      }
+      if (b.tools && !messages.some((m: any) => m.role === 'system')) messages.unshift(workWords(core, { workspaceId: b.workspaceId, userId: b.userId, space: b.space, messages }));
       return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, codeforge: b.codeforge === true, after: b.after }));
     },
     'POST /api/picture': async req => {
@@ -540,7 +525,14 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     'POST /api/tools/settings': async (req: Rq) => { pin(req); tools.setEnabled((await readJson(req)).enabled); return { enabled: tools.enabled() }; },
     'POST /api/tools/([a-z][a-z0-9_]{1,47})/policy': async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); tools.setPolicy(m[1], (await readJson(req)).policy); return { ok: true }; },
     'DELETE /api/tools/trusted/([0-9a-f]{12})': (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); tools.untrust(m[1]); return tools.list(); },
-    'POST /api/approvals/([0-9a-f]{16})': async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { const b = await readJson(req); const waiting = tools.approvals().find(a => a.id === m[1]); if (b.always === true || b.trust === true || (b.allow === true && waiting && waiting.risk !== 'look')) pin(req); if (!tools.answer(m[1], b.allow === true, b.always === true, b.trust === true, b.job === true)) throw new HttpError(404, 'That question is no longer waiting'); return { ok: true }; },
+    'POST /api/approvals/([0-9a-f]{16})': async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { 
+      const b = await readJson(req), waiting = tools.approvals().find(a => a.id === m[1]);
+      if (b.always === true || b.trust === true || (b.allow === true && ((waiting && waiting.risk !== 'look') || b.scope !== undefined))) pin(req);
+      if (!tools.answer(m[1], b.allow === true, b.always === true, b.trust === true, b.job === true, { scope: b.scope })) throw new HttpError(404, 'That question is no longer waiting');
+      return { ok: true };
+    },
+    // Taking back what was allowed for this session. That never needs the PIN.
+    'DELETE /api/tools/session/([0-9a-f]{12})': (_req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { tools.takeBack(m[1]); return tools.list(); },
   });
   // ---------- the parts (each in its own file under parts/)
   for (const part of PARTS) {

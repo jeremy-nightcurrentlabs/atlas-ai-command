@@ -319,9 +319,11 @@ function closeOf(lines, i, mark) {
   for (let j = i + 1; j < lines.length; j++) if (closes(lines[j], mark)) return j;
   return -1;
 }
+/** For the lines of one text: the shortest marks of code that were looked for down to the last line and never closed. No later list looks for them again. */
+const unclosed = new WeakMap();
 /** Finds the items of the list that begins on line i: where each begins and ends, without empty lines at its end. */
 function findItems(lines, i, live) {
-  const items = [], dead = {};
+  const items = [], dead = unclosed.get(lines) ?? {}; unclosed.set(lines, dead);
   let it = null, text = true;   // text: the line above is words that may go on without being indented
   for (let j = i; j < lines.length; j++) {
     const line = lines[j];

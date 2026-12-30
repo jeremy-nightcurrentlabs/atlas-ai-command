@@ -187,6 +187,7 @@ export class OwnTools {
     if (list.length >= MAX_TOOLS) throw new OwnError(409, `You have ${MAX_TOOLS} tools of your own. Remove one first.`);
     const secret = this.newSecret(t, b);
     if (secret) this.setKey(t.id, secret);
+    this.d.tools.forget(PREFIX + t.name);
     this.save([...list, t]);
     return t;
   }
@@ -204,6 +205,7 @@ export class OwnTools {
     const secret = this.newSecret(t, b);
     if (secret) this.setKey(id, secret);
     else if (!sameService || b.secret === null || b.secret === '') this.setKey(id, null);
+    if (t.name !== old.name) this.d.tools.forget(PREFIX + t.name);
     this.save(list.map(x => (x.id === id ? t : x)));
     return t;
   }
@@ -217,6 +219,7 @@ export class OwnTools {
     const t = this.need(id);
     if (t.state !== 'draft') throw new OwnError(409, 'That tool is already approved.');
     const list = this.all().map(x => (x.id === id ? { ...x, state: 'on' as const } : x));
+    this.d.tools.forget(PREFIX + t.name);          // a tool the owner removed may have had this name, and been allowed always
     this.save(list);
     return list.find(x => x.id === id)!;
   }
@@ -325,6 +328,7 @@ export class OwnTools {
       description: `${t.description}${t.kind === 'instructions' ? ' (Gives back the owner\'s saved instructions for this: follow them.)' : ''}`,
       parameters: { type: 'object', required: t.params.filter(p => p.required).map(p => p.name),
         properties: Object.fromEntries(t.params.map(p => [p.name, { type: p.type === 'text' ? 'string' : p.type === 'number' ? 'number' : 'boolean', description: p.description }])) },
+      made: JSON.stringify([id, t.kind, t.method, t.url, t.body, t.secretHeaderName, t.workspaceId, t.program, t.args, t.text]),
       summary: args => { const text = this.summary(now(), args); return text.length <= ASK_LIMIT ? text : `${text.slice(0, 300)} ... (this is too long to show in full, so it will be refused)`; },
       run: async (args, ctx: ToolCtx) => {
         const cur = now();

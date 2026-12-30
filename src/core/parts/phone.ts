@@ -3,6 +3,7 @@
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import { Phones } from '../phones.ts';
+import type { Job } from '../jobs.ts';
 
 const live: { core: Core; stop(): void }[] = [];
 
@@ -22,7 +23,10 @@ function install({ core, routes, readJson, pin, changed }: PartDeps) {
   const tell = () => { timer ??= setTimeout(() => { timer = null; core.door.tellPhones(); }, 700).unref(); };
   const heard: [NodeJS.EventEmitter, string][] = [[core.tools, 'change'], [core.jobs, 'job'], [core.jobs, 'finished'], [core.ownerSwitch, 'change']];
   for (const [e, name] of heard) e.on(name, tell);
-  live.push({ core, stop() { for (const [e, name] of heard) e.off(name, tell); if (timer) clearTimeout(timer); } });
+  phones.on('news', tell);
+  const ended = (job: Job) => phones.worked(job);
+  core.jobs.on('finished', ended);
+  live.push({ core, stop() { core.jobs.off('finished', ended); phones.off('news', tell); for (const [e, name] of heard) e.off(name, tell); if (timer) clearTimeout(timer); } });
 }
 
 export const part: Part = {

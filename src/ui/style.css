@@ -628,7 +628,7 @@ dialog.confirm {
 .box-x { position: sticky; top: 0; z-index: 5; height: 0; margin-inline-end: -14px; display: flex; justify-content: flex-end; }
 .box-x button { flex: none; width: 40px; height: 40px; margin-top: 12px; display: grid; place-items: center; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface-2); color: var(--text); cursor: pointer; }
 .box-x button:hover { border-color: var(--brass-fill); background: var(--surface-3); }
-dialog.confirm h2, dialog.confirm .approval-top, dialog.confirm p.lift-kicker { padding-inline-end: 40px; }
+dialog.confirm h2, dialog.confirm p.lift-kicker { padding-inline-end: 40px; }
 dialog.confirm h2, dialog.confirm p { overflow-wrap: anywhere; }
 dialog.confirm h2:focus { outline: none; }
 dialog.confirm[open] { animation: rise .22s var(--ease); }

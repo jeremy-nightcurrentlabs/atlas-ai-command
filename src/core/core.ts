@@ -213,7 +213,14 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   // taken out is a poor judge, so it is used only when there is no other.
   const judge = () => brains.list().filter(b => b.caps.text && !b.pool && (b.managed || b.usesLocalGpu) && !runsOnInternet(b))
     .sort((a, b) => Number(refusalsRemoved(a)) - Number(refusalsRemoved(b)) || Number(!!governor.snapshotLease(b.row.id)) - Number(!!governor.snapshotLease(a.row.id)) || a.needMb() - b.needMb())[0];
-  const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs });
+  const placeNow = (w: { id: string; name: string; path: string; write: boolean; wide?: boolean }) => ({ id: w.id, name: w.name, path: w.path, write: w.write, ...(w.wide ? { wide: true } : {}) });
+  const tools = new Tools({ store, guards, askTimeoutMs: o.askTimeoutMs,
+    place: (named, ctx) => placeNow(core.parts.terminal.find(named, ctx)),
+    workspace: id => { const w = workspaces.list().find(x => x.id === id); return w ? placeNow(w) : null; },
+    rights: (id, ctx) => (core.parts.terminal.allowed(id) ? core.parts.terminal.rights(id, ctx) : 'refused') });
+  // What was allowed for this session ends when the owner makes Atlas stricter.
+  guards.on('all back', () => tools.endSession(() => true, 'all safeguards were put back'));
+  safety.onPin = () => tools.endSession(() => true, 'the PIN was set');
   let mesh: Mesh | null = null;
   const jobs = new Jobs({ late: (job, ctx) => core.parts.plan?.late(job, ctx) ?? '', stale: job => core.parts.plan?.stale(job) ?? false, nudge: async (job, ctx) => core.parts.realTasks?.firstEnd(job) ?? core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? await core.parts.blind?.nudge(job, ctx) ?? await core.parts.codeforge?.second(job, ctx) ?? null, stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return [core.parts.checks?.stand(job), core.parts.blind?.stand(job)].filter(Boolean) as string[]; },
     effort: job => ({ words: asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '').words, files: core.parts.codeMap?.size(job.workspaceId!) ?? 0, trouble: core.parts.checks?.trouble(job.helperOf ?? job.id) === true || (job.verdict === 'problems' && (job.checks ?? 0) > 1) }),
@@ -226,6 +233,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
       await core.parts.firstLook?.look(job, ctx, share, doing) ?? ''].filter(Boolean).join('\n\n')),
     check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list(), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
+  workspaces.onSaved = () => tools.workspacesChanged();
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,
     workspacePath: id => { try { return workspaces.get(id).path; } catch { return null; } } });
   const catalog: Catalog = new Catalog({ store, paths, gpu, brains, allowed: () => safety.modelDownloads(), hf: o.hf, extraMb: () => split?.extraMb() ?? 0, far: b => !!split?.bigger(b),

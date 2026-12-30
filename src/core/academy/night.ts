@@ -177,6 +177,7 @@ export class Night {
     s.message = message;
     s.ended = Date.now();
     this.save();
+    this.core.parts.phones?.trained?.(s.id, phase);       // the owner's phone hears of it
   }
   stop(intent = 'stop') {
     if (this.work) {

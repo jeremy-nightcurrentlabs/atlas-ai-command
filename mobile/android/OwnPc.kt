@@ -23,6 +23,8 @@ internal object OwnPc {
     null
   }
 
+  fun has(context: Context, address: String) = certificate(context, address) != null
+
   /** The web view does not know this certificate. Is it the one of the PC at that address? */
   fun knows(context: Context, url: String?, shown: SslCertificate?): Boolean {
     val at = Uri.parse(url ?: return false)

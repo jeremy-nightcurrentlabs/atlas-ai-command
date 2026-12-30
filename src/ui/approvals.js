@@ -1,48 +1,88 @@
-// The approval prompt: when a brain wants to use a tool that needs the owner's yes, the question
-// is shown over whatever screen is open. One question at a time, oldest first.
+// The question a brain asks before it uses a tool that needs the owner's yes. It is one card, one question at a time.
 //
-// Things this prompt is careful about:
-//   - Nothing is answered by accident. The buttons wake up a moment after a question appears, so a
-//     key pressed while typing somewhere else cannot say yes. Escape never answers: it only puts
-//     the question aside ("Decide later"), and a line at the top of the screen keeps it in sight.
-//   - Nothing on the screen underneath is redrawn, so words being typed there are kept.
-//   - It is not opened over another box (a PIN, an "are you sure"): it waits for that one to close.
-import { h, swap, api, modal, toast, clearToast, who } from './util.js';
+//   - It stands where the work is: at the end of the answer it belongs to, when that conversation is on the screen
+//     (see `place`). Anywhere else it is docked in a corner, over the page but not in its way: nothing is dimmed.
+//   - Nothing is answered by accident. The buttons wake up a moment after a question appears or moves, and the ones
+//     that allow more than this once want a second press when a program or the internet is concerned.
+//   - The keyboard stays where it is. Escape never answers: in the docked card it only puts the question aside
+//     ("Decide later"), and a line at the top of the screen keeps it in sight.
+//   - A card that is there already is left alone while the core sends news, so words marked in it stay marked.
+import { h, swap, api, toast, clearToast, who } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 import { isLifted, liftButton } from './guards.js';
 
 /** The four kinds of risk, in the owner's words. */
 export const RISK = {
-  look: { tag: 'Only looks', line: 'This only looks at something. Nothing is changed and nothing leaves this PC.', ico: 'eye' },
-  change: { tag: 'Changes something on this PC', line: 'This changes something on this PC.', ico: 'pencil' },
-  outside: { tag: 'Goes out to the internet', line: 'This reaches a service outside this PC. Read below what is sent or fetched.', ico: 'upload' },
-  run: { tag: 'Runs a program on this PC', line: 'This runs a program on this PC. A program can do anything you can do. Read the line below with care.', ico: 'terminal' },
+  look: { tag: 'Only looks', line: 'Nothing is changed and nothing leaves this PC.', ico: 'eye' },
+  change: { tag: 'Changes something on this PC', line: '', ico: 'pencil' },
+  outside: { tag: 'Goes out to the internet', line: 'Read below what is sent or fetched.', ico: 'upload' },
+  run: { tag: 'Runs a program on this PC', line: 'A program can do anything you can do. Read the line below with care.', ico: 'terminal' },
 };
 const SPACE = { dashboard: 'the Try it screen', workspace: 'the Workspace screen', reminder: 'a scheduled request' };
 /** Where a request came from, in plain words. */
 export const spaceWords = s => SPACE[s] || (s ? String(s) : 'these screens');
-export const riskTag = risk => { const r = RISK[risk] || RISK.change; return h('span', { class: `risk-tag ${risk in RISK ? risk : 'change'}` }, icon(r.ico, 15), h('span', { text: r.tag })); };
+const riskOf = risk => (Object.hasOwn(RISK, risk) ? risk : 'change');
+export const riskTag = risk => { const k = riskOf(risk), r = RISK[k]; return h('span', { class: `risk-tag ${k}` }, icon(r.ico, 15), h('span', { text: r.tag })); };
 
 const hm = at => new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
-const ARM_MS = 700;          // how long the buttons stay asleep after a question appears
-let live, banner;
+const ARM_MS = 700;          // how long the buttons stay asleep after a question appears or moves
+const TWICE_MS = 400;        // a double click is not a second press
+const SURE_MS = 4000;        // how long the second press is waited for
+let live, banner, said;
 let tools = null;            // GET /api/tools, for "always asks"
-let box = null;              // { done, body } while the prompt is open
-let shownId = '';
+let shown = null;            // the question the card shows
+let shownKey = '';
+let host = null;             // the conversation the card stands in; null: docked
+let inView = true;           // can the person see the card where it stands?
+let wokenBy = 0, sureBy = 0, awakeAt = 0;
+let hadKeys = false;         // an answer was just given from inside the card, which put its button to sleep and lost the keyboard
+let came = null;             // what had the keyboard before the card got it
+let holdUntil = 0;           // after a yes to more than one question the core answers the others: no card flashes up for them
+let busy = false;
+const places = [];           // the conversations that can hold a card, see place()
 const gone = new Set();      // answered here, or found to be no longer waiting
 const aside = new Set();     // put aside with "Decide later"
-let busy = false;
+
+const card = h('section', { class: 'approval-card', role: 'group', 'aria-labelledby': 'approval-title', 'aria-live': 'off' });
+const dock = h('div', { class: 'approval-dock', hidden: true });
+
+/**
+ * A conversation that can hold a question. find(answerId): the element at the end of that answer, or null when it is
+ * not here. follow(card): shows it to a reader who is at the bottom. go(answerId): brings that conversation on the screen.
+ */
+export function place(p) { places.push(p); }
+const answerOf = a => a.answer || a.root || a.jobId || '';
+const onScreen = el => !!el?.isConnected && el.getClientRects().length > 0;
+/** The conversation on the screen that this question belongs to: { p, slot }, or null. */
+function homeOf(a) {
+  const id = answerOf(a);
+  if (id) for (const p of places) { const slot = p.find(id); if (onScreen(slot)) return { p, slot }; }
+  return null;
+}
 
 const waiting = () => (live.state?.approvals || []).filter(a => !gone.has(a.id)).sort((a, b) => a.askedAt - b.askedAt);
 
 export function init(l, bannerEl) {
   live = l; banner = bannerEl;
+  said = h('p', { class: 'sr-only', role: 'alert' });
+  document.body.append(dock, said);
   live.on('state', sync);
   live.on('connection', sync);
-  // Another box may have been in the way: look again once it has closed.
-  setInterval(() => { if (!box && waiting().some(a => !aside.has(a.id))) sync(); }, 1500);
+  // A column was folded away, or another box was in the way: look again.
+  setInterval(() => { if (waiting().length) sync(); }, 1500);
+  window.addEventListener('hashchange', () => setTimeout(sync));
+  // A press meant for a box that has just closed must not land on the card behind it.
+  document.addEventListener('close', () => { if (shown) sleep(); }, true);
+  card.addEventListener('focusin', e => { if (e.relatedTarget && !card.contains(e.relatedTarget)) came = e.relatedTarget; });
+  card.addEventListener('keydown', e => { if (e.key === 'Escape' && !host && !e.defaultPrevented) { e.preventDefault(); later(); } });
+  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', dock.hidden ? '0px' : `${dock.offsetHeight}px`)).observe(dock);
 }
+const watch = new IntersectionObserver(list => {
+  const now = list.at(-1), seen = now.intersectionRatio >= 0.15;
+  if (seen === inView || !now.target.isConnected) return;
+  inView = seen; renderBanner(waiting());
+}, { threshold: [0, 0.15, 0.3] });
 
 // The names of the people of this rig, so a question says "Maya" and not an id.
 let people = null;
@@ -57,167 +97,243 @@ export function personName(id) {
 
 async function loadTools() {
   if (!people) await loadPeople();
-  try { tools = await api('/api/tools', { noPin: true }); } catch { /* the third button is simply left out until this is known */ }
+  try { tools = await api('/api/tools', { noPin: true }); } catch { /* the quiet link is simply left out until this is known */ }
+  if (shown) draw(waiting());
 }
 
-function sync() {
+/** Shows what waits, in the right place. Screens call it when a conversation comes or goes. */
+export function sync() {
+  if (!live) return;
   const list = waiting();
   // Forget ids that are no longer waiting anywhere.
   const ids = new Set((live.state?.approvals || []).map(a => a.id));
-  for (const id of [...gone]) if (!ids.has(id)) gone.delete(id);
-  for (const id of [...aside]) if (!ids.has(id)) aside.delete(id);
+  for (const set of [gone, aside]) for (const id of set) if (!ids.has(id)) set.delete(id);
 
+  // What belongs to the conversation in front goes first. The rest is docked, oldest first.
+  const here = list.map(a => ({ a, home: homeOf(a) })).find(x => x.home);
+  const next = here?.a || list.find(a => !aside.has(a.id));
+  if (!next || !live.connected || Date.now() < holdUntil) { takeAway(); renderBanner(list); return; }
+  // A box that is open (a PIN, an "are you sure") is finished first. A card that is there stays as it is.
+  if (document.querySelector('dialog[open]') && shown?.id !== next.id) { if (shown && !ids.has(shown.id)) takeAway(); renderBanner(list); return; }
+  const slot = here?.home.slot || dock, moved = card.parentNode !== slot;
+  host = here?.home || null;
+  const fresh = shown?.id !== next.id;
+  if (moved) { slot.append(card); inView = true; }
+  card.classList.toggle('docked', !host);
+  draw(list, next, fresh || moved);
+  fit();
+  if (moved || fresh) {
+    dock.hidden = !!host;
+    document.documentElement.classList.toggle('asking', !host);
+    if (!host) keepClear();
+    clearToast();      // an old message must not sit over a new question
+    // A reader at the end of the conversation keeps seeing its end. Anyone else is told by the line at the top.
+    host?.p.follow(card);
+  }
   renderBanner(list);
-  if (!list.length || !live.connected) { if (box) box.done('closed'); return; }
-  if (box) { if (list[0].id !== shownId) draw(list); else count(list); return; }
-  if (!list.some(a => !aside.has(a.id))) return;
-  if (document.querySelector('dialog[open]')) return;       // wait for the other box to close
-  open(list);
+}
+
+/**
+ * In a conversation that is lower than the card, the answers stay in sight at its lower edge while the rest is read.
+ * Only when what would be done can be read whole above them: nobody should say yes to words that are covered.
+ */
+function fit() {
+  const all = card.querySelector('.approval-detail');
+  if (all) all.nextElementSibling.hidden = all.scrollHeight <= all.clientHeight + 2;
+  const log = host && card.closest('[aria-live="polite"]');
+  const what = card.querySelector('.approval-summary, .approval-nodetail'), row = card.querySelector('.approval-buttons');
+  if (what) card.classList.toggle('stick', !!log && what.offsetTop + what.offsetHeight + row.offsetHeight + 16 <= log.clientHeight);
+}
+
+/** The docked card goes to the other side when it would cover the words that are being typed. */
+function keepClear() {
+  dock.classList.remove('other');
+  const el = document.activeElement;
+  if (!el?.matches?.('textarea, input, select, [contenteditable]')) return;
+  const a = el.getBoundingClientRect(), b = dock.getBoundingClientRect();
+  dock.classList.toggle('other', a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom);
+}
+
+function takeAway() {
+  if (!shown) return;
+  const had = hadKeys || card.contains(document.activeElement);
+  shown = null; shownKey = ''; host = null; dock.hidden = true; inView = true;
+  clearTimeout(wokenBy); clearTimeout(sureBy); watch.disconnect();
+  document.documentElement.classList.remove('asking');
+  card.remove();
+  if (had && came?.isConnected) came.focus({ preventScroll: true });
+  came = null;
+}
+
+function later() {
+  for (const a of waiting()) if (!homeOf(a)) aside.add(a.id);
+  sync();
+}
+
+/** The person asks for the question: here it may take the keyboard. */
+function answerNow() {
+  aside.clear(); sync();
+  if (!shown) return;
+  card.scrollIntoView({ block: 'nearest' });
+  card.querySelector('h2').focus({ preventScroll: true });
 }
 
 function renderBanner(list) {
   if (!banner) return;
-  const show = list.length > 0 && !box;
-  banner.hidden = !show;
+  const show = list.length > 0 && live.connected && Date.now() >= holdUntil && (!shown || !inView);
+  const key = show ? JSON.stringify([list[0].id, shown?.id, list.length]) : '';
+  if (banner.dataset.now === key) return;
+  banner.dataset.now = key; banner.hidden = !show;
   if (!show) return;
+  const a = shown || list[0];
   swap(banner,
     icon('hand', 22),
     h('div', { class: 'grow' },
-      h('strong', { text: `${asker(list[0])} wants to: ${lower(list[0].title)}.` }),
+      h('strong', { text: `${asker(a)} wants to: ${lower(a.title)}.` }),
       h('span', { class: 'approval-banner-sub', text: list.length === 1 ? ' It is waiting for your answer.' : ` It is waiting for your answer, and for ${list.length - 1} more.` })),
-    h('button', { type: 'button', class: 'btn primary', 'data-key': 'approval-answer-now', onclick: () => { aside.clear(); sync(); } }, h('span', { text: 'Answer now' })));
+    h('button', { type: 'button', class: 'btn primary', 'data-key': 'approval-answer-now', onclick: answerNow }, h('span', { text: 'Answer now' })));
 }
 
 const lower = t => { const s = String(t || 'do something').replace(/\.$/, ''); return /^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s; };
+const bare = t => String(t || '').trim().replace(/\.$/, '').toLowerCase();
 
 /** Who is asking: Atlas, or a model that runs on another PC. */
 const asker = a => (a.remote ? `The model on ${a.remote}` : 'Atlas');
 
-/**
- * The safeguard that makes Atlas ask this, as something the owner may lift for a while. For a model on another PC
- * the stricter rules come first; once those are lifted, the ordinary asking may still hold it.
- */
-function liftPart(a, def) {
-  const own = a.risk === 'run' || def?.alwaysAsk ? 'askRun' : 'ask';
+/** Where nothing longer than this once can be allowed, the safeguard that makes Atlas ask may still be lifted for a while. */
+function liftPart(a) {
+  if (a.scopes?.length) return null;
+  if (!a.remote && !tools) { loadTools(); return null; }
+  const own = a.risk === 'run' || tools?.tools?.find(t => t.name === a.tool)?.alwaysAsk ? 'askRun' : 'ask';
   const first = (a.remote ? ['remote', own] : [own]).find(id => !isLifted(id));
-  const words = first === 'remote' ? 'Atlas asks about every change and every command of a model on another PC. You can lift those stricter rules for a while.'
-    : first === 'askRun' ? 'Atlas asks every time before this kind of work. If that is in your way, you can lift the asking for a while.'
-    : first === 'ask' ? 'If the asking is in your way, you can lift it for a while.'
-    : 'The asking is off for now, but this question was already waiting. It still needs your answer.';
-  return h('div', { class: 'approval-lift' },
-    h('p', { class: 'approval-note', text: words }),
-    // Lifting is never an answer: this question stays here until the person says Yes or No.
-    first ? liftButton(first, first === 'remote' ? 'Lift the stricter rules...' : 'Stop asking for a while...', () => { if (box) draw(waiting()); }) : null);
+  // Lifting is never an answer: this question stays here until the person says Yes or No.
+  return first ? liftButton(first, first === 'remote' ? 'Lift the stricter rules...' : 'Stop asking for a while...', sync) : null;
 }
 
-function open(list) {
-  clearToast();      // an old message must not sit over a new question
-  if (!tools) loadTools().then(() => { if (box) draw(waiting()); });
-  modal(done => {
-    const body = h('div', { class: 'approval-body' });
-    box = { done, body };
-    queueMicrotask(() => draw(list));
-    return body;
-  }, { calm: true, label: 'approval-title', firm: true }).then(how => {
-    box = null; shownId = '';
-    // Closed without an answer (Escape, or "Decide later"): keep the question in sight.
-    if (how === 'later' || how === null) for (const a of waiting()) aside.add(a.id);
-    renderBanner(waiting());
-  });
-  box.body.closest('dialog').classList.add('approval');
-}
+/** The two longer answers. What each covers is said by the core, in words. */
+const MORE = {
+  session: { button: 'Yes, for this session', name: 'For this session: ', after: ' Until Atlas closes, or 12 hours at most.' },
+  always: { button: 'Always', name: 'Always: ', after: '' },
+};
 
-function count(list) {
-  const el = box?.body.querySelector('.approval-count');
-  if (el) { el.textContent = list.length > 1 ? `1 of ${list.length}` : ''; el.hidden = list.length < 2; }
-}
-
-function draw(list) {
-  if (!box) return;
-  const a = list[0];
-  if (!a) { box.done('closed'); return; }
-  const fresh = a.id !== shownId;
-  shownId = a.id;
-  const r = RISK[a.risk] || RISK.change;
-  const def = tools?.tools?.find(t => t.name === a.tool);
-  // "Do not ask again" is offered for tools that look, change or reach a service, and never for one that always asks.
-  // A yes to a model on another PC is never remembered.
-  const always = !a.remote && !!def && !def.alwaysAsk && (a.risk === 'look' || a.risk === 'change' || a.risk === 'outside');
-  const strong = a.risk === 'run' || a.risk === 'outside';
-  const dialog = box.body.closest('dialog');
-  dialog.dataset.risk = a.risk in RISK ? a.risk : 'change';
-
-  const tick = always ? h('input', { type: 'checkbox', id: 'approval-always', 'data-key': 'approval-always' }) : null;
-  // One exact command in one workspace may be trusted. Never ticked for the owner: it starts empty every time.
-  const trust = !tick && !a.remote && a.canTrust === true ? h('input', { type: 'checkbox', id: 'approval-trust', 'data-key': 'approval-trust' }) : null;
-  // Yes to every file change of this one answer. Commands and the internet still ask.
-  const every = a.canJob === true ? h('input', { type: 'checkbox', id: 'approval-job', 'data-key': 'approval-job' }) : null;
-  const no = h('button', { type: 'button', class: 'btn approval-no', 'data-key': 'approval-no', onclick: () => answer(a, false) }, icon('cross', 16), h('span', { text: 'No' }));
-  // For a program or the internet, Yes is an outline in the risk colour, never the filled main button.
-  const once = h('button', { type: 'button', class: strong ? `btn approval-yes outline-${a.risk}` : 'btn approval-yes', 'data-key': 'approval-once', onclick: () => answer(a, true, { always: !!tick?.checked, trust: !!trust?.checked, job: !!every?.checked }) }, icon('check', 16), h('span', { text: a.reads ? 'Yes, for this answer' : tick || trust || every ? 'Yes' : 'Yes, once' }));
-  const say = () => { once.lastChild.textContent = trust?.checked ? 'Yes, and do not ask again for this command' : tick?.checked ? 'Yes, and do not ask again' : every?.checked ? 'Yes, to every file change' : 'Yes'; };
-  for (const el of [trust, tick, every]) el?.addEventListener('change', say);
-  const buttons = [no, once];
-  const plain = String(a.summary || '').trim().replace(/\.$/, '').toLowerCase() === String(a.title || '').trim().replace(/\.$/, '').toLowerCase();
-  const until = hm(a.askedAt + 5 * 60_000);
-
-  swap(box.body,
-    h('div', { class: 'approval-top' },
-      h('span', { class: 'approval-kicker', text: a.remote ? 'A model on another PC wants to do this' : 'Atlas wants to do this' }),
-      h('span', { class: 'approval-count', hidden: list.length < 2, text: list.length > 1 ? `1 of ${list.length}` : '' })),
-    h('h2', { id: 'approval-title', tabindex: '-1', autofocus: '', text: a.title }),
-    a.remote ? h('p', { class: 'approval-remote' }, icon('server', 20), h('span', {}, 'The model on ', h('strong', { text: a.remote }), ' wants to do this here, on this PC. What comes out of it is sent back to that PC.')) : null,
-    // Looking is not harmless here: what is read goes to the other PC.
-    a.reads ? h('p', { class: 'approval-remote' }, icon('server', 20), h('span', {}, 'If you say yes, the model on ', h('strong', { text: a.remote }), ' may read the files in the workspace you have open for the rest of this answer, and what it reads is sent to that PC. Files that usually hold passwords or keys are never sent. Atlas asks again at the next answer.')) : null,
-    a.warn ? h('p', { class: 'approval-remote' }, icon('warn', 20), h('strong', { text: a.warn })) : null,
-    h('div', { class: 'approval-risk' }, riskTag(a.risk), h('p', { text: r.line })),
-    plain ? h('p', { class: 'approval-nodetail', text: 'Atlas gave no more detail than this.' })
-      : h('div', { class: `approval-summary${a.risk === 'run' ? ' mono' : ''}`, role: 'group', 'aria-label': 'Exactly what would be done', tabindex: '0' }, a.summary),
-    // Everything a tool would send, when it is more than fits in one sentence.
-    a.detail ? h('pre', { class: 'approval-detail', tabindex: '0', role: 'group', 'aria-label': a.risk === 'outside' ? 'Everything it would send' : 'Everything it would change', 'data-key': 'approval-detail', text: a.detail }) : null,
-    a.detail ? h('p', { class: 'approval-detail-note', text: `${a.risk === 'outside' ? 'What it would send' : 'What it would change'} is shown here. Scroll to read all of it.` }) : null,
-    h('p', { class: 'approval-who' }, 'Asked by ', h('strong', { text: personName(a.userId) }), ' from ', h('strong', { text: spaceWords(a.space) }), '.'),
-    h('div', { class: 'approval-buttons' }, buttons),
-    every ? h('label', { class: 'check-line approval-always', for: 'approval-job' }, every, h('span', {}, 'Yes to writing files for the rest of this answer', h('span', { class: 'check-sub', text: 'New files, changes in files and new folders. Deleting, renaming, commands and the internet still ask.' }))) : null,
-    tick ? h('label', { class: 'check-line approval-always', for: 'approval-always' }, tick, h('span', {}, 'Do not ask again for this tool', h('span', { class: 'check-sub', text: a.risk === 'outside' ? 'Atlas will then use this tool whenever a brain asks, without showing you what it sends. You can change this on the Tools screen.' : 'Atlas will then use it without asking. You can change this on the Tools screen.' }))) : null,
-    trust ? h('label', { class: 'check-line approval-always', for: 'approval-trust' }, trust, h('span', {}, 'Do not ask again for exactly this command in this workspace', h('span', { class: 'check-sub', text: 'Only this command, letter for letter. Anything different still asks.' }))) : null,
-    liftPart(a, def),
-    h('div', { class: 'approval-foot' },
-      h('span', { text: `No answer by ${until} counts as No.` }),
-      h('button', { type: 'button', class: 'linkish', 'data-key': 'approval-later', onclick: () => box?.done('later') }, 'Decide later')));
-  box.body.querySelector('h2').focus({ preventScroll: true });
-
-  // The buttons sleep for a moment, so a key or a click meant for something else cannot answer.
-  if (fresh) {
-    for (const b of buttons) b.disabled = true;
-    setTimeout(() => { if (shownId === a.id && !busy) for (const b of buttons) b.disabled = false; }, ARM_MS);
-  }
-}
-
-async function answer(a, allow, { always = false, trust = false, job = false } = {}) {
+/** Puts the buttons to sleep for a moment, so a key or a click meant for something else cannot answer. */
+function sleep() {
   if (busy) return;
-  busy = true;
-  let ok = false, said = '', said2 = '';
-  for (const b of box?.body.querySelectorAll('.approval-buttons .btn, .approval-always input') || []) b.disabled = true;
+  awakeAt = Date.now() + ARM_MS;
+  doze();
+}
+function doze() {
+  clearTimeout(wokenBy);
+  const set = off => { for (const b of card.querySelectorAll('.approval-buttons .btn')) b.disabled = off; };
+  set(true);
+  wokenBy = setTimeout(() => { if (!busy) set(false); }, awakeAt - Date.now());
+}
+
+function draw(list, a = shown, asleep = false) {
+  const nth = list.length > 1 ? `1 of ${list.length}` : '';
+  const key = JSON.stringify([a, nth, !!host, !!tools, !!people, (live.state?.guards?.lifted || []).map(g => g.id)]);
+  if (key === shownKey) { if (asleep) sleep(); return; }
+  if (!asleep && busy) return;
+  const fresh = shown?.id !== a.id, had = hadKeys || card.contains(document.activeElement);
+  shown = a; shownKey = key;
+  if (!people) loadPeople().then(() => { if (people && shown) sync(); });
+  const risk = riskOf(a.risk), strong = risk === 'run' || risk === 'outside';
+  card.dataset.risk = risk; card.dataset.id = a.id;
+
+  const btn = (cls, k, ico, text, onclick) => h('button', { type: 'button', class: `btn ${cls}`, 'data-key': k, onclick }, ico ? icon(ico, 16) : null, h('span', { text }));
+  const scopes = (a.remote || a.reads ? [] : a.scopes || []).filter(s => Object.hasOwn(MORE, s.id));
+  const buttons = [
+    btn('approval-no', 'approval-no', 'cross', 'No', () => answer(a, false)),
+    // Yes is an outline, in the risk colour for a program or the internet. It is never the filled main button.
+    btn(strong ? `approval-yes outline-${risk}` : 'approval-yes', 'approval-once', 'check', a.reads ? 'Yes, for this answer' : 'Yes, once', () => answer(a, true)),
+    ...scopes.map(s => {
+      const b = btn('approval-more', `approval-${s.id}`, '', MORE[s.id].button, () => { if (!strong || b.dataset.sure) answer(a, true, s.id); else makeSure(b, s); });
+      b.setAttribute('aria-describedby', `approval-what-${s.id}`);
+      return b;
+    })];
+  const plain = bare(a.summary) === bare(a.title);
+  const goes = !host && places.find(p => p.go && p.has(answerOf(a)));
+  const lift = liftPart(a);
+
+  swap(card,
+    h('div', { class: 'approval-top' },
+      h('span', { class: 'approval-risk' }, icon(RISK[risk].ico, 17), h('span', { text: RISK[risk].tag })),
+      h('span', { class: 'approval-count', hidden: !nth, text: nth })),
+    h('h2', { id: 'approval-title', tabindex: '-1', text: a.title }),
+    // Looking is not harmless here: what is read goes to the other PC.
+    a.reads || !RISK[risk].line ? null : h('p', { class: 'approval-line', text: RISK[risk].line }),
+    a.remote ? h('p', { class: 'approval-remote' }, icon('server', 18), h('span', {}, 'The model on ', h('strong', { text: a.remote }), ' wants to do this here, on this PC. What comes out of it is sent back to that PC.')) : null,
+    a.reads ? h('p', { class: 'approval-remote' }, icon('server', 18), h('span', {}, 'If you say yes, the model on ', h('strong', { text: a.remote }), ' may read the files in the workspace you have open for the rest of this answer, and what it reads is sent to that PC. Files that usually hold passwords or keys are never sent. Atlas asks again at the next answer.')) : null,
+    a.warn ? h('p', { class: 'approval-remote warn' }, icon('warn', 18), h('strong', { text: a.warn })) : null,
+    plain ? h('p', { class: 'approval-nodetail', text: 'Atlas gave no more detail than this.' })
+      : h('div', { class: `approval-summary${risk === 'run' ? ' mono' : ''}`, role: 'group', 'aria-label': 'Exactly what would be done', tabindex: '0' }, a.summary),
+    // Everything a tool would send, when it is more than fits in one sentence.
+    a.detail ? h('pre', { class: 'approval-detail', tabindex: '0', role: 'group', 'aria-label': risk === 'outside' ? 'Everything it would send' : 'Everything it would change', 'data-key': 'approval-detail', text: a.detail }) : null,
+    a.detail ? h('p', { class: 'approval-detail-note', hidden: true, text: `${risk === 'outside' ? 'What it would send' : 'What it would change'} is shown here. Scroll to read all of it.` }) : null,
+    h('p', { class: 'approval-error', role: 'alert', hidden: true }),
+    h('div', { class: 'approval-buttons', 'data-n': buttons.length }, buttons),
+    scopes.length ? h('div', { class: 'approval-whats' }, scopes.map(s => h('p', { id: `approval-what-${s.id}`, class: 'approval-what', 'data-scope': s.id }, h('strong', { text: MORE[s.id].name }), h('span', { text: s.what }), MORE[s.id].after))) : null,
+    h('div', { class: 'approval-foot' },
+      // In the conversation it stands under the person's own words.
+      h('span', {}, host && a.userId === 'owner' ? null : ['Asked by ', h('strong', { text: personName(a.userId) }), ' from ', h('strong', { text: spaceWords(a.space) }), '. '], h('span', { text: `No answer by ${hm(a.until ?? a.askedAt + 5 * 60_000)} counts as No.` })),
+      goes || lift || !host ? h('span', { class: 'approval-links' },
+        goes ? h('button', { type: 'button', class: 'linkish', 'data-key': 'approval-go', onclick: () => goes.go(answerOf(a)) }, 'Show the conversation') : null,
+        lift,
+        host ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'approval-later', onclick: later }, 'Decide later')) : null));
+  watch.disconnect(); watch.observe(card);
+  if (asleep) sleep(); else if (Date.now() < awakeAt) doze();      // drawn again while it sleeps
+  if (!fresh) return;
+  said.textContent = `${asker(a)} wants to: ${lower(a.title)}.`;
+  // The keyboard goes on to the next question only when it was on the one before.
+  if (had) card.querySelector('h2').focus({ preventScroll: true });
+}
+
+/** The first press on a longer yes: says once more what it covers, and waits for the second. */
+function makeSure(b, s) {
+  calm();
+  const line = card.querySelector(`[data-scope="${s.id}"]`), word = b.lastChild;
+  b.dataset.sure = '1'; line.classList.add('sure');
+  word.textContent = 'Press again';
+  line.firstChild.textContent = 'Press again to allow: ';
+  if (host) line.scrollIntoView({ block: 'nearest' });
+  b.disabled = true; setTimeout(() => { if (!busy) { b.disabled = false; if (document.activeElement === document.body) b.focus({ preventScroll: true }); } }, TWICE_MS);
+  sureBy = setTimeout(calm, SURE_MS);
+}
+function calm() {
+  clearTimeout(sureBy);
+  for (const b of card.querySelectorAll('.approval-more[data-sure]')) { delete b.dataset.sure; b.lastChild.textContent = MORE[b.dataset.key.slice(9)].button; }
+  for (const l of card.querySelectorAll('.approval-what.sure')) { l.classList.remove('sure'); l.firstChild.textContent = MORE[l.dataset.scope].name; }
+}
+
+async function answer(a, allow, scope = '') {
+  if (busy) return;
+  busy = true; hadKeys = card.contains(document.activeElement);
+  clearTimeout(sureBy);
+  let why = '', done = '';
+  for (const b of card.querySelectorAll('.approval-buttons .btn')) b.disabled = true;
   try {
-    await api(`/api/approvals/${a.id}`, { method: 'POST', body: { allow, ...(trust ? { trust: true } : a.remote ? {} : { always }), ...(job ? { job: true } : {}) }, pinFor: allow ? lower(a.title) + (trust ? ', and not ask again for this command' : job ? ', and every other file change in this answer' : '') : '' });
-    gone.add(a.id); ok = true;
-    if (always || trust) tools = null;      // the tool's choice has changed
-    if (job && allow) said2 = 'Atlas carries on, and makes the file changes of this answer without asking again.';
-    if (trust && allow) said2 = 'Atlas carries on, and will not ask again for exactly this command. You can take that back on the Tools screen.';
+    await api(`/api/approvals/${a.id}`, { method: 'POST', body: { allow, ...(scope ? { scope } : {}) }, pinFor: allow ? scope === 'session' ? `${lower(a.title)}, and not ask again about this in this session` : scope ? `${lower(a.title)}, and not ask again about this` : lower(a.title) : '' });
+    gone.add(a.id);
+    if (scope) holdUntil = Date.now() + 500;
+    done = !allow ? 'Atlas will not do that.' : scope === 'session' ? 'Atlas carries on, and does not ask about this again in this session. You can take that back on the Tools screen.'
+      : scope ? 'Atlas carries on, and does not ask about this again. You can take that back on the Tools screen.' : 'Atlas carries on.';
   } catch (e) {
-    if (e.status === 404) { gone.add(a.id); toast('That question is no longer waiting. Atlas took the answer as No.', true); }
-    else if (e.cancelled) said = 'The PIN was not entered, so nothing was done. Atlas is still waiting for your answer. Saying No needs no PIN.';
-    else said = e.message;
+    if (e.status === 404) { gone.add(a.id); why = 'That question is no longer waiting. Atlas took the answer as No.'; }
+    else if (e.cancelled) why = 'The PIN was not entered, so nothing was done. Atlas is still waiting for your answer. Saying No needs no PIN.';
+    else why = e.message;
   }
   busy = false;
-  const list = waiting();
-  if (!box) { renderBanner(list); return; }
-  if (!list.length) { box.done('answered'); if (ok) toast(said2 || (allow ? 'Atlas carries on.' : 'Atlas will not do that.')); return; }
-  shownId = list[0].id === a.id ? '' : shownId;
-  draw(list);
-  // Why nothing happened, in words, on the question that is still open.
-  if (said && list[0].id === a.id) { const p = box?.body.querySelector('.approval-foot span'); if (p) { p.textContent = said; p.classList.add('bad'); p.setAttribute('role', 'alert'); } }
+  calm();
+  sync();
+  hadKeys = false;
+  if (scope && done) setTimeout(sync, 520);
+  if (shown?.id === a.id) {
+    // Why nothing happened, in words, on the question that is still open.
+    sleep();
+    const p = card.querySelector('.approval-error'); p.textContent = why; p.hidden = !why;
+    host?.p.follow(card);
+  } else if (why) toast(why, true);
+  else if (scope || !shown) toast(done);
 }
 
 // The tool a job is using right now. It counts as waiting while a question about that job is open.

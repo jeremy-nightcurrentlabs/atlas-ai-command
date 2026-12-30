@@ -1,4 +1,4 @@
-/* The approval prompt, the line that keeps a waiting question in sight, risk tags, and messages that stay. */
+/* The question before a tool is used, the line that keeps a waiting question in sight, risk tags, and messages that stay. */
 
 /* ---- risk tags: always a sign and words ---- */
 .risk-tag { display: inline-flex; align-items: center; gap: 6px; font: 650 13.5px/1.2 var(--font-body); padding: 5px 9px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--text-2); background: var(--surface-2); }
@@ -6,41 +6,94 @@
 .risk-tag.outside { color: var(--pause); border-color: color-mix(in srgb, var(--pause) 50%, var(--line-2)); background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface-2); }
 .risk-tag.run { color: var(--stop); border-color: color-mix(in srgb, var(--stop) 55%, var(--line-2)); background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--surface-2); }
 
-/* ---- the prompt ---- */
-dialog.confirm.approval { --box-w: 620px; }
-dialog.confirm.approval[data-risk="outside"] .confirm-mark { background: var(--pause); }
-dialog.confirm.approval[data-risk="run"] .confirm-mark { background: var(--stop); height: 8px; }
-dialog.confirm.approval[data-risk="run"] { border-color: color-mix(in srgb, var(--stop) 60%, var(--line-2)); }
-.approval-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
-.approval-kicker { font: 650 14px/1.2 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
-.approval-count { font: 600 14px/1 var(--font-mono); color: var(--text); padding: 5px 9px; border-radius: 20px; background: var(--surface-3); border: 1px solid var(--line-2); white-space: nowrap; }
-dialog.confirm.approval h2 { font-size: 24px; line-height: 1.25; margin-bottom: 12px; outline: none; }
-.approval-risk { display: grid; gap: 8px; justify-items: start; margin-bottom: 14px; }
-.approval-risk p { margin: 0; color: var(--text); font-size: 16px; }
-dialog.confirm.approval[data-risk="run"] .approval-risk p { font-weight: 600; }
-.approval-summary {
-  font-size: 17px; line-height: 1.5; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-inline-start: 4px solid var(--brass-fill);
-  border-radius: var(--r-ctl); padding: 13px 15px; max-height: calc(var(--vh) * .34); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+/* ---- the question: a card at the end of the answer it belongs to, or docked in a corner ---- */
+.approval-card {
+  --tone: var(--brass); --tone-wash: var(--brass-wash); position: relative; container-type: inline-size; padding: 13px 16px 11px; color: var(--text); font-size: 15px; line-height: 1.45;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--tone) 50%, var(--line-2)); border-radius: 12px; animation: rise .2s var(--ease);
 }
-.approval-summary.mono { font: 500 15.5px/1.55 var(--font-mono); border-inline-start-color: var(--stop); }
-dialog.confirm.approval[data-risk="outside"] .approval-summary { border-inline-start-color: var(--pause); }
-dialog.confirm.approval p.approval-who { margin: 12px 0 0; color: var(--text-2); font-size: 15px; }
-.approval-who strong { color: var(--text); font-weight: 650; }
-dialog.confirm.approval p.approval-note { margin: 6px 0 0; font-size: 15px; color: var(--text-2); }
-.approval-remote { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px !important; padding: 10px 13px; border: 1px solid var(--star); border-radius: var(--r-ctl); background: var(--star-wash); }
-dialog.confirm.approval .approval-remote { color: var(--text); font-size: 16px; }
+.approval-card[data-risk="look"] { --tone: var(--star); --tone-wash: var(--star-wash); }
+.approval-card[data-risk="outside"] { --tone: var(--pause); --tone-wash: var(--pause-wash); }
+.approval-card[data-risk="run"] { --tone: var(--stop); --tone-wash: var(--stop-wash); }
+.approval-card p { margin: 0; overflow-wrap: anywhere; }
+.approval-slot:not(:empty) { margin-top: 12px; }
+.approval-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
+.approval-risk { display: inline-flex; align-items: center; gap: 7px; font: 650 14px/1.3 var(--font-body); color: var(--tone); }
+.approval-risk .ico { flex: none; }
+.approval-count { font: 600 13px/1 var(--font-mono); color: var(--text-2); padding: 4px 8px; border-radius: 20px; background: var(--surface-3); white-space: nowrap; }
+.approval-count[hidden] { display: none; }
+.approval-card h2 { margin: 5px 0 0; font: 650 18px/1.3 var(--font-body); letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; outline: none; }
+.approval-card .approval-line { margin-top: 2px; color: var(--text-2); }
+.approval-card .approval-remote { display: flex; gap: 9px; align-items: flex-start; margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--star-wash); }
+.approval-card .approval-remote.warn { background: var(--pause-wash); }
 .approval-remote .ico { color: var(--star); flex: none; margin-top: 2px; }
-/* No first, and the two answers the same size and weight at every width. Neither is the filled main button. */
-.approval-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 20px; }
-.approval-buttons .btn { min-height: 52px; font-size: 16.5px; font-weight: 650; justify-content: center; border-width: 2px; border-color: var(--text-2); color: var(--text); background: var(--surface-2); }
+.approval-remote.warn .ico { color: var(--pause); }
+.approval-summary {
+  margin-top: 10px; padding: 10px 12px; max-height: calc(var(--vh) * .24); overflow: auto; font-size: 15.5px; line-height: 1.5; background: var(--inset); border-radius: 8px;
+  box-shadow: inset 3px 0 0 var(--tone); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin;
+}
+[dir="rtl"] .approval-summary { box-shadow: inset -3px 0 0 var(--tone); }
+.approval-summary.mono { font: 500 14.5px/1.5 var(--font-mono); }
+.approval-detail { margin: 6px 0 0; padding: 10px 12px; max-height: calc(var(--vh) * .26); overflow: auto; background: var(--inset); border: 0; border-radius: 8px; font: 500 13.5px/1.5 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
+.approval-card .approval-detail-note { margin-top: 4px; font-size: 13.5px; color: var(--text-2); }
+.approval-card .approval-nodetail { margin-top: 8px; color: var(--text-2); }
+.approval-card .approval-error { margin-top: 10px; color: var(--stop); font-weight: 600; }
+.approval-card .approval-error[hidden] { display: none; }
+
+/* No first. The two answers for now have the same weight, and none is the filled main button. What allows more is quieter. */
+.approval-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.approval-buttons .btn { min-height: 44px; font-size: 15px; font-weight: 650; line-height: 1.15; padding: 8px 12px; border-color: var(--text-2); }
 .approval-buttons .btn.outline-run { border-color: var(--stop); color: var(--stop); }
 .approval-buttons .btn.outline-outside { border-color: var(--pause); color: var(--pause); }
-.approval-always { margin-top: 12px; align-items: flex-start; }
-.approval-always input { margin-top: 2px; }
-.approval-nodetail { margin: 0; color: var(--text-2); font-size: 15px; }
-.approval-buttons .btn:disabled { opacity: .75; }
-.approval-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--text-2); }
-.approval-foot .bad { color: var(--stop); font-weight: 600; }
+.approval-buttons .btn.approval-more { border-color: var(--line-2); background: transparent; }
+.approval-buttons .btn.approval-more:hover:not(:disabled) { border-color: var(--text-2); }
+.approval-buttons .btn[data-sure] { border-color: var(--tone); background: var(--tone-wash); color: var(--tone); }
+.approval-buttons .btn:disabled { opacity: .6; border-style: solid; }
+.approval-buttons[data-n="3"] .btn:last-child { grid-column: 1 / -1; }
+@container (min-width: 520px) {
+  .approval-buttons { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); }
+  .approval-buttons[data-n="3"] .btn:last-child { grid-column: auto; }
+}
+.approval-whats { display: grid; gap: 3px; margin-top: 9px; }
+.approval-card .approval-what { font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
+.approval-what strong { font-weight: 650; color: var(--text); }
+.approval-buttons:has([data-key="approval-session"]:is(:hover, :focus-visible)) + .approval-whats [data-scope="session"],
+.approval-buttons:has([data-key="approval-always"]:is(:hover, :focus-visible)) + .approval-whats [data-scope="always"] { color: var(--text); }
+.approval-card .approval-what.sure { color: var(--tone); font-weight: 600; }
+.approval-what.sure strong { color: var(--tone); }
+.approval-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; margin-top: 10px; font-size: 13px; line-height: 1.4; color: var(--text-2); }
+.approval-foot > :first-child { flex: 1 1 200px; }
+.approval-foot strong { font-weight: 600; }
+.approval-links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.approval-links .linkish { font-size: 14px; min-height: 36px; }
+
+/* In the conversation the card says what is being waited for, so the lines that say it too step back, and the conversation gets the room for it. */
+:is(.msg, .ws-turn):has(> .approval-slot > *) :is(.tool-now.asking, .ws-turn-body .working, .typing) { display: none; }
+.msg:has(> .approval-slot > *) { max-width: none; }
+.chat-log:has(.approval-card) { max-height: max(480px, calc(var(--vh) - 420px)); }
+
+/* In a low window the answers stay in sight at the bottom while the rest of the card is read (see fit). */
+.approval-slot .approval-buttons { margin-top: 8px; padding-block: 6px; background: var(--surface); }
+.approval-card.stick .approval-buttons { position: sticky; bottom: 0; z-index: 1; }
+.approval-card.stick .approval-what { scroll-margin-bottom: 8px; }
+.approval-slot .approval-detail { max-height: 132px; }
+.ws-ask:has(.approval-slot > *) :is(.ws-ask-brain, .ws-ask-ctx, .pace, .ask-pic-add) { display: none; }
+
+/* Docked: over the page, nothing dimmed. The page can be scrolled further, so that nothing stays hidden under it. */
+.approval-dock { position: fixed; z-index: 45; inset-inline-end: 18px; bottom: 18px; width: min(460px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - var(--bar-h) - 36px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 12px; box-shadow: var(--shadow); }
+.approval-dock[hidden] { display: none; }
+.approval-dock.other { inset-inline: 18px auto; }
+.approval-dock .approval-card { background: var(--surface-2); }
+:root.asking main { padding-bottom: calc(var(--dock-h, 0px) + 40px); }
+/* The Workspace screen fits its columns into the window and does not scroll, so there it stays as it is. */
+:root.asking:not(.le1000) main:has(> #screen-workspace:not([hidden])) { padding-bottom: 0; }
+/* Reminders that have come due stand in the same corner: they move over while a question is there. */
+:root.asking .notices { inset-inline: 18px auto; }
+:root.asking:has(.approval-dock.other) .notices { inset-inline: auto 18px; }
+
+/* the box for linking two PCs shares these two */
+.approval-kicker { font: 650 14px/1.2 var(--font-body); letter-spacing: .05em; text-transform: uppercase; color: var(--text-2); }
+dialog .approval-buttons { gap: 10px; margin-top: 20px; }
+dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-width: 2px; }
 .linkish { font: 600 15px/1.3 var(--font-body); color: var(--brass); background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-align: start; }
 .linkish:hover:not(:disabled) { color: var(--text); }
 .linkish:disabled { color: var(--text-3); cursor: default; text-decoration: none; }
@@ -94,8 +147,11 @@ dialog.confirm.approval .approval-remote { color: var(--text); font-size: 16px; 
 .subscreen[hidden] { display: none; }
 
 :root.le720 {
-  .approval-buttons { grid-template-columns: minmax(0, 1fr); }
-  dialog.confirm.approval h2 { font-size: 21px; }
+  dialog .approval-buttons { grid-template-columns: minmax(0, 1fr); }
+  .approval-dock, .approval-dock.other { inset-inline: 8px; width: auto; bottom: calc(114px + env(safe-area-inset-bottom)); max-height: calc(var(--vh) - var(--bar-h) - 130px); }
+  &.asking main { padding-bottom: calc(var(--dock-h, 0px) + 136px); }
+  &.asking .notices { bottom: auto; top: calc(var(--bar-h) + 8px); }
+  &.asking .toast { bottom: calc(var(--dock-h, 0px) + 122px + env(safe-area-inset-bottom)); }
   .notices { inset-inline-end: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
   /* every tab stays in sight on a phone: two to a row, none hidden off the edge */
   .subnav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; border-bottom: 0; margin-bottom: 14px; }
@@ -115,9 +171,7 @@ dialog.confirm.approval .approval-remote { color: var(--text); font-size: 16px; 
 .notice-card { border-color: var(--brass-fill); }
 .risk-tag { white-space: nowrap; }
 
-/* ---- everything a tool would send, and why a tool did not work ---- */
-.approval-detail { margin: 10px 0 0; max-height: calc(var(--vh) * .4); overflow: auto; padding: 12px 14px; background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); font: 500 14.5px/1.55 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
-.approval-detail:focus-visible { outline: 2px solid var(--brass-fill); outline-offset: 2px; }
-.approval-detail-note { margin: 6px 0 0; font-size: 14.5px; color: var(--text-2); }
+/* ---- why a tool did not work ---- */
+.approval-detail:focus-visible, .approval-summary:focus-visible { outline: 2px solid var(--brass-fill); outline-offset: 2px; }
 .tools-used-why { margin: 6px 0 0; padding: 8px 11px; font-size: 14.5px; color: var(--text); background: var(--surface-2); border-inline-start: 3px solid var(--stop); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; overflow-wrap: anywhere; }
 .tools-used-line .linkish { font-size: 14px; }

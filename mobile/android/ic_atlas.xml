@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark of icon/one-colour.svg, for notifications. Android draws it in one colour. Vectors have no masks, so the ring simply ends before the dot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="64" android:viewportHeight="64">
+  <path android:fillColor="#ffffff" android:pathData="M32,16.4L51,58H44.62L32,30.36L19.38,58H13Z" />
+  <path android:strokeColor="#ffffff" android:strokeWidth="5.6" android:pathData="M7.57,42.89A26,26 0,0 1,45.5 11.8" />
+  <path android:strokeColor="#ffffff" android:strokeWidth="5.6" android:pathData="M56.2,24.5A26,26 0,0 1,56.43 42.89" />
+  <path android:fillColor="#ffffff" android:pathData="M47.14,17.25a4.75,4.75 0,1 0,9.5 0a4.75,4.75 0,1 0,-9.5 0Z" />
+</vector>

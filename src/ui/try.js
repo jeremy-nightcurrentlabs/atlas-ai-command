@@ -1,7 +1,7 @@
 // Try it: a chat box and a picture maker, talking to the brains through the core.
 import { h, swap, api, act, toast, dur, num, cap, plainReason, stepText, stepBar, nameNode, plainBrain } from './util.js';
 import { icon } from './icons.js';
-import { toolLine, usedLine, toolNow } from './approvals.js';
+import { toolLine, usedLine, toolNow, place } from './approvals.js';
 import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';
 import { follow, keepNodes } from './follow.js';
 import { renderMarkdown } from './ws-markdown.js';
@@ -111,6 +111,9 @@ export function init(el, l) {
     if (u.tool === 'make_picture' && u.ok !== false) (turn.pics ||= []).push(chatPicture(live, { space: 'dashboard', id: u.pictureJobId, skip: id => id === pic.jobId, wrote: () => chatFollow.wrote() }));
     renderLog();
   });
+  // A question of Atlas stands at the end of the answer it belongs to.
+  const asked = id => chat.turns.find(t => t.jobId === id);
+  place({ find: id => asked(id)?.askEl, has: id => !!asked(id), follow: card => chatFollow.show(card), go: () => { location.hash = '#/try'; } });
   renderLog();
   renderPicture();
 }
@@ -301,8 +304,8 @@ function paintWords(t) {
 function bubble(t) {
   if (t.role === 'user') return (t.el ||= h('div', { class: 'msg user' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.content })));
   if (!t.el) {
-    t.whoEl = h('div', { class: 'who' }); t.textEl = h('div', { class: 'text' }); t.extraEl = h('div', { class: 'msg-extra' });
-    t.el = h('div', { class: 'msg brain' }, t.whoEl, t.textEl, t.extraEl);
+    t.whoEl = h('div', { class: 'who' }); t.textEl = h('div', { class: 'text' }); t.extraEl = h('div', { class: 'msg-extra' }); t.askEl = h('div', { class: 'approval-slot' });
+    t.el = h('div', { class: 'msg brain' }, t.whoEl, t.textEl, t.extraEl, t.askEl);
   }
   t.el.className = `msg brain${t.status === 'paused' ? ' paused' : ''}${isLive(t) && t.status === 'running' ? ' writing' : ''}`;
   t.el.dataset.job = t.jobId || '';

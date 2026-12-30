@@ -99,6 +99,9 @@ export class Answers {
       ...a.moves.map(([, to]) => ({ path: to + '/', change: 'changed' as const })), ...a.folders.map(p => ({ path: p + '/', change: 'made' as const }))];
   }
 
+  /** Is there something to undo, and was something undone? */
+  stands(answer: string, ws: string): { steps: boolean; undone: boolean } { const a = this.all.get(`${answer} ${ws}`); return { steps: !!a?.steps.length, undone: !!a?.undone?.length }; }
+
   /** What an answer made of each file it changed, as text. Files that usually hold passwords, and any whose earlier text is gone, are left out. */
   texts(answer: string, ws: string): { path: string; before: string | null; after: string | null }[] {
     const a = this.all.get(`${answer} ${ws}`), out: { path: string; before: string | null; after: string | null }[] = [];
