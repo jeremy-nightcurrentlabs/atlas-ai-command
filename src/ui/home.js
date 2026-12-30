@@ -6,6 +6,7 @@ import { locale } from './words.js';
 import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
 import { downloadText } from './answer-tools.js';
+import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 
 let live = null;
 let view = null, error = '';
@@ -86,7 +87,7 @@ const bubbles = new Map();
 export const assistant = {
   init(el, l) {
     wire(l);
-    a.log = h('div', { class: 'chat-log home-log', role: 'log', 'aria-label': 'Conversation with your home assistant', tabindex: '0' });
+    a.log = h('div', { class: 'chat-log home-log', role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversation with your home assistant', tabindex: '0' });
     a.follow = follow(a.log);
     a.input = h('textarea', { id: 'home-say', rows: 1, maxlength: 12000, 'data-key': 'home-say', placeholder: 'For example: remind me in 20 minutes to take the bread out' });
     a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
@@ -111,6 +112,9 @@ export const assistant = {
         h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.form)),
         h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
     screen(el, drawAssistant);
+    // A question Atlas has about a request from here stands here, with its buttons.
+    place({ find: id => (working().some(j => j.id === id) ? a.askEl : null), has: id => working().some(j => j.id === id), follow: card => a.follow.show(card), go: () => { location.hash = '#/home'; } });
+    l.on('state', () => { if (!view || el.hidden) return; if (!!a.typing?.isConnected !== (view.typing || working().length > 0)) drawAssistant(); else drawDoing(); });
   },
   show() { load(); a.follow.jump(); },
 };
@@ -142,14 +146,37 @@ function drawAssistant() {
   const ids = new Set(view.talk.map(t => t.id));
   for (const id of bubbles.keys()) if (!ids.has(id)) bubbles.delete(id);
   a.hello ||= h('div', { class: 'try-hello' }, mark(52), h('h2', { text: 'What can I do for you?' }), h('p', { text: 'Reminders, searches and games in one place. Write to it here, or from a chat app on your phone.' }));
-  a.typing ||= h('div', { class: 'msg brain' }, h('div', { class: 'who', text: 'Atlas' }), h('div', { class: 'text typing', text: '...' }));
-  const nodes = view.talk.length || view.typing ? [...view.talk.map(bubble), ...(view.typing ? [a.typing] : [])] : [a.hello];
+  if (!a.typing) {
+    a.doing = h('div', { class: 'msg-extra' }); a.askEl = h('div', { class: 'approval-slot' });
+    a.stop = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-stop' }, icon('stop', 15), h('span', { text: 'Stop' }));
+    a.stop.addEventListener('click', () => act(a.stop, async () => { for (const j of working()) await api(`/api/jobs/${encodeURIComponent(j.id)}/stop`, { method: 'POST' }); }));
+    a.typing = h('div', { class: 'msg brain' }, h('div', { class: 'who', text: 'Atlas' }), h('div', { class: 'text typing', text: '...' }), a.doing, a.askEl, h('div', { class: 'home-stop' }, a.stop));
+  }
+  // One of two requests may be done while the other still works, or asks something.
+  const busy = view.typing || working().length > 0, nodes = view.talk.length || busy ? [...view.talk.map(bubble), ...(busy ? [a.typing] : [])] : [a.hello];
   a.clear.hidden = !view.talk.length;
   const last = nodes.at(-1), grew = last !== a.last || nodes.length !== a.count; a.last = last; a.count = nodes.length;
   keepNodes(a.log, nodes);
   if (grew) a.follow.wrote();
-  drawChips(); drawSide();
+  drawDoing(); drawChips(); drawSide();
+  if (a.next) { const t = a.next; a.next = ''; fill(t); }
 }
+
+/** What was asked here and is not answered yet. A request that was set for a time is told when it is done. */
+const working = () => (live?.state?.jobs || []).filter(j => j.space === 'home:pc' && j.userId === 'owner' && !j.later && !j.helperOf && !j.result);
+/** What Atlas is doing for it this moment, under its dots, and the way to stop it. */
+function drawDoing() {
+  if (!a.typing) return;
+  const jobs = working(), job = jobs.find(j => j.tool) || jobs[0], tool = job && toolNow(live.state, job), step = live.state?.parts?.browserControl?.now;
+  // In the browser the step itself is told, such as which button is pressed at which site.
+  const said = tool?.state === 'working' && step?.job === job.id ? { ...tool, own: true, title: `In the browser: ${step.words}` } : tool, key = JSON.stringify([said?.state, said?.title, jobs.length]);
+  a.stop.parentNode.hidden = !jobs.length;
+  if (a.doing.dataset.now === key) return;
+  a.doing.dataset.now = key; swap(a.doing, toolLine(said)); showQuestion();
+  if (a.typing.isConnected) a.follow.wrote();
+}
+/** Another tab puts an example in the box of the assistant. */
+export function suggest(text) { a.next = text; location.hash = '#/home'; }
 
 function drawChips() {
   const g = view.game, talking = !!(view.talk.length || view.typing);

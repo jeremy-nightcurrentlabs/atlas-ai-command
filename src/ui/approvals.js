@@ -19,7 +19,7 @@ export const RISK = {
   outside: { tag: 'Goes out to the internet', line: 'Read below what is sent or fetched.', ico: 'upload' },
   run: { tag: 'Runs a program on this PC', line: 'A program can do anything you can do. Read the line below with care.', ico: 'terminal' },
 };
-const SPACE = { dashboard: 'the Try it screen', workspace: 'the Workspace screen', reminder: 'a scheduled request' };
+const SPACE = { dashboard: 'the Try it screen', workspace: 'the Workspace screen', 'home:pc': 'the Home screen', reminder: 'a scheduled request' };
 /** Where a request came from, in plain words. */
 export const spaceWords = s => SPACE[s] || (s ? String(s) : 'these screens');
 const riskOf = risk => (Object.hasOwn(RISK, risk) ? risk : 'change');
@@ -202,7 +202,7 @@ const asker = a => (a.remote ? `The model on ${a.remote}` : 'Atlas');
 
 /** Where nothing longer than this once can be allowed, the safeguard that makes Atlas ask may still be lifted for a while. */
 function liftPart(a) {
-  if (a.scopes?.length) return null;
+  if (a.scopes?.length || a.space === 'home:pc') return null;      // a lifted safeguard does not count in Home (guards.ts)
   if (!a.remote && !tools) { loadTools(); return null; }
   const own = a.risk === 'run' || tools?.tools?.find(t => t.name === a.tool)?.alwaysAsk ? 'askRun' : 'ask';
   const first = (a.remote ? ['remote', own] : [own]).find(id => !isLifted(id));

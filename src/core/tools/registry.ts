@@ -67,6 +67,10 @@ export class Tools extends EventEmitter {
   /** The owner can turn kinds of things off in a chat room: true when this tool is one of them there. */
   barred: ((tool: string, space: string) => boolean) | null = null;
 
+  /** true: this answer works with nobody watching and has read a page in the owner's browser (parts/browser-control.ts). It may look on; everything else is asked about, whatever was allowed before. */
+  alone: ((ctx: ToolCtx) => boolean) | null = null;
+  private mayLookOnly(def: ToolDef, ctx: ToolCtx) { return def.risk !== 'look' && this.alone?.(ctx) === true; }
+
   register(def: ToolDef) {
     if (!NAME.test(def.name)) throw new Error(`"${def.name}" is not a usable tool name`);
     if (!def.title || !def.description || def.parameters?.type !== 'object') throw new Error(`The tool ${def.name} is not fully described`);
@@ -118,6 +122,7 @@ export class Tools extends EventEmitter {
   /** Must the owner be asked about this use? Trusted commands are looked at separately, because only the exact command counts. */
   private mustAsk(def: ToolDef, ctx: ToolCtx, args: Record<string, any> = {}): boolean {
     const p = this.policy(def), g = this.d.guards;
+    if (this.mayLookOnly(def, ctx)) return true;
     // A model on another PC: every change and every command is asked about, whatever was allowed for the owner's own models.
     // Looking is asked about as well, once for each answer: what it reads in the workspace is sent to that PC.
     if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
@@ -179,7 +184,7 @@ export class Tools extends EventEmitter {
     const out: Scope[] = [], k = this.policy(def) === 'ask' ? this.sessionKind(def, ctx, args) : null, was = w.first;
     // What the owner reads is what they say yes to: not when the name means another folder by now, or commands get other rights.
     if (k && was && k.place?.id === was.place?.id && k.place?.path === was.place?.path && k.rights === was.rights) out.push({ id: 'session', what: this.covered(k) });
-    if (def.neverFree || this.heedful(def, ctx)) return out;
+    if (def.neverFree || this.heedful(def, ctx) || this.mayLookOnly(def, ctx)) return out;
     if (!def.alwaysAsk && def.risk !== 'run') {
       out.push({ id: 'always', what: this.everywhere(def) });
     } else if (w.trustKey) out.push({ id: 'always', what: this.exactly(def, ctx, args) });
@@ -318,7 +323,7 @@ export class Tools extends EventEmitter {
    * "Yes to every file change in this answer" is offered for changes to files in the workspace, and for nothing else.
    * Never for a model on another PC: each of its changes is shown and asked about.
    */
-  private canJob(def: ToolDef, ctx: ToolCtx) { return JOB_YES.has(def.name) && def.risk === 'change' && !def.alwaysAsk && !!ctx.jobId && !this.strict(ctx); }
+  private canJob(def: ToolDef, ctx: ToolCtx) { return JOB_YES.has(def.name) && def.risk === 'change' && !def.alwaysAsk && !!ctx.jobId && !this.strict(ctx) && !this.mayLookOnly(def, ctx); }
   /** Is this the question whether a model on another PC may look into the open workspace during this answer? */
   private readsAsk(def: ToolDef, ctx: ToolCtx) { return this.strict(ctx) && def.risk === 'look' && this.inWorkspace(def) && !!ctx.jobId && this.policy(def) !== 'ask'; }
 
@@ -338,7 +343,7 @@ export class Tools extends EventEmitter {
   wouldAskFor(name: string, args: Record<string, any>, ctx: ToolCtx): boolean {
     const def = this.defs.get(name); if (!def || !this.offered(def, ctx)) return true;
     if (!this.mustAsk(def, ctx, args) || (ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) return false;
-    try { const key = this.strict(ctx) ? null : def.trustKey?.(args, ctx) ?? null; return key === null || !this.trustedList().some(t => t.print === this.print(def.name, key)); } catch { return true; }
+    try { const key = this.strict(ctx) || this.mayLookOnly(def, ctx) ? null : def.trustKey?.(args, ctx) ?? null; return key === null || !this.trustedList().some(t => t.print === this.print(def.name, key)); } catch { return true; }
   }
   private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string }> {
     const def = this.defs.get(c.name);
@@ -369,7 +374,7 @@ export class Tools extends EventEmitter {
       if (!ctx.isOwner) return { ok: false, text: 'That needs the owner\'s approval, so it was not done.' };
       if (ctx.signal.aborted) return { ok: false, text: 'Stopped.' };
       let key: string | null = null;
-      try { key = this.strict(ctx) ? null : def.trustKey?.(args, ctx) ?? null; } catch { key = null; }
+      try { key = this.strict(ctx) || this.mayLookOnly(def, ctx) ? null : def.trustKey?.(args, ctx) ?? null; } catch { key = null; }
       const known = key !== null && this.trustedList().some(t => t.print === this.print(def.name, key!));
       let detail: string | undefined;
       try { { const all = def.detail?.(args, ctx); detail = all === undefined ? undefined : visible(all, false); if (detail && detail.length > MOST_DETAIL) detail = `[This is too long to show in full: ${(detail.length - MOST_DETAIL).toLocaleString('en-US')} characters at the end are not shown.]\n\n${detail.slice(0, MOST_DETAIL)}`; } } catch { detail = undefined; }

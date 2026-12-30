@@ -443,6 +443,7 @@ export class Conversations {
   private async asked(id: string) {
     const a = this.core.tools.approvals().find(x => x.id === id);
     if (!a || !this.rooms.has(a.space)) return;
+    if (a.space.startsWith('home:')) return;      // the question itself stands in the Home chat, with its buttons (ui/home.js)
     await this.say(this.rooms.get(a.space)!.reply, `Before I go on, I need the owner to agree to this:\n\n${a.summary}\n\n${a.risk === 'run' || a.detail ? 'This can only be agreed to on the PC itself, where all of it is shown. The owner can answer .no here.' : 'The owner can answer .yes or .no here.'}`);
   }
 

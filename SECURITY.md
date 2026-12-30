@@ -98,7 +98,7 @@ you choose to share with. This is what it does and does not defend against today
 
 ## Your browser
 
-- Atlas can use a real browser on this PC only after you turn it on under Tools, "Your browser". It is a separate window with a profile of its own in the data folder: Atlas cannot see your own tabs,
+- Atlas can use a real browser on this PC only after you turn it on under Tools or Home, "Your browser". It is a separate window with a profile of its own in the data folder: Atlas cannot see your own tabs,
   passwords or sign-ins. What you sign in to in that window, Atlas can use as you. "Delete its sign-ins" removes all of it.
 - The browser is controlled over a private line between the two programs. No port is opened, and the browser's own protections stay on.
 - Atlas asks before it reads or uses a new site, once in each answer, by the site's exact name. Sites you put on the list, or "every website", are not asked about.
@@ -108,7 +108,11 @@ you choose to share with. This is what it does and does not defend against today
 - Addresses of this PC and of the home network are not opened, and nothing is read or used there if a website leads to one.
 - A website may try to give orders to a brain. Its words are marked as a stranger's, hidden text is left out, and for the rest of the answer whatever else goes out or runs is asked about. **A brain can still be
   fooled**, for example into carrying words from one site you allowed to another. After an answer has read email, new sites and everything typed are asked about too.
-- Only you have these tools, and only on this PC's own screens: not people you invited, chat rooms, planned requests, or models on other PCs. **A brain that runs on the internet sees every page it reads.**
+- Scheduled requests that you set in Home or on the dashboard may look at websites only when you turn that on, and only at sites on your list: "every website" and "never ask" do not count for them.
+  Such a request opens the first page of a site or an address that you wrote in the request, never one a model made up, because an address can carry words away or do something. It can scroll and go back, and
+  clicks and types nothing. When a site leads to one that is not on the list, Atlas stops and reads nothing of it. After it has read a page, whatever sends, changes or runs something is asked about, also what you
+  allowed before, and without an answer it is not done. It keeps out when you or another answer use the browser. **It opens the site with your sign-ins there**, so opening counts as a visit by you.
+- Only you have these tools, and only on this PC's own screens: not people you invited, chat rooms, your phone, or models on other PCs. **A brain that runs on the internet sees every page it reads.**
 - What Atlas did in the browser is listed on the Tools screen while Atlas runs, and is not kept.
 
 ## Connectors to other services
