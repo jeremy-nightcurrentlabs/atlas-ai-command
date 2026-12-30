@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './helpers.ts';
-import { WAYS, waysFor, wayWords, flowList, oneFlow, stepNow, answerJob, isPlanJob, isEnded, saysGo, helpersOf } from '../src/ui/ws-flow.js';
+import { WAYS, waysFor, wayWords, flowList, oneFlow, stepNow, answerJob, isPlanJob, isEnded, saysGo, helpersOf, planWords } from '../src/ui/ws-flow.js';
 import { onlineIn, sentWords, teamWords } from '../src/ui/ws-team.js';
 
 const read = (f: string) => fs.readFileSync(path.join(ROOT, 'src', 'ui', f), 'utf8');
@@ -90,7 +90,14 @@ test('who does what says where code goes, each company once, and nothing when no
 test('the screens hear of flows, and nothing of a model is written into the page as code', () => {
   const app = read('app.js');
   assert.match(app, /\bflow: \[\]/);
-  assert.match(app, /'heard', 'flow'/);
+  assert.match(app, /for \(const ev of \[[^\]]*'flow'/);
   for (const f of ['ws-flow.js', 'ws-team.js']) assert.doesNotMatch(read(f), /innerHTML|insertAdjacentHTML|outerHTML/, f);
   assert.doesNotMatch(read('workspace.js'), /codeforge/i);
+});
+
+test('the parts of a plan stand on lines of their own, also when the model left no empty lines', () => {
+  assert.equal(
+    planWords('What you get: a page.\nSteps:\n1. Make it: quickly.\nFiles:\n- a.js: new'),
+    '\n**What you get:** a page.\n\n**Steps:**\n1. Make it: quickly.\n\n**Files:**\n- a.js: new',
+  );
 });

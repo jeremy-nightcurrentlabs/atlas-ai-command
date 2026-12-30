@@ -788,6 +788,7 @@ async function openFile(path, line) {
   renderTabs(); renderViewer();
   if (st.side === 'files' && !st.search) renderFiles();
   if (line && tab.editor) requestAnimationFrame(() => tab.editor.goTo(line));
+  intoSight();
 }
 
 function setText(tab, info) {
@@ -1217,7 +1218,7 @@ let tests = null;
 const inView = () => loaded && !!st.id && !isShut(ws()) && !!root.offsetParent;
 const openText = () => { const t = curTab(); return t?.type === 'file' && t.info.kind === 'text' && t.mode === 'edit' && t.editor ? t : null; };
 /** The newest answer of this conversation that changed files, if there is one. */
-const lastChanged = () => st.ask.turns.findLast(t => t.done && t.jobId && t.canUndo);
+const lastChanged = () => st.ask.turns.findLast(t => t.done && t.jobId && t.canUndo && (!t.undone || t.undone.again));
 
 /** The buttons at the end of the tabs. */
 function renderTools() {
@@ -1231,12 +1232,16 @@ function renderTools() {
     b('wi-more', 'tools', 'All commands', 'Everything you can do here (Ctrl+Shift+P)', () => showCommands()));
 }
 
+/** Where the parts stand under each other, what was just opened may be out of sight. */
+function intoSight() { if (els.ws?.isConnected && !sideBySide()) els.view.closest('.ws-main').scrollIntoView({ block: 'start' }); }
+
 /** Brings one of the special tabs to the front, and makes it when it is not there. */
 function special(tab) {
   if (!st.tabs.some(t => t.key === tab.key)) st.tabs.push({ path: '', dirty: false, ...tab });
   st.cur = tab.key;
   if (cols.askWide) setCols({ askWide: false });
   renderTabs(); renderViewer();
+  intoSight();
 }
 
 async function showTests(run) {
@@ -1650,7 +1655,7 @@ async function undoAnswer(turn, btn) {
     renderFiles(); loadGit().then(() => renderSide());
     for (const p of new Set([...out.undone, ...turn.files.map(f => f.path)])) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab, true).catch(() => {}); }
     st.tabs.find(t => t.key === `review:${turn.jobId}`)?.review.load();
-    renderAskLog();
+    renderAskLog(); renderTools();
     toast(out.left.length ? 'Some files were left as they are. See the list under the answer.' : `Undone: ${plural(out.undone.length, 'file')}.`, !!out.left.length);
   });
 }
@@ -1742,7 +1747,7 @@ function onAnswer(j) {
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
   else if (j.result === 'stopped' && !turn.flow) turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
   for (const t of [st.ask, ...talks.values()]) if (t.jobId === j.id) t.jobId = null;
-  renderAskLog(); renderAskForm();
+  renderAskLog(); renderAskForm(); renderTools();
 }
 
 /** Words that just arrived are added to the text that is there, so a selection and the scroll place are kept. */
