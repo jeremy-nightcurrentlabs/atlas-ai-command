@@ -98,7 +98,7 @@ export class Calendars {
     return { entries: out.sort((a, b) => a.start - b.start || Number(b.day) - Number(a.day) || a.end - b.end), notes };
   }
 
-  private line(e: Shown, day: number): string {
+  line(e: Shown, day: number): string {
     const next = dayStart(day, 1), starts = e.start >= day, ends = e.end <= next;
     const when = e.day || (!starts && !ends) || (e.start === day && e.end === next) ? 'All day' : !starts ? `Until ${clock(e.end)}` : e.end === e.start ? clock(e.start) : `${clock(e.start)} to ${ends && e.end < next ? clock(e.end) : ends ? 'midnight' : `${new Date(e.end).toLocaleDateString('en-US', { weekday: 'short' })} ${clock(e.end)}`}`;
     return `${when}: ${e.title}${e.place ? `, ${e.place}` : ''} [${e.labels.join(', ')}]`;

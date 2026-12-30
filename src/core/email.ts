@@ -210,6 +210,16 @@ export class Email {
       return { list: list.sort((x, y) => y.at - x.at), more: Math.max(0, heads.length - most) };
     });
   }
+  /** For code, not for a brain: who wrote the unread emails of the inbox, and about what. No text is read, nothing is marked, and no short names are given out. */
+  async unread(id: string, days: number, most: number): Promise<{ list: { id: string; from: Person; subject: string; at: number; star: boolean }[]; total: number }> {
+    const a = this.account(id), since = new Date(Date.now() - days * 86_400_000).toDateString().replace(/^\w+ (\w+) 0?(\d+) (\d+)$/, '$2-$1-$3');
+    return this.within(a, async (i, all) => {
+      const f = this.folder(all, 'inbox'); if (!f) return { list: [], total: 0 };
+      await i.go(f.path); const uids = (await i.search([['UNSEEN'], [`SINCE ${since}`]])).sort((x, y) => x - y);
+      const list = (await i.heads(uids.slice(-most))).map(x => { const h = readHeaders(x.data), at = x.at || h.at; return { id: h.messageId || `${h.from.address} ${at} ${h.subject}`, from: h.from, subject: h.subject, at, star: x.flags.includes('\\flagged') }; });
+      return { list: list.sort((x, y) => y.at - x.at), total: uids.length };
+    });
+  }
   private async fetch(i: Imap, k: Known): Promise<Message> {
     await i.go(k.folder);
     if (i.validity !== k.validity) throw new MailError(409, 'The mailbox was put in a new order. Search again with find_email.');

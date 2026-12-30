@@ -39,5 +39,6 @@ import { part as browserControl } from './browser-control.ts';
 import { part as phone } from './phone.ts';
 import { part as homeBrowser } from './home-browser.ts';
 import { part as memory } from './memory.ts';
+import { part as checkins } from './checkins.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, adapters, blind, firstLook, proof, plans, split, updates, home, files, routines, apps, email, selfCheck, phone, memory, homeBrowser];
+export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, adapters, blind, firstLook, proof, plans, split, updates, home, files, routines, apps, email, selfCheck, phone, checkins, memory, homeBrowser];
