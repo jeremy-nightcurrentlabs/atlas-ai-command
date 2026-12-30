@@ -1,4 +1,4 @@
-// The "Make a video" part of the Try it screen: a description, a shape and a length, then the finished video.
+// The "Video" part of the Try it screen: a description, a shape and a length, then the finished video.
 // Videos are made on this PC only, by a video model, and take many minutes: so the wait is always shown.
 import { h, swap, api, act, toast, dur, plainReason, stepText, stepBar, stageWord } from './util.js';
 import { icon } from './icons.js';
@@ -19,19 +19,18 @@ export function videoPanel(l) {
   els.seed = h('input', { id: 'vid-seed', type: 'number', min: 0, placeholder: 'Any' });
   els.make = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'vid-make' }, icon('video', 17), h('span', { text: 'Make the video' }));
   els.status = h('div', { class: 'pic-status', 'aria-live': 'polite' });
-  els.view = h('div', { class: 'vid-view' });
-  els.form = h('form', { class: 'pic-form', onsubmit: e => { e.preventDefault(); make(); } },
+  els.view = h('div', { class: 'make-out' });
+  els.form = h('form', { class: 'make-form', onsubmit: e => { e.preventDefault(); make(); } },
+    h('h2', { text: 'Make a video' }),
     h('div', { class: 'field' }, h('label', { for: 'vid-prompt', text: 'Describe the video' }), els.prompt),
+    h('div', { class: 'field' }, h('label', { for: 'vid-brain', text: 'Made by' }), els.brain),
     h('div', { class: 'row wrap pic-opts' },
       h('div', { class: 'field' }, h('label', { for: 'vid-shape', text: 'Shape' }), els.shape),
       h('div', { class: 'field' }, h('label', { for: 'vid-seconds', text: 'Length' }), els.seconds),
       h('div', { class: 'field detail-only' }, h('label', { for: 'vid-seed', text: 'Seed (optional)' }), els.seed)),
-    h('p', { class: 'hint', text: 'A video can take many minutes, and a longer one takes more. It has no sound. Your graphics card is busy until it is done.' }),
-    h('div', { class: 'row end pic-go' }, els.make),
-    els.status);
-  els.pick = h('div', { class: 'field inline' }, h('label', { for: 'vid-brain', text: 'Made by' }), els.brain);
-  els.body = h('div', { class: 'vid-body' });
-  els.panel = h('div', { class: 'panel vid-card' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Make a video' }), els.pick), els.body);
+    els.make, els.status,
+    h('p', { class: 'hint', text: 'A video can take many minutes, and a longer one takes more. It has no sound. Your graphics card is busy until it is done.' }));
+  els.panel = h('div', { class: 'panel make' });
   live.on('finished', onFinished);
   renderView();
   return els.panel;
@@ -42,14 +41,13 @@ export function videoState(st) {
   const ids = makers.map(b => b.id).join(',');
   if (have !== ids) {
     have = ids;
-    els.pick.hidden = !makers.length;
     if (makers.length) {
       els.brain.replaceChildren(...makers.map(b => h('option', { value: b.id, text: b.name })));
       const want = [vid.brainId, window.atlasKeep.get(BRAIN)].find(id => makers.some(b => b.id === id));
       if (want) els.brain.value = want;
-      swap(els.body, els.form, els.view);
-    } else swap(els.body, h('div', { class: 'vid-none' }, h('p', { text: 'Atlas can make short videos from a description, on this PC. It needs a video model first.' }),
-      h('a', { class: 'btn', href: '#/models', 'data-key': 'vid-get' }, icon('download', 17), h('span', { text: 'Choose a video model' }))));
+      swap(els.panel, els.form, els.view);
+    } else swap(els.panel, h('div', { class: 'make-none' }, icon('video', 28), h('h2', { text: 'Make a video' }), h('p', { text: 'Atlas can make short videos from a description, on this PC. It needs a video model first.' }),
+      h('a', { class: 'btn primary', href: '#/models', 'data-key': 'vid-get' }, icon('download', 17), h('span', { text: 'Choose a video model' }))));
     vid.brainId = makers.length ? els.brain.value : '';
   }
   els.make.disabled = !vid.brainId || !!vid.jobId;

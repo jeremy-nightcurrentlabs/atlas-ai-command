@@ -34,7 +34,7 @@ const ITEMS = {
     ask: to => (to ? ['Take requests from other people?', ['People you have invited can then ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC. Your own work always goes first, and the owner switch pauses or stops everything.', BACK], 'Yes, take their requests'] : null), save: to => saveCore({ othersAllowed: to }) },
   run: { title: 'How should models run?', sub: 'Together lets bigger models run, more slowly.', now: () => live.state?.runMode, options: [['gpu', 'Graphics card only'], ['mixed', 'Together with memory']], save: to => saveCore({ runMode: to }) },
   idle: { title: 'Unload a model nobody has used for', sub: 'Unloading frees graphics memory for other programs.', now: () => Math.round((live.state?.settings?.idleUnloadMs ?? 300_000) / 60_000),
-    options: [[1, '1 min'], [5, '5 min'], [30, '30 min'], [0, 'Never']], save: to => saveCore({ idleUnloadMs: to * 60_000 }) },
+    options: [[1, '1 min'], [5, '5 min'], [30, '30 min'], [0, 'Never']], unit: ' min', save: to => saveCore({ idleUnloadMs: to * 60_000 }) },
   keep: { title: 'How long should pictures and videos be kept?', sub: 'They are saved on this PC. Older ones are deleted by themselves.', now: () => safety().keepPicturesDays, options: () => (safety().keepChoices || [1, 7, 30]).map(d => [d, d === 1 ? '1 day' : `${d} days`]),
     ask: to => (to < safety().keepPicturesDays && live.safety?.pictures > 0 ? [`Keep pictures and videos for ${to === 1 ? '1 day' : to + ' days'} only?`, `Saved pictures and videos older than ${to === 1 ? '1 day' : to + ' days'} will be deleted.`, 'Yes, keep them for less time', true] : null), save: to => saveSafety({ keepPicturesDays: to }) },
   heat: { title: 'Temperature limits', sub: 'Atlas warns you, or pauses the models, when this PC gets too hot.', open: ['Set limits', () => levels(live.state.heat)] },
@@ -63,7 +63,7 @@ function row(id, redraw) {
   const words = h('div', {}, h('h3', { id: title, text: it.title }), it.sub ? h('p', { text: it.sub }) : null);
   if (it.open) return h('div', { class: 'ps-row' }, words, h('button', { type: 'button', class: 'btn small', 'data-key': title, onclick: it.open[1] }, it.open[0]));
   // A value set somewhere else that is not one of these is shown too, so that nothing looks chosen that is not.
-  const list = options.some(([v]) => v === now) ? options : [...options, [now, String(now)]];
+  const list = options.some(([v]) => v === now) ? options : [[now, now + (it.unit ?? '')], ...options];
   const pick = async (to, btn) => {
     if (to === now) return;
     const q = it.ask?.(to);

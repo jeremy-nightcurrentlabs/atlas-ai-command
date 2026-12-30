@@ -1,112 +1,65 @@
-/* The Dashboard: the owner switch, the memory dial, what is running and the log. */
+/* The Dashboard: the owner switch, ways to begin, what is running, the room on the card and the log. */
 
-/* ================= the owner switch: the master control ================= */
-.switch {
-  display: grid; grid-template-columns: minmax(340px, .62fr) minmax(0, 1fr); gap: 14px 22px; align-items: stretch;
-  padding: 16px 16px 16px 22px; padding-inline: 22px 16px; min-height: 236px; position: relative; overflow: hidden;
-  border-color: color-mix(in srgb, var(--tone) 42%, var(--line));
-  background: linear-gradient(100deg, var(--tone-wash), transparent 62%), var(--surface);
-  transition: border-color .4s;
-}
-.switch::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--tone); transition: background-color .4s; }
-.switch-read { display: flex; align-items: center; gap: 18px; min-width: 0; }
-.switch-dial { position: relative; width: 76px; height: 76px; flex: none; display: grid; place-items: center; color: var(--tone); }
-.dial-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
-.dial-track { fill: none; stroke: var(--line-2); stroke-width: 1; }
-.dial-arc { fill: none; stroke: var(--tone); stroke-width: 3; }
-.dial-star { fill: var(--tone); }
-.switch.changed .switch-dial { animation: settle .6s var(--ease); }
-.switch.changed .dial-ring { animation: swing .9s var(--ease); }
-@keyframes settle { from { transform: scale(.86); opacity: .4; } }
-@keyframes swing { from { transform: rotate(-70deg); } }
+/* ---- the owner switch ---- */
+.switch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; align-items: center; padding: 16px; padding-inline-start: 20px; }
+.switch-read { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.switch-sign { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; color: var(--tone); background: var(--tone-wash); }
 .switch-words { min-width: 0; }
-.switch-now { font: 400 31px/1.15 var(--font-display); letter-spacing: .05em; text-transform: uppercase; color: var(--tone); margin: 5px 0 5px; }
-.switch-text { font-size: 16.5px; margin: 0; color: var(--text); max-width: 56ch; }
-.report { font-size: 14.5px; color: var(--text-2); margin: 6px 0 0; max-width: 64ch; }
-.report-at { font-family: var(--font-mono); font-size: 13px; color: var(--text-3); white-space: nowrap; }
-
-.switch-keys {
-  align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px;
-  background: var(--inset); border: 1px solid var(--line-2); border-radius: 11px;
-}
+.switch-now { font: 650 21px/1.25 var(--font-body); letter-spacing: -.015em; }
+.switch-text { margin: 1px 0 0; font-size: 14.5px; color: var(--text-2); }
+.report { margin: 4px 0 0; font-size: 13.5px; color: var(--text-2); }
+.report-at { color: var(--text-3); white-space: nowrap; }
+.switch-keys { display: grid; grid-template-columns: repeat(4, minmax(118px, 1fr)); gap: 3px; padding: 4px; border-radius: 13px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
 .key {
-  font: inherit; cursor: pointer; text-align: start; padding: 12px 13px 13px; border-radius: var(--r-key); min-height: 96px;
-  background: transparent; border: 1px solid transparent; color: var(--text);
-  display: grid; gap: 4px; align-content: start;
-  transition: background-color .2s, border-color .2s, color .2s, box-shadow .3s;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 8px; align-items: center; align-content: center; min-height: 58px; padding: 8px 12px;
+  font: inherit; text-align: start; color: var(--text); background: none; border: 0; border-radius: 10px; cursor: pointer; transition: background-color .15s;
 }
-.key-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
-.key-glyph { color: var(--tone); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); background: var(--tone-wash); }
-.key-label { font-size: 18px; font-weight: 700; letter-spacing: -.005em; line-height: 1.25; }
-.key-hint { font-size: 14px; line-height: 1.4; color: var(--text-2); }
-.key:hover:not(:disabled):not(.on) { background: var(--surface-2); border-color: var(--line-2); }
-.key.on {
-  background: var(--tone); border-color: var(--tone); color: var(--on-state); cursor: default;
-  box-shadow: 0 8px 22px -12px var(--tone), inset 0 1px 0 color-mix(in srgb, var(--on-state) 22%, transparent);
-}
-.key.on .key-hint { color: var(--on-state); font-weight: 600; }
-.key.on .key-glyph { color: var(--tone); background: var(--on-state); border-color: var(--on-state); }
+.key .ico { color: var(--tone); }
+.key-label { font-size: 14px; font-weight: 600; line-height: 1.25; }
+.key-hint { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.3; color: var(--text-2); max-width: 21ch; }
+.key:hover:not(:disabled, .on) { background: var(--surface-2); }
+.key.on { background: color-mix(in srgb, var(--tone) 17%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, transparent); cursor: default; }
 .key:disabled { cursor: not-allowed; }
-/* when Atlas is not answering: the keys are plainly out of use, and nothing claims to be current */
-.switch.stale { background: var(--surface); border-color: var(--line-2); border-style: dashed; }
-.switch.stale::before { background: var(--text-3); }
-.switch.stale .switch-dial, .switch.stale .switch-now { color: var(--text-2); }
-.switch.stale .dial-arc { stroke: var(--text-3); stroke-dasharray: 4 5; }
-.switch.stale .dial-star { display: none; }
-.switch.stale .switch-keys { background: repeating-linear-gradient(135deg, transparent 0 9px, var(--line) 9px 10px), var(--inset); border-style: dashed; }
-.switch.stale .key { color: var(--text-2); border: 1px dashed var(--line-2); background: var(--surface); box-shadow: none; }
-.switch.stale .key .key-hint { color: var(--text-2); font-weight: 400; }
-.switch.stale .key .key-glyph { color: var(--text-3); background: none; border-color: var(--line-2); }
-.switch.stale .key.on { border: 1px solid var(--text-3); }
-.switch-last { font: 600 14px/1.2 var(--font-body); letter-spacing: .04em; color: var(--text-2); display: block; margin-bottom: 4px; }
+.switch.stale :is(.switch-sign, .key .ico) { color: var(--text-3); background: none; }
+.switch.stale .key { color: var(--text-3); }
+.switch.stale .key.on { background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
 
-/* ================= dashboard ================= */
-.dash-grid { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(340px, .95fr) minmax(0, 1.25fr) minmax(270px, .8fr); align-items: start; }
-:root[data-view="simple"] .dash-grid { grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); }
-:root[data-view="simple"] .dash-work { order: -1; }
-:root[data-view="simple"] .dash-side { grid-column: 1 / -1; }
-.busy-line { font-size: 21px; font-weight: 650; line-height: 1.3; margin: 0 0 2px; word-spacing: .08em; }
-.busy-sub { font-size: 16px; color: var(--text-2); margin: 0 0 6px; }
+/* ---- ways to begin ---- */
+.starts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); margin-top: var(--gap); }
+.start-card { display: flex; align-items: center; gap: 14px; padding: 15px 18px; text-decoration: none; color: inherit; transition: border-color .15s, background-color .15s; }
+.start-card > .ico:first-child { color: var(--brass); }
+.start-card > .ico:last-child, .safe-card > .ico { color: var(--text-3); }
+.start-card:hover { border-color: var(--line-2); background: var(--surface-2); }
+:is(.start-card, .safe-card) .grow { display: grid; }
+:is(.start-card, .safe-card, .dash-link) .row-sub { margin: 0; font-size: 13.5px; }
 
-/* ---- the memory dial ---- */
-.gpu { container-type: inline-size; }
-.gpu-body { display: grid; gap: 4px 22px; align-items: center; }
-.dial-wrap { position: relative; width: 100%; max-width: 320px; margin: 2px auto 0; }
-.dial { display: block; width: 100%; height: auto; overflow: visible; }
-.dial-seg { fill: none; stroke-width: 15; transition: stroke-dasharray .9s var(--ease), stroke-dashoffset .9s var(--ease); }
-.dial-seg.track { stroke: var(--track); }
-.dial-seg.atlas { stroke: var(--brass-fill); }
-.hatch-bg { fill: var(--star-wash); }
-.hatch-line { fill: var(--star); }
-.dial-ticks line { stroke: var(--line-2); stroke-width: 1.2; }
-.dial-ticks line.major { stroke: var(--text-3); stroke-width: 1.4; }
-.dial-seg.free-edge { stroke: var(--text-3); }
-.dial-seg.free-fill { stroke: var(--surface); stroke-width: 12.4; }
-.dial-read { position: absolute; left: 0; right: 0; top: 41%; display: grid; justify-items: center; gap: 3px; text-align: center; pointer-events: none; }
-.dial-num { font: 600 36px/1 var(--font-mono); letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; }
-.dial-unit { font: 600 14px/1.2 var(--font-body); color: var(--text-2); margin-top: 4px; }
-.dial-sub { font: 500 13px/1.2 var(--font-mono); color: var(--text-3); }
-.dial-plain { font: 700 22px/1.15 var(--font-body); word-spacing: .06em; color: var(--text); max-width: 8.5em; }
-.dial-plain-sub { font-size: 14.5px; color: var(--text-2); }
-.dial-end { position: absolute; bottom: -6px; font: 500 13px/1 var(--font-mono); color: var(--text-3); transform: translateX(-50%); white-space: nowrap; }
-.dial-end.left { left: 15.1%; }
-.dial-end.right { left: 84.9%; }
-.room-line { text-align: center; margin: 14px 0 0; color: var(--text-2); font-size: 15px; }
+.dash-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--gap); margin-top: var(--gap); align-items: start; }
+.dash-now { min-height: 150px; }
+.busy-line { margin: 0 0 2px; font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.busy-sub { margin: 0 0 4px; font-size: 14.5px; color: var(--text-2); }
+.safe-card { display: flex; align-items: center; gap: 14px; color: inherit; text-decoration: none; }
+.safe-card .check-sign { flex: none; }
+.dash-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.dash-link .grow { min-width: 220px; }
+.dash-link h2 { font-size: 15px; }
 
+/* ---- room on the card ---- */
+.mem-bar { display: flex; gap: 2px; height: 10px; border-radius: 99px; overflow: hidden; background: var(--track); }
+.mem-bar span { min-width: 3px; transition: width .6s var(--ease); }
+.mem-bar .atlas { background: var(--brass-fill); }
+.mem-bar .other { background: var(--data-3); }
+.mem-words { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 10px 0 0; font-size: 14.5px; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.mem-words strong { font-weight: 600; color: var(--text); }
 .legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
 .legend li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-.mem-legend { display: grid; gap: 0; margin-top: 16px; }
-.mem-legend li { display: grid; grid-template-columns: 13px 1fr auto; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--text-2); }
-.mem-legend li:first-child { border-top: 0; }
-.mem-legend b { font: 600 14.5px/1.3 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
-.sw { width: 13px; height: 13px; border-radius: 2px; display: inline-block; flex: none; }
+.mem-legend { display: grid; margin-top: 12px; font-size: 14px; }
+.mem-legend li { display: grid; grid-template-columns: 10px 1fr auto; gap: 10px; padding: 6px 0; color: var(--text-2); }
+.mem-legend b { font-weight: 550; color: var(--text); font-variant-numeric: tabular-nums; }
+.loaded { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
 .sw.atlas { background: var(--brass-fill); }
-.sw.other { background: repeating-linear-gradient(45deg, var(--star) 0 1.6px, var(--star-wash) 1.6px 3.8px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--star) 55%, transparent); }
-.sw.free { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--text-3); }
-@container (min-width: 560px) {
-  :root[data-view="detailed"] .gpu-body { grid-template-columns: minmax(0, 310px) minmax(0, 1fr); }
-  :root[data-view="detailed"] .mem-legend { margin-top: 0; }
-}
+.sw.other { background: var(--data-3); }
+.sw.free { background: var(--track); }
 
 /* ---- recent decisions: a short log on a meridian line ---- */
 .events { list-style: none; padding: 0; margin: 4px 0 0 3px; margin-inline: 3px 0; border-inline-start: 1px solid var(--line-2); display: grid; gap: 12px; }
@@ -116,3 +69,10 @@
 .events li:first-child span { color: var(--text); }
 .events time { font: 500 13px/1.3 var(--font-mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
 
+
+:root.le1180 .switch { grid-template-columns: minmax(0, 1fr); }
+:root.le1000 .start-card .row-sub { display: none; }
+:root.le720 {
+  .starts, .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .switch-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

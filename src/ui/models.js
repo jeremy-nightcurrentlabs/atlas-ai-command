@@ -26,27 +26,28 @@ const FIT = {
   no: { label: 'Too big for this computer', cls: 'no', ico: 'cross' },
 };
 const RUN = [
-  { key: 'gpu', name: 'Graphics card only', tag: 'Fastest', sub: 'Recommended. A model must fit on the graphics card, and it answers quickly.' },
-  { key: 'mixed', name: 'Graphics card and memory together', tag: '', sub: 'Lets bigger models run by using the computer\'s memory too. Models made for sharing keep much of their speed. Others are noticeably slower.' },
+  { key: 'gpu', name: 'Graphics card only', sub: 'Recommended. A model must fit on the graphics card, and it answers quickly.' },
+  { key: 'mixed', name: 'Graphics card and memory together', sub: 'Lets bigger models run by using the computer\'s memory too. Models made for sharing keep much of their speed. Others are noticeably slower.' },
 ];
 const BUSY = ['waiting', 'downloading', 'checking'];
 
 export function init(el, l) {
   root = el; live = l;
-  els.computer = h('div', { class: 'panel', id: 'models-computer' });
-  els.run = h('div', { class: 'panel choice-card', id: 'models-run' });
+  els.computer = h('div', { id: 'models-computer' });
+  els.run = h('div', { id: 'models-run' });
+  els.pc = h('div', { class: 'panel models-pc' }, els.computer, els.run);
   els.downloads = h('div', { class: 'panel', id: 'models-downloads', hidden: true });
   els.good = h('div', { class: 'panel', id: 'models-good' });
   els.all = h('div', { class: 'panel', id: 'models-all' });
   els.list = h('div', { class: 'model-grid', id: 'models-list' });
   els.more = h('div', { class: 'models-more' });
   els.count = h('span', { class: 'panel-meta', role: 'status' });
-  els.fresh = h('div', { class: 'panel', id: 'models-refresh' });
+  els.fresh = h('div', { id: 'models-refresh' });
   els.wait = h('div', { class: 'panel' }, h('p', { class: 'working', text: 'Reading the list of models...' }));
   swap(root,
     h('div', { class: 'page-head' }, h('h1', { text: 'Models' }),
-      h('p', { class: 'lead', text: 'See which AI models suit this computer, and download one. A downloaded model becomes a brain.' })),
-    h('div', { class: 'stack models' }, els.wait, els.computer, els.run, els.downloads, els.good, els.all, els.fresh));
+      h('p', { class: 'lead', text: 'Download a model that suits this computer. It becomes a brain.' })),
+    h('div', { class: 'stack models' }, els.wait, els.downloads, els.pc, els.good, els.all, els.fresh));
   live.on('state', onState);
   live.on('look', () => { if (cat) renderList(); });
   live.on('safety', () => { if (cat && !root.hidden) load(); });
@@ -131,7 +132,7 @@ function discardButton(d) {
 
 /** Starts a stopped download again. It goes on from what is already here. */
 function carryOnButton(d) {
-  const b = h('button', { type: 'button', class: 'btn small primary', 'data-key': 'carry-' + d.key, disabled: !cat.canFetch }, icon('download', 15), h('span', { text: carryOnWords(d) }));
+  const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'carry-' + d.key, disabled: !cat.canFetch }, icon('download', 15), h('span', { text: carryOnWords(d) }));
   b.setAttribute('aria-label', `${carryOnWords(d)}: ${d.name}`);
   b.addEventListener('click', () => act(b, async () => {
     try { await api('/api/catalog/download', { method: 'POST', body: { id: d.id, file: d.key.slice(d.id.length + 1) }, pinFor: `download the model ${d.name}` }); }
@@ -147,7 +148,7 @@ function cancelButton(d) {
   b.addEventListener('click', () => act(b, async () => { await api('/api/catalog/cancel', { method: 'POST', body: { key: d.key } }); toast(`Stopped downloading ${d.name}. You can carry on or delete it under Downloads.`); await load(); }));
   return b;
 }
-const tryLink = () => h('a', { class: 'btn small primary', href: '#/try' }, icon('try', 15), h('span', { text: 'Try it' }));
+const tryLink = () => h('a', { class: 'btn small', href: '#/try' }, icon('try', 15), h('span', { text: 'Try it' }));
 
 function renderDownloads() {
   const list = downloads();
@@ -189,7 +190,7 @@ function startDownload(btn, m, v) {
 }
 
 /** One place that offers a file of a model. It redraws itself as the download moves. */
-function action(m, v, { small = false, label = 'Download' } = {}) {
+function action(m, v, { main = false, label = 'Download' } = {}) {
   const key = `${m.id}/${v.file}`;
   const el = h('div', { class: 'model-action' });
   const draw = () => keepFocus(el, () => {
@@ -200,8 +201,8 @@ function action(m, v, { small = false, label = 'Download' } = {}) {
       swap(el, h('div', { class: 'grow' }, h('div', { class: 'dl-words', text: stateWords(d) }), progressBar(d)), cancelButton(d));
     } else {
       const off = !cat.canFetch;
-      const b = h('button', { type: 'button', class: `btn ${small ? 'small' : 'primary'}`, disabled: off || !v.usable, 'data-key': 'get-' + key, 'aria-label': `${d?.keptBytes ? carryOnWords(d) : label} ${m.name}, ${bytes(v.downloadBytes || v.sizeBytes)}` },
-        icon('download', small ? 15 : 17), h('span', { text: d?.keptBytes ? carryOnWords(d) : label }));
+      const b = h('button', { type: 'button', class: `btn small${main ? ' primary' : ''}`, disabled: off || !v.usable, 'data-key': 'get-' + key, 'aria-label': `${d?.keptBytes ? carryOnWords(d) : label} ${m.name}, ${bytes(v.downloadBytes || v.sizeBytes)}` },
+        icon('download', 15), h('span', { text: d?.keptBytes ? carryOnWords(d) : label }));
       b.addEventListener('click', () => startDownload(b, m, v));
       swap(el, b,
         off ? h('span', { class: 'model-why', text: 'Turned off on the Safety screen' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and memory together" at the top' }) : null,
@@ -232,7 +233,7 @@ function render() {
   const ready = !!cat;
   els.wait.hidden = ready && !error;
   if (!ready) swap(els.wait, error ? h('p', { class: 'note bad', role: 'alert', text: error }) : h('p', { class: 'working', text: 'Reading the list of models...' }));
-  for (const k of ['computer', 'run', 'good', 'all', 'fresh']) els[k].hidden = !ready;
+  for (const k of ['pc', 'good', 'all', 'fresh']) els[k].hidden = !ready;
   if (!ready) { els.downloads.hidden = true; return; }
   els.wait.hidden = true;
   spots.clear();
@@ -241,8 +242,7 @@ function render() {
 
 function renderComputer() {
   const hw = cat.hardware || {}, g = hw.gpu || {};
-  const fact = (ico, label, value, sub, cls = '') => h('li', { class: `fact ${cls}`.trim() }, icon(ico, 20),
-    h('div', {}, h('div', { class: 'fact-label', text: label }), h('div', { class: 'fact-value', text: value }), sub ? h('div', { class: 'fact-sub', text: sub }) : null));
+  const fact = (words, cls = '') => h('li', { class: cls || null, text: words });
   // The plain sentence comes from the list itself: the biggest file the core says fits on the card.
   const fits = cat.models.filter(m => m.kind === 'text').flatMap(m => m.variants).filter(v => v.fit === 'great' || v.fit === 'ok');
   const top = fits.reduce((n, v) => Math.max(n, v.sizeBytes || 0), 0);
@@ -251,22 +251,20 @@ function renderComputer() {
     : top ? `Models up to about ${Math.round(top / 1e9)} GB run fully on your graphics card.`
       : 'Your graphics card is busy or small, so the models in this list will run slowly or not at all.';
   swap(els.computer,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Your computer' })),
-    h('ul', { class: 'facts' },
-      fact('card', 'Graphics card', g.found ? `${gb(g.totalMb)} of ${g.builtIn ? 'shared ' : ''}memory` : 'None found', g.found ? g.name : ''),
-      g.found ? fact('usage', 'Other programs are using', `${gb(g.otherProgramsMb)} of it now`, g.exact ? '' : 'An estimate') : null,
-      fact('chip', 'Memory', gb(hw.ramMb), `${gb(hw.ramFreeMb)} free now`),
-      fact('chip', 'Processor', plural(hw.cpu?.cores || 0, 'core'), hw.cpu?.name || '', 'detail-only'),
-      fact('store', 'Free disk space', gb(hw.diskFreeMb), 'for new models')),
-    h('p', { class: 'computer-line', text: sentence }));
+    h('h2', { class: 'pc-says', text: sentence }),
+    h('ul', { class: 'pc-facts', 'aria-label': 'Your computer' },
+      g.found ? fact(`${g.name || 'Graphics card'}: ${gb(g.totalMb)} of ${g.builtIn ? 'shared ' : ''}memory`) : null,
+      g.found ? fact(`${gb(g.otherProgramsMb)} used by other programs${g.exact ? '' : ' (an estimate)'}`) : null,
+      fact(`Memory: ${gb(hw.ramMb)}, ${gb(hw.ramFreeMb)} free now`),
+      fact(`${hw.cpu?.name || 'Processor'}: ${plural(hw.cpu?.cores || 0, 'core')}`, 'detail-only'),
+      fact(`Free disk space: ${gb(hw.diskFreeMb)}`)));
 }
 
 function renderRun() {
   const now = cat.runMode;
   const opt = r => {
     const on = now === r.key;
-    const b = h('button', { type: 'button', class: `option${on ? ' on' : ''}`, role: 'radio', 'aria-checked': on ? 'true' : 'false', 'data-key': 'run-' + r.key },
-      h('span', { class: 'option-name' }, r.name, r.tag ? h('span', { class: 'tag', text: r.tag }) : null), h('span', { class: 'option-sub', text: r.sub }));
+    const b = h('button', { type: 'button', class: `seg-btn${on ? ' on' : ''}`, role: 'radio', 'aria-checked': on ? 'true' : 'false', 'data-key': 'run-' + r.key, text: r.name });
     b.addEventListener('click', () => { if (!on) act(b, async () => {
       await api('/api/settings', { method: 'POST', body: { runMode: r.key } });
       toast(`Saved: ${r.name.toLowerCase()}. The advice below has been worked out again.`);
@@ -276,22 +274,23 @@ function renderRun() {
     return b;
   };
   swap(els.run,
-    h('h2', { class: 'question', id: 'q-run', text: 'How should models run?' }),
-    h('p', { class: 'question-sub', text: cat.hardware?.gpu?.found === false ? 'No graphics card was found, so this makes no difference to the advice below.' : 'This changes which models are suggested below.' }),
-    h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-run' }, RUN.map(opt)));
+    h('div', {}, h('h3', { class: 'question', id: 'q-run', text: 'How should models run?' }),
+      h('p', { class: 'question-sub', text: cat.hardware?.gpu?.found === false ? 'No graphics card was found, so this makes no difference to the advice below.' : (RUN.find(r => r.key === now) || RUN[0]).sub })),
+    h('div', { class: 'seg-buttons', role: 'radiogroup', 'aria-labelledby': 'q-run' }, RUN.map(opt)));
 }
 
 const UNTRIED = 'New in this list. Set up as its makers advise, but not yet tried by the makers of Atlas.';
 
-function miniCard(m) {
+const byLine = (m, v, more) => h('div', { class: 'pick-by' }, h('span', { text: `by ${m.publisher}` }), h('span', { class: 'figure', text: sizeOf(v) }), more);
+
+function pickRow(m, main) {
   const v = best(m);
   return h('li', { class: 'pick' },
-    h('div', { class: 'pick-name', text: m.name }),
-    h('div', { class: 'pick-by' }, h('span', { text: `by ${m.publisher}` }), h('span', { class: 'figure', text: sizeOf(v) })),
+    h('div', { class: 'pick-words' }, h('div', { class: 'pick-name', text: m.name }), byLine(m, v),
+      m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
+      m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null),
     fitBadge(fitOf(v)),
-    m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
-    m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null,
-    action(m, v),
+    action(m, v, { main }),
     refusedNote(m));
 }
 
@@ -300,10 +299,9 @@ function renderGood() {
   const rows = (cat.tasks || []).map(([id, label]) => ({ id, label, models: (cat.recommended?.[id] || []).map(x => byId.get(x)).filter(Boolean).slice(0, 3) })).filter(r => r.models.length);
   swap(els.good,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Good choices for this computer' })),
-    h('p', { class: 'good-lead', text: 'Pick what you want to do, then press Download. Atlas does the rest.' }),
-    rows.length ? rows.map(r => h('section', { class: 'good-row', 'aria-label': r.label },
+    rows.length ? rows.map((r, i) => h('section', { class: 'good-row', 'aria-label': r.label },
       h('h3', { class: 'good-task', text: r.label }),
-      h('ul', { class: 'picks' }, r.models.map(miniCard))))
+      h('ul', { class: 'picks' }, r.models.map((x, j) => pickRow(x, i + j === 0)))))
       : h('p', { class: 'empty', text: cat.runMode === 'mixed' || cat.hardware?.gpu?.found === false ? 'Nothing in the list suits this computer as it is now.' : 'Nothing in the list suits this computer as it is set now. Try "Graphics card and memory together" above.' }));
 }
 
@@ -315,16 +313,15 @@ function card(m) {
   const others = m.variants.length > 1 || v.tokensPerSecond;
   const speed = x => (x.tokensPerSecond ? `Measured here: about ${Math.round(x.tokensPerSecond * 0.75)} words a second` : '');
   return h('li', { class: `model-card${m.usable ? '' : ' cannot'}` },
-    h('h3', { class: 'model-name', text: m.name }),
-    h('div', { class: 'pick-by' }, h('span', { text: `by ${m.publisher}` }), h('span', { class: 'figure', text: sizeOf(v) }),
-      m.readsPictures ? h('span', { class: 'reads', text: 'Reads pictures' }) : null),
-    fitBadge(fitOf(v)),
+    h('div', { class: 'pick-words' },
+      h('h3', { class: 'model-name', text: m.name }),
+    byLine(m, v, [m.readsPictures ? h('span', { text: 'Reads pictures' }) : null, labels.length ? h('span', { class: 'model-tasks', text: 'Good for: ' + labels.join(', ').toLowerCase() }) : null]),
     h('p', { class: 'model-words', text: m.words }),
     m.abliterated ? h('p', { class: 'model-note' }, h('strong', { text: 'Abliterated. ' }), 'Its built-in refusals were taken out, so it answers things the original would not. It can also be a little less accurate.') : null,
     m.note ? h('p', { class: 'model-note', text: m.note }) : null,
     m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
-    m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null,
-    labels.length ? h('p', { class: 'model-tasks', text: 'Good for: ' + labels.join(', ').toLowerCase() }) : null,
+    m.untried ? h('p', { class: 'model-note', text: UNTRIED }) : null),
+    fitBadge(fitOf(v)),
     action(m, v),
     refusedNote(m),
     h('div', { class: 'model-detail detail-only' },
@@ -339,7 +336,7 @@ function card(m) {
           h('div', { class: 'grow' },
             h('div', { class: 'variant-name' }, h('span', { class: 'figure', text: x.quant || x.file }), h('span', { class: 'figure', text: sizeOf(x) }), fitBadge(fitOf(x)), x.file === m.best ? h('span', { class: 'tag', text: 'Suggested' }) : null),
             h('div', { class: 'variant-sub', text: [x.words, x.needMb ? (fitOf(x) === 'shared' ? '' : `Needs ${gb(x.needMb)}, ${x.onCardPct}% on the graphics card.`) : '', speed(x)].filter(Boolean).join(' ') })),
-          action(m, x, { small: true }))))) : null));
+          action(m, x))))) : null));
 }
 
 /** Every model the owner wants to see: abliterated ones only when asked for. */
@@ -402,7 +399,6 @@ function renderFresh() {
     await load();
   });
   swap(els.fresh,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'The list of models' })),
     h('div', { class: 'fresh-row' },
       h('div', { class: 'grow' },
         h('div', { class: 'strong', text: `List last updated ${date}` }),

@@ -1,13 +1,13 @@
-// Try it: a chat box and a picture maker, talking to the brains through the core.
+// Try it: ask a question, or have a picture or a video made, by the brains through the core. One of the three is on the screen at a
+// time; the switch at the top chooses, and what is under way in the others goes on.
 import { h, swap, api, act, toast, dur, num, cap, plainReason, stepText, stepBar, nameNode, plainBrain } from './util.js';
-import { icon } from './icons.js';
+import { icon, mark } from './icons.js';
 import { toolLine, usedLine, toolNow, place } from './approvals.js';
 import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';
 import { follow, keepNodes } from './follow.js';
 import { renderMarkdown } from './ws-markdown.js';
 import { codeBar, copyAnswer, saveCopy, notesLines, AUTO, routeLine, voteButtons, fileCards, filesNote } from './answer-tools.js';
 import { paceLine } from './pace.js';
-import { splitter } from './splitter.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { videoPanel, videoState } from './video.js';
 import { planLine } from './plans.js';
@@ -17,6 +17,8 @@ document.head.append(h('link', { rel: 'stylesheet', href: 'handed.css' }));     
 let root, live;
 let useTools = window.atlasKeep.get('atlas.tools.try') === '1';
 const CHAT_BRAIN = 'atlas.try.brain', PIC_BRAIN = 'atlas.try.picbrain';     // the brains last picked here
+const MODE = 'atlas.try.mode', MODES = [['answer', 'Answer', 'try'], ['picture', 'Picture', 'picture'], ['video', 'Video', 'video']];
+const EXAMPLES = ['What can you do?', 'Explain in simple words how a heat pump works', 'Write a short note to thank a neighbour'];
 
 // ---- chat state ----
 const chat = {
@@ -45,21 +47,27 @@ export function init(el, l) {
   els.plan = h('div');
   els.log = h('div', { class: 'chat-log', 'aria-live': 'polite', 'aria-label': 'Conversation', tabindex: '0' });
   chatFollow = follow(els.log);
-  els.input = h('textarea', { id: 'chat-input', rows: 3, placeholder: 'Type your question here, then press Send' });
-  els.send = h('button', { type: 'submit', class: 'btn primary' }, h('span', { text: 'Send' }), icon('send', 17));
-  els.stop = h('button', { type: 'button', class: 'btn danger-outline', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
-  els.clear = h('button', { type: 'button', class: 'btn ghost', text: 'New conversation', onclick: newChat });
+  els.input = h('textarea', { id: 'chat-input', rows: 1, placeholder: 'Message Atlas' });
+  els.send = h('button', { type: 'submit', class: 'btn primary round', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
+  els.stop = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'chat-stop', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
+  els.clear = h('button', { type: 'button', class: 'btn small', hidden: true, 'data-key': 'chat-new', onclick: newChat }, icon('plus', 16), h('span', { text: 'New conversation' }));
   els.pace = paceLine(l);
-  els.chatNote = h('p', { class: 'note small', hidden: true });
-  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; window.atlasKeep.set('atlas.tools.try', useTools ? '1' : ''); } });
-  els.useToolsSub = h('span', { class: 'check-sub' });
-  els.useToolsLine = h('label', { class: 'check-line use-tools', for: 'chat-tools' }, els.useTools, h('span', {}, 'Let Atlas use tools', els.useToolsSub));
+  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; window.atlasKeep.set('atlas.tools.try', useTools ? '1' : ''); showTools(); } });
+  els.useTools.setAttribute('aria-describedby', 'chat-tools-sub');
+  els.useToolsSub = h('p', { id: 'chat-tools-sub', class: 'composer-note' });
+  els.useToolsLine = h('label', { class: 'pick-pill', for: 'chat-tools' }, els.useTools, icon('tools', 16), h('span', { text: 'Let Atlas use tools' }));
   els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.form.requestSubmit(); } });
 
-  els.form = h('form', { class: 'chat-form', onsubmit: e => { e.preventDefault(); sendChat(); } },
-    h('label', { for: 'chat-input', class: 'sr-only', text: 'Your message' }), els.input,
-    els.useToolsLine,
-    h('div', { class: 'row end' }, els.clear, els.stop, els.send));
+  els.form = h('form', { class: 'try-form', onsubmit: e => { e.preventDefault(); sendChat(); } },
+    h('div', { class: 'composer' },
+      h('label', { for: 'chat-input', class: 'sr-only', text: 'Your message' }), els.input,
+      h('div', { class: 'composer-row' },
+        h('div', { class: 'pick-pill' }, icon('models', 16), h('label', { for: 'chat-brain', class: 'sr-only', text: 'Answered by' }), els.chatBrain),
+        els.useToolsLine,
+        h('span', { class: 'grow' }), els.stop, els.send)),
+    els.useToolsSub);
+  // A press anywhere in the box that is not a control goes to the words.
+  els.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, select, label, input, textarea')) els.input.focus(); });
 
   els.picBrain = h('select', { id: 'pic-brain', onchange: e => { pic.brainId = e.target.value; window.atlasKeep.set(PIC_BRAIN, pic.brainId); setPicDefaults(); } });
   els.prompt = h('textarea', { id: 'pic-prompt', rows: 3, placeholder: 'A lighthouse at dusk, oil painting' });
@@ -68,36 +76,32 @@ export function init(el, l) {
   els.seed = h('input', { id: 'pic-seed', type: 'number', min: 0, placeholder: 'Any' });
   els.make = h('button', { type: 'submit', class: 'btn primary' }, icon('picture', 17), h('span', { text: 'Make the picture' }));
   els.picStatus = h('div', { class: 'pic-status', 'aria-live': 'polite' });
-  els.picView = h('div', { class: 'pic-view' });
+  els.picView = h('div', { class: 'make-view' });
   els.strip = h('div', { class: 'strip', 'aria-label': 'Pictures made this session' });
 
-  root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), h('p', { class: 'lead', text: 'Ask a question, or have a picture or a short video made. Atlas picks the best free model for you, or you choose one yourself.' })),
-    els.grid = h('div', { class: 'grid try' },
-      h('div', { class: 'panel chat-card' },
-        h('div', { class: 'panel-head' }, h('h2', { text: 'Ask a question' }),
-          h('div', { class: 'field inline' }, h('label', { for: 'chat-brain', text: 'Answered by' }), els.chatBrain)),
-        els.plan,
-        els.log, els.pace.el, els.chatNote, els.form),
-      h('div', { class: 'panel pic-card' },
-        h('div', { class: 'panel-head' }, h('h2', { text: 'Make a picture' }),
-          h('div', { class: 'field inline' }, h('label', { for: 'pic-brain', text: 'Drawn by' }), els.picBrain)),
-        h('form', { class: 'pic-form', onsubmit: e => { e.preventDefault(); makePicture(); } },
-          h('div', { class: 'field' }, h('label', { for: 'pic-prompt', text: 'Describe the picture' }), els.prompt),
-          h('div', { class: 'row wrap pic-opts detail-only' },
-            h('div', { class: 'field' }, h('label', { for: 'pic-w', text: 'Width' }), els.width),
-            h('div', { class: 'field' }, h('label', { for: 'pic-h', text: 'Height' }), els.height),
-            h('div', { class: 'field' }, h('label', { for: 'pic-seed', text: 'Seed (optional)' }), els.seed)),
-          h('p', { class: 'hint detail-only', text: 'Seed: leave it empty for a new picture each time, or type the seed of an earlier picture to get the same one again.' }),
-          h('div', { class: 'row end pic-go' }, els.make)),
-        els.picStatus, els.picView, els.strip)),
-    videoPanel(l));
-  // A handle between the two columns, so the answers can be given more room.
-  const split = splitter({ key: 'try', label: 'Width of the question column', start: () => Math.round((els.grid.clientWidth - 14) * 0.56),
-    limits: () => [360, Math.max(360, els.grid.clientWidth - 14 - 340)], set: px => els.grid.style.setProperty('--try-chat', px + 'px') });
-  els.grid.firstElementChild.after(split.el);
-  const fit = () => { if (els.grid.clientWidth) split.apply(); };
-  new ResizeObserver(fit).observe(els.grid);
+  els.modes = h('div', { class: 'seg-buttons try-modes', role: 'group', 'aria-label': 'What should Atlas make?' }, MODES.map(([key, label, ico]) => {
+    const b = h('button', { type: 'button', class: 'seg-btn', 'data-key': 'try-' + key }, icon(ico, 16), h('span', { text: label }));
+    b.addEventListener('click', () => setMode(key, true));
+    return b;
+  }));
+  els.panes = {
+    answer: h('div', { class: 'try-chat' }, els.plan, els.log, els.pace.el, els.form),
+    picture: h('div', { class: 'panel make' },
+      h('form', { class: 'make-form', onsubmit: e => { e.preventDefault(); makePicture(); } },
+        h('h2', { text: 'Make a picture' }),
+        h('div', { class: 'field' }, h('label', { for: 'pic-prompt', text: 'Describe the picture' }), els.prompt),
+        h('div', { class: 'field' }, h('label', { for: 'pic-brain', text: 'Drawn by' }), els.picBrain),
+        h('div', { class: 'row wrap pic-opts detail-only' },
+          h('div', { class: 'field' }, h('label', { for: 'pic-w', text: 'Width' }), els.width),
+          h('div', { class: 'field' }, h('label', { for: 'pic-h', text: 'Height' }), els.height),
+          h('div', { class: 'field' }, h('label', { for: 'pic-seed', text: 'Seed (optional)' }), els.seed)),
+        h('p', { class: 'hint detail-only', text: 'Seed: leave it empty for a new picture each time, or type the seed of an earlier picture to get the same one again.' }),
+        els.make, els.picStatus),
+      h('div', { class: 'make-out' }, els.picView, els.strip)),
+    video: videoPanel(l),
+  };
+  root.append(h('div', { class: 'page-head' }, h('h1', { text: 'Try it' }), els.modes, els.clear), ...Object.values(els.panes));
+  setMode(window.atlasKeep.get(MODE));
 
   live.on('state', onState);
   live.on('delta', d => { streams.set(d.jobId, (streams.get(d.jobId) || '') + d.text); paintStream(d.jobId); });
@@ -113,12 +117,35 @@ export function init(el, l) {
   });
   // A question of Atlas stands at the end of the answer it belongs to.
   const asked = id => chat.turns.find(t => t.jobId === id);
-  place({ find: id => asked(id)?.askEl, has: id => !!asked(id), follow: card => chatFollow.show(card), go: () => { location.hash = '#/try'; } });
+  place({ find: id => asked(id)?.askEl, has: id => !!asked(id), follow: card => chatFollow.show(card), go: () => { setMode('answer'); location.hash = '#/try'; } });
   renderLog();
   renderPicture();
 }
 
 export function show(st) { if (st) onState(st); }
+
+/** Puts one of the three on the screen. The choice of the person is remembered. */
+function setMode(to, chosen = false) {
+  const mode = els.panes[to] ? to : 'answer';
+  if (chosen) window.atlasKeep.set(MODE, mode);
+  for (const [key, el] of Object.entries(els.panes)) el.hidden = key !== mode;
+  for (const [i, b] of [...els.modes.children].entries()) { const on = MODES[i][0] === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  els.mode = mode;
+  showClear();
+  if (mode === 'answer') chatFollow.wrote();
+}
+
+const showClear = () => { els.clear.hidden = els.mode !== 'answer' || !chat.turns.length; };
+
+/** What the choice "Let Atlas use tools" means, in one line under the box while it is on, or why it cannot be turned on. */
+function showTools() {
+  const off = live.state?.toolsOn === false;
+  els.useTools.disabled = off;
+  els.useToolsLine.classList.toggle('is-off', off);
+  els.useToolsLine.classList.toggle('on', useTools && !off);
+  els.useToolsSub.textContent = off ? 'Tools are switched off on the Tools screen.' : 'It can then read files, set reminders and more. It asks you before it changes, sends or runs anything.';
+  els.useToolsSub.classList.toggle('sr-only', !off && !useTools);
+}
 
 /** With at least one brain to choose from, letting Atlas choose comes first. */
 const withAuto = (list, kind) => (list.length && live.state?.auto?.[kind] !== false ? [AUTO, ...list] : list);
@@ -149,6 +176,7 @@ function setPicDefaults() {
 function onState(st) {
   const texters = st.brains.filter(b => b.caps?.text);
   const drawers = st.brains.filter(b => b.caps?.image);
+  const hadBrain = !!chat.brainId;
   chat.brainId = fillSelect(els.chatBrain, withAuto(ownFirst(texters), 'text'), chat.brainId, window.atlasKeep.get(CHAT_BRAIN));
   showPlan();
   const before = pic.brainId;
@@ -156,10 +184,8 @@ function onState(st) {
   if (before !== pic.brainId) setPicDefaults();
   els.send.disabled = !chat.brainId || !!chat.jobId;
   els.make.disabled = !pic.brainId || !!pic.jobId;
-  const toolsOff = st.toolsOn === false;
-  els.useTools.disabled = toolsOff;
-  els.useToolsLine.classList.toggle('is-off', toolsOff);
-  els.useToolsSub.textContent = toolsOff ? 'Tools are switched off on the Tools screen.' : 'It can then read files, set reminders and more. It asks you before it changes, sends or runs anything.';
+  showTools();
+  if (hadBrain !== !!chat.brainId) renderLog();
 
   // Chat: show paused or waiting notes for the answer being written.
   if (chat.jobId) {
@@ -228,6 +254,7 @@ function newChat() {
 
 function setWriting(on) {
   els.stop.hidden = !on;
+  els.send.hidden = on;
   els.send.disabled = on || !chat.brainId;
   if (!on) chat.jobId = null;
 }
@@ -334,8 +361,17 @@ function bubble(t) {
 }
 
 function renderLog() {
+  showClear();
   if (!chat.turns.length) {
-    swap(els.log, h('p', { class: 'empty', text: 'Type a message and press Send. On Automatic, Atlas works out what kind of question it is and picks the model and the PC that suit it best. The whole conversation is sent each time, so the brain remembers what was said.' }));
+    const none = !!live.state && !chat.brainId;
+    swap(els.log, h('div', { class: 'try-hello' }, mark(44), h('h2', { text: 'What can I do for you?' }),
+      none ? [h('p', { text: 'Atlas needs a brain before it can answer. You can pick one on the Models screen.' }), h('a', { class: 'btn', href: '#/brains/models', 'data-key': 'try-models' }, icon('models', 16), h('span', { text: 'Open Models to choose a brain' }))]
+        : h('div', { class: 'try-examples' }, EXAMPLES.map((text, i) => {
+          const b = h('button', { type: 'button', class: 'btn', 'data-key': 'try-example-' + i, text });
+          // The words as they stand on the button, so they are in the language of the screens.
+          b.addEventListener('click', () => { els.input.value = b.textContent; els.input.focus(); });
+          return b;
+        }))));
     return;
   }
   keepNodes(els.log, chat.turns.map(bubble));

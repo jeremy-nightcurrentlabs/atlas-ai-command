@@ -90,7 +90,7 @@ export function pictureActions(id, kind = 'image') {
     }
     const keep = path
       ? h('button', { type: 'button', class: 'btn kept', 'data-key': 'pic-keep', disabled: true }, icon('check', 17), h('span', { text: 'Kept' }))
-      : h('button', { type: 'button', class: 'btn primary', 'data-key': 'pic-keep' }, icon('download', 17), h('span', { text: `Keep this ${thing}` }));
+      : h('button', { type: 'button', class: 'btn', 'data-key': 'pic-keep' }, icon('download', 17), h('span', { text: `Keep this ${thing}` }));
     if (!path) keep.addEventListener('click', () => act(keep, async () => {
       const out = await api(`/api/pictures/${encodeURIComponent(id)}/keep`, { method: 'POST' });
       remember(id, out.path);

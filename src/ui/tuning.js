@@ -1,23 +1,30 @@
 // Brains: how much each brain keeps in mind and how much room its answers get. Atlas sets both by itself; the owner can test a brain
 // on this PC or choose the sizes. The rules are in the core (core/parts/tuning.ts).
-import { h, swap, api, act, toast, num, mem, stepBar } from './util.js';
+import { h, api, act, toast, num, mem, stepBar } from './util.js';
 import { icon } from './icons.js';
 
 const ANSWERS = [1024, 2048, 4096, 8192, 12_288, 16_384, 20_480, 32_768];
 const SMALLER = 'A bigger size did not work well on this PC, so Atlas uses this one.';
 const TIGHT = { failed: 'It stopped working at this size. Choose a smaller one, or Automatic.', ram: 'Little memory was left for other programs. Closing some of them helps.' };
 const HEAVY = 'This size is slow or tight on this PC. A smaller one is safer.';
-let el, live, data = null, choosing = new Set(), error = '', asked = 0;
+let live, changed = () => {}, data = null, choosing = new Set(), error = '', asked = 0;
 
-export function init(box, l) {
-  el = box; live = l;
-  live.on('tuning', () => { if (el.isConnected && el.offsetParent) load(); });
+/** The list of brains (brains.js) draws each brain's part in its own row, and is told when there is something new. */
+export function init(l, redraw) {
+  live = l; changed = redraw;
+  live.on('tuning', load);
 }
 export async function load() {
   const mine = ++asked;
   try { const d = await api('/api/tuning'); if (mine !== asked) return; data = d; error = ''; } catch (e) { error = e.message; }
   render();
 }
+const render = () => changed();
+export const problem = () => error;
+/** What is known of one brain, or undefined when there is nothing to set for it. */
+export const of = id => data?.brains.find(b => b.id === id);
+/** Whether what is drawn for this brain is still right. */
+export const stamp = id => JSON.stringify([of(id), data?.running, choosing.has(id)]);
 const send = (btn, path, body, done) => act(btn, async () => { data = await api(`/api/tuning${path}`, { method: 'POST', body }); asked++; render(); if (done) toast(done); });
 
 function pick(id, label, list, value, words, change) {
@@ -39,7 +46,10 @@ function tested(b) {
   return out;
 }
 
-function row(b) {
+/** The part of one brain: how much it keeps in mind, who sets that, and the test. */
+export function part(id0) {
+  const b = of(id0);
+  if (!b) return null;
   const id = encodeURIComponent(b.id), on = data.running?.id === b.id ? data.running : null, own = !b.auto || choosing.has(b.id);
   const mode = b.sets ? h('div', { class: 'seg-buttons', role: 'group', 'aria-label': `Who sets the size for ${b.name}` }, [[false, 'Automatic'], [true, 'I choose']].map(([v, word]) => {
     const btn = h('button', { type: 'button', class: `seg-btn${own === v ? ' on' : ''}`, 'aria-pressed': String(own === v), 'data-key': `tune-${v ? 'own' : 'auto'}-${b.id}`, disabled: !!on, text: word });
@@ -51,14 +61,12 @@ function row(b) {
     });
     return btn;
   })) : null;
-  const test = on ? h('button', { type: 'button', class: 'btn', 'data-key': `tune-stop-${b.id}`, onclick: e => send(e.currentTarget, '/stop', {}) }, icon('stop', 15), h('span', { text: 'Stop the test' }))
-    : b.tests ? h('button', { type: 'button', class: 'btn', 'data-key': `tune-test-${b.id}`, disabled: !!data.running && !data.running.byItself, onclick: e => { choosing.delete(b.id); send(e.currentTarget, `/${id}/test`, {}); } }, icon('activity', 15), h('span', { text: 'Test on this PC' })) : null;
+  const test = on ? h('button', { type: 'button', class: 'btn small', 'data-key': `tune-stop-${b.id}`, onclick: e => send(e.currentTarget, '/stop', {}) }, icon('stop', 15), h('span', { text: 'Stop the test' }))
+    : b.tests ? h('button', { type: 'button', class: 'btn small', 'data-key': `tune-test-${b.id}`, disabled: !!data.running && !data.running.byItself, onclick: e => { choosing.delete(b.id); send(e.currentTarget, `/${id}/test`, {}); } }, icon('activity', 15), h('span', { text: 'Test on this PC' })) : null;
   const line = b.ctx ? `Keeps up to ${num(b.ctx)} tokens in mind, about ${num(Math.round(b.ctx * 0.75 / 1000) * 1000)} words. Up to ${num(b.answer)} of them are kept free for its answer.` : 'Its server does not say how much it keeps in mind. Choose the size that is set there, so that Atlas never sends too much.';
-  return h('li', { 'data-key': `tune-${b.id}` },
+  return h('div', { class: 'tune', 'data-key': `tune-${b.id}` },
     h('div', { class: 'grow' },
-      h('div', { class: 'tune-name' }, h('span', { class: 'strong bname', text: b.name }), h('span', { class: `pill ${b.auto && b.ctx ? 'go' : 'grey'}`, text: !b.ctx ? 'Size not known' : b.auto ? (b.sets ? 'Set by Atlas' : 'Set by its server') : 'Set by you' }),
-        b.tools === null ? null : h('span', { class: `pill ${b.tools ? 'go' : 'finish'}`, text: b.tools ? 'Can use tools' : 'Cannot use tools' })),
-      h('p', { class: 'row-sub', text: line }), tested(b),
+      h('p', { text: line }), tested(b),
       b.tools === false ? h('p', { class: 'row-sub', text: 'It did not use a tool when asked to, so it can answer but not work on files. For that, choose a model that can use tools.' }) : null,
       b.problem ? h('p', { class: 'note warn', role: 'status', text: b.problem }) : null,
       on ? h('div', { class: 'tune-run', role: 'status' }, h('p', { class: 'row-sub', text: 'Testing now. This can take some minutes, and this brain cannot answer meanwhile.' }), stepBar({ done: on.done, total: on.of })) : null,
@@ -68,14 +76,19 @@ function row(b) {
     h('div', { class: 'tune-do' }, mode, test));
 }
 
-function render() {
-  if (!data && !error) return;
-  el.hidden = !error && !data.brains.length;
-  if (error) { swap(el, h('p', { class: 'note bad', text: error })); return; }
-  const itself = h('input', { type: 'checkbox', id: 'tune-itself', checked: data.byItself, 'data-key': 'tune-itself' });
-  itself.addEventListener('change', async () => { if (await send(itself, '', { byItself: itself.checked }, 'Saved.') === undefined) render(); });
-  swap(el, h('div', { class: 'panel-head' }, h('h2', { text: 'Fitted to this PC' })),
-    h('p', { class: 'question-sub', text: 'The more a brain keeps in mind, the longer the conversations and the bigger the projects it can work on. It also takes more memory and can be slower. Atlas chooses what suits this PC.' }),
-    h('label', { class: 'tune-itself', for: 'tune-itself' }, itself, h('span', { text: 'Test each new brain once by itself, when nobody is using it' })),
-    h('ul', { class: 'share-rows tune-rows' }, data.brains.map(row)));
+/** What stands beside the name: a size that is not known, and whether the brain can use tools. */
+export function pills(id) {
+  const b = of(id);
+  if (!b) return null;
+  return [b.ctx ? null : h('span', { class: 'pill grey', text: 'Size not known' }),
+    b.tools === null ? null : h('span', { class: `pill ${b.tools ? 'grey detail-only' : 'finish'}`, text: b.tools ? 'Can use tools' : 'Cannot use tools' })];
 }
+
+/** The one choice about every new brain, below the list. */
+export function itself() {
+  if (!data) return null;
+  const box = h('input', { type: 'checkbox', id: 'tune-itself', checked: data.byItself, 'data-key': 'tune-itself' });
+  box.addEventListener('change', async () => { if (await send(box, '', { byItself: box.checked }, 'Saved.') === undefined) render(); });
+  return h('label', { class: 'tune-itself', for: 'tune-itself' }, box, h('span', { text: 'Test each new brain once by itself, when nobody is using it' }));
+}
+export const itselfStamp = () => String(data?.byItself);
