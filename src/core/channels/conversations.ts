@@ -284,6 +284,8 @@ export class Conversations {
     return [...this.pending.values()].filter(p => p.job.userId === person.id && p.job.space === space && !p.job.result);
   }
 
+  /** What the abilities of the Home part add for this person: what they asked Atlas to remember, for example. */
+  private known(person: Person, space: string, question: string): string { const t = this.core.parts.home?.prompt?.(person, space, this.rooms.get(space)?.alone === true, question); return t ? `\n${t}` : ''; }
   private async ask(text: string, person: Person, space: string, reply: RoomReply, encrypted = false) {
     if (text.length > MAX_TEXT) return this.say(reply, 'That message is too long for me. Please send a shorter one.');
     const brain = this.brainFor(person, space);
@@ -293,7 +295,7 @@ export class Conversations {
     const history = this.talk(key)?.exchanges ?? [];
     const now = new Date(this.o.now()), web = this.core.parts.home?.webReady(space) === true, trusted = encrypted || !this.core.people.isOwner(person.id);
     const messages: ChatMessage[] = [
-      { role: 'system', content: `You are Atlas, the assistant of this home rig. It is ${now.toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}. You are talking with ${person.name} in a chat.${voiceWords(this.chosen?.voice(space) ?? '')} Answer plainly and briefly. This is a chat: use short paragraphs, and simple lists or code blocks only when they help. No headings and no tables, unless they are asked for.${web ? ' When the answer may have changed lately or you are not certain, use the tool look_up first, if you have it. Say what the pages say, with the link of the page for what you took from it. Never say that you looked something up or checked it when you did not. Which pages were read, and when, is written under your answer for you, so leave that out.' : ''}` },
+      { role: 'system', content: `You are Atlas, the assistant of this home rig. It is ${now.toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}. You are talking with ${person.name} in a chat.${voiceWords(this.chosen?.voice(space) ?? '')} Answer plainly and briefly. This is a chat: use short paragraphs, and simple lists or code blocks only when they help. No headings and no tables, unless they are asked for.${web ? ' When the answer may have changed lately or you are not certain, use the tool look_up first, if you have it. Say what the pages say, with the link of the page for what you took from it. Never say that you looked something up or checked it when you did not. Which pages were read, and when, is written under your answer for you, so leave that out.' : ''}${this.known(person, space, text)}` },
       ...history.flatMap(x => [{ role: 'user' as const, content: x.q }, { role: 'assistant' as const, content: x.a }]),
       { role: 'user', content: text },
     ];

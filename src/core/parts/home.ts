@@ -33,6 +33,23 @@ import { asCommand, readTimed, type Timed } from '../home/plain.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
 export const HERE = 'home:pc';
+/** Something more the assistant can do, from a part of its own: installed after this one, it says so with core.parts.home.extend(). */
+export type Ability = {
+  /** Its commands, without the dot. They ask for the PIN on the Home screen, unless `safe` says that these words change nothing. */
+  commands: string[]; run(name: string, rest: string, a: Asker): Promise<string> | string; safe?(name: string, rest: string): boolean;
+  /** Help about a command (first line is the title), and one line for the list of commands. */
+  topics: Record<string, string>; help: string[];
+  /** Can it do its work for this person here? alone: only this person reads along, over an encrypted link or on this PC. */
+  works?(name: string, p: Person, alone: boolean): boolean;
+  /** Commands that may run by themselves at a set time. */
+  timed?: string[];
+  /** Plain words that code can read for certain, such as "remember that ...". null: not for this one. pin: such words change something. */
+  plainly?(text: string, a: Asker): string | null | Promise<string | null>; pin?(text: string): boolean;
+  /** What a brain is told before a question of this person in this room. '' for nothing. */
+  prompt?(p: Person, space: string, alone: boolean, question: string): string;
+  /** Somebody was removed: what belonged to them goes too. */
+  removed?(id: string): void;
+};
 export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown> };
 
 const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule', 'dispute']);
@@ -474,10 +491,12 @@ function install(d: PartDeps) {
   const later = async (a: Asker, note: string, work: () => Promise<string>): Promise<string> => { if (a.wait) return work(); if (note) await a.say(note); work().then(async t => { if (t) await a.say(t); }, async e => { if (live.has(core)) await a.say(plain(e)); }).catch(() => {}); return ''; };
   const plain = (e: unknown) => (status(e) ? (e as Error).message : 'Something went wrong on my side. Please try again.');
 
+  const abilities: Ability[] = [], abilityOf = (name: string) => abilities.find(x => x.commands.includes(name));
   const command = async (name: string, rest: string, a: Asker): Promise<string> => {
     allowed(a.person);
     const off = core.parts.rooms?.refused(name, a.space); if (off) return off;
     if (/^(?:help|\?)$/i.test(rest) && TOPIC[name]) return TOPICS[TOPIC[name]];
+    const extra = abilityOf(name); if (extra) return /^(?:help|\?)$/i.test(rest) && extra.topics[name] ? extra.topics[name] : extra.run(name, rest, a);
     switch (name) {
       case 'remind': case 'reminder': case 'reminders': case 'rem': return remind(rest, a);
       case 'snooze': return snooze(rest, a);
@@ -556,15 +575,23 @@ function install(d: PartDeps) {
   };
 
   core.people.on('removed', (id: string) => { for (const x of [finds, bank, games, polls, paper, ideas, roomLog, places, told]) try { x.removeFor(id); } catch { /* nothing to remove */ }
+    for (const x of abilities) try { x.removed?.(id); } catch { /* nothing to remove */ }
     const chosen = store.getSetting<Record<string, string>>('channels.brainChoice', {}), left = Object.entries(chosen ?? {}).filter(([k]) => !k.endsWith('|' + id)); if (left.length !== Object.keys(chosen ?? {}).length) store.setSetting('channels.brainChoice', Object.fromEntries(left)); });
 
   /** For chats (conversations.ts). */
   core.parts.home = {
-    help: HOME_HELP, topic: (t: string) => TOPICS[TOPIC[t.toLowerCase()] ?? ''] ?? null,
-    knows: (name: string) => COMMANDS.has(name),
-    commands: () => [...COMMANDS],
+    get help() { return [HOME_HELP, ...abilities.flatMap(x => x.help)].join('\n'); }, topic: (t: string) => { const w = t.toLowerCase(); return abilityOf(w)?.topics[w] ?? TOPICS[TOPIC[w] ?? ''] ?? null; },
+    knows: (name: string) => COMMANDS.has(name) || !!abilityOf(name),
+    commands: () => [...COMMANDS, ...abilities.flatMap(x => x.commands)],
+    /** A part of its own adds what it can do. */
+    extend: (x: Ability) => { abilities.push(x); },
+    /** What a brain is told about this person before their question, from every ability. */
+    prompt: (p: Person, space: string, alone: boolean, question: string): string => abilities.map(x => { try { return x.prompt?.(p, space, alone, question) ?? ''; } catch { return ''; } }).filter(Boolean).join('\n'),
+    /** For abilities: refuse what is private in this room, do longer work, and let a model write something. */
+    mineOnly, later, work, write, allowed,
     /** Can this command do its work for this person at all: is the key there, may Atlas go on the internet, is there a model? */
     works: (name: string, p: Person, alone = true): boolean => {
+      const extra = abilityOf(name); if (extra) return extra.works?.(name, p, alone) ?? true;
       const net = core.safety.reach() === 'internet', model = () => core.brains.list().some(b => b.caps.text && core.people.mayUse(p.id, b));
       switch (TOPIC[name] ?? name) {
         case 'research': return net && search.ready('item') && model();
@@ -601,7 +628,7 @@ function install(d: PartDeps) {
     command: async (name: string, rest: string, a: Asker) => { try { return await command(name, rest, a); } catch (e) { if (!status(e)) throw e; return plain(e); } },
     /** "Remind me tomorrow at 9 to ..." in plain words: the answer when it can be read for certain, or null, and then a model answers. */
     plainly: (text: string, a: Asker): string | null | Promise<string | null> => { const m = REMIND.exec(text), other = m ? null : REMIND_OTHER.exec(text);
-      if (!m && !other) return inWords(text, a);
+      if (!m && !other) return (async () => { for (const x of abilities) { const said = await x.plainly?.(text, a); if (said !== null && said !== undefined) return said; } return inWords(text, a); })();
       const off = core.parts.rooms?.refused('remind', a.space);
       // "Remind Sam in 1 hour to ...": only when that is somebody Atlas knows. What cannot be read goes to a model.
       if (other && !a.solo) { try { allowed(a.person); const who = readWhom(other[1], a.person.id, players().map(p => ({ id: p.id, name: nameOf(p.id) })), rem.now()); return who.forId ? off || setReminder(other[1], a) : null; } catch (e) { return [403, 409, 429].includes(status(e)) ? plain(e) : null; } }
@@ -616,7 +643,7 @@ function install(d: PartDeps) {
     heard: (space: string, p: Person, text: string) => { chatter.heard(space); if (!core.parts.rooms?.isOff('recap', space)) roomLog.heard(space, p.id, text); },
     /** A command that was set for a time. null: these words are for a brain. */
     scheduled: (r: Reminder): Promise<string> | null => {
-      const m = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(r.text), p = core.people.get(r.userId); if (!m || !TIMED.has(m[1].toLowerCase())) return null;
+      const m = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(r.text), p = core.people.get(r.userId); if (!m || !(TIMED.has(m[1].toLowerCase()) || abilityOf(m[1].toLowerCase())?.timed?.includes(m[1].toLowerCase()))) return null;
       if (!p) return Promise.resolve('');
       return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), { person: p, space: r.space, solo: true, encrypted: true, wait: true, say: async () => {} });
     },
@@ -654,7 +681,8 @@ function install(d: PartDeps) {
       searches: finds.list().map(savedView), rooms: core.parts.channels?.rooms() ?? [], game: games.view(HERE), scores: games.scores(), poll: polls.view(HERE), bank: bank.list(players().map(p => p.id)), bets: games.gameId(HERE) ? bank.of(games.gameId(HERE)!) : [], people: core.people.list().filter(p => !p.pc).map(p => ({ id: p.id, name: nameOf(p.id) })) }),
     'POST /api/home/say': async (req: any) => {
       const text = words(await d.readJson(req), 12_000);
-      if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text)) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
+      const cmd = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(text), extra = cmd && abilityOf(cmd[1].toLowerCase());
+      if ((text.startsWith('.') && !SAFE.test(text) && !SAFE_TOO.test(text) && !(extra && extra.safe?.(cmd![1].toLowerCase(), (cmd![2] ?? '').trim()))) || abilities.some(x => x.pin?.(text.replace(/^(?:\.ask\s+)+/i, ''))) || REMIND.test(text.replace(/^(?:\.ask\s+)+/i, ''))) d.pin(req);
       let set = false; try { set = !!readTimed(text.replace(/^(?:\.ask\s+)+/i, ''), rem.now()); } catch { /* the time is not clear yet, so nothing is set */ } if (set) d.pin(req);
       if (!core.parts.channels) throw d.fail(503, 'The chat is not ready yet.');
       put('you', text);
