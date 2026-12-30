@@ -1,0 +1,8 @@
+- A new look for the phone.
+- "May Atlas do this?" where you are, with more answers.
+- Do more from your own phone.
+- Notifications on Android, if you turn them on.
+- Repaired: a new tool no longer takes over what you allowed an old one with the same name.
+- Training Academy, better full-stack practice (experimental).
+
+Everything that changed: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.8

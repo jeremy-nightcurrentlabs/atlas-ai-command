@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.8 (2026-12-30)
+
 - **A new look for the phone:** the conversation now has the whole screen. The bar at the top and the box for your message are one slim line each, and everything else is in a menu. Answers show real headings, lists, tables and code. The conversation is still there after you close the app, and an answer that was cut off comes back by itself. The Overview fits on one screen. The app's own start page is new too, and on Android the back gesture leads to your PCs. The new look comes from the PC, so both the PC and the phone app need this version. It was tried on simulated phones only.
 - **"May Atlas do this?" where you are, with more answers:** the question now stands in the conversation it belongs to, on the PC and on the phone. Elsewhere on the PC it is a small card in the corner, and nothing is covered any more. Besides No and Yes you can say **Yes, for this session** (this kind of thing in this workspace, until Atlas closes or for 12 hours at most) or **Always**. The question says exactly what that covers. You can take both back: on the Tools screen, or on the phone under **What Atlas may do without asking**. Sending email, scheduling requests and models on other PCs still ask every time.
 - **Do more from your own phone:** have Atlas work in one of your workspaces, see which files an answer changed and undo it, send photos, open earlier chats (they stay on the phone), and start an overnight training. Where a PIN is set, the phone asks for it before anything is changed. In a folder where Atlas may work freely, it still asks about what you ask from the phone. People you invite get none of this, except the earlier chats.
