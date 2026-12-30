@@ -279,6 +279,28 @@ test('the retry loop: Atlas runs all tests itself when an answer wants to end, a
   } finally { await b.rig.close(); }
 });
 
+test('a failing test that is taken away: said at once, asked about at the end, and the person hears it; with a reason the answer may stand', async () => {
+  const b = await bench({ 'package.json': '{"scripts":{"test":"node --test"}}', 'calc.js': GOOD });
+  try {
+    const m = scripted(b, 'Coder'); b.rig.core.tools.setPolicy('delete_file', 'allow'); b.answer('trust');
+    const mine = 'test/mine.test.js', bad = m.write(TEST(-9), mine), gone: [string, any] = ['delete_file', { path: mine }], check: [string, any] = ['check_project', {}], back = /^\[Atlas\] The work is not finished: .*no longer there, and never passed/;
+    // All tests of the project go with it, so there is nothing left to run.
+    let j = await m.run(bad, check, gone, gone, 'Done.', 'I took out "adds negative": it expected -9, and the sum is -2.');
+    const said = j.messages.filter((x: any) => x.role === 'tool').map((x: any) => x.content as string);
+    assert.match(said[2], /was not deleted.*One test in it failed when last run/); assert.match(said[3], /^Deleted[\s\S]*\[Atlas\] A test that failed when it last ran is no longer there.*"adds negative"/);
+    assert.equal(sent(j, back).length, 1); assert.match(sent(j, back)[0], /- adds negative\n.*say in your answer which test you took out and why/);
+    assert.equal(j.partial, 'I took out "adds negative": it expected -9, and the sum is -2.'); assert.ok(j.notes.includes('a test that failed was taken out, and has not passed since'), String(j.notes));
+    // Corrected and passed: nothing is held against it, also when its own command ran the tests.
+    j = await m.run(bad, ['run_command', { command: 'node --test' }], m.write(TEST(-2), mine), 'Corrected my test.');
+    assert.equal(sent(j, back).length, 0); assert.ok(j.notes.includes('all tests of the project passed after the last change'), String(j.notes));
+    // The same failure again and again, seen with run_command for one test alone.
+    const one: [string, any] = ['run_command', { command: 'node --test --test-name-pattern="negative"' }], poor = (n: number) => m.write(`exports.add = (a, b) => a * b - ${n};\n`);
+    j = await m.run(poor(6), one, poor(7), one, poor(8), one, m.write(GOOD), 'Repaired.');
+    const runs = j.messages.filter((x: any) => x.role === 'tool' && x.name === 'run_command').map((x: any) => x.content as string);
+    assert.deepEqual(runs.map((x: string) => /has now failed 3 times in a row/.test(x)), [false, false, true]); assert.match(runs[2], /- calc\.js: changed 2 times\n/);
+  } finally { await b.rig.close(); }
+});
+
 test('the retry loop where the owner is asked first: Atlas starts nothing by itself, but failures the model saw send it back', async () => {
   const b = await bench({ 'calc.js': GOOD, 'test/calc.test.js': TEST(-2) });
   try {

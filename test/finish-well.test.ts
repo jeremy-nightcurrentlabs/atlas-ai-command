@@ -38,6 +38,7 @@ test('tests an answer wrote for a project with tests are not tidied away by acci
     fs.writeFileSync(path.join(b.dir, 'package.json'), '{"scripts":{"test":"node --test"}}'); fs.mkdirSync(path.join(b.dir, 'test')); fs.writeFileSync(path.join(b.dir, 'test', 'a.test.js'), '');
     const make = 'use write_file {"path":"test/b.test.js","content":"x"}', gone = 'use delete_file {"path":"test/b.test.js"}', there = () => fs.existsSync(path.join(b.dir, 'test', 'b.test.js'));
     const j = await b.ask(`${make} then ${gone} then report`); assert.ok(there()); assert.match(JSON.stringify(j.messages), /was not deleted\. It is a test/);
+    const spare = JSON.stringify({ path: 'test/debug.test.js' }); await b.ask(`use write_file {"path":"test/debug.test.js","content":"x"} then use delete_file ${spare} then report`); assert.ok(!fs.existsSync(path.join(b.dir, 'test', 'debug.test.js')), 'a mere try goes at once');
     fs.rmSync(path.join(b.dir, 'test', 'b.test.js')); await b.ask(`${make} then ${gone} then ${gone} then report`); assert.ok(!there(), 'said twice, it is meant');
   } finally { await b.rig.close(); }
 });
@@ -55,6 +56,10 @@ test('the same request with the same answer is pointed out, the same text is not
     assert.match((await said([bend]))[0], /was not changed, because this takes out or alters.*add\(1, 2\), 3/); assert.match(fs.readFileSync(f, 'utf8'), /, 3\)/);
     await said([bend, bend]); assert.match(fs.readFileSync(f, 'utf8'), /, 4\)/, 'said twice, it is meant');
     assert.match((await said([`use edit_file ${JSON.stringify({ path: 'test/a.test.js', find: '});\n', replace: "});\ntest('more', () => {});\n" })}`]))[0], /^Changed/, 'a new test beside it is fine');
+    // A test it added itself may be changed at once, and that does not use up what is said about those that were given.
+    fs.writeFileSync(f, "test('adds', () => {\n  assert.equal(add(1, 2), 3);\n});\n");
+    const edit = (find: string, replace: string) => `use edit_file ${JSON.stringify({ path: 'test/a.test.js', find, replace })}`, own = await said([edit('3);\n});\n', "3);\n});\ntest('mine', () => { assert.equal(add(2, 2), 5); });\n"), edit('2), 5)', '2), 4)'), bend]);
+    assert.match(own[1], /^Changed/); assert.match(own[2], /was not changed.*add\(1, 2\), 3/);
   } finally { await b.rig.close(); }
 });
 

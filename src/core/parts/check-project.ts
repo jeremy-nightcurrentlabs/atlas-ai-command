@@ -11,7 +11,8 @@ import { forThisPc, timeUp } from './terminal.ts';
 import { WATCH_SAYS, parseWatch } from '../watching.ts';
 import { Workspaces, type Workspace } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
-import { findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
+import { Trail, WAY_OUT } from '../test-trail.ts';
+import { ended, findChecks, narrow, read, report, missing, clean, unfinished, noneTried, WHATS, type Check, type Failure, type Look, type Project, type What } from '../checks.ts';
 
 const CODE = /\.(m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php)$/i;
 const READ = 600_000;             // characters of output that are read for the result; they are not kept
@@ -33,7 +34,8 @@ const plainly = (text: string) => text.split('\n').filter(l => !/^(?:Ran|RESULT|
 // In a comparison on this kind of model three tries solved half as many projects again as one, and the third try still added some.
 const MOST_VAIN = 3, MOST_BACK = 8;
 /** What is known of the project's tests in one answer. dirty: code changed since all of them ran. red: what failed when they last ran. */
-type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; first?: string; sent: number; vain: number; best: number; moved: boolean; };
+type Tests = { dirty: boolean; ran?: boolean; red?: { n: number; key: string; text: string }; first?: string; sent: number; vain: number; best: number; moved: boolean;
+  trail: Trail; ws?: string; asked?: boolean };                    // each test that failed, in which workspace, and whether the model was asked at its end about those it took away
 
 type Plan = { w?: Workspace; look?: Look; check?: Check; say?: string; more?: string; note?: string };
 
@@ -47,9 +49,16 @@ export const part: Part = {
     const plans = new WeakMap<object, Plan>();
     /** By answer. What a helper changes or runs counts for the answer it works for. */
     const tests = new Map<string, Tests>();
-    const of = (id: string): Tests => { const t = tests.get(id) ?? { dirty: false, sent: 0, vain: 0, best: Infinity, moved: false }; tests.set(id, t); return t; };
+    const of = (id: string): Tests => { const t = tests.get(id) ?? { dirty: false, sent: 0, vain: 0, best: Infinity, moved: false, trail: new Trail() }; tests.set(id, t); return t; };
     core.jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const t = of(job.helperOf ?? job.id); t.dirty = true; t.moved = true; } });
     core.tools.on('job ended', (id: string) => { tests.delete(id); });
+    /** What the model is told when the same tests fail again and again. Runs of a few chosen tests count too: a model that repairs runs little else. */
+    const follow = (ctx: ToolCtx, w: Workspace, run: { failures: Failure[]; failed?: number; out: string; all: boolean }): string => { const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return ''; const t = of(id); t.ws = w.id; return t.trail.ran(run, lookAt(w.id)); };
+    /** The tests that had ended in a run that did not: they are named with a mark for passed or failed, and no reason. */
+    const partly = (out: string) => ({ failures: ended(out).filter(x => !x.ok).map(x => ({ name: x.name, message: '' })), out, all: false });
+    /** The tests that failed in this answer and were taken away without having passed. */
+    const gone = (job: Job): string[] => { try { return job.workspaceId ? tests.get(job.id)?.trail.gone(lookAt(job.workspaceId)) ?? [] : []; } catch { return []; } };
+    let heard: { id: string; command: string; text: string } | undefined;       // for run_command, between saw() and failures()
     /** All tests of the project ran to their end, or one of them never ended. */
     const ranAll = (ctx: ToolCtx, w: Workspace, n: number, names: string[], text: string) => {
       const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return;
@@ -150,7 +159,8 @@ export const part: Part = {
         if (e.state === 'timed-out') {
           // Some tests had ended: that is worth more than "nothing is known", and it names the one that hangs.
           const known = c.what === 'tests' ? unfinished(out, p.look!) : null;
-          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return [text, r.seen].filter(Boolean).join('\n'); }
+          let circling = ''; if (known) circling = follow(ctx, w, partly(out));
+          if (known) { last.delete(w.id); const text = `${ran}\n${timeUp('check', e, r.seconds)}\n${known}`; if (!args.only && !args.failed) ranAll(ctx, w, 1, [known], text); return [text, circling, r.seen].filter(Boolean).join('\n'); }
           const end = out.trim().split('\n').slice(-12).join('\n').slice(-900);
           throw Object.assign(new Error(`The check was stopped because it took longer than ${r.seconds} seconds, so nothing is known. ${args.only ? 'What was chosen with "only" never ended: something it waits for may never happen.' : 'Run a part of it with "only", or give it more time with "timeoutSeconds" (600 at most).'}`), end ? { forModel: `${ran}\nThe last it printed:\n${end}` } : {});
         }
@@ -164,9 +174,9 @@ export const part: Part = {
           throw Object.assign(new Error(args.only || args.failed ? 'No test was run: nothing matched. Check the file or name in "only", or leave it out.' : 'The test program ran, but it found no tests, so nothing is checked yet.'), args.only || args.failed ? {} : { forModel: findChecks(p.look!, pythonHere()).hint });
         }
         if (c.what === 'tests' && res.found && !args.only) last.set(w.id, res.failures);
-        const text = report(c, res, out, e.exitCode, p.look!, w.path);
+        const text = report(c, res, out, e.exitCode, p.look!, w.path), circling = c.what === 'tests' && res.found ? follow(ctx, w, { failures: res.failures, failed: res.failed, out, all: c.command === whole(w.id) }) : '';
         if (c.what === 'tests' && c.command === whole(w.id)) ranAll(ctx, w, res.failed || (e.exitCode ? 1 : 0), res.failures.map(f => f.name), text);
-        return [p.note, text, res.failed || e.exitCode || watch?.length ? r.seen : '', e.note].filter(Boolean).join('\n');
+        return [p.note, text, circling, res.failed || e.exitCode || watch?.length ? r.seen : '', e.note].filter(Boolean).join('\n');
       },
     });
 
@@ -180,18 +190,30 @@ export const part: Part = {
       /** For run_command: the failures of a test run in this workspace, read out of what it printed. Null when it is not one, or nothing failed. */
       failures(workspaceId: string, command: string, out: string, exitCode: number): string | null {
         const look = lookAt(workspaceId), root = ws.get(workspaceId).path, res = read(clean(out), root);
-        return res.found && res.failures.length ? report({ what: 'tests', command, kind: 'other', from: '' }, res, out, exitCode, look, root) : null;
+        const circling = heard?.id === workspaceId && heard.command === command ? heard.text : ''; heard = undefined;
+        return res.found && res.failures.length ? [report({ what: 'tests', command, kind: 'other', from: '' }, res, out, exitCode, look, root), circling].filter(Boolean).join('\n') : null;
       },
       /** For run_command: a run for tests of one name that matched none, which the test program calls good. */
       none(workspaceId: string, command: string, out: string): string | null { return noneTried(command, read(out, ws.get(workspaceId).path), out, lookAt(workspaceId)); },
-      /** For run_command: what is known of a test run in this workspace that never came to its end. */
-      unfinished: (workspaceId: string, out: string): string | null => unfinished(out, lookAt(workspaceId)),
+      /** For run_command: what is known of a test run in this workspace that never came to its end. Which answer ran it is not said here, so each that follows tests of this workspace hears what passed and failed: without it a test that had passed there was taken for one that never did. */
+      unfinished(workspaceId: string, out: string): string | null {
+        const look = lookAt(workspaceId), known = unfinished(out, look); if (!known) return null;
+        const circling = [...tests.values()].filter(t => t.ws === workspaceId).map(t => t.trail.ran(partly(clean(out)), look));
+        return [known, circling.find(Boolean)].filter(Boolean).join('\n');
+      },
       /** For run_command: a model often runs all tests that way. */
       saw(ctx: ToolCtx, workspaceId: string, command: string, out: string, exitCode: number) {
-        if (command.trim() !== whole(workspaceId)) return;
-        const w = ws.get(workspaceId), res = read(clean(out), w.path); if (!res.found || (!exitCode && !res.passed)) return;
+        const w = ws.get(workspaceId), res = read(clean(out), w.path), all = command.trim() === whole(workspaceId); heard = undefined; if (!res.found || (!exitCode && !res.passed)) return;
+        heard = { id: workspaceId, command, text: follow(ctx, w, { failures: res.failures, failed: res.failed, out: clean(out), all }) };
+        if (!all) return;
         ranAll(ctx, w, res.failed || (exitCode ? 1 : 0), res.failures.map(f => f.name), report({ what: 'tests', command, kind: 'other', from: '' }, res, clean(out), exitCode, lookAt(workspaceId), w.path));
       },
+      /** For the file tools: what an answer changed, for the list of what was tried. at: the line, where one is known. */
+      tried(ctx: ToolCtx, file: string, at: number | '' = '') { const id = ctx.root ?? ctx.jobId, t = id && tests.get(id); if (t && CODE.test(file)) t.trail.changed(file, String(at)); },
+      /** For the file tools, after a change: tests that failed and are gone with it. '' : none, or it was said before. */
+      lost(ctx: ToolCtx, workspaceId: string): string { const id = ctx.root ?? ctx.jobId, t = id && ctx.workspaceId === workspaceId && tests.get(id); try { return t ? t.trail.lost(lookAt(workspaceId)) : ''; } catch { return ''; } },
+      /** For the file tools: the tests in this file that failed when they last ran. */
+      failing(ctx: ToolCtx, file: string): string[] { const id = ctx.root ?? ctx.jobId; return (id && tests.get(id)?.trail.failing(file)) || []; },
       /**
        * The retry loop, when an answer that changed code wants to end. Atlas runs all tests of the project itself, and an answer that
        * leaves some failing is sent back with them, a few times. It never brings up a question by itself: where the owner would be
@@ -199,7 +221,14 @@ export const part: Part = {
        */
       async retest(job: Job, ctx: ToolCtx): Promise<string | null> {
         const t = tests.get(job.id);
-        if (!t || job.helperOf || !job.workspaceId || (!t.dirty && !t.red) || !core.tools.offer(ctx, ['check_project']).length || !whole(job.workspaceId)) return null;
+        if (!t || job.helperOf || !job.workspaceId || !core.tools.offer(ctx, ['check_project']).length) return null;
+        // Asked once: it puts them back, or says why not. This comes first, because without its tests a project has nothing left to run.
+        const took = t.asked ? [] : gone(job);
+        if (took.length) {
+          t.asked = true; aiLog(job.id, 'tests that failed were taken away, so it is sent back', { tests: took.length });
+          return `[Atlas] The work is not finished: ${took.length === 1 ? 'one test failed in this answer, is' : `${took.length} tests failed in this answer, are`} no longer there, and never passed:\n${took.slice(0, 8).map(n => `- ${n.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 160)}`).join('\n')}\n${WAY_OUT}`;
+        }
+        if ((!t.dirty && !t.red) || !whole(job.workspaceId)) return null;
         const old = t.red, may = !core.tools.wouldAskFor('check_project', {}, ctx);
         if (t.dirty && may) {
           job.tool = { name: 'check_project', title: 'Run the project\'s own tests and checks', state: 'working', own: true }; core.jobs.emit('job', job);
@@ -220,9 +249,9 @@ export const part: Part = {
       /** For the room to think: tests of this work failed at its end, and again after a repair. */
       trouble(id: string): boolean { const t = tests.get(id); return !!t?.red && t.sent >= 2; },
       /** For solutions.ts: did all tests pass after the last change, and what had failed on the way. null: nothing is known. */
-      proof(job: Job): { passed: boolean; failed?: string } | null { const t = tests.get(job.id); return !t || (!t.red && (!t.ran || t.dirty)) ? null : { passed: !t.red, failed: t.first && plainly(t.first) }; },
+      proof(job: Job): { passed: boolean; failed?: string } | null { const t = tests.get(job.id); return !t || (!t.red && (!t.ran || t.dirty)) ? null : { passed: !t.red && !gone(job).length, failed: t.first && plainly(t.first) }; },
       /** For the person, at the end of an answer that changed code: how the tests stood when they last ran. '' : nothing is known. */
-      stand(job: Job): string { const t = tests.get(job.id); return !t || job.helperOf || !job.touchedAny?.some(f => CODE.test(f)) ? '' : t.red ? 'some tests of the project still fail' : t.ran && !t.dirty ? 'all tests of the project passed after the last change' : ''; },
+      stand(job: Job): string { const t = tests.get(job.id); return !t || job.helperOf || !job.touchedAny?.some(f => CODE.test(f)) ? '' : gone(job).length ? 'a test that failed was taken out, and has not passed since' : t.red ? 'some tests of the project still fail' : t.ran && !t.dirty ? 'all tests of the project passed after the last change' : ''; },
       /** For plan.ts, when an answer wants to end: code was changed in a project that has tests, and nothing was tried since. */
       nudge(job: Job, ctx: ToolCtx): string | null {
         if (!job.workspaceId || !job.touchedAny?.some(f => CODE.test(f)) || !core.tools.offer(ctx, ['check_project']).length) return null;
