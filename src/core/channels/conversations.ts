@@ -14,6 +14,7 @@ import { log } from '../log.ts';
 import { APP_VERSION } from '../app.ts';
 import { voiceWords, type Rooms } from './rooms.ts';
 import { CHAT_TOPIC, CHAT_TOPICS, helpAsk, isMenuAsk, menu, nearest, onlyWorking, unnamed } from './help.ts';
+import { turns, type Errand } from '../home/routines.ts';
 import { makeFile, pick, readFileAsk, readFileWords, webPage, type Ext, type Kept } from './files.ts';
 
 /** A channel may also offer a quieter kind of line for status ("you are third in line"). */
@@ -245,8 +246,9 @@ export class Conversations {
     if (topic) return this.say(reply, topic);
     const file = readFileAsk(words);
     if (file) return this.sendFile(file, person, space, reply);
-    const set = await this.core.parts.home?.plainly(text, { person, space, solo: direct, encrypted, say: (t: string) => this.say(reply, t) });
-    return set ? this.say(reply, set) : this.ask(text, person, space, reply, encrypted);
+    const set = await this.core.parts.home?.plainly(text, { person, space, solo: direct, encrypted, say: (t: string) => this.say(reply, t), ask: (e: Errand) => this.ask(e.words, person, space, reply, encrypted, e) });
+    // '' is an answer too: it was taken, and what comes of it is said by itself.
+    return set === null || set === undefined ? this.ask(text, person, space, reply, encrypted) : set ? this.say(reply, set) : undefined;
   }
 
   // ---------- a question for a brain
@@ -286,26 +288,28 @@ export class Conversations {
 
   /** What the abilities of the Home part add for this person: what they asked Atlas to remember, for example. */
   private known(person: Person, space: string, question: string): string { const t = this.core.parts.home?.prompt?.(person, space, this.rooms.get(space)?.alone === true, question); return t ? `\n${t}` : ''; }
-  private async ask(text: string, person: Person, space: string, reply: RoomReply, encrypted = false) {
+  private async ask(text: string, person: Person, space: string, reply: RoomReply, encrypted = false, errand?: Errand) {
+    const said = errand?.said ?? text;        // what a command hands over is remembered by its name, not by its whole text
+    if (errand?.before) await this.say(reply, errand.before);
     if (text.length > MAX_TEXT) return this.say(reply, 'That message is too long for me. Please send a shorter one.');
     const brain = this.brainFor(person, space);
     if (!brain && !this.usable(person, 'text').length) return this.say(reply, 'There is no brain you may use on this rig yet. Ask the owner.');
-    if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(text));
+    if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(said));
     const key = this.talkKey(space, person.id);
     const history = this.talk(key)?.exchanges ?? [];
     const now = new Date(this.o.now()), web = this.core.parts.home?.webReady(space) === true, trusted = encrypted || !this.core.people.isOwner(person.id);
     const messages: ChatMessage[] = [
       { role: 'system', content: `You are Atlas, the assistant of this home rig. It is ${now.toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}. You are talking with ${person.name} in a chat.${voiceWords(this.chosen?.voice(space) ?? '')} Answer plainly and briefly. This is a chat: use short paragraphs, and simple lists or code blocks only when they help. No headings and no tables, unless they are asked for.${web ? ' When the answer may have changed lately or you are not certain, use the tool look_up first, if you have it. Say what the pages say, with the link of the page for what you took from it. Never say that you looked something up or checked it when you did not. Which pages were read, and when, is written under your answer for you, so leave that out.' : ''}${this.known(person, space, text)}` },
       ...history.flatMap(x => [{ role: 'user' as const, content: x.q }, { role: 'assistant' as const, content: x.a }]),
-      { role: 'user', content: text },
+      ...turns(errand ?? { words: text }),
     ];
     let job: Job;
-    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages,
+    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages, heard: errand?.outside,
       // In a room that is not encrypted the chat server could write a message in the owner's name, so the owner's own tools stay out of reach there.
       // Looking something up on the web shows nothing of the owner's, so that works there too.
       tools: trusted || (web ? ['look_up'] : false) } as any); }
     catch (e) { return this.say(reply, plain(e)); }
-    this.track({ job, reply, talkKey: key, question: text, draw: false, quiet: false });
+    this.track({ job, reply, talkKey: key, question: said, draw: false, quiet: false });
   }
 
   private track(p: Pending) {
@@ -527,7 +531,7 @@ export class Conversations {
         if (!home?.knows(name)) return this.say(reply, this.unknown(name, person, space));
         // What was found or looked up can be asked for as a file. A single line ("I am looking...") is not an answer.
         const tell = (t: string) => { if (ANSWERS.has(name) && t.includes('\n')) this.keep(this.talkKey(space, person.id), `${name} ${rest}`, t); return this.say(reply, t); };
-        const said = await home.command(name, rest, { person, space, solo: direct, encrypted, say: tell });
+        const said = await home.command(name, rest, { person, space, solo: direct, encrypted, say: tell, ask: (e: Errand) => this.ask(e.words, person, space, reply, encrypted, e) });
         return said ? tell(said) : undefined;
       }
     }

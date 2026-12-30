@@ -30,10 +30,11 @@ import { part as plans } from './plans.ts';
 import { part as split } from './split.ts';
 import { part as updates } from './updates.ts';
 import { part as home } from './home.ts';
+import { part as routines } from './routines.ts';
 import { part as apps } from './apps.ts';
 import { part as email } from './email.ts';
 import { part as selfCheck } from './self-check.ts';
 import { part as browserControl } from './browser-control.ts';
 import { part as phone } from './phone.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, adapters, blind, firstLook, proof, plans, split, updates, home, apps, email, selfCheck, phone];
+export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, adapters, blind, firstLook, proof, plans, split, updates, home, routines, apps, email, selfCheck, phone];

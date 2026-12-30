@@ -227,3 +227,35 @@ button.pick-pill:hover { background: var(--surface-3); }
   .home-look .btn { flex: 1 1 auto; }
   #home-game { padding: 18px 16px; }
 }
+
+/* ================= routines (home-routines.js) ================= */
+.rt-top { gap: 6px; }
+.home-list > .rt-item { gap: 10px; padding: 14px 0; }
+.rt-name { gap: 8px; }
+.rt-item .row-sub { margin-block: 2px 0; }
+.rt-time, .rt-missing { display: flex; align-items: flex-start; gap: 6px; }
+:is(.rt-time, .rt-missing) .ico { flex: none; margin-top: 3px; color: var(--text-3); }
+.rt-acts > .rt-may { margin-inline-start: auto; }
+.rt-acts > .rt-del { flex: none; width: calc(var(--ctl-h) - 6px); padding: 0; }
+.rt-del:is(:hover:not(:disabled), :focus-visible) { color: var(--stop); border-color: var(--stop); background: var(--stop-wash); }
+.rt-may > label { font-size: 13.5px; font-weight: 400; }
+.field.inline > .rt-who { width: auto; min-height: 32px; font-size: 14px; }
+#rt-examples { margin-top: 14px; }
+dialog.confirm:has(.rt-box) { --box-w: 620px; }
+.rt-box textarea { width: 100%; min-height: 200px; line-height: 1.5; resize: vertical; }
+.rt-box .note { margin: 12px 0 0; }
+.rt-box .hint { margin-top: 12px; }
+.rt-box .field > .hint { margin-top: 0; }
+.rt-count { justify-self: end; font-variant-numeric: tabular-nums; }
+.rt-side { margin-inline-end: auto; }
+.rt-side + .rt-side { margin-inline-start: 0; }
+.rt-tips { margin-top: 12px; font-size: 14px; color: var(--text-2); }
+.rt-tips summary { width: fit-content; min-height: 28px; cursor: pointer; font-weight: 550; }
+.rt-tips ul { margin: 4px 0 0; padding-inline-start: 20px; line-height: 1.55; }
+.rt-steps { margin-top: 12px; padding: 12px 14px; max-height: 45vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+.rt-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:root.le720 {
+  .rt-acts .btn { flex: 1 1 auto; }
+  .rt-acts > .rt-may { width: 100%; margin: 0; }
+  .rt-box textarea { min-height: 150px; height: 30vh; }
+}

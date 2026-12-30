@@ -29,6 +29,7 @@ import { voiceWords } from '../channels/rooms.ts';
 import { Calendars, NO_CALENDAR } from '../home/calendar.ts';
 import { readWeather, Weather } from '../home/weather.ts';
 import { DAYS as PARCEL_DAYS, MOST as PARCEL_MAILS, sayParcels, SEARCHES as PARCEL_SEARCHES, type Letter } from '../home/packages.ts';
+import type { Errand } from '../home/routines.ts';
 import { asCommand, readTimed, type Timed } from '../home/plain.ts';
 
 /** Where the Home screen's own conversation lives. A chat room is "matrix:!room...". */
@@ -41,8 +42,8 @@ export type Ability = {
   topics: Record<string, string>; help: string[];
   /** Can it do its work for this person here? alone: only this person reads along, over an encrypted link or on this PC. */
   works?(name: string, p: Person, alone: boolean): boolean;
-  /** Commands that may run by themselves at a set time. */
-  timed?: string[];
+  /** Commands that may run by themselves at a set time. ready: throws when these words cannot be done then. hands: those that hand work to a brain, with its tools. */
+  timed?: string[]; ready?(name: string, rest: string, a: Asker): void; hands?: string[];
   /** Plain words that code can read for certain, such as "remember that ...". null: not for this one. pin: such words change something. */
   plainly?(text: string, a: Asker): string | null | Promise<string | null>; pin?(text: string): boolean;
   /** What a brain is told before a question of this person in this room. '' for nothing. */
@@ -50,7 +51,9 @@ export type Ability = {
   /** Somebody was removed: what belonged to them goes too. */
   removed?(id: string): void;
 };
-export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown> };
+export type Asker = { person: Person; space: string; solo: boolean; encrypted?: boolean; wait?: boolean; say: (text: string) => Promise<unknown>;
+  /** Hands work to this person's brain, as if they had asked for it here themselves. */
+  ask?: (e: Errand) => Promise<unknown> };
 
 const COMMANDS = new Set(['remind', 'reminder', 'reminders', 'rem', 'snooze', 'find', 'search', 'car', 'cars', 'watch', 'watchlist', 'wl', 'trivia', 'price', 'a', 'b', 'c', 'd', 'answer', 'guess', 'bid', 'next', 'item', 'repeat', 'done', 'finished', 'reveal', 'scores', 'leaderboard', 'poll', 'vote', 'endpoll', 'bet', 'wager', 'bank', 'paper', 'research', 'deepdive', 'events', 'event', 'recap', 'chatter', 'alive', 'stats', 'schedule', 'dispute']);
 for (const x of ['weather', 'calendar', 'packages', 'check']) COMMANDS.add(x);
@@ -319,10 +322,12 @@ function install(d: PartDeps) {
     // A command only when nothing but a time stands before it: "tomorrow 7am what is new in .net" is a question.
     const at = rest.search(/(?:^|\s)\.[a-z]/i); let cmd = at < 0 ? null : /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(rest.slice(at).trim());
     if (cmd) { try { read(`"x" ${rest.slice(0, at).trim()}`, a.person); } catch (e) { try { read(rest, a.person); cmd = null; } catch { throw e; } } }
-    if (cmd && !TIMED.has(cmd[1].toLowerCase())) throw new HomeError(400, `I cannot do .${cmd[1]} by myself at a set time. These work: ${[...TIMED].filter(x => !['search', 'cars', 'event'].includes(x)).map(x => '.' + x).join(', ')}.`);
+    const extra = cmd ? abilityOf(cmd[1].toLowerCase()) : undefined;
+    if (cmd && !TIMED.has(cmd[1].toLowerCase()) && !extra?.timed?.includes(cmd[1].toLowerCase())) throw new HomeError(400, `I cannot do .${cmd[1]} by myself at a set time. These work: ${[...TIMED, ...abilities.flatMap(x => x.timed ?? [])].filter(x => !['search', 'cars', 'event'].includes(x)).map(x => '.' + x).join(', ')}.`);
     // In a room that is not encrypted, the chat server could write in the owner's name. A brain works for the owner with the owner's tools, so that is not set up from there.
-    if (!cmd && a.person.role === 'owner' && a.encrypted === false) throw new HomeError(403, 'I only take a question for later from you in an encrypted room or on the Atlas screens. A command, such as .events, works here too.');
+    if ((!cmd || extra?.hands?.includes(cmd[1].toLowerCase())) && a.person.role === 'owner' && a.encrypted === false) throw new HomeError(403, 'I only take a question for later from you in an encrypted room or on the Atlas screens. A command, such as .events, works here too.');
     const off = cmd && core.parts.rooms?.refused(cmd[1].toLowerCase(), a.space); if (off) throw new HomeError(403, off);
+    if (cmd) extra?.ready?.(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), a);
     const r = cmd ? read(`"x" ${rest.slice(0, at).trim()}`, a.person) : read(rest, a.person), text = cmd ? rest.slice(at).trim() : r.text;
     const made = rem.create(a.person.id, { ...r, text, ask: true, space: a.space.slice(0, 80) });
     return `I will do this by myself ${say1(made, a.person)}`;
@@ -589,6 +594,8 @@ function install(d: PartDeps) {
     prompt: (p: Person, space: string, alone: boolean, question: string): string => abilities.map(x => { try { return x.prompt?.(p, space, alone, question) ?? ''; } catch { return ''; } }).filter(Boolean).join('\n'),
     /** For abilities: refuse what is private in this room, do longer work, and let a model write something. */
     mineOnly, later, work, write, allowed,
+    /** Does this command of an ability only look something up, so that it may run by itself? */
+    looksOnly: (name: string, rest: string): boolean => { const x = abilityOf(name); return !!x?.timed?.includes(name) && !x.hands?.includes(name) && x.safe?.(name, rest) === true; },
     /** Can this command do its work for this person at all: is the key there, may Atlas go on the internet, is there a model? */
     works: (name: string, p: Person, alone = true): boolean => {
       const extra = abilityOf(name); if (extra) return extra.works?.(name, p, alone) ?? true;
@@ -615,7 +622,7 @@ function install(d: PartDeps) {
     /** Kinds of things were turned off in a room: what is under way there ends. */
     turnedOff: (space: string, kinds: string[]) => {
       if (kinds.includes('games')) games.quit(space, '');
-      for (const [k, b] of busy) if (k.startsWith(space + '|') && kinds.includes(({ picture: 'pictures', stocks: 'paper', dispute: 'games' } as Record<string, string>)[b.what] ?? (/^(?:search|look|page) /.test(b.what) ? 'searches' : b.what))) b.halt.abort();
+      for (const [k, b] of busy) if (k.startsWith(space + '|') && kinds.includes(({ picture: 'pictures', stocks: 'paper', dispute: 'games' } as Record<string, string>)[b.what] ?? (/^(?:search|look|page) /.test(b.what) ? 'searches' : /^routine /.test(b.what) ? 'routines' : b.what))) b.halt.abort();
     },
     /** What is set up, for the owner: which services have a key, and what went wrong last. */
     setUp: (): string[] => {
@@ -642,10 +649,11 @@ function install(d: PartDeps) {
     },
     heard: (space: string, p: Person, text: string) => { chatter.heard(space); if (!core.parts.rooms?.isOff('recap', space)) roomLog.heard(space, p.id, text); },
     /** A command that was set for a time. null: these words are for a brain. */
-    scheduled: (r: Reminder): Promise<string> | null => {
+    scheduled: (r: Reminder): Promise<string | Errand> | null => {
       const m = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(r.text), p = core.people.get(r.userId); if (!m || !(TIMED.has(m[1].toLowerCase()) || abilityOf(m[1].toLowerCase())?.timed?.includes(m[1].toLowerCase()))) return null;
       if (!p) return Promise.resolve('');
-      return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), { person: p, space: r.space, solo: true, encrypted: true, wait: true, say: async () => {} });
+      let errand: Errand | undefined; const a: Asker = { person: p, space: r.space, solo: true, encrypted: true, wait: true, say: async () => {}, ask: async e => { errand = e; } };
+      return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), a).then((said: string) => errand ?? said);
     },
     /** A picture idea written out by a model, for .draw better. */
     picture: async (idea: string, a: Asker) => work('picture', a, async s => (await write({ system: 'You turn a short idea into a description for a picture generator. Answer with the description only: one paragraph of at most 70 words, with the subject, the setting, the light, the colors and the style. Keep everything the idea says, and add nothing that changes its meaning.', user: idea }, a.person.id, AbortSignal.any([s, AbortSignal.timeout(3 * 60_000)]))).replace(/\s+/g, ' ').trim().slice(0, 1500) || idea),
