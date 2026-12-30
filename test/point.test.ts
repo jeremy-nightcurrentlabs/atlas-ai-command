@@ -138,7 +138,7 @@ function told(script: string) { return Number(/\}\)\((\d+)\)$/.exec(script)![1])
 test('the screen side: one listener, messages only from a preview frame, text only as text, and nothing is sent by a message', () => {
   const src = fs.readFileSync(new URL('../src/ui/ws-point.js', import.meta.url), 'utf8');
   const all = fs.readdirSync(new URL('../src/ui/', import.meta.url)).filter(f => f.endsWith('.js')).map(f => [f, fs.readFileSync(new URL('../src/ui/' + f, import.meta.url), 'utf8')]);
-  assert.deepEqual(all.filter(([, t]) => /addEventListener\(\s*['"]message['"]|\.onmessage\s*=/.test(t)).map(([f]) => f), ['ws-point.js'], 'no other screen listens to messages');
+  assert.deepEqual(all.filter(([, t]) => /(?<!\bmic\.port\.)addEventListener\(\s*['"]message['"]|\.onmessage\s*=/.test(t)).map(([f]) => f), ['ws-point.js'], 'no other screen listens to messages (the microphone has a line of its own, which no page can write to)');
   assert.match(src, /x\.f\.contentWindow === e\.source/); assert.match(src, /e\.origin !== 'null'/);
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|\bapi\(|fetch\(|\.submit\(|\.click\(\)|location\b|localStorage|atlasKeep/.test(src), 'no markup from text, no request, nothing kept');
   assert.deepEqual([...src.matchAll(/postMessage\(([^)]*)\)/g)].map(m => m[1]), ["on ? 'atlas-point-on' : 'atlas-point-off', '*'"], 'the page is told two fixed words and nothing else');

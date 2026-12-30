@@ -55,7 +55,7 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
   const plan = (b: Brain, size?: number): Record<string, any> | null => {
     const g = governor.lastReading;
     if (b.managed) {
-      const c = b.row.config, p = planCtx({ ...b, row: { ...b.row, config: { ...c, ctxAuto: true } }, needMb: () => b.needMb(), split: () => b.split?.() ?? null } as Brain, g, mixed(), ramMb(), size);
+      const c = b.row.config, p = planCtx({ ...b, row: { ...b.row, config: { ...c, ctxAuto: true } }, usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: () => b.needMb(), split: () => b.split?.() ?? null } as Brain, g, mixed(), ramMb(), size);
       return p && { ctx: p.ctx, kvMb: p.kvMb, ...(p.eyesInRam || c.eyesInRam ? { eyesInRam: p.eyesInRam } : {}), ...(p.gpuLayers === undefined ? {} : { gpuLayers: p.gpuLayers, vramEstimateMb: p.vramEstimateMb }) };
     }
     if (b.row.kind !== 'ollama' || !b.row.config.ctxMost) return null;
