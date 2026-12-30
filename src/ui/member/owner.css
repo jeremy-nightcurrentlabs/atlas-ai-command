@@ -1,0 +1,55 @@
+/* The owner's own page (owner.js), in the look of member.css. */
+.mg-tabs { display: flex; gap: 4px; padding: 0 12px; background: var(--bar); border-bottom: 1px solid var(--line); }
+.mg-tabs button { flex: 1; max-width: 220px; min-height: 52px; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--text-2); }
+.mg-tabs button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--brass-fill); }
+.mg-count { display: inline-block; min-width: 26px; margin-inline-start: 8px; padding: 1px 7px; border-radius: 13px; background: var(--pause); color: var(--bg); font-size: 15px; line-height: 24px; }
+.mg, .mg-rest { display: flex; flex-direction: column; gap: 14px; }
+.mg.stale .mg-rest { opacity: .55; }
+.mg h2 { margin: 6px 0 0; font-size: 21px; line-height: 1.25; }
+.mg h3 { margin: 0; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.mg p { margin: 0; }
+.mg-card, .mg-ask { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.mg-card h2 { margin: 0; }
+.mg-asks:empty { display: none; }
+.mg-asks { display: flex; flex-direction: column; gap: 14px; }
+.mg-ask { border: 2px solid var(--pause); }
+.mg-ask[data-risk="run"] { border-color: var(--stop); }
+.mg-tag { font-size: 15px; font-weight: 700; color: var(--pause) !important; }
+.mg-ask[data-risk="run"] .mg-tag { color: var(--stop) !important; }
+.mg-warn { padding: 10px 12px; border-inline-start: 4px solid var(--pause); background: var(--surface-2); color: var(--text); }
+.mg-what, .mg-detail { margin: 0; padding: 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--field); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.mg-what.mono, .mg-detail { font: 15px/1.5 ui-monospace, Consolas, Menlo, monospace; }
+.mg-detail { max-height: 45vh; overflow: auto; }
+.mg-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.mg-buttons:empty { display: none; }
+.mg-ask .mg-buttons button { flex: 1; }
+.mg-yes.risky { border: 2px solid var(--stop); background: transparent; color: var(--text); }
+.mg-yes.risky[data-sure="1"] { background: var(--stop-wash); }
+.mg-check { display: flex; align-items: center; gap: 12px; margin: 0; min-height: 44px; font-weight: 500; }
+.mg-check input { width: 24px; height: 24px; min-height: 0; flex: none; padding: 0; }
+.mg-facts { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.mg-facts span:empty { display: none; }
+.mg-state { position: relative; padding-inline-start: 20px; color: var(--text) !important; font-weight: 600; overflow-wrap: anywhere; }
+.mg-state::before, .mg-lamp::before { content: ""; position: absolute; inset-inline-start: 0; top: .5em; width: 11px; height: 11px; border-radius: 50%; background: var(--go); }
+.mg-state.wait::before { background: var(--pause); }
+.mg-state.still::before { background: var(--text-3); }
+.mg-lamp { position: relative; padding-inline-start: 24px; }
+.mg-lamp.paused::before, .mg-lamp.draining::before { background: var(--pause); }
+.mg-lamp.held::before { background: var(--stop); }
+.mg-helpers { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 16px; }
+.mg-helpers li { padding: 8px 12px; border-inline-start: 3px solid var(--line-2); background: var(--surface-2); }
+.mg-helpers li.running { border-inline-start-color: var(--go); }
+.mg-doing { display: block; color: var(--text-2); overflow-wrap: anywhere; }
+.mg-bar { appearance: none; -webkit-appearance: none; width: 100%; height: 10px; border: 0; border-radius: 5px; overflow: hidden; background: var(--line); }
+.mg-bar::-webkit-progress-bar { background: var(--line); }
+.mg-bar::-webkit-progress-value { background: var(--brass-fill); }
+.mg-bar::-moz-progress-bar { background: var(--brass-fill); }
+.mg-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.mg-none { padding: 16px; border: 1px dashed var(--line-2); border-radius: 10px; text-align: center; }
+.mg-said { position: sticky; top: 8px; z-index: 2; padding: 12px 14px; border: 1px solid var(--go); border-radius: 8px; background: var(--surface-2); color: var(--text); font-weight: 600; }
+.mg-said.bad { border-color: var(--stop); }
+.mg-foot { text-align: center; padding: 4px 0 12px; }
+.mg-box { width: min(440px, calc(100vw - 32px)); padding: 20px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--surface); color: var(--text); }
+.mg-box::backdrop { background: rgba(0, 0, 0, .6); }
+.mg-box h2 { margin: 0 0 10px; font-size: 22px; }
+.mg-box .mg-buttons { margin-top: 18px; }

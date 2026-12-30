@@ -78,7 +78,7 @@ test('with encryption on, a person joins and asks over https, and plain requests
     const ca = certOf(rig), web = s.webLink; assert.equal(new crypto.X509Certificate(ca).fingerprint256, s.fingerprint);
     await assert.rejects(ask(web), /self.signed/i, 'nobody vouches for it, so a browser asks first');
     const first = await ask(s.link); assert.equal(first.status, 302); assert.equal(first.headers.location, web); assert.equal(first.text, '');
-    assert.deepEqual((await ask(s.link + 'api/hello')).body, { app: 'Atlas AI Command', signedIn: false, encrypted: true });
+    assert.deepEqual((await ask(s.link + 'api/hello')).body, { app: 'Atlas AI Command', signedIn: false, encrypted: true, certificate: s.fingerprint });
     assert.match((await ask(web, { ca })).text, /<html/i);
     const code = invite(rig, 'Ann');
     const refused = await ask(s.link + 'api/join', { body: { code } }); assert.equal(refused.status, 403); assert.match(refused.body.error, /https:/);

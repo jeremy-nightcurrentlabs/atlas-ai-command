@@ -4,9 +4,9 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import type { ToolCtx } from '../tools/types.ts';
 
-// Where files can be shown for download: the page for invited people, and Try it. A chat room has no place for them, and
+// Where files can be shown for download: the page for invited people and the owner's phone, and Try it. A chat room has no place for them, and
 // in a workspace the file tools write the real files.
-const canShow = (core: Core, ctx: ToolCtx) => (ctx.space === 'door' || ctx.space === 'dashboard') && !ctx.workspaceId
+const canShow = (core: Core, ctx: ToolCtx) => ['door', 'dashboard', 'phone'].includes(ctx.space) && !ctx.workspaceId
   // Another PC's own Atlas writes files there itself.
   && !core.people.get(ctx.userId)?.pc;
 

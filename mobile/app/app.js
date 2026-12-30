@@ -13,7 +13,10 @@ const keep = list => localStorage.setItem(KEY, JSON.stringify(list.slice(0, 50))
 const WHY = {
   address: 'That is not the address of a PC on a private network. It looks like 100.101.102.103:47800.',
   refused: 'The PC is there, but Atlas does not let people in right now. On the PC, open Atlas and look at People, under “How people reach this rig”.',
-  encrypted: 'This PC encrypts its home network link with its own certificate, and the app cannot open such a link yet. Use the Tailscale link of that PC here, or open this link in the browser of your phone.',
+  code: 'This PC encrypts the line with a certificate of its own. Type the code from the PC below, so that the app can check that it is really your PC.',
+  changed: 'This does not look like the PC you used before: its certificate is another one. If you changed something on the PC, make a new code there and type it below. If not, do not go on, and look at the PC first.',
+  proof: 'The PC could not prove that it is yours with this code. Look at the code once more. It works once and not for long, so you may need a new one. The PC needs the newest Atlas too.',
+  half: 'That is not a whole code. It looks like ABCD-EFGH-2345-WXYZ, and the one for your own phone begins with MINE.',
   other: 'Something answers at that address, but it is not Atlas. Look at the link once more.',
 };
 function whySilent(address) {
@@ -24,8 +27,11 @@ function whySilent(address) {
 
 let turn = 0;                                   // a later press, or Cancel, makes an earlier one count for nothing
 function problem(words) { $('problem').textContent = words ?? ''; $('problem').hidden = !words; }
+/** The field for the code is only there when the app itself needs it. Otherwise the page of the PC asks. */
+function needCode(on) { $('code-field').hidden = !on; if (!on) $('app-code').value = ''; }
 function adding(on) {
   const none = !pcs().length;
+  if (!on) needCode(false);
   $('add').hidden = !(on || none); $('more').hidden = on || none; $('help').hidden = !(on || none);
 }
 function draw() {
@@ -41,7 +47,7 @@ function draw() {
     remove.textContent = 'Remove'; remove.setAttribute('aria-label', `Remove ${name.textContent}`);
     remove.addEventListener('click', () => {
       if (!remove.classList.contains('sure')) { remove.classList.add('sure'); remove.textContent = 'Really?'; remove.setAttribute('aria-label', `Really remove ${name.textContent}?`); return; }
-      keep(pcs().filter(p => p.address !== pc.address)); problem(); draw();
+      keep(pcs().filter(p => p.address !== pc.address)); invoke('forget', { pc: pc.address }).catch(() => {}); problem(); draw();
     });
     li.append(open, remove); ul.append(li);
   }
@@ -56,14 +62,18 @@ async function connect(pc, code) {
   const mine = ++turn;
   problem(); waiting(`Looking for ${pc.name || pc.address}.`);
   let found = 'silent';
-  try { found = await invoke('look', { pc: pc.address }); } catch { /* counts as no answer */ }
+  try { found = await invoke('look', { pc: pc.address, code: code ?? null }); } catch { /* counts as no answer */ }
   if (mine !== turn) return;
   if (found === 'atlas') {
     keep([{ address: pc.address, name: pc.name }, ...pcs().filter(p => p.address !== pc.address)]);
     $('add').reset();
     try { await invoke('open_pc', { pc: pc.address, code: code ?? null }); return; } catch { found = 'address'; }
   }
-  waiting(); draw(); if (code || $('link').value) adding(true);
+  const ask = ['code', 'changed', 'proof'].includes(found);
+  waiting(); const typed = $('app-code').value; draw();
+  if (ask && !$('link').value) { $('link').value = pc.address; $('name').value = pc.name ?? ''; }
+  if (code || $('link').value) adding(true);
+  if (ask) { needCode(true); $('app-code').value = typed || (code ?? ''); $('app-code').focus(); }
   problem(WHY[found] ?? whySilent(pc.address));
 }
 
@@ -71,8 +81,10 @@ $('add').addEventListener('submit', async e => {
   e.preventDefault(); problem();
   const found = await invoke('read_address', { text: $('link').value });
   if (!found) { problem(WHY.address); return; }
+  let code = found.code;
+  if ($('app-code').value.trim()) { code = await invoke('tidy_code', { text: $('app-code').value }); if (!code) { problem(WHY.half); return; } }
   const known = pcs().find(p => p.address === found.address);
-  connect({ address: found.address, name: $('name').value.trim() || known?.name || '' }, found.code);
+  connect({ address: found.address, name: $('name').value.trim() || known?.name || '' }, code);
 });
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('add').requestSubmit(); } });
 $('more').addEventListener('click', () => { problem(); adding(true); $('link').focus(); });

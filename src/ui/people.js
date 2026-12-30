@@ -4,6 +4,7 @@
 import { h, swap, api, act, toast, confirmBox, modal, ago, when, plural } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
+import * as phone from './phone.js';
 
 let root, live;
 let view = null, door = null, error = '';
@@ -31,15 +32,17 @@ export function init(el, l) {
   root = el; live = l;
   els.take = h('div', { class: 'panel choice-card', id: 'people-take' });
   els.door = h('div', { class: 'panel choice-card', id: 'people-door' });
+  els.phone = h('div', { class: 'panel', id: 'people-phone' });
   els.list = h('div', { class: 'panel', id: 'people-list' });
   els.invite = h('div', { class: 'panel', id: 'people-invite' });
   els.groups = h('div', { class: 'panel', id: 'people-groups' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'People' }),
       h('p', { class: 'lead', text: 'Who may use Atlas besides you, what they may do, and how they reach this computer.' })),
-    els.take, els.door,
+    els.take, els.door, els.phone,
     h('div', { class: 'people-grid' }, els.list, h('div', { class: 'stack' }, els.invite, els.groups)),
     h('p', { class: 'people-honest' }, icon('info', 18), h('span', { text: 'People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.' })));
+  phone.init(els.phone, l, copyBtn, load);
   let seen = '';
   live.on('state', st => {
     const k = JSON.stringify([st.othersAllowed, st.door, (st.brains || []).map(b => b.id)]);
@@ -54,13 +57,14 @@ function later() { if (root.hidden) return; clearTimeout(timer); timer = setTime
 async function load() {
   try {
     [view, door] = await Promise.all([api('/api/people', { noPin: true }), api('/api/door', { noPin: true })]);
+    phone.load();
     error = '';
   } catch (e) { error = e.message; }
   render();
 }
 
 function render() {
-  const parts = [els.door, els.list, els.invite, els.groups];
+  const parts = [els.door, els.phone, els.list, els.invite, els.groups];
   if (!view || !door) {
     swap(els.take, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
     for (const p of parts) p.hidden = true;
@@ -117,7 +121,7 @@ function doorSentence() {
 const FIRST_TIME = 'The first time, the browser warns that it does not know this PC. That is expected: choose Advanced (Show Details on an iPhone or Mac), then go on to the page.';
 async function setEncrypt(on, btn) {
   if (on) {
-    if (!(await confirmBox('Encrypt the link for people in a browser?', ['Someone listening on your network can then no longer read what is asked and answered.', 'The first time, their browser warns that it does not know this PC. That is expected: it knows companies, not home computers. They choose to go on, and the link works. Some browsers ask again now and then.', 'People who already joined stay signed in and see the same warning. The Atlas phone app cannot open an encrypted home network link yet: use Tailscale for it.'], 'Encrypt the link', false))) return;
+    if (!(await confirmBox('Encrypt the link for people in a browser?', ['Someone listening on your network can then no longer read what is asked and answered.', 'The first time, their browser warns that it does not know this PC. That is expected: it knows companies, not home computers. They choose to go on, and the link works. Some browsers ask again now and then.', 'People who already joined stay signed in and see the same warning. In the Atlas phone app there is no warning: the app checks this PC with the code you give out.'], 'Encrypt the link', false))) return;
   } else if (!(await confirmBox('Stop encrypting the link?', ['Anyone on the same network could then read what people ask in a browser, and what is answered. PCs you linked stay encrypted.', 'People who joined over the encrypted link need a new invitation.'], 'Stop encrypting', true))) return;
   return setDoor({ encrypt: on }, btn, on ? 'Saved: the link is encrypted. Send people the new link, which starts with https.' : 'Saved: the link is no longer encrypted.');
 }

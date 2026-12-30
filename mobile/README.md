@@ -1,22 +1,24 @@
 # Atlas for iPhone and Android
 
 A phone can't run the models Atlas runs, so the app doesn't try. It connects to **your own Atlas PC** and shows the page
-that PC offers to the people you invited: ask, make pictures, get files. There is no server of ours in between.
+that PC offers: to people you invited, asking, pictures and files; to you, also what Atlas is doing and what waits for your yes. There is no server of ours in between.
 
 It is built with [Tauri](https://tauri.app). The desktop app is a different program (Electron) and shares no build with it.
 
 ## Using it
 
-1. On the PC: open Atlas, go to **People**, and choose **Through Tailscale** under "How people reach this rig".
-   Tailscale has to be on the phone too.
-2. Make an invitation for yourself, and send the link and the code to the phone.
-3. In the app, paste the message and press **Connect**, then **Join**.
+1. On the PC: open Atlas, go to **People**, and press **Use my home Wi-Fi** under **Your own phone**. To use the app away from
+   home too, choose **Through Tailscale** under "How people reach this rig" instead. Tailscale then has to be on the phone as well.
+2. For your own phone, press **Make a code for my phone** there. For somebody else, make an invitation. Send nobody the code for
+   your own phone.
+3. In the app, type the link (or paste the whole message with link and code), press **Connect**, then type the code and press
+   **Join**.
 
 After that the app opens that PC by itself. The arrow at the top left leads to the list of your PCs.
 
 Files a model made for you are saved in **Downloads** on Android, and in the Files app under **Atlas** on an iPhone.
 
-You are a guest there, also on your own PC: the app shows the page for invited people, not your own screens and settings.
+What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-own-phone). Guests see the page for asking, and nothing else.
 
 ## How it is made
 
@@ -24,7 +26,9 @@ You are a guest there, also on your own PC: the app shows the page for invited p
 |---|---|
 | `app/` | The app's own page: the list of PCs, and adding one |
 | `src-tauri/src/address.rs` | Which addresses may be opened: private ones only |
-| `src-tauri/src/look.rs` | Looks whether Atlas answers, to say in words what is wrong |
+| `src-tauri/src/look.rs` | Looks whether Atlas answers, to say in words what is wrong, and checks the certificate of the PC with the code |
+| `src-tauri/src/pins.rs` | Remembers which certificate belongs to which PC |
+| `src-tauri/src/own.rs`, `android/OwnPc.kt` | Accept that certificate and no other, on an iPhone and on Android |
 | `src-tauri/src/lib.rs` | The window: it stays on the PC you chose |
 | `src-tauri/src/on-pc.js` | Adds the way back to the page of a PC |
 | `android/` | What Android needs beside that |
@@ -36,7 +40,8 @@ What keeps it safe:
 - It opens addresses of home networks, VPNs and Tailscale, never an address on the internet, and a page can't lead it elsewhere.
 - A page from a PC can't call the app. Only the app's own page may.
 - The sign-in is a cookie on the phone. It is not copied into backups on Android.
-- On plain home Wi-Fi the connection is not encrypted, as with any browser. Tailscale and VPNs encrypt it.
+- On home Wi-Fi with **Encrypt the link**, the PC uses a certificate of its own. The app accepts only the one the PC proved with your code.
+- An invitation without **Encrypt the link** is not encrypted on home Wi-Fi, as with any browser. Tailscale and VPNs encrypt by themselves.
 
 ## Building it
 

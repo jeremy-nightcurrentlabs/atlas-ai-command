@@ -38,5 +38,6 @@ import { part as apps } from './apps.ts';
 import { part as email } from './email.ts';
 import { part as selfCheck } from './self-check.ts';
 import { part as browserControl } from './browser-control.ts';
+import { part as phone } from './phone.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, codeforge, adapters, benchmarks, blind, firstLook, proof, academy, plans, split, updates, home, apps, email, selfCheck, realTasks];
+export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, plan, preview, knowHow, solutions, checkProject, codeforge, adapters, benchmarks, blind, firstLook, proof, academy, plans, split, updates, home, apps, email, selfCheck, realTasks, phone];

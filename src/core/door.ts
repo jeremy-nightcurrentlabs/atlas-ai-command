@@ -11,6 +11,7 @@
 //       'pcs': where PCs the owner linked reach this one. Only their sealed lines are taken; a browser gets nothing.
 //       'ear': where a PC that is not linked yet may ask to be (link.ts). It can do nothing else there.
 //   - Everyone signs in with their own key, made when they accept a one-time invitation.
+//   - The owner's own phone is let in another way, and may see and answer more (phones.ts). Nobody else reaches that.
 //   - Another PC in a pool always speaks to the door over a sealed line that Atlas encrypts itself
 //     (sealed.ts), on any network. A person's browser cannot do that. Tailscale (and most VPNs) encrypt
 //     everything between devices, which is why it is the recommended way. On a plain home network the
@@ -25,6 +26,7 @@ import { EventEmitter } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import type { Core } from './core.ts';
 import type { Person } from './people.ts';
+import type { Phone, Phones } from './phones.ts';
 import { GAME_SPACE, STEP_SPACE, type Job } from './jobs.ts';
 import { specsFrom, turnsFrom } from './hands.ts';
 import { APP_NAME } from './app.ts';
@@ -90,15 +92,18 @@ export class Door extends EventEmitter {
   private admitted = new Map<string, number>();                       // addresses opened for a PC that is being linked, and when
   /** Set by link.ts: may PCs that are not linked yet ask this one? */
   ear: () => boolean = () => false;
-  private streams = new Map<http.ServerResponse, { who: string; mark: string; at: Opening }>();   // open event streams, whose they are, and a fingerprint of the key each one used
+  private streams = new Map<http.ServerResponse, { who: string; mark: string; at: Opening; phone: boolean }>();   // open event streams, whose they are, and a fingerprint of the key each one used
   private hits = new Map<string, Hit>();                              // requests per person per minute
   private retry: NodeJS.Timeout | null = null;
   private onPool: () => void;
   private onJob: (...a: any[]) => void; private onDelta: (...a: any[]) => void; private onReset: (...a: any[]) => void; private onFinished: (...a: any[]) => void; private onGone: (id: string) => void; private onDropped: (mark: string) => void;
+  /** Tells the owner's phones that something changed. They then ask what. */
+  tellPhones: () => void;
   constructor(core: Core, nets?: () => NetAddress[]) {
     super(); this.core = core; this.nets = nets ?? (() => privateAddresses());
     const mine = (job: Job) => job.space === GAME_SPACE ? [] : [...this.streams].filter(([, s]) => s.who === job.userId).map(([res]) => res);
     const send = (res: http.ServerResponse, event: string, data: unknown) => { try { res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); } catch { /* the stream closed */ } };
+    this.tellPhones = () => { for (const [r, s] of this.streams) if (s.phone) send(r, 'owner', {}); };
     this.onJob = (job: Job) => { for (const r of mine(job)) send(r, 'job', this.view(job)); };
     this.onReset = (job: Job) => { for (const r of mine(job)) send(r, 'reset', { id: job.id }); };
     this.onDelta = (job: Job, text: string) => { for (const r of mine(job)) send(r, 'delta', { id: job.id, text }); };
@@ -268,7 +273,14 @@ export class Door extends EventEmitter {
   }
   private who(req: http.IncomingMessage): Person | null {
     const p = this.core.people.byKey(this.keyOf(req));
-    return p && p.role !== 'owner' ? p : null;          // the owner uses Atlas's own screens, never the door
+    return p && p.role !== 'owner' ? p : null;          // a person's key is never the owner's. The owner's phone has a key of another kind.
+  }
+  private get phones(): Phones | undefined { return this.core.parts.phones; }
+  /** Can nobody on the way read this? An address nothing is known about counts as a plain home network. */
+  private encrypted(req: http.IncomingMessage, at: Opening): boolean { return isEncrypted(req) || (this.nets().find(a => a.address === at.address)?.kind ?? 'home') !== 'home'; }
+  /** The owner's own phone: only at the door for people, only encrypted, and never over the line of a linked PC. */
+  private phone(req: http.IncomingMessage, at: Opening): Phone | null {
+    return at.level === 'full' && !isSealed(req) && this.encrypted(req, at) ? this.phones?.byKey(this.keyOf(req)) ?? null : null;
   }
   /** Work in rounds that another PC does with this PC's model: one counted request, a limited number of rounds, a limited time. */
   private chains = new Map<string, { who: string; left: number; until: number }>();
@@ -305,6 +317,13 @@ export class Door extends EventEmitter {
   }
   private lines = new Map<import('node:stream').Duplex, Opening>();   // lines to a lent card, and the address each came in through
 
+  private vouch(name: string, nonce: string, at: Opening) {
+    const secret = /^[0-9a-f]{32}$/.test(name) && /^[0-9a-f]{64}$/.test(nonce) ? this.phones?.secret(name) ?? this.core.people.lineSecret(name) : null;
+    if (!secret) throw new DoorError(404, 'No code like that is waiting');
+    const certificate = at.cert ? new crypto.X509Certificate(at.cert.cert).raw.toString('hex') : '';      // empty: this PC says that it uses none here
+    return { certificate, proof: crypto.createHmac('sha256', secret).update(`atlas door certificate\n${nonce}\n${at.address}:${at.port}\n${certificate}`).digest('hex') };
+  }
+
   private async handle(req: http.IncomingMessage, res: http.ServerResponse, at: Opening) {
     const json = (status: number, data: unknown, more: Record<string, string | string[]> = {}) => { if (!res.headersSent) res.writeHead(status, { ...HEADERS, 'Content-Type': 'application/json', ...more }); res.end(JSON.stringify(data)); };
     try {
@@ -332,9 +351,12 @@ export class Door extends EventEmitter {
       // Nothing else is offered on an address that is not the one for people, except to linked PCs over their sealed line.
       if (at.level !== 'full' && (at.level === 'ear' || !isSealed(req))) throw new DoorError(403, 'This address is only for PCs that are linked');
 
+      // Which certificate is this PC's own? Asked in plain, before the phone app opens the page, and proven with the code that the
+      // app was given. Whoever sits in between does not know the code, so they cannot make the app take another certificate.
+      if (p === '/api/vouch' && method === 'GET') return json(200, this.vouch(url.searchParams.get('name') ?? '', url.searchParams.get('nonce') ?? '', at));
       // Where browsers are encrypted, a plain request is only led to the encrypted page. Not for good: the owner may turn it off again.
       if (at.cert && !isEncrypted(req)) {
-        if (p === '/api/hello' && method === 'GET') return json(200, { app: APP_NAME, signedIn: false, encrypted: true });
+        if (p === '/api/hello' && method === 'GET') return json(200, { app: APP_NAME, signedIn: false, encrypted: true, certificate: at.cert.fingerprint });
         if (method !== 'GET' || p.startsWith('/api/')) throw new DoorError(403, `This page is encrypted now. Open https://${own}/ instead.`);
         res.writeHead(302, { ...HEADERS, Location: `https://${own}/` });
         return void res.end();
@@ -352,15 +374,18 @@ export class Door extends EventEmitter {
       }
 
       // ----- joining with an invitation
-      if (p === '/api/hello' && method === 'GET') { const known = !!this.who(req);
+      if (p === '/api/hello' && method === 'GET') { const phone = !!this.phone(req, at), known = phone || !!this.who(req);
         // Someone who joined before encryption was on brings the old cookie once. It is swapped for one that is never sent in plain.
         const old = web && known && !/(?:^|;\s*)__Host-atlas_member=/.test(req.headers.cookie ?? '') && !req.headers.authorization ? cookies(this.keyOf(req)!) : null;
-        return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known }, old ? { 'Set-Cookie': old } : {}); }   // the PC's name is for people who were let in
+        return json(200, { app: APP_NAME, ...(known ? { rig: this.core.rigName } : {}), signedIn: known, ...(phone ? { owner: true } : {}) }, old ? { 'Set-Cookie': old } : {}); }   // the PC's name is for people who were let in
       if (p === '/api/join' && method === 'POST') {
         const b = await this.body(req);
         if (at.level !== 'full' && b.pool !== true) throw new DoorError(403, 'This address is only for PCs that are linked');
         // Another PC joining for a pool says so. Only an invitation the owner made for a PC lets it in as one.
         const from = req.socket.remoteAddress ?? '';
+        // The code the owner made for their own phone is typed in the same place.
+        const phone = at.level === 'full' && !isSealed(req) && b.pool === undefined ? this.phones?.join(b.code, this.encrypted(req, at)) : null;
+        if (phone) return json(200, { name: phone.name, owner: true }, { 'Set-Cookie': cookies(phone.key) });
         const { person, key, both } = await this.core.people.accept(b.code, typeof b.device === 'string' ? b.device.slice(0, 40) : 'a device', b.pool === true, from);
         log('door', 'someone joined', { group: person.groupId });
         // Both owners asked for both ways: this PC joins the other one in return, once it has its own key in hand.
@@ -372,20 +397,28 @@ export class Door extends EventEmitter {
       }
 
       // ----- everything else needs the person's own key
-      const me = this.who(req);
+      const phone = this.phone(req, at), me = phone ? this.core.people.get('owner') : this.who(req);
       if (!me) throw new DoorError(401, 'Sign in with your invitation first');
       if (at.level !== 'full' && !me.pc) throw new DoorError(403, 'This address is only for PCs that are linked');
-      const hit = this.hits.get(me.id); const now = Date.now();
-      if (!hit || now - hit.at > 60_000) this.hits.set(me.id, { n: 1, at: now });
+      const hit = this.hits.get(phone?.id ?? me.id); const now = Date.now();
+      if (!hit || now - hit.at > 60_000) this.hits.set(phone?.id ?? me.id, { n: 1, at: now });
       else if (++hit.n > 240) throw new DoorError(429, 'That is a lot of requests. Wait a minute.');
       const { jobs, brains, people } = this.core;
+      if (/^\/api\/owner(\/|$)/.test(p)) {
+        if (!phone) throw new DoorError(404, 'No such address');      // for everybody else this is not here at all
+        const ticket = req.headers['x-atlas-unlock'];
+        return json(200, await this.phones!.answer(method, p.slice('/api/owner'.length), () => this.body(req), phone, typeof ticket === 'string' ? ticket : undefined));
+      }
+      // Besides that, the owner's phone can do what an invited person can: ask, draw, watch and stop.
+      if (phone && !/^\/api\/(me|queue|chat|picture|events|sign-out|(jobs|pictures)\/.+)$/.test(p)) throw new DoorError(404, 'No such address');
+      const space = phone ? 'phone' : 'door';
       // Only brains this person could really use: their group's choice, and never one that reaches the internet unless the owner shares it.
-      const allowed = async () => { const out = []; for (const b of brains.list()) { if (!people.mayUse(me.id, b)) continue; try { await this.core.safety.allowPerson(me.id, b); out.push(b); } catch { /* not for them */ } } return out; };
+      const allowed = async () => { const out = []; for (const b of brains.list()) { if (!people.mayUse(me.id, b) || (phone && b.caps.video)) continue; try { await this.core.safety.allowPerson(me.id, b); out.push(b); } catch { /* not for them */ } } return out; };
 
       if (p === '/api/me' && method === 'GET') {
         const g = people.group(me.groupId); const full = people.list().find(x => x.id === me.id)!;
         return json(200, { name: me.name, rig: this.core.rigName, group: g?.name ?? '', dailyLimit: g?.dailyJobs ?? 0, today: full.today, pictures: g?.pictures ?? false,
-          taking: this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
+          ...(phone ? { owner: true } : {}), taking: !!phone || this.core.store.getSetting('others.allowed', true) === true, rigState: this.core.ownerSwitch.state,
           sealed: isSealed(req),          // this request came over a line that Atlas encrypts itself
           // model: a short label for matching the same model on two PCs. here: it runs on this PC itself, not at another address.
           ...(me.pc && isSealed(req) ? { split: this.core.split.offerFor(me.id) } : {}),       // what this card could lend, where the owner allows it
@@ -433,11 +466,11 @@ export class Door extends EventEmitter {
         // A question with no words in it is refused. Earlier turns that are empty (an answer that was stopped before its first word) are left out.
         if (!all[all.length - 1].content.trim()) throw new DoorError(400, 'There is nothing to answer. Write something first.');
         const messages = all.filter((m: { content: string }) => m.content.trim());
-        const words = wordsForGuest(this.core, me.id); if (words) messages.unshift(words);
+        const words = phone ? null : wordsForGuest(this.core, me.id); if (words) messages.unshift(words);
         const auto = b.brainId === 'auto' && !me.pc, brain = brains.get(String(b.brainId));
         if (!brain && !auto) throw new DoorError(404, 'That brain does not exist');
         if (brain) await this.core.safety.allowPerson(me.id, brain);
-        const job = jobs.submitText({ userId: me.id, space: 'door', brainId: brain?.row.id ?? 'auto', messages, tools: true });
+        const job = jobs.submitText({ userId: me.id, space, brainId: brain?.row.id ?? 'auto', messages, tools: true });
         this.core.mesh.arrived(me.id, b.hold);
         return json(200, this.view(job));
       }
@@ -446,7 +479,7 @@ export class Door extends EventEmitter {
         if (typeof b.prompt !== 'string' || !b.prompt.trim()) throw new DoorError(400, 'Describe the picture');
         const brain = brains.get(String(b.brainId));
         if (!brain) throw new DoorError(404, 'That brain does not exist');
-        const job = jobs.submitImage({ userId: me.id, space: 'door', brainId: brain.row.id, prompt: b.prompt, width: b.width, height: b.height });
+        const job = jobs.submitImage({ userId: me.id, space, brainId: brain.row.id, prompt: b.prompt, width: b.width, height: b.height });
         this.core.mesh.arrived(me.id, b.hold);
         return json(200, this.view(job));
       }
@@ -468,17 +501,17 @@ export class Door extends EventEmitter {
         return void fs.createReadStream(j.pictureFile).pipe(res);
       }
       if (p === '/api/events' && method === 'GET') {
-        if ([...this.streams.values()].filter(s => s.who === me.id).length >= 5) throw new DoorError(429, 'Too many open pages');
+        if ([...this.streams.values()].filter(s => s.who === me.id && s.phone === !!phone).length >= 5) throw new DoorError(429, 'Too many open pages');
         res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });
         res.write(': connected\n\n');
-        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)), at });
+        this.streams.set(res, { who: me.id, mark: people.mark(this.keyOf(req)), at, phone: !!phone });
         const beat = setInterval(() => { try { res.write(': still here\n\n'); } catch { /* closed */ } }, 25_000);
         res.on('close', () => { clearInterval(beat); this.streams.delete(res); });
         return;
       }
       if (p === '/api/sign-out' && method === 'POST') {
         // Signing out really ends it: the key this device used is thrown away here, not only forgotten by the browser.
-        people.dropKey(this.keyOf(req));
+        if (phone) this.phones!.signOut(this.keyOf(req)); else people.dropKey(this.keyOf(req));
         return json(200, { ok: true }, { 'Set-Cookie': cookies('') });
       }
       throw new DoorError(404, 'No such address');

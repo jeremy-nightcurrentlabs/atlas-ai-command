@@ -26,6 +26,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 
 /** What a phone needs beside the pages: room for the system bars, the question about the local network, and saving files. */
@@ -80,7 +81,7 @@ class MainActivity : TauriActivity() {
     val from = Uri.parse(page ?: return)
     val own = url.startsWith("data:")
     // Only from the very PC whose page is shown: the sign-in goes along with this request.
-    if (from.host == "tauri.localhost" || (!own && (Uri.parse(url).scheme != "http" || Uri.parse(url).encodedAuthority != from.encodedAuthority))) return
+    if (from.host == "tauri.localhost" || (!own && (Uri.parse(url).scheme != from.scheme || Uri.parse(url).encodedAuthority != from.encodedAuthority))) return
     val cookie = if (own) null else CookieManager.getInstance().getCookie(url)
     say("Saving the file.")
     thread {
@@ -99,6 +100,7 @@ class MainActivity : TauriActivity() {
   private fun open(url: String, own: Boolean, cookie: String?): InputStream {
     if (own) return ByteArrayInputStream(Base64.decode(Uri.decode(url.substringAfter(',')), Base64.DEFAULT))
     val line = URL(url).openConnection() as HttpURLConnection
+    if (line is HttpsURLConnection) OwnPc.only(this, line)
     line.instanceFollowRedirects = false
     line.connectTimeout = 10_000
     line.readTimeout = 60_000

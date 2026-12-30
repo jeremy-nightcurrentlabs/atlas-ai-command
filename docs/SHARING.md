@@ -44,10 +44,37 @@ Tailscale comes up.
 ## The app for iPhone and Android
 
 The app shows the same page as the browser, remembers your PCs and opens the one you used last. It is also the way to use your
-own PC from your phone: make an invitation for yourself, send the link and the code to the phone, and paste the message into the app.
-You are a guest there like the others, so your own screens and settings stay on the PC.
+own PC from your phone: see the next section.
 
 The app is new and not in the stores yet. What it needs and how it is built: [mobile/README.md](../mobile/README.md).
+
+## Your own phone
+
+You can look after Atlas from your own phone. This is not an invitation: people you invite never get this page.
+
+1. On the PC, open Atlas and go to **People**. Under **Your own phone**, press **Use my home Wi-Fi**. The phone has to be on the
+   same network. To use it away from home too, choose **Through Tailscale** under "How people reach this rig" instead.
+2. Give the phone a name and press **Make a code for my phone**. If you set a PIN, Atlas asks for it. If Atlas says that the
+   firewall of the PC keeps your phone out, press **Let Atlas through**.
+3. On the phone, type the link in the Atlas app and press **Connect**, then type the code. It works once, for ten minutes.
+
+| On the phone you can | Only on the PC |
+| --- | --- |
+| See what is running, who asked, and which helpers are at work | Change settings, brains, tools and people |
+| See the Training Academy, tests, downloads and reminders | Start a training |
+| Read what waits for your permission, and say yes or no | Say "do not ask again" |
+| Stop work, pause Atlas, and pause, resume or end a training | Let another phone in |
+| Ask questions and make pictures | |
+
+- **Set a PIN on the Safety screen.** Then a yes on the phone needs the PIN too. Without one, anyone who holds your unlocked
+  phone can say yes in your name.
+- Atlas waits about five minutes for an answer, then takes it as No. The phone shows a question while the page is open. It
+  does not notify you yet.
+- **Lost the phone?** Under **Your own phone** on the PC, press **Take off**. It is out at once.
+- On your home Wi-Fi the line is encrypted with a certificate the PC made itself. The app checks with the code that the certificate
+  is really the one of your PC, so it shows no warning. A browser cannot check that, so it warns the first time.
+- Home networks hand out a new address now and then. The door then closes, and Atlas asks you to choose again. Your phone needs a new
+  code after that. A fixed address for the PC, set in the router, prevents it.
 
 ## Another private network or VPN
 
@@ -62,7 +89,8 @@ Things to know:
 - With **Encrypt the link** on, the link starts with `https`. The first time, and now and then after that, the browser
   warns that it does not know this PC. That is expected. Choose **Advanced** (on an iPhone or Mac **Show Details**), then go
   on to the page. People who had joined before stay signed in. If you turn it off again, they need a new invitation.
-- The Atlas phone app cannot open an encrypted home network link yet. Use Tailscale for it.
+- The Atlas phone app opens such a link without a warning: it checks the PC with the code of the invitation. An app older than this
+  version of Atlas cannot open it yet.
 - If the address changes (many home networks hand out a new one now and then), the door closes
   and Atlas asks you to choose again.
 - **Never forward the port on your router to the internet.** If you want people to reach you

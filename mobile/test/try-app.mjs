@@ -194,6 +194,68 @@ try {
   await until('the PC, still signed in', () => run(`return location.href === ${JSON.stringify(link)} && !document.getElementById('room').hidden && document.getElementById('who-name').textContent === 'Sam'`), 60_000);
   step('Opened again, the app goes straight to the PC and is still signed in');
   assert.ok(JSON.parse(await ask('asked')).includes('POST /api/join'));
+
+  // The owner's own phone: a guest signs out, and the owner's code opens another page.
+  await run(`document.getElementById('sign-out').click();`);
+  await until('the page to join', () => run(`return !document.getElementById('join').hidden`));
+  assert.equal(await run(`return document.querySelector('.mg-lamp') === null`), true, 'a guest never sees the page of the owner');
+  const own = await ask('phone');
+  await run(`document.getElementById('code').value = ${JSON.stringify(own)}; document.getElementById('join-form').requestSubmit();`);
+  await until('what Atlas is doing', () => run(`return document.querySelector('.mg-lamp')?.textContent === 'Atlas is running' && document.getElementById('room').hidden`));
+  await ask('question');
+  await until('the question', () => run(`const b = document.querySelector('.mg-ask .mg-yes'); return !!b && !b.disabled && document.querySelector('.mg-ask .mg-what').textContent === 'npm test'`));
+  await app.picture('7-owner');
+  await run(`document.querySelector('.mg-ask .mg-yes').click();`); await sleep(500);
+  assert.equal(await ask('used'), '0', 'one touch is not a yes to a program');
+  await run(`document.querySelector('.mg-ask .mg-yes').click();`);
+  await until('the yes to arrive', async () => await ask('used') === '1');
+  await until('the question to go', () => run(`return !document.querySelector('.mg-ask')`));
+  await app.again();
+  await until('the owner, still signed in', () => run(`return document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`), 60_000);
+  await app.picture('8-owner');
+  step('With the code for the owner\'s phone it shows what Atlas is doing, answers a question, and stays signed in');
+
+  // At home without Tailscale: the PC encrypts with a certificate of its own, and proves it with the code.
+  const toList = async () => { await run(`setTimeout(() => document.getElementById('atlas-pcs').click(), 300);`); await until('the list', () => run(`return location.href !== ${JSON.stringify(link)} && !location.href.startsWith('https://${host}') && !!document.getElementById('pcs') && !document.getElementById('pcs').hidden`)); await sleep(800); };
+  const needsCode = () => run(`return !document.getElementById('code-field').hidden && document.getElementById('problem').textContent`);
+  const enter = c => run(`document.getElementById('app-code').value = ${JSON.stringify(c)}; document.getElementById('add').requestSubmit();`);
+  await toList();
+  const home = await ask('home'); assert.equal(home, `https://${host}/`);
+  await run(`document.querySelector('li.pc .open').click();`);
+  assert.match(await until('the question for a code', needsCode), /certificate of its own/);
+  await enter('MINE-AAAA-BBBB-CCCC-DDDD');
+  assert.match(await until('a word about a wrong code', async () => { const t = await needsCode(); return /could not prove/.test(t) && t; }), /could not prove/);
+  await app.picture('9-code');
+  const homeCode = await ask('phone');
+  await enter(homeCode.toLowerCase().replaceAll('-', ' '));
+  await until('the encrypted page of the PC', () => run(`return location.href === ${JSON.stringify(home)} && document.getElementById('code').value === ${JSON.stringify(homeCode)}`));
+  await run(`document.getElementById('join-form').requestSubmit();`);
+  await until('what Atlas is doing, at home', () => run(`return document.querySelector('.mg-lamp')?.textContent === 'Atlas is running' && document.getElementById('room').hidden`));
+  await app.picture('10-home');
+  await ask('question');
+  await until('the question to arrive over the encrypted line', () => run(`const b = document.querySelector('.mg-ask .mg-yes'); return !!b && !b.disabled`));
+  await run(`document.querySelector('.mg-ask .mg-no').click();`);
+  await until('the question to go', () => run(`return !document.querySelector('.mg-ask')`));
+  if (app.adb || app.documents) {
+    // A file goes its own way, beside the page, so it has to know the certificate as well.
+    app.adb?.('shell', 'rm', '-f', '/sdcard/Download/mark.svg');
+    await run(`const a = document.createElement('a'); a.href = '/mark.svg'; a.download = 'mark.svg'; document.body.append(a); a.click(); a.remove();`);
+    await until('a file over the encrypted line', () => /<svg/.test(app.adb ? app.adb('shell', 'cat', '/sdcard/Download/mark.svg') : fs.readFileSync(path.join(app.documents, 'mark.svg'), 'utf8')));
+  }
+  await app.again();
+  await until('the owner at home, still signed in', () => run(`return location.href === ${JSON.stringify(home)} && document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`), 60_000);
+  step('At home it needs no Tailscale: the code proves the PC, the line is encrypted, and the phone stays signed in');
+
+  // Another certificate at the same address: the app says so, and the web view itself refuses it too.
+  await ask('home');
+  await run(`setTimeout(() => location.reload(), 300);`); await sleep(3000);
+  assert.notEqual(await run(`return document.querySelector('.mg-lamp')?.textContent ?? ''`).catch(() => ''), 'Atlas is running', 'the web view must refuse another certificate');
+  await app.again();
+  assert.match(await until('a word about the other certificate', needsCode, 60_000), /certificate is another one/);
+  await app.picture('11-changed');
+  await enter(await ask('phone'));
+  await until('the PC with its new certificate', () => run(`return location.href === ${JSON.stringify(home)} && !document.getElementById('join').hidden || document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`));
+  step('Another certificate at that address is refused, until a new code proves it');
   console.log('Everything worked.');
 } catch (e) {
   if (e !== DONE) {

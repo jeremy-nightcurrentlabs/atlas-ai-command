@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <!-- An Atlas PC answers on a private address over http; Tailscale or a VPN encrypts the way there. src/address.rs keeps the app to private addresses. -->
+  <!-- An Atlas PC answers on a private address: over http where Tailscale or a VPN encrypts the way there, or with a certificate of its own (src/own.rs). src/address.rs keeps the app to private addresses. -->
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsArbitraryLoadsInWebContent</key>
@@ -17,7 +17,7 @@
   <true/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
-  <!-- The app has no encryption of its own. -->
+  <!-- The app has no encryption of its own: it uses what is in iOS, and only checks proofs (SHA-256, HMAC). -->
   <key>ITSAppUsesNonExemptEncryption</key>
   <false/>
 </dict>

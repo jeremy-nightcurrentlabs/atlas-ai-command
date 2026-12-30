@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An Atlas PC answers on a private address over http. Android can not allow only such addresses here,
+<!-- An Atlas PC answers on a private address over http, or with a certificate of its own (OwnPc.kt). Android can not allow only such addresses here,
      so the app itself does it (src-tauri/src/address.rs). Certificates people added themselves are not trusted. -->
 <network-security-config>
   <base-config cleartextTrafficPermitted="true">

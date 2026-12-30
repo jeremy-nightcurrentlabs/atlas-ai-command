@@ -1,7 +1,7 @@
 // Runs in the page of a PC, never in the app's own page. It adds the way back to the list, and helps with files on Android.
 // It has no rights that the page itself does not have.
 (() => {
-  if (location.protocol !== 'http:' || location.hostname === 'tauri.localhost' || window.top !== window) return;
+  if (!/^https?:$/.test(location.protocol) || location.hostname === 'tauri.localhost' || window.top !== window) return;
   const style = (el, rules) => Object.assign(el.style, rules);
 
   const start = () => {

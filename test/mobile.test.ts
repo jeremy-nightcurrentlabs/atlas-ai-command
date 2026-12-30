@@ -31,6 +31,9 @@ test('the apps agree with the core about its name, its port and which addresses 
   const door = read('src', 'core', 'door.ts'), address = read('mobile', 'src-tauri', 'src', 'address.rs'), look = read('mobile', 'src-tauri', 'src', 'look.rs');
   assert.equal(/const DEFAULT_PORT: u16 = (\d+);/.exec(address)?.[1], /const DEFAULT_PORT = (\d+);/.exec(door)?.[1]);
   assert.equal(/const NAME: &str = "([^"]+)";/.exec(look)?.[1], APP_NAME);
+  // The proof of a certificate is made in door.ts and checked in look.rs. A code of the owner begins the same way in both.
+  for (const words of ['atlas door certificate', '/api/vouch']) { assert.ok(door.includes(words)); assert.ok(look.includes(words)); }
+  assert.equal(/const OWN: &str = "([^"]+)";/.exec(look)?.[1], /const OWN = '([^']+)';/.exec(read('src', 'core', 'phones.ts'))?.[1]);
   const page = read('src', 'ui', 'member', 'index.html');
   assert.match(page, /<header class="bar">/, 'on-pc.js puts the way back there'); assert.match(page, /id="code"/, 'on-pc.js fills in the code there');
 });
@@ -39,6 +42,8 @@ test('a page from a PC gets no rights in the app, and the apps that are given ou
   const rights = JSON.parse(read('mobile', 'src-tauri', 'capabilities', 'main.json'));
   assert.equal(rights.local, true); assert.equal(rights.remote, undefined);
   assert.deepEqual(fs.readdirSync(path.join(ROOT, 'mobile', 'src-tauri', 'capabilities')), ['main.json']);
+  // Android asks OwnPc.kt about a certificate it does not know, and nothing says yes without asking.
+  assert.match(read('mobile', 'src-tauri', '.cargo', 'config.toml'), /if \(OwnPc\.knows\(.+\)\) handler\.proceed\(\) else handler\.cancel\(\)/);
   assert.doesNotMatch(read('mobile', 'src-tauri', 'Cargo.toml'), /default\s*=\s*\[/);
   const builds = read('.github', 'workflows', 'mobile.yml').split('\n').filter(l => /tauri ios build|android\/build\.sh/.test(l));
   assert.ok(builds.length >= 4);

@@ -84,7 +84,7 @@ const steps = {
     fs.writeFileSync(path.join(main, 'res', 'xml', 'data_extraction_rules.xml'), NO_COPY);
     const activity = path.join(main, 'java', 'com', 'atlasaicommand', 'mobile', 'MainActivity.kt');
     if (!fs.existsSync(activity)) throw new Error('MainActivity.kt is not where it was. Look at mobile/prepare.mjs.');
-    fs.copyFileSync(at('android', 'MainActivity.kt'), activity);
+    for (const f of ['MainActivity.kt', 'OwnPc.kt']) fs.copyFileSync(at('android', f), path.join(path.dirname(activity), f));
   },
   ios() {
     steps.app();

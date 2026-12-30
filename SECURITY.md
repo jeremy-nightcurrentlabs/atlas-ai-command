@@ -486,7 +486,18 @@ Limits to know about:
   - No company vouches for a home address, so every browser warns the first time. **What it protects against:** someone on your network who listens. **What it does not:** someone who actively puts their own computer in between while a person clicks the warning away. To rule that out, compare the SHA-256 fingerprint in the browser with the one under People (Detailed view), or use Tailscale.
   - If the certificate cannot be made or saved, the door for people stays closed. It never falls back to plain by itself.
   - A browser on https is never taken for a linked PC: what only the sealed line may do needs the secret of that line.
-- The phone app is a browser for the door and gets no rights beyond it. It opens only private addresses, stays on the PC you chose, and a page from a PC cannot call the app. It speaks plain http, which Tailscale or a VPN encrypts. It cannot open a home network link that is encrypted with **Encrypt the link** yet. On Android the sign-in is left out of backups. It holds no keys of yours and sends nothing to us.
+- The phone app is a browser for the door and gets no rights beyond it. It opens only private addresses, stays on the PC you chose, and a page from a PC cannot call the app. Over Tailscale or a VPN it speaks plain http, which those encrypt. A home network link with **Encrypt the link** it opens only with the very certificate of that PC.
+  - It learns that certificate once, with the code you type. The code is not sent: the app sends a name made from it and a random number, and the PC answers with its certificate and a proof (HMAC-SHA-256) that nobody can make without the code. Codes have about 80 random bits, so listening to this gives nobody a way to guess one.
+  - From then on the app accepts that certificate, to the last byte, at that address, and no other. If the PC shows another one, or suddenly none, the app does not open it and asks for a new code.
+  On Android the sign-in is left out of backups. It holds no keys of yours and sends nothing to us.
+- **The owner's own phone** (People, "Your own phone") is not a guest with more rights. It is let in another way:
+  - Only by a code made on the PC's own screens, with the PIN where one is set. The code works once, for ten minutes, is kept in memory only, and five phones are the most. An invitation can never become one.
+  - Only over Tailscale, a VPN or **Encrypt the link**. Without that, no code is made, a code that comes in plain is thrown away, and a phone that is in gets nothing.
+  - Its key is made by the PC, kept there only as a fingerprint and apart from the keys of people, and on the phone in a cookie that pages cannot read. It does not open the PC's own screens.
+  - It sees what is running, with the first words of your own requests. What guests ask is never shown.
+  - It can say yes or no, stop work, and pause. A yes to anything that changes something needs the PIN where one is set, and a yes to a program or the internet needs two touches. It cannot say "do not ask again", and cannot change settings, tools or people.
+  - Without a PIN, the lock of the phone is all that stands between somebody who holds it and a yes in your name.
+  - Every phone is on a list on the PC. Taking one off ends it and its open lines at once.
 - Another PC in a pool never speaks to the door in plain. See "The sealed line" below.
 - The name of your PC is told only to people who were let in, not to anyone who merely reaches the door.
 - Brains that reach the internet are not shared unless you switch that on for the one brain. Check your provider's terms first.

@@ -4,5 +4,5 @@
   "description": "Only the app's own first page may call the app. A page from a PC may not.",
   "windows": ["main"],
   "local": true,
-  "permissions": ["allow-read-address", "allow-look", "allow-open-pc", "allow-first-start"]
+  "permissions": ["allow-read-address", "allow-tidy-code", "allow-look", "allow-open-pc", "allow-forget", "allow-first-start"]
 }

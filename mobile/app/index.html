@@ -28,8 +28,12 @@
 
   <form id="add" hidden>
     <label for="link">Link from your Atlas PC</label>
-    <textarea id="link" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="http://100.101.102.103:47800/" required></textarea>
+    <textarea id="link" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://192.168.1.20:47800/" required></textarea>
     <p class="hint">You can paste the whole message, with the invitation code in it.</p>
+    <div id="code-field" hidden>
+      <label for="app-code">Code from the PC</label>
+      <input id="app-code" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MINE-ABCD-EFGH-2345-WXYZ">
+    </div>
     <label for="name">What do you call this PC? <span class="soft">(optional)</span></label>
     <input id="name" maxlength="40" autocomplete="off" placeholder="Home PC">
     <button class="primary" type="submit">Connect</button>
@@ -39,8 +43,9 @@
     <summary>Where do I find the link?</summary>
     <ol>
       <li>On the PC, open Atlas and go to <b>People</b>.</li>
-      <li>Under “How people reach this rig”, choose <b>Through Tailscale</b>. Tailscale has to be on this phone too.</li>
-      <li>Make an invitation for yourself, and send the link and the code to this phone.</li>
+      <li>To see and manage everything, find <b>Your own phone</b> there and choose <b>Use my home Wi-Fi</b>. The phone has to be on the same Wi-Fi. To use it away from home too, choose Tailscale instead.</li>
+      <li>Make a code for your phone. Type the link here, and then the code.</li>
+      <li>Did somebody invite you? Then paste the message they sent you.</li>
     </ol>
   </details>
 </main>

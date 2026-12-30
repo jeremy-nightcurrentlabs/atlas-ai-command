@@ -92,6 +92,8 @@ export function plainChange(what: string): string | null {
 }
 
 export class Safety {
+  /** Set by parts/phone.ts: the names of the owner's own phones. */
+  phones: (() => string[]) | null = null;
   /** Set by the core: how the door for invited people stands. */
   door: (() => { open: boolean; encrypted: boolean; webLink: string; guests: boolean; invited: boolean; pcs: string[]; asking: boolean }) | null = null;
   /** Set by the core: whether the pool is on, and the PCs in it. */
@@ -421,6 +423,7 @@ export class Safety {
       { id: 'local', state: local ? 'good' : 'attention', title: local ? (this.door?.().open || this.door?.().pcs.length || this.door?.().asking ? 'Your own screens stay on this PC' : 'Only this PC can reach Atlas') : 'Atlas may be reachable from other computers',
         detail: local ? 'The screens answer on this PC only. Nothing on your network or the internet can open them.' : 'Atlas is not listening on this PC only. Quit Atlas and start it again.' },
       ...(this.door?.().open ? [this.doorCheck(this.door())] : []),
+      ...(this.phones?.().length ? [{ id: 'phones', state: 'info', title: 'Your phone can manage Atlas', detail: `These phones see what is running, and can say yes or no for you: ${this.phones!().join(', ')}. Lost one? Take it off the list under People, and it is out at once.` } as Check] : []),
       ...(this.door?.().pcs.length ? [{ id: 'linked', state: 'info', title: 'PCs you linked can reach Atlas', detail: `They come in at ${this.door().pcs.join(' and ')}, over a line that Atlas encrypts. Nobody else is let in there. Remove a PC under People to end that.` } as Check] : []),
       ...(this.door?.().asking ? [{ id: 'asking', state: 'info', title: 'Other PCs can ask to be linked right now', detail: 'You pressed "Link another PC". For ten minutes other PCs on your network can see the name of this PC and ask. Nothing is linked without your Accept.' } as Check] : []),
       ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',

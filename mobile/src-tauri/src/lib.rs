@@ -4,11 +4,14 @@
 //! the page that PC offers to invited people (src/ui/member), so the app always fits the version on the PC.
 //!
 //!   - It opens private addresses only, and stays on the PC you chose (address.rs).
+//!   - At home, a PC encrypts with a certificate of its own. Only the one it proved with your code is accepted (look.rs, own.rs).
 //!   - A page from a PC can not call the app: only the app's own page has the permission (capabilities/main.json).
 //!     It can do one thing, ask to go back to the list, by opening `atlas-pcs:`.
 //!   - The sign-in is the cookie the PC sets. The app never reads it, except on Android to fetch a file from that PC.
 mod address;
 mod look;
+mod own;
+mod pins;
 #[cfg(feature = "trial")]
 mod trial;
 
@@ -33,7 +36,7 @@ struct Now {
 
 impl Now {
     fn is_on(&self, url: &Url) -> bool {
-        self.pc.lock().unwrap().as_deref().is_some_and(|pc| address::is_on(url, pc))
+        self.pc.lock().unwrap().as_deref().is_some_and(|pc| address::is_on(url, pc, pins::get(pc).is_some()))
     }
 }
 
@@ -43,18 +46,35 @@ fn read_address(text: &str) -> Option<address::Found> {
 }
 
 #[tauri::command]
-async fn look(pc: String) -> &'static str {
-    tauri::async_runtime::spawn_blocking(move || look::look(&pc)).await.unwrap_or("silent")
+fn tidy_code(text: &str) -> Option<String> {
+    address::tidy_code(text)
+}
+
+#[tauri::command]
+async fn look(pc: String, code: Option<String>) -> &'static str {
+    let code = code.filter(|c| address::is_code(c));
+    tauri::async_runtime::spawn_blocking(move || look::look(&pc, code.as_deref())).await.unwrap_or("silent")
 }
 
 #[tauri::command]
 fn open_pc(app: AppHandle, now: State<'_, Now>, pc: String, code: Option<String>) -> Result<(), String> {
     address::exact(&pc).ok_or("That is not the address of a PC on a private network.")?;
-    let url = Url::parse(&format!("http://{pc}/")).map_err(|e| e.to_string())?;
+    let own = pins::get(&pc);
+    let url = Url::parse(&format!("{}://{pc}/", if own.is_some() { "https" } else { "http" })).map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    if let (Some(own), Some(w)) = (&own, app.get_webview_window(WINDOW)) {
+        own::allow(&w, &pc, own);
+    }
     *now.pc.lock().unwrap() = Some(pc);
     *now.code.lock().unwrap() = code.filter(|c| address::is_code(c));
     go(&app, url);
     Ok(())
+}
+
+/// A PC was taken off the list, so its certificate is not kept either.
+#[tauri::command]
+fn forget(pc: &str) {
+    pins::put(pc, None);
 }
 
 /// True once each time the app starts: then the PC used last opens by itself. Coming back to the list does not open it again.
@@ -111,8 +131,9 @@ fn may_save(app: &AppHandle, url: &Url, to: &mut std::path::PathBuf) -> bool {
 pub fn run() {
     tauri::Builder::default()
         .manage(Now::default())
-        .invoke_handler(tauri::generate_handler![read_address, look, open_pc, first_start])
+        .invoke_handler(tauri::generate_handler![read_address, tidy_code, look, open_pc, forget, first_start])
         .setup(|app| {
+            pins::start(&app.path().app_data_dir()?);
             let asked = app.handle().clone();
             let builder = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("index.html".into()))
                 .background_color(Color(8, 13, 26, 255))
@@ -155,6 +176,8 @@ pub fn run() {
             #[cfg(desktop)]
             let builder = builder.title("Atlas").inner_size(412.0, 840.0);
             let _window = builder.build()?;
+            #[cfg(target_os = "ios")]
+            own::watch(&_window);
             #[cfg(feature = "trial")]
             trial::listen(_window);
             Ok(())

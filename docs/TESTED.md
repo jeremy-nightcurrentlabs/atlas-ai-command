@@ -22,6 +22,7 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Email: finding, reading and drafting, and sending after your yes | New; tested with a pretend mail server, not yet with a real mailbox |
 | Connectors | Working; signing in with an account is new and tested with a stand-in service only |
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
+| Your own phone: what is running, permissions, pause and stop | New; tried automatically with a pretend graphics card and stand-in models, in a browser and in the app on a computer. Not yet on a real phone |
 | Matrix chat rooms with end-to-end encryption | Built; not yet tried on a real server |
 | Pools of several PCs | Built; not yet tried between two real PCs |
 | Working on your files with a model on another PC | Built; tested with two copies of Atlas and stand-in models on one Windows PC |

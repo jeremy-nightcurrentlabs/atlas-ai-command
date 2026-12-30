@@ -96,7 +96,7 @@ Atlas downloads the engine for your computer when you use your first model. Read
 
 ### On your phone
 
-The phone app connects to Atlas on your own computer, to ask, make pictures and save files. It does nothing without one. It is not in the stores yet.
+The phone app connects to Atlas on your own computer, to ask, make pictures and save files. On your own phone it also shows what Atlas is doing, and lets you say yes or no when Atlas asks. It does nothing without a PC. It is not in the stores yet.
 
 - **Android:** download `Atlas-…-android.apk` from the [releases page](https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases) on your phone and open it. Android asks first whether your browser may install apps.
 - **Android, with F-Droid:** add this address in the F-Droid app under **Settings**, then **Repositories**, and new versions come through F-Droid. It is our own list, not the one of F-Droid itself.

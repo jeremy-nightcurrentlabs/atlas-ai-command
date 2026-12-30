@@ -20,19 +20,19 @@
 <p>For a new version, download the new file and open it. Your list of PCs stays.</p>
 
 <h2 id="connect">Connect it to your PC</h2>
-<p>The app opens the page that Atlas has for invited people, so you invite yourself.</p>
+<p>For your own phone you need Atlas beta 7 or newer on the PC. The phone and the PC are on the same Wi-Fi.</p>
 <ol class="steps">
-<li><p>On your PC, <a href="/guides/people.html#door">open the door through Tailscale</a>. Tailscale must be on your phone too.</p></li>
-<li><p><a href="/guides/people.html#invite">Make an invitation</a> for yourself, and send the link and the code to your phone.</p></li>
-<li><p>In the app, paste the whole message and press <b class="ui">Connect</b>. Then press <b class="ui">Join</b>.</p></li>
+<li><p>On your PC, open <b class="ui">People</b>. Under <b class="ui">Your own phone</b>, press <b class="ui">Use my home Wi-Fi</b>.</p></li>
+<li><p>Press <b class="ui">Make a code for my phone</b>. If Atlas says that the firewall keeps your phone out, press <b class="ui">Let Atlas through</b>.</p></li>
+<li><p>In the app, type the link and press <b class="ui">Connect</b>. Then type the code, and press <b class="ui">Join</b>.</p></li>
 </ol>
 <p>From then on the app opens that PC by itself. The arrow at the top left leads to the list of your PCs. Files are saved in your Downloads folder.</p>
-<p>You are a guest there, also on your own PC: you do not see your own screens, settings and files.</p>
-<div class="note"><strong>Home Wi-Fi without Tailscale</strong><p>The app opens a link on your home network too, but not one that you made with <b class="ui">Encrypt the link</b>. Without encryption, somebody on the same network could read along, so Tailscale is the better way.</p></div>
+<p>Your own phone shows what Atlas is doing. You can say yes or no when Atlas asks, stop work and pause. Settings and files stay on the PC. Never give this code to anybody: for other people, <a href="/guides/people.html#invite">make an invitation</a>. They only see the page for asking.</p>
+<div class="note"><strong>Away from home</strong><p>At home the line is encrypted, and the app checks with your code that it is really your PC. To use the app away from home, <a href="/guides/people.html#door">open the door through Tailscale</a> instead. Tailscale must then be on your phone too.</p></div>
 
 <h2 id="iphone">On an iPhone</h2>
 <p>There is no app for you to install the usual way yet, because Atlas is not in the App Store. Open the link of your invitation in Safari: the page there does the same.</p>
 <p>The <a href="https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases">releases page</a> also has an unsigned iPhone file, for people who sign apps themselves. With a free Apple account, such an app runs for 7 days and must then be signed again.</p>
 
 <h2 id="wrong">If it does not connect</h2>
-<p>Check that the PC is on, that Atlas is running and that Tailscale is on at both ends. The app says what it could not reach. More help is under <a href="/guides/people.html#wrong">inviting people</a>.</p>
+<p>Check that the PC is on, that Atlas is running, and that the phone is on the same Wi-Fi. If you use Tailscale, it must be on at both ends. The app says what it could not reach. More help is under <a href="/guides/people.html#wrong">inviting people</a>.</p>

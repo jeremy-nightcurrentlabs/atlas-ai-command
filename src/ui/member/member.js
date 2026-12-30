@@ -1,7 +1,7 @@
 // The page invited people use. It talks only to the door it was loaded from.
 'use strict';
 const $ = id => document.getElementById(id);
-let me = null, messages = [], current = null, bubble = null, files = null, events = null;
+let me = null, messages = [], current = null, bubble = null, files = null, events = null, owner = null;
 
 async function call(path, body) {
   const r = await fetch(path, { method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -37,9 +37,12 @@ async function show() {
   try { hello = await call('/api/hello'); } catch { $('join').hidden = true; $('room').hidden = false; $('ask').hidden = true; status('This computer is not answering right now. Try again in a little while.', true); return; }
   $('ask').hidden = false;
   $('rig').textContent = hello.rig ?? '';      // told only to people who were let in
+  if (owner && !hello.owner) owner.stop();
   if (!hello.signedIn) { $('join').hidden = false; $('room').hidden = true; $('who').hidden = true; $('code').focus(); return; }
   await refresh();
   $('join').hidden = true; $('room').hidden = false; $('who').hidden = false;
+  // A phone the owner let in on the PC also sees what Atlas is doing (owner.js).
+  if (hello.owner) { owner ??= await import('./owner.js'); owner.start(show); }
   listen();
 }
 async function refresh() {
@@ -52,7 +55,7 @@ async function refresh() {
   if (was) sel.value = was;
   $('left').textContent = me.dailyLimit ? `${Math.max(0, me.dailyLimit - me.today)} of ${me.dailyLimit} left today` : '';
   if (!me.taking) status('The owner is not taking requests from others right now.', true);
-  else if (me.rigState && me.rigState !== 'open') status('The owner has paused Atlas. Your request will wait its turn.', true);
+  else if (me.rigState && me.rigState !== 'open') status(me.owner ? 'Atlas is paused. Your request will wait its turn.' : 'The owner has paused Atlas. Your request will wait its turn.', true);
   else if (!me.brains.length) status('There is nothing for you to use here yet. Ask the owner.', true);
   else if (!current) status('Ready.');
 }
@@ -71,6 +74,7 @@ function listen() {
     else if (j.kind === 'image' && j.progress) status(`Drawing: step ${j.progress.step} of ${j.progress.steps}`);
     else if (j.state === 'running') status(j.thinking ? 'Thinking.' : 'Answering.');
   });
+  events.addEventListener('owner', () => owner?.look());
   events.addEventListener('finished', e => { const j = JSON.parse(e.data); if (current && j.id === current.id) finish(j); });
   events.onerror = () => { if (events.readyState === EventSource.CLOSED) show(); };
 }
@@ -222,5 +226,5 @@ $('ask').addEventListener('submit', async e => {
 $('text').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('ask').requestSubmit(); } });
 $('stop').addEventListener('click', async () => { if (current) try { await call(`/api/jobs/${current.id}/stop`, {}); } catch { /* it may have just finished */ } });
 $('new').addEventListener('click', () => { if (current) return; messages = []; $('talk').textContent = ''; status('Ready.'); });
-$('sign-out').addEventListener('click', async () => { try { await call('/api/sign-out', {}); } catch { /* already out */ } if (events) events.close(); messages = []; $('talk').textContent = ''; show(); });
+$('sign-out').addEventListener('click', async () => { try { await call('/api/sign-out', {}); } catch { /* already out */ } if (events) events.close(); owner?.stop(); messages = []; $('talk').textContent = ''; show(); });
 show();

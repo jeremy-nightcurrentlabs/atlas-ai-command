@@ -44,15 +44,23 @@ pub fn find(text: &str) -> Option<Found> {
     Some(Found { address, code })
 }
 
-/// Four groups of four, as newCode() in src/core/people.ts makes them.
+/// Four groups of four, as newCode() in src/core/people.ts makes them, with MINE- before it for the owner's own phone.
 pub fn is_code(word: &str) -> bool {
     let groups: Vec<&str> = word.split('-').collect();
-    groups.len() == 4 && groups.iter().all(|g| g.len() == 4 && g.bytes().all(|b| b.is_ascii_alphanumeric()))
+    (groups.len() == 4 || (groups.len() == 5 && groups[0].eq_ignore_ascii_case("MINE")))
+        && groups.iter().all(|g| g.len() == 4 && g.bytes().all(|b| b.is_ascii_alphanumeric()))
 }
 
-/// Is this page, or this file, on the PC that is open now?
-pub fn is_on(url: &Url, pc: &str) -> bool {
-    url.scheme() == "http"
+/// A code the way people type one: with or without dashes and spaces.
+pub fn tidy_code(text: &str) -> Option<String> {
+    let all: Vec<char> = text.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_uppercase()).take(40).collect();
+    let code = all.chunks(4).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join("-");
+    is_code(&code).then_some(code)
+}
+
+/// Is this page, or this file, on the PC that is open now? A PC with a certificate of its own is never opened without it.
+pub fn is_on(url: &Url, pc: &str, encrypted: bool) -> bool {
+    url.scheme() == if encrypted { "https" } else { "http" }
         && url.username().is_empty()
         && url.password().is_none()
         && exact(pc).is_some_and(|(ip, port)| url.host_str() == Some(ip.to_string().as_str()) && url.port_or_known_default() == Some(port))
@@ -83,6 +91,12 @@ mod tests {
         let found = find("Link: http://10.0.0.5:47800/\nCode: abcd-EFGH-2345-wxyz.").unwrap();
         assert_eq!(found.code.as_deref(), Some("ABCD-EFGH-2345-WXYZ"));
         assert_eq!(find("10.0.0.5 ABCD-EFGH-2345").unwrap().code, None);
+        assert_eq!(find("https://10.0.0.5:47800/ mine-abcd-efgh-2345-wxyz").unwrap().code.as_deref(), Some("MINE-ABCD-EFGH-2345-WXYZ"));
+        assert_eq!(tidy_code(" abcd efgh2345-wxyz ").as_deref(), Some("ABCD-EFGH-2345-WXYZ"));
+        assert_eq!(tidy_code("mineabcdefgh2345wxyz").as_deref(), Some("MINE-ABCD-EFGH-2345-WXYZ"));
+        for no in ["", "abcd", "abcd-efgh-2345-wxyz-6789", "abcd-efgh-2345-wxy"] {
+            assert_eq!(tidy_code(no), None, "{no}");
+        }
     }
 
     #[test]
@@ -111,7 +125,7 @@ mod tests {
     #[test]
     fn only_the_open_pc_counts() {
         let pc = "192.168.1.20:47800";
-        let on = |u: &str| is_on(&Url::parse(u).unwrap(), pc);
+        let on = |u: &str| is_on(&Url::parse(u).unwrap(), pc, false);
         assert!(on("http://192.168.1.20:47800/"));
         assert!(on("http://192.168.1.20:47800/api/pictures/x.png"));
         for u in [
@@ -126,5 +140,9 @@ mod tests {
         ] {
             assert!(!on(u), "{u}");
         }
+        // With a certificate of its own, only the encrypted page counts.
+        let sealed = |u: &str| is_on(&Url::parse(u).unwrap(), pc, true);
+        assert!(sealed("https://192.168.1.20:47800/"));
+        assert!(!sealed("http://192.168.1.20:47800/") && !sealed("https://192.168.1.21:47800/") && !sealed("https://192.168.1.20/"));
     }
 }

@@ -1,0 +1,6 @@
+# Two lines more in the Android web view of wry, which has a place for them (build.rs of wry). What they ask is in android/OwnPc.kt.
+[env]
+WRY_RUSTWEBVIEWCLIENT_CLASS_EXTENSION = '''
+override fun onReceivedSslError(view: WebView, handler: android.webkit.SslErrorHandler, error: android.net.http.SslError) {
+        if (OwnPc.knows(view.context, error.url, error.certificate)) handler.proceed() else handler.cancel()
+    }'''
