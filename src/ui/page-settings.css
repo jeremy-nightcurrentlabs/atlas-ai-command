@@ -56,7 +56,7 @@ dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-s
 .set-page small { color: var(--text-2); font-size: 13.5px; }
 .set-page .ico { flex: none; color: var(--text-3); }
 .set-group .choice-rows > .set-here { background: var(--brass-wash); box-shadow: inset 0 0 0 1.5px var(--brass); border-radius: var(--r-ctl); }
-.set-back { position: sticky; top: 10px; z-index: 5; width: fit-content; margin-bottom: 12px; }
+.set-back { position: sticky; top: 0; z-index: 5; padding: 10px 0; margin: 0 0 2px; background: var(--bg); }
 .set-back .btn { box-shadow: var(--shadow, 0 6px 20px rgba(0, 0, 0, .25)); }
 .set-from { color: var(--text-2); font-weight: 500; }
 :root.le720 .set-group .ps-row { grid-template-columns: minmax(0, 1fr); gap: 11px; }
