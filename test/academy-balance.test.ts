@@ -36,6 +36,7 @@ with tempfile.TemporaryDirectory() as d:
 `,process.env.ATLAS_SYNTHETIC_RTX==='1'?'rtx':'cpu',engine],{windowsHide:true,encoding:'utf8'});
   if (result.error && 'code' in result.error && result.error.code==='ENOENT') return t.skip('Python unavailable');
   assert.ifError(result.error);
+  if (/No module named 'numpy'/.test(result.stderr)) return t.skip('NumPy unavailable. GitHub\'s tests on Linux have it.');
   assert.equal(result.status,0,result.stderr);
   const rows = result.stdout.trim().split(/\r?\n/).map(s=>JSON.parse(s));
   assert.equal(rows.length,2);
