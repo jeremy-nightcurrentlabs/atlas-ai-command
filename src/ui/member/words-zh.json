@@ -482,6 +482,7 @@
   "Every command in {1}.": "{1} 中的所有命令。",
   "Every command.": "所有命令。",
   "Exactly this command in {1}, letter for letter.": "仅限在 {1} 中的这条命令，一字不差。",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas 在这次回答中读取了外部文字，例如网页。因此，即使您已同意本次会话，它仍会逐条询问命令。",
   "Exactly this command, letter for letter.": "仅限这条命令，一字不差。",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "在所有页面和聊天室中每次使用 {1}，受邀者提出时也一样，不向你显示发送的内容。",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "在所有页面和聊天室中每次使用 {1}，不向你显示发送的内容。",

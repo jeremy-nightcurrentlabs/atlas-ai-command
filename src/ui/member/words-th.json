@@ -482,6 +482,7 @@
   "Every command in {1}.": "ทุกคำสั่งใน {1}",
   "Every command.": "ทุกคำสั่ง",
   "Exactly this command in {1}, letter for letter.": "เฉพาะคำสั่งนี้ใน {1} ตรงกันทุกตัวอักษร",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas ได้อ่านข้อความจากภายนอกในคำตอบนี้ เช่น หน้าเว็บ จึงถามก่อนทุกคำสั่ง แม้คุณจะตอบว่าใช่สำหรับเซสชันนี้แล้ว",
   "Exactly this command, letter for letter.": "เฉพาะคำสั่งนี้ ตรงกันทุกตัวอักษร",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "ทุกครั้งที่ใช้ {1} ทั้งในทุกหน้าจอและในห้องแชต รวมถึงเมื่อคนที่คุณเชิญเป็นผู้ขอ โดยไม่แสดงให้คุณดูว่าส่งอะไร",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "ทุกครั้งที่ใช้ {1} ทั้งในทุกหน้าจอและในห้องแชต โดยไม่แสดงให้คุณดูว่าส่งอะไร",

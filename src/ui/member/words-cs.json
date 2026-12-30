@@ -482,6 +482,7 @@
   "Every command in {1}.": "Každý příkaz v pracovním prostoru {1}.",
   "Every command.": "Každý příkaz.",
   "Exactly this command in {1}, letter for letter.": "Přesně tento příkaz v pracovním prostoru {1}, do posledního písmene.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas v této odpovědi četl text zvenčí, například webovou stránku. Proto se ptá na každý příkaz, i když jste pro tuto relaci řekli ano.",
   "Exactly this command, letter for letter.": "Přesně tento příkaz, do posledního písmene.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Každé použití nástroje {1}, na každé obrazovce i v chatovacích místnostech, také když požádají lidé, které jste pozvali, aniž by se vám ukázalo, co se posílá.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Každé použití nástroje {1}, na každé obrazovce i v chatovacích místnostech, aniž by se vám ukázalo, co se posílá.",

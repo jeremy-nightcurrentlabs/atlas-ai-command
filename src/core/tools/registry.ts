@@ -6,7 +6,7 @@ import type { Store } from '../store.ts';
 import { aiLog, plainReason } from '../log.ts';
 import { SCREENS, type Guards } from '../guards.ts';
 import { FILES, SessionYes, printOfTool, type Kind, type Place, type Rights } from './session.ts';
-import { everyCommand, everyFile, everyUse, everywhere, exactCommand } from './covers.ts';
+import { AFTER_OUTSIDE, everyCommand, everyFile, everyUse, everywhere, exactCommand } from './covers.ts';
 import type { ToolCall, ToolCtx, ToolDef, ToolPolicy, ToolRisk } from './types.ts';
 
 class ToolError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -60,6 +60,7 @@ export class Tools extends EventEmitter {
   private reads = new Set<string>();             // answers for which the owner let a model on another PC read the open workspace
   private away = new Set<string>();            // answers in which a question was not answered in time
   private wary = new Set<string>();              // answers that have read words of strangers (email): what goes out or runs is asked about
+  private outside = new Set<string>();           // answers that have read words from outside, such as a web page: a yes for the session does not count for commands
   private noes = new Map<string, Set<string>>(); // what was asked during an answer and got no yes: it is not asked again in the same answer
   constructor(d: Deps) { super(); this.d = d; this.session = new SessionYes(id => this.d.workspace?.(id) ?? null, k => this.covered(k)); }
 
@@ -133,6 +134,9 @@ export class Tools extends EventEmitter {
   /** Has this answer read words of strangers, and is this something that goes out, runs or lasts? */
   private heedful(def: ToolDef, ctx: ToolCtx) { return (!!def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? ''); }
 
+  /** Has this answer read words from outside, and is this a command? Then what the owner said for the session does not count. */
+  private misled(def: ToolDef, ctx: ToolCtx) { return def.risk === 'run' && this.outside.has(ctx.root ?? ctx.jobId ?? ''); }
+
   // ---------- "yes, for this session"
 
   private kindOf(def: ToolDef) { return JOB_YES.has(def.name) && def.group === 'Files' && def.risk === 'change' ? FILES : def.name; }
@@ -148,7 +152,8 @@ export class Tools extends EventEmitter {
    * What a yes for the session would cover for this use, or null when there can be none: only what the owner asks on this
    * PC's screens or their phone, now, by their own models, and never what must be looked at each time.
    */
-  private sessionKind(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Kind | null {
+  private sessionKind(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Kind | null { return this.misled(def, ctx) ? null : this.kindHere(def, ctx, args); }
+  private kindHere(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Kind | null {
     if (!ctx.isOwner || ctx.remote || this.strict(ctx) || ctx.later || !OWNER_SPACES.has(ctx.space)) return null;
     if (def.neverFree || this.heedful(def, ctx)) return null;
     // It brings in words of strangers and goes out as well: from the second use on it would be asked about anyway.
@@ -243,7 +248,7 @@ export class Tools extends EventEmitter {
   // ---------- asking the owner
 
   /** An answer has ended: a yes that was for that answer only ends with it. */
-  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); }
+  jobEnded(id: string) { this.emit('job ended', id); this.yes.delete(id); this.reads.delete(id); this.noes.delete(id); this.away.delete(id); this.wary.delete(id); this.outside.delete(id); }
   approvals(): Approval[] { return [...this.waiting.values()].map(w => { const { done, trustKey, def, ctx, args, first, ...a } = w; return { ...a, scopes: this.scopesOf(w) }; }); }
   /**
    * The owner's answer. `always` remembers "allow" for this tool from now on. `more.scope`: one of the longer yeses the question
@@ -370,6 +375,8 @@ export class Tools extends EventEmitter {
       try { { const all = def.detail?.(args, ctx); detail = all === undefined ? undefined : visible(all, false); if (detail && detail.length > MOST_DETAIL) detail = `[This is too long to show in full: ${(detail.length - MOST_DETAIL).toLocaleString('en-US')} characters at the end are not shown.]\n\n${detail.slice(0, MOST_DETAIL)}`; } } catch { detail = undefined; }
       let warn: string | undefined;
       try { warn = visible(def.warn?.(args, ctx) ?? '').slice(0, 600) || undefined; } catch { warn = undefined; }
+      // The owner said yes for the session and is asked all the same: the question says why.
+      if (this.misled(def, ctx)) { const k = this.kindHere(def, ctx, args); if (k && this.session.covers(k)) warn = warn ? `${warn} ${AFTER_OUTSIDE}` : AFTER_OUTSIDE; }
       // The same question twice in one answer would only make the owner say no twice, or the model wait twice.
       const answer = ctx.root ?? ctx.jobId, same = this.print(def.name, JSON.stringify(args));
       if (!known && answer && this.noes.get(answer)?.has(same)) return { ok: false, text: 'The owner was already asked exactly this during this answer and did not say yes, so it was not done and they are not asked again. Go on without it, and say in your answer what was left out.' };
@@ -385,6 +392,7 @@ export class Tools extends EventEmitter {
     const started = Date.now();
     try {
       if (def.theirs && (ctx.root ?? ctx.jobId)) this.wary.add((ctx.root ?? ctx.jobId)!);
+      if ((def.outside || def.theirs || FOREIGN.has(def.group)) && (ctx.root ?? ctx.jobId)) this.outside.add((ctx.root ?? ctx.jobId)!);
       const out = await def.run(args, ctx);
       const text = typeof out === 'string' ? out : JSON.stringify(out);
       const pic = /^picture-job: ([\w-]{1,64})$/m.exec(text)?.[1];

@@ -482,6 +482,7 @@
   "Every command in {1}.": "Każde polecenie w obszarze roboczym {1}.",
   "Every command.": "Każde polecenie.",
   "Exactly this command in {1}, letter for letter.": "Dokładnie to polecenie w obszarze roboczym {1}, litera w literę.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "W tej odpowiedzi Atlas przeczytał tekst z zewnątrz, na przykład stronę internetową. Dlatego pyta o każde polecenie, mimo zgody na tę sesję.",
   "Exactly this command, letter for letter.": "Dokładnie to polecenie, litera w literę.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Każde użycie narzędzia {1}, na każdym ekranie i w pokojach czatu, także na prośbę zaproszonych przez ciebie osób, bez pokazywania ci, co jest wysyłane.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Każde użycie narzędzia {1}, na każdym ekranie i w pokojach czatu, bez pokazywania ci, co jest wysyłane.",

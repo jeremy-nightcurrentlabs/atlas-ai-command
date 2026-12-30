@@ -482,6 +482,7 @@
   "Every command in {1}.": "Любая команда в рабочей области {1}.",
   "Every command.": "Любая команда.",
   "Exactly this command in {1}, letter for letter.": "Именно эта команда в рабочей области {1}, буква в букву.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "В этом ответе Atlas прочитал текст извне, например веб-страницу. Поэтому он спрашивает о каждой команде, хотя вы ответили «да» на этот сеанс.",
   "Exactly this command, letter for letter.": "Именно эта команда, буква в букву.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Любое использование инструмента {1}, на всех экранах и в чат-комнатах, в том числе по просьбе приглашённых вами людей. Что отправляется, вам не показывают.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Любое использование инструмента {1}, на всех экранах и в чат-комнатах. Что отправляется, вам не показывают.",

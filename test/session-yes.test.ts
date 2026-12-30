@@ -139,6 +139,26 @@ test('it is neither offered nor counted after words of strangers, for email that
   } finally { await s.rig.close(); }
 });
 
+test('after words from outside it does not count for commands in that answer, and the question says why', async () => {
+  const s = await setup();
+  try {
+    s.add({ name: 'run_x', risk: 'run', alwaysAsk: true, trustKey: a => a.text ?? null }); s.add({ name: 'send_out', risk: 'outside' }); s.add({ name: 'page', risk: 'look', outside: true }); s.add({ name: 'plug', risk: 'look', group: 'Connectors' });
+    for (const name of ['read_web_page', 'github_issue', 'github_issues', 'github_pull', 'github_pulls']) assert.equal(s.tools.get(name)?.outside, true, name);
+    await s.allow('run_x', { text: 'a' }); await s.allow('send_out'); await s.allow('run_x', { text: 'known' }, 'always', { jobId: 'first', space: 'matrix:!r' });
+    for (const [reader, jobId] of [['page', 'web'], ['plug', 'connector']]) {
+      const at = { jobId }; assert.equal(await s.asks('run_x', { text: 'b' }, at), false, 'before it reads'); await s.use(reader, {}, at).said;
+      const u = s.use('run_x', { text: 'b' }, at), q = await u.question(); assert.ok(q, reader); assert.match(q.warn!, /text from outside/); assert.deepEqual(q.scopes.map(x => x.id), ['always']);
+      assert.equal((await s.api('/api/approvals/' + q.id, { allow: true, scope: 'session' })).status, 409); assert.equal((await s.api('/api/approvals/' + q.id, { allow: true })).status, 200); assert.equal((await u.said).ok, true);
+      assert.equal(await s.asks('run_x', { text: 'c' }, at), true, 'one yes is for one command'); assert.equal(await s.asks('run_x', { text: 'c' }, { jobId: 'h', root: jobId }), true, 'its helpers too');
+      assert.equal(await s.asks('run_x', { text: 'known' }, at), false, 'exactly this command was allowed always'); assert.equal(await s.asks('send_out', {}, at), false, 'only commands');
+      assert.equal(await s.asks('run_x', { text: 'c' }), false, 'other answers go on');
+      s.tools.jobEnded(jobId); assert.equal(await s.asks('run_x', { text: 'c' }, at), false, 'nothing is left behind');
+    }
+    // Without a yes for the session there is nothing to explain.
+    s.tools.endSession(() => true, ''); await s.use('page', {}, { jobId: 'web' }).said; const v = s.use('run_x', { text: 'd' }, { jobId: 'web' }), w = await v.question(); assert.equal(w!.warn, undefined); v.end(); await v.said;
+  } finally { await s.rig.close(); }
+});
+
 test('a yes for the session answers what already waits, of the same kind and place only', async () => {
   const s = await setup();
   try {

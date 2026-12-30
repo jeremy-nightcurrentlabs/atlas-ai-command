@@ -71,7 +71,8 @@ You can look after Atlas from your own phone. This is not an invitation: people 
 - **Set a PIN on the Safety screen.** Then a yes on the phone, undoing and training need the PIN too. Without one, anyone who
   holds your unlocked phone can have work done on your PC in your name, commands included.
 - **Yes, for this session** covers one kind of thing in one workspace, until Atlas closes or for at most 12 hours. The question says
-  exactly what. It counts on the PC and on your phones.
+  exactly what. It counts on the PC and on your phones. After Atlas has read a web page or a GitHub issue, it asks about each
+  command again for the rest of that answer.
 - In a folder where Atlas may work freely, it still asks about what you ask from the phone.
 - Atlas waits about five minutes for an answer, then takes it as No. The phone shows a question while the page is open. In the
   Android app you can also switch on **Notifications** in the menu, see [the app](../mobile/README.md#notifications-on-android).

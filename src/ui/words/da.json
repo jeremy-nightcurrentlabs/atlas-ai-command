@@ -482,6 +482,7 @@
   "Every command in {1}.": "Alle kommandoer i {1}.",
   "Every command.": "Alle kommandoer.",
   "Exactly this command in {1}, letter for letter.": "Præcis denne kommando i {1}, bogstav for bogstav.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas har læst tekst udefra i dette svar, for eksempel en webside. Derfor spørger det om hver kommando, selv om du sagde ja for denne session.",
   "Exactly this command, letter for letter.": "Præcis denne kommando, bogstav for bogstav.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Al brug af {1}, på alle skærmbilleder og i chatrum, også når dem, du har inviteret, beder om det, uden at vise dig, hvad der sendes.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Al brug af {1}, på alle skærmbilleder og i chatrum, uden at vise dig, hvad der sendes.",

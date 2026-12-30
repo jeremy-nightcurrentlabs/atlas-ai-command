@@ -21,3 +21,5 @@ export function everywhere(t: string, risk: ToolRisk, guests: boolean): string {
   if (risk === 'run') return guests ? `Every use of ${t}, on every screen and in chat rooms, also when people you invited ask, without showing you what is run.` : `Every use of ${t}, on every screen and in chat rooms, without showing you what is run.`;
   return guests ? `Every use of ${t}, on every screen and in chat rooms, also when people you invited ask.` : `Every use of ${t}, on every screen and in chat rooms.`;
 }
+/** Why a command is asked about although the owner said yes for the session. */
+export const AFTER_OUTSIDE = 'Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.';

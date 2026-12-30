@@ -482,6 +482,7 @@
   "Every command in {1}.": "Будь-яка команда в робочій області {1}.",
   "Every command.": "Будь-яка команда.",
   "Exactly this command in {1}, letter for letter.": "Саме ця команда в робочій області {1}, літера в літеру.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "У цій відповіді Atlas прочитав текст ззовні, наприклад вебсторінку. Тому він питає про кожну команду, хоча ви відповіли «так» на цей сеанс.",
   "Exactly this command, letter for letter.": "Саме ця команда, літера в літеру.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Будь-яке використання інструмента {1}, на всіх екранах і в чат-кімнатах, також на прохання запрошених вами людей. Що надсилається, вам не показують.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Будь-яке використання інструмента {1}, на всіх екранах і в чат-кімнатах. Що надсилається, вам не показують.",

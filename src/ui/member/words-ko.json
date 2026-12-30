@@ -482,6 +482,7 @@
   "Every command in {1}.": "{1}의 모든 명령.",
   "Every command.": "모든 명령.",
   "Exactly this command in {1}, letter for letter.": "{1}에서 글자 하나까지 똑같은 이 명령만.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas가 이 답변에서 웹페이지 같은 외부 텍스트를 읽었습니다. 그래서 이 세션 동안 허용했더라도 명령마다 묻습니다.",
   "Exactly this command, letter for letter.": "글자 하나까지 똑같은 이 명령만.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "모든 화면과 채팅방에서 {1} 도구를 쓸 때마다 허용해요. 초대한 사람이 요청할 때도 마찬가지예요. 무엇을 보내는지는 보여 주지 않아요.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "모든 화면과 채팅방에서 {1} 도구를 쓸 때마다 허용해요. 무엇을 보내는지는 보여 주지 않아요.",

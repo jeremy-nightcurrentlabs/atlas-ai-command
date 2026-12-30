@@ -482,6 +482,7 @@
   "Every command in {1}.": "Kaikki komennot työtilassa {1}.",
   "Every command.": "Kaikki komennot.",
   "Exactly this command in {1}, letter for letter.": "Täsmälleen tämä komento työtilassa {1}, kirjain kirjaimelta.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas on lukenut tässä vastauksessa ulkopuolista tekstiä, esimerkiksi verkkosivun. Siksi se kysyy jokaisesta komennosta, vaikka vastasit kyllä tälle istunnolle.",
   "Exactly this command, letter for letter.": "Täsmälleen tämä komento, kirjain kirjaimelta.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Työkalun {1} kaikki käyttö, joka näkymässä ja keskusteluhuoneissa, myös kutsumiesi ihmisten pyynnöstä. Sinulle ei näytetä, mitä lähetetään.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Työkalun {1} kaikki käyttö, joka näkymässä ja keskusteluhuoneissa. Sinulle ei näytetä, mitä lähetetään.",

@@ -74,7 +74,7 @@ export function githubTools(core: Core, gh: GitHub): ToolDef[] {
 
   const connected = () => gh.ready() && here().some(w => { try { return !!repoOf(ws.sendsNow(w.id).address); } catch { return false; } });
   const changeable = (address: boolean) => () => here().some(w => { if (!w.write) return false; try { const s = ws.sendsNow(w.id); return s.repo && (!address || !!s.address); } catch { return false; } });
-  const read = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'GitHub', risk: 'outside', usual: 'allow', available: connected, ...def });
+  const read = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'GitHub', risk: 'outside', usual: 'allow', outside: true, available: connected, ...def });
   const send = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'GitHub', risk: 'outside', usual: 'ask', available: connected, ...def });
   /** Where something goes, for the sentence shown to the owner. */
   const to = (args: Args, ctx: ToolCtx) => { try { const r = project(args, ctx); return `${r.owner}/${r.name} on GitHub`; } catch { return 'GitHub (this will be refused, because the workspace is not connected to a project there)'; } };

@@ -482,6 +482,7 @@
   "Every command in {1}.": "Mọi lệnh trong {1}.",
   "Every command.": "Mọi lệnh.",
   "Exactly this command in {1}, letter for letter.": "Chỉ đúng lệnh này trong {1}, giống từng chữ.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Trong câu trả lời này, Atlas đã đọc văn bản từ bên ngoài, chẳng hạn một trang web. Vì vậy Atlas hỏi trước mỗi lệnh, dù bạn đã đồng ý cho phiên này.",
   "Exactly this command, letter for letter.": "Chỉ đúng lệnh này, giống từng chữ.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Mọi lần dùng {1}, trên mọi màn hình và trong phòng chat, kể cả khi người bạn mời yêu cầu, không cho bạn xem những gì được gửi.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Mọi lần dùng {1}, trên mọi màn hình và trong phòng chat, không cho bạn xem những gì được gửi.",

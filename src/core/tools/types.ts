@@ -54,6 +54,8 @@ export type ToolDef = {
   neverFree?: boolean;
   /** true: it hands the brain private words that strangers wrote (email). For the rest of that answer, everything that goes out or runs is asked about, also what is allowed otherwise. */
   theirs?: boolean;
+  /** true: it hands the brain words from outside, such as a web page or an issue on GitHub. For the rest of that answer, a yes for the session does not count for commands. */
+  outside?: boolean;
   /** true: it only reads what anybody can read, so it is not asked about again after such words. */
   onlyLooks?: boolean;
   /** true: it leaves something that speaks later, or takes that away, so after such words it is asked about like what goes out. */

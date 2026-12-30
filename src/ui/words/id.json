@@ -482,6 +482,7 @@
   "Every command in {1}.": "Setiap perintah di {1}.",
   "Every command.": "Setiap perintah.",
   "Exactly this command in {1}, letter for letter.": "Hanya perintah yang persis ini di {1}, huruf demi huruf.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas telah membaca teks dari luar dalam jawaban ini, misalnya halaman web. Karena itu Atlas bertanya untuk setiap perintah, meskipun Anda sudah menjawab ya untuk sesi ini.",
   "Exactly this command, letter for letter.": "Hanya perintah yang persis ini, huruf demi huruf.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "Setiap pemakaian {1}, di setiap layar dan di ruang obrolan, juga saat orang yang Anda undang memintanya, tanpa menunjukkan kepada Anda apa yang dikirim.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "Setiap pemakaian {1}, di setiap layar dan di ruang obrolan, tanpa menunjukkan kepada Anda apa yang dikirim.",

@@ -482,6 +482,7 @@
   "Every command in {1}.": "כל פקודה בתוך {1}.",
   "Every command.": "כל פקודה.",
   "Exactly this command in {1}, letter for letter.": "רק הפקודה המדויקת הזו בתוך {1}, אות באות.",
+  "Atlas has read text from outside in this answer, such as a web page. So it asks about each command, although you said yes for this session.": "Atlas קרא בתשובה הזו טקסט מבחוץ, למשל דף אינטרנט. לכן הוא שואל על כל פקודה, אף שענית כן להפעלה הזו.",
   "Exactly this command, letter for letter.": "רק הפקודה המדויקת הזו, אות באות.",
   "Every use of {1}, on every screen and in chat rooms, also when people you invited ask, without showing you what is sent.": "כל שימוש ב-{1}, בכל המסכים ובחדרי הצ׳אט, גם כשאנשים שהזמנת מבקשים, בלי להראות לך מה נשלח.",
   "Every use of {1}, on every screen and in chat rooms, without showing you what is sent.": "כל שימוש ב-{1}, בכל המסכים ובחדרי הצ׳אט, בלי להראות לך מה נשלח.",

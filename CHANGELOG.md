@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Asked again after reading from outside:** when Atlas has read a web page, a GitHub issue or anything else from outside, "Yes, for this session" no longer counts for commands in that answer. Atlas asks about each one and says why, because such a text could try to talk a model into something.
 - **Training Academy, learning from its own mistakes (experimental):** in a full-stack run, Atlas gives the model small repairs with a tested answer. What it gets wrong comes back in the next round, beside the right answer. When a check finds no gain, it goes back to the best version and takes smaller steps. The version kept is now the one that finishes more whole tasks. The coding test and your yes still decide whether an adapter is used.
 
 ## 0.1.0-beta.8 (2026-12-30)
