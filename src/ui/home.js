@@ -275,7 +275,7 @@ function drawSide() {
   swap(a.watch, h('div', { class: 'panel-head' }, h('h2', { text: 'Watching for' }), h('a', { class: 'panel-meta', href: '#/home/searches', 'data-key': 'home-all-find', text: 'All searches' })),
     s.length ? h('ul', { class: 'home-list' }, s.slice(0, 5).map(x => h('li', {}, h('span', { text: x.words }), h('span', { class: 'row-sub', text: x.found[0] ? `Cheapest now ${money(Math.min(...x.found.map(f => f.price)))}` : 'Nothing found yet' }))))
       : h('p', { class: 'empty', text: 'Atlas is not looking for anything.' }));
-  const on = live.state?.parts?.channels?.matrix === 'on', rooms = view.rooms.length;
+  const on = live.state?.parts?.channels?.matrix === 'on' || Object.values(live.state?.parts?.['chat-apps'] ?? {}).includes('on'), rooms = view.rooms.length;
   swap(a.phone, h('div', { class: 'panel-head' }, h('h2', { text: 'On your phone' })),
     h('p', { class: 'home-p', text: rooms ? `Atlas is in ${plural(rooms, 'chat room')}. Everything here works there too, with the same words. Send .help for the list.` : on ? 'Chat is on. Invite Atlas to a room in your chat app, and everything here works there too.' : 'The same assistant can answer in a chat app on your phone. It needs an account of its own there, once.' }),
     rooms || on ? null : h('p', { class: 'home-p' }, h('a', { href: '#/people/chat', 'data-key': 'home-phone-go', text: 'Set up chat' })));

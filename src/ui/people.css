@@ -193,3 +193,26 @@ dialog.confirm .people-group-form .people-form-q { margin: 16px 0 8px; }
 /* Shared Model Split */
 .split-lent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .split-room { margin: 10px 0 14px; }
+
+/* ---- Telegram and Discord (people-chat-apps.js) ---- */
+.chat-app { padding: 0; }
+.chat-app > summary { padding: 10px 18px; min-height: 60px; color: var(--text); flex-wrap: wrap; }
+.chat-app > summary .grow { flex: 1 1 220px; min-width: 0; }
+.chat-app-name { display: block; font: 600 16px/1.35 var(--font-body); }
+.chat-app > summary .question-sub { display: block; margin: 0; font-weight: 400; }
+.chat-app-in { display: grid; gap: 18px; padding: 4px 18px 18px; border-top: 1px solid var(--line); padding-top: 16px; }
+.chat-app-in > div, .chat-app-in > .field { margin: 0; min-width: 0; }
+.chat-app-in .note, .chat-app-in .question-sub { margin: 0; max-width: 90ch; }
+.chat-app-in .question-sub + .question-sub { margin-top: 6px; }
+.chat-app-in .people-sub { margin: 0 0 6px; }
+.chat-app-in .chat-steps { padding-bottom: 0; }
+.chat-app-in details .chat-steps { padding-bottom: 14px; }
+.chat-app-go { margin: 12px 0 0; }
+.chat-app-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chat-app-row input { flex: 1 1 260px; max-width: 520px; min-width: 0; }
+.chat-app-row select { flex: 0 1 260px; min-width: 0; }
+.chat-app-in :is(.people-invites, .question-sub) + .chat-app-row { margin-top: 10px; }
+.chat-app-in .chat-app-row + .question-sub { margin-top: 8px; }
+.chat-app[open] .people-steps:not([open]) .closed { display: inline; }
+.chat-app-code { margin: 10px 0; }
+.chat-app-code a { overflow-wrap: anywhere; }

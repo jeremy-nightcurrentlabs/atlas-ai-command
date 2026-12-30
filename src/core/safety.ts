@@ -82,7 +82,7 @@ const SETTING_WORDS: Record<string, string> = {
   'home.deviceUse': 'Which devices of your home Atlas may use was changed', 'home.devicesForPeople': 'Lights and plugs in chat for people you know were turned on or off',
   'email.trusted': 'The list of trusted email addresses was changed',
   'home.caps': 'How many searches a month Atlas may use was changed', 'home.place': 'The place Atlas looks around for cars was changed',
-  'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.roomSettings': 'What Atlas does in its chat rooms was changed', 'channels.voice': 'How Atlas sounds in chat was changed', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
+  'channels.matrix.on': 'Chat through Matrix was turned on or off', 'channels.telegram.on': 'Chat through Telegram was turned on or off', 'channels.discord.on': 'Chat through Discord was turned on or off', 'channels.roomSettings': 'What Atlas does in its chat rooms was changed', 'channels.voice': 'How Atlas sounds in chat was changed', 'channels.rooms': 'The chat rooms Atlas may join were changed', 'channels.defaultBrain': 'The brain used for chat was changed', 'rig.name': 'The name of this PC was changed', 'setup.done': 'Setup was finished',
 };
 /** Settings that write a line of their own, in better words. */
 for (const k of ['guards.lifted', 'content.off', 'content.owner', 'content.every', 'content.words', 'split.use', 'split.lend']) SETTING_WORDS[k] = '';
@@ -101,6 +101,8 @@ export class Safety {
   pool: (() => { on: boolean; names: string[] }) | null = null;
   /** Set by the core: whether a chat channel is switched on. */
   chat: (() => string) | null = null;
+  /** Set by parts/chat-apps.ts: the other chat apps that are switched on. */
+  chatApps: (() => string[]) | null = null;
   /** Set by the email part: the mailboxes in Atlas, and what it may send. */
   mail: (() => { mailboxes: string[]; sends: boolean; trusted: number }) | null = null;
   /** Set by the core: what else is forgotten when the owner deletes the records. */
@@ -433,6 +435,7 @@ export class Safety {
       ...(this.pool?.().on ? [{ id: 'pool', state: 'info', title: 'Atlas may send requests to other PCs in your pool',
         detail: (this.pool().names.length ? `Atlas may send requests to these PCs: ${this.pool().names.join(', ')}.` : 'The pool is on, and no other PC has been added yet.') + ' The owner of the PC that runs a request could see it. Requests that use tools, and brains that reach the internet, are never sent. You can turn the pool off at any time.' } as Check] : []),
       ...(this.chat && this.chat() !== 'off' ? [{ id: 'chat', state: 'info', title: 'Atlas answers in your chat rooms', detail: 'Chat through Matrix is on. Answers to people you linked are sent to your chat server, also when work otherwise stays on this PC. In encrypted rooms only the people in the room can read them. Turn it off under People.' } as Check] : []),
+      ...(this.chatApps?.().length ? [{ id: 'chat-apps', state: 'info', title: `Atlas answers in ${this.chatApps().join(' and ')}`, detail: `What you and the people you linked write to Atlas there, and its answers, can be read by the company behind ${this.chatApps().length > 1 ? 'each app' : 'the app'}. Atlas keeps your private things and your own tools out of it. Turn it off under People, Chat.` } as Check] : []),
       ...(this.mail?.().mailboxes.length ? [{ id: 'email', state: 'info', title: this.mail().sends ? 'Atlas can read your email, and send to trusted addresses' : 'Atlas can read your email, and cannot send any',
         detail: `Brains can read ${this.mail().mailboxes.join(' and ')} when you ask them to. ${this.mail().sends ? `An email goes out only after you have read it and said yes, and only to the ${this.mail().trusted === 1 ? 'one address' : `${this.mail().trusted} addresses`} on your list.` : 'Drafts stay in Atlas.'} A brain on the internet sees what it reads. Change this under Tools, Email.` } as Check] : []),
       { id: 'key', state: 'good', title: 'A sign-in key is needed', detail: 'Every screen and every action needs the sign-in key. The desktop app uses it for you.' },

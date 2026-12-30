@@ -78,7 +78,7 @@ export function splitForChat(text: string, max = MAX_PART): string[] {
     let cut = head.lastIndexOf('\n\n');
     if (cut < max / 4) cut = head.lastIndexOf('\n');
     if (cut < max / 4) cut = head.lastIndexOf(' ');
-    if (cut < max / 4) cut = max;
+    if (cut < max / 4) cut = /[\ud800-\udbff]/.test(rest[max - 1]) ? max - 1 : max;      // never in the middle of one sign
     parts.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }
@@ -464,7 +464,7 @@ export class Conversations {
     const a = this.core.tools.approvals().find(x => x.id === id);
     if (!a || !this.rooms.has(a.space)) return;
     if (a.space.startsWith('home:')) return;      // the question itself stands in the Home chat, with its buttons (ui/home.js)
-    await this.say(this.rooms.get(a.space)!.reply, `Before I go on, I need the owner to agree to this:\n\n${a.summary}\n\n${a.risk === 'run' || a.detail ? 'This can only be agreed to on the PC itself, where all of it is shown. The owner can answer .no here.' : 'The owner can answer .yes or .no here.'}`);
+    await this.say(this.rooms.get(a.space)!.reply, `Before I go on, I need the owner to agree to this:\n\n${a.summary}\n\n${a.risk === 'run' || a.detail ? 'This can only be agreed to on the PC itself, where all of it is shown. The owner can answer .no here.' : this.rooms.get(a.space)!.open ? 'The owner agrees to this on the Atlas screens, because this chat is not encrypted, or answers .no here.' : 'The owner can answer .yes or .no here.'}`);
   }
 
   // ---------- commands

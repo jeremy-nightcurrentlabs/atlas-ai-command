@@ -290,7 +290,7 @@ export class Checkins {
   busy() { return !!this.briefing || !!this.looking; }
   view() {
     const s = this.state, { brief: b, eye: e } = s, g = this.core.parts.channels?.rooms?.() ?? [], cards = this.brains();
-    return { now: this.now(), space: s.space, held: s.held, rooms: g.filter((r: any) => !r.shared).map((r: any) => ({ space: r.space.slice(0, 80), name: r.name })),
+    return { now: this.now(), space: s.space, held: s.held, rooms: g.filter((r: any) => !r.shared && !r.open).map((r: any) => ({ space: r.space.slice(0, 80), name: r.name })),
       brief: { on: b.on, at: sayClock(b.minute).padStart(5, '0'), days: b.days, last: b.at, came: b.came, busy: !!this.briefing, text: this.last, parts: SECTIONS.map(x => ({ id: x.id, name: x.name, on: !b.off.includes(x.id), ready: this.ready(x.id), missing: x.missing, link: x.link })) },
       eye: { on: e.on, every: e.every, from: e.from, to: e.to, list: e.list, last: e.at, came: e.came, wait: e.wait > this.now() ? e.wait : 0, waits: e.on ? this.waits : '', busy: !!this.looking, most: MOST_ITEMS, choices: EVERY, brainId: e.brainId, brains: cards.map(x => ({ id: x.row.id, name: x.row.name, here: this.here(x), online: !this.here(x) && leaves(x) })) } };
   }

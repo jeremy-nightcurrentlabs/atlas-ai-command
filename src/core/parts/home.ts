@@ -361,7 +361,9 @@ function install(d: PartDeps) {
   const read = (words: string, p: Person) => { const zone = zoneOf(p); return { ...readReminder(words, rem.now(), zone), zone }; };
   /** Those a person may see here: their own, those for them, those for everyone in this room, and for the owner all that are for others here. */
   const trusted = (a: Asker) => a.person.role === 'owner' && a.encrypted !== false;
-  const mine = (a: Asker): Reminder[] => { const own: Reminder[] = (rem.open(a.person.id) as Reminder[]).filter(r => a.solo || r.space === a.space.slice(0, 80) || r.forId), had = new Set(own.map(r => r.id)), here = a.space.slice(0, 80); return [...own, ...(rem.forOthers() as Reminder[]).filter(r => !had.has(r.id) && (r.forId === a.person.id || (r.space === here && (r.forId === 'room' || trusted(a)))))].sort((x, y) => x.dueAt - y.dueAt); };
+  const mine = (a: Asker): Reminder[] => { const own: Reminder[] = (rem.open(a.person.id) as Reminder[]).filter(r => (a.solo && a.encrypted !== false) || r.space === a.space.slice(0, 80) || r.forId), had = new Set(own.map(r => r.id)), here = a.space.slice(0, 80); return [...own, ...(rem.forOthers() as Reminder[]).filter(r => !had.has(r.id) && (r.forId === a.person.id || (r.space === here && (r.forId === 'room' || trusted(a)))))].sort((x, y) => x.dueAt - y.dueAt); };
+  /** All that this person set. In a room that is not encrypted only what was set there: whoever runs the chat could write in their name. */
+  const ownHere = (a: Asker): Reminder[] => (rem.open(a.person.id) as Reminder[]).filter(r => a.encrypted !== false || r.space === a.space.slice(0, 80));
   const say1 = (r: Reminder, p: Person) => {
     const zone = zoneOf(p), whom = r.forId === 'room' ? 'for everyone here' : r.forId && r.forId !== p.id ? `for ${nameOf(r.forId)}` : '', from = r.userId === p.id ? '' : `from ${nameOf(r.userId)}`;
     return `${[plainWhen(r.dueAt, zone) + (zone && zone !== pcZone ? ` (${zone})` : ''), r.repeat === 'none' ? '' : `${sayRepeat(r.repeat)}${r.until === null ? '' : ` until ${plainWhen(r.until, zone).replace(/ at 23:59$/, '')}`}`, r.times === null ? '' : r.times === 1 ? 'one more time' : `${r.times} times`, r.ahead && (r.repeat !== 'none' || aheadOf(r.dueAt, r.ahead, r.zone) > rem.now()) ? `and ${sayAhead(r.ahead)} before` : '', whom, from].filter(Boolean).join(', ')}${r.paused ? ' (paused)' : ''}: ${r.text}`;
@@ -410,10 +412,10 @@ function install(d: PartDeps) {
   };
   const remind = (rest: string, a: Asker): string => {
     let m: RegExpExecArray | null;
-    if (!rest || /^(?:list|show|all)$/i.test(rest)) { const l = mine(a), more = (rem.open(a.person.id) as Reminder[]).filter(r => !l.some(x => x.id === r.id)).length, rest1 = more ? `You have ${more} more, set somewhere else. I do not list ${more === 1 ? 'it' : 'them'} here: ask me in our own chat.` : ''; if (shown.size > 500) shown.clear(); shown.set(a.space + a.person.id, l.slice(0, 30).map(r => r.id)); return l.length ? ['Your reminders:', ...l.slice(0, 30).map((r, i) => `${i + 1}. ${say1(r, a.person)}`), ...(rest1 ? ['', rest1] : [])].join('\n') : rest1 ? `No reminder of yours was set here. ${rest1}` : `You have no reminders. ${WHEN_HELP}`; }
+    if (!rest || /^(?:list|show|all)$/i.test(rest)) { const l = mine(a), more = (rem.open(a.person.id) as Reminder[]).filter(r => !l.some(x => x.id === r.id)).length, rest1 = more ? `You have ${more} more, set somewhere else. I do not list ${more === 1 ? 'it' : 'them'} here: ask me ${a.encrypted === false && a.solo ? 'on the Atlas screens' : 'in our own chat'}.` : ''; if (shown.size > 500) shown.clear(); shown.set(a.space + a.person.id, l.slice(0, 30).map(r => r.id)); return l.length ? ['Your reminders:', ...l.slice(0, 30).map((r, i) => `${i + 1}. ${say1(r, a.person)}`), ...(rest1 ? ['', rest1] : [])].join('\n') : rest1 ? `No reminder of yours was set here. ${rest1}` : `You have no reminders. ${WHEN_HELP}`; }
     if (/^week$/i.test(rest)) { const l = mine(a).filter(r => !r.paused && r.dueAt < rem.now() + 7 * 86_400_000); return l.length ? ['The next seven days:', ...l.slice(0, 30).map(r => say1(r, a.person))].join('\n') : 'Nothing in the next seven days.'; }
-    if (/^clear(?: all)?$/i.test(rest)) { const n = rem.open(a.person.id).length; return n ? `That takes all ${n} of your reminders off the list. Send .reminders clear yes if you are sure.` : 'You have no reminders.'; }
-    if (/^clear yes$/i.test(rest)) { const l = rem.open(a.person.id); for (const r of l) rem.remove(r.id); return `Taken off the list: ${l.length}.`; }
+    if (/^clear(?: all)?$/i.test(rest)) { const n = ownHere(a).length; return n ? `That takes all ${n} of your reminders off the list. Send .reminders clear yes if you are sure.` : 'You have no reminders.'; }
+    if (/^clear yes$/i.test(rest)) { const l = ownHere(a); for (const r of l) rem.remove(r.id); return `Taken off the list: ${l.length}.`; }
     if ((m = /^(?:time ?)?zone(?: ([\s\S]+))?$/i.exec(rest))) return setZone((m[1] ?? '').trim(), a);
     if ((m = /^(pause|resume) (\d{1,3})$/i.exec(rest))) { const r = mayChange(numbered(a, m[2]), a), on = /^p/i.test(m[1]); return `${on ? 'Paused' : 'On again'}: ${say1(rem.update(r.id, { paused: on }), a.person)}`; }
     if ((m = /^rename (\d{1,3}) (?:to )?([\s\S]+)$/i.exec(rest))) { const r = mayChange(numbered(a, m[1]), a); if (r.kind === 'ask') throw new HomeError(400, 'Take that one off and set it again with .schedule.'); return `Changed: ${say1(rem.update(r.id, { text: m[2] }), a.person)}`; }
@@ -657,7 +659,7 @@ function install(d: PartDeps) {
     scheduled: (r: Reminder): Promise<string | Errand> | null => {
       const m = /^\.([a-z]+)(?:\s+([\s\S]*))?$/i.exec(r.text), p = core.people.get(r.userId); if (!m || !(TIMED.has(m[1].toLowerCase()) || abilityOf(m[1].toLowerCase())?.timed?.includes(m[1].toLowerCase()))) return null;
       if (!p) return Promise.resolve('');
-      let errand: Errand | undefined; const a: Asker = { person: p, space: r.space, solo: true, encrypted: true, wait: true, say: async () => {}, ask: async e => { errand = e; } };
+      let errand: Errand | undefined; const a: Asker = { person: p, space: r.space, solo: true, encrypted: !core.parts.channels?.open?.(r.space), wait: true, say: async () => {}, ask: async e => { errand = e; } };
       return core.parts.home.command(m[1].toLowerCase(), (m[2] ?? '').trim(), a).then((said: string) => errand ?? said);
     },
     /** A picture idea written out by a model, for .draw better. */
