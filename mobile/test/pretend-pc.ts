@@ -22,6 +22,10 @@ const handle = (door as any).handle.bind(door);
 // A tool that needs the owner's yes, for trying the owner's own phone.
 let used = 0;
 rig.core.tools.register({ name: 'trial', title: 'Run a command in a workspace', description: 'For the trial.', group: 'Trial', risk: 'run', usual: 'ask', parameters: { type: 'object', properties: {} }, summary: () => 'npm test', run: async () => String(++used) });
+// An answer such as real models write: with a heading, bold words, a list, a table and code. "use write_out {}" gives it.
+const answer = ['', '', '## Herbs for a balcony', '', 'These three do well, even in **small pots**:', '', '1. **Basil** wants the most sun', '2. **Chives** come back every year', '3. **Mint** needs a pot of its own', '',
+  '| Herb | Sun |', '|---|---|', '| Basil | 6 hours |', '| Mint | 3 hours |', '', 'To water them by itself, run `water.py`:', '', '```python', 'for pot in pots:', '    water(pot, ml=200)', '```'].join('\n');
+rig.core.tools.register({ name: 'write_out', title: 'Write an answer', description: 'For the trial.', group: 'Trial', risk: 'look', usual: 'allow', everyone: true, parameters: { type: 'object', properties: {} }, summary: () => 'Write an answer', run: async () => answer });
 // Beside the door, on this computer only: a new code, a code for the owner's phone, a question that waits, and the list.
 const side = http.createServer((req, res) => {
   if (req.url === '/code') return void res.end(rig.core.people.invite({ name: 'Sam' }).code);

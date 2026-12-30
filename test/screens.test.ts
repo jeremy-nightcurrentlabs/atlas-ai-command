@@ -36,9 +36,10 @@ test('only the signed-in owner reads or changes the looks, and only looks are ta
 });
 
 test('no screen uses the storage of the browser, which is lost when the port changes', () => {
+  // The page for phones is the exception: its address stays the same, and what it keeps belongs on that phone.
   const dir = path.join(ROOT, 'src', 'ui');
   for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) {
-    if (/\.(js|html)$/.test(f)) assert.ok(!/\b(local|session)Storage\b/.test(fs.readFileSync(path.join(dir, f), 'utf8')), f);
+    if (/\.(js|html)$/.test(f) && !/^member[\\/]/.test(f)) assert.ok(!/\b(local|session)Storage\b/.test(fs.readFileSync(path.join(dir, f), 'utf8')), f);
   }
 });
 

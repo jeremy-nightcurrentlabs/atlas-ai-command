@@ -1,5 +1,5 @@
 // Uses the real app the way a person does, against a pretend Atlas PC: a wrong address, a PC that is closed, joining with
-// a pasted message, asking, saving files, going back, and opening the app again.
+// a pasted message, asking, the menu, the keyboard, saving files, going back, and opening the app again.
 //   node test/try-app.mjs linux <program> <folder for pictures> [address]     (needs WebKitWebDriver and a screen, such as xvfb-run)
 //   node test/try-app.mjs android <folder for pictures> [address]             (a debug build, installed on a running emulator)
 //   node test/try-app.mjs ios <folder for pictures> [address]                 (built with --features trial, installed on a running simulator)
@@ -69,16 +69,25 @@ async function android() {
   };
   const front = () => adb('shell', 'dumpsys window | grep mCurrentFocus').trim();
   const stop = () => { line.close(); adb('shell', 'am', 'force-stop', APP); };
+  const tell = async (method, params) => {
+    const id = ++n;
+    line.send(JSON.stringify({ id, method, params }));
+    const j = await Promise.race([new Promise(r => waiting.set(id, r)), sleep(15_000, null, { ref: false }).then(() => { throw new Error('the page gave no answer'); })]);
+    if (j.error || j.result.exceptionDetails) throw new Error(JSON.stringify(j.error ?? j.result.exceptionDetails));
+    return j.result;
+  };
   await start();
   return {
     adb,
-    run: async js => {
-      const id = ++n;
-      line.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression: `(async () => { ${js} })().catch(e => 'failed: ' + (e && e.message || e))`, awaitPromise: true, returnByValue: true, userGesture: true } }));
-      const j = await Promise.race([new Promise(r => waiting.set(id, r)), sleep(15_000, null, { ref: false }).then(() => { throw new Error('the page gave no answer'); })]);
-      if (j.error || j.result.exceptionDetails) throw new Error(JSON.stringify(j.error ?? j.result.exceptionDetails));
-      return j.result.result.value;
+    tell,
+    run: async js => (await tell('Runtime.evaluate', { expression: `(async () => { ${js} })().catch(e => 'failed: ' + (e && e.message || e))`, awaitPromise: true, returnByValue: true, userGesture: true })).result.value,
+    /** Where the page begins on the screen: under the clock. */
+    corner: () => {
+      let all = ''; try { all = adb('exec-out', 'uiautomator', 'dump', '/dev/tty'); } catch { /* the other way, then */ }
+      const at = /class="android\.webkit\.WebView"[^>]*?bounds="\[(\d+),(\d+)\]/.exec(all) ?? /RustWebView\{[^}]*? (\d+),(\d+)-\d+,\d+/.exec(adb('shell', 'dumpsys', 'activity', 'top'));
+      return at ? [Number(at[1]), Number(at[2])] : [0, 0];
     },
+    keyboard: () => /InputShown=true/.test(adb('shell', 'dumpsys', 'input_method')),
     picture: async name => fs.writeFileSync(path.join(pictures, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 * 1024 * 1024 })),
     // The way a person does it: first the home screen, then the app is swiped away.
     // A busy emulator shows the home screen late. If the app is started before that, the home screen then covers it, and the page is paused.
@@ -159,6 +168,26 @@ try {
     throw DONE;
   }
 
+  // What follows is in parts: when one fails, the others are still tried, so that one run tells as much as it can.
+  let failed = 0;
+  const part = async (name, what) => {
+    try { await what(); } catch (e) {
+      failed++; console.log(`✗ ${name}: ${e.message}`); await look(name);
+      await app.again().catch(x => console.log('It did not start again:', x.message));
+    }
+  };
+  /** Everything that helps to see why, in the log itself. It is all from a pretend PC. */
+  const look = async name => {
+    console.log('What the PC was asked last:', JSON.parse(await ask('asked')).slice(-40).join(', '));
+    console.log('On the page:', await run(`const seen = id => { const e = document.getElementById(id); return id + (e ? e.hidden ? ' hidden' : ' shown' : ' missing'); };
+      const hello = await Promise.race([fetch('/api/hello').then(async r => r.status + ' ' + (await r.text()).slice(0, 200), e => 'failed: ' + e.message), new Promise(r => setTimeout(r, 5000, 'no answer in 5 seconds'))]);
+      return [location.href, document.visibilityState, document.hasFocus() ? 'has focus' : 'no focus', ...['join', 'room', 'ask'].map(seen), document.getElementById('status')?.textContent, document.getElementById('problem')?.textContent, 'hello: ' + hello].join(' | ');`).catch(x => x.message));
+    if (app.adb) console.log(app.adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity|isSleeping" | head -8; dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4; uptime; top -b -n 1 -m 8 | tail -10'));
+    await app.picture(`failed-${name}`).catch(() => {});
+    // The pictures cannot be fetched from everywhere, the log can.
+    if (app.adb) console.log(`picture of ${name}: ${fs.readFileSync(path.join(pictures, `failed-${name}.png`)).toString('base64')}`);
+  };
+
   await until('the first page', () => run(`return !document.getElementById('add').hidden && document.fonts.status === 'loaded'`));
   await sleep(700);          // it is drawn a moment later
   await app.picture('1-first');
@@ -190,8 +219,54 @@ try {
   await run(`const o = [...document.getElementById('brain').options].find(o => o.text.startsWith('Text 1GB')); document.getElementById('brain').value = o.value;
     document.getElementById('text').value = 'use give_file {"name":"hello.txt","content":"from the PC"}'; document.getElementById('ask').requestSubmit();`);
   await until('the answer with its file', () => run(`return !!document.querySelector('.files a[download]') && document.getElementById('stop').hidden`));
-  await app.picture('4-answer');
+  await app.picture('4-file');
   step('Joined, asked, and got an answer with a file');
+
+  const asking = text => run(`document.getElementById('text').value = ${JSON.stringify(text)}; document.getElementById('text').dispatchEvent(new Event('input')); document.getElementById('ask').requestSubmit();`);
+  await part('answer', async () => {
+    await asking('use write_out {}');
+    await until('an answer with bold words, a list, a table and code', () => run(`const all = document.querySelectorAll('.say.atlas'), last = all[all.length - 1];
+      return document.getElementById('stop').hidden && ['h2, h3, h4', 'strong', 'ol li', 'table td', 'pre'].every(s => last.querySelector(s)) && !/\\*\\*|\`\`\`|^#/m.test(last.textContent);`));
+    await sleep(500); await app.picture('4-answer');
+    step('An answer is drawn with its headings, bold words, lists, tables and code');
+  });
+
+  await part('room', async () => {
+    const { talk, all, wide } = await run(`return { talk: document.getElementById('talk').getBoundingClientRect().height, all: innerHeight, wide: document.documentElement.scrollWidth - innerWidth };`);
+    assert.ok(talk >= all * 0.6, `the conversation has only ${Math.round(talk)} of ${all} px`); assert.ok(wide <= 0, `the page is ${wide} px too wide`);
+    step(`The conversation has most of the screen: ${Math.round(100 * talk / all)}%`);
+  });
+
+  await part('menu', async () => {
+    await run(`document.getElementById('menu-open').click();`);
+    await until('the menu', () => run(`const m = document.getElementById('menu'); return m.hasAttribute('open') && m.getBoundingClientRect().height > 0 && document.getElementById('sign-out').getBoundingClientRect().height >= 44;`));
+    await sleep(500); await app.picture('menu');
+    assert.equal(await run(`return window.atlasBack();`), true); assert.equal(await run(`return document.getElementById('menu').hasAttribute('open');`), false);
+    assert.equal(await run(`return window.atlasBack();`), false, 'with nothing open the way back is the list');
+    step('The menu opens, and the way back closes it');
+  });
+
+  if (app.adb) await part('keyboard', async () => {
+    app.adb('shell', 'settings', 'put', 'secure', 'show_ime_with_hard_keyboard', '1');
+    const before = await run(`return visualViewport.height;`), [left, top] = app.corner();
+    const [x, y, dots] = await run(`const r = document.getElementById('text').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio];`);
+    app.adb('shell', 'input', 'tap', String(Math.round(left + x * dots)), String(Math.round(top + y * dots)));
+    const focused = () => run(`return document.activeElement === document.getElementById('text');`);
+    if (!await until('the finger in the field', focused, 10_000).catch(() => false)) {
+      console.log(`A touch at ${left}+${x}, ${top}+${y} (times ${dots}) did not reach the field, so the page is touched from within.`);
+      await app.tell('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await app.tell('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await until('the finger in the field', focused, 10_000);
+    }
+    if (!await until('the keyboard', app.keyboard, 30_000).catch(() => false)) { console.log('No keyboard came on this emulator, so what it does to the page was not looked at.'); return; }
+    const small = await until('the page to make room for the keyboard', () => run(`const v = visualViewport, a = document.getElementById('ask').getBoundingClientRect(), b = document.querySelector('header.bar').getBoundingClientRect();
+      return v.height < ${before} - 80 && a.bottom <= v.offsetTop + v.height + 1 && a.top > b.bottom && b.top >= v.offsetTop - 1 && Math.round(v.height);`)).catch(async e => {
+      throw new Error(`${e.message} ${await run(`const v = visualViewport, a = document.getElementById('ask').getBoundingClientRect(); return JSON.stringify({ before: ${before}, now: v.height, from: v.offsetTop, inner: innerHeight, field: [a.top, a.bottom] });`)}`);
+    });
+    await sleep(500); await app.picture('keyboard');
+    app.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+    await until('the keyboard to go', () => run(`return visualViewport.height > ${before} - 40 && location.href === ${JSON.stringify(link)};`));
+    step(`With the keyboard open the field to type in stands right above it (${Math.round(before)} px, then ${small})`);
+  });
 
   if (app.adb) {
     const saved = name => until(`${name} in Downloads`, () => { const t = app.adb('shell', 'cat', `/sdcard/Download/${name}`); return t.includes('No such file') ? '' : t; });
@@ -226,25 +301,17 @@ try {
   step('Opened again, the app goes straight to the PC and is still signed in');
   assert.ok(JSON.parse(await ask('asked')).includes('POST /api/join'));
 
-  // What follows is in parts: when one fails, the others are still tried, so that one run tells as much as it can.
-  let failed = 0;
-  const part = async (name, what) => {
-    try { await what(); } catch (e) {
-      failed++; console.log(`✗ ${name}: ${e.message}`); await look(name);
-      await app.again().catch(x => console.log('It did not start again:', x.message));
-    }
-  };
-  /** Everything that helps to see why, in the log itself. It is all from a pretend PC. */
-  const look = async name => {
-    console.log('What the PC was asked last:', JSON.parse(await ask('asked')).slice(-40).join(', '));
-    console.log('On the page:', await run(`const seen = id => { const e = document.getElementById(id); return id + (e ? e.hidden ? ' hidden' : ' shown' : ' missing'); };
-      const hello = await Promise.race([fetch('/api/hello').then(async r => r.status + ' ' + (await r.text()).slice(0, 200), e => 'failed: ' + e.message), new Promise(r => setTimeout(r, 5000, 'no answer in 5 seconds'))]);
-      return [location.href, document.visibilityState, document.hasFocus() ? 'has focus' : 'no focus', ...['join', 'room', 'ask'].map(seen), document.getElementById('status')?.textContent, document.getElementById('problem')?.textContent, 'hello: ' + hello].join(' | ');`).catch(x => x.message));
-    if (app.adb) console.log(app.adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity|isSleeping" | head -8; dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4; uptime; top -b -n 1 -m 8 | tail -10'));
-    await app.picture(`failed-${name}`).catch(() => {});
-    // The pictures cannot be fetched from everywhere, the log can.
-    if (app.adb) console.log(`picture of ${name}: ${fs.readFileSync(path.join(pictures, `failed-${name}.png`)).toString('base64')}`);
-  };
+  if (app.adb) await part('back', async () => {
+    const back = () => app.adb('shell', 'input', 'keyevent', 'KEYCODE_BACK');
+    await run(`document.getElementById('menu-open').click();`); await sleep(500); back();
+    await until('the menu to close', () => run(`return location.href === ${JSON.stringify(link)} && !document.getElementById('menu').hasAttribute('open');`));
+    back();
+    await until('the list', () => run(`return !!document.querySelector('li.pc') && !document.getElementById('pcs').hidden;`)); await sleep(1000);
+    back();
+    await until('the home screen', () => !app.front().includes(APP));
+    await app.again(); await until('the PC', () => run(`return location.href === ${JSON.stringify(link)} && !document.getElementById('room').hidden;`), 60_000);
+    step('Android\'s own way back closes the menu, then leads to the list, then out of the app');
+  });
 
   // The owner's own phone: a guest signs out, and the owner's code opens another page.
   await part('owner', async () => {
@@ -261,6 +328,12 @@ try {
   await ask('question');
   await until('the question', () => run(`const b = document.querySelector('.mg-ask .mg-yes'); return !!b && !b.disabled && document.querySelector('.mg-ask .mg-what').textContent === 'npm test'`));
   await app.picture('7-owner');
+  // Its two pages, and the switch between them in the bar.
+  await run(`document.querySelector('.bar [data-tab=ask]').click();`);
+  await until('the conversation of the owner', () => run(`return !document.getElementById('room').hidden && !document.querySelector('.mg-lamp').getClientRects().length;`));
+  await sleep(500); await app.picture('7-owner-chat');
+  await run(`document.querySelector('.bar [data-tab=manage]').click();`);
+  await until('the overview again', () => run(`return document.getElementById('room').hidden && document.querySelector('.mg-lamp').getClientRects().length > 0;`));
   await run(`document.querySelector('.mg-ask .mg-yes').click();`); await sleep(500);
   assert.equal(await ask('used'), '0', 'one touch is not a yes to a program');
   await run(`document.querySelector('.mg-ask .mg-yes').click();`);
@@ -334,7 +407,7 @@ try {
     console.log(`Started 10 times more. The app was gone soon after in ${gone}.`);
   }
   if (app.adb && (failed || app.crashes().length)) app.ended();
-  if (failed) throw new Error(`${failed} of the last 3 parts failed`);
+  if (failed) throw new Error(`${failed} of the parts failed`);
   // Opened again it goes on, so nothing else here would show that it broke down.
   if (app.adb) assert.equal(app.crashes().length, 0, 'the app broke down on the way');
   console.log('Everything worked.');

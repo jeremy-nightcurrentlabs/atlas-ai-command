@@ -1,0 +1,238 @@
+/* The words of an answer: compact, for a phone 360 px wide. Everything here is inside .md; the boxes around code are in member.css. */
+.md {
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+.md > *,
+.md blockquote > *,
+.md li > *,
+.md .md-task > div > * {
+  margin: 0 0 12px;
+}
+.md > :last-child,
+.md blockquote > :last-child,
+.md li > :last-child,
+.md .md-task > div > :last-child {
+  margin-bottom: 0;
+}
+.md p {
+  color: inherit;
+}
+.md strong {
+  font-weight: 650;
+}
+.md s {
+  color: var(--text-2);
+}
+
+/* One "word" of thousands of signs: the font joins signs by what stands beside them, and that would hold up the page for seconds. */
+.md [data-long] {
+  font-variant-ligatures: no-contextual;
+}
+
+/* Headings part the text. They never shout. */
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin-top: 20px;
+  margin-bottom: 6px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+}
+.md .md-h1 {
+  font-size: 1.125rem;
+}
+.md .md-h2 {
+  font-size: 1.0625rem;
+}
+.md .md-h3 {
+  font-size: 1rem;
+}
+.md .md-h1 + .md-h2,
+.md .md-h2 + .md-h3 {
+  margin-top: 12px;
+}
+.md > :first-child,
+.md blockquote > :first-child,
+.md li > :first-child {
+  margin-top: 0;
+}
+
+.md ul,
+.md ol {
+  padding: 0;
+  padding-inline-start: 1.375em;
+}
+.md .md-tens {
+  padding-inline-start: 1.9em;
+}
+.md .md-hundreds {
+  padding-inline-start: 2.5em;
+}
+.md ul {
+  list-style: disc;
+}
+.md ul ul {
+  list-style: circle;
+}
+.md li + li {
+  margin-top: 4px;
+}
+.md li > * {
+  margin-bottom: 4px;
+}
+.md .md-loose > li + li {
+  margin-top: 10px;
+}
+.md .md-loose > li > * {
+  margin-bottom: 8px;
+}
+.md li > :last-child {
+  margin-bottom: 0;
+}
+.md li > .code,
+.md .md-loose > li > .code {
+  margin-top: 8px;
+  margin-bottom: 8px;
+}
+.md li::marker {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Things to do: the box stands where the dot would be. */
+.md .md-task {
+  display: flex;
+}
+.md .md-task > div {
+  flex: 1;
+  min-width: 0;
+}
+.md .md-task > .md-box {
+  position: relative;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin: 0.275em 0 0;
+  margin-inline-start: -1.375em;
+  margin-inline-end: 0.375em;
+  border: 1.5px solid var(--text-3);
+  border-radius: 5px;
+}
+.md .md-task > .md-done {
+  border-color: var(--text-2);
+  background: var(--text-2);
+}
+.md .md-done::after {
+  content: '';
+  position: absolute;
+  left: 0.28em;
+  top: 0.06em;
+  width: 0.32em;
+  height: 0.56em;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.md blockquote {
+  padding: 0;
+  padding-inline-start: 14px;
+  border: 0;
+  border-inline-start: 2px solid var(--line-2);
+  color: var(--text-2);
+}
+.md hr {
+  height: 1px;
+  margin: 20px 0;
+  border: 0;
+  background: var(--line-2);
+}
+
+.md a {
+  color: var(--brass);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.md a:focus-visible,
+.md .md-table:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Code between words. A long name breaks and does not push the page aside. */
+.md :not(pre) > code {
+  padding: 0.14em 0.36em;
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* A wide table scrolls inside its own space. A soft shade at the side says that there is more. */
+.md .md-table {
+  background:
+    linear-gradient(to right, var(--bg) 40%, transparent) left / 48px 100% no-repeat local,
+    linear-gradient(to left, var(--bg) 40%, transparent) right / 48px 100% no-repeat local,
+    linear-gradient(to right, var(--surface-3), transparent) left / 20px 100% no-repeat scroll,
+    linear-gradient(to left, var(--surface-3), transparent) right / 20px 100% no-repeat scroll;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+.md table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.md th,
+.md td {
+  min-width: 80px;
+  max-width: 220px;
+  padding: 8px 0;
+  padding-inline-end: 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+.md th {
+  border-bottom-color: var(--line-2);
+  color: var(--text-2);
+  font-weight: 600;
+}
+.md th:last-child,
+.md td:last-child {
+  padding-inline-end: 0;
+}
+.md tbody tr:last-child td {
+  border-bottom: 0;
+}
+.md .md-center {
+  text-align: center;
+}
+.md .md-end {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.md .md-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -123,8 +123,8 @@ export function translator(dict, code) {
   function list(core, comma, deep, glue = comma) {
     const ends = core.endsWith('.'), dot = ends ? stop : '', parts = (ends ? core.slice(0, -1) : core).split(comma);
     // "Downloads, GitHub and connectors": the last two are joined by a word.
-    const end = comma === ', ' && parts.length > 1 ? parts.at(-1).split(' and ') : [];
-    if (end.length === 2 && !exact.has(parts.at(-1)) && end.some(p => say(p, deep + 1) !== null)) {
+    const end = comma === ', ' && parts.length > 1 ? parts[parts.length - 1].split(' and ') : [];
+    if (end.length === 2 && !exact.has(parts[parts.length - 1]) && end.some(p => say(p, deep + 1) !== null)) {
       const all = [...parts.slice(0, -1), ...end], said = all.map(p => say(p, deep + 1) ?? p);
       if (all.every(p => p.length <= 40)) return new Intl.ListFormat(tag, { type: 'conjunction' }).format(said) + dot;
     }

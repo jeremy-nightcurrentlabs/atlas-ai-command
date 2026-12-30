@@ -164,7 +164,7 @@ export function pieces(): Map<string, string> {
   return all;
 }
 /** What people see who were invited: their page, and what the door and the line answer them. */
-function forGuests(): Piece[] { return [...html('src/ui/member/index.html'), ...read('src/ui/member/member.js'), ...read('src/ui/member/owner.js'), ...['door', 'people', 'phones', 'content'].flatMap(f => read(`src/core/${f}.ts`))]; }
+function forGuests(): Piece[] { return [...html('src/ui/member/index.html'), ...read('src/ui/member/member.js'), ...read('src/ui/member/owner.js'), ...read('src/ui/member/md.js'), ...['door', 'people', 'phones', 'content'].flatMap(f => read(`src/core/${f}.ts`))]; }
 
 // ---------------- the translations ----------------
 

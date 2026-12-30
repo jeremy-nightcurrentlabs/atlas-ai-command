@@ -8,9 +8,13 @@
     const back = document.createElement('button');
     back.type = 'button'; back.id = 'atlas-pcs'; back.setAttribute('aria-label', 'Your PCs');
     const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), line = document.createElementNS(NS, 'path');
-    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '26', height: '26', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.4', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '24', height: '24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
     line.setAttribute('d', 'M15 5l-7 7 7 7'); svg.append(line); back.append(svg);
-    style(back, { flex: 'none', width: '48px', height: '48px', minHeight: '48px', padding: '0', margin: '0 -4px 0 -10px', border: '0', background: 'transparent', color: 'inherit', display: 'grid', placeItems: 'center' });
+    // The arrow itself, and not the 44 px around it, stands at the edge where the words of the page begin. The page may be older than the app.
+    style(back, { flex: 'none', width: '44px', height: '44px', minHeight: '44px', minWidth: '44px', padding: '0', margin: '0', marginInlineStart: '-10px', marginInlineEnd: '-6px', border: '0', borderRadius: '50%', background: 'transparent', color: 'var(--text-2, inherit)', display: 'grid', placeItems: 'center' });
+    // The words of the page, and with them its direction, may come later.
+    const turn = () => { svg.style.transform = document.documentElement.dir === 'rtl' ? 'scaleX(-1)' : ''; };
+    turn(); new MutationObserver(turn).observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] });
     back.addEventListener('click', () => { location.href = 'atlas-pcs:'; });
     const bar = document.querySelector('header.bar');
     if (bar) bar.prepend(back);
@@ -24,12 +28,26 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fill); else fill();
   };
 
+  // Android's own way back (MainActivity.kt). True: something that lay over the page is closed. Otherwise the app goes to the list.
+  window.atlasBack = () => {
+    const open = document.querySelectorAll('dialog[open]'), top = open[open.length - 1];
+    if (!top) return false;
+    // As with Escape: the page may have something to say to it.
+    if (top.dispatchEvent(new Event('cancel', { cancelable: true }))) top.close();
+    return true;
+  };
+
   let gone;
   window.atlasSay = words => {
     let box = document.getElementById('atlas-said');
     if (!box) {
       box = document.createElement('div'); box.id = 'atlas-said'; box.setAttribute('role', 'status');
-      style(box, { position: 'fixed', left: '16px', right: '16px', bottom: '16px', zIndex: '10', padding: '14px 16px', borderRadius: '10px', background: '#0d1426', color: '#e8edf7', border: '1px solid #d8b46a', font: 'inherit' });
+      style(box, {
+        position: 'fixed', left: '16px', right: '16px', zIndex: '10', maxWidth: '480px', margin: '0 auto', padding: '10px 16px', borderRadius: '16px', textAlign: 'center',
+        background: 'var(--surface-3, var(--surface-2, #1f2b4a))', color: 'var(--text, #eaeef7)', font: '500 15px/1.4 var(--font, system-ui, sans-serif)', boxShadow: '0 4px 16px rgba(0, 0, 0, .3)',
+      });
+      // Above the line to type in, so that it covers neither that nor the keyboard.
+      box.style.bottom = '88px'; box.style.bottom = 'calc(88px + env(safe-area-inset-bottom, 0px))';
       document.body.append(box);
     }
     box.textContent = words; box.hidden = false;

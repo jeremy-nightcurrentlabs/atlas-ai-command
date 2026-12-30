@@ -2,52 +2,59 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Atlas</title>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main>
+<header id="head">
+  <button class="icon-btn" id="back" type="button" aria-label="Your PCs" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
   <picture class="mark">
     <source srcset="mark-day.svg" media="(prefers-color-scheme: light)">
-    <img src="mark.svg" width="84" height="84" alt="">
+    <img src="mark.svg" width="48" height="48" alt="">
   </picture>
   <h1 id="title">Connect to your Atlas PC</h1>
-  <p id="intro">Atlas runs on a PC at home. This app lets you use it from your phone.</p>
-
-  <section id="opening" hidden>
-    <p class="status" role="status" id="opening-words"></p>
-    <button id="cancel" type="button">Cancel</button>
-  </section>
+  <button class="icon-btn" id="more" type="button" aria-label="Add a PC" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</header>
+<main>
+  <p id="intro">Atlas runs on your PC. Use it from here.</p>
 
   <div class="problem" id="problem" role="alert" hidden></div>
 
   <ul id="pcs" aria-label="Your PCs" hidden></ul>
-  <button id="more" type="button" hidden>Add a PC</button>
 
   <form id="add" hidden>
     <label for="link">Link from your Atlas PC</label>
-    <textarea id="link" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://192.168.1.20:47800/" required></textarea>
-    <p class="hint">You can paste the whole message, with the invitation code in it.</p>
+    <textarea id="link" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://192.168.1.20:47800/" aria-describedby="link-hint" required></textarea>
+    <p class="hint" id="link-hint">Or paste the whole message you were sent.</p>
     <div id="code-field" hidden>
       <label for="app-code">Code from the PC</label>
       <input id="app-code" maxlength="60" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MINE-ABCD-EFGH-2345-WXYZ">
     </div>
-    <label for="name">What do you call this PC? <span class="soft">(optional)</span></label>
-    <input id="name" maxlength="40" autocomplete="off" placeholder="Home PC">
-    <button class="primary" type="submit">Connect</button>
+    <div id="name-field" hidden>
+      <label for="name">What do you call this PC?</label>
+      <input id="name" maxlength="40" autocomplete="off" placeholder="Home PC">
+    </div>
+    <button class="primary" id="connect" type="submit">Connect</button>
+    <div class="opening" id="opening" hidden>
+      <span class="spin" aria-hidden="true"></span>
+      <span class="opening-words" id="opening-words"></span>
+      <button class="text-btn" id="cancel" type="button">Cancel</button>
+    </div>
+    <button class="text-btn" id="name-open" type="button">Give this PC a name</button>
   </form>
 
   <details id="help">
-    <summary>Where do I find the link?</summary>
+    <summary>Where do I find the link?<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary>
     <ol>
       <li>On the PC, open Atlas and go to <b>People</b>.</li>
-      <li>To see and manage everything, find <b>Your own phone</b> there and choose <b>Use my home Wi-Fi</b>. The phone has to be on the same Wi-Fi. To use it away from home too, choose Tailscale instead.</li>
+      <li>Under <b>Your own phone</b>, choose <b>Use my home Wi-Fi</b>. The phone has to be on the same Wi-Fi. To use it away from home too, choose Tailscale instead.</li>
       <li>Make a code for your phone. Type the link here, and then the code.</li>
       <li>Did somebody invite you? Then paste the message they sent you.</li>
     </ol>
   </details>
+  <p class="sr" id="live" role="status"></p>
 </main>
 <script src="old.js"></script>
 <script src="app.js"></script>

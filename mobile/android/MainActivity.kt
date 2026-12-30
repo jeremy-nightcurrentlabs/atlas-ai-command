@@ -17,6 +17,7 @@ import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -29,8 +30,41 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import kotlin.concurrent.thread
 
-/** What a phone needs beside the pages: room for the system bars, the question about the local network, and saving files. */
+/** What a phone needs beside the pages: room for the system bars, the question about the local network, the way back, and saving files. */
 class MainActivity : TauriActivity() {
+  private var page: WebView? = null
+  private var asked = false
+
+  /**
+   * Android's own way back. First the page closes what lies over it (atlasBack in on-pc.js and app.js). Otherwise it leads from a PC
+   * to the list, and from the list out of the app. Without this it went through every page seen before, and so from the list to a PC again.
+   */
+  private val back = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() {
+      val page = page
+      // A page that hangs must not hold anybody: the second time it is not asked.
+      if (page == null || asked) return leave()
+      asked = true
+      page.evaluateJavascript("!!window.atlasBack && window.atlasBack() === true") { closed ->
+        if (asked && closed != "true") leave()
+        asked = false
+      }
+    }
+  }
+
+  private fun leave() {
+    asked = false
+    val page = page
+    if (page == null || Uri.parse(page.url ?: OWN_PAGE).host == Uri.parse(OWN_PAGE).host) moveTaskToBack(true) else page.loadUrl(OWN_PAGE)
+  }
+
+  /** The callback added last is asked first, and Tauri has one too. By the time a page is there, Tauri has added its own. */
+  override fun onWebViewHistoryChanged(webView: WebView) {
+    super.onWebViewHistoryChanged(webView)
+    back.remove()
+    onBackPressedDispatcher.addCallback(this, back)
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
@@ -61,7 +95,7 @@ class MainActivity : TauriActivity() {
   /** Behind the system bars: the colour of the page, Night or Day. */
   private fun paint(config: Configuration) {
     val night = config.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    findViewById<View>(android.R.id.content).setBackgroundColor(Color.parseColor(if (night) "#080d1a" else "#f3eee2"))
+    findViewById<View>(android.R.id.content).setBackgroundColor(Color.parseColor(if (night) "#080d1a" else "#f6f3ea"))
   }
 
   /** From Android 17 on, an app has to ask before it may reach another device on the home network. */
@@ -73,6 +107,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    page = webView
     webView.setDownloadListener { url, _, disposition, type, _ -> save(webView.url, url, disposition, type) }
   }
 
@@ -81,7 +116,7 @@ class MainActivity : TauriActivity() {
     val from = Uri.parse(page ?: return)
     val own = url.startsWith("data:")
     // Only from the very PC whose page is shown: the sign-in goes along with this request.
-    if (from.host == "tauri.localhost" || (!own && (Uri.parse(url).scheme != from.scheme || Uri.parse(url).encodedAuthority != from.encodedAuthority))) return
+    if (from.host == Uri.parse(OWN_PAGE).host || (!own && (Uri.parse(url).scheme != from.scheme || Uri.parse(url).encodedAuthority != from.encodedAuthority))) return
     val cookie = if (own) null else CookieManager.getInstance().getCookie(url)
     say("Saving the file.")
     thread {
@@ -164,5 +199,8 @@ class MainActivity : TauriActivity() {
   private companion object {
     // By its name: the constant is missing in older SDKs.
     const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
+
+    // The same as HOME in lib.rs.
+    const val OWN_PAGE = "http://tauri.localhost/"
   }
 }

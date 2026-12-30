@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **A new look for the phone:** the conversation now has the whole screen. The bar at the top and the box for your message are one slim line each, and everything else is in a menu. Answers show real headings, lists, tables and code. The conversation is still there after you close the app, and an answer that was cut off comes back by itself. The Overview fits on one screen. The app's own start page is new too, and on Android the back gesture leads to your PCs. The new look comes from the PC, so both the PC and the phone app need this version. It was tried on simulated phones only.
 - **Training Academy, better full-stack practice (experimental):** lessons now follow one feature through the screen, the server and the database. Every exercise counts the same, and a step that would hurt is tried again smaller before it is dropped. Each topic you chose is checked before a version is kept. After the coding test, a separate check of 64 full-stack tasks shows what got better or worse. That check cannot turn an adapter on: the coding test and your yes still decide.
 
 ## 0.1.0-beta.7 (2026-12-30)

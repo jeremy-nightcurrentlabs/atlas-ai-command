@@ -14,7 +14,8 @@ It is built with [Tauri](https://tauri.app). The desktop app is a different prog
 3. In the app, type the link (or paste the whole message with link and code), press **Connect**, then type the code and press
    **Join**.
 
-After that the app opens that PC by itself. The arrow at the top left leads to the list of your PCs.
+After that the app opens that PC by itself. The arrow at the top left leads to the list of your PCs, and so does Android's own way back.
+The page of your own phone has two sides, **Overview** and **Chat**, with the switch at the top. **Sign out** is in the menu with the three dots.
 
 Files a model made for you are saved in **Downloads** on Android, and in the Files app under **Atlas** on an iPhone.
 
@@ -30,7 +31,7 @@ What your own phone can and cannot do: [Your own phone](../docs/SHARING.md#your-
 | `src-tauri/src/pins.rs` | Remembers which certificate belongs to which PC |
 | `src-tauri/src/own.rs`, `android/OwnPc.kt` | Accept that certificate and no other, on an iPhone and on Android |
 | `src-tauri/src/lib.rs` | The window: it stays on the PC you chose |
-| `src-tauri/src/on-pc.js` | Adds the way back to the page of a PC |
+| `src-tauri/src/on-pc.js` | Adds the way back to the page of a PC, and what Android's way back does there |
 | `android/` | What Android needs beside that |
 | `prepare.mjs` | Makes the Android and iPhone projects new for each build. They are not kept in git |
 | `test/try-app.mjs` | Uses the real app the way a person does |
@@ -59,7 +60,7 @@ To try it on a Linux computer, without a phone:
 ```sh
 node prepare.mjs icons
 (cd src-tauri && cargo build)
-node test/try-app.mjs linux src-tauri/target/debug/atlas-mobile out/tried
+xvfb-run -a -s '-screen 0 500x900x24' node test/try-app.mjs linux src-tauri/target/debug/atlas-mobile out/tried
 ```
 
 ## Signing: what the owner puts in GitHub
