@@ -203,6 +203,19 @@ you choose to share with. This is what it does and does not defend against today
 - Buying, selling, voting and betting do not ask for your PIN, as nothing in them is worth anything. Saving a key and starting an account over do.
 - A stock that is split (two new shares for one old) is not adjusted, so a holding can look as if it lost half its worth.
 
+## What the home assistant remembers, does by itself, and may use
+
+- **Memory.** What you ask Atlas to remember stands in the data folder until you delete it. A brain that answers you is given what fits your question, so a brain on the internet or on another PC is sent it as well.
+  A brain can only keep something after you have read the exact words and said yes. Atlas refuses what looks like a password, a PIN, a key or a card number, but an oddly written one can slip through.
+  Other people's memories are not shown to you, and yours not to them. Only what you marked for the household is used for everyone.
+- **By itself.** The summary of the day is put together without a model. For the list of things to keep an eye on, a model gets your list and short facts, such as the subjects of unread mail. It has no tools, and what it says is only shown.
+  By itself Atlas uses only a model on this PC for this.
+- **Routines** run with the rights of whoever starts them. Commands inside a routine may only look things up. A routine that comes from a file is off until you have read it and turned it on.
+- **Your smart home.** The key for it goes only to the address you gave, and no redirect is followed. Locks, alarms, garage doors and gates are hidden at first. When you allow them they ask every time, and only on this PC's screens.
+  Scenes and groups that contain one count as one, where the other program says what is in them. **Atlas can only go by what that program tells it.**
+- **Files and photos** you hand over are kept in memory only. What stands in them counts as the words of a stranger: for the rest of that conversation, whatever goes out, runs or lasts is asked about.
+- **Voice.** Only Atlas's own page may use the microphone, and your browser asks you first. Sound stays in memory, 60 seconds at most, and goes to a model on this PC. Spoken words are never a command and never a yes.
+
 ## Telegram and Discord
 
 - Both are off until you save the token of a bot you made and turn them on. Atlas asks them for news. Nothing on your PC is opened to the outside.

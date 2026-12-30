@@ -9,6 +9,15 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **The home assistant can do much more.** Home has a new tab, Abilities, where each of these is set up and turned off again:
+  - **Your browser:** ask it to look something up or do a small job on a website, in a window you can watch. It asks before each new site and before it sends, buys, posts or deletes. You type passwords and card numbers yourself. If you allow it, scheduled requests may look at sites on your list.
+  - **It remembers:** write "remember that the bins go out on Tuesday", and later answers take it into account until you delete it. A fact can be for you or for the whole household.
+  - **By itself:** a summary of your day at the time you choose, and a list of things to keep an eye on. It speaks up only when something fits.
+  - **Routines:** teach it a job once in your own words, then run it by name or at set times. Six ready-made ones are there to start from.
+  - **Your smart home:** lights, plugs, heating and scenes through the Home Assistant app (home-assistant.io) on your network. Locks, doors and alarms are hidden until you choose otherwise, and always ask.
+  - **Voice:** talk to it with your microphone and have answers read aloud. Speech is written down by a model on this PC and goes nowhere else. A spoken yes never answers a question from Atlas.
+- **Photos and documents in the Home chat:** attach, paste or drop a picture, a PDF or a text file and ask about it. Reminders made from a document are shown to you first.
+- **Telegram and Discord, beside Matrix:** under People, Chat. Both are off until you make a bot of your own. Neither is encrypted from end to end, so your private things stay out of them. See [docs/CHAT-APPS.md](docs/CHAT-APPS.md).
 - **Work in steps in the Workspace:** choose "Build something", "Fix a problem", "Tidy the code", "Write tests", "Review my changes" or "Explain this project". Atlas makes a plan first, you change it or say go, and then you see each step and who does it. Small wishes are done without a plan.
 - **Stronger models from the internet, only if you allow it:** with your own key you can add Claude, GPT, Gemini, Grok or a model from OpenRouter under Brains. Under "Who does what" in the Workspace you choose which model plans, builds, checks and helps with hard questions. Atlas names the model and the company and asks before anything of a project goes out. One yes counts for that piece of work, and you can take it back while the model is busy.
 - **Tests in the Workspace:** run the tests of your project with one button, see what failed with the lines of code, and have Atlas repair it.
