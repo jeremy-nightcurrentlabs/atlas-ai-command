@@ -79,7 +79,13 @@ async function android() {
       adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
       await until('the home screen', () => /launcher/i.test(front()), 60_000);
       await sleep(2000); stop(); await sleep(1000); await start();
-      await until('the app in front', () => front().includes(APP), 60_000);
+      await until('the app to stay in front', async () => {
+        for (let i = 0; i < 5; i++) {
+          if (!front().includes(APP)) { console.log('Something else came in front, so the app is opened once more:', front()); adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`); return false; }
+          await sleep(1000);
+        }
+        return true;
+      }, 90_000);
     },
     front,
     end: async () => { stop(); },
@@ -123,7 +129,8 @@ try {
   const { link, side } = JSON.parse(/\{.*\}/.exec(said)[0]), host = new URL(link).host;
   const ask = async p => (await fetch(`http://127.0.0.1:${side}/${p}`)).text();
   app = await (({ linux, android, ios, line: ios })[kind]());
-  const { run } = app;
+  // An error in the page is an error here too. As words it would count as a yes, for example while a page is still loading.
+  const run = async js => { const v = await app.run(js); if (typeof v === 'string' && v.startsWith('failed: ')) throw new Error(v.slice(8)); return v; };
   const step = words => console.log(`✓ ${words}`);
   const connect = text => run(`document.getElementById('link').value = ${JSON.stringify(text)}; document.getElementById('add').requestSubmit();`);
   const problem = () => run(`const p = document.getElementById('problem'); return !p.hidden && p.textContent;`);
