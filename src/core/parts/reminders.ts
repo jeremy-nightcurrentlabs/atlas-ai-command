@@ -80,6 +80,8 @@ function install(d: PartDeps) {
     update: (id: string, b: unknown) => { const r = reminders.update(id, b); d.changed(); return r; },
     remove: (id: string) => { const ok = reminders.remove(id); d.changed(); return ok; },
     delivered: () => [...delivered],
+    /** The scheduled request a job is working on, or null: for what may be used only then (parts/browser-control.ts). */
+    askedBy: (jobId: string): Reminder | null => asking.get(jobId)?.reminder ?? null,
     /** The time, as reminders see it. */
     now: () => reminders.now(),
     /** Tests: replace the clock, and look for due reminders at once. */

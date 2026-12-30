@@ -5,7 +5,7 @@
 
 /** What Atlas knows about one thing on the page that can be used. */
 export type Thing = { role: string; name: string; submits?: boolean; post?: boolean; search?: boolean; secret?: boolean; file?: boolean };
-export type Seen = { title: string; lines: string[]; things: Record<string, Thing>; frames: string[] };
+export type Seen = { title: string; lines: string[]; things: Record<string, Thing>; frames: string[]; url?: string };
 
 export function inPage(): void {
   const g = globalThis as any; if (g.atlasEyes) return;
@@ -95,7 +95,7 @@ export function inPage(): void {
       // The search field of the whole site stands among the menus, but is what is needed most.
       const cut = first ? lines.findIndex(l => l.startsWith('--- Around it')) : -1;
       if (cut > 0) { const at2 = lines.findIndex((l, i) => i > cut && things[/^\[(\d+)\]/.exec(l)?.[1] ?? '']?.search); if (at2 > 0) lines.unshift(...lines.splice(at2, 1)); }
-      return { title: tidy(document.title, 200), lines, things, frames: [...new Set(frames)] };
+      return { title: tidy(document.title, 200), lines, things, frames: [...new Set(frames)], url: location.href };
     },
     /** Brings a thing into view and says where its middle is, and what it is right now. */
     find(n: number) {
@@ -125,6 +125,7 @@ export function inPage(): void {
       } else el.value = text;
       for (const e of ['input', 'change']) el.dispatchEvent(new Event(e, { bubbles: true })); return 'ok';
     },
+    where() { return location.href; },
     typed(n: number) { return refs.get(n)?.type ?? ''; },
     scroll(n: number) { const before = scrollY; scrollBy({ top: innerHeight * 0.85 * n, behavior: 'instant' }); return before !== scrollY; },
   };

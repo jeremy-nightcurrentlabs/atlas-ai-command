@@ -26,7 +26,7 @@ const build = () => {
     group('Models', at('run', own('run')), at('idle', own('idle')), at('heat', own('heat')), at('downloads', panel('modelDownloads', ''))),
     group('Internet and other services', at('reach', panel('reach', '')), at('connectors', panel('connectors', '')), at('github', panel('gitRemote', '')), at('updates', panel('updates', '')),
       page('tools/connectors', 'Your connectors', 'Add a service, sign in, or switch one off.'), page('tools/email', 'Email', 'Your mailbox, and who Atlas may write to.')),
-    group('What models may do', at('tools', own('tools')), page('settings/safeguards', 'Safeguards', 'What models may not do without you.')),
+    group('What models may do', at('tools', own('tools')), at('browser', own('browser')), at('browser-later', own('browser-later')), page('settings/safeguards', 'Safeguards', 'What models may not do without you.')),
     group('Other people and other PCs', at('others', own('others')), page('people', 'People and your phone', 'Invite someone, or use Atlas on your own phone.'),
       page('people/pool', 'Other PCs', 'Link another PC, and share work with it.'), page('people/limits', 'Limits', 'What this PC refuses to make for them.')),
     group('This PC', at('start', panel('start', '')), at('pin', panel('pin', '')), at('keep', own('keep')),

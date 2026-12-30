@@ -54,7 +54,7 @@ const SIGNS: [string, RegExp][] = [
   ['Code map', /\b(?:code ?base|source code|functions?|class(?:es)?|refactor|call(?:s|ed|ers)|where is .{1,40} (?:defined|used))\b/i],
   ['Commands', /\b(?:commands?|terminal|run|install|build|compile|npm|git|powershell|bash|tests?)\b/i],
   ['Browser', /\b(?:browsers?|chromium|chrome|local ?host|dev server|servers?|web ?apps?|end.to.end|e2e|playwright|puppeteer|react|vue|svelte|vite|next\.?js)\b/i],
-  ['Browser control', /\b(?:brave|(?:my|a|the|real) browser|in (?:chrome|edge|chromium|vivaldi)|browser window|log(?:ged)? ?in(?:to)?|sign(?:ed)? in(?:to)?|fill (?:in|out)|click(?:ing)?|(?:go|navigate) to [\w-]+\.[a-z]{2,}|add to (?:my |the )?(?:cart|basket)|on (?:the|their|my) (?:web ?)?(?:site|account))\b/i],
+  ['Browser control', /\b(?:brave|(?:my|a|the|real) browser|in (?:chrome|edge|chromium|vivaldi)|browser window|log(?:ged)? ?in(?:to)?|sign(?:ed)? in(?:to)?|fill (?:in|out)|click(?:ing)?|(?:go|navigate) to [\w-]+\.[a-z]{2,}|(?:shopping )?(?:cart|basket)|library books?|my (?:\w+ )?(?:orders?|bookings?|appointments?|subscriptions?|accounts?)|on (?:the|their|my) (?:web ?)?(?:site|account))\b/i],
   ['GitHub', /\b(?:git ?hub|pull requests?|issues?|repo(?:sitor(?:y|ies))?|push|commits?|merge)\b/i],
   ['Helpers', /\b(?:helpers?|sub-?agents?|agents|second opinion|double.?check)\b/i],
   ['Your own tools', /\b(?:my (?:own )?tools?|new tool|suggest a tool)\b/i],

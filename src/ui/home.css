@@ -279,3 +279,18 @@ dialog.confirm:has(.rt-box) { --box-w: 620px; }
 .home-given .home-pic { margin: 0; max-width: min(100%, 280px); max-height: 280px; }
 :root.le1000 .home-talk:has(.home-files:not([hidden])) { height: auto; }
 :root.le1000 #part-home .home-talk:has(.home-files:not([hidden])) .chat-log { flex: none; height: 200px; }
+
+/* ================= your browser (home-browser.js), and what Atlas is doing in the chat ================= */
+.home-stop { margin-top: 10px; }
+#home-browser { display: grid; gap: 18px; }
+#home-browser > * { margin: 0; }
+#home-browser > .panel-head { margin-bottom: -12px; }
+#home-browser h3 { font: 600 14.5px/1.4 var(--font-body); margin: 0 0 4px; }
+#home-browser :is(.hint, .home-p, .chromium-line) { margin: 0; }
+.hb-window, .hb-try { display: grid; gap: 10px; }
+#home-browser :is(.hb-try, .bc-sites) h3 { margin-bottom: -6px; }
+#home-browser .ps-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 32px; align-items: center; padding: 18px 0 0; border-top: 1px solid var(--line); }
+#home-browser .ps-row p { margin: 3px 0 0; color: var(--text-2); font-size: 13.5px; }
+#home-browser .ps-row .seg-buttons { width: auto; }
+#home-browser .ps-row .seg-btn { flex: none; padding-inline: 14px; }
+:root.le720 #home-browser .ps-row { grid-template-columns: minmax(0, 1fr); gap: 11px; }

@@ -66,6 +66,7 @@ export function addSetting(page, id, item) { ITEMS[id] = item; (PAGES[page] ||= 
 const ON = {
   tools: ['Turn on tools', true], connectors: ['Turn on connectors', true], downloads: ['Allow downloads', true], github: ['Allow GitHub', true], others: ['Take requests', true],
   home: ['Allow my home network', 'home', 'reach'], internet: ['Allow internet services', 'internet', 'reach'], run: ['Use memory as well', 'mixed'],
+  browser: ['Turn it on', true],      // the setting itself is in browser-control.js
 };
 // What the core says when a setting is in the way, and which one it is.
 const REPAIRS = [

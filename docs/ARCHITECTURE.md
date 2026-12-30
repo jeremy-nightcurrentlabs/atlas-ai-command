@@ -108,6 +108,7 @@ on private network addresses, and only once the owner opened it for people, link
 - **Your browser** (`parts/browser-control.ts`, `browser-control/`, `src/ui/browser-control.js`): `browser_open`, `browser_read` and `browser_do` use a real browser of this PC.
   `find.ts` finds it, `line.ts` starts it with a profile in the data folder and speaks the DevTools protocol over two pipes (no port), `control.ts` opens, clicks and types with real input events,
   and `in-page.ts` reads the page from an isolated world and numbers what can be used. `ask.ts` says which steps are important; the part joins that with the owner's settings in `noAsk`.
+  It works for the dashboard, the workspace and Home. `later.ts` says what a scheduled request may open; after it has read a page, `tools.alone` makes the registry ask about everything that does not only look.
 - **Proof** (`parts/proof.ts`, `proof/`): a wish becomes an agreed list, a model (the same one or another) writes an exam from it that is sealed and mostly secret, and
   tries are marked in a test room of their own (`src/marker/room.cjs`) until one passes or the time is over. Models are asked through the ordinary
   queue. Everything about a proof is in `proofs/<id>` in the data folder. The method is described in [PROOF.md](PROOF.md).

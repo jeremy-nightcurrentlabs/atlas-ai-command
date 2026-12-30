@@ -138,6 +138,13 @@ export class Control extends EventEmitter {
     return this.act(signal, async () => { if (this.tabs.length < 2) throw new Error('This is the only tab.'); const t = this.tabs.at(-1)!; await this.line!.ask('Target.closeTarget', { targetId: t.target }); this.tabs = this.tabs.filter(x => x !== t); });
   }
   async read(): Promise<Seen> { const t = this.tab, s: Seen = await this.eyes('read()'); t.seen = s; return s; }
+  /** The address as the page itself has it, for telling whether what was just read or seen is still the same site. */
+  where(): Promise<string> { return this.eyes('where()'); }
+  /** A tab of its own for work the owner does not watch, so that what they left open stays as it is. Its name, for shut(). */
+  async aside(): Promise<string> { const { targetId } = await this.line!.ask('Target.createTarget', { url: 'about:blank', background: true }); await this.join(targetId); return targetId; }
+  /** The tab the work goes on in now. */
+  get front() { return this.tabs.at(-1)?.target ?? ''; }
+  async shut(target: string) { if (this.tabs.length > 1 && this.tabs.some(t => t.target === target)) { this.tabs = this.tabs.filter(t => t.target !== target); await this.line?.ask('Target.closeTarget', { targetId: target }).catch(() => { /* closed already */ }); this.emit('change'); } }
   async picture(): Promise<string> { return (await this.send('Page.captureScreenshot', { format: 'jpeg', quality: 70 }, 20_000)).data; }
 
   /** Where a thing is now. `same` is what the owner's yes was about: when the page made something else of it meanwhile, nothing is done. */
