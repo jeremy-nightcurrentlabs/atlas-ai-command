@@ -100,6 +100,7 @@ export const part: Part = {
     // ---------- what is asked
 
     const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId ?? '';
+    const wary = (ctx: ToolCtx) => mail.has(answerOf(ctx)) || core.tools.isWary(answerOf(ctx));        // an email, or a file somebody gave it
     const yes = new Map<string, Set<string>>(), mail = new Set<string>();
     core.tools.on('job ended', (id: string) => { yes.delete(id); mail.delete(id); looked.delete(id); if (user === id) user = ''; if (visit?.answer === id) void inLine(() => leave(true)); });
 
@@ -178,7 +179,7 @@ export const part: Part = {
       noAsk: (a, ctx) => {
         if (ctx.later) return true;                // what the owner did not allow beforehand is refused below: nobody is there to ask
         let site: string; try { site = siteOf(address(a.address).href); } catch { return true; }      // it is refused below: nothing to ask about
-        return settings().ask !== 'every' && !mail.has(answerOf(ctx)) && may(site, ctx);
+        return settings().ask !== 'every' && !wary(ctx) && may(site, ctx);
       },
       run: (a, ctx) => counted('open', ctx, `Open ${siteOf(String(a.address)) || String(a.address).slice(0, 80)}`, async () => {
         if (ctx.later) {
@@ -226,7 +227,7 @@ export const part: Part = {
         if (!WHAT.includes(a.what) || !isSite(p.url) || ((a.what === 'click' || a.what === 'type') && !p.thing) || (a.what === 'type' && p.thing?.secret)) return true;
         if (!may(p.site, ctx)) return false;
         if (['scroll', 'back', 'close_tab', 'press'].includes(a.what)) return true;
-        if (s.ask === 'every' || (mail.has(answerOf(ctx)) && (a.what === 'type' || important(a.what, p.thing, a.enter === true)))) return false;
+        if (s.ask === 'every' || (wary(ctx) && (a.what === 'type' || important(a.what, p.thing, a.enter === true)))) return false;
         return s.ask === 'never' || !important(a.what, p.thing, a.enter === true);
       },
       run: (a, ctx) => counted(String(a.what), ctx, `${words(a, plan(a))} at ${plan(a).site || 'the page'}`, async () => {

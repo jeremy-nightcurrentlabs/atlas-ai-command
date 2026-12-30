@@ -57,6 +57,7 @@ const SIGNS: [string, RegExp][] = [
   ['Browser control', /\b(?:brave|(?:my|a|the|real) browser|in (?:chrome|edge|chromium|vivaldi)|browser window|log(?:ged)? ?in(?:to)?|sign(?:ed)? in(?:to)?|fill (?:in|out)|click(?:ing)?|(?:go|navigate) to [\w-]+\.[a-z]{2,}|(?:shopping )?(?:cart|basket)|library books?|my (?:\w+ )?(?:orders?|bookings?|appointments?|subscriptions?|accounts?)|on (?:the|their|my) (?:web ?)?(?:site|account))\b/i],
   ['GitHub', /\b(?:git ?hub|pull requests?|issues?|repo(?:sitor(?:y|ies))?|push|commits?|merge)\b/i],
   ['Helpers', /\b(?:helpers?|sub-?agents?|agents|second opinion|double.?check)\b/i],
+  ['Smart home', /\b(?:smart home|lights?|lamps?|plugs?|heating|thermostat|blinds?|curtains?|garage|(?:turn|switch) (?:\w+ ){0,4}(?:on|off)|temperature (?:in|of)|unlock(?:ed)?|locked)\b/i],
   ['Your own tools', /\b(?:my (?:own )?tools?|new tool|suggest a tool)\b/i],
 ];
 const DULL = new Set('the and for are you now can not but has had was its our out all any how who why get got let may new one two see use about after also anything back been before connector connectors could does each find first from gets give gives have here into just like list make more most need only other over please send show some something tell text than that their them then there these they thing things this tool tools used uses using want what when where which will with would your'.split(' '));

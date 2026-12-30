@@ -52,6 +52,10 @@ export type ToolDef = {
   free?(args: Record<string, any>, ctx: ToolCtx): boolean;
   /** true: asked about every single time, whatever safeguard is lifted. For what goes out in the owner's name. */
   neverFree?: boolean;
+  /** true: this one use is asked about every single time, whatever is allowed otherwise. For a tool that mostly does small things, and sometimes opens a door. */
+  each?(args: Record<string, any>, ctx: ToolCtx): boolean;
+  /** true: after words from outside, such as a web page, it is asked about too, as it is after an email. */
+  heeds?: boolean;
   /** true: it hands the brain private words that strangers wrote (email). For the rest of that answer, everything that goes out or runs is asked about, also what is allowed otherwise. */
   theirs?: boolean;
   /** true: it hands the brain words from outside, such as a web page or an issue on GitHub. For the rest of that answer, a yes for the session does not count for commands. */

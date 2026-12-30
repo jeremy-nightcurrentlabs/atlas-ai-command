@@ -126,7 +126,7 @@ export class Tools extends EventEmitter {
     // A model on another PC: every change and every command is asked about, whatever was allowed for the owner's own models.
     // Looking is asked about as well, once for each answer: what it reads in the workspace is sent to that PC.
     if (this.strict(ctx)) return p === 'ask' || def.risk !== 'look' || (this.inWorkspace(def) && !(ctx.jobId && this.reads.has(ctx.jobId)));
-    if (def.neverFree) return true;
+    if (def.neverFree || this.each(def, ctx, args)) return true;
     // An email may try to talk a model into sending something away. What the owner allowed for ordinary work does not count here; a lifted safeguard does.
     if (this.heedful(def, ctx)) return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
     if (p !== 'ask') return false;
@@ -137,7 +137,9 @@ export class Tools extends EventEmitter {
     return !g?.lifted(def.alwaysAsk || def.risk === 'run' ? 'askRun' : 'ask', ctx);
   }
   /** Has this answer read words of strangers, and is this something that goes out, runs or lasts? */
-  private heedful(def: ToolDef, ctx: ToolCtx) { return (!!def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? ''); }
+  private heedful(def: ToolDef, ctx: ToolCtx) { return (!!def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && (this.wary.has(ctx.root ?? ctx.jobId ?? '') || (!!def.heeds && this.outside.has(ctx.root ?? ctx.jobId ?? ''))); }
+  /** Is this one use asked about every time? What cannot be told is asked about. */
+  private each(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): boolean { try { return def.each?.(args, ctx) === true; } catch { return true; } }
 
   /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. */
   heard(answer: string) { this.wary.add(answer); this.outside.add(answer); }
@@ -166,7 +168,7 @@ export class Tools extends EventEmitter {
   private sessionKind(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Kind | null { return this.misled(def, ctx) ? null : this.kindHere(def, ctx, args); }
   private kindHere(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): Kind | null {
     if (!ctx.isOwner || ctx.remote || this.strict(ctx) || ctx.later || !OWNER_SPACES.has(ctx.space)) return null;
-    if (def.neverFree || this.heedful(def, ctx)) return null;
+    if (def.neverFree || this.each(def, ctx, args) || this.heedful(def, ctx)) return null;
     // It brings in words of strangers and goes out as well: from the second use on it would be asked about anyway.
     if (def.theirs && def.risk === 'outside' && !def.onlyLooks) return null;
     // What it leaves is carried out later, with nobody there, and outlasts the session: the owner reads each one.
@@ -190,7 +192,7 @@ export class Tools extends EventEmitter {
     const out: Scope[] = [], k = this.policy(def) === 'ask' ? this.sessionKind(def, ctx, args) : null, was = w.first;
     // What the owner reads is what they say yes to: not when the name means another folder by now, or commands get other rights.
     if (k && was && k.place?.id === was.place?.id && k.place?.path === was.place?.path && k.rights === was.rights) out.push({ id: 'session', what: this.covered(k) });
-    if (def.neverFree || this.heedful(def, ctx) || this.mayLookOnly(def, ctx)) return out;
+    if (def.neverFree || this.each(def, ctx, args) || this.heedful(def, ctx) || this.mayLookOnly(def, ctx)) return out;
     if (!def.alwaysAsk && def.risk !== 'run') {
       out.push({ id: 'always', what: this.everywhere(def) });
     } else if (w.trustKey) out.push({ id: 'always', what: this.exactly(def, ctx, args) });
@@ -298,7 +300,7 @@ export class Tools extends EventEmitter {
     if (w.remote) { w.done(allow === true); return true; }
     // "Do not ask again for exactly this": only this one thing, word for word, and only where the tool offers it.
     if (allow === true && trust === true && w.trustKey) this.trust(w.tool, w.trustKey, w.summary);
-    if (allow === true && always === true && !this.defs.get(w.tool)?.alwaysAsk) this.setPolicy(w.tool, 'allow');
+    if (allow === true && always === true && !this.defs.get(w.tool)?.alwaysAsk && !this.each(w.def, w.ctx, w.args)) this.setPolicy(w.tool, 'allow');
     w.done(allow === true);
     return true;
   }

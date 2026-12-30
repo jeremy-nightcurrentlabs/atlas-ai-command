@@ -43,7 +43,7 @@ export type Ability = {
   /** Can it do its work for this person here? alone: only this person reads along, over an encrypted link or on this PC. */
   works?(name: string, p: Person, alone: boolean): boolean;
   /** Commands that may run by themselves at a set time. ready: throws when these words cannot be done then. hands: those that hand work to a brain, with its tools. */
-  timed?: string[]; ready?(name: string, rest: string, a: Asker): void; hands?: string[];
+  timed?: string[]; ready?(name: string, rest: string, a: Asker): Promise<void> | void; hands?: string[];
   /** Plain words that code can read for certain, such as "remember that ...". null: not for this one. pin: such words change something. */
   plainly?(text: string, a: Asker): string | null | Promise<string | null>; pin?(text: string): boolean;
   /** What a brain is told before a question of this person in this room. '' for nothing. */
@@ -316,7 +316,7 @@ function install(d: PartDeps) {
     const l = [...by].sort((x, y) => y[1].text + y[1].image - x[1].text - x[1].image).map(([id, x]) => `${nameOf(id)}: ${x.text} ${x.text === 1 ? 'answer' : 'answers'}, ${x.image} ${x.image === 1 ? 'picture' : 'pictures'}`);
     return [l.length ? 'Here in the last 30 days:' : 'Nobody asked me anything here in the last 30 days.', ...l, '', games.scoreText()].join('\n');
   };
-  const schedule = (rest: string, a: Asker): string => {
+  const schedule = async (rest: string, a: Asker): Promise<string> => {
     if (!rest) return TOPICS.schedule;
     if (rest.length > 2300) throw new HomeError(400, 'That is too long. Use up to 2,000 letters.');
     // A command only when nothing but a time stands before it: "tomorrow 7am what is new in .net" is a question.
@@ -327,7 +327,7 @@ function install(d: PartDeps) {
     // In a room that is not encrypted, the chat server could write in the owner's name. A brain works for the owner with the owner's tools, so that is not set up from there.
     if ((!cmd || extra?.hands?.includes(cmd[1].toLowerCase())) && a.person.role === 'owner' && a.encrypted === false) throw new HomeError(403, 'I only take a question for later from you in an encrypted room or on the Atlas screens. A command, such as .events, works here too.');
     const off = cmd && core.parts.rooms?.refused(cmd[1].toLowerCase(), a.space); if (off) throw new HomeError(403, off);
-    if (cmd) extra?.ready?.(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), a);
+    if (cmd) await extra?.ready?.(cmd[1].toLowerCase(), (cmd[2] ?? '').trim(), a);
     const r = cmd ? read(`"x" ${rest.slice(0, at).trim()}`, a.person) : read(rest, a.person), text = cmd ? rest.slice(at).trim() : r.text;
     const made = rem.create(a.person.id, { ...r, text, ask: true, space: a.space.slice(0, 80) });
     return `I will do this by myself ${say1(made, a.person)}`;

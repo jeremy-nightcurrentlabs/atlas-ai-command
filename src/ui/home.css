@@ -341,3 +341,20 @@ dialog.confirm:has(.rt-box) { --box-w: 620px; }
 .ck-where .field { margin-bottom: 0; justify-items: start; }
 :root.le1000 .ck-two { grid-template-columns: minmax(0, 1fr); }
 :root.le1000 .ck-two > div + div { margin-top: 20px; padding: 18px 0 0; border: 0; border-top: 1px solid var(--line); }
+
+/* ================= your smart home (home-devices.js) ================= */
+.dev-rooms { columns: 2 340px; column-gap: 40px; }
+.dev-rooms > section { break-inside: avoid; padding-bottom: 12px; }
+.dev-rooms .home-sub { margin-top: 0; }
+.dev-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 8px 0; min-height: 46px; }
+.dev-name { flex: 1 1 140px; min-width: 0; display: grid; gap: 1px; }
+.dev-name .row-sub { font-variant-numeric: tabular-nums; }
+.dev-name .dev-on { color: var(--brass); }
+.dev-do { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; }
+.dev-do .dev-dim { width: 110px; padding: 0; border: 0; background: none; accent-color: var(--brass); }
+.dev-out:not(:empty) { margin-top: 12px; }
+.dev-step { min-width: var(--ctl-h); padding-inline: 0; justify-content: center; }
+#home-devices .note { margin: 0 0 12px; }
+#dev-choose { border-top: 1px solid var(--line); }
+#dev-find { width: 100%; max-width: 360px; margin-bottom: 4px; }
+.dev-people { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; font-size: 14.5px; cursor: pointer; }
