@@ -88,7 +88,7 @@ test('ask: the question names the model, the company and what is sent, a yes cov
     await b.set({ check: b.big, expert: b.big }); b.answers(() => { assert.equal(b.far.got.length, 0, 'nothing is sent before the yes'); return true; });
     const done = await finished(b.core, b.ask(`${expert('why does this fail every time', ['a.js'])} then ${write()}`, { check: true }).id);
     assert.equal(done.result, 'ok', done.detail); assert.equal(b.asked.length, 1, 'one yes for the expert and the checker');
-    const q = b.asked[0]; assert.match(q.summary, /"Big".*code from the project ".*" are sent to Ollama over the internet/); assert.match(q.detail, /why does this fail[\s\S]*a\.js/);
+    const q = b.asked[0]; assert.match(q.summary, /"Big".*files of the project ".*", such as its code and README, are sent to Ollama over the internet/); assert.match(q.detail, /why does this fail[\s\S]*a\.js/);
     assert.deepEqual(q.scopes, []); assert.equal(q.canTrust, false); assert.equal(q.canJob, false); assert.equal(q.jobId, done.id);
     assert.match(heard(done), /The expert answers\.[\s\S]*Look at line 3/); assert.match(JSON.stringify(b.far.got[0]), /const a = 1/); assert.equal(b.far.got[0].tools, undefined);
     assert.deepEqual(done.helpers.map((h: any) => [h.role, h.model, h.online]), [['looker', 'Big', true], ['checker', 'Big', true]]);
@@ -260,5 +260,56 @@ test('a model server at an address on the internet counts as online, whatever ki
     const { choices } = (await b.send('GET')).body; assert.deepEqual(choices.filter((c: any) => c.id === out || c.id === home).map((c: any) => [c.name, c.online, c.company]), [['Out', true, '8.8.8.8'], ['Home', false, '']]);
     b.answers(() => false); assert.equal(await b.team.allowed(b.ws, out, b.ctx()), false); assert.equal(b.asked.length, 1); assert.equal(await b.team.allowed(b.ws, home, b.ctx()), true);
     b.core.safety.set({ reach: 'pc' }); assert.equal(await b.team.allowed(b.ws, home, b.ctx()), false);
+  } finally { await b.close(); }
+});
+
+// ---------- work in steps (parts/flows.ts): several answers, one piece of work
+
+async function flowBench(answer?: Parameters<typeof cloud>[0]) {
+  const b = await bench(answer), api = async (p: string, body?: object) => { const r = await fetch(b.core.url + p, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + b.core.token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }), v = await r.json() as any; assert.equal(r.status, 200, v.error); return v; };
+  const get = async (id: string) => (await api(`/api/flows?workspaceId=${b.ws}`)).flows.find((f: any) => f.id === id);
+  return { ...b, api, get, start: () => api('/api/flows', { workspaceId: b.ws, kind: 'build', goal: `A page that counts my steps for each day of the week then ${write()}`, brainId: b.main }),
+    at: async (id: string, state: string) => { await until(async () => (await get(id)).state === state, 15_000, `${state}, and not ${JSON.stringify(await get(id))}`); return get(id); } };
+}
+
+test('one yes covers the plan and the check of one piece of work, and is over with it', async () => {
+  const b = await flowBench((_b, n) => ({ text: n === 1 ? `The plan: one file then ${write()}` : 'I read it all.\nRESULT: GOOD' }));
+  try {
+    await b.set({ plan: b.big, check: b.big }); b.answers(() => true);
+    const f = await b.start(), planned = await b.at(f.id, 'waiting'); assert.equal(planned.steps[0].model, 'Big'); assert.equal(planned.steps[0].online, true);
+    await b.api(`/api/flows/${f.id}/go`, {}); const done = await b.at(f.id, 'done');
+    assert.equal(b.asked.length, 1, JSON.stringify(b.asked.map(q => q.summary))); assert.match(b.asked[0].summary, /plan the work/);
+    assert.equal(done.steps.find((s: any) => s.id === 'check').model, 'Big'); assert.ok(b.far.got.length >= 2);
+    const g = await b.start(); await b.at(g.id, 'waiting'); assert.equal(b.asked.length, 2, 'the next work asks for itself');
+  } finally { await b.close(); }
+});
+
+test('after a no the person can ask for the plan anew, and is asked again', async () => {
+  const b = await flowBench();
+  try {
+    await b.set({ plan: b.big }); b.answers(() => false);
+    const f = await b.start(), first = await b.at(f.id, 'waiting'); assert.equal(first.steps[0].model, 'Coder'); assert.equal(b.far.got.length, 0);
+    b.answers(() => true); await b.api(`/api/flows/${f.id}/again`, { say: 'use the strong one' }); const second = await b.at(f.id, 'waiting');
+    assert.equal(b.asked.length, 2); assert.equal(second.steps[0].model, 'Big');
+  } finally { await b.close(); }
+});
+
+test('taking the permission back ends a step an online model is at work on', async () => {
+  let let_go!: () => void; const wait = new Promise<void>(r => { let_go = r; });
+  const b = await flowBench(async () => { await wait; return { text: 'late' }; });
+  try {
+    await b.set({ plan: b.big, online: 'ask' }); b.answers(() => true);
+    const f = await b.start(); await until(() => b.far.got.length === 1, 8000, 'the model to be at work');
+    await b.set({ online: 'never' }); const ended = await b.at(f.id, 'stopped');
+    assert.match(ended.steps[0].note, /"Big" may not be used here any more/); assert.equal(ended.plan, undefined);
+    await until(() => b.core.jobs.live.size === 0, 3000, 'the job to end');
+  } finally { let_go(); await b.close(); }
+});
+
+test('a model that Ollama passes on to its cloud needs the internet setting, although its address is this PC', async () => {
+  const b = await bench();
+  try {
+    b.core.safety.set({ reach: 'home' }); const j = await finished(b.core, b.core.jobs.submitText({ brainId: b.big, messages: [{ role: 'user', content: 'hello' }], space: 'workspace' }).id);
+    assert.equal(j.result, 'failed'); assert.match(j.detail, /to the internet/); assert.equal(b.far.got.length, 0);
   } finally { await b.close(); }
 });

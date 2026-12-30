@@ -17,6 +17,7 @@ import { askPictures, thumbs, withShots } from './ask-pictures.js';
 import { flowDesk, waysList, waysRow, wayChosen, wayOf, saysGo } from './ws-flow.js';
 import { teamDesk, noOnline } from './ws-team.js';
 import { splitter } from './splitter.js';
+import { need } from './page-settings.js';
 import { githubExtra } from './ws-github.js';
 import { liftButton } from './guards.js';
 import { handsBox } from './people-pool.js';
@@ -84,7 +85,7 @@ export function init(rootEl, liveBus) {
   live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) team.load(st.id); } });
   let looked = 0;
   live.on('state', () => { if (looked !== toLook()) { looked = toLook(); if (loaded && st.side === 'files' && !st.search) renderFiles(); } });
-  live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
+  live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t); } });
   live.on('reset', d => { const t = turnOf(d.jobId); if (t) { t.text = ''; paintAnswer(t); } });
   live.on('finished', onAnswer);
   live.on('plan', d => { const t = turnOf(d.jobId); if (t) { t.plan = d.plan; renderAskLog(); } });
@@ -523,17 +524,18 @@ async function cloneProject(btn) {
     const url = h('input', { id: 'clone-url', type: 'url', placeholder: 'https://github.com/name/project', autocomplete: 'off', spellcheck: 'false' });
     const where = h('span', { class: 'ws-into', text: 'No folder chosen yet' });
     const error = h('p', { class: 'pin-error', role: 'alert', hidden: true });
+    const submit = h('button', { type: 'submit', class: 'btn primary', disabled: off }, label('download', 'Get the project'));
     const form = h('form', {},
       h('h2', { id: 'dialog-title', text: 'Get a project from GitHub' }),
       h('p', { text: 'Atlas copies the project into a new folder on this PC and adds it as a workspace.' }),
-      off ? h('p', { class: 'note warn' }, icon('warn', 17), h('span', { text: 'Turned off on the Safety screen.' })) : null,
+      off ? need('github', 'Atlas may not reach GitHub now.', { then: () => { submit.disabled = false; form.querySelector('.need')?.remove(); return loadGit(); } }) : null,
       h('div', { class: 'field' }, h('label', { for: 'clone-url', text: 'The address of the project' }), url),
       h('div', { class: 'field' }, h('label', { text: 'The folder to put it in' }),
         h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn', 'data-key': 'clone-where', onclick: async () => { const p = await chooseFolder({ title: 'Where should the project go?', okLabel: 'Put it in this folder' }); if (p) { into = p.path; where.textContent = `Inside "${nameOf(into)}"`; where.title = into; } } }, label('folder', 'Choose a folder')), where)),
       st.git?.signIn ? h('p', { class: 'hint', text: st.git.signIn }) : null,
       error,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }),
-        h('button', { type: 'submit', class: 'btn primary', disabled: off }, label('download', 'Get the project'))));
+        submit));
     form.addEventListener('submit', e => {
       e.preventDefault();
       const problem = !url.value.trim() ? 'Paste the address of the project first.' : !into ? 'Choose the folder to put it in.' : '';
@@ -1051,7 +1053,7 @@ function renderChanges() {
   }
   const off = g && g.remoteAllowed === false;
   const noName = g && g.installed && g.named === false && write ? h('p', { class: 'note warn' }, icon('warn', 17), h('span', { text: 'Git on this PC has not been told your name yet, so saving a version may be refused. It is set once, in git itself (user.name and user.email).' })) : null;
-  const offLine = off ? h('p', { class: 'ws-foot-note' }, icon('lock', 16), h('span', { text: 'Turned off on the Safety screen.' })) : null;
+  const offLine = off ? need('github', 'Atlas may not reach GitHub now.', { then: () => loadGit().then(() => renderSide()) }) : null;
   const files = s2.files;
   const fileRow = (f, staged) => h('li', {},
     h('button', { type: 'button', class: `ws-ch-file${st.cur === diffKey(f.path, staged) ? ' on' : ''}`, 'data-key': `ch:${staged ? 's' : 'u'}:${f.path}`, title: 'Show before and after', onclick: () => openDiff(f, staged) },
@@ -1471,17 +1473,18 @@ function flowContext(seen) {
 async function startWay(words) {
   const way = wayOf(st.ask.way), goal = words || way.goal, here = st.id, brainId = st.ask.brainId;
   if (!goal) { toast(`${way.hint} Type it first, then press Start.`); return; }
-  if (live.state?.toolsOn === false) { optionsOpen = true; renderAskForm(); toast('Tools are off for this PC. Atlas needs them for this. Switch them on under Options.', true); return; }
+  if (live.state?.toolsOn === false) { optionsOpen = true; renderAskForm(); toast('Tools are off for this PC. Atlas needs them for this. You can turn them on right here.', true); return; }
   handsOpen = true;
   try { if (!(await toolsAllowed())) { toast('Models on that PC may not work on your files. Choose another model under "Answered by".', true); return; } } finally { handsOpen = false; }
   if (st.id !== here || st.ask.brainId !== brainId || st.ask.jobId) return;
   const seen = pointTake(), part = st.ask.part, context = flowContext(seen);
+  const after = st.ask.turns.filter(t => t.done && t.jobId).map(t => t.jobId).slice(-4);      // so that a review knows what the last answers changed
   const turn = { question: goal, sent: goal, kind: way.kind, text: '', jobId: null, done: false, brain: 'Atlas', seen: [...seen.labels, ...(part ? [partName(part)] : [])] };
   st.ask.turns.push(turn); st.ask.jobId = 'starting'; st.ask.stopSince = Date.now(); st.ask.way = ''; st.ask.part = null;
   const box = els.askForm.querySelector('textarea'); if (box) box.value = '';
   renderAskHead(); renderAskLog(); renderAskForm();
   askFollow.start(); els.pace.start();
-  try { await flows.start(turn, { workspaceId: here, kind: way.kind, goal, brainId, ...(context ? { context } : {}) }); }
+  try { await flows.start(turn, { workspaceId: here, kind: way.kind, goal, brainId, after, ...(context ? { context } : {}) }); }
   catch (e) {
     // Not taken: everything goes back where it was, and the reason is said.
     const talk = here === st.id ? st.ask : talks.get(here);
@@ -1589,11 +1592,7 @@ function askOptions() {
     tick('ws-ask-tools', askTools && !off, 'Let Atlas use tools', off ? 'Tools are off for this PC.' : !canWrite() ? 'It can look through this folder itself. It cannot change anything here, because this workspace is look only.'
       : ws()?.free ? 'It can change files, run commands and test its work in this folder without asking you each time.' : 'It can look through this folder itself, and make or change files. It asks you first.',
     v => { askTools = v; window.atlasKeep.set('atlas.tools.ws', v ? '1' : '0'); }, off),
-    off ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-tools-on', onclick: e => act(e.currentTarget, async () => {
-      if (!(await confirmBox('Switch tools on?', 'This is for all of Atlas on this PC. What each folder allows stays as it is, and Atlas still asks where it asked before.', 'Switch tools on', false))) return;
-      await api('/api/tools/settings', { method: 'POST', body: { enabled: true }, pinFor: 'switch tools on' });
-      askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); renderAskForm();
-    }) }, 'Switch tools on') : null,
+    off ? need('tools', 'Atlas needs tools to read and change your files.', { then: () => { askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); renderAskForm(); } }) : null,
     canWrite() && askTools && !off ? tick('ws-ask-check', askCheck, 'Have changed code checked', 'A second look before the answer is finished. It takes longer.', v => { askCheck = v; window.atlasKeep.set('atlas.check.ws', v ? '1' : '0'); }) : null,
     st.id ? h('button', { type: 'button', class: 'linkish', 'data-key': 'ask-notes', title: 'Notes about this project that models read before every request here', onclick: e => openNotes(e.currentTarget) }, 'Write notes for Atlas about this project') : null);
 }
@@ -1750,10 +1749,19 @@ function onAnswer(j) {
   renderAskLog(); renderAskForm(); renderTools();
 }
 
-/** Words that just arrived are added to the text that is there, so a selection and the scroll place are kept. */
-function paintAnswer(turn, more) {
+/** The words so far, a few times a second. Only the pieces that changed are made anew, so a selection and the scroll place are kept. */
+function writeAnswer(turn) {
+  if (turn.writing) return;
+  const wait = 120 - (Date.now() - (turn.wroteAt || 0));
+  if (wait > 0) { turn.writing = setTimeout(() => { turn.writing = 0; if (turn.node?.isConnected) { writeAnswer(turn); askFollow.wrote(); } }, wait); return; }
+  turn.wroteAt = Date.now();
+  const now = [...renderMarkdown(turn.text).el.childNodes], was = [...turn.node.childNodes];
+  for (const [i, el] of now.entries()) { if (!was[i]) turn.node.append(el); else if (!was[i].isEqualNode(el)) was[i].replaceWith(el); }
+  for (const el of was.slice(now.length)) el.remove();
+}
+function paintAnswer(turn) {
   if (!turn.node || !turn.node.isConnected) { renderAskLog(); return; }
-  if (more !== undefined && turn.node.data + more === turn.text) turn.node.appendData(more); else turn.node.data = turn.text;
+  writeAnswer(turn);
   turn.bodyEl.querySelector('.working')?.remove();
   askFollow.wrote();
 }
@@ -1855,7 +1863,7 @@ function renderAskLog() {
       t.bodyKey = bodyKey;
       if (bodyKey === 'waiting') swap(t.bodyEl);
       else if (t.error) swap(t.bodyEl, h('p', { class: 'note bad', text: t.error }));
-      else if (!t.done) { t.node = document.createTextNode(t.text); swap(t.bodyEl, h('div', { class: 'text ws-writing' }, t.node), h('p', { class: 'working', role: 'status', text: t.startWords || 'Sending...' })); }
+      else if (!t.done) { t.node = renderMarkdown(t.text).el; t.node.classList.add('ws-writing'); swap(t.bodyEl, t.node, h('p', { class: 'working', role: 'status', text: t.startWords || 'Sending...' })); }
       else { t.node = null; swap(t.bodyEl, renderMarkdown(t.text, { code: (block, pre) => codeBar(block, pre, { save: SAVE_BLOCK }) }).el); }
     }
     if (!t.done && !t.error) { const w = t.bodyEl.querySelector('.working'); if (w && (t.text || t.tool)) w.remove(); }

@@ -29,6 +29,7 @@ import { Tools } from './tools/registry.ts';
 import { Guards } from './guards.ts';
 import { Content } from './content.ts';
 import { ownSignIn, refusalsRemoved, runsOnInternet } from './brains/types.ts';
+import { OnlineKeys, setOnlineKeys } from './brains/online-shared.ts';
 import { Handed } from './handed.ts';
 import { Answers } from './answers.ts';
 import { asked } from './parts/first-look.ts';
@@ -254,6 +255,8 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   if (!o.supervisor && !o.gpu) for (const engine of ['llama', 'sd'] as EngineName[]) { const have = await installedEngine(engine).catch(() => null); if (have) await looked(engine, have.backend, have.exe); }
   await governor.measure();
   // Each text model gets as much memory as this computer has room for: see parts/tuning.ts.
+  // Before unfinished work goes on: some of it may be for a model that needs one of these keys.
+  setOnlineKeys(new OnlineKeys({ file: path.join(paths.root, 'online-keys.json'), allowed: () => safety.reach() === 'internet' }));
   const recovered = jobs.recover();
   if (recovered) log('core', `${recovered} unfinished job(s) put back in line`);
 

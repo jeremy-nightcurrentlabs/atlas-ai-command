@@ -353,13 +353,16 @@ export function toolLine(tool) {
 export function usedLine(used) {
   if (!used?.length) return null;
   const why = h('p', { class: 'tools-used-why', role: 'status', hidden: true });
+  // The same tool, used many times, is one line with a number.
+  const kinds = [...Map.groupBy(used, u => `${u.ok} ${u.title} ${u.ok ? '' : u.reason || ''}`).values()];
   return h('div', { class: 'tools-used' },
     h('div', { class: 'tools-used-line' }, h('span', { text: 'Tools used:' }),
-      used.map(u => {
+      kinds.map(list => {
+        const u = list[0];
         // The reason is shown only when it is asked for, and only when Atlas was given one.
         const ask = !u.ok && u.reason ? h('button', { type: 'button', class: 'linkish', 'data-key': 'tool-why', 'aria-expanded': 'false', text: 'Why?' }) : null;
         if (ask) ask.addEventListener('click', () => { const open = why.hidden || why.dataset.for !== u.title + u.reason; why.hidden = !open; why.dataset.for = open ? u.title + u.reason : ''; why.textContent = `${u.title}: ${u.reason}`; ask.setAttribute('aria-expanded', String(open)); });
-        return h('span', { class: u.ok ? '' : 'bad' }, icon(u.ok ? 'check' : 'cross', 14), u.ok ? u.title : `${u.title} (did not work)`, ask);
+        return h('span', { class: u.ok ? '' : 'bad' }, icon(u.ok ? 'check' : 'cross', 14), u.ok ? u.title : `${u.title} (did not work)`, list.length > 1 ? h('span', { class: 'tools-used-n', text: `×${list.length}` }) : null, ask);
       })),
     why);
 }

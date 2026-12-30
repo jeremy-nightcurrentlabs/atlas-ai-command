@@ -13,7 +13,7 @@ import dns from 'node:dns/promises';
 import { execFileSync } from 'node:child_process';
 import type { Store } from './store.ts';
 import { writeFileAtomic, type Paths } from './paths.ts';
-import { ownSignIn, type Brain } from './brains/types.ts';
+import { ownSignIn, runsOnInternet, type Brain } from './brains/types.ts';
 import { verifyEngineFiles } from './engines/fetch.ts';
 
 export type Reach = 'pc' | 'home' | 'internet';
@@ -152,7 +152,7 @@ export class Safety {
   /** Checked every time a brain is about to be used, so a tighter setting takes effect at once. */
   async allowBrain(b: Brain): Promise<void> {
     if (b.managed) return;
-    if (ownSignIn(b)) {
+    if (ownSignIn(b) || runsOnInternet(b)) {
       if (this.reach() !== 'internet') throw new SafetyError(403, `"${b.row.name}" sends your work to the internet, and your safety setting allows ${REACH_WORDS[this.reach()]}. Nothing was sent.`);
       return;
     }
@@ -408,7 +408,7 @@ export class Safety {
     const brains: { id: string; name: string; where: Reach | 'unknown'; allowed: boolean }[] = [];
     for (const b of this.d.brains()) {
       if (b.managed) { brains.push({ id: b.row.id, name: b.row.name, where: 'pc', allowed: true }); continue; }
-      if (ownSignIn(b)) { brains.push({ id: b.row.id, name: b.row.name, where: 'internet', allowed: allowed === 'internet' }); continue; }
+      if (ownSignIn(b) || runsOnInternet(b)) { brains.push({ id: b.row.id, name: b.row.name, where: 'internet', allowed: allowed === 'internet' }); continue; }
       if (typeof b.row.config.url !== 'string') { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); continue; }
       try { const w = await reachOfUrl(b.row.config.url, this.d.lookup); brains.push({ id: b.row.id, name: b.row.name, where: w, allowed: WIDTH[w] <= WIDTH[allowed] }); }
       catch { brains.push({ id: b.row.id, name: b.row.name, where: 'unknown', allowed: false }); }

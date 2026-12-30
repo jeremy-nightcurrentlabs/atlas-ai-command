@@ -214,7 +214,7 @@ test('with a team each part has its own model; an online one only after a yes, a
   const b = await bench();
   try {
     const planner = b.add('Planner'), say = { may: true }, asked: any[] = []; let gate: Promise<void> | null = null;
-    b.core.parts.team = { get: () => ({}), brainFor: (part: string, _ws: string, fallback: string) => (part === 'plan' ? planner : part === 'check' ? 'gone' : fallback),
+    b.core.parts.team = { get: () => ({}), joins() {}, again() {}, still: () => true, brainFor: (part: string, _ws: string, fallback: string) => (part === 'plan' ? planner : part === 'check' ? 'gone' : fallback),
       allowed: async (ws: string, brain: any, ctx: any) => { asked.push([ws, brain.row.id, ctx.jobId]); await gate; return say.may; } };
     const f = await b.planned(); assert.equal(f.steps[0].model, 'Planner'); assert.deepEqual(asked, [[b.ws, planner, f.id]]);
     await b.go(f.id); assert.equal((await b.at(f.id, 'done')).steps[1].model, 'Coder');

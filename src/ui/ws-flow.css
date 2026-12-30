@@ -9,7 +9,7 @@
 .ws-way strong { display: block; font-weight: 650; }
 .ws-way-sub { display: none; color: var(--text-2); font-size: 14px; }
 /* with height to spare, each way says what it is for */
-:root:not(.le1180) .ws-ask-log { container: ask-log / size; }
+:root:not(.le1000) .ws-ask-log { container: ask-log / size; }
 @container ask-log (min-height: 400px) {
   .ws-way-list { grid-template-columns: minmax(0, 1fr); }
   .ws-way { gap: 12px; min-height: 52px; padding: 6px 12px; }
@@ -64,7 +64,7 @@
 .ws-plan-go .ghost { margin-inline-start: auto; }
 
 /* links in this column take the room of a line, not of a button */
-:root:not(.le1180) .ws-ask .linkish { min-height: 28px; }
+:root:not(.le1000) .ws-ask .linkish { min-height: 28px; }
 .ws-made + .row { margin-top: 10px; }
 
 /* which model Atlas chose is said quietly, under the answer */

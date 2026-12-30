@@ -156,7 +156,7 @@ test('Problems are said in plain words that help, never in the words of the comp
     refuse(401, { code: 'invalid_api_key' }); assert.match(await tell(), /did not accept your key.*platform\.openai\.com\/api-keys/); assert.equal(times, 1, 'a refused key is not tried again');
     refuse(429, { code: 'insufficient_quota' }); assert.match(await tell(), /credit at OpenAI is used up/); assert.equal(times, 1);
     refuse(402, { type: 'billing_error' }); assert.match(await tell(claude), /credit at Anthropic is used up/);
-    refuse(429, { code: 'rate_limit_exceeded' }); assert.match(await tell(), /only so much in a short time/); assert.equal(times, 3);
+    refuse(429, { code: 'rate_limit_exceeded' }); assert.match(await tell(), /only so much in a short time/); assert.equal(times, 5, 'its turn is waited for');
     refuse(429, {}, { 'Retry-After': '3600' }); await tell(); assert.equal(times, 1, 'nobody waits an hour');
     refuse(404, { code: 'model_not_found' }); assert.match(await tell(), /does not offer this model/);
     refuse(529, { type: 'overloaded_error' }); assert.match(await tell(claude), /not available just now/);

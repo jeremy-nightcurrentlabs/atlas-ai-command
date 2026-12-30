@@ -79,7 +79,10 @@ export const broke = (p: ProviderId): OnlineError => no(`The connection to ${PRO
 /** An error that arrives in the middle of an answer, by its kind. */
 export function brokeOff(p: ProviderId, e: any): OnlineError {
   const kind = `${e?.type ?? ''} ${e?.code ?? ''} ${e?.metadata?.error_type ?? ''}`, n = Number(e?.code);
-  return whyNot(p, n >= 400 && n < 600 ? n : /rate_limit/.test(kind) ? 429 : /overloaded|server_error|api_error|timeout/.test(kind) ? 503 : 0, `${kind} ${typeof e?.message === 'string' ? e.message : ''}`);
+  const status = n >= 400 && n < 600 ? n : /rate_limit/.test(kind) ? 429 : /overloaded|server_error|api_error|timeout/.test(kind) ? 503 : 0;
+  const why = whyNot(p, status, `${kind} ${typeof e?.message === 'string' ? e.message : ''}`);
+  // Too much in a short time: asked again, and send() waits for its turn.
+  return status === 429 && !/credit/.test(why.message) ? Object.assign(why, { final: false }) : why;
 }
 
 // ---------- sending
@@ -92,11 +95,12 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((ok, bad) =
 const AGAIN = new Set([429, 500, 502, 503, 504, 529]);
 type Ask = { body?: unknown; headers?: Record<string, string>; signal: AbortSignal; key?: string };
 
-/** One request to a company. The safety setting is looked at right before anything leaves this PC, each time. A busy company is asked again twice, before a word has arrived. */
+/** One request to a company. The safety setting is looked at right before anything leaves this PC, each time. A busy company is asked again twice, before a word has arrived. One that lets the account ask only so much a minute is waited for, up to a minute and a half: Stop ends that. */
 export async function send(p: ProviderId, path: string, a: Ask): Promise<Response> {
   const { company } = PROVIDERS[p];
+  let left = 90_000;
   for (let turn = 0; ; turn++) {
-    if (!keys?.allowed()) throw no(`${company} works on the internet, and your safety setting does not allow that. Nothing was sent. You can change this on the Safety screen`, { final: true });
+    if (!keys?.allowed()) throw no(`${company} works on the internet, and your safety setting does not allow that. Nothing was sent. You can change this in Settings`, { final: true });
     const key = a.key ?? keys.get(p);
     if (!key) throw no(`The key for ${company} is gone. Add one on the Brains screen, and ask again`, { final: true });
     let res: Response;
@@ -110,10 +114,12 @@ export async function send(p: ProviderId, path: string, a: Ask): Promise<Respons
     }
     if (res.ok) return res;
     const e = whyNot(p, res.status, await res.text().catch(() => ''));
-    if (turn >= 2 || !AGAIN.has(res.status) || e.tooLong || (e.final && res.status !== 429) || /credit/.test(e.message)) throw e;
-    const told = Number(res.headers.get('retry-after'));
-    if (told > 30) throw e;             // longer than anybody waits without knowing why
-    await sleep(where.waitMs ?? (told > 0 ? told * 1000 : 2000 * 4 ** turn), a.signal);
+    const slow = res.status === 429 && a.body !== undefined;
+    if (turn >= (slow ? 5 : 2) || !AGAIN.has(res.status) || e.tooLong || (e.final && res.status !== 429) || /credit/.test(e.message)) throw e;
+    const told = Number(res.headers.get('retry-after')), wait = told > 0 ? told * 1000 : Math.min(2000 * 4 ** turn, 30_000);
+    if (wait > (slow ? left : 30_000)) throw e;             // longer than anybody waits without knowing why
+    left -= wait;
+    await sleep(where.waitMs ?? wait, a.signal);
   }
 }
 

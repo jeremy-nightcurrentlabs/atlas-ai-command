@@ -26,8 +26,8 @@ const AUTO = 'auto', ASK_SHOWS = 200;
 const PAUSED = 'Atlas is paused, so this waits. Press Open on the Dashboard to carry on.';
 const LOOK_ONLY = 'This workspace is look only, so nothing can be changed in it. Allow changes first, or choose "Review my changes" or "Explain this project".';
 
-/** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. turn: grows with every start and stop, so that what comes late is known as late. */
-type Flow = FlowView & { brainId: string; context?: string; after?: string[]; far?: string; turn: number; jobId?: string; held?: boolean; ac?: AbortController };
+/** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. by: the model of the running step, when it is another one than was chosen for the whole. cut: why that step was stopped. turn: grows with every start and stop, so that what comes late is known as late. */
+type Flow = FlowView & { brainId: string; context?: string; after?: string[]; far?: string; turn: number; jobId?: string; held?: boolean; ac?: AbortController; by?: string; cut?: string };
 type Again = { plan: string; say: string };
 
 function install(d: PartDeps) {
@@ -40,7 +40,7 @@ function install(d: PartDeps) {
   const stepOf = (f: Flow, id: StepId) => f.steps.find(s => s.id === id);
   const view = (f: Flow): FlowView => ({ id: f.id, workspaceId: f.workspaceId, kind: f.kind, goal: f.goal, state: f.state, ...(f.plan === undefined ? {} : { plan: f.plan }), ...(f.answer ? { answer: f.answer } : {}), steps: f.steps.map(s => (f.held && s.jobId && s.jobId === f.jobId ? { ...s, note: [s.note, PAUSED].filter(Boolean).join(' ') } : { ...s })), createdAt: f.createdAt });
   const save = () => {
-    const now = JSON.stringify([...all.values()].filter(open).map(({ ac, turn, held, ...f }) => f));
+    const now = JSON.stringify([...all.values()].filter(open).map(({ ac, turn, held, by, cut, ...f }) => f));
     if (now === saved) return;
     try { if (now === '[]') fs.rmSync(file, { force: true }); else writeFileAtomic(file, now); saved = now; } catch (e) { log('flows', 'the work under way could not be kept: ' + (e as Error).message); }
   };
@@ -76,6 +76,10 @@ function install(d: PartDeps) {
     return w;
   };
   const nameOf = (id: string) => brains.get(id)?.row.name;
+  /** What Atlas asks with, under the number of the flow, so that one yes can count for all its parts. */
+  const asker = (f: Flow, signal = new AbortController().signal): ToolCtx => ({ userId: 'owner', isOwner: true, space: 'workspace', workspaceId: f.workspaceId, jobId: f.id, signal, remote: f.far });
+  /** The model of this step was permitted by the owner. Does that still hold? */
+  const holds = (f: Flow, by = f.by) => !by || !core.parts.team || core.parts.team.still(f.workspaceId, by, asker(f)) === true;
 
   /** The model for a part. An online one only after a yes. Without one, the model that was chosen does the part, and the step says so. */
   const pick = async (f: Flow, step: FlowStep, signal: AbortSignal): Promise<{ id: string; note?: string }> => {
@@ -86,18 +90,16 @@ function install(d: PartDeps) {
     if (!b) return { id: f.brainId };
     const instead = nameOf(f.brainId), by = instead ? `"${instead}" does this part` : 'Atlas chooses another one';
     if (cannot(b)) return { id: f.brainId, note: `"${b.row.name}" cannot work on files here, so ${by}.` };
-    // The question stands under the number of the flow, so that one yes can count for all its parts.
-    const ctx: ToolCtx = { userId: 'owner', isOwner: true, space: 'workspace', workspaceId: f.workspaceId, jobId: f.id, signal };
     const slow = setTimeout(() => { if (signal.aborted) return; step.note = `Atlas asks you first whether "${b!.row.name}" may be used.`; tell(f); }, ASK_SHOWS);
     let may = false;
-    try { may = await team.allowed?.(f.workspaceId, b, ctx) === true; } catch { /* that is a no */ } finally { clearTimeout(slow); }
+    try { may = await team.allowed?.(f.workspaceId, b, asker(f, signal), part) === true; } catch { /* that is a no */ } finally { clearTimeout(slow); }
     return may ? { id: b.row.id } : { id: f.brainId, note: `"${b.row.name}" was not used, so ${by}.` };
   };
 
   // ---------- the steps
 
   const end = (f: Flow, state: 'done' | 'failed' | 'stopped') => {
-    f.state = state; f.turn++; f.ac?.abort(); f.ac = undefined; f.jobId = undefined;
+    f.state = state; f.turn++; f.ac?.abort(); f.ac = undefined; f.jobId = f.by = undefined;
     for (const s of f.steps) if (s.state === 'running' || s.state === 'waiting' || s.state === 'todo') { s.state = 'skipped'; if (s.id === 'check') delete s.note; }
     f.context = undefined;
     tools.jobEnded(f.id);
@@ -117,13 +119,16 @@ function install(d: PartDeps) {
 
   const start = async (f: Flow, id: 'plan' | 'build' | 'look', again?: Again) => {
     const step = stepOf(f, id)!, turn = ++f.turn, ac = f.ac = new AbortController();
-    f.state = 'running'; Object.assign(step, { state: 'running', note: undefined, jobId: undefined, model: undefined, online: undefined, company: undefined });
+    core.parts.team?.joins(f.id);
+    f.state = 'running'; f.by = f.cut = undefined; Object.assign(step, { state: 'running', note: undefined, jobId: undefined, model: undefined, online: undefined, company: undefined });
     tell(f);
     // Atlas is closing: what is under way stays on disk as it is, and nothing new begins.
     const late = () => jobs.closing || f.turn !== turn || f.state !== 'running';
     try {
-      const who = await pick(f, step, ac.signal); if (late()) return;
       const changed = id === 'look' ? await changedIn(f) : { files: [], known: false }; if (late()) return;
+      let who = await pick(f, step, ac.signal); if (late()) return;
+      // Right before anything goes to it: is it still allowed?
+      if (who.id !== f.brainId && !holds(f, who.id)) who = { id: f.brainId, note: `"${nameOf(who.id) ?? 'The chosen model'}" may not be used any more, so it was not.` };
       // The question may have waited for minutes: the workspace is looked at again.
       const w = ready(f.workspaceId, f.kind, who.id);
       const messages: ChatMessage[] = [{ role: 'user', content: id === 'plan' ? planAsk(f.goal, f.context, again) : id === 'build' ? workAsk(f.goal, f.plan ?? '', f.context) : planAsk(f.goal, f.context) }];
@@ -131,6 +136,8 @@ function install(d: PartDeps) {
       else messages.unshift({ role: 'system', own: true, content: id === 'plan' ? planOrder(f.kind, w.name) : lookOrder(f.kind, w.name, changed.files, changed.known) });
       const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look') }) });
       if (id === 'build' && f.far) job.touchedBy ??= f.far;       // before its first step: that waits for a turn
+      if (who.id !== f.brainId) f.by = who.id;
+      core.parts.team?.joins(f.id, job.id);
       f.jobId = step.jobId = job.id; step.note = who.note;
       onJob(job);
       tell(f);
@@ -142,6 +149,8 @@ function install(d: PartDeps) {
   const onJob = (job: Job) => {
     if (job.helperOf) return;
     const f = flowOf(job), step = f?.steps.find(s => s.jobId === job.id); if (!f || !step || job.result) return;
+    // The owner took the permission back, or allows less by now: it ends here, not after the last word.
+    if (!f.cut && !holds(f)) { f.cut = `Stopped, because "${job.brainName}" may not be used here any more.`; void jobs.stopJob(job.id); return; }
     who(step, job);
     f.held = (job.state === 'queued' || job.state === 'paused') && core.ownerSwitch.state !== 'open';
     if (step.id === 'build') {
@@ -161,7 +170,7 @@ function install(d: PartDeps) {
     who(step, job); f.held = false;
     const said = job.partial.trim(); f.jobId = undefined;
     if (step.id !== 'plan' && said) f.answer = said;
-    if (job.result === 'stopped') { stopped(step, job); end(f, 'stopped'); return; }
+    if (job.result === 'stopped') { stopped(step, job); if (f.cut) step.note = step.note!.replace('Stopped.', f.cut); end(f, 'stopped'); return; }
     if (job.result !== 'ok') { failed(f, step, job.detail || 'The model gave no answer.'); return; }
     if (step.id !== 'plan') {
       step.state = 'done';
@@ -169,7 +178,7 @@ function install(d: PartDeps) {
       end(f, 'done'); return;
     }
     const { plan, cut } = planFrom(said);
-    f.plan = plan; f.far = job.touchedBy ?? job.ranOn; f.state = step.state = 'waiting';
+    f.plan = plan; f.far ??= job.touchedBy ?? job.ranOn; f.state = step.state = 'waiting';
     const note = !plan ? 'The model wrote no plan. Write one yourself, say what you want and have it made anew, or stop.' : cut ? 'The plan was very long, so only its first part is kept. Read it before you say go.' : '';
     if (note) step.note = [step.note, note].filter(Boolean).join(' ');
     tell(f);
@@ -208,6 +217,7 @@ function install(d: PartDeps) {
     setImmediate(() => { if (jobs.closing || !all.size) return; const there = new Set(workspaces.list().map(w => w.id)); for (const f of [...all.values()]) if (!there.has(f.workspaceId)) { void stop(f).catch(() => {}); forget(f); } });
   };
   const paused = () => { for (const f of all.values()) { const j = f.jobId ? jobs.live.get(f.jobId) : undefined; if (j) onJob(j); } };
+  core.parts.team?.onChange(paused);
   jobs.on('job', onJob); jobs.on('finished', onFinished); core.ownerSwitch.on('change', paused);
 
   // ---------- what the screens ask for
@@ -245,6 +255,7 @@ function install(d: PartDeps) {
       if (!plan) throw d.fail(400, 'The plan is empty. Write what should be done, or stop.');
       ready(f.workspaceId, f.kind, f.brainId);
       f.plan = plan; const step = stepOf(f, 'plan')!; step.state = 'done'; delete step.note;
+      core.parts.team?.again(f.id);
       await begun(start(f, 'build'));
       return view(f);
     },
@@ -253,6 +264,7 @@ function install(d: PartDeps) {
       const b = await d.readJson(req), f = waiting(m[1]), say = text(b.say, MOST_TYPED, 'What should be different'), plan = b.plan === undefined ? f.plan ?? '' : text(b.plan, MOST_TYPED, 'The plan');
       if (!say) throw d.fail(400, 'Say what should be different');
       ready(f.workspaceId, f.kind, f.brainId);
+      core.parts.team?.again(f.id);
       await begun(start(f, 'plan', { plan: plan || '(none)', say }));
       return view(f);
     },

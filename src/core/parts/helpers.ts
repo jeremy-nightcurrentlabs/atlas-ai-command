@@ -138,11 +138,12 @@ function install(d: PartDeps) {
         if (j.result === 'ok' && h.role === 'checker') seen.found = verdictOf(j.partial);
         if (JSON.stringify(seen) !== was) jobs.emit('job', parent);
         if (!j.result) { if (picked && !cut && !team.still(ctx.workspaceId, chosen, ctx)) { cut = true; stop(); } return; }
-        pages.delete(job.id); jobs.off('job', look); ctx.signal.removeEventListener('abort', stop);
+        pages.delete(job.id); jobs.off('job', look); unwatch?.(); ctx.signal.removeEventListener('abort', stop);
         // Kept now: a finished job is emptied after a few minutes, and on one card the others may still be at work by then.
         resolve({ result: j.result, detail: j.detail, partial: j.partial, changed: j.changed, touchedBy: j.touchedBy, ranOn: j.ranOn, messages: j.messages });
       };
       const stop = () => { void jobs.stopJob(job.id); };
+      const unwatch = picked ? team.onChange(() => look(job)) : undefined;
       jobs.on('job', look); ctx.signal.addEventListener('abort', stop);
       look(job);
       if (ctx.signal.aborted) stop();

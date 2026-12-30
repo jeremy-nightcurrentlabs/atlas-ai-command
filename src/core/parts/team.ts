@@ -77,8 +77,14 @@ function install(d: PartDeps) {
   const said = new Map<string, Map<string, 'yes' | string>>();   // for each answer: 'yes', or why not, for each model that was asked about
   const waiting = new Map<string, Promise<string>>();            // questions of an answer that wait right now
   const asked = new Map<string, number>();                       // questions to the expert in each answer
-  tools.on('job ended', (id: string) => { said.delete(id); asked.delete(id); });
+  /** Work in several answers (parts/flows.ts): the ones under way, and which of them an answer belongs to. A yes counts for all of it. */
+  const flows = new Set<string>(), partOf = new Map<string, string>();
+  tools.on('job ended', (id: string) => { said.delete(id); asked.delete(id); flows.delete(id); partOf.delete(id); });
   const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId;
+  /** What a yes is kept under. */
+  const yesOf = (ctx: ToolCtx) => { const id = answerOf(ctx); return id && (partOf.get(id) ?? id); };
+  /** Called when the owner chose something else here, so that what is under way is looked at again at once. */
+  const watchers = new Set<() => void>();
   /** What stands in the way whatever the owner would say. '': nothing. */
   const barrier = (wsId: string, ctx: ToolCtx): string => {
     const def = tools.get(ASK);
@@ -98,7 +104,7 @@ function install(d: PartDeps) {
     description: 'Atlas asks you with this before a model on the internet does a part of the work in one of your projects. Models cannot use it themselves.',
     parameters: { type: 'object', required: ['model', 'company', 'part', 'project'], properties: { model: { type: 'string' }, company: { type: 'string' }, part: { type: 'string' }, project: { type: 'string' }, about: { type: 'string' } } },
     available: ctx => own.has(ctx),
-    summary: a => `Let the online model "${a.model}" ${a.part}. Your request and code from the project "${a.project}" are sent to ${a.company} over the internet. A yes counts until this answer is finished.`,
+    summary: a => `Let the online model "${a.model}" ${a.part}. Your request and files of the project "${a.project}", such as its code and README, are sent to ${a.company} over the internet. A yes counts for everything it is chosen for here, until this work is finished.`,
     detail: a => a.about ?? '',
     run: async () => 'yes',
   });
@@ -110,7 +116,7 @@ function install(d: PartDeps) {
   };
   /** Why this model may not be used for this answer now. '': it may. 'stopped': the answer was stopped while the question waited. */
   const why = async (wsId: string, b: Brain, ctx: ToolCtx, part: TeamPart | 'work', about?: string): Promise<string> => {
-    const print = printOf(b), id = answerOf(ctx);
+    const print = printOf(b), id = yesOf(ctx);
     if (!await goesOut(b)) { try { await safety.allowBrain(b); return ''; } catch { return 'your safety setting does not allow it'; } }
     const no = barrier(wsId, ctx); if (no) return no;
     if (get(wsId).online === 'always') return '';
@@ -125,7 +131,7 @@ function install(d: PartDeps) {
       }
       const got = await question;
       if (got === 'stopped' || ctx.signal.aborted) return 'stopped';
-      if (id && jobs.live.has(id)) said.set(id, (said.get(id) ?? new Map()).set(print, got));
+      if (id && (jobs.live.has(id) || flows.has(id))) said.set(id, (said.get(id) ?? new Map()).set(print, got));
       if (got !== 'yes') return got;
     }
     // Minutes may have passed: the choice, the safety setting and the model itself are looked at once more.
@@ -150,13 +156,18 @@ function install(d: PartDeps) {
   /** Does what the yes rested on still hold? Asked while the model works, so that a stricter choice counts at once. */
   const still = (wsId: string, brainId: string, ctx: ToolCtx): boolean => {
     const b = brains.get(brainId); if (!b) return false;
-    return !online(b) || (!barrier(wsId, ctx) && (get(wsId).online === 'always' || said.get(answerOf(ctx) ?? '')?.get(printOf(b)) === 'yes'));
+    return !online(b) || (!barrier(wsId, ctx) && (get(wsId).online === 'always' || said.get(yesOf(ctx) ?? '')?.get(printOf(b)) === 'yes'));
   };
   const brainFor = (part: TeamPart, wsId: string, fallbackId: string): string => {
     const t = get(wsId), id = t[part];
     return id && !(t.online === 'never' && online(brains.get(id))) ? id : fallbackId;
   };
   core.parts.team = { get, brainFor, allowed, still, note, online: (id: string) => online(brains.get(id)),
+    /** Work in several answers: it begins, or one more answer (jobId) belongs to it. It is over with tools.jobEnded(flowId). */
+    joins(flowId: string, jobId?: string) { flows.add(flowId); if (jobId) partOf.set(jobId, flowId); },
+    /** The owner pressed a button that starts a part anew, so what got no yes before may be asked again. */
+    again(flowId: string) { for (const [print, was] of said.get(flowId) ?? []) if (was !== 'yes') said.get(flowId)!.delete(print); tools.askAgain(flowId); },
+    onChange(look: () => void): () => void { watchers.add(look); return () => { watchers.delete(look); }; },
     /** The model for a part of a running answer: the chosen one when it may be used, or else the one it would have been. */
     async pick(part: TeamPart, wsId: string, fallbackId: string, ctx: ToolCtx, about?: string): Promise<string> {
       const id = brainFor(part, wsId, fallbackId), job = jobs.live.get(answerOf(ctx) ?? '');
@@ -230,9 +241,9 @@ function install(d: PartDeps) {
     const all = saved(), here = new Set(core.workspaces.list().map(x => x.id)), was = get(w.id);
     if (PARTS.some(p => was[p] !== next[p]) || was.online !== next.online) {
       store.setSetting(KEY, { ...Object.fromEntries(Object.entries(all).filter(([id]) => here.has(id))), [w.id]: next });
-      if (was.online !== next.online) store.logChange('owner', `Online models in the project "${line(w.name)}": ${{ ask: 'Atlas asks each time', always: 'always allowed', never: 'never used' }[next.online]}`, null, null);
+      if (was.online !== next.online) store.logChange('owner', `Online models in the project "${line(w.name)}": ${{ ask: 'Atlas asks each time', always: 'always allowed', never: 'used only where you pick one yourself' }[next.online]}`, null, null);
       if (PARTS.some(p => was[p] !== next[p])) store.logChange('owner', `Which model does which part was changed in the project "${line(w.name)}"`, null, null);
-      changed();
+      changed(); for (const look of [...watchers]) look();
     }
     return view(w.id);
   };

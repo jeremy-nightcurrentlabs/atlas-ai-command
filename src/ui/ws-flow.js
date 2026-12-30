@@ -309,10 +309,12 @@ export function flowDesk(o) {
     if (!job) {
       if (!isEnded(turn.flow)) return;
       turn.done = true;
-      if (turn.flow.state === 'done') turn.note = 'Atlas was closed since, so the words of this answer are gone. Your files are as it left them.';
+      turn.text = turn.flow.answer || turn.text;
+      if (turn.flow.state === 'done' && !turn.text) turn.note = 'Atlas was closed since, so the words of this answer are gone. Your files are as it left them.';
       o.redraw(turn.flow.workspaceId);
     } else if (job.result) {
-      if (!isPlanJob(turn.flow, jobId)) o.answered(job);
+      // A job is emptied a few minutes after it ends. The flow keeps the words.
+      if (!isPlanJob(turn.flow, jobId)) o.answered({ ...job, text: job.text || turn.flow.answer });
     } else if ((job.text || '').length > turn.text.length) {
       turn.text = job.text;
       turn.bodyKey = '';

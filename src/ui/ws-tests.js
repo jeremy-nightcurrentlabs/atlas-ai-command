@@ -34,7 +34,7 @@ export function makeTests(o) {
 
   async function run(body = {}, btn = null) {
     if (busy()) return;
-    if (wsId !== o.id()) { now = null; await load(); }
+    if (!now || wsId !== o.id()) { now = null; await load(); }
     if (!now?.can) { draw(); return; }
     await act(btn, async () => { now.last = await api(`/api/ide/${o.id()}/tests`, { method: 'POST', body, pinFor: 'run the tests' }); draw(); o.changed(); });
   }

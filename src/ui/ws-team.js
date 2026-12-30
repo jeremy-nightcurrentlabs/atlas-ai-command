@@ -12,9 +12,9 @@ export const PARTS = [
   { id: 'expert', name: 'Hard questions', sub: 'A stronger model the others may ask', own: 'Nobody' },
 ];
 const PERMIT = [
-  { id: 'ask', name: 'Ask me each time', sub: 'Atlas asks before code goes out. One yes counts for that answer.' },
+  { id: 'ask', name: 'Ask me each time', sub: 'Atlas asks before code goes out. One yes counts until that work is finished.' },
   { id: 'always', name: 'Always in this project', sub: 'Atlas does not ask again. If you have a PIN, it is needed for this.' },
-  { id: 'never', name: 'Never', sub: 'No code goes out. The model you ask does that part instead.' },
+  { id: 'never', name: 'Never', sub: 'No part goes to an online model by itself. If you choose one in the box yourself, it is still used.' },
 ];
 
 /** The mark on whatever runs on the internet, with the company behind it. short: the company is only said when one points at it. */
@@ -194,8 +194,8 @@ export function teamDesk(o) {
     line(id, name) {
       const now = known.get(id);
       if (!now) return null;
-      // One line for each model, however many parts it does.
-      const given = Map.groupBy(teamWords(now.team, now.choices), x => x.model);
+      // Only what may leave this PC is always in sight: one line for each online model. The rest is behind the button.
+      const given = Map.groupBy(now.team.online === 'never' ? [] : teamWords(now.team, now.choices).filter(x => x.model.online), x => x.model);
       return [
         h('button', {
           type: 'button',
@@ -214,7 +214,7 @@ export function teamDesk(o) {
                   { class: 'ws-team-who' },
                   `${andList(parts.map((x, i) => (i ? x.part.toLowerCase() : x.part)))}: `,
                   h('span', { translate: 'no', text: model.name }),
-                  model.online && now.team.online !== 'never' ? onlineMark(model.company, true) : null,
+                  onlineMark(model.company, true),
                 ),
               ),
             )

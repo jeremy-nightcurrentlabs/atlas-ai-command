@@ -10,7 +10,7 @@ function install({ core, routes, readJson, pin, fail, changed }: PartDeps) {
   const keys = new OnlineKeys({ file: path.join(core.paths.root, 'online-keys.json'), allowed: online });
   setOnlineKeys(keys);
   const which = (m: RegExpMatchArray): ProviderId => { if (!isProvider(m[1])) throw fail(404, 'Atlas does not know that company.'); return m[1]; };
-  const needOnline = (p: ProviderId) => { if (!online()) throw fail(403, `${PROVIDERS[p].company} works on the internet, and your safety setting does not allow that. You can change this on the Safety screen.`); };
+  const needOnline = (p: ProviderId) => { if (!online()) throw fail(403, `${PROVIDERS[p].company} works on the internet, and your safety setting does not allow that. You can change this in Settings.`); };
   const models = async (p: ProviderId, key?: string) => {
     needOnline(p);
     if (!key && !keys.get(p)) throw fail(409, `There is no key for ${PROVIDERS[p].company} yet.`);
