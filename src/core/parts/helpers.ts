@@ -216,7 +216,8 @@ function install(d: PartDeps) {
     const files = (job.changed ?? []).filter(f => CODE.test(f));
     if (!job.check || job.helperOf || !files.length || (job.checks ?? 0) >= MOST_CHECKS) return null;
     // Every line was confirmed by the checks the model thought of itself. What it did not think of nobody has tried: so somebody who never saw the code uses the page once.
-    const settled = !!core.parts.plan?.settled?.(job), page = settled ? core.parts.plan.page(job) : undefined;
+    // Off unless the owner's setting says otherwise: on 16 saved pages Qwen4 found the faults of 3 of 8 faulty ones, blamed one good page, and took seven and a half minutes for each. (Dec 30, 2026)
+    const settled = !!core.parts.plan?.settled?.(job), page = settled && core.store.getSetting('pages.useFinished', false) === true ? core.parts.plan.page(job) : undefined;
     if (settled && (!page || used.has(job.id) || !canTry(ctx))) return null;
     if (!tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).some(t => t.name === 'use_helpers')) return null;
     // The request, and what the person added while the work went on. What Atlas said in between is not part of it.

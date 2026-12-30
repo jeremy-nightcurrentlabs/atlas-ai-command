@@ -339,7 +339,8 @@ test('a page whose list Atlas confirmed is used once by somebody who never saw i
   try {
     const line = (n: number) => ({ what: `key ${n} switches the lights`, done: true, page: 'show.html', steps: [`press ${n}`], expect: 'looks changed' }), yes = trial(view('a'), view('b', 9)), seen: any[] = [];
     b.core.jobs.on('job', (j: any) => { if (j.helperOf && !seen.includes(j)) seen.push(j); });
-    const go = async (check: boolean) => { b.state.next = [yes, yes, yes]; return finished(b.core, b.core.jobs.submitText({ brainId: b.brain, messages: [{ role: 'user', content: [b.write('show.html', `<p>${check}</p>`), b.plan(line(1), line(2), line(3)), 'report'].join(' then ') }], tools: true, check, workspaceId: b.ws, space: 'workspace' }).id, 110_000); };
+    let n = 0; const go = async (check: boolean) => { b.state.next = [yes, yes, yes]; return finished(b.core, b.core.jobs.submitText({ brainId: b.brain, messages: [{ role: 'user', content: [b.write('show.html', `<p>${++n}</p>`), b.plan(line(1), line(2), line(3)), 'report'].join(' then ') }], tools: true, check, workspaceId: b.ws, space: 'workspace' }).id, 110_000); };
+    assert.equal((await go(true) as any).helpers, undefined, 'off unless the owner wants it'); b.core.store.setSetting('pages.useFinished', true);
     const j: any = await go(true); assert.equal(j.result, 'ok', j.detail); assert.equal(j.helpers.length, 1, 'once');
     const [order, task] = seen[0].messages; assert.match(order.content, /cannot see its code/); assert.match(task.content, /The page to use: show\.html$/); assert.doesNotMatch(task.content, /Go through these one by one/, 'the list of the one who made it stays out');
     assert.deepEqual([...seen[0].useTools].sort(), ['calculate', 'try_page'], 'no tool that shows code');

@@ -15,7 +15,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Review what Atlas changed:** go through the changes of an answer file by file, and put back what you do not want.
 - **Find your way in the code:** Ctrl+P opens a file by a few letters of its name, Ctrl+Shift+P lists all you can do, and you can go to where a name is defined or used.
 - The columns of the Workspace stay side by side in smaller windows and with larger letters.
-- **A finished page is used by somebody who has not seen its code:** when a model has built or changed a web page and its own checks all pass, a second helper gets only your request and the page, and uses it with mouse and keys like a person. What does not work goes back to be repaired. A made-up mouse event no longer counts as proof that something can be dragged or clicked.
+- **A made-up mouse event no longer counts as proof** that something on a page can be dragged or clicked: the model has to try it with a real mouse, like a person.
 - **Tests written from your request alone are now off:** in nine finished jobs where such tests failed, they led to no repair and once to a page of results that was right before and wrong after.
 - **The README counts:** before its first step in a workspace, a model is told what the project's README says about how the program must behave. Rules that stand only there were often missed.
 - **Long jobs are checked and repaired:** when the steps of a long coding job run out, its work is still checked, and it gets some more steps to repair what the check found. It no longer spends its last steps on taking out tests.
