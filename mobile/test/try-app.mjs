@@ -195,7 +195,28 @@ try {
   step('Opened again, the app goes straight to the PC and is still signed in');
   assert.ok(JSON.parse(await ask('asked')).includes('POST /api/join'));
 
+  // What follows is in parts: when one fails, the others are still tried, so that one run tells as much as it can.
+  let failed = 0;
+  const part = async (name, what) => {
+    try { await what(); } catch (e) {
+      failed++; console.log(`✗ ${name}: ${e.message}`); await look(name);
+      await app.again().catch(x => console.log('It did not start again:', x.message));
+    }
+  };
+  /** Everything that helps to see why, in the log itself. It is all from a pretend PC. */
+  const look = async name => {
+    console.log('What the PC was asked last:', JSON.parse(await ask('asked')).slice(-12).join(', '));
+    console.log('On the page:', await run(`const seen = id => { const e = document.getElementById(id); return id + (e ? e.hidden ? ' hidden' : ' shown' : ' missing'); };
+      const hello = await Promise.race([fetch('/api/hello').then(async r => r.status + ' ' + (await r.text()).slice(0, 200), e => 'failed: ' + e.message), new Promise(r => setTimeout(r, 5000, 'no answer in 5 seconds'))]);
+      return [location.href, document.visibilityState, document.hasFocus() ? 'has focus' : 'no focus', ...['join', 'room', 'ask'].map(seen), document.getElementById('status')?.textContent, document.getElementById('problem')?.textContent, 'hello: ' + hello].join(' | ');`).catch(x => x.message));
+    if (app.adb) console.log(app.adb('shell', 'dumpsys activity activities | grep -E "ResumedActivity|isSleeping" | head -8; dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -4; uptime; top -b -n 1 -m 8 | tail -10'));
+    await app.picture(`failed-${name}`).catch(() => {});
+    // The pictures cannot be fetched from everywhere, the log can.
+    if (app.adb) console.log(`picture of ${name}: ${fs.readFileSync(path.join(pictures, `failed-${name}.png`)).toString('base64')}`);
+  };
+
   // The owner's own phone: a guest signs out, and the owner's code opens another page.
+  await part('owner', async () => {
   await run(`document.getElementById('sign-out').click();`);
   await until('the page to join', () => run(`return !document.getElementById('join').hidden`));
   assert.equal(await run(`return document.querySelector('.mg-lamp') === null`), true, 'a guest never sees the page of the owner');
@@ -214,13 +235,16 @@ try {
   await until('the owner, still signed in', () => run(`return document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`), 60_000);
   await app.picture('8-owner');
   step('With the code for the owner\'s phone it shows what Atlas is doing, answers a question, and stays signed in');
+  });
 
   // At home without Tailscale: the PC encrypts with a certificate of its own, and proves it with the code.
   const toList = async () => { await run(`setTimeout(() => document.getElementById('atlas-pcs').click(), 300);`); await until('the list', () => run(`return location.href !== ${JSON.stringify(link)} && !location.href.startsWith('https://${host}') && !!document.getElementById('pcs') && !document.getElementById('pcs').hidden`)); await sleep(800); };
   const needsCode = () => run(`return !document.getElementById('code-field').hidden && document.getElementById('problem').textContent`);
   const enter = c => run(`document.getElementById('app-code').value = ${JSON.stringify(c)}; document.getElementById('add').requestSubmit();`);
+  let home;
+  await part('home', async () => {
   await toList();
-  const home = await ask('home'); assert.equal(home, `https://${host}/`);
+  home = await ask('home'); assert.equal(home, `https://${host}/`);
   await run(`document.querySelector('li.pc .open').click();`);
   assert.match(await until('the question for a code', needsCode), /certificate of its own/);
   await enter('MINE-AAAA-BBBB-CCCC-DDDD');
@@ -245,8 +269,10 @@ try {
   await app.again();
   await until('the owner at home, still signed in', () => run(`return location.href === ${JSON.stringify(home)} && document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`), 60_000);
   step('At home it needs no Tailscale: the code proves the PC, the line is encrypted, and the phone stays signed in');
+  });
 
   // Another certificate at the same address: the app says so, and the web view itself refuses it too.
+  await part('changed', async () => {
   await ask('home');
   await run(`setTimeout(() => location.reload(), 300);`); await sleep(3000);
   assert.notEqual(await run(`return document.querySelector('.mg-lamp')?.textContent ?? ''`).catch(() => ''), 'Atlas is running', 'the web view must refuse another certificate');
@@ -256,6 +282,8 @@ try {
   await enter(await ask('phone'));
   await until('the PC with its new certificate', () => run(`return location.href === ${JSON.stringify(home)} && !document.getElementById('join').hidden || document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`));
   step('Another certificate at that address is refused, until a new code proves it');
+  });
+  if (failed) throw new Error(`${failed} of the last 3 parts failed`);
   console.log('Everything worked.');
 } catch (e) {
   if (e !== DONE) {
