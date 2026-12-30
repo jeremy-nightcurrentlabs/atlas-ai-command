@@ -3,6 +3,7 @@
 import { h, toast, api, dur, swap } from './util.js';
 import { icon } from './icons.js';
 import { languageWord } from './ws-editor.js';
+import { onlineMark } from './ws-team.js';
 
 /** Copies text, with a second way for windows where the first is not allowed. */
 export async function copyText(text, what = 'Copied') {
@@ -55,15 +56,16 @@ export function codeBar(block, pre, o = {}) {
 }
 
 const HELPER = { builder: ['Builder', 'Building'], looker: ['Looker', 'Looking something up'], checker: ['Checker', 'Checking the work'], tester: ['Tester', 'Writing tests from your request alone'], repairer: ['CodeForge', 'Working on the code'] };
-/** The helpers a model started for an answer: what each is doing now, or how it ended. */
-export function helperLines(helpers) {
+/** The helpers a model started for an answer: what each is doing now, or how it ended, and which model it is. companyOf(name): the company behind an online model. */
+export function helperLines(helpers, companyOf = () => '') {
   if (!helpers?.length) return null;
   return h('ul', { class: 'helpers', 'aria-label': 'Helpers of this answer' }, helpers.map(p => {
     const [name, busy] = HELPER[p.role] || ['Helper', 'Working'];
     const words = p.state === 'running' ? (p.doing ? `${busy}: ${p.doing}` : busy) : p.state === 'queued' ? 'Waiting for its turn' : p.state === 'paused' ? 'Paused'
       : p.state === 'done' ? (p.found === 'good' ? 'Found nothing wrong' : p.found === 'problems' ? 'Found problems' : 'Finished') : p.state === 'stopped' ? 'Stopped' : 'Did not finish';
     return h('li', { class: p.state }, icon(p.state === 'done' ? (p.found === 'problems' ? 'info' : 'check') : p.state === 'failed' || p.state === 'stopped' ? 'cross' : 'people', 15),
-      h('span', {}, h('strong', { text: name }), p.where ? ` on ${p.where}` : '', `: ${words}`));
+      h('span', {}, h('strong', { text: name }), p.where ? ` on ${p.where}` : '', `: ${words}`,
+        p.model ? h('span', { class: 'helper-model' }, h('span', { translate: 'no', text: p.model }), p.online ? onlineMark(companyOf(p.model)) : null) : null));
   }));
 }
 
