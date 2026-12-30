@@ -82,15 +82,80 @@ def example_weights(lengths):
     return np.repeat(sizes.mean() / sizes, sizes).astype('f')
 
 
-def guarded_step(base_scores, previous_scores, scores, previous_loss, loss):
+def contrast_targets(batch):
+    """Only training rows can supply an alternative token at a shared prefix."""
+    targets = np.full(sum(len(r['labels']) for r in batch), -1, dtype=np.int64)
+    offset = 0
+    for row in batch:
+        for key in ('choice', 'second'):
+            pair = row.get(key)
+            if pair is None:
+                continue
+            i, wrong = pair['index'], pair['rejected']
+            if (type(i) is not int or not 0 <= i < len(row['labels']) or
+                    type(wrong) is not int or not 0 <= wrong < VOCAB or wrong == row['labels'][i]):
+                raise ValueError('Invalid repair preference')
+            if targets[offset + i] >= 0:
+                raise ValueError('Duplicate comparison')
+            targets[offset + i] = wrong
+        offset += len(row['labels'])
+    return targets
+
+
+def calibrate_pair(logits, good, bad, gap):
+    """Replace only the odds within this pair, preserving joint probability."""
+    if (type(gap) not in (float, int) or not np.isfinite(gap) or abs(gap) > 80
+            or not 0 <= bad < len(logits)-1 or good == bad):
+        raise ValueError('Invalid measured repair odds')
+    joint = np.logaddexp(logits[good], logits[bad])
+    logits[good] = joint - np.logaddexp(0., -gap)
+    logits[bad] = joint - np.logaddexp(0., gap)
+
+
+def decision_weights(lengths, reference_loss):
+    """Emphasize uncertain decisions without letting a long file dominate.
+
+    The stock probabilities are constants. A token near 50% receives up to
+    six times the relative weight of an obvious token in the same exercise.
+    Preserve a floor for hard targets and keep each example's total equal.
+    """
+    p = np.exp(-reference_loss)
+    importance = .2 + 4 * p * (1 - p)
+    totals = np.add.reduceat(importance, np.cumsum([0] + lengths[:-1]))
+    return (importance * np.repeat(np.mean(lengths) / totals, lengths)).astype('f')
+
+
+def add_preference_gradient(gradient, logits, positive, negative, weight):
+    """Derivative of weight * softplus(wrong - correct) on labelled pairs."""
+    rows = np.flatnonzero(negative >= 0)
+    good, bad = positive[rows], negative[rows]
+    diff = logits[rows, bad] - logits[rows, good]
+    amount = (weight if np.isscalar(weight) else weight[rows]) * np.exp(-np.logaddexp(0, -diff))
+    gradient[rows, good] -= amount
+    gradient[rows, bad] += amount
+
+
+def validation_average(values, sizes):
+    per_example = np.add.reduceat(values, np.cumsum([0] + sizes[:-1])) / sizes
+    # Training splits each batch evenly between general and specialist work.
+    if len(sizes) > 32:
+        return .5 * (per_example[:32].mean() + per_example[32:].mean())
+    return per_example.mean()
+
+
+def guarded_step(base_scores, previous_scores, scores, previous_loss, loss, transfer=False):
     if not loss + 1e-5 < previous_loss:
         return False
+    if transfer and len(scores) > 4:
+        for group in (slice(0, 4), slice(4, None)):
+            if sum(s['loss'] for s in scores[group]) > sum(s['loss'] for s in previous_scores[group]):
+                return False
     return all(s['exact'] >= ref['exact'] and s['loss'] <= ref['loss'] + .005
                for baseline in (base_scores, previous_scores)
                for s, ref in zip(scores, baseline))
 
 
-def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
+def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False, contrast=False):
     tx, ty, train_lengths = unpack(batch)
     weights = example_weights(train_lengths) if balanced else None
     vx, vy, lengths = valid
@@ -105,12 +170,28 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
     else:
         a = rng.normal(0, .05, (RANK, WIDTH)).astype('f')
         b0 = np.zeros((VOCAB, RANK), '<f2')
-    active = np.unique(np.concatenate([ty, vy, np.flatnonzero(np.any(b0 != 0, axis=1))]))
-    frozen = ~np.isin(active, ty)
+    negative = contrast_targets(batch) if contrast else np.full(train, -1, dtype=np.int64)
+    paired = negative >= 0
+    pair_weight = np.repeat([.125 if r.get('second') else .25 for r in batch], train_lengths)
+    pair_weight *= train / len(train_lengths)
+    trained = np.concatenate([ty, negative[paired]])
+    active = np.unique(np.concatenate([trained, vy, np.flatnonzero(np.any(b0 != 0, axis=1))]))
+    frozen = ~np.isin(active, trained)
+    negative[paired] = np.searchsorted(active, negative[paired])
     b = b0[active].astype('f')
     x = np.concatenate([tx, vx])
     y = np.searchsorted(active, np.concatenate([ty, vy]))
     base, outside_max = project(mm, head, x, active)
+    calibrated = 0
+    if contrast:
+        # Use engine measurements only on the matching one-token review
+        # plus end marker. Never calibrate validation rows or exam scores.
+        for i, row in zip(np.cumsum([0] + train_lengths[:-1]), batch):
+            if 'baselineGap' in row:
+                if len(row['labels']) != 2 or not paired[i]:
+                    raise ValueError('Expected single-decision review')
+                calibrate_pair(base[i], y[i], negative[i], row['baselineGap'])
+                calibrated += 1
     x /= scale
     if balanced:
         origin_a, origin_b = a.copy(), b.copy()
@@ -148,6 +229,8 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
             p[target] -= 1
             if balanced:
                 p *= weights[ix, None]
+                if contrast:
+                    add_preference_gradient(p, z, y[ix], negative[ix], pair_weight[ix])
             g = p[:, :-1] / len(ix)
             da = mm.mul(mm.mul(g, b).T, h)
             db = mm.mul(g.T, hidden)
@@ -167,7 +250,16 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
     stock_hits, previous_hits, candidate_hits = [], [], []
     stock = score(test, True, stock_hits)
     previous = score(test, hits=previous_hits)
-    initial = score(np.arange(train)).mean()
+    train_ids = np.arange(train)
+    if contrast:
+        if not balanced:
+            raise ValueError('Repair preferences require balanced training')
+        weights = decision_weights(train_lengths, score(train_ids, stock=True))
+
+    def average(values, sizes):
+        return validation_average(values, sizes) if contrast else values.mean()
+
+    initial = average(score(train_ids), train_lengths)
     order = rng.permutation(train)
     for i in range(0, train, 96):
         loss(order[i:i+96], update=True)
@@ -186,7 +278,7 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
             trial_hits = []
             trial = score(test, hits=trial_hits)
             scores = subject_scores(lengths, trial, np.concatenate(trial_hits))
-            if guarded_step(before_scores, prior_scores, scores, previous.mean(), trial.mean()):
+            if guarded_step(before_scores, prior_scores, scores, average(previous, lengths), average(trial, lengths), contrast):
                 break
         a, b = proposed_a, proposed_b
     af = (a / scale).astype('<f2')
@@ -200,14 +292,17 @@ def round_fit(mm, head, valid, batch, start, dest, seed, rate, balanced=False):
         raise ValueError('Export mismatch')
     a, b = sa.astype('f') * scale, sb[active].astype('f')
     candidate = score(test, hits=candidate_hits)
-    final = score(np.arange(train)).mean()
+    final = average(score(train_ids), train_lengths)
     differences = np.add.reduceat(stock - candidate, np.cumsum([0] + lengths[:-1])) / lengths
     # Preserve the existing 32-example adapter history counters.
+    goal_changes = differences[32:]
     differences = differences[:32]
-    emit(before=stock.mean(), previous=previous.mean(), after=candidate.mean(), initial=initial, final=final,
+    emit(before=average(stock, lengths), previous=average(previous, lengths), after=average(candidate, lengths),
+         initial=initial, final=final, preferences=int(paired.sum()), calibrated=calibrated,
          subjects=dict(base=subject_scores(lengths, stock, np.concatenate(stock_hits)),
                        previous=subject_scores(lengths, previous, np.concatenate(previous_hits)),
                        candidate=subject_scores(lengths, candidate, np.concatenate(candidate_hits))),
+         goalWins=int((goal_changes > 1e-6).sum()), goalRegressions=int((goal_changes < -1e-6).sum()),
          stepFraction=fraction, tokens=train, heldTokens=len(test), sha256=hashlib.sha256(blob).hexdigest(),
          wins=int((differences > 1e-6).sum()), regressions=int((differences < -1e-6).sum()), **mm.report())
 
@@ -228,7 +323,8 @@ def main():
         topics = msg.get('topicCount', 0)
         if not isinstance(topics, int) or not 0 <= topics <= 5 or valid is None or len(valid[2]) != 32 + 4 * topics or len(msg['batch']) != 64:
             raise ValueError('Incomplete round')
-        round_fit(mm, head, valid, msg['batch'], msg['start'], Path(dest), msg['seed'], msg['rate'], msg.get('balanced') is True)
+        round_fit(mm, head, valid, msg['batch'], msg['start'], Path(dest), msg['seed'], msg['rate'],
+                  msg.get('balanced') is True, msg.get('contrast') is True)
 
 
 if __name__ == '__main__':

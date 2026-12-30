@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { attempts, optimize, probability, questions } from '../src/core/academy/deep.ts';
 import { diagnosticCases } from '../src/core/academy/diagnostic.ts';
+import { subjectsFor, topics, type Goal } from '../src/core/academy/goals.ts';
 import { probe } from '../src/core/academy/probes.ts';
 import { spawnSync } from 'node:child_process';
 import { interpreter } from '../src/core/academy/worker.ts';
@@ -21,6 +22,8 @@ test('layer checks reserve four families per subject and never reuse a fitting o
     }, new AbortController().signal, () => {});
     assert.equal(practice.size, 16);
     assert.deepEqual(new Set(training.map(instruction)), practice);
+    const mixed = questions(seed, true, 'fullstack').filter(q => !q.topic);
+    assert.deepEqual(new Set(mixed.map(instruction)), new Set(validation.map(instruction)));
     for (let subject = 0; subject < 4; subject++) {
       const held = validation.filter(q => q.subject === subject);
       const families = new Set(held.map(instruction));
@@ -29,6 +32,29 @@ test('layer checks reserve four families per subject and never reuse a fitting o
         assert.ok(!practice.has(family));
         assert.deepEqual(held.filter(q => instruction(q) === family).map(q => q.label).sort(), ['A', 'B']);
       }
+    }
+  }
+});
+
+test('web runs halve each general subject and use only the selected web topics', () => {
+  const goals: Goal[] = ['fullstack', 'frontend', 'backend', ['react'], ['data', 'ai', 'design', 'node']];
+  for (const held of [false, true]) {
+    const original = questions(17, held);
+    for (const goal of ['general', 'ai', ['ai']] as Goal[]) assert.deepEqual(questions(17, held, goal), original);
+    for (const goal of goals) {
+      const web = subjectsFor(goal).filter(t => t !== 'ai');
+      const rows = questions(17, held, goal);
+      assert.equal(rows.length, original.length);
+      assert.deepEqual(rows, questions(17, held, goal));
+      for (let subject = 0; subject < 4; subject++) {
+        const general = rows.filter(q => q.subject === subject);
+        assert.equal(general.map(q => q.label).sort().join(''), held ? 'AABB' : 'AB');
+        assert.ok(general.every(q => !q.topic && original.some(r => instruction(r) === instruction(q))));
+      }
+      const reviews = rows.filter(q => q.topic);
+      assert.equal(reviews.length, rows.length / 2);
+      assert.deepEqual(new Set(reviews.map(q => q.topic)), new Set(web));
+      for (const q of reviews) assert.equal(q.topic, web[q.subject - 4]);
     }
   }
 });
@@ -107,20 +133,81 @@ test('one subject regression vetoes improved aggregate layer loss', async () => 
   assert.equal(result.kept,false);
 });
 
-test('local confidence uses relative A/B mass and rejects missing evidence', async t=>{
+test('web scores alone can drive a gain within the original coordinate search budget', async () => {
+  const train = questions(73, false, 'frontend'), held = questions(73, true, 'frontend');
+  const calls: string[] = [];
+  const result = await optimize(73, async (q, s) => {
+    calls.push(q.prompt);
+    return q.topic ? .5 - s[1] : .7;
+  }, n => assert.equal(n, calls.length), 'frontend');
+  assert.equal(calls.length, attempts);
+  assert.deepEqual(calls, [...Array(13).fill(train), held, held].flat().map(q => q.prompt));
+  assert.deepEqual(result.scales, [0, -.25, 0]);
+  assert.ok(result.kept);
+  assert.deepEqual(result.subjects, ['Python tracing', 'JavaScript tracing', 'SQL results', 'Algorithm edge cases',
+    topics.design, topics.react]);
+  assert.deepEqual(result.before?.correct, [4, 4, 4, 4, 0, 0]);
+  assert.deepEqual(result.after?.correct, [4, 4, 4, 4, 8, 8]);
+});
+
+test('mixed validation vetoes a lost subject or increased loss in either half despite a large overall gain', async () => {
+  const held = new Set(questions(23, true, 'fullstack').map(q => q.prompt));
+  for (const web of [false, true]) {
+    for (const accuracy of [false, true]) {
+      const subject = web ? 7 : 2;
+      const result = await optimize(23, async (q, s) => {
+        if (!held.has(q.prompt) || !s[0]) return .6 + s[0];
+        if (accuracy) return q.subject === subject ? .49 : .85;
+        return Boolean(q.topic) === web ? .58 : .85;
+      }, () => {}, 'fullstack');
+      assert.ok(result.after!.loss + .005 < result.before!.loss);
+      if (accuracy) assert.equal(result.after!.correct[subject], 0);
+      else assert.deepEqual(result.after!.correct, result.before!.correct);
+      assert.equal(result.kept, false);
+    }
+  }
+});
+
+test('mixed search skips verification without improvement and rejects invalid web probabilities', async () => {
+  let calls = 0;
+  const result = await optimize(11, async () => .6, n => { calls = n; }, ['data']);
+  assert.equal(calls, 13 * 16);
+  assert.equal(result.kept, false);
+  assert.equal(result.before, undefined);
+  await assert.rejects(optimize(11, async q => q.topic ? 1.01 : .6, () => {}, 'backend'), /probability/);
+});
+
+test('local confidence accepts raw vocabulary scores but never normalizes a partial choice to certainty', async t=>{
   const signal = new AbortController().signal;
-  const q = {...questions(3,false)[0],label:'B' as const};
-  let top = [{token:'A',prob:.2},{token:'B',prob:.6}];
+  const q = questions(3,false)[0];
+  let top: unknown = [{token:'A',prob:.2},{token:'B',prob:.6}];
   t.mock.method(globalThis,'fetch',async(_url:string,init:RequestInit)=>{
     const body=JSON.parse(String(init.body));
     assert.deepEqual(body.lora.map((l:any)=>l.scale),[1,.125,0,-.25]);
     return Response.json({choices:[{message:{content:'A'},logprobs:{content:[{top_probs:top}]}}]});
   });
-  const ask=(url='http://127.0.0.1:9876')=>probability(url,q,[.125,0,-.25],signal);
-  assert.ok(Math.abs(await ask()-.75)<1e-6);
-  top=[];
-  await assert.rejects(ask(),/Invalid/);
-  await assert.rejects(ask('http://example.com'),/Local/);
+  const ask = (label: 'A' | 'B', url = 'http://127.0.0.1:9876') => probability(url,{...q,label},[.125,0,-.25],signal);
+  assert.ok(Math.abs(await ask('B') - .75) < 1e-6);
+  top = [{token:'other',prob:.7}, {token:'B',prob:.02}, {token:'A',prob:.08}];
+  assert.ok(Math.abs(await ask('A') - .8) < 1e-6);
+  top = [{token:'A',prob:.25}, {token:'B',prob:0}];
+  assert.equal(await ask('A'), 1);
+  for (const incomplete of [
+    [{token:'A',prob:.25}], [{token:'B',prob:.25}, {token:'other',prob:.75}],
+    [{token:'A',prob:.998}], [{token:'A',prob:.5}, {token:'A',prob:.5}],
+    [{token:'A',prob:.25}, {token:'B'}], [{token:'A',prob:1}, {token:'B',prob:null}],
+    [{token:'A',prob:0}, {token:'B',prob:0}], [{token:'A',prob:.9}, {token:'B',prob:.2}], [],
+  ]) {
+    top = incomplete;
+    await assert.rejects(ask('A'), /Invalid choice scores/);
+    await assert.rejects(ask('B'), /Invalid choice scores/);
+  }
+  for (const prob of [1, .999999]) {
+    top = [{token:'A',prob}];
+    assert.equal(await ask('A'), 1);
+    assert.equal(await ask('B'), 0);
+  }
+  await assert.rejects(ask('B','http://example.com'),/Local/);
 });
 
 test('SVD reconstructs a known low-rank matrix and packs negative layer scales with the original head', t=>{

@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Training Academy, learning from its own mistakes (experimental):** in a full-stack run, Atlas gives the model small repairs with a tested answer. What it gets wrong comes back in the next round, beside the right answer. When a check finds no gain, it goes back to the best version and takes smaller steps. The version kept is now the one that finishes more whole tasks. The coding test and your yes still decide whether an adapter is used.
+
 ## 0.1.0-beta.8 (2026-12-30)
 
 - **A new look for the phone:** the conversation now has the whole screen. The bar at the top and the box for your message are one slim line each, and everything else is in a menu. Answers show real headings, lists, tables and code. The conversation is still there after you close the app, and an answer that was cut off comes back by itself. The Overview fits on one screen. The app's own start page is new too, and on Android the back gesture leads to your PCs. The new look comes from the PC, so both the PC and the phone app need this version. It was tried on simulated phones only.

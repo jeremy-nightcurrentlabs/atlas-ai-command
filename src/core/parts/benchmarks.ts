@@ -8,6 +8,7 @@ import { engineAuth } from '../engines/key.ts';
 import { writeFileAtomic } from '../paths.ts';
 import { modelMark, STRENGTHS } from '../adapters.ts';
 import { answer, compare, integerRule, problems, type Problem } from '../academy/problems.ts';
+import { repairGap } from '../academy/feedback.ts';
 import { assessWeb, webAnswers } from '../academy/web-assessment.ts';
 import { freshCount, freshExam } from '../academy/exam.ts';
 import { functionalProblems } from '../academy/functional.ts';
@@ -225,8 +226,9 @@ async function examAnswer(url: string, task: Problem, scale: number, signal: Abo
 
 const probeGrammar = 'root ::= "{\\"answers\\":[" integer "," integer "," integer "," integer "]}"\n' + integerRule;
 
-export async function probeAnswer(url: string, prompt: string, strength: number, signal: AbortSignal): Promise<string> {
+export async function probeAnswer(url: string, prompt: string, strength: number, signal: AbortSignal, review=false): Promise<string> {
   if (strength !== 0 && strength !== 1) throw new Error('Probe strength must be 0 or 1.');
+  if (review) return (await localAnswer(url,prompt,strength,signal,'root ::= [0-3]',4)).text;
   const { text } = await localAnswer(url, prompt, strength, signal, probeGrammar, 128);
   let value;
   try { value = JSON.parse(text); } catch { throw new Error('Invalid probe JSON.'); }
@@ -466,6 +468,7 @@ function install({ core, routes, pin, readJson, fail, changed }: PartDeps) {
     attachNight,
     answers: taskCount * 2,
     webAnswers,
+    repairGap,
     async evaluateWeb(url:string, file:string, signal:AbortSignal, progress:(n:number)=>void) {
       await verifyLoaded(url,file,signal);
       const report = await assessWeb(async (prompt,grammar,scale) => {

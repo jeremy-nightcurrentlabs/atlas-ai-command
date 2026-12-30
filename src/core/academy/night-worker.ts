@@ -24,7 +24,17 @@ export function checkedFile(dir: string, digest: string) {
   return file;
 }
 
-export async function features(url: string, signal: AbortSignal, balanced = false, varied = false) {
+// Both answers share exactly the same prefix until this point. Later
+// activations depend on which completion won and cannot be reused.
+export function firstChoice(right: number[], wrong: number[], end: number) {
+  const ys = [...right, end], other = [...wrong, end];
+  const index = ys.findIndex((token, i) => token !== other[i]);
+  if (index < 0 || !Number.isSafeInteger(other[index]) || other[index] < 0)
+    throw new Error('A repair must have a distinct rejected answer.');
+  return { index, rejected: other[index] };
+}
+
+export async function features(url: string, signal: AbortSignal, balanced = false, varied = false, contrast = false) {
   const post = async (route: string, body: object) => {
     const reply = await fetch(url + route, {
       method: 'POST',
@@ -40,7 +50,7 @@ export async function features(url: string, signal: AbortSignal, balanced = fals
     (await post('/tokenize', { content, add_special: false, parse_special: true })).tokens;
   const end = await tokens('<|im_end|>');
   if (end.length !== 1) throw new Error('Unsupported Qwen4 tokenizer.');
-  return async (index: number, validation: boolean, fix = false, extra?: {prompt:string;answer:string}) => {
+  return async (index: number, validation: boolean, fix = false, extra?: {prompt:string;answer:string;rejected?:string;baselineGap?:number}) => {
     let task = extra;
     if (!task && (balanced || varied)) {
       const original = varied ? diverse(index, validation) : curriculum(index, validation);
@@ -54,6 +64,25 @@ export async function features(url: string, signal: AbortSignal, balanced = fals
     });
     const prefix = await tokens(prompt),
       labels = await tokens(task.answer);
+    const rejected = contrast && !validation ? task.rejected : undefined;
+    const compare = async (answer:string) => {
+      const wrong = await tokens(answer);
+      const complete = await tokens(prompt + answer + '<|im_end|>');
+      if (!wrong.length || wrong.includes(end[0]) || complete.join() !== [...prefix,...wrong,...end].join())
+        throw new Error('Repair answer has an incompatible token boundary.');
+      return firstChoice(labels,wrong,end[0]);
+    };
+    const choice = rejected ? await compare(rejected) : undefined;
+    let second;
+    if (rejected && task.answer.startsWith('["')) {
+      const right = JSON.parse(task.answer), wrong = JSON.parse(rejected);
+      // Score the other edit with the FIRST edit already fixed. The winning
+      // hidden states are valid only along the winning prefix.
+      if (right.length===2 && wrong.length===2 && right[0]!==wrong[0] && right[1]!==wrong[1]) {
+        second = await compare(JSON.stringify([right[0],wrong[1]]));
+        if (!choice || second.index<=choice.index) throw new Error('Repair decisions must be independent.');
+      }
+    }
     const ids = [...prefix, ...labels];
     const full = await tokens(prompt + task.answer + '<|im_end|>');
     if (!prefix.length || !labels.length || ids.length > 1024 || labels.includes(end[0]) || full.join() !== [...ids, ...end].join())
@@ -68,7 +97,8 @@ export async function features(url: string, signal: AbortSignal, balanced = fals
       if (v.length !== 2048 || !v.every(Number.isFinite)) throw new Error('Invalid Qwen4 token features.');
       flat.set(v, i * 2048);
     }
-    return { labels, x: Buffer.from(flat.buffer, flat.byteOffset, flat.byteLength).toString('base64') };
+    const baselineGap = choice?.index===0 && labels.length===2 ? extra?.baselineGap : undefined;
+    return { labels, choice, second, baselineGap, x: Buffer.from(flat.buffer, flat.byteOffset, flat.byteLength).toString('base64') };
   };
 }
 

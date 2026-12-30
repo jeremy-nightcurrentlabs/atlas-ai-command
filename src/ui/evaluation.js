@@ -20,6 +20,10 @@ export function webEvidence(report) {
     note('Both versions took the same test with the adapter off and at 100%. The separate coding test controls activation.'),
     comparison.verdict==='worse' && note('Keep the original for web work. The adapter did worse on this check.'),
     chart([...groups.map(g=>({...g,name:names[g.topic]})),{...review,name:'Choose a patch'},{...repairs,name:'Fill code gaps'},{...workflows,name:'Trace app behavior'}]),
+    report.steps && note((report.changed===0 ? 'Both versions gave the same answers.' :
+      'Answers changed on '+report.changed+' of '+of+' tasks.') +
+      ' Workflow steps correct · '+report.steps.stock+' → '+report.steps.adapter+' out of '+report.steps.of+
+      '. Only complete tasks count toward the score.'),
     note(comparison.gained+' gained · '+comparison.lost+' lost · Paired test p = '+comparison.p.toPrecision(3)),
     changes.length>0 && h('details',{},h('summary',{text:'Which results changed?'}),
       changes.map(c=>note((c.adapter?'Gained':'Lost')+' · '+taskName(c)))),

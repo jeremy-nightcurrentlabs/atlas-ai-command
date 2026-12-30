@@ -8,27 +8,18 @@ import { readParts } from '../engines/gguf.ts';
 import { fits, readAdapter } from '../adapters.ts';
 import { checkedFile } from './night-worker.ts';
 import { diagnosticCases } from './diagnostic.ts';
+import { subjectsFor, topics, type Goal } from './goals.ts';
+import { layerWeb, shuffled, type WebTopic } from './layer-web.ts';
 import { interpreter, type Adapter } from './worker.ts';
 
 export const layers = [31,35,39];
 const offsets = [31826506528,33906149408,35985792288];
 export const attempts = 13 * 16 + 2 * 32;
-type Question = { prompt: string; subject: number; label: 'A' | 'B' };
+type Question = { prompt: string; subject: number; label: 'A' | 'B'; topic?: WebTopic };
 type Stats = { loss: number; correct: number[] };
-export type Tuning = { scales: number[]; kept: boolean; before?: Stats; after?: Stats; reason?: string };
+export type Tuning = { scales: number[]; kept: boolean; subjects?: string[]; before?: Stats; after?: Stats; reason?: string };
 type Ask = (q: Question, scales: number[]) => Promise<number>;
 type Engine = (files: string[], use: (url: string) => Promise<void>) => Promise<void>;
-
-// Each shuffle uses its own seed so changing the input sample or the fitting
-// order cannot change the validation answer positions. At most 16 items.
-function shuffled<T>(items: T[], key: string) {
-  const bytes = createHash('sha256').update(key).digest();
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = Math.floor(bytes.readUInt16LE(2 * (i - 1)) * (i + 1) / 65536);
-    [items[i], items[j]] = [items[j], items[i]];
-  }
-  return items;
-}
 
 function distractor(family: ReturnType<typeof diagnosticCases>[number], index: number) {
   const correct = family.expected[index];
@@ -42,8 +33,7 @@ function distractor(family: ReturnType<typeof diagnosticCases>[number], index: n
   return alternatives[0]?.value ?? (correct > 0 ? correct - 1 : correct + 1);
 }
 
-export function questions(seed: number, held: boolean): Question[] {
-  const families = diagnosticCases((seed ^ 0x7103fcda) >>> 0);
+function generalQuestions(families: ReturnType<typeof diagnosticCases>, seed: number, held: boolean, mixed: boolean) {
   const result: Question[] = [];
   for (let subject = 0; subject < 4; subject++) {
     const key = `layers/${seed >>> 0}/${held ? 'validation' : 'fit'}/${subject}`;
@@ -51,14 +41,13 @@ export function questions(seed: number, held: boolean): Question[] {
     // Match probe()'s rotation. Only its first four families can receive
     // practice corrections. Stride three visits all eight without repeats.
     const offset = (seed >>> (subject * 3)) & 7;
-    const labels = shuffled<Question['label']>(['A', 'A', 'B', 'B'], key + '/labels');
-    for (let j = 0; j < 4; j++) {
+    const labels = shuffled<Question['label']>(mixed && !held ? ['A', 'B'] : ['A', 'A', 'B', 'B'], key + '/labels');
+    for (const [j, first] of labels.entries()) {
       const slot = (held ? 4 : 0) + j;
       const family = families[8 * subject + (offset + 3 * slot) % 8];
       const indices = shuffled(family.inputs.map((_, i) => i), key + '/inputs/' + j);
-      // Two distinct checks per held family, one correct on each side.
-      const first = labels[j];
-      const sides: Question['label'][] = held ? [first, first === 'A' ? 'B' : 'A'] : [first];
+      // Mixed runs keep all four held families with one check apiece.
+      const sides: Question['label'][] = held && !mixed ? [first, first === 'A' ? 'B' : 'A'] : [first];
       for (const [sample, label] of sides.entries()) {
         const index = indices[sample];
         const correct = family.expected[index];
@@ -76,23 +65,43 @@ export function questions(seed: number, held: boolean): Question[] {
   return result;
 }
 
+function layerPlan(seed: number, goal?: Goal) {
+  const families = diagnosticCases((seed ^ 0x7103fcda) >>> 0);
+  // Match usesWebLabs: the AI preset includes Node but isn't a web run.
+  const web = goal === 'ai' ? [] : subjectsFor(goal).filter(t => t !== 'ai');
+  const general = [...new Set(families.map(f => f.category))];
+  const subjects = [...general, ...web.map(t => topics[t])];
+  const split = (held: boolean): Question[] => {
+    const rows = generalQuestions(families, seed, held, web.length > 0);
+    if (!web.length) return rows;
+    const reviews = layerWeb(seed, held, web);
+    return rows.flatMap((q, i) => [q, { ...reviews[i], subject: general.length + web.indexOf(reviews[i].topic) }]);
+  };
+  return { subjects, split };
+}
+
+export function questions(seed: number, held: boolean, goal?: Goal): Question[] {
+  return layerPlan(seed, goal).split(held);
+}
+
 // Optimize the coefficients of three rank-eight internal updates by coordinate
 // search through the actual quantized forward pass. No frozen-feature gradient
 // is attributed to a transformer layer.
-export async function optimize(seed: number, ask: Ask, progress: (n:number)=>void): Promise<Tuning> {
+export async function optimize(seed: number, ask: Ask, progress: (n:number)=>void, goal?: Goal): Promise<Tuning> {
   let done = 0;
-  const train = questions(seed,false), held = questions(seed,true);
+  const { subjects, split } = layerPlan(seed, goal);
+  const train = split(false), held = split(true);
   const evaluate = async (rows: Question[], scales: number[]) => {
-    const correct = [0,0,0,0];
-    let loss = 0;
+    const correct = subjects.map(() => 0);
+    const groupLoss = [0, 0];
     for (const q of rows) {
       const p = await ask(q,scales);
       if (!Number.isFinite(p) || p < 0 || p > 1) throw new Error('Invalid engine probability.');
       if (p > .5) correct[q.subject]++;
-      loss -= Math.log(Math.max(1e-6,p));
+      groupLoss[q.topic ? 1 : 0] -= Math.log(Math.max(1e-6,p));
       progress(++done);
     }
-    return {loss:loss/rows.length, correct};
+    return {loss:(groupLoss[0]+groupLoss[1])/rows.length, correct, groupLoss};
   };
   const zero = [0,0,0];
   let scales = zero, best = await evaluate(train,zero);
@@ -109,10 +118,14 @@ export async function optimize(seed: number, ask: Ask, progress: (n:number)=>voi
     }
   }
   if (scales === zero) return {scales, kept:false, reason:'No lower training loss.'};
-  const before = await evaluate(held,zero);
-  const after = await evaluate(held,scales);
-  const kept = after.loss + .005 < before.loss && after.correct.every((n,i)=>n >= before.correct[i]);
-  return {scales, before, after, kept, reason:kept ? undefined : 'No clear gain on separate layer checks.'};
+  const {groupLoss: base, ...before} = await evaluate(held,zero);
+  const {groupLoss: candidate, ...after} = await evaluate(held,scales);
+  // A gain in one half cannot pay for higher loss in the other, even if
+  // every subject still gets the same number of answers right.
+  const kept = after.loss + .005 < before.loss && after.correct.every((n,i)=>n >= before.correct[i]) &&
+    candidate.every((loss,i)=>loss <= base[i]);
+  return {scales, before, after, kept, ...(subjects.length > 4 ? {subjects} : {}),
+    reason:kept ? undefined : 'No clear gain on separate layer checks.'};
 }
 
 export async function probability(url: string, q: Question, scales: number[], signal: AbortSignal) {
@@ -134,11 +147,20 @@ export async function probability(url: string, q: Question, scales: number[], si
   const top = choice?.logprobs?.content?.[0]?.top_probs;
   if (!Array.isArray(top) || !/^[AB]$/.test(choice.message?.content ?? ''))
     throw new Error('Missing local token probabilities.');
-  const values = ['A','B'].map(t=>top.find(x=>x.token===t)?.prob ?? 0);
-  const sum = values[0]+values[1];
-  if (!(sum > 0 && sum <= 1.001) || values.some(p=>!Number.isFinite(p) || p<0))
-    throw new Error('Invalid choice scores.');
-  return values[q.label==='A'?0:1]/sum;
+  const scores = new Map<string, number>();
+  for (const item of top) {
+    const token = item?.token;
+    if (token !== 'A' && token !== 'B') continue;
+    const p = item.prob;
+    if (scores.has(token) || !Number.isFinite(p) || p < 0 || p > 1) throw new Error('Invalid choice scores.');
+    scores.set(token, p);
+  }
+  // Raw top-k scores can include other vocabulary. Normalize just A and B
+  // when both are known. A single option must account for the entire mass
+  // within the same rounding tolerance as the upper bound.
+  const mass = (scores.get('A') ?? 0) + (scores.get('B') ?? 0);
+  if (mass <= 0 || mass > 1.001 || (scores.size < 2 && mass < .999)) throw new Error('Invalid choice scores.');
+  return (scores.get(q.label) ?? 0) / mass;
 }
 
 function python(dir:string, action:string, source:string, temp:string, signal:AbortSignal, scales?:number[]) {
@@ -157,7 +179,7 @@ const hash = (file:string)=>createHash('sha256').update(fs.readFileSync(file)).d
 // Called only after Night has verified the model digest. Work outside the
 // engine lifetime during SVD and packing so memory peaks do not overlap.
 export async function tune(dir:string, model:string, row:Adapter, seed:number, engine:Engine,
-  signal:AbortSignal, progress:(n:number)=>void):Promise<{report:Tuning; row?:Adapter}> {
+  signal:AbortSignal, progress:(n:number)=>void, goal?:Goal):Promise<{report:Tuning; row?:Adapter}> {
   if (os.freemem() < 1024**3) throw new Error('Too little free RAM for layer preparation.');
   const {parts} = readParts(model);
   for (const [i,layer] of layers.entries()) {
@@ -183,7 +205,7 @@ export async function tune(dir:string, model:string, row:Adapter, seed:number, e
       const ids = loaded.ok ? await loaded.json() as any : null;
       if (!Array.isArray(ids) || ids.length!==list.length ||
           !list.every((f,i)=>ids[i]?.id===i && path.resolve(ids[i].path)===f)) throw new Error('Unexpected layer order.');
-      result.report = await optimize(seed,(q,s)=>probability(url,q,s,signal),progress);
+      result.report = await optimize(seed,(q,s)=>probability(url,q,s,signal),progress,goal);
     });
     signal.throwIfAborted();
     const {report} = result;

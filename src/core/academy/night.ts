@@ -11,13 +11,14 @@ import { checkedFile, features, nightWorker, verifyBase } from './night-worker.t
 
 import { attempts, tune, type Tuning } from './deep.ts';
 import { goals, topics, subjectsFor, plan, isGoal, type Goal } from './goals.ts';
+import { practiceFeedback,feedbackTopics,type Feedback } from './feedback.ts';
 import { labPlan, labValidation, usesWebLabs } from './labs.ts';
 import type { WebReport } from './web-assessment.ts';
 import { goalValidation, practicePlan, skillPrompts } from './transfer.ts';
 import { boundaryLesson } from './boundaries.ts';
 import { correction, familyFor } from './corrections.ts';
 import { adaptiveIndices } from './curriculum.ts';
-import { due, focus, interval, preservesPractice, probe, replies, selectionReason, updateSelection, type Probe } from './probes.ts';
+import { beats, due, focus, interval, patience, preservesPractice, probe, replies, selectionReason, updateSelection, type Probe } from './probes.ts';
 import { probeAnswer, verifyLoaded } from '../parts/benchmarks.ts';
 
 const ID = 'academy-night',
@@ -48,7 +49,7 @@ export const subjects = ['Python', 'JavaScript', 'SQL', 'Algorithms'];
 
 // Eight checks per general subject and four per goal. Enforce the original as
 // well as the current champion so small regressions cannot compound unnoticed.
-export function regressions(scores: Subjects, extra:string[] = []) {
+export function regressions(scores: Subjects, extra:string[] = [], transfer=false) {
   const names = [...subjects,...extra];
   for (const group of [scores?.base, scores?.previous, scores?.candidate]) {
     if (!Array.isArray(group) || group.length !== names.length ||
@@ -56,11 +57,17 @@ export function regressions(scores: Subjects, extra:string[] = []) {
         Number.isInteger(s.exact) && s.exact >= 0 && s.exact <= (i<4 ? 8 : 4)))
       throw new Error('The worker did not return complete subject scores.');
   }
-  return names.filter((_, i) => {
+  const blocked = names.filter((_, i) => {
     const candidate = scores.candidate[i];
     return [scores.base[i], scores.previous[i]].some(ref =>
       candidate.exact < ref.exact || candidate.loss > ref.loss + 0.005);
   });
+  if (transfer && extra.length) {
+    const sum = (rows:SubjectScore[])=>rows.reduce((n,r)=>n+r.loss,0);
+    if (sum(scores.candidate.slice(4)) > sum(scores.previous.slice(4))) blocked.push('Training goal');
+    if (sum(scores.candidate.slice(0,4)) > sum(scores.previous.slice(0,4))) blocked.push('General coding');
+  }
+  return blocked;
 }
 
 type State = {
@@ -69,6 +76,14 @@ type State = {
   goal?: Goal;
   balancedPractice?: boolean;
   practical?: boolean;
+  transfer?: boolean;
+  restarts?: number;
+  preferences?: number;
+  calibrated?: number;
+  skippedReviews?: number;
+  feedback?: Feedback[];
+  reviewing?: boolean;
+  replays?: number;
   selectionNote?: string;
   layerCheck?: Probe;
   web?: WebReport;
@@ -159,6 +174,7 @@ export class Night {
       goals, topics,
       validationCount: 32 + (this.state?.balancedPractice ? subjectsFor(this.state.goal).length*4 : 0),
       probeReplies: replies + subjectsFor(this.state?.goal).length * 2 * (this.state?.balancedPractice ? skillPrompts : 1),
+      feedbackReplies: this.state?.transfer ? feedbackTopics(this.state.goal).length : 0,
       layerReplies: attempts,
       gradingAnswers: this.core.parts.benchmarks?.answers ?? 120,
       webAnswers: this.core.parts.benchmarks?.webAnswers,
@@ -213,6 +229,7 @@ export class Night {
         varied: true,
         balancedPractice: true,
         practical: usesWebLabs(goal),
+        transfer: usesWebLabs(goal),
         goal,
         corrections: 0,
         probeSeed: randomInt(2 ** 32),
@@ -285,7 +302,7 @@ export class Night {
       const ready = await worker.next();
       if (!ready.ready || !ready.card.includes('RTX')) throw new Error('An NVIDIA RTX card is required.');
       s.card = ready.card;
-      const extract = await features(url, signal, s.curriculum === 2, s.varied);
+      const extract = await features(url, signal, s.curriculum === 2, s.varied, s.transfer);
       const goalTopics = s.balancedPractice ? subjectsFor(s.goal) : [];
       let count = 0;
       const collect = async (start: number, validation: boolean) => {
@@ -296,7 +313,7 @@ export class Night {
           ? adaptiveIndices(start, focus(s.subjects?.candidate.slice(0,4).map(x => x.exact) ?? [], s.checks?.at(-1)))
           : undefined;
         const lessons = validation ? [] : s.practical
-          ? labPlan(s.goal,start,s.checks?.at(-1)?.skills) : s.balancedPractice
+          ? labPlan(s.goal,start,s.checks?.at(-1)?.skills,s.transfer,s.feedback) : s.balancedPractice
           ? practicePlan(s.goal,start,s.checks?.at(-1)?.skills) : plan(s.goal,start);
         const general = 64 - lessons.length;
         if (indices) {
@@ -359,7 +376,8 @@ export class Night {
           seed: 4201 + s.cursor,
           balanced: !!s.balancedPractice,
           topicCount: goalTopics.length,
-          rate: 0.0015 / Math.sqrt(1 + s.kept / 12),
+          contrast: !!s.transfer,
+          rate: 0.0015 / Math.sqrt(1 + s.kept / 12) * (s.transfer ? .7 ** (s.stale ?? 0) : 1),
         });
         signal.throwIfAborted();
         validation = undefined;
@@ -368,6 +386,10 @@ export class Night {
           out.tokens !== batch.reduce((n, r) => n + r.labels.length, 0)
         )
           throw new Error('The training worker returned invalid scores.');
+        if (s.transfer && out.preferences !== batch.reduce((n,r)=>n+Number(!!r.choice)+Number(!!r.second),0))
+          throw new Error('The trainer did not process all paired repairs.');
+        if (s.transfer && out.calibrated !== batch.filter(r=>r.baselineGap!==undefined).length)
+          throw new Error('The trainer did not use all measured repair scores.');
         const bytes = fs.readFileSync(worker.temp);
         if (
           bytes.length > 8 * 1024 ** 2 ||
@@ -376,7 +398,7 @@ export class Night {
         )
           throw new Error('The checkpoint failed verification.');
         const { subjects: scores, ...measurements } = out;
-        const blocked = s.curriculum === 2 ? regressions(scores,goalTopics.map(t=>topics[t])) : [];
+        const blocked = s.curriculum === 2 ? regressions(scores,goalTopics.map(t=>topics[t]),s.transfer) : [];
         const row: Adapter = {
           ...measurements,
           mode: 'rtx',
@@ -406,13 +428,19 @@ export class Night {
           s.rejectedInRow = (s.rejectedInRow ?? 0) + 1;
         }
         fs.rmSync(worker.temp, { force: true });
+        if (s.transfer) {
+          s.preferences = (s.preferences ?? 0) + out.preferences;
+          s.calibrated = (s.calibrated ?? 0) + out.calibrated;
+          s.replays = (s.replays ?? 0) + (s.feedback?.length ?? 0);
+          delete s.feedback;
+        }
         s.rounds++;
         s.examples += 64;
         if (s.varied) s.corrections = (s.corrections ?? 0) + count;
         s.cursor += 64;
         s.tokens += row.tokens;
         this.save();
-        if (s.probeSeed !== undefined && ((s.best && due(s.rounds, s.checks?.at(-1), s.varied)) || (s.rejectedInRow ?? 0) >= interval)) return;
+        if (s.probeSeed !== undefined && ((s.best && due(s.rounds, s.checks?.at(-1), s.varied, s.transfer)) || (s.rejectedInRow ?? 0) >= interval)) return;
       }
     } finally {
       await worker.close();
@@ -459,30 +487,66 @@ export class Night {
         lora: undefined,
       };
       const cache:RoundCache = {};
-      const measure = async (row: Adapter, seed: number, signal: AbortSignal) => {
+      const measure = async (row: Adapter, seed: number, signal: AbortSignal, learn=false) => {
         let measured: Probe | undefined;
         const file = checkedFile(this.dir, row.sha256);
         s.phase = 'probing';
+        s.reviewing = false;
         s.progress = 0;
         await this.engine({ ...config, loraPath: file }, signal, async url => {
           await verifyLoaded(url, file, signal);
           const score = await probe(seed, s.rounds,
             (prompt, scale) => probeAnswer(url, prompt, scale, signal),
-            signal, n => { s.progress = n; }, s.goal, s.balancedPractice, s.practical);
+            signal, n => { s.progress = n; }, s.goal, s.balancedPractice, s.practical, s.transfer);
+          let feedback: Feedback[]|undefined;
+          if (learn && s.transfer && !finishing &&
+              ((s.stale ?? 0) + 1 < patience || beats(score,s.selected?.score))) {
+            s.reviewing = true;
+            s.progress = 0;
+            try {
+              feedback = await practiceFeedback(s.goal,s.cursor,async prompt=>{
+                const pick = await probeAnswer(url,prompt,1,signal,true);
+                s.progress++;
+                return pick;
+              },signal,(prompt,good,bad)=>this.core.parts.benchmarks.repairGap(url,prompt,good,bad,signal));
+            } catch {
+              // The optional exercise must never discard a completed check.
+              // Cancellation and verification of both files still apply.
+              signal.throwIfAborted();
+              s.skippedReviews = (s.skippedReviews ?? 0) + 1;
+            } finally {
+              s.reviewing = false;
+            }
+          }
           signal.throwIfAborted();
+          await verifyLoaded(url,file,signal);
           checkedFile(this.dir, row.sha256);
           if (modelMark(model) !== mark) throw new Error('The base model changed during a practice check.');
+          s.reviewing = false;
           measured = score;
+          if (learn) s.feedback = feedback;
         });
         signal.throwIfAborted();
         if (!measured) throw new Error('Missing checkpoint comparison.');
         return measured;
       };
       const checkCandidate = async (row:Adapter,seed:number,signal:AbortSignal) => {
-        const score = await measure(row,seed,signal);
+        const score = await measure(row,seed,signal,true);
         s.selectionNote = selectionReason(score,s.selected?.score);
         (s.checks ??= []).push(score);
         Object.assign(s, updateSelection(s.selected, { score, row, subjects: s.subjects }, s.stale));
+        // A lower teacher-forced loss can still give worse app behavior.
+        // Branch the next batch from the winning weights, keeping the new
+        // exercise cursor and mistake feedback. Preserve the original file.
+        if (s.transfer && !finishing && !s.early && s.stale && s.selected && row.sha256!==s.selected.row.sha256) {
+          checkedFile(this.dir, s.selected.row.sha256);
+          s.best = s.selected.row;
+          s.bestLoss = s.best.after;
+          s.subjects = s.selected.subjects;
+          s.rejectedInRow = 0;
+          s.restarts = (s.restarts ?? 0) + 1;
+          this.coach().publishNight(s.best);
+        }
         this.save();
       };
       while (!this.intent && !s.grading && !s.early && !s.tuningStarted && !s.tuning && Date.now() < s.end - reserve) {
@@ -493,7 +557,7 @@ export class Night {
             this.save();
             break;
           }
-          if (s.probeSeed !== undefined && s.best && due(s.rounds, s.checks?.at(-1), s.varied)) {
+          if (s.probeSeed !== undefined && s.best && due(s.rounds, s.checks?.at(-1), s.varied, s.transfer)) {
             await checkCandidate(s.best, s.probeSeed, check.signal);
             continue;
           }
@@ -559,7 +623,7 @@ export class Night {
           const result = await tune(this.dir,model,s.best,s.probeSeed,(files,use) => {
             const list = files.map(f=> /[",]/.test(f) ? '"' + f.replaceAll('"','""') + '"' : f).join(',');
             return this.engine({...config,extraArgs:['--lora',list]},controller.signal,use);
-          },controller.signal,n=>{s.progress=n;});
+          },controller.signal,n=>{s.progress=n;},s.transfer ? s.goal : undefined);
           controller.signal.throwIfAborted();
           if (modelMark(model) !== mark) throw new Error('Model changed.');
           if (result.row && result.report.kept && s.practical) {

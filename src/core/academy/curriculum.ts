@@ -1,4 +1,4 @@
-export type Exercise = { prompt: string; answer: string; subject: string };
+export type Exercise = { prompt: string; answer: string; rejected?: string; subject: string };
 export { diverse } from './diverse.ts';
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const ascending = (a: number, b: number) => a - b;
@@ -48,6 +48,8 @@ export function repair(task: Exercise, index: number): Exercise {
     subject: task.subject,
     prompt: spec + '\nThe implementation below has one incorrect integer literal. Fix it. Return only JSON with string fields "before" and "after" for that literal.\n' + code,
     answer: JSON.stringify({ before, after }),
+    // A no-op keeps the known faulty literal in place.
+    rejected: JSON.stringify({ before, after: before }),
   };
 }
 

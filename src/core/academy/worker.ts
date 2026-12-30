@@ -10,6 +10,8 @@ export type Hardware = { cpu: number; gpu: number; card: string };
 export type Adapter = Hardware & {
   night?: boolean;
   stepFraction?: number;
+  goalWins?: number;
+  goalRegressions?: number;
   wins: number;
   regressions: number;
   before: number;

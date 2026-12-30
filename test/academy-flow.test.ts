@@ -43,18 +43,29 @@ test('new overnight runs keep trusted corrections out of validation and grade th
   });
   t.after(() => { hook.deregister(); delete (globalThis as any).academySim; });
   const { Night } = await import('../src/core/academy/night.ts');
-  for (const outcome of ['accepted','unavailable','late win','late loss','short budget','layer regression','interrupted web','web deadline']) await t.test(outcome, async t => {
+  for (const outcome of ['accepted','unavailable','late win','late loss','short budget','layer regression','interrupted web','web deadline','transfer','transfer unavailable']) await t.test(outcome, async t => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(),'academy-flow-'));
     t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
     const temp = path.join(dir,'round.part');
     const hashes:string[] = [];
-    const full = ['accepted','layer regression','interrupted web','web deadline'].includes(outcome);
+    const transfer = outcome.startsWith('transfer');
+    const starts = new Map<number,string>();
+    const rates:number[]=[];
+    let reviewCount=0;
+    const full = transfer || ['accepted','layer regression','interrupted web','web deadline','transfer'].includes(outcome);
     let webCalls = 0, validationExamples = 0;
     const early = outcome.startsWith('late') || outcome==='short budget';
     const cases = diagnosticCases(27);
     let boundaries = 0, lessons = 0, corrections = 0, graded:string|undefined, published:string|undefined, tuning = 0;
     (globalThis as any).academySim = {
       reply(prompt:string,scale:number) {
+        if (prompt.includes('Which replacement pair passes')) {
+          assert.equal(scale,1);
+          assert.ok(transfer && !tuning);
+          reviewCount++;
+          if (outcome==='transfer unavailable') throw new Error('Optional review failed');
+          return '0';
+        }
         const task = cases.find(c=>prompt.startsWith(c.instruction+'\n'));
         const wins = (outcome==='layer regression' && !tuning) || early && hashes.length===20 ? outcome!=='late win' : hashes.length===29 && outcome==='late win';
         return JSON.stringify({answers:task && scale && wins ? task.expected.slice(0,4) : [999,999,999,999]});
@@ -81,6 +92,11 @@ test('new overnight runs keep trusted corrections out of validation and grade th
             throw new Error('User finished practice');
           }
           assert.equal(msg.batch.length,64);
+          assert.equal(msg.contrast,transfer);
+          if (transfer) {
+            starts.set(hashes.length,msg.start);
+            rates.push(msg.rate);
+          }
           assert.equal(msg.balanced,full);
           if (hashes.length%10===0) assert.equal(msg.validation.length,full ? 48 : 32);
           assert.ok(hashes.length<40,'early stopping did not fire');
@@ -89,7 +105,7 @@ test('new overnight runs keep trusted corrections out of validation and grade th
           const sha256 = createHash('sha256').update(bytes).digest('hex');
           hashes.push(sha256);
           const scores = Array(4+msg.topicCount).fill({loss:.1,exact:3});
-          return {sha256,tokens:64,card:'RTX',cpu:0,gpu:1,previous:1,before:1,after:1-hashes.length/1000,
+          return {sha256,preferences:0,calibrated:0,tokens:64,card:'RTX',cpu:0,gpu:1,previous:1,before:1,after:1-hashes.length/1000,
             initial:1,final:.5,subjects:{base:scores,candidate:scores,previous:scores}};
         },
       },
@@ -107,6 +123,7 @@ test('new overnight runs keep trusted corrections out of validation and grade th
       engineInfo:async()=>({text:{backends:[{installed:true,backend:'cuda'}]}}),
       store:{getSetting:(_:string,d:unknown)=>d,setSetting:()=>{}},
       parts:{benchmarks:{
+        repairGap:async()=>-.22,
         evaluateNight:async(_:string,file:string)=>{
           graded=file;
           if (outcome==='web deadline') night.state.end=Date.now()+10000;
@@ -123,7 +140,7 @@ test('new overnight runs keep trusted corrections out of validation and grade th
     const coach:any = {publishNight:(row:any)=>{published=row.sha256;}};
     const night:any = new Night(core,dir,()=>coach);
     night.state = {phase:'checking',end:Date.now()+3600000,brainId:'b',rounds:0,cursor:0,validation:0,kept:0,
-      practical:full,balancedPractice:full,goal:full ? 'fullstack' : undefined,rejected:0,examples:0,tokens:0,checks:[],probeSeed:27,varied:true,curriculum:2};
+      practical:full,transfer,balancedPractice:full,goal:full ? 'fullstack' : undefined,rejected:0,examples:0,tokens:0,checks:[],probeSeed:27,varied:true,curriculum:2};
     night.work = night.run(night.state);
     await night.work;
     assert.equal(night.state.phase,'done');
@@ -135,6 +152,23 @@ test('new overnight runs keep trusted corrections out of validation and grade th
       assert.equal(graded,hashes[winner-1]);
       assert.equal(published,graded);
       assert.equal(!!night.state.finalCheckNote,outcome==='short budget');
+      return;
+    }
+    if (transfer) {
+      assert.equal(hashes.length,30);
+      assert.deepEqual(night.state.checks.map((s:any)=>s.round),[5,10,20,30]);
+      assert.equal(night.state.restarts,2);
+      assert.equal(night.state.selected.score.round,5);
+      assert.equal(night.state.selected.score.workflows.length,4);
+      assert.equal(starts.get(10),hashes[4]);
+      assert.equal(starts.get(20),hashes[4]);
+      assert.ok(rates[10] < rates[9]*.75 && rates[20] < rates[19]*.75);
+      assert.equal(reviewCount,outcome==='transfer' ? 12 : 3);
+      assert.equal(night.state.replays>0,outcome==='transfer');
+      assert.equal(night.state.skippedReviews ?? 0,outcome==='transfer' ? 0 : 3);
+      assert.equal(night.state.feedback,undefined);
+      assert.equal(graded,'combined');
+      assert.equal(night.state.web.of,64);
       return;
     }
     assert.equal(hashes.length,40);

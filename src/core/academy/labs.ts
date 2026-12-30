@@ -1,3 +1,6 @@
+import { replay,review,type Feedback } from './feedback.ts';
+import { statePractice } from './state-practice.ts';
+import { decisionLab } from './decision-labs.ts';
 import { clientLab } from './client-labs.ts';
 import { serverLab } from './server-labs.ts';
 import { featureLab } from './features.ts';
@@ -47,7 +50,7 @@ export function stateLab(topic:Exclude<Topic,'ai'>, serial:number) {
 // Keep the same 32 general + 32 goal split. Every web topic sees the same
 // feature contract, independent implementation labs and worked examples.
 // Cap prediction drills so a weak subject still gets code-writing practice.
-export function labPlan(goal:Goal|undefined,cursor:number,skills?:SkillResult[]) {
+export function labPlan(goal:Goal|undefined,cursor:number,skills?:SkillResult[],transfer=false,feedback?:Feedback[]) {
   const rows = practicePlan(goal,cursor,skills);
   const round = Math.floor(cursor/64);
   for (const topic of subjectsFor(goal)) {
@@ -55,14 +58,27 @@ export function labPlan(goal:Goal|undefined,cursor:number,skills?:SkillResult[])
     const slots = rows.flatMap((row,i)=>row.topic===topic ? [i] : []);
     const score = skills?.find(s=>s.topic===topic);
     const weak = score && (score.adapter < score.base || score.adapter < (score.of ?? 4)/2);
-    const count = Math.max(1,Math.floor(slots.length/(weak ? 3 : 5)));
+    const count = transfer ? Math.max(2, Math.floor(slots.length/(weak ? 2.6 : 4))) :
+      Math.max(1,Math.floor(slots.length/(weak ? 3 : 5)));
     const misses = score?.misses;
     const weakest = misses?.length===4 && misses.some(Boolean) ? misses.indexOf(Math.max(...misses)) : round%4;
-    for (let i=0;i<count;i++) {
-      rows[slots[i]] = worked(topic,round*17+i,(weakest+i)%4);
+    if (!transfer) {
+      for (let i=0;i<count;i++) rows[slots[i]] = worked(topic,round*17+i,(weakest+i)%4);
+      if (round%2) rows[slots[count-1]] = stateLab(topic, Math.floor(round/2));
     }
-    // Keep the targeted correction when there are multiple trace slots.
-    if (round%2) rows[slots[count-1]] = stateLab(topic, Math.floor(round/2));
+    if (transfer) {
+      // Rotate through every trace family. Use the failed check's topic and
+      // variant for a different, test-backed repair. Never copy check inputs.
+      const priority = [0,1,2,3].sort((a,b)=>(misses?.[b]??0)-(misses?.[a]??0));
+      const tied = priority.filter(i => misses?.[i]===misses?.[priority[0]]);
+      // Leave room for unseen failures even when one variant stays weakest.
+      const target = round%3===2 ? Math.floor(round/3)%4 : tied[round%tied.length];
+      for (let i=0;i<count;i++) {
+        const serial = round*17+i;
+        rows[slots[i]] = i%2===0 ? statePractice(topic,serial,(round+Math.floor(i/2))%4) :
+          decisionLab(topic,serial,i===1 ? target : (round+Math.floor(i/2))%4);
+      }
+    }
     rows[slots[count]] = featureLab(topic,round);
     for (let index=count+1;index<slots.length;index++) {
       // A prime stride changes the first family between rounds even when
@@ -70,6 +86,11 @@ export function labPlan(goal:Goal|undefined,cursor:number,skills?:SkillResult[])
       const serial = round*37+index-count-1;
       const lab = topic==='design' || topic==='react' ? clientLab(topic,serial) : serverLab(topic,serial);
       rows[slots[index]] = {topic,...lab};
+    }
+    if (transfer) {
+      const missed = feedback?.find(item=>item.topic===topic);
+      if (missed) rows[slots[count+1]] = replay(missed);
+      else if (round%3===2) rows[slots[count+1]] = review(topic,round*11+7,round%4);
     }
   }
   return rows;

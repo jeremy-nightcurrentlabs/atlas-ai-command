@@ -22,6 +22,8 @@ function practiceResult(check, topics) {
   const general = ['Python','JavaScript','SQL','Algorithms'].map((name,i) =>
     name+' '+check.base[i]+' → '+check.adapter[i]);
   return [
+    check.workflows && note('Complete workflows · ' + check.workflows.reduce((n,w)=>n+w.base,0) + ' → ' +
+      check.workflows.reduce((n,w)=>n+w.adapter,0) + ' out of ' + 4*check.workflows.length),
     check.skills && note('Goal checks out of ' + (check.skills[0]?.of ?? 4) + ' · ' +
       check.skills.map(s=>topics[s.topic]+' '+s.base+' → '+s.adapter).join(' · ')),
     note('General checks out of 16 · '+general.join(' · ')),
@@ -84,10 +86,11 @@ export function nightCard(state, refresh, render, select) {
   const file = r?.best?.sha256 || r?.seed;
   const canFind = state.adapters.some((a) => a.sha256 === file);
   const testingWeb = r?.phase==='grading' && r.practical && !!grade;
-  const stage = testingWeb ? 'Full-stack check' :
+  const reviewing = r?.phase==='probing' && r.reviewing;
+  const stage = reviewing ? 'Practicing repairs' : testingWeb ? 'Full-stack check' :
     r?.phase==='probing' && r.tuningStarted ? 'Verifying tuned adapter' : stages[r?.phase];
   const limits = {
-    tuning:state.night.layerReplies, probing:state.night.probeReplies, validation:state.night.validationCount ?? 32,
+    tuning:state.night.layerReplies, probing:reviewing ? state.night.feedbackReplies : state.night.probeReplies, validation:state.night.validationCount ?? 32,
     grading:testingWeb ? state.night.webAnswers : state.night.gradingAnswers,
   };
   const limit = limits[r?.phase] ?? 64;
@@ -176,7 +179,7 @@ export function nightCard(state, refresh, render, select) {
         { class: 'night-metrics' },
         metric('Exercises trained', num(r.examples)),
         metric('Rounds', num(r.rounds)),
-        metric('Improvements kept', num(r.kept)),
+        metric(r.transfer ? 'Passed validation' : 'Improvements kept', num(r.kept)),
         metric('Rolled back', num(r.rejected)),
         metric('Training tokens', num(r.tokens)),
       ),
@@ -202,9 +205,13 @@ export function nightCard(state, refresh, render, select) {
     r?.checks && h('details', {'data-fold':'practice'},
       h('summary', {text: r.selected
         ? selectedSummary(r.selected.score)
-        : 'Practice checks · First check after ' + (r.varied ? 10 : 20) + ' rounds'}),
+        : 'Practice checks · First check after ' + (r.transfer ? 5 : r.varied ? 10 : 20) + ' rounds'}),
+      r.transfer ? note('Checked at rounds 5, 10 and every 10 after that. Three checks without a better score end practice.') :
       note('Every ' + (r.varied ? 10 : 20) + ' rounds, both models predict code results. Three checks without improvement end practice. Only the final coding test can qualify an adapter.'),
       r.selectionNote && note(r.selectionNote),
+      r.transfer && note('Repair choices practiced · '+num(r.preferences ?? 0)+' · Mistakes revisited · '+num(r.replays ?? 0)),
+      r.skippedReviews > 0 && note('Optional repair reviews unavailable · '+r.skippedReviews),
+      r.restarts > 0 && note('Returns to the best checkpoint for smaller steps · '+r.restarts),
       r.mix && note('General exercises · ' + ['Python','JavaScript','SQL','Algorithms'].map((name,i) => name + ' ' + r.mix[i]).join(' · ')),
       r.topicMix && note('Goal exercises · ' + Object.entries(r.topicMix).map(([k,n])=>state.night.topics[k]+' '+n).join(' · ')),
       r.selected && [h('strong',{text:'Selected round · Original → adapter'}),
@@ -216,7 +223,7 @@ export function nightCard(state, refresh, render, select) {
       note(
         'Practice loss · Started at ' +
           r.startLoss.toFixed(4) +
-          ' · Selected ' +
+          (r.transfer && busy && !grade ? ' · Current ' : ' · Selected ') +
           r.bestLoss.toFixed(4) +
           ' · Last round ' +
           r.lastLoss.toFixed(4) +
@@ -226,6 +233,8 @@ export function nightCard(state, refresh, render, select) {
       h('summary', {text: 'Subject checks · ' + num(r.protectedRounds) + ' rounds blocked'}),
       note('Each round checks eight examples per general subject' + (r.balancedPractice && r.topicMix ? ' and four per goal topic' : '') + '. Drops in exact answers or excessive loss block the update.'),
       r.balancedPractice && note('Smaller updates kept after a full update failed checks · '+(r.reducedSteps ?? 0)),
+      r.transfer && r.best?.goalWins != null && note('Goal examples vs original · ' + r.best.goalWins +
+        ' with lower loss · ' + r.best.goalRegressions + ' with higher loss'),
       r.blocked?.length > 0 && note('Latest regression · ' + r.blocked.join(', ')),
       r.subjects && ['Python','JavaScript','SQL','Algorithms'].map((name,i) =>
         note(name + ' · Exact predictions out of 8 · Original ' + r.subjects.base[i].exact + ' → Saved ' + r.subjects.candidate[i].exact)),

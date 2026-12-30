@@ -35,12 +35,31 @@ test('paired review and code completion cover every subject and reject both wron
     for (const first of [0,1]) assert.equal([...order.values()].filter(v=>v.join()===[first,1-first].join()).length,32);
     assert.equal(report.comparison.verdict,'better');
     assert.equal(report.comparison.gained,64);
+    assert.equal(report.changed,64);
+    assert.deepEqual(report.steps,{stock:48,adapter:64,of:64});
     assert.equal(report.comparison.lost,0);
     assert.deepEqual(report.review,{stock:0,adapter:32,of:32});
     assert.deepEqual(report.workflows,{stock:0,adapter:16,of:16});
     assert.deepEqual(report.repairs,{stock:0,adapter:16,of:16});
     assert.ok(report.groups.every(g=>g.of===16 && g.adapter===16 && !g.stock));
   }
+});
+
+test('different wrong answers and partial steps are visible without inflating results or saving replies',async()=>{
+  const seed=57;
+  const jobs=new Map(webWorkflows(seed).map(job=>[job.prompt,job.correct]));
+  const report=await assessWeb(async(prompt,grammar,scale)=>{
+    const target=jobs.get(prompt);
+    if(target) return JSON.stringify({answers:scale?[...target.slice(0,3),-999999]:Array(4).fill(-999999)});
+    if(grammar.includes('token'))return scale?'["secretA", "secretB"]':'[ "secretA","secretB" ]';
+    return '2';
+  },()=>{},signal,seed);
+  assert.equal(report.changed,16);
+  assert.equal(report.comparison.gained,0);
+  assert.equal(report.comparison.lost,0);
+  assert.deepEqual(report.workflows,{stock:0,adapter:0,of:16});
+  assert.deepEqual(report.steps,{stock:0,adapter:48,of:64});
+  assert.doesNotMatch(JSON.stringify(report),/secretA|999999/);
 });
 
 test('malformed or interrupted web checks never return a partial score',async()=>{
@@ -87,6 +106,8 @@ test('local web assessment verifies identity twice, pairs identical requests and
   assert.equal(verified,2);
   assert.equal(calls.size,0);
   assert.equal(result.stock,8);
+  assert.equal(result.changed,0);
+  assert.deepEqual(result.steps,{stock:0,adapter:0,of:64});
   assert.equal(result.adapter,8);
   assert.equal(result.comparison.verdict,'unclear');
   changed=true;
