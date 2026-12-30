@@ -59,7 +59,7 @@ export const WAYS = [
 export const wayOf = kind => WAYS.find(w => w.kind === kind) || null;
 export const waysFor = write => WAYS.filter(w => write || !w.change);
 /** What happens after Start, said beside the way that was chosen. */
-export const wayWords = w => (w.change ? 'Atlas plans first. You say when it starts.' : 'Atlas only looks. Nothing is changed.');
+export const wayWords = w => (w.change ? 'Atlas plans first. You say when it starts. Something small it does at once.' : 'Atlas only looks. Nothing is changed.');
 
 const ENDED = new Set(['done', 'failed', 'stopped']);
 export const isEnded = flow => ENDED.has(flow?.state);
@@ -96,22 +96,31 @@ const STATE = {
 };
 const SIGN = { waiting: 'hand', done: 'check', failed: 'cross', stopped: 'cross' };
 
+/** Once it is all done: does the step itself say all there is to say about this helper? What went out by another model, and what was found wrong, stays. */
+const toldAlready = (p, step) => p.state === 'done' && p.found !== 'problems' && (!p.online || p.model === step.model);
+
 /** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. */
 export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {} } = {}) {
   const steps = (flow.steps || []).filter(s => s.state !== 'skipped' || s.note);
+  // The core skips what was stopped too, and says why in its note. A plan that was not needed comes before it.
+  const last = flow.state === 'stopped' ? steps.findLast(s => s.state === 'skipped') : null;
   return h(
     'ol',
     { class: 'ws-steps', 'aria-label': 'The steps of this work' },
     steps.map(s => {
       // A flow that was stopped keeps its open step: said as it is.
-      const state = isEnded(flow) && (s.state === 'running' || s.state === 'waiting') ? 'stopped' : s.state;
+      const asks = s.state === 'running' && s.id !== 'check' && !s.jobId && !!s.note; // Atlas wants to know first which model may do it
+      const state = asks && !isEnded(flow) ? 'waiting' : s === last || (isEnded(flow) && (s.state === 'running' || s.state === 'waiting')) ? 'stopped' : s.state;
+      const team = helpersOf(s.id, helpers).filter(p => flow.state !== 'done' || !toldAlready(p, s));
+      // While somebody checks, the line of that helper says who it is and what it does.
+      const told = s.id === 'check' && state === 'running' && team.some(p => p.model === s.model);
       const plan =
         s.id === 'plan' && flow.plan && state === 'done'
           ? h(
               'details',
               { class: 'ws-step-plan', open: !!planOpen.open, ontoggle: e => (planOpen.open = e.currentTarget.open) },
               h('summary', { 'data-key': `flow-plan-${flow.id}`, text: 'See the plan' }),
-              renderMarkdown(flow.plan).el,
+              renderMarkdown(planWords(flow.plan)).el,
             )
           : null;
       return h(
@@ -127,7 +136,7 @@ export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {} }
             h('strong', { text: s.title || s.id }),
             h('span', { class: 'ws-step-state', text: STATE[state] || (state === 'todo' && !isEnded(flow) ? 'Later' : '') }),
           ),
-          s.model
+          s.model && !told
             ? h(
                 'div',
                 { class: 'ws-step-model' },
@@ -135,15 +144,17 @@ export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {} }
                 s.online ? onlineMark(companyOf(s.model)) : null,
               )
             : null,
-          s.note ? h('p', { class: 'ws-step-note', text: s.note }) : null,
-          // Once it is all done, only the helpers that say something still matter: what went out, and what was found wrong.
-          helperLines(helpersOf(s.id, helpers).filter(p => flow.state !== 'done' || p.online || p.found || p.state !== 'done'), companyOf),
+          s.note && !told && s.note !== 'Stopped.' ? h('p', { class: 'ws-step-note', text: s.note.replace(/^Stopped\. /, '') }) : null,
+          helperLines(team, companyOf),
           plan,
         ),
       );
     }),
   );
 }
+
+/** A plan as it is shown. Its parts ("Steps:", "Files:") begin a line of their own, also where the model left no empty line before them. */
+export const planWords = plan => plan.replaceAll(/^(\p{L}[^:\n]{1,40}:)(?=\s|$)/gmu, '\n**$1**');
 
 /**
  * The plan that waits for a yes. ui keeps what the person is doing with it: { edit, draft }, so nothing typed is lost when
@@ -187,7 +198,7 @@ export function planCard(flow, ui, on) {
         ui.box?.focus();
       },
     },
-    ui.edit ? 'Leave it as it was' : 'Change the plan',
+    ui.edit ? 'Cancel' : 'Change the plan',
   );
   const stop = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'flow-stop', disabled: !!ui.busy }, 'Stop');
   stop.addEventListener('click', () => on.stop(stop));
@@ -195,7 +206,7 @@ export function planCard(flow, ui, on) {
     'div',
     { class: 'ws-plan-card', role: 'group', 'aria-label': 'The plan, waiting for your answer' },
     h('p', { class: 'ws-plan-title', text: ui.edit ? 'Change the words as you like' : 'This is the plan. Shall Atlas start?' }),
-    ui.edit ? ui.box : h('div', { class: 'ws-plan-words' }, renderMarkdown(first || 'Atlas has written no plan. Say below what it should do.').el),
+    ui.edit ? ui.box : h('div', { class: 'ws-plan-words' }, renderMarkdown(planWords(first) || 'Atlas has written no plan. Say below what it should do.').el),
     h('div', { class: 'ws-plan-go' }, go, change, stop),
   );
 }
@@ -425,6 +436,8 @@ export function flowDesk(o) {
       });
       ui.busy = '';
       o.redraw(turn.flow.workspaceId);
+      // The button that was pressed went with the plan: the keyboard goes to the box.
+      if (ok && document.activeElement === document.body) document.getElementById('ws-ask-q')?.focus({ preventScroll: true });
       return !!ok;
     },
     go: (turn, plan, button) => desk.tell(turn, '/go', plan ? { plan } : {}, button),

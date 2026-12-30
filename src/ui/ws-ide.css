@@ -66,7 +66,7 @@
 .wi-sub { margin: 2px 0 0; color: var(--text-2); font-size: 14.5px; line-height: 1.45; }
 .wi-note { color: var(--text-2); font-size: 15px; line-height: 1.5; }
 .wi-fails, .wi-good { display: grid; gap: 12px; padding: 0; list-style: none; }
-.wi-fail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; border: 1px solid var(--line-2); border-inline-start: 4px solid var(--stop); border-radius: var(--r-ctl); background: var(--surface-2); }
+.wi-fail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface-2); }
 .wi-fail-head { display: flex; align-items: flex-start; gap: 10px; }
 .wi-fail-head .btn { flex: none; }
 .wi-bad { flex: none; margin-top: 2px; color: var(--stop); }

@@ -17,13 +17,13 @@ const PERMIT = [
   { id: 'never', name: 'Never', sub: 'No code goes out. The model you ask does that part instead.' },
 ];
 
-/** The mark on whatever runs on the internet, with the company behind it. */
-export function onlineMark(company) {
+/** The mark on whatever runs on the internet, with the company behind it. short: the company is only said when one points at it. */
+export function onlineMark(company, short = false) {
   return h(
     'span',
     { class: 'ws-online', title: `This part goes over the internet${company ? ` to ${company}` : ''}` },
     icon('upload', 13),
-    h('span', { text: company ? `online, ${company}` : 'online' }),
+    h('span', { text: company && !short ? `online, ${company}` : 'online' }),
   );
 }
 
@@ -180,6 +180,8 @@ export function teamDesk(o) {
     );
     if (saved) toast('Saved.');
     o.redraw(id);
+    // The button that opened this was drawn anew, so the keyboard goes to the new one.
+    if (document.activeElement === document.body) document.querySelector('[data-key="ws-team"]')?.focus({ preventScroll: true });
   }
 
   return {
@@ -188,31 +190,36 @@ export function teamDesk(o) {
     /** Is there an online model to choose? Undefined while this is not known. */
     online: id => (known.has(id) ? known.get(id).choices.some(c => c.online) : undefined),
     company: name => [...known.values()].flatMap(k => k.choices).find(c => c.name === name || c.id === name)?.company || '',
-    /** One quiet line under the chosen model: who was given a part, and the way to change it. */
+    /** Beside the chosen model the way to change who does what, and under it one quiet line that says who was given a part. */
     line(id, name) {
       const now = known.get(id);
       if (!now) return null;
-      const given = teamWords(now.team, now.choices);
-      return h(
-        'div',
-        { class: 'ws-team-line' },
-        given.map(x =>
-          h(
-            'span',
-            { class: 'ws-team-who' },
-            `${x.part}: `,
-            h('span', { translate: 'no', text: x.model.name }),
-            x.model.online && now.team.online !== 'never' ? onlineMark(x.model.company) : null,
-          ),
-        ),
+      // One line for each model, however many parts it does.
+      const given = Map.groupBy(teamWords(now.team, now.choices), x => x.model);
+      return [
         h('button', {
           type: 'button',
-          class: 'linkish',
+          class: 'linkish ws-team-link',
           'data-key': 'ws-team',
           onclick: () => open(id, name),
           text: 'Who does what',
         }),
-      );
+        given.size
+          ? h(
+              'div',
+              { class: 'ws-team-line' },
+              [...given].map(([model, parts]) =>
+                h(
+                  'span',
+                  { class: 'ws-team-who' },
+                  `${andList(parts.map((x, i) => (i ? x.part.toLowerCase() : x.part)))}: `,
+                  h('span', { translate: 'no', text: model.name }),
+                  model.online && now.team.online !== 'never' ? onlineMark(model.company, true) : null,
+                ),
+              ),
+            )
+          : null,
+      ];
     },
   };
 }

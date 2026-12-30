@@ -51,6 +51,8 @@ const st = {
 const talks = new Map();
 /** The answer with this id, on screen or not. */
 const turnOf = jobId => [st.ask, ...talks.values()].flatMap(t => t.turns).find(t => t.jobId === jobId);
+/** The same, and also by the number of its work in steps: a question before a step has an answer stands under that. */
+const turnFor = id => turnOf(id) || [st.ask, ...talks.values()].flatMap(t => t.turns).find(t => t.flow?.id === id);
 /** What the conversation of a workspace waits for now. */
 const waitFor = (id, jobId) => { const t = id === st.id ? st.ask : talks.get(id); if (t) { t.jobId = jobId; t.stopSince = Date.now(); } };
 const REMEMBER = 'atlas-workspace';
@@ -79,7 +81,7 @@ export function init(rootEl, liveBus) {
   let brainsSeen = '';
   startPreviews(live);
   startAsk();
-  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); } });
+  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) team.load(st.id); } });
   let looked = 0;
   live.on('state', () => { if (looked !== toLook()) { looked = toLook(); if (loaded && st.side === 'files' && !st.search) renderFiles(); } });
   live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t, d.text); } });
@@ -136,9 +138,9 @@ export function init(rootEl, liveBus) {
   term = makeTerminal({ live, get: () => ws(), allowChanges: btn => changeMode(btn), onOpen: open => { root.querySelector('.ws')?.classList.toggle('term-open', open); if (open && els.ws) applyCols(); } });
   window.addEventListener('resize', () => { if (els.ws?.isConnected) applyCols(); });
   // A question of Atlas stands at the end of the answer it belongs to, also when that is in the workspace that is not on screen.
-  place({ find: id => turnOf(id)?.askEl, has: id => !!turnOf(id), follow: card => askFollow.show(card), go: async id => {
+  place({ find: id => turnFor(id)?.askEl, has: id => !!turnFor(id), follow: card => askFollow.show(card), go: async id => {
     location.hash = '#/workspace';
-    const there = [...talks].find(([, t]) => t.turns.some(x => x.jobId === id));
+    const there = [...talks].find(([, t]) => t.turns.includes(turnFor(id)));
     if (there) await openWorkspace(there[0]);
     if (cols.askShut) setCols({ askShut: false });
     showQuestion();
@@ -1274,13 +1276,20 @@ function lookAtDisk(wait = 350) {
 
 // ---- lists over the screen
 
+/** Opens a file and puts the keyboard in its text. */
+async function openAndGo(path) {
+  await openFile(path);
+  const tab = curTab();
+  if (tab?.path === path) (tab.mode === 'edit' && tab.editor ? tab.editor : els.view.querySelector('.ws-preview'))?.focus({ preventScroll: true });
+}
+
 const FILES_HINT = 'Type > for commands';
 function showFiles(query = '') {
   if (!inView()) return;
   const id = st.id, recent = st.tabs.filter(t => t.type === 'file').map(t => t.path);
   openList({ title: 'Open a file: type a few letters of its name', ico: 'file', query, hint: FILES_HINT, empty: 'This folder has no files.', turn: v => (v.startsWith('>') ? () => showCommands(v.slice(1)) : null),
     items: api(`/api/ide/${id}/files`).then(({ files }) => {
-      const item = f => ({ text: f.path, file: true, ico: 'file', tag: f.private ? 'private' : '', run: () => openFile(f.path) }), open = new Set(recent);
+      const item = f => ({ text: f.path, file: true, ico: 'file', tag: f.private ? 'private' : '', run: () => openAndGo(f.path) }), open = new Set(recent);
       return [...files.filter(f => open.has(f.path)), ...files.filter(f => !open.has(f.path))].map(item);
     }) });
 }
@@ -1418,7 +1427,7 @@ function loadAsk(id) {
 
 const companyOf = name => (live.state?.brains || []).find(b => b.name === name || b.id === name)?.company || team.company(name);
 const brainNow = () => (live.state?.brains || []).find(b => b.id === st.ask.brainId);
-const pickWay = kind => { st.ask.way = kind; renderAskForm(); els.askForm.querySelector('textarea')?.focus(); };
+const pickWay = kind => { st.ask.way = kind; waysUi.more = false; renderAskForm(); els.askForm.querySelector('textarea')?.focus(); };
 const typeInto = text => { const box = els.askForm?.querySelector('textarea'); if (!box) return; box.value = text; box.focus(); box.setSelectionRange(text.length, text.length); };
 
 /** Code in a fence that is longer than any in it. */
@@ -1532,13 +1541,15 @@ function renderAskForm() {
   const ctx = askContext();
   const old = els.askForm.querySelector('textarea');
   const typed = old?.value || '';
+  const inside = els.askForm.contains(document.activeElement);
   const had = old && document.activeElement === old ? [old.selectionStart, old.selectionEnd] : null;      // typing carries on after a redraw
   const running = st.ask.jobId && st.ask.jobId !== 'starting' ? st.ask.jobId : '';
   const flow = flows.running(st.ask), plan = flows.waiting(st.ask), way = !plan && !st.ask.jobId ? wayOf(st.ask.way) : null;
   const say = formLine(ctx, plan);
+  if (plan) els.pace?.clear();      // the room goes to the plan
   const input = h('textarea', { id: 'ws-ask-q', rows: 2, value: typed, 'data-key': 'ws-ask-q', 'aria-label': 'Your question or request',
-    placeholder: running ? 'Add something while Atlas works. For example: make the title bigger too' : plan ? 'What should be different in the plan?' : way ? way.hint : ctx.tab ? 'For example: explain this file' : 'Ask something, or say what you want' });
-  const send = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'ws-ask-send', disabled: !st.ask.brainId || !!st.ask.jobId }, h('span', { text: plan ? 'Plan again' : way ? 'Start' : 'Send' }), icon('send', 16));
+    placeholder: st.ask.jobId === 'starting' ? 'You can already type what comes next' : running ? 'Add something while Atlas works. For example: make the title bigger too' : plan ? 'What should be different in the plan?' : way ? way.hint : ctx.tab ? 'For example: explain this file' : 'Ask something, or say what you want' });
+  const send = h('button', { type: 'submit', class: `btn${plan ? '' : ' primary'}`, 'data-key': 'ws-ask-send', disabled: !st.ask.brainId || !!st.ask.jobId }, h('span', { text: plan ? 'Plan again' : way ? 'Start' : 'Send' }), icon('send', 16));
   // While an answer is being written, Stop stands where Send was: always in sight, however far the answers are scrolled.
   const stop = running || flow ? h('button', { type: 'button', class: 'btn danger-outline', 'data-key': 'ask-stop', onclick: e => tooSoon(st.ask.stopSince) ? toast(EARLY_WORDS) : flow ? flows.stop(flow, e.currentTarget) : act(e.currentTarget, () => api(`/api/jobs/${q(running)}/stop`, { method: 'POST' })) }, label('stop', 'Stop', 15)) : null;
   const add = running ? h('button', { type: 'submit', class: 'btn', 'data-key': 'ask-add', title: 'The model reads it at its next step. Nothing is stopped.' }, label('plus', 'Add', 15)) : null;
@@ -1555,6 +1566,7 @@ function renderAskForm() {
     quick, pointChips(), part, askPics.strip(), st.ask.jobId ? null : askPics.word(live.state?.brains || [], st.ask.brainId, AUTO.id, id => { st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id); renderAskHead(); renderAskForm(); }),
     input, idle && optionsOpen ? askOptions() : null, h('div', { class: 'ws-ask-go' }, pics, idle ? optionsButton() : null, h('span', { class: 'grow' }), add, stop || send));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
+  else if (inside && !els.askForm.contains(document.activeElement)) input.focus({ preventScroll: true });      // the button that was pressed is not there any more
   els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
   askPics.bind(els.askForm, input);
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
@@ -1637,6 +1649,7 @@ async function undoAnswer(turn, btn) {
     for (const dir of [...st.tree.keys()]) await loadFolder(dir);
     renderFiles(); loadGit().then(() => renderSide());
     for (const p of new Set([...out.undone, ...turn.files.map(f => f.path)])) { const tab = st.tabs.find(x => x.key === 'file:' + p); if (tab && !tab.dirty) reloadTab(tab, true).catch(() => {}); }
+    st.tabs.find(t => t.key === `review:${turn.jobId}`)?.review.load();
     renderAskLog();
     toast(out.left.length ? 'Some files were left as they are. See the list under the answer.' : `Undone: ${plural(out.undone.length, 'file')}.`, !!out.left.length);
   });
@@ -1727,7 +1740,7 @@ function onAnswer(j) {
   turn.route = j.route || null;
   turn.vote = j.vote ?? null;
   if (j.result === 'failed') turn.error = j.detail || 'The brain could not answer.';
-  else if (j.result === 'stopped') turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
+  else if (j.result === 'stopped' && !turn.flow) turn.note = turn.text ? 'Stopped before the end.' : 'Stopped with the Stop button before anything was written.';
   for (const t of [st.ask, ...talks.values()]) if (t.jobId === j.id) t.jobId = null;
   renderAskLog(); renderAskForm();
 }

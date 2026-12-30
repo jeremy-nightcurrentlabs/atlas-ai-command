@@ -412,8 +412,9 @@ dialog.confirm.wide { --box-w: 680px; }
 .ws-turn-body, .ws-turn-extra { min-width: 0; }
 .ws-turn-extra:empty { display: none; }
 .ws-turn .ws-code { white-space: pre; overflow: auto; max-width: 100%; }
-.ws-made { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-.ws-made li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; padding: 6px 10px; border: 1px solid var(--line-2); border-inline-start: 3px solid var(--go); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; background: var(--surface); font-size: 15px; overflow-wrap: anywhere; }
+.ws-made { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.ws-made li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 36px; padding: 4px 2px; border-bottom: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; }
+.ws-made .linkish:first-of-type { margin-inline-start: auto; }
 .ws-made .ico { color: var(--go); flex: none; }
 .check-sub.look-only { color: var(--pause); font-weight: 600; }
 /* the Commands panel: its top edge can be dragged */
@@ -518,8 +519,8 @@ dialog.confirm.wide { --box-w: 680px; }
 /* side by side (a computer window): fit the height, and closer rows and controls */
 :root:not(.le1180) {
   &:has(#screen-workspace:not([hidden])) {
-    & .look { margin-bottom: 10px; padding-bottom: 8px; }
-    & .look .seg-btn { min-height: 32px; padding: 4px 11px; }
+    & #look { margin-bottom: 10px; padding-bottom: 8px; }
+    & #look .seg-btn { min-height: 32px; padding: 4px 11px; }
     & .foot { padding: 0 0 8px; }
     & .foot::before { margin: 10px 0 4px; }
     & main { height: calc(var(--vh) - var(--bar-h)); min-height: 690px; flex: none; }

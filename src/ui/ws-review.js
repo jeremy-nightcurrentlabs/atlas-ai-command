@@ -70,13 +70,13 @@ export function makeReview(o) {
     if (!files) { swap(el, h('p', { class: 'working', text: 'Looking what was changed...' })); return; }
     if (!files.length) {
       swap(top); swap(el, h('div', { class: 'ws-blank' }, icon('history', 40), h('p', { class: 'ws-blank-line', text: 'Nothing to look at' }),
-        h('p', { text: 'This answer changed no files, or Atlas was closed since. Earlier versions of files are under "Kept versions".' })));
+        h('p', { text: 'This answer changed no files, its changes were undone, or Atlas was closed since. Earlier versions of files are under "Kept versions".' })));
       return;
     }
     const f = at(), t = texts.get(cur), left = files.filter(open).length, had = el.querySelector('.wi-list')?.scrollTop || 0;
     const btn = (cls, key, ico, words, onclick) => h('button', { type: 'button', class: `btn small ${cls}`, 'data-key': key, onclick }, label(ico, words, 15));
     const n = t?.rows ? countChanges(t.rows) : null;
-    const what = !n ? '' : f.change === 'made' ? `A new file with ${plural(n.added, 'line')}.` : f.change === 'deleted' ? 'This file was deleted.' : `${plural(n.gone, 'line')} taken out, ${plural(n.added, 'line')} put in.`;
+    const what = !n ? '' : f.change === 'made' ? `A new file with ${plural(n.added, 'line')}.` : f.change === 'deleted' ? 'This file was deleted.' : `${[n.gone && `${plural(n.gone, 'line')} taken out`, n.added && `${plural(n.added, 'line')} put in`].filter(Boolean).join(', ') || 'Nothing is different'}.`;
     const note = f?.state === 'edited' ? 'You changed this file after the answer. It is shown as it is now, and Atlas does not put it back, so that your work is not lost.'
       : f?.state === 'back' ? 'This file is as it was before the answer. Here is the change that was taken back.' : f?.change === 'moved' ? `Moved here from ${f.was}.` : '';
     swap(top, h('p', { class: 'wi-rev-sum', role: 'status' }, h('strong', { text: plural(files.length, 'file') }), left ? ` changed, ${left} to look at` : ' changed. You have looked at all of them.'),

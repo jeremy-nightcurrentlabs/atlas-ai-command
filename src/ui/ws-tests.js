@@ -70,14 +70,14 @@ export function makeTests(o) {
     if (!now.can && !busy()) { swap(el, cannot()); return; }
     const again = !busy();
     const buttons = h('div', { class: 'row wrap wi-go' },
-      again ? button('primary', 'tests-run', 'refresh', r ? 'Run all again' : 'Run the tests', e => run({}, e.currentTarget)) : button('danger-outline', 'tests-stop', 'stop', 'Stop', e => act(e.currentTarget, () => api(`/api/ide/${o.id()}/tests/stop`, { method: 'POST' }))),
+      again ? button(r ? '' : 'primary', 'tests-run', 'refresh', r ? 'Run all again' : 'Run the tests', e => run({}, e.currentTarget)) : button('danger-outline', 'tests-stop', 'stop', 'Stop', e => act(e.currentTarget, () => api(`/api/ide/${o.id()}/tests/stop`, { method: 'POST' }))),
       again && r?.state === 'failed' ? button('', 'tests-failed', 'refresh', 'Only what failed', e => run({ failed: true }, e.currentTarget)) : null);
     if (!r) {
       swap(el, h('div', { class: 'ws-blank' }, icon('check', 40), h('p', { class: 'ws-blank-line', text: 'Check that the project still works' }),
         h('p', {}, 'Atlas runs the tests of this project with ', h('code', { translate: 'no', text: now.command }), ' and shows what passed and what did not. It asks you first.'), h('div', { class: 'wi-mid' }, buttons)));
       return;
     }
-    const [words, tone] = resultWords(r), took = h('span', { text: r.endedAt ? `Took ${dur(r.endedAt - r.startedAt)}, ${when(r.endedAt)}.` : r.state === 'running' ? dur(Date.now() - r.startedAt) : '' });
+    const [words, tone] = resultWords(r), took = h('span', { text: r.endedAt ? `${when(r.endedAt)}, took ${dur(r.endedAt - r.startedAt)}.` : r.state === 'running' ? dur(Date.now() - r.startedAt) : '' });
     if (r.state === 'running') tick = setInterval(() => { if (!el.isConnected) return; took.textContent = dur(Date.now() - r.startedAt); }, 1000);
     const sums = [r.passed && r.state !== 'passed' ? `${r.passed} passed` : '', r.skipped ? `${r.skipped} left out` : ''].filter(Boolean).join(', ');
     swap(el,

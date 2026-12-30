@@ -48,7 +48,7 @@
 .ws-step.waiting .ws-step-state { color: var(--brass); font-weight: 600; }
 .ws-step.failed .ws-step-state { color: var(--stop); font-weight: 600; }
 .ws-step-model, .helper-model { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; overflow-wrap: anywhere; }
-.helper-model { display: inline-flex; margin-inline-start: 8px; color: var(--text-2); font-size: 14px; }
+.helper-model { display: flex; color: var(--text-2); font-size: 14px; }
 .ws-step-note { margin: 2px 0 0; overflow-wrap: anywhere; }
 .ws-step-plan { margin-top: 2px; }
 .ws-step-plan summary { cursor: pointer; color: var(--brass); font-size: 14px; font-weight: 600; }
@@ -59,16 +59,29 @@
 /* the plan that waits for a yes */
 .ws-plan-card { margin: 4px 0 0; padding: 12px 14px; border: 1px solid var(--brass-fill); border-radius: var(--r-ctl); background: var(--surface-2); }
 .ws-plan-title { margin: 0 0 6px; font-weight: 650; }
-.ws-plan-text { width: 100%; font: 500 15px/1.5 var(--font-body); }
+.ws-plan-text { display: block; width: 100%; max-height: max(170px, calc(100cqh - 130px)); font: 500 15px/1.5 var(--font-body); }
 .ws-plan-go { position: sticky; bottom: -12px; display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 -12px; padding: 8px 0 12px; background: var(--surface-2); }
 .ws-plan-go .ghost { margin-inline-start: auto; }
 
 /* links in this column take the room of a line, not of a button */
 :root:not(.le1180) .ws-ask .linkish { min-height: 28px; }
-.ws-made + .row { margin-top: 8px; }
+.ws-made + .row { margin-top: 10px; }
+
+/* which model Atlas chose is said quietly, under the answer */
+.ws-ask .route-line { padding: 0; border: 0; border-radius: 0; background: none; font-size: 13.5px; line-height: 1.5; color: var(--text-2); }
+.ws-ask .route-line p .ico { margin-top: 2px; color: var(--text-3); }
+.ws-ask .route-line summary { min-height: 34px; padding-inline-start: 24px; color: var(--text-2); font-weight: 550; }
+.ws-ask .route-line summary:hover { color: var(--text); }
+.ws-ask .route-options { padding-inline-start: 24px; }
+
+/* the box grows with what is typed or put in it */
+.ws-ask-form textarea { field-sizing: content; max-height: 190px; }
 
 /* who does what */
+.ws-team-link { margin: 0 0 8px; }
 .ws-team-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 8px; font-size: 14px; color: var(--text-2); }
+/* a question of Atlas takes the room */
+.ws-ask:has(.approval-slot > *) :is(.ws-team-line, .ws-team-link) { display: none; }
 .ws-team-who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 dialog.confirm.ws-team-box { --box-w: 620px; }
 .ws-team-parts { display: grid; gap: 12px; margin-top: 16px; }
@@ -93,7 +106,7 @@ dialog.confirm.ws-team-box { --box-w: 620px; }
   .ws-ask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; }
   .ws-ask-head > * { flex: 1 0 100%; }
   .ws-ask-head > .ws-ask-brain { flex: 1 1 200px; }
-  .ws-ask-head > .ws-team-line { flex: 0 1 auto; }
+  .ws-ask-head > .ws-team-link { flex: 0 1 auto; }
   .ws-plan-go .btn { padding-inline: 11px; }
 }
 
@@ -103,7 +116,9 @@ dialog.confirm.ws-team-box { --box-w: 620px; }
   .ws-way-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ws-ask-head > .ws-ask-brain { margin-inline-end: 0; }
   .ws-ask-brain select { max-width: 230px; }
-  .ws-ask-head > .ws-team-line { order: 1; margin: 0; margin-inline-end: auto; }
+  .ws-ask-head > .ws-team-link { order: 1; margin: 0; }
+  .ws-ask-head > .ws-team-line { order: 1; margin: 0; }
+  .ws-ask-head > .ws-team-link:last-child, .ws-ask-head > .ws-team-line { margin-inline-end: auto; }
 }
 @container (min-width: 820px) {
   .ws-ways:not(.open) .is-more { display: inline-flex; }
