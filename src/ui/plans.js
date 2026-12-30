@@ -1,5 +1,6 @@
 // Adding the owner's own ChatGPT or Grok plan as a brain. The password is typed on the page of OpenAI or xAI in the owner's own browser, never here.
 import { h, api, act, toast, modal } from './util.js';
+import { need } from './page-settings.js';
 import { icon } from './icons.js';
 
 export const USAGE_PAGE = 'https://chatgpt.com/settings/usage';
@@ -74,9 +75,7 @@ export function planForm(kind, { live, run, redraw }) {
   if (s.state === 'missing') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { class: 'strong', text: 'First install Grok Build, xAI\'s own program.' }),
     line('xAI lets other programs use a Grok subscription through it. In PowerShell on Windows, paste:'), h('p', {}, h('code', { text: GROK_INSTALL })), line('On Linux or macOS, in a terminal:'), h('p', {}, h('code', { text: GROK_INSTALL_UNIX })), line('You need not sign in there. Come back here and press Look again.')), h('div', {}, again));
   if (s.state === 'unknown') return h('div', { class: 'stack' }, say('warn', 'info', h('div', { text: 'Grok Build did not answer. Type "grok update" in a terminal, then press Look again.' })), h('div', {}, again));
-  if (!s.allowed) return h('div', { class: 'stack' }, h('div', { class: 'note warn', role: 'status' }, icon('safety', 20), h('div', {},
-    h('div', { text: `${w.product} works on the internet, and your safety setting does not allow that yet.` }),
-    h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 15), h('span', { text: 'Open Safety' })))), h('div', {}, again));
+  if (!s.allowed) return h('div', { class: 'stack' }, need('internet', `${w.product} works on the internet, and your safety setting does not allow that yet.`, { then: () => { m.status = null; m.error = ''; look(kind, redraw); redraw(); } }), h('div', {}, again));
   if (s.signingIn || !ready(kind, s)) return signIn(kind, redraw);
 
   const leave = h('button', { type: 'button', class: 'btn small', 'data-key': `${kind}-signout` }, h('span', { text: 'Sign out' }));

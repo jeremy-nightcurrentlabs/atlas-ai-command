@@ -34,7 +34,7 @@ test('work stays on this PC unless the owner allows more, and a tighter setting 
     const far = { name: 'Friend', kind: 'ollama', config: { url: 'http://192.168.250.250:9', model: 'm' } };
     const no = await call('/api/brains', far);
     assert.equal(no.status, 403);
-    assert.match(no.body.error, /another computer on your network.*Safety screen/);
+    assert.match(no.body.error, /another computer on your network.*in Settings/);
     assert.equal((await call('/api/brains', { name: 'Cloud', kind: 'openai', config: { url: 'https://8.8.8.8/v1', model: 'm' } })).status, 403);
     assert.equal((await call('/api/discover/openai?url=' + encodeURIComponent('http://10.1.2.3:1234/v1'))).status, 403, 'looking for models elsewhere is refused too');
     assert.equal((await call('/api/safety', { reach: 'home' })).status, 200);

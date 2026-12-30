@@ -53,7 +53,7 @@ function render() {
   const input = h('input', { type: 'text', id: 'app-name', maxlength: 60, autocomplete: 'off', placeholder: 'For example: Forward Email', value: name });
   input.addEventListener('input', () => { name = input.value; });
   const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'app-add' }, icon('plus', 17), h('span', { text: 'Connect it' }));
-  const form = h('form', { class: 'cn-ownform' }, h('div', { class: 'field' }, h('label', { for: 'app-name', text: 'Which program?' }), input), h('div', { class: 'cn-foot' }, go));
+  const form = h('form', { class: 'cn-app-form' }, h('div', { class: 'field' }, h('label', { for: 'app-name', text: 'Which program?' }), input), go);
   form.addEventListener('submit', e => {
     e.preventDefault();
     const who = input.value.trim(); if (!who) { toast('Type the name of the program first.', true); input.focus(); return; }
@@ -66,6 +66,6 @@ function render() {
   swap(el, top,
     view.problem ? h('p', { class: 'note warn', role: 'alert' }, icon('warn', 18), h('span', { text: view.problem })) : null,
     view.apps.length ? h('ul', { class: 'cn-app-list' }, view.apps.map(row)) : null, form,
-    h('p', { class: 'hint', text: 'A program can only ask your models on this PC. What it sends stays on this PC, and it cannot see your files, your conversations or your settings. Each program has its own key.' }));
+    h('p', { class: 'hint cn-app-say', text: 'A program can only ask your models on this PC. What it sends stays on this PC, and it cannot see your files, your conversations or your settings. Each program has its own key.' }));
   if (had) document.getElementById(had)?.focus();
 }

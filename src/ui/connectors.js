@@ -1,6 +1,7 @@
 // Connectors: links from Atlas to other services and tools. Nothing is connected until the owner
 // adds it, and adding always shows what will leave this computer first.
 import { h, swap, api, act, toast, confirmBox, modal, pinField, plural } from './util.js';
+import { need, refusal } from './page-settings.js';
 import { icon } from './icons.js';
 import { signInPart, signInFlow } from './connector-signin.js';
 import * as apps from './apps.js';
@@ -10,22 +11,31 @@ let view = null, error = '', lastCount = -1;
 const checked = new Map();     // connector id -> { ok, text } from the last "Check it works"
 const openTools = new Map();   // connector id -> whether the person opened or closed "What it can do"
 const busy = new Set();        // connector ids being checked right now
+const opened = new Map();      // connector id -> whether the person folded its row open or closed
+let query = '', kind = '';     // what the list of connectors to add is narrowed to
 
-const OFF_WORDS = 'Turned off on the Safety screen';
+const OFF_WORDS = 'Connectors are off';
 export const MEMORY_LINE = 'Each connector you switch on takes some of a model\'s memory. On small models, switch on only the ones you use.';
 export const HONEST = 'A brain can use a connector you have switched on, when tools are allowed. On the Tools screen you choose whether Atlas asks you first.';
 
 export function init(el, l) {
   root = el; live = l;
   els.off = h('div', { id: 'cn-off', hidden: true });
-  els.list = h('div', { id: 'cn-list' });
+  els.mine = h('section', { class: 'panel flush', id: 'cn-mine', 'aria-label': 'Your connectors', hidden: true });
+  els.list = h('section', { class: 'panel', id: 'cn-list', 'aria-labelledby': 'cn-list-title' });
   els.own = h('div', { class: 'panel detail-only', id: 'cn-own' });
+  els.search = h('input', { type: 'search', id: 'cn-search', 'data-key': 'cn-search', autocomplete: 'off', spellcheck: 'false', placeholder: 'Search', 'aria-label': 'Search by name' });
+  els.search.addEventListener('input', () => { query = els.search.value.trim(); renderCan(); });
+  els.count = h('span', { class: 'sr-only', role: 'status' });
+  els.chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Show connectors for' });
+  els.can = h('div', {});
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Connectors' }),
       h('p', { class: 'lead', text: 'Connectors let Atlas use other services and tools. Nothing is connected until you add it.' })),
-    els.off, els.list, els.own, els.apps = h('section', { class: 'panel', id: 'cn-apps', 'aria-labelledby': 'cn-apps-title' }),
-    h('p', { class: 'cn-honest' }, icon('info', 18), h('span', { text: HONEST })),
-    h('p', { class: 'cn-honest', 'data-key': 'cn-memory-line' }, icon('chip', 18), h('span', { text: MEMORY_LINE })));
+    h('div', { class: 'stack' }, els.off, els.mine, els.list, els.own, els.apps = h('section', { class: 'panel', id: 'cn-apps', 'aria-labelledby': 'cn-apps-title' }),
+      h('div', { class: 'cn-honests' },
+        h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: HONEST })),
+        h('p', { class: 'tools-honest', 'data-key': 'cn-memory-line' }, icon('chip', 16), h('span', { text: MEMORY_LINE })))));
   apps.init(els.apps);
   live.on('state', st => {
     apps.hear(st, root.hidden);
@@ -49,27 +59,36 @@ const fresh = id => (view?.connectors || []).find(c => c.id === id);
 
 function render() {
   if (!view) {
-    swap(els.list, h('div', { class: 'panel' }, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the list of connectors...' })));
-    els.own.hidden = true; els.off.hidden = true;
+    swap(els.list, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading the list of connectors...' }));
+    els.own.hidden = els.off.hidden = els.mine.hidden = true;
     return;
   }
   els.off.hidden = view.allowed;
-  if (!view.allowed) swap(els.off, h('div', { class: 'note warn cn-offnote', role: 'status' }, icon('lock', 20),
-    h('div', {}, h('div', { class: 'strong', text: `Connectors are off. ${OFF_WORDS}.` }),
-      h('div', { text: 'You can read the list, but nothing can be added, changed or used until connectors are allowed again.' }),
-      h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 16), h('span', { text: 'Open Safety' })))));
-  const on = view.connectors.filter(c => c.added && c.enabled).length;
-  const added = view.connectors.filter(c => c.added).length;
-  const groups = (view.categories || []).map(cat => [cat, view.connectors.filter(c => c.category === cat)]).filter(g => g[1].length);
-  const key = root.contains(document.activeElement) ? document.activeElement.dataset?.key : '';
-  swap(els.list,
-    h('p', { class: 'cn-count', role: 'status', text: added ? `You have added ${plural(added, 'connector')}. ${on === added ? (on === 1 ? 'It is on.' : 'All are on.') : `${on} of them ${on === 1 ? 'is' : 'are'} on.`}` : 'You have not added any connector yet. Pick one below and press Add.' }),
-    groups.map(([cat, list]) => h('section', { class: 'cn-group', 'aria-label': cat },
-      h('h2', { class: 'cn-cat', text: cat }),
-      h('ul', { class: 'cn-cards' }, list.map(card)))));
-  if (key) els.list.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus();
+  if (!view.allowed) swap(els.off, need('connectors', 'You can read the list, but nothing can be added, changed or used until connectors are allowed again.', { title: 'Connectors are off.', then: load }));
+  const mine = view.connectors.filter(c => c.added);
+  els.mine.hidden = !mine.length;
+  swap(els.mine, h('ul', { class: 'fold-list' }, mine.map(mineRow)));
+  const cats = (view.categories || []).filter(cat => view.connectors.some(c => !c.added && c.category === cat));
+  if (kind && !cats.includes(kind)) kind = '';
+  const chip = (id, label) => h('button', { type: 'button', class: `chip${kind === id ? ' on' : ''}`, 'aria-pressed': kind === id ? 'true' : 'false', 'data-key': 'cn-kind-' + (id || 'all'), text: label, onclick: () => { kind = id; render(); } });
+  // The box to search in stays the same one, so typing is never cut off when the list is drawn again.
+  if (!els.list.contains(els.search)) swap(els.list,
+    h('div', { class: 'cn-find' }, h('h2', { class: 'question', id: 'cn-list-title', text: 'Add a connector' }), els.chips, els.search), els.count, els.can);
+  swap(els.chips, chip('', 'Everything'), cats.map(cat => chip(cat, cat)));
+  renderCan();
   els.own.hidden = false;
   renderOwn();
+}
+
+/** What can be added, narrowed to the kind and the words the person chose. */
+function renderCan() {
+  const words = query.toLowerCase();
+  const list = view.connectors.filter(c => !c.added && (!kind || c.category === kind) && (!words || `${c.name} ${c.maker} ${c.what} ${c.category}`.toLowerCase().includes(words)));
+  const order = view.categories || [];
+  list.sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
+  swap(els.can, list.length ? h('ul', { class: 'cn-items' }, list.map(card))
+    : h('p', { class: 'empty', text: query ? `Nothing found for "${query}".` : 'Everything here is added.' }));
+  if (words || kind) els.count.textContent = plural(list.length, 'connector');
 }
 
 function stateOf(c) {
@@ -82,46 +101,62 @@ function stateOf(c) {
 
 export const whereLine = c => (c.kind === 'local' ? 'Where it runs: this PC' : `Goes to: ${c.where}`);
 
+/** Where it goes. The address itself is a Detailed matter; Simple says in words that it goes out. */
+const wherePart = c => h('span', { class: 'cn-where' }, icon(c.kind === 'local' ? 'lock' : 'send', 14), c.kind === 'local' ? h('span', { text: whereLine(c) })
+  : [h('span', { class: 'detail-only', text: whereLine(c) }), h('span', { class: 'simple-only', text: 'Goes to: a service on the internet' })]);
+const notListed = c => (c.trusted ? null : h('span', { class: 'tag plain warn', text: 'Not from the trusted list' }));
+const picture = c => h('span', { class: 'cn-ico', 'aria-hidden': 'true' }, icon(c.kind === 'local' ? 'chip' : 'connectors', 18));
+
+/** One connector that can be added. */
 function card(c) {
-  const [tone, ico, word] = stateOf(c);
-  const dim = !c.added && !c.available;
   const off = !view.allowed;
-  const add = h('button', { type: 'button', class: 'btn', 'data-key': 'add-' + c.id, disabled: off }, icon('plus', 17), h('span', { text: 'Add' }), h('span', { class: 'sr-only', text: ` ${c.name}` }));
-  add.addEventListener('click', () => addFlow(c, add));
-  return h('li', { class: `cn-card${c.added ? ' added' : ''}${dim ? ' dim' : ''}`, 'data-id': c.id },
-    h('div', { class: 'cn-head' },
-      h('span', { class: 'cn-ico', 'aria-hidden': 'true' }, icon(c.kind === 'local' ? 'chip' : 'connectors', 20)),
-      h('div', { class: 'grow' },
-        h('h3', { class: 'cn-name', text: c.name }),
-        h('div', { class: 'cn-maker', text: c.trusted ? `by ${c.maker}` : c.maker })),
-      h('span', { class: `pill ${tone}` }, ico ? icon(ico, 15) : null, word)),
-    h('p', { class: 'cn-what', text: c.what }),
-    // The address itself is a Detailed matter; Simple says in words that it goes out.
-    h('p', { class: 'cn-where' }, icon(c.kind === 'local' ? 'lock' : 'send', 15), c.kind === 'local' ? h('span', { text: whereLine(c) })
-      : [h('span', { class: 'detail-only', text: whereLine(c) }), h('span', { class: 'simple-only', text: 'Goes to: a service on the internet' })]),
-    h('div', { class: 'cn-tags' },
-      !c.trusted ? h('span', { class: 'tag plain warn', text: 'Not from the trusted list' }) : null,
-      c.signIn === 'key' ? h('span', { class: 'tag plain', text: c.hasKey ? 'A key is saved' : 'Needs a key from the service' }) : null,
-      c.signIn === 'account' && !c.added ? h('span', { class: 'tag plain', text: c.register ? 'Needs your account there, and a one-time registration' : 'Needs your account there' }) : null,
-      c.needs === 'workspaces' ? h('span', { class: 'tag plain', text: 'Works in workspaces you choose' }) : null),
-    c.added ? addedPart(c)
-      : dim ? h('p', { class: 'cn-why' }, icon('info', 16), h('span', { text: c.unavailableWhy || 'This one cannot be added on this PC yet.' }))
-        : h('div', { class: 'cn-foot' }, add, off ? h('span', { class: 'cn-offword', text: OFF_WORDS }) : null));
+  const add = c.available ? h('button', { type: 'button', class: 'btn small', 'data-key': 'add-' + c.id, disabled: off, title: off ? OFF_WORDS : null }, icon('plus', 15), h('span', { text: 'Add' }), h('span', { class: 'sr-only', text: ` ${c.name}` })) : null;
+  add?.addEventListener('click', () => addFlow(c, add));
+  const needs = c.signIn === 'key' ? 'Needs a key from the service' : c.signIn === 'account' ? (c.register ? 'Needs your account there, and a one-time registration' : 'Needs your account there') : c.needs === 'workspaces' ? 'Works in workspaces you choose' : '';
+  return h('li', { class: `cn-item${c.available ? '' : ' dim'}`, 'data-id': c.id }, picture(c),
+    h('div', { class: 'grow' },
+      h('div', { class: 'cn-title' }, h('h3', { class: 'cn-name', text: c.name }), h('span', { class: 'cn-maker', text: c.trusted ? `by ${c.maker}` : c.maker }), notListed(c)),
+      h('p', { class: 'cn-what', text: c.what }),
+      h('p', { class: 'cn-meta' }, wherePart(c), needs ? h('span', { text: needs }) : null),
+      c.available ? null : h('p', { class: 'cn-why' }, icon('info', 15), h('span', { text: c.unavailableWhy || 'This one cannot be added on this PC yet.' }))),
+    add);
+}
+
+/** One connector you added: how it stands and its switch, with everything else one press away. */
+function mineRow(c) {
+  const [tone, ico, word] = stateOf(c), id = 'cn-fold-' + c.id;
+  // Something that needs the person is not left folded away, unless they fold it.
+  const open = opened.get(c.id) ?? !!(c.problem || (c.enabled && c.signIn === 'account' && !c.signedIn) || checked.has(c.id));
+  const fold = h('div', { class: 'fold-part cn-part', id, hidden: !open });
+  if (open) swap(fold, addedPart(c));
+  const head = h('button', { type: 'button', class: 'fold-open', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': id, 'data-key': 'cn-open-' + c.id }, icon('down', 16), picture(c),
+    h('span', { class: 'fold-text' },
+      h('span', { class: 'fold-name' }, h('span', { class: 'strong', text: c.name }), h('span', { class: 'fold-count', text: c.trusted ? `by ${c.maker}` : c.maker }),
+        word === 'On' || word === 'Off' ? null : h('span', { class: `pill ${tone}` }, ico ? icon(ico, 14) : null, word), notListed(c)),
+      h('span', { class: 'fold-sub', text: c.what })));
+  head.addEventListener('click', () => { opened.set(c.id, !open); render(); });
+  return h('li', { class: `fold-row${c.enabled ? '' : ' is-off'}`, 'data-id': c.id }, h('div', { class: 'fold-head' }, head, onOff(c)), fold);
+}
+
+function onOff(c) {
+  const off = !view.allowed;
+  const sw = (to, label) => {
+    const b = h('button', { type: 'button', class: `seg-btn${c.enabled === to ? ' on' : ''}`, 'aria-pressed': c.enabled === to ? 'true' : 'false', 'data-key': `sw-${c.id}-${to ? 'on' : 'off'}`, disabled: off, text: label });
+    b.addEventListener('click', async () => { if (c.enabled !== to) await act(b, async () => {
+      await api(`/api/connectors/${c.id}`, { method: 'PATCH', body: { enabled: to } });
+      checked.delete(c.id);
+      toast(to ? `"${c.name}" is on.` : `"${c.name}" is off. It is not used until you turn it on again.`);
+      await load();
+    });
+    if (document.activeElement === document.body) els.mine.querySelector(`[data-key="${CSS.escape(b.dataset.key)}"]`)?.focus({ preventScroll: true }); });
+    return b;
+  };
+  return h('div', { class: 'seg-buttons on-off', role: 'group', 'aria-label': `${c.name} on or off` }, sw(true, 'On'), sw(false, 'Off'));
 }
 
 function addedPart(c) {
   const off = !view.allowed;
   const detailed = window.atlasLook.view() === 'detailed';
-  const sw = (to, label) => {
-    const b = h('button', { type: 'button', class: `seg-btn${c.enabled === to ? ' on' : ''}`, 'aria-pressed': c.enabled === to ? 'true' : 'false', 'data-key': `sw-${c.id}-${to ? 'on' : 'off'}`, disabled: off, text: label });
-    b.addEventListener('click', () => { if (c.enabled !== to) act(b, async () => {
-      await api(`/api/connectors/${c.id}`, { method: 'PATCH', body: { enabled: to } });
-      checked.delete(c.id);
-      toast(to ? `"${c.name}" is on.` : `"${c.name}" is off. It is not used until you turn it on again.`);
-      await load();
-    }); });
-    return b;
-  };
   const ask = h('input', { type: 'checkbox', id: 'ask-' + c.id, 'data-key': 'ask-' + c.id, disabled: off });
   ask.checked = c.ask !== false;
   ask.addEventListener('change', () => act(ask, async () => {
@@ -129,29 +164,27 @@ function addedPart(c) {
     catch (e) { ask.checked = !ask.checked; throw e; }
     await load();
   }));
-  const check = h('button', { type: 'button', class: 'btn', 'data-key': 'check-' + c.id, disabled: off || !c.enabled || busy.has(c.id) || (c.signIn === 'account' && !c.signedIn) },
+  const check = h('button', { type: 'button', class: 'btn small', 'data-key': 'check-' + c.id, disabled: off || !c.enabled || busy.has(c.id) || (c.signIn === 'account' && !c.signedIn) },
     busy.has(c.id) ? h('span', { class: 'working', text: 'Checking...' }) : [icon('refresh', 16), h('span', { text: 'Check it works' })]);
   check.addEventListener('click', () => checkNow(c));
-  const remove = h('button', { type: 'button', class: 'btn quiet-danger', 'data-key': 'remove-' + c.id, disabled: off }, icon('remove', 16), h('span', { text: 'Remove' }));
+  const remove = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'remove-' + c.id, disabled: off }, icon('remove', 16), h('span', { text: 'Remove' }));
   remove.addEventListener('click', async () => {
     if (!(await confirmBox(`Remove "${c.name}"?`, ['Atlas forgets this connector and stops using it.', c.hasKey ? 'Its key is deleted too.' : c.signedIn ? 'You are signed out of it too.' : 'You can add it again at any time.'], 'Remove it'))) return;
-    act(remove, async () => { await api(`/api/connectors/${c.id}`, { method: 'DELETE' }); checked.delete(c.id); openTools.delete(c.id); toast(`Removed "${c.name}".${c.hasKey ? ' Its key is deleted too.' : ''}`); await load(); });
+    act(remove, async () => { await api(`/api/connectors/${c.id}`, { method: 'DELETE' }); checked.delete(c.id); openTools.delete(c.id); opened.delete(c.id); toast(`Removed "${c.name}".${c.hasKey ? ' Its key is deleted too.' : ''}`); await load(); });
   });
   const res = checked.get(c.id);
   const tools = c.tools || [];
   const open = openTools.has(c.id) ? openTools.get(c.id) : detailed;
-  const d = tools.length ? h('details', { class: 'cn-tools' },
-    h('summary', { 'data-key': 'tools-' + c.id }, h('span', { text: `What it can do (${tools.length})` }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show' }), h('span', { class: 'opened', text: 'Hide' }))),
+  const d = tools.length ? h('details', { class: 'fold-more cn-tools' },
+    h('summary', { 'data-key': 'tools-' + c.id }, icon('down', 14), h('span', { text: `What it can do (${tools.length})` })),
     h('ul', {}, tools.map(t => h('li', {}, h('span', { class: 'cn-tool', text: t.name }), t.description ? h('span', { class: 'cn-tool-what', text: t.description }) : null)))) : null;
   if (d) { d.open = open; d.addEventListener('toggle', () => openTools.set(c.id, d.open)); }
   return h('div', { class: 'cn-added' },
     signInPart(c, { off, reload: load }),
     c.problem ? h('p', { class: 'note warn', role: 'alert' }, icon('warn', 18), h('span', { text: c.problem })) : null,
     res && !c.problem ? h('p', { class: `cn-result${res.ok ? ' ok' : ''}`, role: 'status' }, icon(res.ok ? 'check' : 'warn', 16), h('span', { text: res.text })) : null,
-    h('div', { class: 'cn-controls' },
-      h('div', { class: 'cn-switch' }, h('span', { class: 'look-label', id: 'swl-' + c.id, text: 'This connector is' }),
-        h('div', { class: 'seg-buttons', role: 'group', 'aria-labelledby': 'swl-' + c.id }, sw(true, 'On'), sw(false, 'Off'))),
-      h('label', { class: 'cn-ask', for: 'ask-' + c.id }, ask, h('span', { text: 'Ask me each time before it is used' }))),
+    h('p', { class: 'cn-meta' }, wherePart(c), c.signIn === 'key' ? h('span', { text: c.hasKey ? 'A key is saved' : 'Needs a key from the service' }) : null, c.needs === 'workspaces' ? h('span', { text: 'Works in workspaces you choose' }) : null),
+    h('label', { class: 'check-line', for: 'ask-' + c.id }, ask, h('span', { text: 'Ask me each time before it is used' })),
     d,
     !tools.length && c.enabled && !c.problem && (c.signIn !== 'account' || c.signedIn) ? h('p', { class: 'row-sub', text: 'Press "Check it works" to connect and see what it can do.' }) : null,
     h('div', { class: 'cn-foot' }, check, remove, off ? h('span', { class: 'cn-offword', text: OFF_WORDS }) : null));
@@ -169,7 +202,7 @@ async function checkNow(c) {
   }
   busy.delete(c.id);
   await load();
-  els.list.querySelector(`[data-key="check-${CSS.escape(c.id)}"]`)?.focus();
+  els.mine.querySelector(`[data-key="check-${CSS.escape(c.id)}"]`)?.focus();
 }
 
 // ---------------- adding: one page that says what leaves this computer ----------------
@@ -194,7 +227,7 @@ export function addDialog(c) {
           list.map(w => {
             const box = h('input', { type: 'checkbox', id: 'cnw-' + w.id, 'data-key': 'cnw-' + w.id });
             box.addEventListener('change', () => { if (box.checked) picks.add(w.id); else picks.delete(w.id); go.disabled = !picks.size; });
-            return h('label', { class: 'cn-ask', for: 'cnw-' + w.id }, box, h('span', {}, h('span', { class: 'strong', text: w.name }), ` (${w.write ? 'look and change' : 'look only'})`));
+            return h('label', { class: 'check-line', for: 'cnw-' + w.id }, box, h('span', {}, h('span', { class: 'strong', text: w.name }), ` (${w.write ? 'look and change' : 'look only'})`));
           })));
       }).catch(e => swap(wsBox, h('p', { class: 'note bad', text: e.message })));
     }
@@ -242,9 +275,10 @@ async function addFlow(c, btn) {
   const [words, bad] = addedWords(c.name, out);
   toast(words, bad);
   if (out.connected) checked.set(c.id, { ok: true, text: `It works. It offers ${plural((out.tools || []).length, 'thing')} it can do.` });
+  opened.set(c.id, true);
   await load();
   if (out.signIn) await askSignIn(c.id);
-  els.list.querySelector(`[data-key="${out.signIn ? 'signin' : 'check'}-${CSS.escape(c.id)}"]`)?.focus();
+  els.mine.querySelector(`[data-key="${out.signIn ? 'signin' : 'check'}-${CSS.escape(c.id)}"]`)?.focus();
 }
 
 /** Straight on to signing in, for a connector that was just added and wants an account. */
@@ -292,8 +326,7 @@ function renderOwn() {
       if (out.signIn) await askSignIn(out.id);
       return;
     } catch (err) {
-      if (!err.cancelled) swap(refused, h('div', { class: 'note bad', role: 'alert' }, icon('warn', 18),
-        h('div', {}, h('div', { text: err.message }), err.status === 403 ? h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 16), h('span', { text: 'Open Safety' })) : null)));
+      if (!err.cancelled) swap(refused, refusal(err.message, { then: () => swap(refused) }));
     }
     go.disabled = false;
   });

@@ -174,7 +174,7 @@ test('version history: start, save points, undo, branches, and sending to a remo
     execFileSync('git', ['remote', 'set-url', 'origin', bare], { cwd: dir });
     await call('/api/safety', { gitRemote: false });
     const off = await call(base + '/git', { action: 'push' });
-    assert.equal(off.status, 403); assert.match(off.body.error, /turned off on the Safety screen/);
+    assert.equal(off.status, 403); assert.match(off.body.error, /turned off in Settings/);
     await call('/api/safety', { gitRemote: true });
     const pushed = await call(base + '/git', { action: 'push' });
     assert.equal(pushed.status, 200, JSON.stringify(pushed.body)); assert.equal(pushed.body.ahead, 0); assert.equal(pushed.body.upstream, 'origin/main');

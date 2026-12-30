@@ -14,9 +14,9 @@ const openOut = url => window.open(url, '_blank', 'noopener,noreferrer');
 export function signInPart(c, { off, reload }) {
   if (c.signIn !== 'account' || !c.added) return null;
   const blocked = off || !c.enabled;
-  const go = h('button', { type: 'button', class: c.signedIn ? 'btn' : 'btn primary', 'data-key': 'signin-' + c.id, disabled: blocked }, icon('lock', 16), h('span', { text: c.signedIn ? 'Sign in again' : 'Sign in' }), h('span', { class: 'sr-only', text: ` to ${c.name}` }));
+  const go = h('button', { type: 'button', class: c.signedIn ? 'btn small' : 'btn small primary', 'data-key': 'signin-' + c.id, disabled: blocked }, icon('lock', 16), h('span', { text: c.signedIn ? 'Sign in again' : 'Sign in' }), h('span', { class: 'sr-only', text: ` to ${c.name}` }));
   go.addEventListener('click', async () => { await signInFlow(c); await reload(); });
-  const out = c.signedIn ? h('button', { type: 'button', class: 'btn', 'data-key': 'signout-' + c.id, disabled: off }, h('span', { text: 'Sign out' }), h('span', { class: 'sr-only', text: ` of ${c.name}` })) : null;
+  const out = c.signedIn ? h('button', { type: 'button', class: 'btn small', 'data-key': 'signout-' + c.id, disabled: off }, h('span', { text: 'Sign out' }), h('span', { class: 'sr-only', text: ` of ${c.name}` })) : null;
   out?.addEventListener('click', () => act(out, async () => {
     const r = await post(c, 'sign-out', {}, `sign out of ${c.name}`);
     toast(r.endedThere ? `Signed out of "${c.name}".` : `Signed out of "${c.name}" on this PC. To end it at the service too, remove Atlas in your account settings there.`);

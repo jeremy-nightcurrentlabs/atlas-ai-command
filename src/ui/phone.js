@@ -58,7 +58,7 @@ function homeWifi(main) {
   const { nets } = view;
   if (!nets.length) return null;
   if (!nets.some(n => n.address === net)) net = nets[0].address;
-  const go = h('button', { type: 'button', class: main ? 'btn primary' : 'btn small', 'data-key': 'phone-home' }, icon('lock', main ? 17 : 15), h('span', { text: 'Use my home Wi-Fi' }));
+  const go = h('button', { type: 'button', class: main ? 'btn' : 'btn small', 'data-key': 'phone-home' }, icon('lock', main ? 17 : 15), h('span', { text: 'Use my home Wi-Fi' }));
   go.addEventListener('click', async () => {
     if (!(await confirmBox('Let your phone in over your home Wi-Fi?', ['Atlas answers on your home network, encrypted, and only to a phone or person that you gave a code.', view.open ? 'The link changes. Anybody who uses the old link needs the new one.' : 'It works while the phone is on the same network. You can close the door again at any time, above.'], 'Yes, use my home Wi-Fi', false))) return;
     await act(go, async () => { await api('/api/door', { method: 'POST', body: { mode: 'address', address: net, encrypt: true }, pinFor: 'open Atlas on your home network' }); toast('Saved. Now make a code for your phone.'); await again(); });
@@ -70,7 +70,7 @@ function homeWifi(main) {
 }
 
 function phoneRow(p) {
-  const off = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'phone-off-' + p.id }, h('span', { text: 'Take off' }));
+  const off = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'phone-off-' + p.id }, h('span', { text: 'Take off' }));
   off.addEventListener('click', async () => {
     if (!(await confirmBox(`Take ${p.name} off the list?`, 'It is signed out at once and cannot see or answer anything any more. To let it in again, make a new code.', 'Take it off'))) return;
     act(off, async () => { view = await api(`/api/phones/${p.id}`, { method: 'DELETE', noPin: true }); toast(`${p.name} is off the list.`); render(); });
@@ -81,7 +81,7 @@ function phoneRow(p) {
 function form() {
   const name = h('input', { type: 'text', id: 'phone-name', value: draft, maxlength: 40, autocomplete: 'off', 'data-key': 'phone-name', placeholder: 'For example: My phone' });
   name.addEventListener('input', () => { draft = name.value; });
-  const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'phone-go' }, icon('plus', 17), h('span', { text: 'Make a code for my phone' }));
+  const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'phone-go' }, icon('plus', 17), h('span', { text: 'Make a code for my phone' }));
   const f = h('form', { novalidate: '' }, h('div', { class: 'field' }, h('label', { for: 'phone-name', text: 'What is the phone called?' }), name), h('div', { class: 'row end' }, go));
   f.addEventListener('submit', e => {
     e.preventDefault();

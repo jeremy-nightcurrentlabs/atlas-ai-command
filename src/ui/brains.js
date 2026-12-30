@@ -1,5 +1,6 @@
 // Brains: the one list, where each brain has its own settings (tuning.js), adding a brain, the engines, and the idle unload setting.
 import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
+import { refusal } from './page-settings.js';
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
 import { onlineForm } from './online.js';
@@ -23,7 +24,7 @@ export function init(el, l) {
   els.add = h('div', { id: 'brain-add', class: 'panel', hidden: true });
   els.engines = h('div', { id: 'brain-engines' });
   els.settings = h('div', { id: 'brain-settings' });
-  els.adapters = h('div', { id: 'brain-adapters', class: 'panel adapters detail-only' });
+  els.adapters = h('div', { id: 'brain-adapters', class: 'panel adapters' });
   adapters.init(els.adapters, live);
   els.share = h('div', { id: 'brain-share', class: 'panel', hidden: true });
   els.pool = h('div', { id: 'brain-pool' });
@@ -39,7 +40,7 @@ export function init(el, l) {
     h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }), els.open,
       h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw.' })),
     h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share,
-      h('div', { class: 'brains-more detail-only' }, els.settings, els.engines), els.adapters));
+      h('div', { class: 'brains-more detail-only' }, els.settings, els.engines, els.adapters)));
   live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); renderSettings(st); } });
   live.on('safety', () => { if (!root.hidden) renderShare(live.state); });
 }
@@ -249,12 +250,7 @@ async function addBrain(btn, name, kind, config) {
   });
 }
 
-/** A refusal that mentions the Safety screen, with a button that goes there. */
-function refusedNote(text) {
-  return h('div', { class: 'note warn', role: 'alert' }, icon('safety', 20), h('div', {}, h('div', { text }), h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 15), h('span', { text: 'Open Safety' }))));
-}
-
-/** Add a brain: a refusal from Safety (403) stays on the screen with a way to the Safety screen. */
+/** Add a brain: a refusal from Safety (403) stays on the screen, with the button that allows it. */
 async function run(btn, fn) {
   addRefused = '';
   if (btn) btn.disabled = true;
@@ -275,8 +271,8 @@ function pickList(mode, items, toOption) {
     const raw = foundError[mode];
     const plain = /fetch failed|ECONNREFUSED|ENOTFOUND|timed? ?out|abort/i.test(raw)
       ? 'Nothing answered at that address. Check that the server is running and the address is right.' : raw;
-    // Refused by the Safety choice: the core's words as they are, with the way to the Safety screen.
-    if (foundStatus[mode] === 403) return refusedNote(raw);
+    // Refused by the Safety choice: the core's words as they are, with the button that allows it.
+    if (foundStatus[mode] === 403) return refusal(raw, { then: () => { found[mode] = null; foundError[mode] = ''; discover(mode); } });
     return h('p', { class: 'note bad', text: plain });
   }
   if (!items) return null;
@@ -297,7 +293,7 @@ function renderAdd() {
   swap(els.add, h('div', { class: 'panel-head' }, h('h2', { text: 'Add a brain' }),
     h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'brain-add-close', onclick: () => showAdd(false) }, icon('cross', 15), h('span', { text: 'Close' }))),
     h('div', { class: 'add-two' }, kinds,
-      h('div', { class: 'add-form' }, h('p', { class: 'add-about', text: MODES.find(m => m.key === addMode).sub }), formFor(addMode), refused ? refusedNote(refused) : null)));
+      h('div', { class: 'add-form' }, h('p', { class: 'add-about', text: MODES.find(m => m.key === addMode).sub }), formFor(addMode), refused ? refusal(refused, { then: renderAdd }) : null)));
 }
 
 function remember(form) {

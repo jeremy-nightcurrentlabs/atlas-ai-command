@@ -13,8 +13,8 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Email' }),
       h('p', { class: 'lead', text: 'A brain can find and read your email, sum it up, and write drafts. Nothing is ever sent before you have read it and said yes.' })),
-    h('div', { class: 'em-page' }, els.boxes, els.trusted, els.drafts),
-    h('p', { class: 'cn-honest' }, icon('info', 18), h('span', { text: 'Your password stays in a private file on this PC. A brain on this PC keeps your email on this PC. A brain on the internet sees every email it reads.' })));
+    h('div', { class: 'stack' }, els.boxes, els.drafts, els.trusted,
+    h('p', { class: 'tools-honest' }, icon('info', 16), h('span', { text: 'Your password stays in a private file on this PC. A brain on this PC keeps your email on this PC. A brain on the internet sees every email it reads.' }))));
   live.on('state', st => { const k = JSON.stringify(st?.email ?? st?.parts?.email ?? null); if (k !== seen) { seen = k; if (!root.hidden) load(); } });
   live.on('tool', () => { if (!root.hidden) load(); });
 }
@@ -35,10 +35,13 @@ function render() {
 // ---------------- mailboxes ----------------
 
 function renderBoxes() {
-  swap(els.boxes,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Your mailboxes' }), view.accounts.length ? button('Add another', 'plus', 'em-add', addBox) : null),
-    view.accounts.length ? h('ul', { class: 'em-rows' }, view.accounts.map(boxRow))
-      : [h('p', { class: 'question-sub', text: 'No mailbox is connected yet. You need a password that your email service makes for one app, not your usual one.' }), button('Add a mailbox', 'plus', 'em-add', addBox, 'btn primary')]);
+  if (!view.accounts.length) {
+    swap(els.boxes, h('div', { class: 'em-empty' }, h('p', { text: 'No mailbox is connected yet. You need a password that your email service makes for one app, not your usual one.' }),
+      button('Add a mailbox', 'plus', 'em-add', addBox, 'btn primary')));
+    return;
+  }
+  swap(els.boxes, h('div', { class: 'panel-head' }, h('h2', { text: 'Your mailboxes' }), button('Add another', 'plus', 'em-add', addBox)),
+    h('ul', { class: 'em-rows' }, view.accounts.map(boxRow)));
 }
 function boxRow(a) {
   const pick = (to, text) => h('button', { type: 'button', class: `seg-btn${a.send === to ? ' on' : ''}`, 'aria-pressed': String(a.send === to), 'data-key': `em-send-${a.id}-${to}`, text, onclick: async e => {
@@ -52,7 +55,7 @@ function boxRow(a) {
     button('Remove', 'remove', `em-del-${a.id}`, async btn => {
       if (!(await confirmBox(`Remove ${a.address} from Atlas?`, ['Atlas forgets its password and its drafts. The mailbox itself stays as it is.'], 'Remove it'))) return;
       await act(btn, async () => { view = await api(`/api/email/accounts/${a.id}`, { method: 'DELETE', pinFor: 'remove this mailbox' }); render(); toast('The mailbox is removed from Atlas.'); });
-    }, 'btn small quiet-danger'));
+    }, 'btn small ghost'));
 }
 const input = (id, label, attrs = {}, hint = null) => { const el = h('input', { id, type: 'text', autocomplete: 'off', spellcheck: 'false', ...attrs }); return { el, box: h('div', { class: 'field' }, h('label', { for: id, text: label }), el, hint ? h('span', { class: 'hint' }, hint) : null) }; };
 
@@ -71,7 +74,7 @@ function addBox() {
     address.el.addEventListener('input', draw); service.addEventListener('change', draw); draw();
     const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'em-save', text: 'Connect' });
     const form = h('form', { class: 'em-form' }, h('h2', { id: 'dialog-title', text: 'Add a mailbox' }), address.box, h('div', { class: 'field' }, h('label', { for: 'em-service', text: 'Email service' }), service), servers, pass.box, help, name.box,
-      h('label', { class: 'cn-ask', for: 'em-send' }, send, h('span', { text: 'Atlas may also send from it, each time with my yes, to trusted addresses only' })), err,
+      h('label', { class: 'check-line', for: 'em-send' }, send, h('span', { text: 'Atlas may also send from it, each time with my yes, to trusted addresses only' })), err,
       h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', onclick: () => done(null), text: 'Cancel' }), go));
     form.addEventListener('submit', async e => {
       e.preventDefault(); go.disabled = true; go.textContent = 'Trying it...'; err.hidden = true; done.busy(true);
@@ -98,7 +101,7 @@ function renderTrusted() {
   swap(els.trusted,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Trusted addresses' }), h('span', { class: 'panel-meta', text: view.trusted.length ? plural(view.trusted.length, 'address', 'addresses') : '' })),
     h('p', { class: 'question-sub', text: 'Atlas sends email to these addresses and to nobody else, whoever asks. Only you can change this list.' }),
-    view.trusted.length ? h('ul', { class: 'em-rows' }, view.trusted.map(a => h('li', { class: 'em-row' }, h('span', { class: 'grow em-address', text: a }), button('Remove', 'cross', `em-untrust-${a}`, btn => trust(btn, a, false))))) : h('p', { class: 'empty', text: 'Nobody yet, so nothing can be sent.' }), form);
+    view.trusted.length ? h('ul', { class: 'em-rows' }, view.trusted.map(a => h('li', { class: 'em-row' }, h('span', { class: 'grow em-address', text: a }), button('Remove', 'cross', `em-untrust-${a}`, btn => trust(btn, a, false), 'btn small ghost')))) : h('p', { class: 'empty', text: 'Nobody yet, so nothing can be sent.' }), form);
 }
 
 // ---------------- drafts ----------------
@@ -113,7 +116,7 @@ function draftCard(d) {
   const sendIt = button('Send', 'send', `em-go-${d.id}`, async btn => {
     if (!(await confirmBox('Send this email?', [`From ${box?.address} to ${[...d.to, ...d.cc].join(', ')}.`, `Subject: ${d.subject}`, ...(d.found.must.length ? [`Atlas noticed: ${d.found.must.join(' ')}`] : [])], 'Send it', d.found.must.length > 0))) return;
     await act(btn, async () => { const out = await api(`/api/email/drafts/${d.id}/send`, { method: 'POST', body: { print: d.print }, pinFor: 'send this email' }); view = out; render(); toast(out.copy ? 'The email is sent.' : 'The email is sent. No copy could be put in your Sent folder.'); });
-  }, 'btn small primary');
+  }, `btn small${view.drafts.length === 1 ? ' primary' : ''}`);
   sendIt.disabled = !!d.locked;
   return h('li', { class: 'em-draft' },
     h('div', { class: 'em-draft-head' }, h('div', { class: 'grow' }, h('div', { class: 'strong', text: d.subject || '(no subject)' }), h('div', { class: 'row-sub em-address', text: `To ${[...d.to, ...d.cc].join(', ')}` })), h('time', { class: 'row-sub', text: when(d.at) })),
@@ -122,7 +125,7 @@ function draftCard(d) {
     d.locked ? h('p', { class: 'em-locked' }, icon('lock', 15), h('span', { text: d.locked })) : null,
     h('div', { class: 'row wrap' }, sendIt, button('Change', 'pencil', `em-edit-${d.id}`, () => editDraft(d)),
       button('Put in my mailbox', 'folder', `em-hand-${d.id}`, btn => act(btn, async () => { const o = await api(`/api/email/drafts/${d.id}/hand-over`, { method: 'POST', body: {}, pinFor: 'put this draft in your mailbox' }); toast(`It is in the folder "${o.folder}" of your mailbox. Nothing was sent.`); })),
-      button('Delete', 'remove', `em-drop-${d.id}`, async btn => { if (await confirmBox('Delete this draft?', [d.subject], 'Delete it')) await act(btn, async () => { view = await api(`/api/email/drafts/${d.id}`, { method: 'DELETE', pinFor: 'delete this draft' }); render(); toast('The draft is deleted.'); }); }, 'btn small quiet-danger')));
+      button('Delete', 'remove', `em-drop-${d.id}`, async btn => { if (await confirmBox('Delete this draft?', [d.subject], 'Delete it')) await act(btn, async () => { view = await api(`/api/email/drafts/${d.id}`, { method: 'DELETE', pinFor: 'delete this draft' }); render(); toast('The draft is deleted.'); }); }, 'btn small ghost')));
 }
 function editDraft(d) {
   return modal(done => {

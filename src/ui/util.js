@@ -360,16 +360,20 @@ export function askPin(then = '') {
 
 // ---- a quiet message at the bottom of the window ----
 let toastEl = null, toastTimer = 0;
+/** page-settings.js puts a finder here: which setting is behind a refusal, and how to change it. */
+export const repairs = { find: () => null };
 export function toast(text, bad = false) {
   if (!toastEl) {
     toastEl = h('div', { class: 'toast', role: 'status', 'aria-live': 'polite' });
     document.body.append(toastEl);
   }
-  toastEl.textContent = text;
+  const fix = bad ? repairs.find(String(text)) : null;
+  swap(toastEl, h('span', { text }), fix ? h('button', { type: 'button', class: 'btn small', 'data-key': 'toast-fix', onclick: () => { clearToast(); fix.run(); } }, fix.label) : null);
+  toastEl.classList.toggle('has-fix', !!fix);
   toastEl.classList.toggle('bad', bad);
   toastEl.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), bad ? 7000 : 3500);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), fix ? 20_000 : bad ? 7000 : 3500);
 }
 /** Take the quiet message away at once, so it does not sit over a question that has just opened. */
 export function clearToast() { clearTimeout(toastTimer); if (toastEl) toastEl.classList.remove('show'); }

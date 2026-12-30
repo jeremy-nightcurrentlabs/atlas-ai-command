@@ -441,7 +441,7 @@ export class Catalog extends EventEmitter {
 
   /** Fetches a fresh list from Hugging Face. Picture and video models are kept from the shipped list. */
   async refresh(): Promise<{ models: number; added: string[]; abliterated: string[] }> {
-    if (!this.d.allowed()) throw Object.assign(new Error('Fetching from the internet is turned off on the Safety screen.'), { status: 403 });
+    if (!this.d.allowed()) throw Object.assign(new Error('Fetching from the internet is turned off in Settings.'), { status: 403 });
     if (this.refreshing) throw Object.assign(new Error('Already looking for models. Give it a moment.'), { status: 409 });
     this.refreshing = true; this.emit('change');
     try {
@@ -563,7 +563,7 @@ export class Catalog extends EventEmitter {
   }
 
   start(id: unknown, file: unknown): Download {
-    if (!this.d.allowed()) throw Object.assign(new Error('Downloading from the internet is turned off on the Safety screen.'), { status: 403 });
+    if (!this.d.allowed()) throw Object.assign(new Error('Downloading from the internet is turned off in Settings.'), { status: 403 });
     const key = `${id}/${file}`, live = this.jobs.get(key);
     // An unfinished download can be carried on with, also when its model has left the list since.
     const entry = this.current().entries.find(e => e.id === id && e.variants.some(v => v.file === file)) ?? live?.entry;
@@ -640,7 +640,7 @@ export class Catalog extends EventEmitter {
       for (;;) {
         const j = this.closing ? undefined : [...this.jobs.values()].find(x => x.state === 'waiting');
         if (!j) break;
-        if (!this.d.allowed()) { j.state = 'cancelled'; this.emit('change'); continue; }      // turned off on the Safety screen meanwhile
+        if (!this.d.allowed()) { j.state = 'cancelled'; this.emit('change'); continue; }      // turned off in Settings meanwhile
         this.now = j;
         try { this.weigh(j); this.needRoom(j); await this.run(j); } catch (e) {
           if (j.state !== 'cancelled') { j.state = 'failed'; j.error = (e as Error).message; }

@@ -229,7 +229,7 @@ export class SignIns {
     if (error !== null) throw new SignInError(403, error === 'access_denied' ? 'The sign-in was refused or cancelled on the page of the service.' : `The service refused the sign-in${/^[\w.-]{1,60}$/.test(error) ? ` (${error})` : ''}.`);
     const code = q.get('code');
     if (!code || code.length > 8000) throw new SignInError(502, 'The service did not send what Atlas needs to finish the sign-in.');
-    if (!this.d.allowed()) throw new SignInError(403, 'Connectors are turned off on the Safety screen.');
+    if (!this.d.allowed()) throw new SignInError(403, 'Connectors are turned off in Settings.');
     const base = { server: f.server, issuer: w.issuer, tokenUrl: w.tokenUrl, revokeUrl: w.revokeUrl, clientId: c.clientId, clientSecret: c.clientSecret, auth: c.auth, resource: w.resource, scope: w.scope };
     const r = await this.tokenCall(base, { grant_type: 'authorization_code', code, redirect_uri: back, code_verifier: verifier, resource: w.resource });
     const got = this.passFrom(r, base);

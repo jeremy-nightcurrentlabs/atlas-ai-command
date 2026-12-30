@@ -299,7 +299,7 @@ function renderSafety(v) {
   if (!el) return;
   if (!v) { swap(el, h('div', { class: 'panel-head' }, h('h2', { text: 'Safety' })), h('p', { class: 'muted', text: 'Checking...' })); return; }
   const w = verdictWords(v);
-  swap(el, h('a', { class: `safe-card ${w.state === 'good' ? 'go' : 'pause'}`, href: '#/safety', 'data-key': 'open-safety' },
+  swap(el, h('a', { class: `safe-card ${w.state === 'good' ? 'go' : 'pause'}`, href: '#/settings/safety', 'data-key': 'open-safety' },
     h('span', { class: 'check-sign' }, icon(w.state === 'good' ? 'check' : 'warn', 16)),
     h('span', { class: 'grow' }, h('span', { class: 'strong', text: w.line }), h('span', { class: 'row-sub', text: w.sub })), icon('right', 16)));
 }

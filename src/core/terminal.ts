@@ -38,7 +38,7 @@ const WIN = process.platform === 'win32';
 const NO_SECURE = /SEC_E_NO_CREDENTIALS|0x8009030e|AcquireCredentialsHandle|underlying connection was closed/i;
 /** Whose rules hold for a command. 'usual': the settings as they are, without what the owner lifted for their own screens. */
 export type Rules = 'strict' | 'usual' | 'lifted';
-const APART_NOTE = 'This command ran with reduced rights and was kept out of your other workspaces. Windows then refuses some programs a secure connection, which may be the problem here. npm, pip and git are not affected. The owner can lift "Keeping workspaces apart" for a while on the Safety screen.';
+const APART_NOTE = 'This command ran with reduced rights and was kept out of your other workspaces. Windows then refuses some programs a secure connection, which may be the problem here. npm, pip and git are not affected. The owner can lift "Keeping workspaces apart" for a while in Settings, under Safeguards.';
 const MAX_LINE = 8000;                       // characters in one command line
 const MAX_OUTPUT = 2 * 1024 * 1024;          // characters of output kept per run; the oldest is dropped
 const MAX_READ = 256 * 1024;                 // characters handed out by one read, so a screen asks again for the rest
@@ -169,7 +169,7 @@ export class Terminal extends EventEmitter {
    */
   rightsFor(w: Workspace, forBrain: boolean, rules: Rules = this.own()): { rights: 'reduced' | 'full' | 'refused'; why?: string } {
     if (this.carefulFor(w, forBrain, rules)) return { rights: 'reduced' };
-    if (rules === 'strict') return { rights: 'refused', why: `This command was not run: a model on another PC asked for it, such commands always get reduced rights, and that is not possible here. ${this.carefulWhyNot(w) ?? ''} The owner of this PC can lift "Stricter rules for models on other PCs" on the Safety screen.`.replace(/\s+/g, ' ') };
+    if (rules === 'strict') return { rights: 'refused', why: `This command was not run: a model on another PC asked for it, such commands always get reduced rights, and that is not possible here. ${this.carefulWhyNot(w) ?? ''} The owner of this PC can lift "Stricter rules for models on other PCs" in Settings, under Safeguards.`.replace(/\s+/g, ' ') };
     if (this.wantsCareful(w.id, forBrain, rules) && inServiceMode()) {
       return { rights: 'refused', why: `This command was not run: Atlas runs as a service here and cannot give it reduced rights. ${this.carefulWhyNot(w) ?? ''} If the owner accepts that, they can choose full rights for "${w.name}" on the Workspace screen.`.replace(/\s+/g, ' ') };
     }

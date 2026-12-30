@@ -1,7 +1,7 @@
 // GitHub: issues, pull requests and new repositories, for the projects in the owner's workspaces.
 //
 //   - Atlas talks to one fixed address (api.github.com) and only after the owner signed in, and only while
-//     "May Atlas send your projects to GitHub?" on the Safety screen says yes.
+//     "May Atlas send your projects to GitHub?" in Settings says yes.
 //   - Two ways to sign in, both the owner's own click: the sign-in git already saved on this PC (asked of git when it
 //     is needed and held in memory only), or an access key the owner pastes (kept in a private file in the data folder).
 //   - The key is never shown, never written to the log or the list of changes, never in an error, never given to a brain.
@@ -22,7 +22,7 @@ export const MAX_TITLE = 250, MAX_BODY = 5000;     // of what is sent: a questio
 const MAX_READ = 20_000;                   // characters of one description or comment
 const MAX_PATCH = 60_000;                  // characters of one file's changes
 const MAX_PATCHES = 400_000;               // and of all of them together
-export const OFF = 'Sending to and fetching from GitHub is turned off on the Safety screen.';
+export const OFF = 'Sending to and fetching from GitHub is turned off in Settings.';
 const NOT_IN = 'Atlas is not signed in to GitHub. The owner signs in on the Workspace screen, under Changes.';
 const NO_SAVED = 'Git on this PC has no saved GitHub sign-in that Atlas could use. Send a project to GitHub once, so git asks you to sign in, or paste an access key instead.';
 

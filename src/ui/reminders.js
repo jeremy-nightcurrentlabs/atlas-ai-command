@@ -2,7 +2,6 @@
 import { h, swap, api, act, toast, modal, confirmBox, who, plural } from './util.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
-import { option } from './safety.js';
 
 let root, live;
 let view = null, error = '';
@@ -50,7 +49,7 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Reminders' }),
       h('p', { class: 'lead', text: 'Atlas tells you at the time you set. A reminder can also be a question that a brain answers at that time.' })),
-    h('div', { class: 'grid rem-grid' }, h('div', { class: 'stack' }, els.open, els.calendar, els.delivered, els.done), els.add));
+    h('div', { class: 'grid rem-page' }, els.open, els.add, h('div', { class: 'stack' }, els.calendar, els.delivered, els.done)));
   let seen = '';
   live.on('state', st => { const k = JSON.stringify(st.parts?.reminders ?? null); if (k !== seen) { seen = k; if (!root.hidden) load(); } });
   live.on('reminder', () => { if (!root.hidden) load(); });
@@ -103,8 +102,8 @@ function renderCalendar() {
     cal.more ? h('p', { class: 'row-sub', text: `And ${cal.more} more.` }) : null,
     cal.notes.map(t => h('p', { class: 'note warn', text: t })),
     cal.calendars.length ? h('h3', { class: 'home-sub', text: 'Your calendars' }) : null,
-    h('div', { class: 'stack' }, cal.calendars.map(c => h('div', { class: 'row' }, h('span', { class: 'strong grow', translate: 'no', text: c.label }),
-      h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'cal-del-' + c.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the calendar ${c.label}?`, 'Atlas forgets its address. The calendar itself stays as it is.', 'Remove it')) act(b, async () => { await api('/api/home-calendar/' + c.id, { method: 'DELETE' }); toast('Removed.'); await loadCalendar(); }); } }, h('span', { text: 'Remove' })))),
+    h('div', { class: 'cal-list' }, cal.calendars.map(c => h('div', { class: 'row' }, h('span', { class: 'strong grow', translate: 'no', text: c.label }),
+      h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'cal-del-' + c.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the calendar ${c.label}?`, 'Atlas forgets its address. The calendar itself stays as it is.', 'Remove it')) act(b, async () => { await api('/api/home-calendar/' + c.id, { method: 'DELETE' }); toast('Removed.'); await loadCalendar(); }); } }, h('span', { text: 'Remove' })))),
       h('div', { class: 'row end' }, add)));
 }
 function calendarBox() {
@@ -127,6 +126,13 @@ function calendarBox() {
 
 // ---------------- the fields, shared by "add" and "change" ----------------
 
+/** A choice of one of two, as one bar: [value, words, key]. */
+const either = (label, now, list, pick) => h('div', { class: 'seg-buttons rem-either', role: 'radiogroup', 'aria-label': label }, list.map(([v, words, key]) => {
+  const b = h('button', { type: 'button', class: `seg-btn${v === now ? ' on' : ''}`, role: 'radio', 'aria-checked': v === now ? 'true' : 'false', 'data-key': key, text: words });
+  b.addEventListener('click', () => { if (v !== now) pick(v); });
+  return b;
+}));
+
 /** Builds the fields for one reminder. read() gives back what is typed; body() gives what to send. */
 function fields(v, idp) {
   const detailed = window.atlasLook.view() === 'detailed';
@@ -139,17 +145,14 @@ function fields(v, idp) {
   const brains = texters();
   const brain = h('select', { id: idp + 'brain', 'data-key': idp + 'brain' }, h('option', { value: '', text: 'Any brain that can answer' }), brains.map(b => h('option', { value: b.id, selected: v.brainId === b.id, text: b.name })));
   const read = () => ({ ...v, text: text.value, date: date.value, time: time.value, minutes: minutes.value, repeat: repeat.value, userId: whoSel ? whoSel.value : v.userId, brainId: brain.value });
-  const pick = (patch, redraw) => () => { Object.assign(v, read(), patch); redraw(); };
+  const pick = (patch, redraw) => { Object.assign(v, read(), patch); redraw(); };
   const build = redraw => [
-    h('div', { class: 'options two rem-kind', role: 'radiogroup', 'aria-label': 'What should happen at that time' },
-      option(v.kind === 'remind', 'Just remind me', 'Atlas shows you these words.', '', idp + 'kind-remind', pick({ kind: 'remind' }, redraw)),
-      option(v.kind === 'ask', 'Ask Atlas this', 'A brain answers these words then, and you get the answer.', '', idp + 'kind-ask', pick({ kind: 'ask' }, redraw))),
-    h('div', { class: 'field' }, h('label', { for: idp + 'text', text: v.kind === 'ask' ? 'What should Atlas be asked?' : 'What should Atlas remind you about?' }), text),
-    h('div', { class: 'options two rem-mode', role: 'radiogroup', 'aria-label': 'When' },
-      option(v.mode === 'when', 'On a day, at a time', '', '', idp + 'mode-when', pick({ mode: 'when' }, redraw)),
-      option(v.mode === 'minutes', 'In a number of minutes', '', '', idp + 'mode-minutes', pick({ mode: 'minutes' }, redraw))),
+    either('What should happen at that time', v.kind, [['remind', 'Just remind me', idp + 'kind-remind'], ['ask', 'Ask Atlas this', idp + 'kind-ask']], kind => pick({ kind }, redraw)),
+    h('div', { class: 'field' }, h('label', { for: idp + 'text', text: v.kind === 'ask' ? 'What should Atlas be asked?' : 'What should Atlas remind you about?' }), text,
+      h('span', { class: 'hint', text: v.kind === 'ask' ? 'A brain answers these words then, and you get the answer.' : 'Atlas shows you these words.' })),
+    either('When', v.mode, [['when', 'On a day, at a time', idp + 'mode-when'], ['minutes', 'In a number of minutes', idp + 'mode-minutes']], mode => pick({ mode }, redraw)),
     v.mode === 'when'
-      ? h('div', { class: 'row wrap rem-when' },
+      ? h('div', { class: 'rem-when' },
         h('div', { class: 'field' }, h('label', { for: idp + 'date', text: 'Day' }), date),
         h('div', { class: 'field' }, h('label', { for: idp + 'time', text: 'Time' }), time))
       : h('div', { class: 'field rem-min' }, h('label', { for: idp + 'minutes', text: 'How many minutes from now?' }), h('div', { class: 'row' }, minutes, h('span', { text: 'minutes' }))),
@@ -238,28 +241,28 @@ function change(r) {
 
 function row(r, now) {
   const mine = r.userId === 'owner', told = r.forId === 'room' ? 'For everyone in the room' : r.forId ? `For ${personName(r.forId)}` : '';
-  const edit = h('button', { type: 'button', class: 'btn small', 'data-key': 'rem-edit-' + r.id, onclick: () => change(r) }, icon('pencil', 15), h('span', { text: 'Change' }));
-  const done = h('button', { type: 'button', class: 'btn small', 'data-key': 'rem-done-' + r.id }, icon('check', 15), h('span', { text: 'Done' }));
+  const edit = h('button', { type: 'button', class: 'btn small ghost rem-pic', title: 'Change', 'data-key': 'rem-edit-' + r.id, onclick: () => change(r) }, icon('pencil', 16), h('span', { class: 'sr-only', text: 'Change' }));
+  const done = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'rem-done-' + r.id }, icon('check', 15), h('span', { text: 'Done' }));
   done.addEventListener('click', () => act(done, async () => { await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: { done: true } }); toast('Marked as done. It will not come up again.'); await load(); }));
-  const del = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'rem-del-' + r.id }, icon('remove', 15), h('span', { text: 'Delete' }));
+  const del = h('button', { type: 'button', class: 'btn small ghost rem-pic rem-del', title: 'Delete', 'data-key': 'rem-del-' + r.id }, icon('remove', 16), h('span', { class: 'sr-only', text: 'Delete' }));
   del.addEventListener('click', async () => {
     if (!(await confirmBox('Delete this reminder?', [`"${r.text.slice(0, 160)}"`, 'Its words are wiped from this PC.'], 'Delete it'))) return;
     act(del, async () => { await api(`/api/reminders/${r.id}`, { method: 'DELETE' }); toast('The reminder is deleted.'); await load(); });
   });
-  const wait = h('button', { type: 'button', class: 'btn small', 'data-key': 'rem-pause-' + r.id }, icon(r.paused ? 'open' : 'paused', 15), h('span', { text: r.paused ? 'Go on' : 'Pause' }));
+  const wait = h('button', { type: 'button', class: 'btn small ghost rem-pic', title: r.paused ? 'Go on' : 'Pause', 'data-key': 'rem-pause-' + r.id }, icon(r.paused ? 'open' : 'paused', 16), h('span', { class: 'sr-only', text: r.paused ? 'Go on' : 'Pause' }));
   wait.addEventListener('click', () => act(wait, async () => { await api(`/api/reminders/${r.id}`, { method: 'PATCH', body: { paused: !r.paused } }); await load(); }));
-  return h('li', { class: 'rem-row' },
-    h('div', { class: 'rem-when-col' }, h('div', { class: 'rem-when-line', text: plainWhen(r.dueAt, now) }),
+  return h('li', { class: 'rem-item' },
+    h('div', { class: 'rem-time' }, h('div', { class: 'rem-when-line', text: plainWhen(r.dueAt, now) }),
       r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: repeatWord(r.repeat) + (r.until ? ` until ${new Date(r.until).toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(new Date(r.until).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) })}` : '') + (r.times ? `, ${plural(r.times, 'time')} to go` : '') })) : null,
       r.ahead ? h('div', { class: 'rem-repeat' }, icon('bell', 14), h('span', { text: aheadWord(r.ahead) })) : null),
-    h('div', { class: 'grow rem-body' },
+    h('div', { class: 'rem-what' },
       h('div', { class: 'rem-text', text: r.text }),
       h('div', { class: 'tool-tags' },
-        h('span', { class: 'tag' }, icon(r.kind === 'ask' ? 'try' : 'bell', 14), h('span', { text: r.kind === 'ask' ? 'Atlas answers this' : 'Reminder' })),
+        r.kind === 'ask' ? h('span', { class: 'tag' }, icon('try', 14), h('span', { text: 'Atlas answers this' })) : null,
         r.paused ? h('span', { class: 'tag' }, icon('paused', 14), h('span', { text: 'Paused' })) : null,
         told ? h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: told })) : null,
         mine ? null : h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: told ? `From ${personName(r.userId)}` : `For ${personName(r.userId)}` })))),
-    h('div', { class: 'row wrap rem-acts' }, r.done ? null : edit, r.done || (r.repeat === 'none' && !r.paused) ? null : wait, r.done ? null : done, del));
+    h('div', { class: 'rem-do' }, r.done ? null : done, r.done || (r.repeat === 'none' && !r.paused) ? null : wait, r.done ? null : edit, del));
 }
 
 function renderOpen() {
@@ -282,11 +285,13 @@ function renderDone() {
 
 function renderDelivered() {
   const list = (view.delivered || []).slice(0, window.atlasLook.view() === 'detailed' ? 20 : 5);
+  // With nothing delivered there is nothing to say, except to somebody who wants every detail.
+  els.delivered.hidden = !list.length && window.atlasLook.view() !== 'detailed';
   swap(els.delivered,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Delivered lately' }), h('span', { class: 'panel-meta', text: list.length ? 'newest first' : '' })),
-    list.length ? h('ul', { class: 'rem-rows delivered' }, list.map(d => h('li', { class: 'rem-row' },
-      h('div', { class: 'rem-when-col' }, h('div', { class: 'rem-when-line', text: plainWhen(d.at, view.now) }), d.late ? h('div', { class: 'rem-repeat', text: 'late: Atlas was not running at its time' }) : null),
-      h('div', { class: 'grow rem-body' },
+    list.length ? h('ul', { class: 'rem-rows delivered' }, list.map(d => h('li', { class: 'rem-item' },
+      h('div', { class: 'rem-time' }, h('div', { class: 'rem-when-line', text: plainWhen(d.at, view.now) }), d.late ? h('div', { class: 'rem-repeat', text: 'late: Atlas was not running at its time' }) : null),
+      h('div', { class: 'rem-what' },
         h('div', { class: 'rem-text', text: d.text }),
         d.answer ? h('div', { class: 'rem-answer' }, h('span', { class: 'rem-answer-label', text: 'Atlas answered: ' }), d.answer) : null,
         d.userId !== 'owner' ? h('div', { class: 'tool-tags' }, h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: `For ${personName(d.userId)}` }))) : null))))

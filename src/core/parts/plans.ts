@@ -12,7 +12,7 @@ function install({ core, routes, readJson, pin, fail, changed }: PartDeps) {
   const online = () => safety.reach() === 'internet';
   const chatgpt = mine = new ChatGptAccount({ file: path.join(root, 'chatgpt-signin.json'), allowed: online, changed });
   setChatGpt(chatgpt); setGrokHome(path.join(fs.realpathSync(root), 'grok'));
-  const needOnline = (who: string) => { if (!online()) throw fail(403, `${who} works on the internet, and your safety setting does not allow that. You can change this on the Safety screen.`); };
+  const needOnline = (who: string) => { if (!online()) throw fail(403, `${who} works on the internet, and your safety setting does not allow that. You can change this in Settings.`); };
   const add = async (req: any, kind: 'chatgpt' | 'grok', to: string, plain: string, models: () => Promise<{ id: string; name: string; ctx?: number }[]>) => {
     pin(req);
     const b = await readJson(req);

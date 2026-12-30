@@ -44,23 +44,21 @@
       <nav class="nav-wrap" aria-label="Screens">
         <ul class="nav">
           <li><a href="#/" data-screen="dashboard"><span>Dashboard</span></a></li>
-          <li class="nav-group" role="presentation">Work</li>
           <li><a href="#/workspace" data-screen="workspace"><span>Workspace</span></a></li>
           <li><a href="#/try" data-screen="try"><span>Try it</span></a></li>
           <li><a href="#/home" data-screen="home"><span>Home</span></a></li>
-          <li><a href="#/proof" data-screen="proof"><span>Proof</span></a></li>
-          <li class="nav-group" role="presentation">Models</li>
           <li><a href="#/brains" data-screen="brains"><span>Brains</span></a></li>
-          <li><a href="#/mesh" data-screen="mesh"><span>Mesh</span></a></li>
-          <li class="nav-group" role="presentation">Control</li>
           <li><a href="#/tools" data-screen="tools"><span>Tools</span></a></li>
-          <li><a href="#/people" data-screen="people"><span>People</span></a></li>
           <li><a href="#/activity" data-screen="activity"><span>Activity</span></a></li>
-          <li><a href="#/safety" data-screen="safety"><span>Safety</span></a></li>
+          <li><a href="#/settings" data-screen="settings"><span>Settings</span></a></li>
+          <li class="nav-fold"><button type="button" id="nav-more" class="side-btn" aria-expanded="false"><span>More</span></button></li>
+          <li class="extra"><a href="#/proof" data-screen="proof"><span>Proof</span></a></li>
+          <li class="extra"><a href="#/mesh" data-screen="mesh"><span>Mesh</span></a></li>
+          <li class="extra"><a href="#/people" data-screen="people"><span>People</span></a></li>
         </ul>
       </nav>
       <div class="topbar-end">
-        <a id="safety-sign" class="topsign attention" href="#/safety" hidden></a>
+        <a id="safety-sign" class="topsign attention" href="#/settings/safety" hidden></a>
         <button id="padlock" class="topsign" type="button" hidden></button>
         <button type="button" id="look-toggle" class="side-btn" popovertarget="look" aria-expanded="false"><span>Display</span></button>
         <a id="lamp" class="lamp" href="#/" data-state="off">
@@ -92,7 +90,7 @@
       <section id="screen-people" aria-label="People" hidden></section>
       <section id="screen-tools" aria-label="Tools" hidden></section>
       <section id="screen-activity" aria-label="Activity and usage" hidden></section>
-      <section id="screen-safety" aria-label="Safety" hidden></section>
+      <section id="screen-settings" aria-label="Settings" hidden></section>
       <footer id="footer" class="foot" aria-label="About this app">Connecting to Atlas...</footer>
     </main>
   </div>

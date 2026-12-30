@@ -1,8 +1,9 @@
 // Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games and polls.
 // Everything here can also be asked from a chat app; the core does the work either way.
 import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, who } from './util.js';
+import { need } from './page-settings.js';
 import { locale } from './words.js';
-import { icon } from './icons.js';
+import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
 import { downloadText } from './answer-tools.js';
 
@@ -51,6 +52,15 @@ const away = (url, text, cls) => h('a', { href: url, target: '_blank', rel: 'noo
 const say = text => api('/api/home/say', { method: 'POST', body: { text } });
 const isText = b => b.caps?.text;
 
+/** Setup that folds itself away once it is done, and is opened by itself while something is missing, until the person opens or folds it. */
+export function setupFold(id, title, cls = '') {
+  const meta = h('span', { class: 'home-fold-meta' }), body = h('div', { class: 'home-fold-body' });
+  let own = false, was = null;
+  const el = h('details', { class: `home-fold ${cls}`, id }, h('summary', { 'data-key': id + '-fold' }, icon('down', 15), h('h2', { text: title }), meta), body);
+  el.querySelector('summary').addEventListener('click', () => { own = true; });
+  return { el, meta, body, need(missing) { if (missing !== was) { own = false; was = missing; } if (!own) el.open = missing; } };
+}
+
 /** Words with the web addresses in them as links. Nothing else in them is ever read as anything but words. */
 function withLinks(text) {
   const out = []; let from = 0;
@@ -78,25 +88,28 @@ export const assistant = {
     wire(l);
     a.log = h('div', { class: 'chat-log home-log', role: 'log', 'aria-label': 'Conversation with your home assistant', tabindex: '0' });
     a.follow = follow(a.log);
-    a.input = h('textarea', { id: 'home-say', rows: 2, maxlength: 12000, 'data-key': 'home-say', placeholder: 'For example: remind me in 20 minutes to take the bread out' });
+    a.input = h('textarea', { id: 'home-say', rows: 1, maxlength: 12000, 'data-key': 'home-say', placeholder: 'For example: remind me in 20 minutes to take the bread out' });
     a.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); a.form.requestSubmit(); } });
-    a.send = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'home-send' }, h('span', { text: 'Send' }), icon('send', 17));
-    a.clear = h('button', { type: 'button', class: 'btn ghost', 'data-key': 'home-clear', text: 'New conversation' });
+    a.send = h('button', { type: 'submit', class: 'btn primary round', 'data-key': 'home-send', title: 'Send' }, h('span', { class: 'sr-only', text: 'Send' }), icon('send', 18));
+    a.clear = h('button', { type: 'button', class: 'btn small', 'data-key': 'home-clear', hidden: true }, icon('plus', 16), h('span', { text: 'New conversation' }));
     a.clear.addEventListener('click', () => act(a.clear, async () => { await api('/api/home/clear', { method: 'POST', body: {} }); if (view) view.talk = []; draw(); }));
-    a.chips = h('div', { class: 'home-chips', role: 'group' });
-    a.form = h('form', { class: 'chat-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } },
+    a.chips = h('div', { class: 'home-chips try-examples', id: 'home-chips', role: 'group' });
+    a.more = h('button', { type: 'button', class: 'pick-pill', 'data-key': 'home-examples', 'aria-controls': 'home-chips', onclick: () => { a.wide = !a.wide; drawChips(); a.follow.wrote(); } }, icon('wand', 16), h('span', { text: 'Examples' }));
+    a.now = h('div', { class: 'home-now' });
+    a.form = h('form', { class: 'home-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } }, h('div', { class: 'composer' },
       h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.input,
-      h('div', { class: 'row end' }, a.clear, a.send));
+      h('div', { class: 'composer-row' }, a.more, h('span', { class: 'grow' }), a.send)));
+    // A press anywhere in the box that is not a control goes to the words.
+    a.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, label, textarea')) a.input.focus(); });
     a.trouble = h('p', { class: 'note bad', role: 'alert', hidden: true });
-    a.soon = h('div', { class: 'panel', id: 'home-soon' });
-    a.watch = h('div', { class: 'panel', id: 'home-watch' });
-    a.phone = h('div', { class: 'panel', id: 'home-phone' });
+    a.soon = h('section', { id: 'home-soon' });
+    a.watch = h('section', { id: 'home-watch' });
+    a.phone = h('section', { id: 'home-phone' });
     el.append(
-      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }),
-        h('p', { class: 'lead', text: 'Reminders, searches and games in one place. Write to it here, or from a chat app on your phone.' })),
-      h('div', { class: 'grid home-grid' },
-        h('div', { class: 'panel chat-card home-chat' }, a.log, a.trouble, a.chips, a.form),
-        h('div', { class: 'stack' }, a.soon, a.watch, a.phone)));
+      h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
+      h('div', { class: 'home-ask' },
+        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.form)),
+        h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
     screen(el, drawAssistant);
   },
   show() { load(); a.follow.jump(); },
@@ -128,9 +141,10 @@ function drawAssistant() {
   if (!view) { swap(a.log, loading()); return; }
   const ids = new Set(view.talk.map(t => t.id));
   for (const id of bubbles.keys()) if (!ids.has(id)) bubbles.delete(id);
-  a.empty ||= h('p', { class: 'empty', text: 'Say what you need in your own words, or press one of the buttons below for an example.' });
+  a.hello ||= h('div', { class: 'try-hello' }, mark(52), h('h2', { text: 'What can I do for you?' }), h('p', { text: 'Reminders, searches and games in one place. Write to it here, or from a chat app on your phone.' }));
   a.typing ||= h('div', { class: 'msg brain' }, h('div', { class: 'who', text: 'Atlas' }), h('div', { class: 'text typing', text: '...' }));
-  const nodes = view.talk.length || view.typing ? [...view.talk.map(bubble), ...(view.typing ? [a.typing] : [])] : [a.empty];
+  const nodes = view.talk.length || view.typing ? [...view.talk.map(bubble), ...(view.typing ? [a.typing] : [])] : [a.hello];
+  a.clear.hidden = !view.talk.length;
   const last = nodes.at(-1), grew = last !== a.last || nodes.length !== a.count; a.last = last; a.count = nodes.length;
   keepNodes(a.log, nodes);
   if (grew) a.follow.wrote();
@@ -138,7 +152,13 @@ function drawAssistant() {
 }
 
 function drawChips() {
-  const g = view.game, key = g?.kind === 'trivia' ? `t${g.at}` : g?.kind || '';
+  const g = view.game, talking = !!(view.talk.length || view.typing);
+  // Nothing said yet: the examples stand under the greeting. Later they are one press away. What a game needs is always there.
+  const home = talking || g ? a.now : a.hello;
+  if (a.chips.parentNode !== home) home.append(a.chips);
+  a.chips.hidden = talking && !g && !a.wide;
+  a.more.hidden = !talking || !!g; a.more.classList.toggle('on', !!a.wide); a.more.setAttribute('aria-expanded', String(!!a.wide));
+  const key = g?.kind === 'trivia' ? `t${g.at}` : g?.kind || '';
   if (a.chips.dataset.for === key && a.chips.firstChild) return;
   a.chips.dataset.for = key;
   a.chips.setAttribute('aria-label', g ? 'The game that is on' : 'Examples');
@@ -149,7 +169,7 @@ function drawChips() {
   else swap(a.chips, CHIPS.map(([ico, word, text]) => chip(ico, ico, word, () => (text === '.help' ? send(text) : fill(text)))));
 }
 /** Puts an example in the box, never over words the person typed. */
-function fill(text) { const has = a.input.value; if (has.trim() && has !== a.filled) { toast('Your words are still in the box. Send them or clear them first.'); a.input.focus(); return; } a.filled = text; a.input.value = text; a.input.focus(); a.input.setSelectionRange(text.length, text.length); }
+function fill(text) { a.wide = false; drawChips(); const has = a.input.value; if (has.trim() && has !== a.filled) { toast('Your words are still in the box. Send them or clear them first.'); a.input.focus(); return; } a.filled = text; a.input.value = text; a.input.focus(); a.input.setSelectionRange(text.length, text.length); }
 
 const soonWhen = (ms, now) => {
   const d = new Date(ms), n = new Date(now), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), days = Math.round((day(d) - day(n)) / 86_400_000);
@@ -189,21 +209,21 @@ export const searches = {
     f.go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'home-look-go' }, icon('search', 17), h('span', { text: 'Look now' }));
     f.keep = h('button', { type: 'button', class: 'btn', 'data-key': 'home-keep' }, icon('eye', 17), h('span', { text: 'Keep looking' }));
     f.keep.addEventListener('click', keepLooking);
-    f.form = h('form', { class: 'home-look', onsubmit: e => { e.preventDefault(); lookNow(); } },
-      f.kind, h('div', { class: 'field' }, h('label', { for: 'home-look', text: 'What are you looking for?' }), f.words, f.hint),
-      h('div', { class: 'row wrap' }, f.go, f.keep));
+    f.form = h('form', { class: 'home-look', onsubmit: e => { e.preventDefault(); lookNow(); } }, f.kind,
+      h('div', { class: 'field' }, h('label', { for: 'home-look', text: 'What are you looking for?' }), h('div', { class: 'row wrap' }, f.words, f.go, f.keep), f.hint));
+    f.net = h('div', { class: 'home-net' });
     f.out = h('div', { class: 'home-out', 'aria-live': 'polite' });
     f.list = h('div', { class: 'panel', id: 'home-searches' });
     f.url = h('input', { type: 'url', id: 'home-page-url', maxlength: 2000, 'data-key': 'home-page-url', autocomplete: 'off', placeholder: 'https://' });
     f.page = h('div', { class: 'panel', id: 'home-page' }, h('div', { class: 'panel-head' }, h('h2', { text: 'Watch the price of one page' })), h('div', { class: 'home-page-bad' }),
       h('form', { onsubmit: e => { e.preventDefault(); watchPage(e.submitter); } }, h('div', { class: 'field' }, h('label', { for: 'home-page-url', text: 'The address of a product in a shop' }), h('div', { class: 'row' }, f.url, h('button', { type: 'submit', class: 'btn', 'data-key': 'home-page-go' }, icon('eye', 17), h('span', { text: 'Watch' }))),
         h('span', { class: 'hint', text: 'Atlas tells you when the price changes, and when it is sold out or there again. It needs no key.' }))));
-    f.services = h('div', { class: 'panel', id: 'home-services' });
-    f.place = h('div', { class: 'panel', id: 'home-place' });
+    f.services = setupFold('home-services', 'Search services');
+    f.place = setupFold('home-place', 'Your area');
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Searches' }),
         h('p', { class: 'lead', text: 'Look for things and used cars at your price. Atlas can keep looking and tell you when something new turns up or gets cheaper.' })),
-      h('div', { class: 'grid home-grid' }, h('div', { class: 'stack' }, h('div', { class: 'panel' }, f.form, f.out), f.page, f.list), h('div', { class: 'stack' }, f.services, f.place)));
+      h('div', { class: 'stack' }, h('div', { class: 'panel' }, f.net, f.form, f.out, f.services.el, f.place.el), h('div', { class: 'grid home-grid' }, f.list, f.page)));
     screen(el, drawSearches); drawKind();
   },
   show() { load(); },
@@ -303,8 +323,8 @@ const shown = new Set();
 const textOf = s => { const p = s.spec; return [p.cond || '', p.yearMin ? (p.yearMax === undefined ? `${p.yearMin}+` : p.yearMax === p.yearMin ? p.yearMin : `${p.yearMin}-${p.yearMax}`) : '', p.words, p.min !== undefined ? `over ${p.min}` : '', p.max !== undefined ? `under ${p.max}` : '', p.maxMiles !== undefined ? `under ${p.maxMiles} miles` : '', s.kind === 'car' || p.near ? `within ${p.radius} miles of ${p.mine ? 'home' : p.zip}` : '', p.sites?.length ? `on ${p.sites.join(', ')}` : ''].filter(Boolean).join(' '); };
 
 function drawSearches() {
-  if (!view) { swap(f.list, loading()); f.services.hidden = f.place.hidden = true; return; }
-  f.services.hidden = f.place.hidden = false;
+  if (!view) { swap(f.list, loading()); f.services.el.hidden = f.place.el.hidden = true; return; }
+  f.services.el.hidden = f.place.el.hidden = false;
   drawLook();
   swap(f.list, h('div', { class: 'panel-head' }, h('h2', { text: 'Atlas keeps looking for' }), h('span', { class: 'panel-meta', text: view.searches.length ? plural(view.searches.length, 'search', 'searches') : '' })),
     view.searches.length ? h('ul', { class: 'home-searches' }, view.searches.map(searchRow)) : h('p', { class: 'empty', text: 'Nothing yet. Type a search above and press "Keep looking".' }));
@@ -329,11 +349,14 @@ function keyBox(s) {
 }
 
 function drawServices() {
-  if (f.services.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;     // do not take away what is being typed
-  swap(f.services, h('div', { class: 'panel-head' }, h('h2', { text: 'Search services' })),
-    view.internet ? null : h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under ', h('a', { href: '#/safety/choices', 'data-key': 'hs-safety', text: 'Safety, Your choices' }), '.')),
+  if (f.services.el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;     // do not take away what is being typed
+  const on = view.services.filter(s => s.ready);
+  swap(f.net, view.internet ? null : need('internet', 'Your safety setting keeps work off the internet, so Atlas cannot search.', { then: load }));
+  f.services.need(!ready(look.kind));
+  swap(f.services.meta, on.length ? h('span', { class: 'pill go' }, icon('check', 14), on.map(s => s.name).join(', ')) : h('span', { class: 'pill grey', text: 'No key yet' }));
+  swap(f.services.body,
     h('p', { class: 'home-p', text: 'To look by itself, Atlas uses outside services. One is enough to start. Each needs a key of your own. They get the words of a search, the price and the area, and nothing else about you.' }),
-    view.services.map(s => {
+    h('div', { class: 'home-services' }, view.services.map(s => {
       const cap = h('input', { type: 'number', id: 'hc-' + s.id, min: 0, max: 100000, step: 50, value: s.cap, 'data-key': 'hc-' + s.id });
       cap.addEventListener('change', () => act(cap, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { kind: s.id, cap: Number(cap.value) } }); view.services = r.services; toast('Saved.'); cap.blur(); draw(); }));
       return h('div', { class: 'home-service' },
@@ -343,17 +366,19 @@ function drawServices() {
         s.ready ? h('p', { class: 'row-sub', text: s.credits ? (s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} credits used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} credits used this month. Atlas stops there.`) : s.per === 'day' ? `${num(s.used)} of ${num(s.cap)} requests used today. Atlas stops there.` : `${num(s.used)} of ${num(s.cap)} searches used this month. Atlas stops there.` }) : null,
         s.ready ? h('div', { class: 'field inline detail-only' }, h('label', { for: 'hc-' + s.id, text: s.credits ? (s.per === 'day' ? 'Most credits a day' : 'Most credits a month') : s.per === 'day' ? 'Most requests a day' : 'Most searches a month' }), cap) : null,
         h('div', { class: 'row wrap' },
-          h('button', { type: 'button', class: `btn small${s.ready ? '' : ' primary'}`, 'data-key': 'hk-' + s.id, onclick: () => keyBox(s) }, icon('key', 15), h('span', { text: s.ready ? 'Change the key' : 'Add a key' })),
-          s.ready ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'hkr-' + s.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the key for ${s.name}?`, 'Atlas cannot search with it any more until you add one again.', 'Remove it')) act(b, async () => { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: null } }); toast('The key is removed from this PC.'); await load(); }); } }, h('span', { text: 'Remove' })) : away(s.signUp, 'Get a key', 'btn small')));
-    }));
+          h('button', { type: 'button', class: 'btn small', 'data-key': 'hk-' + s.id, onclick: () => keyBox(s) }, icon('key', 15), h('span', { text: s.ready ? 'Change the key' : 'Add a key' })),
+          s.ready ? h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'hkr-' + s.id, onclick: async e => { const b = e.currentTarget; if (await confirmBox(`Remove the key for ${s.name}?`, 'Atlas cannot search with it any more until you add one again.', 'Remove it')) act(b, async () => { await api('/api/home/key', { method: 'POST', body: { kind: s.id, key: null } }); toast('The key is removed from this PC.'); await load(); }); } }, h('span', { text: 'Remove' })) : away(s.signUp, 'Get a key', 'btn small ghost')));
+    })));
 }
 
 function drawPlace() {
-  if (f.place.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  if (f.place.el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const zip = h('input', { type: 'text', id: 'home-zip', inputmode: 'numeric', maxlength: 5, value: view.place.zip || '', 'data-key': 'home-zip', autocomplete: 'off' });
   const town = h('input', { type: 'text', id: 'home-town', maxlength: 60, value: view.place.town || '', 'data-key': 'home-town', autocomplete: 'off' }), keep = h('button', { type: 'submit', class: 'btn small', 'data-key': 'home-town-save' }, h('span', { text: 'Save' }));
   const save = h('button', { type: 'submit', class: 'btn small', 'data-key': 'home-zip-save' }, h('span', { text: 'Save' }));
-  swap(f.place, h('div', { class: 'panel-head' }, h('h2', { text: 'Your area' })),
+  f.place.need(look.kind === 'car' && !view.place.zip);
+  swap(f.place.meta, [view.place.zip, view.place.town].filter(Boolean).join(', '));
+  swap(f.place.body,
     h('form', { onsubmit: e => { e.preventDefault(); act(save, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { zip: zip.value.trim() } }); view.place = r.place; zip.blur(); toast('Saved.'); draw(); }); } },
       h('div', { class: 'field' }, h('label', { for: 'home-zip', text: 'ZIP code' }), h('div', { class: 'row' }, zip, save), h('span', { class: 'hint', text: 'Used only to look for cars near you, when a search does not name a place.' }))),
     h('form', { onsubmit: e => { e.preventDefault(); act(keep, async () => { const r = await api('/api/home/settings', { method: 'POST', body: { town: town.value.trim() } }); view.place = r.place; town.blur(); toast('Saved.'); draw(); }); } },
@@ -458,8 +483,8 @@ function drawGames() {
       segment('Which game?', 'do', [['trivia', 'Trivia'], ['price', 'Guess the price']]),
       h('p', { class: 'home-p', text: trivia ? 'A model on your PC writes the questions, so a wrong one can slip in now and then.' : 'Atlas picks something from a shop, and you guess what it costs.' }),
       h('div', { class: 'field' }, h('label', { for: 'hg-topic', text: trivia ? 'About what?' : 'What kind of thing?' }), g.topic, h('span', { class: 'hint', text: 'Leave it empty for a surprise.' })),
-      trivia ? h('div', { class: 'row wrap home-segs' }, segment('How many questions?', 'count', [[5, '5'], [10, '10'], [15, '15']]), segment('How hard?', 'level', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']])) : null,
-      solo ? null : segment('Who plays?', 'together', [[false, 'Just me'], [true, 'Together']]),
+      h('div', { class: 'row wrap home-segs' }, trivia ? segment('How many questions?', 'count', [[5, '5'], [10, '10'], [15, '15']]) : null, trivia ? segment('How hard?', 'level', [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']]) : null,
+        solo ? null : segment('Who plays?', 'together', [[false, 'Just me'], [true, 'Together']])),
       trivia && noText ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'A model that can write is needed for this. Add one under ', h('a', { href: '#/brains', 'data-key': 'hg-brains', text: 'Brains' }), '.')) : null,
       !trivia && !ready('item') ? h('p', { class: 'note' }, icon('info', 18), h('span', {}, 'This game needs the key for searching things. Add it under ', h('a', { href: '#/home/searches', 'data-key': 'hg-key', text: 'Searches' }), '. Or paste the https address of one product above, and let the others guess.')) : null,
       h('div', { class: 'row end' }, b('hg-go', 'btn primary', 'Start', () => ({ do: pick.do, topic: g.topic.value.trim(), count: pick.count, level: pick.level }), 'game')));

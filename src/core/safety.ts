@@ -136,8 +136,8 @@ export class Safety {
     const allowed = this.reach();
     if (WIDTH[where] > WIDTH[allowed]) {
       throw new SafetyError(403, where === 'internet'
-        ? `That address is on the internet. Your safety setting allows ${REACH_WORDS[allowed]}. You can change this on the Safety screen.`
-        : `That address is another computer on your network. Your safety setting allows ${REACH_WORDS[allowed]}. You can change this on the Safety screen.`);
+        ? `That address is on the internet. Your safety setting allows ${REACH_WORDS[allowed]}. You can change this in Settings.`
+        : `That address is another computer on your network. Your safety setting allows ${REACH_WORDS[allowed]}. You can change this in Settings.`);
     }
     return where;
   }

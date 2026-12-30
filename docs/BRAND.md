@@ -1,6 +1,6 @@
 # Atlas AI Command: the brand
 
-Written 2026-12-20 with the redesign of every screen, and updated the same day for the ease-of-use
+Written 2026-12-20, changed 2026-12-30 with the new look of every screen, and updated the same day for the ease-of-use
 round, the Safety, Models, Workspace and Connectors screens and the first-time setup. The briefs are
 in the project's working papers. The README shows the screens in `website/assets/shots/` and
 the drawings in `docs/readme/`, which `docs/readme/draw.py` makes.
@@ -17,10 +17,9 @@ deck designed by a watchmaker. It is futuristic through precision and light, not
 Three things carry the idea on every screen:
 
 - **The arc and the star.** The logo is a peak carrying an arc of sky with one star on it. The
-  same arc is the graphics memory dial. The arc and star together are the ring round the owner
-  switch sign and the tray icon.
-- **Night and Day.** Night is a deep ink sky. Day is warm chart paper with ink text. Both have a
-  faint chart graticule and three declination circles in the corner.
+  arc and star together are the tray icon and the ring of the Safety seal.
+- **Night and Day.** Night is deep ink. Day is clean white with cool greys. Both are flat: no
+  texture, no lines behind the content.
 - **Brass.** One warm brass accent, like astrolabe metal, used sparingly.
 
 ## 2. The logo
@@ -32,7 +31,7 @@ All logo files are hand-written SVG in `src/ui/brand/`. No gradients: the mark w
 - The peak is the letter A without its bar, and also the figure of Atlas: one shape with a sharp
   mitred apex at (32, 16.4) and flat feet on the line y = 58.
 - The sky is an arc of radius 26 centred on (32, 34), 5.6 units thick, with the same 220 degree
-  sweep as the memory dial. The gap between the apex and the arc is about one arc thickness, and
+  sweep as the ring of the Safety seal. The gap between the apex and the arc is about one arc thickness, and
   the arc and the legs have the same visual weight.
 - The star is a disc of radius 4.75 on the arc at (51.89, 17.25). The gap round it is cut by a
   circle that shares the star's centre (star radius plus 2.5), so the gap is even all round. A
@@ -45,7 +44,7 @@ All logo files are hand-written SVG in `src/ui/brand/`. No gradients: the mark w
 **The wordmark** is "ATLAS" in wide monoline capitals on a 20 unit height, spaced by eye rather
 than by equal steps. Each A is the open peak of the mark with the same sharp tip, and no bar.
 "AI COMMAND" sits under it in the body face, heavier, at normal spacing, left aligned with the A.
-It is left out when the lockup is small (`logo-small.svg`, and the top bar on a phone).
+It is left out when the lockup is small (`logo-small.svg`, and the bar at the top of a narrow window).
 
 | File | Use |
 |---|---|
@@ -73,19 +72,19 @@ Every colour is a CSS variable in `src/ui/tokens.css`. No component names a colo
 
 | Token | Night | Day | Used for |
 |---|---|---|---|
-| `--bg` | `#080d1a` | `#f3eee2` | The page: ink sky, chart paper |
-| `--bg-bar` | `#060a15` | `#ebe4d4` | Top bar |
-| `--surface` | `#0d1426` | `#fbf8f0` | Panels |
-| `--surface-2` | `#121b31` | `#f4efe3` | Raised parts, table heads |
-| `--surface-3` | `#19243f` | `#ebe4d3` | Chosen tabs, toasts |
-| `--inset` | `#050914` | `#ece5d5` | Recessed parts: the switch track, the dial track |
-| `--field`, `--field-line` | `#050914`, `#62739c` | `#fffdf8`, `#877f6c` | Boxes you type in: paper white with an ink hairline in Day |
-| `--line`, `--line-2` | `#1c2742`, `#2c3a5c` | `#ddd4c0`, `#bfb49b` | Hairlines |
-| `--text`, `--text-2`, `--text-3` | `#e8edf7`, `#a9b6cf`, `#8391ad` | `#0e1a33`, `#414c66`, `#596276` | Text, quieter text, quietest text |
+| `--bg` | `#090c14` | `#f6f7f9` | The page |
+| `--bg-bar` | `#06080e` | `#eef0f4` | The menu |
+| `--surface` | `#10141f` | `#ffffff` | Panels |
+| `--surface-2` | `#171c2a` | `#f3f5f8` | Raised parts, table heads |
+| `--surface-3` | `#212839` | `#e6e9ef` | Chosen tabs, toasts |
+| `--inset` | `#0b0e17` | `#eceff3` | Recessed parts: the track of a switch |
+| `--field`, `--field-line` | `#0c101a`, `#5f6b85` | `#ffffff`, `#808a9e` | Boxes you type in |
+| `--line`, `--line-2` | `#1c2231`, `#2d3549` | `#e4e7ed`, `#cbd1dc` | Hairlines |
+| `--text`, `--text-2`, `--text-3` | `#eceff6`, `#a8b1c4`, `#8590a6` | `#0f1728`, `#465066`, `#5d677c` | Text, quieter text, quietest text |
 | `--brass` | `#d8b46a` | `#7d580c` | Brass as text: active menu item, key labels |
-| `--brass-fill` | `#d8b46a` | `#b08422` | Brass as a shape: the mark, the dial, ticks |
-| `--star` | `#bcd0f0` | `#1f3f7a` | Starlight: progress bars, other programs on the dial, the newest decision |
-| `--primary-bg`, `--primary-ink` | `#d8b46a`, `#171104` | `#0e1a33`, `#fbf8f0` | Main buttons |
+| `--brass-fill` | `#d8b46a` | `#b08422` | Brass as a shape: the mark, ticks |
+| `--star` | `#bcd0f0` | `#1f3f7a` | Starlight: progress bars, other programs on the memory bar |
+| `--primary-bg`, `--primary-ink` | `#d8b46a`, `#171104` | `#0e1a33`, `#ffffff` | Main buttons |
 | `--go` | `#3dd598` | `#0a6e46` | Open |
 | `--pause` | `#ff8f40` | `#a04506` | Paused |
 | `--finish` | `#9da5ff` | `#4a40a8` | Finishing: dusk violet, not a stock blue |
@@ -102,8 +101,8 @@ Red appears only as the Stop and error colour, never as a brand colour.
   attention" signs of the Safety seal and of a fit or state badge, always with a sign and words.
   They are never a chart series and never decoration.
 - **Brass** is for the brand, the active choice and the main button. It is never a chart series.
-  There is one signature exception: the "Atlas models" piece of the memory dial stays brass,
-  because that piece is Atlas itself on the instrument.
+  There is one exception: the "Atlas models" piece of the memory bar stays brass, because that
+  piece is Atlas itself.
 - **Data** has its own palette, below. A stopped job is drawn in a quiet grey with the Stop sign,
   not in the Pause colour.
 
@@ -120,8 +119,8 @@ Red appears only as the Stop and error colour, never as a brand colour.
 | `--data-7` | `#566c9e` | `#7f8fb3` | Deep slate |
 | `--data-8` | `#b7bcc8` | `#6e7380` | Pewter |
 
-Every second series also carries a diagonal hatch, in the chart, in the key and in the table, so
-two neighbours differ by more than colour. Each colour is at least 3 to 1 against the panel in
+Neighbouring series differ in lightness as well as in colour, with a gap between the pieces, and the
+table under the chart says every figure in words. Each colour is at least 3 to 1 against the panel in
 both themes (figures in the table below).
 
 ### Contrast figures
@@ -131,166 +130,166 @@ A name such as `go-wash+surface` means the wash colour laid over the surface.
 
 | Theme | Foreground | Background | Ratio | Needs |
 |---|---|---|---|---|
-| night | text | bg | 16.52 | pass (4.5) |
-| night | text | bg-bar | 16.84 | pass (4.5) |
-| night | text | surface | 15.62 | pass (4.5) |
-| night | text | surface-2 | 14.58 | pass (4.5) |
-| night | text | surface-3 | 13.10 | pass (4.5) |
-| night | text | inset | 16.95 | pass (4.5) |
-| night | text-2 | bg | 9.49 | pass (4.5) |
-| night | text-2 | bg-bar | 9.68 | pass (4.5) |
-| night | text-2 | surface | 8.98 | pass (4.5) |
-| night | text-2 | surface-2 | 8.38 | pass (4.5) |
-| night | text-2 | surface-3 | 7.53 | pass (4.5) |
-| night | text-2 | inset | 9.74 | pass (4.5) |
-| night | text-3 | bg | 6.11 | pass (4.5) |
+| night | text | bg | 16.98 | pass (4.5) |
+| night | text | bg-bar | 17.39 | pass (4.5) |
+| night | text | surface | 15.98 | pass (4.5) |
+| night | text | surface-2 | 14.76 | pass (4.5) |
+| night | text | surface-3 | 12.78 | pass (4.5) |
+| night | text | inset | 16.75 | pass (4.5) |
+| night | text-2 | bg | 9.08 | pass (4.5) |
+| night | text-2 | bg-bar | 9.30 | pass (4.5) |
+| night | text-2 | surface | 8.54 | pass (4.5) |
+| night | text-2 | surface-2 | 7.89 | pass (4.5) |
+| night | text-2 | surface-3 | 6.83 | pass (4.5) |
+| night | text-2 | inset | 8.95 | pass (4.5) |
+| night | text-3 | bg | 6.09 | pass (4.5) |
 | night | text-3 | bg-bar | 6.23 | pass (4.5) |
-| night | text-3 | surface | 5.78 | pass (4.5) |
-| night | text-3 | surface-2 | 5.39 | pass (4.5) |
-| night | text-3 | surface-3 | 4.85 | pass (4.5) |
-| night | text-3 | inset | 6.27 | pass (4.5) |
-| night | brass | bg | 9.84 | pass (4.5) |
-| night | brass | bg-bar | 10.03 | pass (4.5) |
-| night | brass | surface | 9.31 | pass (4.5) |
-| night | brass | surface-2 | 8.69 | pass (4.5) |
-| night | brass | surface-3 | 7.80 | pass (4.5) |
-| night | star | bg | 12.39 | pass (4.5) |
-| night | star | bg-bar | 12.64 | pass (4.5) |
-| night | star | surface | 11.72 | pass (4.5) |
-| night | star | surface-2 | 10.94 | pass (4.5) |
-| night | star | surface-3 | 9.83 | pass (4.5) |
-| night | go | bg-bar | 10.52 | pass (4.5) |
-| night | go | surface | 9.75 | pass (4.5) |
-| night | go | surface-2 | 9.10 | pass (4.5) |
-| night | go | inset | 10.58 | pass (4.5) |
-| night | go | go-wash+surface | 8.19 | pass (4.5) |
+| night | text-3 | surface | 5.72 | pass (4.5) |
+| night | text-3 | surface-2 | 5.29 | pass (4.5) |
+| night | text-3 | surface-3 | 4.58 | pass (4.5) |
+| night | text-3 | inset | 6.00 | pass (4.5) |
+| night | brass | bg | 9.92 | pass (4.5) |
+| night | brass | bg-bar | 10.16 | pass (4.5) |
+| night | brass | surface | 9.33 | pass (4.5) |
+| night | brass | surface-2 | 8.62 | pass (4.5) |
+| night | brass | surface-3 | 7.47 | pass (4.5) |
+| night | star | bg | 12.49 | pass (4.5) |
+| night | star | bg-bar | 12.79 | pass (4.5) |
+| night | star | surface | 11.75 | pass (4.5) |
+| night | star | surface-2 | 10.86 | pass (4.5) |
+| night | star | surface-3 | 9.40 | pass (4.5) |
+| night | go | bg-bar | 10.65 | pass (4.5) |
+| night | go | surface | 9.78 | pass (4.5) |
+| night | go | surface-2 | 9.04 | pass (4.5) |
+| night | go | inset | 10.25 | pass (4.5) |
+| night | go | go-wash+surface | 8.21 | pass (4.5) |
 | night | on-state | go | 10.14 | pass (4.5) |
-| night | text | go-wash+surface | 13.11 | pass (4.5) |
-| night | pause | bg-bar | 8.71 | pass (4.5) |
-| night | pause | surface | 8.08 | pass (4.5) |
-| night | pause | surface-2 | 7.54 | pass (4.5) |
-| night | pause | inset | 8.77 | pass (4.5) |
-| night | pause | pause-wash+surface | 6.89 | pass (4.5) |
+| night | text | go-wash+surface | 13.41 | pass (4.5) |
+| night | pause | bg-bar | 8.82 | pass (4.5) |
+| night | pause | surface | 8.11 | pass (4.5) |
+| night | pause | surface-2 | 7.49 | pass (4.5) |
+| night | pause | inset | 8.50 | pass (4.5) |
+| night | pause | pause-wash+surface | 6.87 | pass (4.5) |
 | night | on-state | pause | 8.40 | pass (4.5) |
-| night | text | pause-wash+surface | 13.31 | pass (4.5) |
-| night | finish | bg-bar | 8.72 | pass (4.5) |
-| night | finish | surface | 8.09 | pass (4.5) |
-| night | finish | surface-2 | 7.55 | pass (4.5) |
-| night | finish | inset | 8.77 | pass (4.5) |
-| night | finish | finish-wash+surface | 6.61 | pass (4.5) |
+| night | text | pause-wash+surface | 13.54 | pass (4.5) |
+| night | finish | bg-bar | 8.83 | pass (4.5) |
+| night | finish | surface | 8.11 | pass (4.5) |
+| night | finish | surface-2 | 7.49 | pass (4.5) |
+| night | finish | inset | 8.50 | pass (4.5) |
+| night | finish | finish-wash+surface | 6.64 | pass (4.5) |
 | night | on-state | finish | 8.41 | pass (4.5) |
-| night | text | finish-wash+surface | 12.78 | pass (4.5) |
-| night | stop | bg-bar | 6.15 | pass (4.5) |
-| night | stop | surface | 5.71 | pass (4.5) |
-| night | stop | surface-2 | 5.33 | pass (4.5) |
-| night | stop | inset | 6.19 | pass (4.5) |
-| night | stop | stop-wash+surface | 5.08 | pass (4.5) |
+| night | text | finish-wash+surface | 13.08 | pass (4.5) |
+| night | stop | bg-bar | 6.23 | pass (4.5) |
+| night | stop | surface | 5.72 | pass (4.5) |
+| night | stop | surface-2 | 5.29 | pass (4.5) |
+| night | stop | inset | 6.00 | pass (4.5) |
+| night | stop | stop-wash+surface | 5.07 | pass (4.5) |
 | night | on-state | stop | 5.93 | pass (4.5) |
-| night | text | stop-wash+surface | 13.90 | pass (4.5) |
-| night | text-2 | pause-wash+surface | 7.65 | pass (4.5) |
-| night | text-3 | star-wash+surface | 4.94 | pass (4.5) |
-| night | text-2 | star-wash+surface | 7.66 | pass (4.5) |
+| night | text | stop-wash+surface | 14.16 | pass (4.5) |
+| night | text-2 | pause-wash+surface | 7.24 | pass (4.5) |
+| night | text-3 | star-wash+surface | 4.89 | pass (4.5) |
+| night | text-2 | star-wash+surface | 7.29 | pass (4.5) |
 | night | primary-ink | primary-bg | 9.53 | pass (4.5) |
 | night | primary-ink | primary-bg-hi | 12.40 | pass (4.5) |
 | night | danger-ink | danger-bg | 6.11 | pass (4.5) |
-| night | brass | brass-wash+surface-2 | 7.09 | pass (4.5) |
-| night | data-1 | surface | 12.24 | pass (3) |
-| night | data-2 | surface | 7.54 | pass (3) |
-| night | data-3 | surface | 5.08 | pass (3) |
-| night | data-4 | surface | 7.57 | pass (3) |
-| night | data-5 | surface | 7.89 | pass (3) |
-| night | data-6 | surface | 10.29 | pass (3) |
-| night | data-7 | surface | 3.52 | pass (3) |
-| night | data-8 | surface | 9.64 | pass (3) |
-| night | text | field | 16.95 | pass (4.5) |
-| night | text-2 | field | 9.74 | pass (4.5) |
-| night | text-3 | field | 6.27 | pass (4.5) |
-| night | field-line | surface | 3.89 | pass (3) |
-| night | field-line | field | 4.22 | pass (3) |
-| night | brass-fill | surface | 9.31 | pass (3) |
-| night | star | track | 9.79 | pass (3) |
-| night | line-2 | surface | 1.63 | decorative |
-| night | text-3 | track | 4.83 | pass (3) |
-| day | text | bg | 14.94 | pass (4.5) |
-| day | text | bg-bar | 13.66 | pass (4.5) |
-| day | text | surface | 16.30 | pass (4.5) |
-| day | text | surface-2 | 15.07 | pass (4.5) |
-| day | text | surface-3 | 13.65 | pass (4.5) |
-| day | text | inset | 13.78 | pass (4.5) |
-| day | text-2 | bg | 7.40 | pass (4.5) |
-| day | text-2 | bg-bar | 6.77 | pass (4.5) |
+| night | brass | brass-wash+surface-2 | 6.99 | pass (4.5) |
+| night | data-1 | surface | 12.28 | pass (3) |
+| night | data-2 | surface | 7.56 | pass (3) |
+| night | data-3 | surface | 5.10 | pass (3) |
+| night | data-4 | surface | 7.59 | pass (3) |
+| night | data-5 | surface | 7.91 | pass (3) |
+| night | data-6 | surface | 10.32 | pass (3) |
+| night | data-7 | surface | 3.53 | pass (3) |
+| night | data-8 | surface | 9.67 | pass (3) |
+| night | text | field | 16.52 | pass (4.5) |
+| night | text-2 | field | 8.83 | pass (4.5) |
+| night | text-3 | field | 5.92 | pass (4.5) |
+| night | field-line | surface | 3.44 | pass (3) |
+| night | field-line | field | 3.56 | pass (3) |
+| night | brass-fill | surface | 9.33 | pass (3) |
+| night | star | track | 9.66 | pass (3) |
+| night | line-2 | surface | 1.50 | decorative |
+| night | text-3 | track | 4.71 | pass (3) |
+| day | text | bg | 16.69 | pass (4.5) |
+| day | text | bg-bar | 15.68 | pass (4.5) |
+| day | text | surface | 17.90 | pass (4.5) |
+| day | text | surface-2 | 16.38 | pass (4.5) |
+| day | text | surface-3 | 14.71 | pass (4.5) |
+| day | text | inset | 15.52 | pass (4.5) |
+| day | text-2 | bg | 7.54 | pass (4.5) |
+| day | text-2 | bg-bar | 7.08 | pass (4.5) |
 | day | text-2 | surface | 8.08 | pass (4.5) |
-| day | text-2 | surface-2 | 7.47 | pass (4.5) |
-| day | text-2 | surface-3 | 6.76 | pass (4.5) |
-| day | text-2 | inset | 6.83 | pass (4.5) |
-| day | text-3 | bg | 5.28 | pass (4.5) |
-| day | text-3 | bg-bar | 4.83 | pass (4.5) |
-| day | text-3 | surface | 5.76 | pass (4.5) |
-| day | text-3 | surface-2 | 5.33 | pass (4.5) |
-| day | text-3 | surface-3 | 4.83 | pass (4.5) |
-| day | text-3 | inset | 4.87 | pass (4.5) |
-| day | brass | bg | 5.54 | pass (4.5) |
-| day | brass | bg-bar | 5.07 | pass (4.5) |
-| day | brass | surface | 6.05 | pass (4.5) |
-| day | brass | surface-2 | 5.59 | pass (4.5) |
-| day | brass | surface-3 | 5.06 | pass (4.5) |
-| day | star | bg | 8.85 | pass (4.5) |
-| day | star | bg-bar | 8.09 | pass (4.5) |
-| day | star | surface | 9.65 | pass (4.5) |
-| day | star | surface-2 | 8.93 | pass (4.5) |
-| day | star | surface-3 | 8.08 | pass (4.5) |
-| day | go | bg-bar | 4.98 | pass (4.5) |
-| day | go | surface | 5.94 | pass (4.5) |
-| day | go | surface-2 | 5.49 | pass (4.5) |
-| day | go | inset | 5.02 | pass (4.5) |
-| day | go | go-wash+surface | 5.22 | pass (4.5) |
+| day | text-2 | surface-2 | 7.40 | pass (4.5) |
+| day | text-2 | surface-3 | 6.64 | pass (4.5) |
+| day | text-2 | inset | 7.00 | pass (4.5) |
+| day | text-3 | bg | 5.30 | pass (4.5) |
+| day | text-3 | bg-bar | 4.98 | pass (4.5) |
+| day | text-3 | surface | 5.68 | pass (4.5) |
+| day | text-3 | surface-2 | 5.20 | pass (4.5) |
+| day | text-3 | surface-3 | 4.67 | pass (4.5) |
+| day | text-3 | inset | 4.93 | pass (4.5) |
+| day | brass | bg | 5.99 | pass (4.5) |
+| day | brass | bg-bar | 5.62 | pass (4.5) |
+| day | brass | surface | 6.42 | pass (4.5) |
+| day | brass | surface-2 | 5.87 | pass (4.5) |
+| day | brass | surface-3 | 5.28 | pass (4.5) |
+| day | star | bg | 9.56 | pass (4.5) |
+| day | star | bg-bar | 8.98 | pass (4.5) |
+| day | star | surface | 10.24 | pass (4.5) |
+| day | star | surface-2 | 9.38 | pass (4.5) |
+| day | star | surface-3 | 8.42 | pass (4.5) |
+| day | go | bg-bar | 5.52 | pass (4.5) |
+| day | go | surface | 6.30 | pass (4.5) |
+| day | go | surface-2 | 5.77 | pass (4.5) |
+| day | go | inset | 5.46 | pass (4.5) |
+| day | go | go-wash+surface | 5.52 | pass (4.5) |
 | day | on-state | go | 6.20 | pass (4.5) |
-| day | text | go-wash+surface | 14.31 | pass (4.5) |
-| day | pause | bg-bar | 4.95 | pass (4.5) |
-| day | pause | surface | 5.91 | pass (4.5) |
-| day | pause | surface-2 | 5.47 | pass (4.5) |
-| day | pause | inset | 5.00 | pass (4.5) |
-| day | pause | pause-wash+surface | 5.18 | pass (4.5) |
+| day | text | go-wash+surface | 15.68 | pass (4.5) |
+| day | pause | bg-bar | 5.50 | pass (4.5) |
+| day | pause | surface | 6.27 | pass (4.5) |
+| day | pause | surface-2 | 5.74 | pass (4.5) |
+| day | pause | inset | 5.44 | pass (4.5) |
+| day | pause | pause-wash+surface | 5.48 | pass (4.5) |
 | day | on-state | pause | 6.17 | pass (4.5) |
-| day | text | pause-wash+surface | 14.29 | pass (4.5) |
-| day | finish | bg-bar | 6.40 | pass (4.5) |
-| day | finish | surface | 7.64 | pass (4.5) |
-| day | finish | surface-2 | 7.07 | pass (4.5) |
-| day | finish | inset | 6.46 | pass (4.5) |
-| day | finish | finish-wash+surface | 6.75 | pass (4.5) |
+| day | text | pause-wash+surface | 15.65 | pass (4.5) |
+| day | finish | bg-bar | 7.11 | pass (4.5) |
+| day | finish | surface | 8.11 | pass (4.5) |
+| day | finish | surface-2 | 7.42 | pass (4.5) |
+| day | finish | inset | 7.03 | pass (4.5) |
+| day | finish | finish-wash+surface | 7.15 | pass (4.5) |
 | day | on-state | finish | 7.97 | pass (4.5) |
-| day | text | finish-wash+surface | 14.39 | pass (4.5) |
-| day | stop | bg-bar | 5.75 | pass (4.5) |
-| day | stop | surface | 6.86 | pass (4.5) |
-| day | stop | surface-2 | 6.35 | pass (4.5) |
-| day | stop | inset | 5.80 | pass (4.5) |
-| day | stop | stop-wash+surface | 5.99 | pass (4.5) |
+| day | text | finish-wash+surface | 15.77 | pass (4.5) |
+| day | stop | bg-bar | 6.38 | pass (4.5) |
+| day | stop | surface | 7.28 | pass (4.5) |
+| day | stop | surface-2 | 6.67 | pass (4.5) |
+| day | stop | inset | 6.31 | pass (4.5) |
+| day | stop | stop-wash+surface | 6.35 | pass (4.5) |
 | day | on-state | stop | 7.16 | pass (4.5) |
-| day | text | stop-wash+surface | 14.24 | pass (4.5) |
-| day | text-2 | pause-wash+surface | 7.08 | pass (4.5) |
-| day | text-3 | star-wash+surface | 5.13 | pass (4.5) |
+| day | text | stop-wash+surface | 15.60 | pass (4.5) |
+| day | text-2 | pause-wash+surface | 7.06 | pass (4.5) |
+| day | text-3 | star-wash+surface | 5.05 | pass (4.5) |
 | day | text-2 | star-wash+surface | 7.18 | pass (4.5) |
-| day | primary-ink | primary-bg | 16.30 | pass (4.5) |
-| day | primary-ink | primary-bg-hi | 12.97 | pass (4.5) |
+| day | primary-ink | primary-bg | 17.29 | pass (4.5) |
+| day | primary-ink | primary-bg-hi | 13.77 | pass (4.5) |
 | day | danger-ink | danger-bg | 7.16 | pass (4.5) |
-| day | brass | brass-wash+surface-2 | 4.94 | pass (4.5) |
-| day | data-1 | surface | 9.65 | pass (3) |
-| day | data-2 | surface | 5.32 | pass (3) |
-| day | data-3 | surface | 4.72 | pass (3) |
-| day | data-4 | surface | 5.83 | pass (3) |
-| day | data-5 | surface | 5.48 | pass (3) |
-| day | data-6 | surface | 4.27 | pass (3) |
-| day | data-7 | surface | 3.05 | pass (3) |
-| day | data-8 | surface | 4.47 | pass (3) |
-| day | text | field | 17.01 | pass (4.5) |
-| day | text-2 | field | 8.43 | pass (4.5) |
-| day | text-3 | field | 6.02 | pass (4.5) |
-| day | field-line | surface | 3.75 | pass (3) |
-| day | field-line | field | 3.91 | pass (3) |
-| day | brass-fill | surface | 3.21 | pass (3) |
-| day | star | track | 7.37 | pass (3) |
-| day | line-2 | surface | 1.94 | decorative |
-| day | text-3 | track | 4.40 | pass (3) |
+| day | brass | brass-wash+surface-2 | 5.16 | pass (4.5) |
+| day | data-1 | surface | 10.24 | pass (3) |
+| day | data-2 | surface | 5.65 | pass (3) |
+| day | data-3 | surface | 5.01 | pass (3) |
+| day | data-4 | surface | 6.19 | pass (3) |
+| day | data-5 | surface | 5.82 | pass (3) |
+| day | data-6 | surface | 4.53 | pass (3) |
+| day | data-7 | surface | 3.24 | pass (3) |
+| day | data-8 | surface | 4.74 | pass (3) |
+| day | text | field | 17.90 | pass (4.5) |
+| day | text-2 | field | 8.08 | pass (4.5) |
+| day | text-3 | field | 5.68 | pass (4.5) |
+| day | field-line | surface | 3.47 | pass (3) |
+| day | field-line | field | 3.47 | pass (3) |
+| day | brass-fill | surface | 3.40 | pass (3) |
+| day | star | track | 8.11 | pass (3) |
+| day | line-2 | surface | 1.53 | decorative |
+| day | text-3 | track | 4.50 | pass (3) |
 
 All 158 text and shape pairs pass. The one row marked decorative is a hairline.
 Greyed out controls keep `--text-3`, which is at least 4.5 to 1 on every surface, and a dashed edge.
@@ -302,45 +301,45 @@ loads from the internet. System fonts stand in if a file is missing.
 
 | Role | Typeface | Licence | Source | Stand-ins |
 |---|---|---|---|---|
-| The brand, the big position word, screen titles | Michroma Regular (`Michroma-Regular.ttf`) | SIL Open Font License 1.1 (`Michroma-OFL.txt`) | github.com/google/fonts, folder `ofl/michroma` | Bahnschrift, Eurostile, Segoe UI |
+| The wordmark only | Michroma Regular (`Michroma-Regular.ttf`) | SIL Open Font License 1.1 (`Michroma-OFL.txt`) | github.com/google/fonts, folder `ofl/michroma` | Bahnschrift, Eurostile, Segoe UI |
 | Everything you read: body text, labels, buttons | Inter, variable (`InterVariable.woff2`) | SIL Open Font License 1.1 (`Inter-LICENSE.txt`) | rsms.me/inter | Segoe UI Variable, Segoe UI, system |
-| Figures: MB, tokens, times, and code | JetBrains Mono Regular, Medium, SemiBold (`.woff2`) | SIL Open Font License 1.1 (`JetBrainsMono-OFL.txt`) | github.com/JetBrains/JetBrainsMono, folder `fonts/webfonts` | Cascadia Mono, Consolas |
+| Code, paths and commands | JetBrains Mono Regular, Medium, SemiBold (`.woff2`) | SIL Open Font License 1.1 (`JetBrainsMono-OFL.txt`) | github.com/JetBrains/JetBrainsMono, folder `fonts/webfonts` | Cascadia Mono, Consolas |
 
 Rules, made for people who do not see small print well:
 
-- Body text is 16 pixels. Nothing a person needs is under 13. Small capital labels are 12 or more.
-  These are the sizes at Normal: a person who wants more on the screen can choose Small or Smaller.
-- Michroma is only for the brand, the big position word and large screen titles. Section labels
-  ("GRAPHICS CARD", "RECENT DECISIONS") are in the body face, semi-bold capitals at 14 pixels.
-- No wide letter-spacing under 14 pixels.
-- Figures are always in the monospaced face so columns line up.
-- Anything you press is at least 44 pixels high. The one exception is the Workspace when its columns
-  stand side by side: there the rows and controls are 32 to 36, so more of the work fits.
+- Body text is 15 pixels and quieter text 13.5. Nothing is under 12. These are the sizes at Normal: a
+  person who wants larger or smaller words chooses that under Display.
+- Titles and labels are in normal letters, never capitals. Michroma is only the wordmark.
+- Figures that change use tabular figures of the body face, so columns line up.
+- A button is 38 pixels high, and 44 in a narrow window. Rows of a list may use the small button.
 
 ## 5. Parts
 
-- **Top bar.** Two rows on a computer: the brand, the Safety sign, the padlock and the lamp above;
-  the menu below, with a word on every item. Eleven items is the limit: Dashboard, Home, Try it, Proof, Brains,
-  Mesh, Workspace, People, Tools, Activity, Safety. On a phone the menu is a grid at the bottom,
-  and the open item is marked by a tint. The eleven names are the same at every width.
-- **Tabs.** A menu item with several parts shows them as a row of tabs under the menu (Home: Assistant, Reminders, Searches, Games, Paper trading; Brains: Your brains, Models; Tools:
-  Tools, Your own tools, Connectors; Activity: Activity, Usage; People: People, Chat, Pool;
-  Safety: Overview, Your choices, Safeguards, Other people, Clean up),
-  two to a row on a phone so none is hidden.
-- **Display settings.** One strip under the top bar on every screen: View (Simple or Detailed),
-  Text size (Smaller, Small, Normal, Large, Larger) and Colours (Night, Day, Auto). All three are kept on this PC.
-  `src/ui/theme.js` sets them before the page is drawn. Text size is one number (`--scale`: .8,
-  .9, 1, 1.125, 1.25) that zooms the whole page, and the layout classes (`le1180`, `le1000`, `le720`)
-  are worked out from the window width divided by it, so a larger size reflows like a narrower
-  window. Adding `?theme=day`, `?view=detailed` or `?size=larger` to the address shows a look once
-  without saving it.
+- **The menu.** A column at the left: Dashboard, Workspace, Try it, Home, Brains, Tools, Activity,
+  Settings, and under More: Proof, Mesh, People. It folds to its pictures by a button, and by itself in a
+  window that is not wide. Below 720 pixels it is a grid at the bottom with every item in it. The
+  Safety sign, the padlock, Display and the lamp stand at its foot.
+- **Tabs.** A menu item with several parts shows them as a row of tabs above the title. In a narrow
+  window the row scrolls sideways, and the open tab is always in view.
+- **Settings.** One screen holds every setting, in groups, with a search box. The settings that matter
+  on another screen are also behind the "Settings" button there. Each has an address of its own
+  (`#/settings/reach`): whoever comes that way finds it marked, with a button back.
+- **Something is off.** The screen that needs it says so in one line, with a button that turns it on
+  right there (`need()` in `page-settings.js`) and a link to the setting. Widening what Atlas may do
+  asks the same question as on the Settings screen. A refusal about a setting brings the same button.
+- **Display.** View (Simple or Detailed), text size (Smaller, Small, Normal, Large, Larger), colours
+  (Night, Day, Auto) and language, behind one button in the menu. They are kept on this PC.
+  `src/ui/theme.js` sets them before the page is drawn. Text size is one number (`--scale`: .8, .9, 1,
+  1.125, 1.25) that zooms the whole page, and the layout classes (`le1180`, `le1000`, `le720`) follow
+  it, so a larger size reflows like a narrower window. Adding `?theme=day`, `?view=detailed` or
+  `?size=larger` to the address shows a look once without saving it.
 - **Simple and Detailed.** Simple is what a new person sees: the owner switch, whether Atlas is
-  busy, the dial with one plain sentence ("Plenty of room", "Some room left", "Nearly full"), and
+  busy, the memory bar with one plain sentence ("Plenty of room", "Some room left", "Nearly full"), and
   the Safety verdict. Detailed adds figures in MB, recent decisions, token counts, timing columns
   and technical details. A part marked `detail-only` or `simple-only` shows in one view only.
 - **The lamp.** Shows the owner switch position on every screen, by sign, word and colour. It
   says "No answer" when Atlas is not answering.
-- **The Safety sign and the padlock.** The sign is in the top bar only when something needs
+- **The Safety sign and the padlock.** The sign is in the menu only when something needs
   attention ("1 thing needs attention"). The padlock shows only when a PIN is set: closed with
   "Locked", open with "Lock now" while changes are unlocked on this screen.
 - **The Safety seal.** The instrument's seal: the ring, arc and star of the mark round a tick
@@ -348,12 +347,11 @@ Rules, made for people who do not see small print well:
 - **Lines that open.** A long list (the safeguards, what is refused) shows a sign, a title and a state in
   one line, with the explanation behind "Show more" and at most one button beside it. What could go wrong
   is never only there: the box that asks says it in full before anything is turned off.
-- **Choice cards.** A question as the heading ("Where may Atlas send your work?"), then large
-  options with a radio mark, a name and one line of meaning. The chosen one has the brass edge.
-  The safest or fastest carries a small green tag with the word. Widening a choice asks first;
-  narrowing never does.
-- **Dialogs.** One helper for every box that asks something. Calm boxes (a PIN, a wider choice)
-  have a brass top edge; boxes that lose work have the crimson one. Escape and Cancel always work,
+- **Choices.** A question at the left with one line of meaning, and its answers side by side at the
+  right. Choices stand as rows of one panel. The safest answer carries a small green word. Widening a
+  choice asks first; narrowing never does.
+- **Dialogs.** One helper for every box that asks something. A box that loses
+  work has its button in the stop colour. Escape and Cancel always work,
   and focus goes back to the button that opened the box.
 - **Not answering.** The page turns grey but stays solid and readable. The switch reads
   "Last known" with the last position, and its keys are dashed, locked and say "Not available now".
@@ -361,17 +359,16 @@ Rules, made for people who do not see small print well:
   recessed track of four keys. Keys carry verbs (Open, Pause, Finish, Stop) and say which position
   they lead to. The current key is filled with its colour, carries the position name and says
   "You are here". The switch keeps one height in every position. Stop always asks first.
-- **The memory dial.** A 220 degree arc, always in the same order: one brass piece for each
-  loaded model, a hatched starlight piece for other programs, then an outlined empty piece for
-  free memory. In Detailed the free figure is in the middle in MB with a key beside it; in Simple
-  the middle is the plain sentence and "about N% free".
+- **The memory bar.** One bar, always in the same order: a brass piece for each loaded model, a
+  starlight piece for other programs, then the empty track. A plain sentence stands under it, with
+  the free amount beside it.
 - **Models.** Each model carries a fit badge with a sign and words: "Runs well", "Fits, only
   just", "Shares card and memory" (models of experts), "Runs, but not fast" (graphics built into the processor), "Slower, uses memory too", "Slow, no graphics card", "Too big for this computer". Only
-  "Runs well" is green; the others are neutral outlines, and "Too big" is dashed. Round chips
-  filter the list; the chosen chip has the brass edge. Download progress uses the starlight bar.
+  "Runs well" is green; the others are neutral. Round chips
+  filter the list; the chosen chip is filled. Download progress uses the starlight bar.
 - **Workspace.** Three panes: files, the open file, Ask Atlas. The badge beside the workspace
   name always says "Look only" or "Look and change". The open file in the tree and the chosen tab
-  carry the brass rule.
+  are marked by a tint.
 - **Code colours.** Keywords are brass, tags and headings starlight, comments the quietest text
   in italics. Strings, numbers and property names are the data palette's teal, violet grey and
   pale sea, mixed towards the text colour. Position colours are never used for code.
@@ -379,9 +376,9 @@ Rules, made for people who do not see small print well:
   are tinted teal with a plus sign, and the key above says so in words.
 - **Connectors.** Every add goes through a page headed "What leaves this computer". A connector
   not from the list carries an amber "Not from the trusted list" tag wherever it shows.
-  Unavailable cards are dashed and dimmed, with the reason in words.
-- **Setup.** One idea per page in large type, a line of nine dots (brass ring for here, green
-  tick for done), Back, "Skip for now" and one brass Next. The owner switch and "Skip setup for
+  Unavailable rows are dimmed, with the reason in words.
+- **Setup.** One idea per page in large type, a slim line in nine pieces that can be
+  pressed, Back, "Skip for now" and Next. Only one button is gold at a time: Next, or what the page offers. The owner switch and "Skip setup for
   now" are always in its bar, and "Run setup again" is in the footer of every screen.
 - **The approval prompt.** When Atlas wants to use a tool that changes, sends or runs something,
   it asks in one prompt that looks the same everywhere: what it wants to do in plain words, a risk
@@ -404,11 +401,11 @@ Rules, made for people who do not see small print well:
 - **Notices that must not be missed.** A reminder is a card at the bottom right that stays until
   Dismiss is pressed. At most three show at once, and "Dismiss all" appears when there is more
   than one.
-- **People.** The two questions (who may use Atlas, and how they reach this computer) are choice
-  cards. The link and the one-time code are the only things in the mono face, each with a Copy
+- **People.** The two questions (who may use Atlas, and how they reach this computer) stand in one
+  panel. The link and the one-time code are the only things in the mono face, each with a Copy
   button that has a word on it. A warning that a connection is not encrypted is the red note
   with its first sentence in bold, never colour alone.
-- **Pool.** Sharing work with other PCs is a Yes or No choice card that starts on No (Safest), with
+- **Pool.** Sharing work with other PCs is a Yes or No choice that starts on No, with
   the privacy fact in a note beside it: the owner of the PC that runs a request could see it.
   Another PC is drawn with the server icon, a dot and the words Atlas has for it. A person who is
   really another PC carries a small outlined "PC" tag. Work that left this PC says "Ran on" and
@@ -422,11 +419,11 @@ Rules, made for people who do not see small print well:
   codes removed, the newest line in view, and every run ends in words (finished, stopped,
   reported a problem).
 - **Status words.** A dot and a word, with no border, so they are not mistaken for buttons.
-- **Lists you choose from.** The chosen row is a tint with a brass rule on its left, not a solid bar.
+- **Lists you choose from.** The chosen row is a tint, without a stripe at its edge.
 - **Icons.** One hand-drawn set in `src/ui/icons.js`: 20 unit grid, 1.6 unit round strokes.
-  An icon never stands alone on a button: there is always a word beside it.
-- **Motion.** The dial eases to its value, the switch ring swings once when the position changes,
-  a caret blinks only while an answer is being written. All of it stops when the PC asks for
+  Send, Remove and the like may be an icon alone in a row, with a tip and a
+  name for screen readers. Everywhere else a word stands beside it.
+- **Motion.** Short, and only as an answer to a press. A caret blinks only while an answer is being written. All of it stops when the PC asks for
   reduced motion.
 
 ### Rules added in round 11
@@ -445,8 +442,8 @@ Rules, made for people who do not see small print well:
 
 Do:
 
-- Use brass sparingly: the mark, the active menu item, the chosen row, focus rings, main buttons at
-  Night, and the Atlas models piece of the dial.
+- Use brass sparingly: the mark, the picture of the active menu item, focus rings, main buttons at
+  Night, and the Atlas models piece of the memory bar.
 - Keep the four position colours for the owner switch and for results only.
 - Draw charts from the data palette only.
 - Show a state by a sign or a word as well as by colour.
@@ -461,5 +458,5 @@ Do not:
 - Load a font, script or picture from the internet.
 - Put raw colour values in a component.
 - Use a position colour or brass as a chart series.
-- Set sentences or small labels in Michroma, or figures in a face that is not monospaced.
-- Put an icon on a button without a word, or put needed information only in a hover tip.
+- Set anything but the wordmark in Michroma.
+- Put needed information only in a hover tip.

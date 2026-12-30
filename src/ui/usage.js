@@ -46,8 +46,7 @@ async function load() {
 }
 
 // The chart colours are the data palette (--data-1 to --data-8), so they follow Night and Day.
-// They are never a switch colour and never brass. Every second series also carries a hatch,
-// so two neighbours differ by more than colour.
+// They are never a switch colour and never brass. A small gap parts two neighbours, and the table says every figure in words.
 const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => `var(--data-${n})`);
 
 // Even steps for the side scale: 1, 2, 5, 10, 20, 25, 50, 100 and so on, with four to six lines.
@@ -88,8 +87,7 @@ function render() {
   if (!data) { swap(chartEl, h('p', { class: 'muted', text: 'Loading...' })); return; }
   const keys = data.totals.map(t => t.key);
   const color = k => COLORS[keys.indexOf(k) % COLORS.length];
-  const veiled = k => keys.indexOf(k) % 2 === 1;
-  const sw = k => h('i', { class: `sw${veiled(k) ? ' veil' : ''}`, style: { backgroundColor: color(k) } });
+  const sw = k => h('i', { class: 'sw', style: { backgroundColor: color(k) } });
   const bs = buckets(data.unit, data.days);
   const known = new Set(bs.map(b => b.key));
   for (const r of data.rows) if (!known.has(r.bucket)) { known.add(r.bucket); bs.push({ key: r.bucket, label: labelFor(r.bucket, data.unit, data.days), show: true }); }
@@ -108,8 +106,6 @@ function render() {
   bs.forEach((b, i) => { b.show = (bs.length - 1 - i) % every === 0; });
   const y = v => T + (H - T - B) * (1 - v / top);
   const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `Jobs per ${data.unit === 'hour' ? 'hour' : 'day'}, coloured by ${KEY_HEAD[by].toLowerCase()}` });
-  svg.append(s('defs', {}, s('pattern', { id: 'usage-veil', width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' },
-    s('line', { x1: 0, y1: 0, x2: 0, y2: 5, class: 'veil' }))));
   for (let v = 0; v <= top; v += step) {
     svg.append(s('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v === 0 ? 'axis' : 'grid' }));
     svg.append(s('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, String(v)));
@@ -121,9 +117,8 @@ function render() {
       const v = byBucket.get(b.key).get(k) || 0;
       if (!v) continue;
       const y0 = y(acc), y1 = y(acc + v);
-      svg.append(s('rect', { x, y: y1, width: bw, height: Math.max(1, y0 - y1 - 1.5), rx: 1.5, style: `fill: ${color(k)}` },
+      svg.append(s('rect', { x, y: y1, width: bw, height: Math.max(1, y0 - y1 - 2), rx: 3, style: `fill: ${color(k)}` },
         s('title', {}, `${b.label}: ${k}, ${v} ${v === 1 ? 'job' : 'jobs'}`)));
-      if (veiled(k)) svg.append(s('rect', { x, y: y1, width: bw, height: Math.max(1, y0 - y1 - 1.5), rx: 1.5, fill: 'url(#usage-veil)', 'pointer-events': 'none' }));
       acc += v;
     }
     if (b.show) svg.append(s('text', { x: L + i * cw + cw / 2, y: H - 8, 'text-anchor': 'middle', class: 'tick' }, b.label));

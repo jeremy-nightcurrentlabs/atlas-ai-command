@@ -1,5 +1,5 @@
 // Your own tools: tools the owner makes, and drafts a brain suggested (which do nothing until approved).
-import { h, swap, api, act, toast, modal, confirmBox, plural } from './util.js';
+import { h, swap, api, act, toast, modal, confirmBox } from './util.js';
 import { icon } from './icons.js';
 import { option } from './safety.js';
 import { riskTag, spaceWords } from './approvals.js';
@@ -9,6 +9,7 @@ let view = null, error = '';
 let spaces = [];              // workspaces, for the "program in a workspace" kind
 let form = null;              // the tool being made or changed: { id?, ...fields }, kept while typing
 let formError = '';
+let making = false;           // the form is there only while it is wanted
 const els = {};
 
 const KINDS = [
@@ -28,12 +29,13 @@ const spaceName = id => spaces.find(w => w.id === id)?.name || id;
 export function init(el, l) {
   root = el; live = l;
   els.drafts = h('div', { id: 'own-drafts' });
-  els.list = h('div', { class: 'panel', id: 'own-list' });
-  els.form = h('div', { class: 'panel', id: 'own-form' });
+  els.list = h('div', { class: 'panel flush', id: 'own-list' });
+  els.form = h('div', { class: 'panel', id: 'own-form', hidden: true });
+  els.open = h('button', { type: 'button', class: 'btn primary own-make', 'data-key': 'own-make', 'aria-expanded': 'false', 'aria-controls': 'own-form', hidden: true, onclick: () => showForm(!making) }, icon('plus', 16), h('span', { text: 'Make a tool' }));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Your own tools' }),
+    h('div', { class: 'page-head' }, h('h1', { text: 'Your own tools' }), els.open,
       h('p', { class: 'lead', text: 'Make a tool for something you do often. A brain can then use it for you. A tool a brain suggests does nothing until you approve it here.' })),
-    els.drafts, els.list, els.form);
+    h('div', { class: 'stack' }, els.drafts, els.form, els.list));
   let seen = '';
   // The core says when the list changes (a brain suggested a tool, for example).
   live.on('state', st => { const k = JSON.stringify(st.parts?.ownTools ?? null) + (st.approvals || []).length; if (k !== seen) { seen = k; if (!root.hidden) load(); } });
@@ -54,12 +56,21 @@ async function load() {
 function render() {
   if (!view) {
     swap(els.drafts);
-    swap(els.list, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading your tools...' }));
-    els.form.hidden = true;
+    swap(els.list, error ? h('p', { class: 'note bad pad', text: error }) : h('p', { class: 'working pad', text: 'Reading your tools...' }));
+    els.form.hidden = els.open.hidden = true;
     return;
   }
-  els.form.hidden = false;
+  if (els.form.firstChild) keep();
   renderDrafts(); renderList(); renderForm();
+}
+
+/** Opens the form for a new tool, or puts it away. What was typed for a new one stays until it is made. */
+function showForm(on) {
+  if (!on) { keep(); if (form?.id) form = null; }
+  making = on; formError = '';
+  renderList(); renderForm();
+  if (on) { els.form.scrollIntoView({ block: 'nearest' }); els.form.querySelector('.option.on')?.focus({ preventScroll: true }); }
+  else (els.open.hidden ? els.list : root).querySelector('[data-key="own-make"], [data-key="own-make-first"]')?.focus({ preventScroll: true });
 }
 
 // ---------------- exactly what a tool does ----------------
@@ -87,8 +98,9 @@ function exactly(t) {
 
 function renderDrafts() {
   const drafts = view.tools.filter(t => t.state === 'draft');
+  els.drafts.hidden = !drafts.length;
   swap(els.drafts, drafts.map(t => {
-    const approve = h('button', { type: 'button', class: 'btn primary', 'data-key': 'own-approve-' + t.id }, icon('check', 16), h('span', { text: 'Approve' }));
+    const approve = h('button', { type: 'button', class: `btn${drafts.length === 1 && !making ? ' primary' : ''}`, 'data-key': 'own-approve-' + t.id }, icon('check', 16), h('span', { text: 'Approve' }));
     approve.addEventListener('click', async () => {
       if (t.kind !== 'instructions' && !(await confirmBox(`Approve "${t.title}"?`, [t.kind === 'web' ? 'Brains will be able to send this request to the internet. Atlas still asks you before each use.' : 'Brains will be able to run this program on this PC. Atlas still asks you before each use.', 'Read the lines above once more. You can switch the tool off or remove it at any time.'], 'Yes, approve it', false))) return;
       act(approve, async () => { await api(`/api/own-tools/${t.id}/approve`, { method: 'POST' }); toast(`"${t.title}" is now one of your tools.`); await load(); });
@@ -96,7 +108,7 @@ function renderDrafts() {
     const del = h('button', { type: 'button', class: 'btn quiet-danger', 'data-key': 'own-delete-' + t.id }, icon('remove', 16), h('span', { text: 'Delete' }));
     del.addEventListener('click', () => act(del, async () => { await api(`/api/own-tools/${t.id}`, { method: 'DELETE' }); toast('The suggestion is deleted.'); await load(); }));
     return h('section', { class: 'panel own-draft', 'aria-label': `Suggested tool: ${t.title}` },
-      h('div', { class: 'own-draft-kicker' }, icon('hand', 20), h('span', { text: 'Atlas suggested a tool' })),
+      h('div', { class: 'own-draft-kicker' }, icon('hand', 16), h('span', { text: 'Atlas suggested a tool' })),
       h('h2', { class: 'own-title', text: t.title }),
       h('p', { class: 'own-desc', text: t.description }),
       h('div', { class: 'tool-tags' }, h('span', { class: 'tag', text: KIND_WORD[t.kind] }), riskTag(t.risk),
@@ -113,8 +125,11 @@ function renderDrafts() {
 function renderList() {
   const tools = view.tools.filter(t => t.state !== 'draft');
   const detailed = window.atlasLook.view() === 'detailed';
+  els.open.hidden = !tools.length && !making;
+  els.open.setAttribute('aria-expanded', making ? 'true' : 'false');
+  els.open.classList.toggle('primary', !making && view.tools.length === tools.length);
+  els.list.hidden = !tools.length && making;
   swap(els.list,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Your tools' }), h('span', { class: 'panel-meta', text: tools.length ? plural(tools.length, 'tool') : '' })),
     tools.length ? h('ul', { class: 'own-rows' }, tools.map(t => {
       const sw = (to, word) => {
         const now = (t.state === 'on') === to;
@@ -124,10 +139,10 @@ function renderList() {
       };
       const tryBtn = h('button', { type: 'button', class: 'btn small', 'data-key': 'own-try-' + t.id, onclick: () => tryTool(t) }, icon('try', 15), h('span', { text: 'Try it' }));
       const edit = h('button', { type: 'button', class: 'btn small', 'data-key': 'own-edit-' + t.id, onclick: () => startEdit(t) }, icon('pencil', 15), h('span', { text: 'Change' }));
-      const rm = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'own-remove-' + t.id }, icon('remove', 15), h('span', { text: 'Remove' }));
+      const rm = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'own-remove-' + t.id }, icon('remove', 15), h('span', { text: 'Remove' }));
       rm.addEventListener('click', async () => {
         if (!(await confirmBox(`Remove "${t.title}"?`, ['The tool is deleted and no brain can use it any more.', t.hasSecret ? 'Its saved key is deleted too.' : 'You can make it again at any time.'], 'Remove it'))) return;
-        act(rm, async () => { await api(`/api/own-tools/${t.id}`, { method: 'DELETE' }); if (form?.id === t.id) form = null; toast(`Removed "${t.title}".`); await load(); });
+        act(rm, async () => { await api(`/api/own-tools/${t.id}`, { method: 'DELETE' }); if (form?.id === t.id) { form = null; making = false; } toast(`Removed "${t.title}".`); await load(); });
       });
       return h('li', { class: `own-row${t.state === 'off' ? ' is-off' : ''}` },
         h('div', { class: 'own-row-top' },
@@ -137,11 +152,12 @@ function renderList() {
             h('div', { class: 'tool-tags' }, h('span', { class: 'tag', text: KIND_WORD[t.kind] }), riskTag(t.risk),
               t.everyone && t.kind !== 'command' ? h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: 'Also for people you invited' })) : null,
               t.hasSecret ? h('span', { class: 'tag' }, icon('key', 14), h('span', { text: 'A key is saved' })) : null)),
-          h('div', { class: 'seg-buttons', role: 'group', 'aria-label': `${t.title} on or off` }, sw(true, 'On'), sw(false, 'Off'))),
+          h('div', { class: 'seg-buttons on-off', role: 'group', 'aria-label': `${t.title} on or off` }, sw(true, 'On'), sw(false, 'Off'))),
         detailed ? exactly(t) : null,
         t.kind === 'command' ? trustBox(t) : null,
         h('div', { class: 'row wrap own-row-acts' }, tryBtn, edit, rm));
-    })) : h('p', { class: 'empty', text: 'You have not made a tool yet. Use the form below to make your first one.' }));
+    })) : h('div', { class: 'own-empty' }, h('p', { text: 'You have not made a tool yet. It can be saved instructions, a request to a web service, or a program in a workspace.' }),
+      h('button', { type: 'button', class: `btn${view.tools.length ? '' : ' primary'}`, 'data-key': 'own-make-first', onclick: () => showForm(true) }, icon('plus', 16), h('span', { text: 'Make a tool' }))));
 }
 
 // A program tool asks every time unless the owner says they trust it. Trust only makes "Allow" possible on the Tools tab.
@@ -207,9 +223,9 @@ function tryTool(t) {
 
 function startEdit(t) {
   form = { ...blank(), ...t, args: (t.args || []).join('\n'), params: (t.params || []).map(p => ({ ...p })), secret: '', dropSecret: false, nameTouched: true };
-  formError = '';
-  renderForm();
-  els.form.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  formError = ''; making = true;
+  renderList(); renderForm();
+  els.form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   els.form.querySelector('#own-title')?.focus({ preventScroll: true });
 }
 
@@ -254,8 +270,9 @@ async function save(btn) {
     const saved = form.id ? await api(`/api/own-tools/${form.id}`, { method: 'PATCH', body: body() }) : await api('/api/own-tools', { method: 'POST', body: body() });
     const lost = !!form.id && view?.tools?.find(x => x.id === form.id)?.trusted === true && saved?.trusted !== true;
     toast(lost ? `Saved your changes to "${saved?.title || form.title}". What it runs changed, so it is no longer trusted and asks every time again.` : form.id ? `Saved your changes to "${saved?.title || form.title}".` : `"${saved?.title || form.title}" is made and switched on.`, lost);
-    form = null;
+    form = null; making = false;
     await load();
+    els.open.focus({ preventScroll: true });
   } catch (e) {
     // The core's own sentence says what is wrong. Everything typed stays where it is.
     formError = e.cancelled ? 'Nothing was saved, because the PIN was not entered. What you typed is still here.' : e.message;
@@ -266,6 +283,8 @@ async function save(btn) {
 const conn = () => { if (live.connected) return true; toast('Atlas is not answering, so this cannot be done right now.', true); return false; };
 
 function renderForm() {
+  els.form.hidden = !making;
+  if (!making) { swap(els.form); return; }
   if (!form) form = blank();
   const f = form;
   const editing = !!f.id;
@@ -329,7 +348,7 @@ function renderForm() {
   }
 
   const saveBtn = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'own-save' }, icon(editing ? 'save' : 'plus', 17), h('span', { text: editing ? 'Save the changes' : 'Make this tool' }));
-  const cancel = editing ? h('button', { type: 'button', class: 'btn', onclick: () => { form = null; formError = ''; renderForm(); }, text: 'Cancel' }) : null;
+  const cancel = h('button', { type: 'button', class: 'btn', 'data-key': 'own-cancel', onclick: () => showForm(false), text: 'Cancel' });
   const formEl = h('form', { class: 'own-form', novalidate: '' },
     h('div', { class: 'panel-head' }, h('h2', { text: editing ? `Change "${f.title}"` : 'Make a tool' })),
     h('p', { class: 'own-step', text: '1. What kind of tool is it?' }),

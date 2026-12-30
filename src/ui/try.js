@@ -1,6 +1,7 @@
 // Try it: ask a question, or have a picture or a video made, by the brains through the core. One of the three is on the screen at a
 // time; the switch at the top chooses, and what is under way in the others goes on.
 import { h, swap, api, act, toast, dur, num, cap, plainReason, stepText, stepBar, nameNode, plainBrain } from './util.js';
+import { need } from './page-settings.js';
 import { icon, mark } from './icons.js';
 import { toolLine, usedLine, toolNow, place } from './approvals.js';
 import { pictureImg as keptImg, pictureActions, chatPicture } from './picture-keep.js';
@@ -55,6 +56,7 @@ export function init(el, l) {
   els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; window.atlasKeep.set('atlas.tools.try', useTools ? '1' : ''); showTools(); } });
   els.useTools.setAttribute('aria-describedby', 'chat-tools-sub');
   els.useToolsSub = h('p', { id: 'chat-tools-sub', class: 'composer-note' });
+  els.toolsOff = h('div', { hidden: true });
   els.useToolsLine = h('label', { class: 'pick-pill', for: 'chat-tools' }, els.useTools, icon('tools', 16), h('span', { text: 'Let Atlas use tools' }));
   els.input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); els.form.requestSubmit(); } });
 
@@ -65,7 +67,7 @@ export function init(el, l) {
         h('div', { class: 'pick-pill' }, icon('models', 16), h('label', { for: 'chat-brain', class: 'sr-only', text: 'Answered by' }), els.chatBrain),
         els.useToolsLine,
         h('span', { class: 'grow' }), els.stop, els.send)),
-    els.useToolsSub);
+    els.useToolsSub, els.toolsOff);
   // A press anywhere in the box that is not a control goes to the words.
   els.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, select, label, input, textarea')) els.input.focus(); });
 
@@ -143,7 +145,9 @@ function showTools() {
   els.useTools.disabled = off;
   els.useToolsLine.classList.toggle('is-off', off);
   els.useToolsLine.classList.toggle('on', useTools && !off);
-  els.useToolsSub.textContent = off ? 'Tools are switched off on the Tools screen.' : 'It can then read files, set reminders and more. It asks you before it changes, sends or runs anything.';
+  els.toolsOff.hidden = !off;
+  if (off && !els.toolsOff.firstChild) swap(els.toolsOff, need('tools', 'Tools are off, so a model can only write answers.', { then: () => { els.useTools.checked = useTools = true; window.atlasKeep.set('atlas.tools.try', '1'); showTools(); } }));
+  els.useToolsSub.textContent = off ? '' : 'It can then read files, set reminders and more. It asks you before it changes, sends or runs anything.';
   els.useToolsSub.classList.toggle('sr-only', !off && !useTools);
 }
 

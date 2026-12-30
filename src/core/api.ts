@@ -185,7 +185,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   const pictureFile = (id: string) => {
     const at = (end: string) => path.join(core.paths.spaces, 'dashboard', 'pictures', id + end);
     const file = [jobs.get(id)?.pictureFile, at('.png'), at('.webm')].find(f => f && fs.existsSync(f));
-    if (!file) throw new HttpError(404, 'That picture or video is no longer there. Pictures and videos are deleted after the time set on the Safety screen.');
+    if (!file) throw new HttpError(404, 'That picture or video is no longer there. Pictures and videos are deleted after the time set in Settings.');
     return file;
   };
   const keptCopy = (id: string) => { const dir = keptDir(); const n = fs.existsSync(dir) ? fs.readdirSync(dir).find(f => KEPT.some(end => f.endsWith(` ${id.slice(0, 8)}${end}`))) : undefined; return n ? path.join(dir, n) : null; };

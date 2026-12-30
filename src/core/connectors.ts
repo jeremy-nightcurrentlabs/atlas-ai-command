@@ -174,7 +174,7 @@ export class Connectors extends EventEmitter {
     if (a.custom) return { id: a.id, name: a.custom.name, maker: 'Added by you', category: 'Your own', kind: 'remote', url: a.custom.url, signIn: this.keys()[a.id] ? 'key' : a.custom.account ? 'account' : 'none', what: 'A connector you added yourself.', leaves: `Requests go to ${new URL(a.custom.url).host}. This one is not from the trusted list.` };
     return this.seed.find(e => e.id === a.id) ?? null;
   }
-  private gate() { if (!this.d.allowed()) throw new CnError(403, 'Connectors are turned off on the Safety screen.'); }
+  private gate() { if (!this.d.allowed()) throw new CnError(403, 'Connectors are turned off in Settings.'); }
 
   /** Is the helper program a local connector needs on this PC? (Node.js for some, uv for others.) */
   private program(w: 'npx' | 'uvx'): { cmd: string; args: string[] } | null {

@@ -1,15 +1,15 @@
 /* The question before a tool is used, the line that keeps a waiting question in sight, risk tags, and messages that stay. */
 
 /* ---- risk tags: always a sign and words ---- */
-.risk-tag { display: inline-flex; align-items: center; gap: 6px; font: 650 13.5px/1.2 var(--font-body); padding: 5px 9px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--text-2); background: var(--surface-2); }
-.risk-tag.change { color: var(--brass); border-color: color-mix(in srgb, var(--brass-fill) 55%, var(--line-2)); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); }
-.risk-tag.outside { color: var(--pause); border-color: color-mix(in srgb, var(--pause) 50%, var(--line-2)); background: linear-gradient(var(--pause-wash), var(--pause-wash)), var(--surface-2); }
-.risk-tag.run { color: var(--stop); border-color: color-mix(in srgb, var(--stop) 55%, var(--line-2)); background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--surface-2); }
+.risk-tag { display: inline-flex; align-items: center; gap: 6px; font: 550 12.5px/1.2 var(--font-body); padding: 4px 9px; border-radius: 99px; color: var(--text-2); background: var(--surface-3); }
+.risk-tag.change { color: var(--brass); background: var(--brass-wash); }
+.risk-tag.outside { color: var(--pause); background: var(--pause-wash); }
+.risk-tag.run { color: var(--stop); background: var(--stop-wash); }
 
 /* ---- the question: a card at the end of the answer it belongs to, or docked in a corner ---- */
 .approval-card {
-  --tone: var(--brass); --tone-wash: var(--brass-wash); position: relative; container-type: inline-size; padding: 13px 16px 11px; color: var(--text); font-size: 15px; line-height: 1.45;
-  background: var(--surface); border: 1px solid color-mix(in srgb, var(--tone) 50%, var(--line-2)); border-radius: 12px; animation: rise .2s var(--ease);
+  --tone: var(--brass); --tone-wash: var(--brass-wash); position: relative; container-type: inline-size; padding: 16px 18px 13px; color: var(--text); font-size: 14.5px; line-height: 1.45;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--tone) 50%, var(--line-2)); border-radius: var(--r-panel); animation: rise .18s var(--ease);
 }
 .approval-card[data-risk="look"] { --tone: var(--star); --tone-wash: var(--star-wash); }
 .approval-card[data-risk="outside"] { --tone: var(--pause); --tone-wash: var(--pause-wash); }
@@ -17,22 +17,20 @@
 .approval-card p { margin: 0; overflow-wrap: anywhere; }
 .approval-slot:not(:empty) { margin-top: 12px; }
 .approval-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 22px; }
-.approval-risk { display: inline-flex; align-items: center; gap: 7px; font: 650 14px/1.3 var(--font-body); color: var(--tone); }
+.approval-risk { display: inline-flex; align-items: center; gap: 7px; font: 600 13.5px/1.3 var(--font-body); color: var(--tone); }
 .approval-risk .ico { flex: none; }
-.approval-count { font: 600 13px/1 var(--font-mono); color: var(--text-2); padding: 4px 8px; border-radius: 20px; background: var(--surface-3); white-space: nowrap; }
+.approval-count { font: 550 12.5px/1 var(--font-body); font-variant-numeric: tabular-nums; color: var(--text-2); padding: 4px 8px; border-radius: 20px; background: var(--surface-3); white-space: nowrap; }
 .approval-count[hidden] { display: none; }
-.approval-card h2 { margin: 5px 0 0; font: 650 18px/1.3 var(--font-body); letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; outline: none; }
+.approval-card h2 { margin: 7px 0 0; font: 600 18px/1.3 var(--font-body); letter-spacing: 0; color: var(--text); overflow-wrap: anywhere; outline: none; }
 .approval-card .approval-line { margin-top: 2px; color: var(--text-2); }
 .approval-card .approval-remote { display: flex; gap: 9px; align-items: flex-start; margin-top: 10px; padding: 9px 12px; border-radius: 8px; background: var(--star-wash); }
 .approval-card .approval-remote.warn { background: var(--pause-wash); }
 .approval-remote .ico { color: var(--star); flex: none; margin-top: 2px; }
 .approval-remote.warn .ico { color: var(--pause); }
 .approval-summary {
-  margin-top: 10px; padding: 10px 12px; max-height: calc(var(--vh) * .24); overflow: auto; font-size: 15.5px; line-height: 1.5; background: var(--inset); border-radius: 8px;
-  box-shadow: inset 3px 0 0 var(--tone); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin;
+  margin-top: 10px; padding: 10px 12px; max-height: calc(var(--vh) * .24); overflow: auto; font-size: 14.5px; line-height: 1.5; background: var(--inset); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin;
 }
-[dir="rtl"] .approval-summary { box-shadow: inset -3px 0 0 var(--tone); }
-.approval-summary.mono { font: 500 14.5px/1.5 var(--font-mono); }
+.approval-summary.mono { font: 500 13.5px/1.5 var(--font-mono); }
 .approval-detail { margin: 6px 0 0; padding: 10px 12px; max-height: calc(var(--vh) * .26); overflow: auto; background: var(--inset); border: 0; border-radius: 8px; font: 500 13.5px/1.5 var(--font-mono); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
 .approval-card .approval-detail-note { margin-top: 4px; font-size: 13.5px; color: var(--text-2); }
 .approval-card .approval-nodetail { margin-top: 8px; color: var(--text-2); }
@@ -41,7 +39,7 @@
 
 /* No first. The two answers for now have the same weight, and none is the filled main button. What allows more is quieter. */
 .approval-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 14px; }
-.approval-buttons .btn { min-height: 44px; font-size: 15px; font-weight: 650; line-height: 1.15; padding: 8px 12px; border-color: var(--text-2); }
+.approval-buttons .btn { min-height: 44px; font-weight: 600; line-height: 1.15; padding: 8px 12px; border-color: var(--text-2); }
 .approval-buttons .btn.outline-run { border-color: var(--stop); color: var(--stop); }
 .approval-buttons .btn.outline-outside { border-color: var(--pause); color: var(--pause); }
 .approval-buttons .btn.approval-more { border-color: var(--line-2); background: transparent; }
@@ -55,7 +53,7 @@
 }
 .approval-whats { display: grid; gap: 3px; margin-top: 9px; }
 .approval-card .approval-what { font-size: 13.5px; line-height: 1.4; color: var(--text-2); }
-.approval-what strong { font-weight: 650; color: var(--text); }
+.approval-what strong { font-weight: 600; color: var(--text); }
 .approval-buttons:has([data-key="approval-session"]:is(:hover, :focus-visible)) + .approval-whats [data-scope="session"],
 .approval-buttons:has([data-key="approval-always"]:is(:hover, :focus-visible)) + .approval-whats [data-scope="always"] { color: var(--text); }
 .approval-card .approval-what.sure { color: var(--tone); font-weight: 600; }
@@ -79,7 +77,7 @@
 .ws-ask:has(.approval-slot > *) :is(.ws-ask-brain, .ws-ask-ctx, .pace, .ask-pic-add) { display: none; }
 
 /* Docked: over the page, nothing dimmed. The page can be scrolled further, so that nothing stays hidden under it. */
-.approval-dock { position: fixed; z-index: 45; inset-inline-end: 18px; bottom: 18px; width: min(460px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - var(--bar-h) - 36px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: 12px; box-shadow: var(--shadow); }
+.approval-dock { position: fixed; z-index: 45; inset-inline-end: 18px; bottom: 18px; width: min(460px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - var(--bar-h) - 36px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border-radius: var(--r-panel); box-shadow: var(--shadow); }
 .approval-dock[hidden] { display: none; }
 .approval-dock.other { inset-inline: 18px auto; }
 .approval-dock .approval-card { background: var(--surface-2); }
@@ -93,7 +91,7 @@
 /* the box for linking two PCs shares these two */
 .approval-kicker { font: 550 13.5px/1.2 var(--font-body); color: var(--text-2); }
 dialog .approval-buttons { gap: 10px; margin-top: 20px; }
-dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-width: 2px; }
+dialog .approval-buttons .btn { min-height: 44px; }
 .linkish { font: 600 15px/1.3 var(--font-body); color: var(--brass); background: none; border: 0; padding: 0; min-height: 44px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-align: start; }
 .linkish:hover:not(:disabled) { color: var(--text); }
 .linkish:disabled { color: var(--text-3); cursor: default; text-decoration: none; }
@@ -101,7 +99,7 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
 /* ---- the line that keeps a waiting question in sight ---- */
 .approval-banner {
   margin: 0; padding: 10px 12px 10px 16px; padding-inline: 16px 12px;      /* it stays at the top of the window inside .top-lines (guards.css) */
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 16px; color: var(--text);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 14.5px; color: var(--text);
   background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border: 1px solid var(--brass-fill); border-radius: 12px; box-shadow: var(--shadow);
 }
 .approval-banner[hidden] { display: none; }
@@ -110,14 +108,14 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
 .approval-banner-sub { color: var(--text-2); }
 
 /* ---- "Let Atlas use tools", and the line that says a tool is in use ---- */
-.check-line { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: 15.5px; }
-.check-line input { width: 24px; height: 24px; min-height: 0; flex: none; accent-color: var(--brass-fill); cursor: pointer; padding: 0; }
-.check-line .check-sub { display: block; font-weight: 400; font-size: 14px; color: var(--text-2); }
+.check-line { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 550; font-size: 14.5px; }
+.check-line input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--brass-fill); cursor: pointer; padding: 0; }
+.check-line .check-sub { display: block; font-weight: 400; font-size: 13.5px; color: var(--text-2); }
 .use-tools { margin: 2px 0 4px; align-items: flex-start; }
 .use-tools input { margin-top: 2px; }
-.tool-now { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 8px 11px; border-radius: var(--r-ctl); font-size: 15px; font-weight: 600; color: var(--text); background: var(--star-wash); border: 1px solid var(--line-2); }
+.tool-now { display: flex; align-items: center; gap: 9px; margin-top: 8px; padding: 8px 11px; border-radius: var(--r-ctl); font-size: 14.5px; font-weight: 550; color: var(--text); background: var(--star-wash); }
 .tool-now .ico { color: var(--star); flex: none; }
-.tool-now.asking { background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); border-color: var(--brass-fill); }
+.tool-now.asking { background: var(--brass-wash); }
 .tool-now.asking .ico { color: var(--brass); }
 .tools-used-line { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: 14px; color: var(--text-2); }
 .tools-used-line span { display: inline-flex; align-items: center; gap: 5px; }
@@ -128,10 +126,10 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
 .notices:empty { display: none; }
 .notice-all { justify-self: end; background: var(--surface-3); }
 .notice-card { background: var(--surface-3); color: var(--text); border: 1px solid var(--line-2); border-radius: 14px; padding: 13px 15px 12px; box-shadow: var(--shadow); animation: rise .22s var(--ease); }
-.notice-head { display: flex; align-items: center; gap: 9px; font-size: 16px; margin-bottom: 4px; }
+.notice-head { display: flex; align-items: center; gap: 9px; font-size: 15px; margin-bottom: 4px; }
 .notice-head .ico { color: var(--brass); flex: none; }
-.notice-card p { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
-.notice-card p + p { color: var(--text-2); font-size: 15px; }
+.notice-card p { margin: 0 0 4px; font-size: 14.5px; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 30vh; overflow: auto; }
+.notice-card p + p { color: var(--text-2); }
 .notice-card .row { margin-top: 8px; }
 
 /* ---- tabs inside a menu item ---- */
@@ -154,20 +152,19 @@ dialog .approval-buttons .btn { min-height: 52px; font-size: 16.5px; border-widt
   &.asking .toast { bottom: calc(var(--dock-h, 0px) + 122px + env(safe-area-inset-bottom)); }
   .notices { inset-inline-end: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
   /* every tab stays in sight on a phone: two to a row, none hidden off the edge */
-  .subnav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
-  .subnav a { min-height: 44px; justify-content: center; text-align: center; background: var(--surface); white-space: normal; line-height: 1.15; }
+  .subnav { flex-wrap: nowrap; gap: 4px; margin: -4px -14px 12px; padding: 4px 14px; overflow-x: auto; scrollbar-width: none; }
+  .subnav a { flex: none; min-height: 44px; white-space: nowrap; }
   .approval-banner .btn { width: 100%; }
 }
 .use-tools.is-off { color: var(--text-2); cursor: default; }
-.check-line input[type="checkbox"] { appearance: none; border: 2px solid var(--text-2); border-radius: 5px; background: var(--inset); display: inline-grid; place-content: center; margin: 0; }
+.check-line input[type="checkbox"] { appearance: none; border: 1.5px solid var(--text-3); border-radius: 6px; background: var(--inset); display: inline-grid; place-content: center; margin: 0; }
 .check-line input[type="checkbox"]:checked { background: var(--brass-fill); border-color: var(--brass-fill); }
-.check-line input[type="checkbox"]:checked::after { content: ""; width: 7px; height: 13px; border: solid var(--on-brass); border-width: 0 3px 3px 0; transform: translateY(-1px) rotate(45deg); }
+.check-line input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; border: solid var(--on-brass); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .check-line input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
-.chat-form .use-tools, .ws-ask .use-tools { margin-top: 10px; }
-.notice-card { border-color: var(--brass-fill); }
+.ws-ask .use-tools { margin-top: 10px; }
 .risk-tag { white-space: nowrap; }
 
 /* ---- why a tool did not work ---- */
 .approval-detail:focus-visible, .approval-summary:focus-visible { outline: 2px solid var(--brass-fill); outline-offset: 2px; }
-.tools-used-why { margin: 6px 0 0; padding: 8px 11px; font-size: 14.5px; color: var(--text); background: var(--surface-2); border-inline-start: 3px solid var(--stop); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; overflow-wrap: anywhere; }
+.tools-used-why { margin: 6px 0 0; padding: 8px 11px; font-size: 14px; color: var(--text); background: var(--stop-wash); border-radius: var(--r-ctl); overflow-wrap: anywhere; }
 .tools-used-line .linkish { font-size: 14px; }

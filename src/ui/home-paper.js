@@ -1,7 +1,9 @@
 // Paper trading: buying and selling stocks with pretend money at real prices. The owner's own account; others use theirs from a chat room.
 import { h, swap, api, act, toast, modal, confirmBox } from './util.js';
+import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
+import { setupFold } from './home.js';
 
 const M = 10_000, SHARE = 1_000_000;
 const p = {}, order = { side: 'buy', by: 'money' };
@@ -25,11 +27,13 @@ export const paper = {
     live = l; p.root = el;
     p.symbol = h('input', { type: 'text', id: 'pt-symbol', maxlength: 9, autocomplete: 'off', spellcheck: 'false', autocapitalize: 'characters', 'data-key': 'pt-symbol', placeholder: 'AAPL' });
     p.amount = h('input', { type: 'number', id: 'pt-amount', min: 0, step: 'any', inputmode: 'decimal', 'data-key': 'pt-amount' });
-    for (const k of ['main', 'trade', 'held', 'past', 'watch', 'board', 'service']) p[k] = h('div', { class: 'panel', id: 'pt-' + k });
+    for (const k of ['main', 'trade', 'held', 'past', 'watch', 'board']) p[k] = h('div', { class: 'panel', id: 'pt-' + k });
+    p.keys = setupFold('pt-service', 'Where the prices come from', 'panel'); p.service = p.keys.el;
+    p.grid = h('div', { class: 'grid home-grid pt-grid' }, h('div', { class: 'stack' }, p.main, p.held, p.past), h('div', { class: 'stack' }, p.trade, p.watch, p.board, p.service));
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Paper trading' }),
         h('p', { class: 'lead', text: 'Buy and sell stocks with pretend money at real prices. Nothing is ever really bought, and nothing here is advice.' })),
-      h('div', { class: 'grid home-grid' }, h('div', { class: 'stack' }, p.main, p.trade, p.held, p.past), h('div', { class: 'stack' }, p.watch, p.board, p.service)));
+      p.grid);
     let safety = ''; live.on('state', st => { const k = JSON.stringify(st.safety); if (k !== safety) { safety = k; if (view) load(); } });
   },
   show() { load(); },
@@ -49,11 +53,12 @@ async function go(btn, where, body, then) {
 const sold = t => { said = t.side === 'buy' ? `Bought ${count(t.shares)} ${t.symbol} at ${usd(t.price)} for ${usd(t.money)}.` : `Sold ${count(t.shares)} ${t.symbol} at ${usd(t.price)} for ${usd(t.money)}.`; p.amount.value = ''; };
 
 function draw() {
+  p.grid.classList.toggle('pt-new', !(view?.started && view.ready));
   const v = view, rest = [p.main, p.trade, p.held, p.past, p.watch, p.board, p.service];
   if (!v) { for (const x of rest.slice(1)) x.hidden = true; swap(p.main, error ? bad(error) : h('p', { class: 'working', text: 'One moment...' })); return; }
   const a = v.account, on = v.ready && v.started;
   p.trade.hidden = p.held.hidden = !(on && a); p.past.hidden = !(v.started && v.history.length); p.watch.hidden = !v.ready; p.board.hidden = v.board.length < 2; p.service.hidden = false;
-  const problem = error || v.trouble, no = !v.internet ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'Your safety setting keeps work off the internet, so there are no prices. You can change that under ', h('a', { href: '#/safety/choices', 'data-key': 'pt-safety', text: 'Safety, Your choices' }), '.')) : null;
+  const problem = error || v.trouble, no = !v.internet ? need('internet', 'Your safety setting keeps work off the internet, so there are no prices.', { then: load }) : null;
   if (!v.started) {
     swap(p.main, head('Your account'), no, trouble ? bad(trouble) : null, h('p', { class: 'home-p', text: 'You start with $100,000 of pretend money. Others in your home can have an account too: they send .paper start in a chat room with Atlas.' }),
       v.ready ? null : h('p', { class: 'home-p', text: 'First add a free key for the prices, on this page under "Where the prices come from".' }),
@@ -62,7 +67,7 @@ function draw() {
     a ? [h('p', { class: 'pt-worth' }, h('span', { text: usd(a.worth) }), h('span', { class: 'pt-gain' + tone(a.gain), text: `${usd(a.gain, true)} (${percent(a.gainPercent)})` })),
       h('p', { class: 'row-sub', text: `${usd(a.cash)} of it is cash to spend.` }), month(v, a),
       a.complete ? null : h('p', { class: 'row-sub', text: 'Some stocks have no price right now. They count for what you paid.' })] : null,
-    h('div', { class: 'row end' }, button('pt-over', 'btn small', 'Start over', async b => { if (await confirmBox('Start over with $100,000?', 'Everything you hold and all your trades are wiped.', 'Yes, start over')) go(b, 'start', { over: true }); })));
+    h('div', { class: 'row end' }, button('pt-over', 'btn small ghost', 'Start over', async b => { if (await confirmBox('Start over with $100,000?', 'Everything you hold and all your trades are wiped.', 'Yes, start over')) go(b, 'start', { over: true }); })));
   if (on && a) {
     const buy = order.side === 'buy', money = order.by === 'money';
     swap(p.trade, head('Buy or sell'), said ? h('p', { class: 'note home-said', role: 'status', text: said }) : null, trouble ? bad(trouble) : null,
@@ -73,17 +78,18 @@ function draw() {
         h('div', { class: 'row end' }, h('button', { type: 'submit', class: 'btn primary', 'data-key': 'pt-go' }, h('span', { text: buy ? 'Buy' : 'Sell' })))));
     swap(p.held, head('What you hold'), a.positions.length ? h('ul', { class: 'home-list home-points' }, a.positions.map(x => h('li', {}, h('span', { class: 'grow' }, h('span', { class: 'strong', text: x.symbol }), h('span', { class: 'row-sub', text: x.price === null ? `${count(x.shares)} shares, no price right now` : `${count(x.shares)} shares at ${usd(x.price)}` })),
       h('span', { class: 'pt-num' }, h('span', { class: 'strong', text: usd(x.worth) }), x.gain === null ? null : h('span', { class: 'row-sub' + tone(x.gain), text: usd(x.gain, true) })),
-      button('pt-all-' + x.symbol, 'btn small', 'Sell all', async b => { if (await confirmBox(`Sell all your ${x.symbol}?`, 'It is sold at the last price, for pretend money.', 'Sell all')) go(b, 'order', { side: 'sell', symbol: x.symbol, all: true }, sold); })))) : h('p', { class: 'empty', text: 'Nothing yet. Buy something above.' }));
+      button('pt-all-' + x.symbol, 'btn small ghost', 'Sell all', async b => { if (await confirmBox(`Sell all your ${x.symbol}?`, 'It is sold at the last price, for pretend money.', 'Sell all')) go(b, 'order', { side: 'sell', symbol: x.symbol, all: true }, sold); })))) : h('p', { class: 'empty', text: 'Nothing yet. Buy something above.' }));
   }
   if (!p.past.hidden) swap(p.past, head('Your last trades'), h('ul', { class: 'home-list home-points' }, v.history.slice(0, 15).map(t => h('li', {}, h('span', { class: 'grow' }, h('span', { text: t.side === 'buy' ? `Bought ${count(t.shares)} ${t.symbol}` : `Sold ${count(t.shares)} ${t.symbol}` }), h('span', { class: 'row-sub', text: new Date(t.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })),
     h('span', { class: 'pt-num' }, h('span', { text: usd(t.money) }), t.gain === null ? null : h('span', { class: 'row-sub' + tone(t.gain), text: usd(t.gain, true) }))))));
   if (v.ready) drawWatch(v);
   swap(p.board, head('Who is doing best'), h('ol', { class: 'home-list home-points' }, v.board.map(x => h('li', {}, h('span', { class: 'grow', text: x.userId === 'owner' ? 'You' : x.name }), h('span', { class: 'pt-num' }, h('span', { class: 'strong', text: usd(x.worth) }), h('span', { class: 'row-sub' + tone(x.gainPercent), text: percent(x.gainPercent) }))))));
-  swap(p.service, head('Where the prices come from'),
-    h('div', { class: 'row' }, h('span', { class: 'strong grow', text: v.service }), h('span', { class: `pill ${v.ready ? 'go' : 'grey'}` }, v.ready ? icon('check', 14) : null, v.ready ? 'Ready' : 'No key yet')),
+  p.keys.need(!v.ready);
+  swap(p.keys.meta, h('span', { class: `pill ${v.ready ? 'go' : 'grey'}` }, v.ready ? icon('check', 14) : null, v.ready ? v.service : 'No key yet'));
+  swap(p.keys.body, h('p', { class: 'strong', text: v.service }),
     h('p', { class: 'home-p', text: 'A free account for paper trading is enough, and it needs only an email address. Alpaca gets the short names of the stocks, and nothing else about you. No order is ever sent.' }),
-    h('div', { class: 'row wrap home-acts' }, button('pt-key', `btn small${v.ready ? '' : ' primary'}`, v.ready ? 'Change the key' : 'Add the key', keyBox, 'key'),
-      v.ready ? button('pt-key-off', 'btn small quiet-danger', 'Remove', async b => { if (await confirmBox('Remove the key for Alpaca?', 'There are no prices any more until you add one again. Your account stays.', 'Remove it')) act(b, async () => { await api('/api/home-paper/key', { method: 'POST', body: { id: null } }); toast('The key is removed from this PC.'); await load(); }); }) : away(v.signUp, 'Get a key', 'btn small')));
+    h('div', { class: 'row wrap home-acts' }, button('pt-key', `btn${v.ready ? ' small' : ' primary'}`, v.ready ? 'Change the key' : 'Add the key', keyBox, 'key'),
+      v.ready ? button('pt-key-off', 'btn small quiet-danger', 'Remove', async b => { if (await confirmBox('Remove the key for Alpaca?', 'There are no prices any more until you add one again. Your account stays.', 'Remove it')) act(b, async () => { await api('/api/home-paper/key', { method: 'POST', body: { id: null } }); toast('The key is removed from this PC.'); await load(); }); }) : away(v.signUp, 'Get a key', 'btn small ghost')));
 }
 /** How it went over the days Atlas wrote down. */
 function month(v, a) { const d = v.days[0]; if (!d || v.days.length < 2 || d.worth === v.start * M) return null; const n = a.worth - d.worth; return h('p', { class: 'row-sub', text: `${usd(n, true)} since ${new Date(d.day + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'short' })}` }); }
@@ -92,7 +98,7 @@ function drawWatch(v) {
   p.add ||= h('input', { type: 'text', id: 'pt-add', maxlength: 9, autocomplete: 'off', spellcheck: 'false', 'data-key': 'pt-add', placeholder: 'MSFT' });
   swap(p.watch, head('Stocks you watch'), p.watchBad ? bad(p.watchBad) : null,
     v.watch.length ? h('ul', { class: 'home-list home-points' }, v.watch.map(q => h('li', {}, h('span', { class: 'grow strong', text: q.symbol }), h('span', { class: 'pt-num' }, h('span', { text: q.price ? usd(q.price) : 'No price' }), q.price && q.before ? h('span', { class: 'row-sub' + tone(q.price - q.before), text: percent((q.price - q.before) / q.before * 100) }) : null),
-      (() => { const x = button('pt-un-' + q.symbol, 'btn small', 'Remove', b => watch(b, q.symbol, true)); x.setAttribute('aria-label', `Stop watching ${q.symbol}`); return x; })()))) : h('p', { class: 'empty', text: 'None yet.' }),
+      (() => { const x = button('pt-un-' + q.symbol, 'btn small ghost', 'Remove', b => watch(b, q.symbol, true)); x.setAttribute('aria-label', `Stop watching ${q.symbol}`); return x; })()))) : h('p', { class: 'empty', text: 'None yet.' }),
     h('form', { class: 'pt-add', onsubmit: e => { e.preventDefault(); if (p.add.value.trim()) watch(e.submitter, p.add.value.trim(), false); else p.add.focus(); } }, h('div', { class: 'field' }, h('label', { for: 'pt-add', text: 'Watch another stock' }), h('div', { class: 'row' }, p.add, h('button', { type: 'submit', class: 'btn small', 'data-key': 'pt-add-go' }, h('span', { text: 'Add' }))))));
 }
 const watch = (btn, symbol, off) => act(btn, async () => { p.watchBad = ''; try { await api('/api/home-paper/watch', { method: 'POST', body: { symbol, off } }); if (!off) p.add.value = ''; } catch (e) { if (!e.cancelled) p.watchBad = e.message; } await load(); });
