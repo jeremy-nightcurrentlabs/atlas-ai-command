@@ -12,7 +12,9 @@ const MOST = 4, LONGEST = 1500, MOST_LETTERS = 1_800_000;      // letters of a d
 const KINDS = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 /** Can this brain look at a picture? The same rule as the core's: a model on this PC with its picture-reading file. */
-export const sees = b => !!b && !b.pool && b.kind === 'builtin-text' && !!b.config?.mmprojPath;
+export const sees = b => !!b && !b.pool && ((b.kind === 'builtin-text' && !!b.config?.mmprojPath) || (b.kind === 'online' && b.config?.knows?.sees === true));
+/** Atlas itself never chooses a model on the internet. */
+const atHome = b => b.caps?.text && !b.online && sees(b);
 
 /** The picture, drawn anew as a JPEG with its longest side at most LONGEST. Gives a data: address, or throws a plain sentence. */
 async function drawn(blob) {
@@ -96,19 +98,20 @@ export function askPictures(redraw) {
      */
     word(brains, chosen, auto, pick) {
       if (!list.length) return null;
-      const eyes = brains.filter(b => b.caps?.text && sees(b)), now = brains.find(b => b.id === chosen);
+      const eyes = brains.filter(b => b.caps?.text && sees(b)).sort((a, b) => Number(!!a.online) - Number(!!b.online)), now = brains.find(b => b.id === chosen);
       const line = (kind, text, ...more) => h('p', { class: `ask-pic-word${kind ? ' ' + kind : ''}`, role: 'status' }, icon(kind ? 'warn' : 'eye', 15), h('span', { class: 'grow', text }), more);
       const off = h('button', { type: 'button', class: 'btn small', 'data-key': 'ask-pic-none', onclick: () => { list = []; redraw(); } }, 'Take the pictures off');
       if (!eyes.length) return line('warn', 'None of your models can see pictures, so only your words would be sent. A model can see when it has a picture-reading file, which you can add on the Brains screen.', off);
-      if (chosen === auto) return line('', `Atlas will use ${eyes[0].name}, because it can see pictures. They stay on this PC.`);
+      if (chosen === auto && !eyes[0].online) return line('', `Atlas will use ${eyes[0].name}, because it can see pictures. They stay on this PC.`);
+      if (sees(now) && now.online) return line('', `${now.name} can see pictures. They are sent to ${now.company || 'the internet'} with your words.`);
       if (sees(now)) return line('', `${now.name} can see pictures. They stay on this PC.`);
-      return line('warn', `${now?.name || 'This model'} cannot see pictures.`,
+      return line('warn', chosen === auto ? 'No model on this PC can see pictures.' : `${now?.name || 'This model'} cannot see pictures.`,
         h('button', { type: 'button', class: 'btn small primary', 'data-key': 'ask-pic-switch', onclick: () => pick(eyes[0].id) }, `Use ${eyes[0].name}`), off);
     },
     /** Asked right before sending. True: go on (the pictures may have been taken off). False: the person wants to change something first. */
     async ready(brains, chosen, auto) {
       if (busy) { toast('One moment: a picture is still being made ready.'); return false; }
-      if (!list.length || (chosen === auto ? brains.some(b => b.caps?.text && sees(b)) : sees(brains.find(b => b.id === chosen)))) return true;
+      if (!list.length || (chosen === auto ? brains.some(atHome) : sees(brains.find(b => b.id === chosen)))) return true;
       const name = chosen === auto ? 'None of your models' : brains.find(b => b.id === chosen)?.name || 'This model';
       if (!(await confirmBox('Send only your words?', [`${name} cannot see pictures, so ${list.length > 1 ? 'the pictures would' : 'the picture would'} not be looked at.`, 'You can send your words alone, or go back and choose a model that can see.'], 'Send only the words', false))) return false;
       list = []; redraw();

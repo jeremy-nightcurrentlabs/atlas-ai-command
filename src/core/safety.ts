@@ -143,7 +143,7 @@ export class Safety {
   }
   /** An online brain runs on the owner's own account with that service: other people may use it only if the owner shared it on purpose. */
   async allowPerson(userId: unknown, b: Brain): Promise<void> {
-    if (userId !== undefined && userId !== 'owner' && ownSignIn(b)) throw new SafetyError(403, `"${b.row.name}" works with the owner's own plan, which is for the owner alone. Choose another brain.`);
+    if (userId !== undefined && userId !== 'owner' && ownSignIn(b)) throw new SafetyError(403, b.row.kind === 'online' ? `"${b.row.name}" works with the owner's own key, which is for the owner alone. Choose another brain.` : `"${b.row.name}" works with the owner's own plan, which is for the owner alone. Choose another brain.`);
     if (userId === undefined || userId === 'owner' || b.managed || typeof b.row.config.url !== 'string') return;
     if (b.row.config.shareWithOthers === true) return;
     let where: Reach; try { where = await reachOfUrl(b.row.config.url); } catch { where = 'internet'; }

@@ -236,6 +236,7 @@ export const BRAIN_KIND = {
   openai: 'Model server (/v1)',
   chatgpt: 'Your ChatGPT plan',
   grok: 'Your Grok plan',
+  online: 'Model on the internet',
 };
 
 export const VARIANT = { cuda: 'NVIDIA cards', vulkan: 'AMD, Intel and other cards', metal: 'Apple chips', cpu: 'processor only' };

@@ -217,6 +217,22 @@ You can sign in with ChatGPT or Grok (Brains, "Your ChatGPT plan" and "Your Grok
 - Limits to know about: Grok Build has the rights of your account, as when you start it yourself, so this rests on Grok Build keeping to its
   settings. What OpenAI and xAI do with what they receive follows from your agreement with them.
 
+## Models on the internet with a key of your own
+
+You can add models of Anthropic, OpenAI, Google, xAI and OpenRouter (Brains, "A model on the internet") with a key you make at that company.
+
+- What you ask such a brain, the pictures you add and the parts of your files it reads go to that company. So it is added only after a clear yes, and works
+  only while "Where may Atlas send your work?" allows the internet. That is checked again before every request. Until then nothing is sent, not even the key.
+- OpenRouter passes your work on to the company that runs the model you chose. Free models there often keep what they are sent.
+- Saving a key, removing one and adding a brain ask for your PIN if you set one. The keys are kept in `online-keys.json` in Atlas's data folder, which only
+  your account can read. They are not encrypted there: a program that runs as you could read them. No screen, log, error message or list of changes shows a key.
+- A key goes only to the address of its own company. These addresses are fixed in Atlas, and a redirect to another address is refused.
+- These brains are for you alone. People you invited and other PCs cannot use them, they cannot be shared, and Atlas never chooses them by itself.
+- They get the tools of Atlas and no others, with the same questions, limits, kept copies and records as any other brain.
+- Limits to know about: the company bills you for every answer, and Atlas sets no limit on what you spend. Set one at the company. Removing a key from
+  Atlas does not end it: delete it at the company if somebody may have seen it. What a company keeps follows from your agreement with it. Atlas asks
+  OpenAI and xAI not to store the answers, but they may still keep a copy for a while to look for misuse.
+
 ## Lifting a safeguard
 
 Atlas starts careful. When a safeguard is in your way, you can lift it, after Atlas says what could go wrong: for 15

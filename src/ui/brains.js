@@ -2,6 +2,7 @@
 import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, friendlyName, nameNode } from './util.js';
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
+import { onlineForm } from './online.js';
 import * as tuning from './tuning.js';
 import * as adapters from './adapters.js';
 
@@ -69,7 +70,7 @@ function showAdd(on) {
 let shareKey = '';
 function renderShare(st) {
   const online = new Set((live.safety?.brains || []).filter(b => b.where === 'internet').map(b => b.id));
-  const list = (st?.brains || []).filter(b => !b.managed && b.kind !== 'chatgpt' && b.kind !== 'grok' && online.has(b.id));
+  const list = (st?.brains || []).filter(b => !b.managed && b.kind !== 'chatgpt' && b.kind !== 'grok' && b.kind !== 'online' && online.has(b.id));
   const key = JSON.stringify(list.map(b => [b.id, b.name, b.config?.shareWithOthers === true]));
   if (key === shareKey && els.share.hidden === !list.length) return;
   shareKey = key;
@@ -114,6 +115,7 @@ function memoryWord(b) {
 }
 
 function loadedWord(b, st) {
+  if (b.keyGone) return { text: 'Its key is gone', tone: 'stop' };
   const l = (st.loaded || []).find(x => x.brainId === b.id);
   if (!l) return b.managed ? { text: 'Not loaded', tone: 'grey' } : { text: 'Runs elsewhere', tone: 'grey' };
   if (l.state === 'busy') return { text: 'Loaded, working', tone: 'go' };
@@ -144,7 +146,7 @@ function drawRow(r, b, st) {
   const lw = loadedWord(b, st), tune = tuning.of(b.id);
   // Something that needs the owner is not left folded away, unless the owner folds it.
   const open = !!tune && (opened.get(b.id) ?? !!tune.problem);
-  const seen = JSON.stringify([b.name, b.kind, b.where, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, open, tuning.stamp(b.id)]);
+  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, open, tuning.stamp(b.id)]);
   if (r.seen === seen) return;
   r.seen = seen;
   const set = tune ? h('button', { type: 'button', class: 'btn small ghost brain-set', 'data-key': 'set-' + b.id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': r.fold.id, 'aria-label': `Settings: ${b.name}` },
@@ -154,7 +156,7 @@ function drawRow(r, b, st) {
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, kindIcon(b)),
     h('div', { class: 'brain-words' },
       h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), tuning.pills(b.id)),
-      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: cap1(b.where || '') })),
+      h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') })),
       h('div', { class: 'brain-what detail-only' }, h('span', { text: BRAIN_KIND[b.kind] || b.kind }), h('span', { text: `Memory it needs: ${memoryWord(b)}` }), b.resume ? h('span', { text: `On pause: ${b.resume}` }) : null)),
     h('span', { class: `pill ${lw.tone} brain-now`, text: lw.text }),
     h('div', { class: 'brain-acts' }, set, removeButton(b)));
@@ -222,6 +224,7 @@ const MODES = [
   { key: 'store', ico: 'store', label: 'Models already on this PC', sub: 'Models another program downloaded earlier. Atlas runs them itself, so that program does not need to be running.' },
   { key: 'ollama', ico: 'server', label: 'A model server on this PC or your network', sub: 'A program that keeps its own models and lists them at its address. Atlas sends work to it.' },
   { key: 'openai', ico: 'plug', label: 'Another model server', sub: 'Any program that offers the common /v1 address, on this PC or your network.' },
+  { key: 'online', ico: 'connectors', label: 'A model on the internet', sub: 'Claude, GPT, Gemini, Grok and many others, with a key of your own. What you ask it is sent to that company.' },
   { key: 'chatgpt', ico: 'lock', label: 'Your ChatGPT plan', sub: 'Sign in with ChatGPT and use your own plan. What you ask it is sent to OpenAI.' },
   { key: 'grok', ico: 'lock', label: 'Your Grok plan', sub: 'Sign in with Grok and use your own subscription. What you ask it is sent to xAI.' },
   { key: 'file', ico: 'file', label: 'A model file on this PC', sub: 'A model you downloaded yourself, or the files of a picture model.' },
@@ -357,6 +360,7 @@ function buildForm(mode) {
       items?.length ? h('div', { class: 'row end' }, addBtn) : null);
   }
 
+  if (mode === 'online') return onlineForm({ live, run, redraw: () => { if (addMode === mode) renderAdd(); } });
   if (mode === 'chatgpt' || mode === 'grok') return planForm(mode, { live, run, redraw: () => { if (addMode === mode) renderAdd(); } });
 
   // A model file on this PC: text or picture.
