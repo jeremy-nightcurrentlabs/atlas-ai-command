@@ -3,7 +3,10 @@
 // core, asked for in the same words and with the same warning before anything is widened.
 //
 // To add one: write it in ITEMS, and name it under its screen in PAGES. Another file can do both with addSetting().
-import { h, swap, api, act, confirmBox, modal } from './util.js';
+//
+// Where a screen needs something that is off, need() says so and turns it on right there, or leads to that one setting on the
+// Settings screen: #/settings/<id>. A refusal of the core that names such a setting gets the same button by itself (REPAIRS).
+import { h, swap, api, act, confirmBox, modal, toast, repairs } from './util.js';
 import { icon } from './icons.js';
 import { REACH, WIDER, NET } from './safety.js';
 import { levels } from './heat.js';
@@ -57,7 +60,57 @@ const PAGES = {
 /** For a screen with a setting of its own: addSetting('workspace', 'my-setting', { title, sub, now, options, save }). */
 export function addSetting(page, id, item) { ITEMS[id] = item; (PAGES[page] ||= []).push(id); }
 
-function row(id, redraw) {
+// ---------------- something is off: turn it on here, or go to the setting ----------------
+
+// The words on the button that turns a setting on. A setting with more than two answers says which one is meant.
+const ON = {
+  tools: ['Turn on tools', true], connectors: ['Turn on connectors', true], downloads: ['Allow downloads', true], github: ['Allow GitHub', true], others: ['Take requests', true],
+  home: ['Allow my home network', 'home', 'reach'], internet: ['Allow internet services', 'internet', 'reach'], run: ['Use memory as well', 'mixed'],
+};
+// What the core says when a setting is in the way, and which one it is.
+const REPAIRS = [
+  [/^Connectors are turned off/, 'connectors'], [/from the internet is turned off/, 'downloads'], [/GitHub is turned off/, 'github'],
+  [/^That address is on the internet\.|works on the internet, and your safety setting/, 'internet'],
+  [/^That address is another computer|is another computer, and your safety setting/, 'home'], [/your setting is "graphics card only"/, 'run'],
+];
+const repairFor = text => REPAIRS.find(([is]) => is.test(text))?.[1];
+
+/** Turns a setting on, with its own question first. True when it is on. */
+async function turnOn(key, btn) {
+  const [, to, id = key] = ON[key], it = ITEMS[id], q = it.ask?.(to);
+  if (q && !(await confirmBox(q[0], q[1], q[2], q[3] === true))) return false;
+  let done = false;
+  await act(btn, async () => { await it.save(to); done = true; });
+  return done;
+}
+
+/** A line that says what is off, with the button that turns it on and the way to the setting. `then` runs once it is on. */
+export function need(key, words, { then, link = true, title = '' } = {}) {
+  const [label, , id = key] = ON[key];
+  const btn = h('button', { type: 'button', class: 'btn small', 'data-key': 'need-' + key }, label);
+  btn.addEventListener('click', async () => {
+    if (!(await turnOn(key, btn))) return;
+    toast('Saved. It is on now.');
+    await then?.();
+    if (document.activeElement === document.body) document.getElementById('main')?.focus({ preventScroll: true });
+  });
+  return h('div', { class: 'note need', role: 'status' }, icon('sliders', 18), h('div', { class: 'need-words' }, title ? h('p', { class: 'strong', text: title }) : null, h('p', { text: words })),
+    h('div', { class: 'need-acts' }, btn, link ? h('a', { class: 'ps-more', href: '#/settings/' + id, 'data-key': 'need-go-' + key }, 'See the setting', icon('right', 14)) : null));
+}
+
+/** A refusal of the core that stays on the screen. When a setting is the reason, it can be turned on right there. */
+export function refusal(text, opts) {
+  const key = repairFor(text);
+  if (key) return need(key, text, opts);
+  return h('div', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text }));
+}
+repairs.find = text => {
+  const key = repairFor(text);
+  return key ? { label: ON[key][0], run: async () => { if (await turnOn(key)) toast('Saved. Please try again.'); } } : null;
+};
+
+/** One setting as a row. The panel of a screen and the Settings screen both use it. */
+export function row(id, redraw) {
   const it = ITEMS[id], now = it.now?.(), title = 'setting-' + id, options = typeof it.options === 'function' ? it.options() : it.options;
   if (it.now && now === undefined) return null;
   const words = h('div', {}, h('h3', { id: title, text: it.title }), it.sub ? h('p', { text: it.sub }) : null);
@@ -94,7 +147,7 @@ function open(key, title) {
   draw();
   redrawOpen = () => draw();
   return modal(() => h('div', { class: 'page-settings' }, h('h2', { id: 'dialog-title', text: `Settings: ${title}` }), body, said,
-    h('a', { class: 'ps-more', href: '#/safety/choices' }, 'All safety choices', icon('right', 14))), { calm: true }).finally(() => { redrawOpen = null; });
+    h('a', { class: 'ps-more', href: '#/settings' }, 'All settings', icon('right', 14))), { calm: true }).finally(() => { redrawOpen = null; });
 }
 
 /** Puts the button beside the title of every screen that has settings. Called once, when the screens are drawn. */

@@ -264,7 +264,7 @@ export class Pool extends EventEmitter {
   private async mayReach(peer: Peer) {
     if (!this.on()) throw new PoolError(409, 'Sharing work with other PCs is turned off');
     try { await this.d.safety.allowUrl(peer.link); }
-    catch { throw new PoolError(403, `${peer.name} is another computer, and your safety setting allows ${REACH_WORDS[this.d.safety.reach()]}. Nothing was sent. You can change this on the Safety screen`); }
+    catch { throw new PoolError(403, `${peer.name} is another computer, and your safety setting allows ${REACH_WORDS[this.d.safety.reach()]}. Nothing was sent. You can change this in Settings`); }
   }
 
   // ---------- keys: one private file in the data folder, like the keys of connectors

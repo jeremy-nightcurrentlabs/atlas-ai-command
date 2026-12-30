@@ -1,7 +1,7 @@
 // Safety: one calm place to see that Atlas is protected, and to change the few choices that are yours.
 //
-// Five short tabs, so nobody has to read it all to find one thing: Overview, Your choices, Safeguards, Other people
-// and Clean up. The first says how things stand and leads to the others. They share one picture of the core, read here.
+// Short tabs, so nobody has to read it all to find one thing. Safety, Safeguards and Clean up stand on the Settings screen, beside
+// the choices themselves (settings.js); what is refused to other people stands under People. The first says how things stand and leads to the others. They share one picture of the core, read here.
 // A title and a state are always in sight; the explanation is one press away ("Show more").
 import { h, s, swap, api, act, toast, notice, confirmBox, modal, pinField, keepTicket, forgetTicket, isUnlocked, lockNow, when, plural, cap } from './util.js';
 import { icon } from './icons.js';
@@ -25,7 +25,7 @@ export const WIDER = {
 const WHERE = { pc: 'on this PC', home: 'on your home network', internet: 'on the internet', unknown: 'somewhere Atlas could not work out' };
 const SIGN = { good: ['check', 'go', 'Good'], attention: ['warn', 'pause', 'Needs attention'], info: ['info', 'info', 'For your information'] };
 
-const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'net', 'guards', 'fixed', 'content', 'stricter', 'keep', 'tidy', 'changes'];
+const ALL = ['glance', 'checks', 'reach', 'pin', 'start', 'modelDownloads', 'gitRemote', 'connectors', 'updates', 'guards', 'fixed', 'content', 'stricter', 'keep', 'tidy', 'changes'];
 const head = (title, lead) => h('div', { class: 'page-head' }, h('h1', { text: title }), h('p', { class: 'lead', text: lead }));
 const panel = (key, cls = 'panel') => (els[key] = h('div', { class: cls, id: 'safety-' + key }));
 
@@ -35,7 +35,7 @@ function listen(l) {
   live = l;
   live.on('safety', v => { if (v) { view = v; error = ''; render(); } });
   live.on('look', render);
-  live.on('self-check', n => { loadSelf(); notice('Atlas checked itself', [n.changed ? plural(n.changed, 'thing has changed', 'things have changed') : plural(n.trouble, 'thing needs a look', 'things need a look'), 'See it on the Safety screen.'], { ico: icon('safety', 18), key: 'self-check' }); });
+  live.on('self-check', n => { loadSelf(); notice('Atlas checked itself', [n.changed ? plural(n.changed, 'thing has changed', 'things have changed') : plural(n.trouble, 'thing needs a look', 'things need a look'), 'See it in Settings, under Safety.'], { ico: icon('safety', 18), key: 'self-check' }); });
   // A safeguard was lifted, put back, or its time ran out: read the list again.
   live.on('state', st => { const k = JSON.stringify(st.guards?.lifted || []); if (k !== guardsKey) { guardsKey = k; loadGuardList(); } });
 }
@@ -53,8 +53,8 @@ const tab = (title, lead, build, more) => ({
 export const overview = tab('Safety', 'See that Atlas is protected.', () => [
   els.verdict = h('div', { id: 'safety-verdict' }),
   h('div', { class: 'safety-two' }, panel('glance'), panel('checks'), panel('self', 'panel wide'))], () => { loadGuardList(); loadSelf(); });
-export const choices = tab('Your choices', 'You can change these back at any time.', () => [
-  h('div', { class: 'panel choice-rows' }, panel('reach', ''), panel('net', ''), panel('pin', ''), panel('start', ''))], loadStart);
+/** For the Settings screen (settings.js), which holds the choices in its own groups. */
+export { tab, panel, loadStart };
 export const safeguards = tab('Safeguards', 'What models may not do without you.', () => [
   h('p', { class: 'safety-intro', text: 'Is one in your way? Turn it off for a while, or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
   els.guards = h('div', { class: 'safety-two', id: 'safety-guards' }), panel('fixed', 'panel safety-next')], loadGuardList);
@@ -157,17 +157,17 @@ function renderGlance() {
   const st = view.settings, guards = guardsView?.guards || [], kinds = contentView?.kinds || [];
   const off = guards.filter(g => g.lifted).length, refused = kinds.filter(k => k.refused).length;
   const net = [st.modelDownloads && 'model downloads', st.gitRemote && 'GitHub', st.connectors && 'connectors'].filter(Boolean);
-  const row = (to, name, words, tone = '') => h('li', {}, h('a', { class: 'glance', href: '#/safety/' + to, 'data-key': 'glance-' + name },
+  const row = (to, name, words, tone = '') => h('li', {}, h('a', { class: 'glance', href: '#/' + to, 'data-key': 'glance-' + name },
     h('span', { class: 'glance-name', text: name }), h('span', { class: `glance-now ${tone}`, text: words }), icon('right', 16)));
   swap(els.glance,
     h('div', { class: 'panel-head' }, h('h2', { text: 'At a glance' })),
     h('ul', { class: 'glances' },
-      row('choices', 'Your work may go to', { pc: 'This PC only', home: 'Your home network too', internet: 'Internet services too' }[st.reach] || ''),
-      row('choices', 'Allowed when you ask', net.length ? cap(listed(net)) : 'Nothing on the internet'),
-      row('choices', 'PIN before changes', st.pinSet ? 'On' : 'Off'),
-      row('safeguards', 'Safeguards', !guards.length ? '...' : off ? `${off} of ${guards.length} off for now` : `All ${guards.length} on`, off ? 'pause' : ''),
-      row('others', 'Harmful requests from others', !kinds.length ? '...' : !contentView.on ? 'Not checked for now' : refused === kinds.length ? 'Refused' : `${kinds.length - refused} of ${kinds.length} kinds allowed`, kinds.length && (!contentView.on || refused < kinds.length) ? 'pause' : ''),
-      row('cleanup', 'Pictures are kept for', plural(st.keepPicturesDays, 'day'))));
+      row('settings/reach', 'Your work may go to', { pc: 'This PC only', home: 'Your home network too', internet: 'Internet services too' }[st.reach] || ''),
+      row('settings/downloads', 'Allowed when you ask', net.length ? cap(listed(net)) : 'Nothing on the internet'),
+      row('settings/pin', 'PIN before changes', st.pinSet ? 'On' : 'Off'),
+      row('settings/safeguards', 'Safeguards', !guards.length ? '...' : off ? `${off} of ${guards.length} off for now` : `All ${guards.length} on`, off ? 'pause' : ''),
+      row('people/limits', 'Harmful requests from others', !kinds.length ? '...' : !contentView.on ? 'Not checked for now' : refused === kinds.length ? 'Refused' : `${kinds.length - refused} of ${kinds.length} kinds allowed`, kinds.length && (!contentView.on || refused < kinds.length) ? 'pause' : ''),
+      row('settings/cleanup', 'Pictures are kept for', plural(st.keepPicturesDays, 'day'))));
 }
 
 // ---------------- the checks ----------------
@@ -190,7 +190,7 @@ function renderChecks() {
       if (c.id === 'door') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people', 'data-key': 'check-door-go' }, icon('people', 15), h('span', { text: 'Open People' })));
       if (c.id === 'pool') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/pool', 'data-key': 'check-pool-go' }, icon('server', 15), h('span', { text: 'Open the Pool tab' })));
       if (c.id === 'chat') extra = h('div', {}, h('a', { class: 'btn small', href: '#/people/chat', 'data-key': 'check-chat-go' }, icon('try', 15), h('span', { text: 'Open the Chat tab' })));
-      if ((c.id === 'pin' && !view.settings.pinSet) || (c.id === 'reach' && c.state === 'attention')) extra = h('div', {}, h('a', { class: 'btn small', href: '#/safety/choices', 'data-key': `check-${c.id}-go` }, icon('safety', 15), h('span', { text: 'Open Your choices' })));
+      if ((c.id === 'pin' && !view.settings.pinSet) || (c.id === 'reach' && c.state === 'attention')) extra = h('div', {}, h('a', { class: 'btn small', href: '#/settings/' + c.id, 'data-key': `check-${c.id}-go` }, icon('sliders', 15), h('span', { text: 'See the setting' })));
       const d = h('details', { open },
         h('summary', { 'data-key': 'check-' + c.id },
           h('span', { class: `check-sign ${tone}` }, icon(ico, 16)),
@@ -229,7 +229,7 @@ async function checkEngines() {
   checking = true; opened.set('engines', true); renderChecks();
   try {
     const out = await api('/api/safety/check-engines', { method: 'POST' });
-    toast(out.ok ? `Checked ${plural(out.checked, 'file')}. Nothing has changed.` : 'A model program has changed. See the Safety screen.', !out.ok);
+    toast(out.ok ? `Checked ${plural(out.checked, 'file')}. Nothing has changed.` : 'A model program has changed. See Settings, under Safety.', !out.ok);
   } catch (e) { toast(e.message, true); }
   checking = false;
   await load();
@@ -412,16 +412,17 @@ export const NET = [
 
 function renderNet() {
   const st = view.settings || {};
-  const known = NET.filter(n => typeof st[n.key] === 'boolean');
-  els.net.hidden = !known.length;
   const set = async (n, to, btn) => {
     // Turning one on lets Atlas reach further, so it asks first. Turning one off never asks.
     if (to && !(await confirmBox(n.ask[0], [n.ask[1], 'You can change this back at any time.'], n.ask[2], false))) return;
     await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { [n.key]: to } })); toast(n.saved[to ? 0 : 1]); });
   };
-  swap(els.net, known.map(n => choiceRow(n.id, n.q, n.sub, choiceSwitch(n.id, [
-    [st[n.key] === true, n.yes, n.key + '-yes', btn => set(n, true, btn)],
-    [st[n.key] === false, n.no, n.key + '-no', btn => set(n, false, btn)]]))));
+  for (const n of NET) {
+    els[n.key].hidden = typeof st[n.key] !== 'boolean';
+    swap(els[n.key], choiceRow(n.id, n.q, n.sub, choiceSwitch(n.id, [
+      [st[n.key] === true, n.yes, n.key + '-yes', btn => set(n, true, btn)],
+      [st[n.key] === false, n.no, n.key + '-no', btn => set(n, false, btn)]])));
+  }
 }
 
 // ---------------- tidy up, recent changes ----------------

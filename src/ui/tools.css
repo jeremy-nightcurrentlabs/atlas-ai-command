@@ -44,8 +44,6 @@
 .tool-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 5px; }
 .tool-tags :is(.tag, .risk-tag) { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: 500 13px/1.4 var(--font-body); white-space: normal; }
 .tool-tags .tag, .tool-tags .risk-tag.look { color: var(--text-2); }
-/* "look" is also the name of the Display box in style.css: a tag must not take its place on the page */
-.tool-tags .risk-tag.look { position: static; width: auto; max-width: none; max-height: none; margin: 0; box-shadow: none; animation: none; }
 .tool-tags .risk-tag.change { color: var(--text); }
 .tool-tags .risk-tag.change .ico { color: var(--brass); }
 .tool-choice { display: grid; gap: 0; justify-items: end; }
@@ -130,18 +128,14 @@
 .own-try-text { margin: 0; font: 500 14px/1.55 var(--font-mono); color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 12px 14px; max-height: calc(var(--vh) * .3); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ---- reminders ---- */
-.grid.rem-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: start; }
 .rem-row { display: flex; align-items: flex-start; gap: 10px 18px; flex-wrap: wrap; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .rem-row:first-child { padding-top: 2px; }
 .rem-row:last-child { border-bottom: 0; padding-bottom: 2px; }
-.rem-when-col { flex: 0 0 196px; }
 .rem-when-line { font-weight: 650; color: var(--brass); font-size: 15.5px; }
 .rem-repeat { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 14px; color: var(--text-2); }
-.rem-body { flex: 1; min-width: 0; flex-basis: 200px; overflow-wrap: anywhere; }
 .rem-text { font-size: 16.5px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rem-answer { margin-top: 6px; padding: 8px 11px; font-size: 15px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r-ctl); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
 .rem-answer-label { color: var(--text-2); font-weight: 600; }
-.rem-acts { gap: 8px; flex: 0 0 100%; justify-content: flex-end; }
 .rem-form .options { margin-bottom: 14px; }
 .rem-when { gap: 0 14px; align-items: flex-end; }
 .rem-min input { width: 110px; }
@@ -150,7 +144,6 @@
 dialog.confirm .rem-form { padding-top: 4px; }
 
 :root.le1000 {
-  .grid.rem-grid { grid-template-columns: minmax(0, 1fr); }
   .own-kinds { grid-template-columns: minmax(0, 1fr); }
 }
 :root.le720 {
@@ -165,8 +158,6 @@ dialog.confirm .rem-form { padding-top: 4px; }
   .tool-choice { width: 100%; }
   .bc-sites form { width: 100%; }
   .bc-sites form input { flex: 1 1 100%; }
-  .rem-when-col { flex-basis: 100%; }
-  .rem-acts { justify-content: flex-start; }
   .tools-used .pill { min-width: 0; }
   .own-param-name { width: 100%; }
   .own-param .field { flex: 1 1 100%; }

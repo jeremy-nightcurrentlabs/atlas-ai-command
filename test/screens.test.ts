@@ -43,17 +43,27 @@ test('no screen uses the storage of the browser, which is lost when the port cha
   }
 });
 
-test('every safeguard has its place on the Safety screen, and every way there leads to a tab that exists', () => {
+test('every safeguard has its place on the Safeguards tab, and every way to a screen or a setting leads to one that exists', () => {
   const dir = path.join(ROOT, 'src', 'ui'), read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8');
   const groups = /const GROUPS = \[([\s\S]*?)\n\];/.exec(read('guards.js'))![1];
   const placed = [...groups.matchAll(/ids: \[([^\]]*)\]/g)].flatMap(m => [...m[1].matchAll(/'(\w+)'/g)].map(x => x[1]));
   assert.deepEqual([...placed].sort(), GUARDS.map(g => g.id).sort(), 'each safeguard once');
-  const tabs = [.../id: '(\w*)', key: 'safety/g[Symbol.matchAll](read('app.js'))].map(m => m[1]);
-  assert.ok(tabs.length > 1);
-  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.js'))) {
-    for (const [, id] of read(f).matchAll(/'#\/safety\/(\w+)'/g)) assert.ok(tabs.includes(id), `${f}: ${id}`);
+  // Every address in the screens: an item of the menu, one of its tabs, or one setting on the Settings screen.
+  const app = read('app.js'), screens = /const SCREENS = \{([\s\S]*?)\n\};/.exec(app)![1], known = new Set<string>();
+  for (const [, name, body] of screens.matchAll(/^ {2}(\w+): \{([\s\S]*?)(?=^ {2}\w+: \{|(?![\s\S]))/gm)) {
+    known.add(name);
+    for (const [, id] of body.matchAll(/\{ id: '([\w-]+)'/g)) known.add(`${name}/${id}`);
   }
-  for (const [, id] of read('safety.js').matchAll(/\brow\('(\w+)', '[^']+', (?!ask)/g)) assert.ok(tabs.includes(id) || id.startsWith('tidy'), id);
+  for (const [, id] of read('settings.js').matchAll(/\bat\('(\w+)'/g)) known.add(`settings/${id}`);
+  for (const [, old, now] of /const MOVED = \{([\s\S]*?)\};/.exec(app)![1].matchAll(/'?([\w/-]+)'?: '([\w/-]+)'/g)) { assert.ok(known.has(now), now); known.add(old); }
+  assert.ok(known.has('settings/safeguards') && known.has('settings/reach') && known.has('people/limits'));
+  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.js'))) {
+    for (const [, to] of read(f).matchAll(/'#\/([\w-]+(?:\/[\w-]+)?)'/g)) assert.ok(known.has(to), `${f}: ${to}`);
+  }
+  for (const [, to] of read('safety.js').matchAll(/\brow\('([\w/]+)', '[^']+', (?!ask)/g)) assert.ok(known.has(to) || to.startsWith('tidy'), to);
+  for (const [, to] of read('settings.js').matchAll(/\bpage\('([\w/]+)'/g)) assert.ok(known.has(to), to);
+  // The button that turns a setting on leads to a setting that has a place of its own.
+  for (const [, key, id] of /const ON = \{([\s\S]*?)\n\};/.exec(read('page-settings.js'))![1].matchAll(/(\w+): \['[^']+', [^,\]]+(?:, '(\w+)')?\]/g)) assert.ok(known.has(`settings/${id ?? key}`), key);
 });
 
 test('the second click of a double-click on Send does not stop the request, and a later one does', () => {

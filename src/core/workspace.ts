@@ -23,7 +23,7 @@ import { globOf, linesOf, linesWith, Pattern, type Asked, type Found, type Glob 
 export type Workspace = { id: string; name: string; path: string; write: boolean; addedAt: number; waiting?: boolean; wide?: boolean;
   free?: boolean };                // the owner lets their own models change files and run commands here without asking each time (see guards.ts)
 export const WAITING_WORDS = 'Atlas is waiting for your permission to use this folder. Answer the question in the Atlas window.';
-export const WIDE_WORDS = 'This is a whole drive or a protected folder, and the safeguard against those is on again. Lift it on the Safety screen to use this workspace.';
+export const WIDE_WORDS = 'This is a whole drive or a protected folder, and the safeguard against those is on again. Lift it in Settings, under Safeguards, to use this workspace.';
 /** Where something really is: links followed, and on Windows short names (ATLASD~1) written out, so that no other spelling passes for another place. */
 const realPath = fs.realpathSync.native;
 class WsError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -684,7 +684,7 @@ export class Workspaces {
     return (await this.gitIn(w, ['branch', '--format=%(refname:short)%09%(HEAD)'])).split('\n').filter(Boolean).map(l => { const [name, head] = l.split('\t'); return { name, current: head === '*' }; });
   }
 
-  /** Changes to the history. Sending to and fetching from GitHub can be turned off on the Safety screen. */
+  /** Changes to the history. Sending to and fetching from GitHub can be turned off in Settings. */
   async gitDo(id: string, b: any): Promise<unknown> {
     const w = this.get(id);
     if (!w.write) throw new WsError(403, `"${w.name}" is set to look only. Allow changes for this workspace first.`);
@@ -692,7 +692,7 @@ export class Workspaces {
     const branch = (v: unknown) => { if (typeof v !== 'string' || !/^(?!-)[\w./-]{1,100}$/.test(v) || v.includes('..') || !gitBranchOk(v)) throw new WsError(400, 'A branch name may use letters, numbers, dashes, dots and slashes'); return v; };
     // A folder so wide that Atlas's own data is in it: its keys must never end up in a version that could be sent somewhere.
     if (inside(realPath(w.path), this.data) && ['start', 'stage', 'stage-all', 'save'].includes(b?.action)) throw new WsError(403, "This folder holds Atlas's own data, with its keys, so Atlas does not save versions of it. Use a smaller folder.");
-    const remote = () => { if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off on the Safety screen.'); };
+    const remote = () => { if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off in Settings.'); };
     switch (b?.action) {
       case 'start': {
         // Only ever a .git folder at the top of the workspace, made new or made again.
@@ -883,7 +883,7 @@ export class Workspaces {
   }
   /** Copies a repository from GitHub into a new folder inside a folder the owner chose, and adds it as a workspace. */
   async clone(urlIn: unknown, parentIn: unknown, nameIn?: unknown): Promise<Workspace> {
-    if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off on the Safety screen.');
+    if (!this.d.allowRemote()) throw new WsError(403, 'Sending to and fetching from GitHub is turned off in Settings.');
     const url = this.remoteUrl(urlIn);
     if (typeof parentIn !== 'string' || !path.isAbsolute(parentIn) || /^[\\/]{2}/.test(parentIn) || !fs.existsSync(parentIn) || !fs.statSync(parentIn).isDirectory()) throw new WsError(400, 'Choose the folder to put it in');
     const name = typeof nameIn === 'string' && nameIn.trim() ? nameIn.trim() : url.split('/').pop()!.replace(/\.git$/, '');

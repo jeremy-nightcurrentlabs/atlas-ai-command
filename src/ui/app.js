@@ -25,6 +25,7 @@ import * as setup from './setup.js';
 import * as activity from './activity.js';
 import * as usage from './usage.js';
 import * as safety from './safety.js';
+import { settings } from './settings.js';
 import * as guards from './guards.js';
 import * as heat from './heat.js';
 import * as link from './link.js';
@@ -72,6 +73,7 @@ const SCREENS = {
     { id: '', key: 'people', label: 'People', title: 'People', mod: people },
     { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat', title: 'Chat', mod: peopleChat },
     { id: 'pool', key: 'people-pool', ico: 'server', label: 'Pool', title: 'Pool', mod: peoplePool },
+    { id: 'limits', key: 'safety-others', ico: 'lock', label: 'Limits', title: 'Requests from other people', mod: safety.others },
   ] },
   tools: { title: 'Tools', tabs: [
     { id: '', key: 'tools', label: 'Tools', title: 'Tools', mod: tools },
@@ -83,16 +85,16 @@ const SCREENS = {
     { id: '', key: 'activity', label: 'Activity', title: 'Activity', mod: activity },
     { id: 'usage', key: 'usage', label: 'Usage', title: 'Usage', mod: usage },
   ] },
-  safety: { title: 'Safety', tabs: [
-    { id: '', key: 'safety', label: 'Overview', title: 'Safety', mod: safety.overview },
-    { id: 'choices', key: 'safety-choices', ico: 'pencil', label: 'Your choices', title: 'Safety choices', mod: safety.choices },
+  settings: { title: 'Settings', tabs: [
+    { id: '', key: 'settings', ico: 'sliders', label: 'Settings', title: 'Settings', mod: settings },
+    { id: 'safety', key: 'safety', label: 'Safety', title: 'Safety', mod: safety.overview },
     { id: 'safeguards', key: 'safety-safeguards', ico: 'lock', label: 'Safeguards', title: 'Safeguards', mod: safety.safeguards },
-    { id: 'others', key: 'safety-others', ico: 'people', label: 'Other people', title: 'Requests from other people', mod: safety.others },
     { id: 'cleanup', key: 'safety-cleanup', ico: 'remove', label: 'Clean up', title: 'Clean up', mod: safety.cleanup },
   ] },
 };
 // Addresses from before the screens were grouped still work.
-const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'home/reminders', 'tools/reminders': 'home/reminders', academy: 'brains', 'tools/codeforge': 'brains' };
+const MOVED = { models: 'brains/models', connectors: 'tools/connectors', usage: 'activity/usage', reminders: 'home/reminders', 'tools/reminders': 'home/reminders', academy: 'brains', 'tools/codeforge': 'brains',
+  safety: 'settings/safety', 'safety/choices': 'settings', 'safety/safeguards': 'settings/safeguards', 'safety/others': 'people/limits', 'safety/cleanup': 'settings/cleanup' };
 
 let current = null;
 let showing = new Set();
@@ -119,7 +121,7 @@ function route() {
     const on = k === key && t === tab;
     document.getElementById('part-' + t.key).hidden = !on;
     const link = document.getElementById('tab-' + t.key);
-    if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+    if (on) { link.setAttribute('aria-current', 'page'); link.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else link.removeAttribute('aria-current');
   }
   document.title = `${tab ? tab.title : sc.title} - Atlas AI Command`;
   const now = key + '/' + (tab ? tab.id : '');
@@ -206,7 +208,7 @@ function renderSafetySign() {
   el.dataset.n = String(n);
   el.hidden = n === 0;
   if (n) swap(el, icon('warn', 17), h('span', { class: 'long', text: n === 1 ? '1 thing needs attention' : `${n} things need attention` }), h('span', { class: 'short', text: 'Attention' }));
-  if (n) el.setAttribute('aria-label', `Safety: ${n === 1 ? '1 thing needs' : n + ' things need'} your attention. Go to the Safety screen.`);
+  if (n) el.setAttribute('aria-label', `Safety: ${n === 1 ? '1 thing needs' : n + ' things need'} your attention. See Settings, Safety.`);
 }
 
 const SYSTEM = /Windows/.test(navigator.userAgent) ? 'Windows' : /Mac/.test(navigator.userAgent) ? 'macOS' : 'this computer';
@@ -232,7 +234,7 @@ function renderLook() {
   fold.hidden = root.classList.contains('rail-only');
   const word = rail ? 'Show the whole menu' : 'Fold the menu';
   fold.setAttribute('aria-label', word); fold.title = word;
-  for (const el of document.querySelectorAll('.nav a, #look-toggle')) { if (rail) el.title = el.querySelector('span').textContent; else el.removeAttribute('title'); }
+  for (const el of document.querySelectorAll('.nav a, #nav-more, #look-toggle')) { if (rail) el.title = el.querySelector('span').textContent; else el.removeAttribute('title'); }
 }
 
 function drawChrome() {
@@ -244,7 +246,11 @@ function drawChrome() {
   fold.addEventListener('click', () => window.atlasLook.setSide(window.atlasLook.side() === 'small' ? 'full' : 'small'));
   document.getElementById('brand').prepend(mark(30));
   document.getElementById('brand-words').prepend(wordmark(12));
-  for (const a of document.querySelectorAll('.nav a')) a.prepend(icon(a.dataset.screen, 18));
+  for (const a of document.querySelectorAll('.nav a')) a.prepend(icon(a.dataset.screen === 'settings' ? 'sliders' : a.dataset.screen, 18));
+  const more = document.getElementById('nav-more'), openMore = on => { more.setAttribute('aria-expanded', on ? 'true' : 'false'); more.closest('.nav').classList.toggle('more-open', on); };
+  more.prepend(icon('down', 18));
+  more.addEventListener('click', () => { const on = more.getAttribute('aria-expanded') !== 'true'; openMore(on); if (on) window.atlasKeep.set('atlas-more', '1'); else window.atlasKeep.remove('atlas-more'); });
+  openMore(window.atlasKeep.get('atlas-more') === '1');
   document.getElementById('offline-icon').append(icon('warn', 20));
   document.getElementById('padlock').addEventListener('click', async () => {
     if (isUnlocked()) { await lockNow(); toast('Locked. Your PIN will be asked for before the next change.'); } else if (await askPin()) toast('Unlocked on this screen for ten minutes.');

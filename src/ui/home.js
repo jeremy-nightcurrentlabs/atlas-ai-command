@@ -1,6 +1,7 @@
 // Home: the household assistant. A chat for reminders, searches and games, and a tab for searches and one for games and polls.
 // Everything here can also be asked from a chat app; the core does the work either way.
 import { h, swap, api, act, toast, notice, modal, confirmBox, plural, num, ago, who } from './util.js';
+import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon, mark } from './icons.js';
 import { follow, keepNodes } from './follow.js';
@@ -350,7 +351,7 @@ function keyBox(s) {
 function drawServices() {
   if (f.services.el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;     // do not take away what is being typed
   const on = view.services.filter(s => s.ready);
-  swap(f.net, view.internet ? null : h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'Your safety setting keeps work off the internet, so Atlas cannot search. You can change that under ', h('a', { href: '#/safety/choices', 'data-key': 'hs-safety', text: 'Safety, Your choices' }), '.')));
+  swap(f.net, view.internet ? null : need('internet', 'Your safety setting keeps work off the internet, so Atlas cannot search.', { then: load }));
   f.services.need(!ready(look.kind));
   swap(f.services.meta, on.length ? h('span', { class: 'pill go' }, icon('check', 14), on.map(s => s.name).join(', ')) : h('span', { class: 'pill grey', text: 'No key yet' }));
   swap(f.services.body,

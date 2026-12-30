@@ -121,7 +121,7 @@ export class SelfCheck {
   words(r: Report | null = this.state.report): string {
     if (!r) return 'I have not checked myself yet. I do that every night, or now with .check now.';
     const when = new Date(r.at).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' }), l = [r.changed.length || r.trouble.length ? `I checked myself ${when}.` : `I checked myself ${when}: nothing has changed, and nothing is wrong.`];
-    if (r.changed.length) l.push('', 'Changed since you last said it was fine:', ...r.changed.map((c, i) => `${i + 1}. ${c.name}`), '', 'Was that you? Send .check fine, or .check fine 1 for one of them. If it was not you, look at the Safety screen.');
+    if (r.changed.length) l.push('', 'Changed since you last said it was fine:', ...r.changed.map((c, i) => `${i + 1}. ${c.name}`), '', 'Was that you? Send .check fine, or .check fine 1 for one of them. If it was not you, look in Settings, under Safety.');
     if (r.trouble.length) l.push('', 'Needs a look:', ...r.trouble.map(t => `- ${t}`));
     return l.join('\n');
   }

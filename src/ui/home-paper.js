@@ -1,5 +1,6 @@
 // Paper trading: buying and selling stocks with pretend money at real prices. The owner's own account; others use theirs from a chat room.
 import { h, swap, api, act, toast, modal, confirmBox } from './util.js';
+import { need } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 import { setupFold } from './home.js';
@@ -57,7 +58,7 @@ function draw() {
   if (!v) { for (const x of rest.slice(1)) x.hidden = true; swap(p.main, error ? bad(error) : h('p', { class: 'working', text: 'One moment...' })); return; }
   const a = v.account, on = v.ready && v.started;
   p.trade.hidden = p.held.hidden = !(on && a); p.past.hidden = !(v.started && v.history.length); p.watch.hidden = !v.ready; p.board.hidden = v.board.length < 2; p.service.hidden = false;
-  const problem = error || v.trouble, no = !v.internet ? h('p', { class: 'note warn' }, icon('warn', 18), h('span', {}, 'Your safety setting keeps work off the internet, so there are no prices. You can change that under ', h('a', { href: '#/safety/choices', 'data-key': 'pt-safety', text: 'Safety, Your choices' }), '.')) : null;
+  const problem = error || v.trouble, no = !v.internet ? need('internet', 'Your safety setting keeps work off the internet, so there are no prices.', { then: load }) : null;
   if (!v.started) {
     swap(p.main, head('Your account'), no, trouble ? bad(trouble) : null, h('p', { class: 'home-p', text: 'You start with $100,000 of pretend money. Others in your home can have an account too: they send .paper start in a chat room with Atlas.' }),
       v.ready ? null : h('p', { class: 'home-p', text: 'First add a free key for the prices, on this page under "Where the prices come from".' }),

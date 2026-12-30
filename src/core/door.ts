@@ -531,7 +531,7 @@ export const DOOR_HELP = {
     'Install Tailscale (tailscale.com) on this PC and sign in. It is free for personal use.',
     'In Tailscale, share this PC with each person: open the Tailscale admin page, choose this machine, press Share, and send them the link. They install Tailscale and accept.',
     'Here in Atlas, choose "Through Tailscale". The door opens on this PC\'s Tailscale address by itself.',
-    'Make an invitation for each person below and send them the link and the code. They open the link in a browser while Tailscale is on.',
+    'Make an invitation for each person above and send them the link and the code. They open the link in a browser while Tailscale is on.',
   ],
   other: [
     'If you and the people you are sharing with are already on the same VPN or the same home network, choose "Another private network" and pick the address they can reach.',

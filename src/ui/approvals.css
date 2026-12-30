@@ -152,8 +152,8 @@ dialog .approval-buttons .btn { min-height: 44px; }
   &.asking .toast { bottom: calc(var(--dock-h, 0px) + 122px + env(safe-area-inset-bottom)); }
   .notices { inset-inline-end: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
   /* every tab stays in sight on a phone: two to a row, none hidden off the edge */
-  .subnav { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 14px; }
-  .subnav a { min-height: 44px; justify-content: center; text-align: center; background: var(--surface); white-space: normal; line-height: 1.15; }
+  .subnav { flex-wrap: nowrap; gap: 4px; margin: -4px -14px 12px; padding: 4px 14px; overflow-x: auto; scrollbar-width: none; }
+  .subnav a { flex: none; min-height: 44px; white-space: nowrap; }
   .approval-banner .btn { width: 100%; }
 }
 .use-tools.is-off { color: var(--text-2); cursor: default; }
@@ -161,7 +161,7 @@ dialog .approval-buttons .btn { min-height: 44px; }
 .check-line input[type="checkbox"]:checked { background: var(--brass-fill); border-color: var(--brass-fill); }
 .check-line input[type="checkbox"]:checked::after { content: ""; width: 6px; height: 11px; border: solid var(--on-brass); border-width: 0 2px 2px 0; transform: translateY(-1px) rotate(45deg); }
 .check-line input[type="checkbox"]:disabled { opacity: .5; cursor: default; }
-.chat-form .use-tools, .ws-ask .use-tools { margin-top: 10px; }
+.ws-ask .use-tools { margin-top: 10px; }
 .risk-tag { white-space: nowrap; }
 
 /* ---- why a tool did not work ---- */

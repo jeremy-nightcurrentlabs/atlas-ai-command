@@ -96,7 +96,7 @@ test('a connector is used only after the owner adds it; its key is kept private;
     await call('/api/connectors/service', { enabled: true }, 'PATCH');
     await call('/api/safety', { connectors: false });
     const off = await call('/api/connectors/service/call', { tool: 'lookup', args: { q: 'x' } });
-    assert.equal(off.status, 403); assert.match(off.body.error, /Safety screen/);
+    assert.equal(off.status, 403); assert.match(off.body.error, /in Settings/);
     await call('/api/safety', { connectors: true });
     assert.equal((await call('/api/connectors/service', undefined, 'DELETE')).status, 200);
     assert.ok(!fs.readFileSync(path.join(r.dir, 'connector-keys.json'), 'utf8').includes('good-key'), 'removing a connector removes its key');

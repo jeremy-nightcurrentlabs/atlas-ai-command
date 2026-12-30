@@ -1,6 +1,7 @@
 // Connectors: links from Atlas to other services and tools. Nothing is connected until the owner
 // adds it, and adding always shows what will leave this computer first.
 import { h, swap, api, act, toast, confirmBox, modal, pinField, plural } from './util.js';
+import { need, refusal } from './page-settings.js';
 import { icon } from './icons.js';
 import { signInPart, signInFlow } from './connector-signin.js';
 import * as apps from './apps.js';
@@ -13,7 +14,7 @@ const busy = new Set();        // connector ids being checked right now
 const opened = new Map();      // connector id -> whether the person folded its row open or closed
 let query = '', kind = '';     // what the list of connectors to add is narrowed to
 
-const OFF_WORDS = 'Turned off on the Safety screen';
+const OFF_WORDS = 'Connectors are off';
 export const MEMORY_LINE = 'Each connector you switch on takes some of a model\'s memory. On small models, switch on only the ones you use.';
 export const HONEST = 'A brain can use a connector you have switched on, when tools are allowed. On the Tools screen you choose whether Atlas asks you first.';
 
@@ -63,10 +64,7 @@ function render() {
     return;
   }
   els.off.hidden = view.allowed;
-  if (!view.allowed) swap(els.off, h('div', { class: 'note warn cn-offnote', role: 'status' }, icon('lock', 20),
-    h('div', {}, h('div', { class: 'strong', text: `Connectors are off. ${OFF_WORDS}.` }),
-      h('div', { text: 'You can read the list, but nothing can be added, changed or used until connectors are allowed again.' }),
-      h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 16), h('span', { text: 'Open Safety' })))));
+  if (!view.allowed) swap(els.off, need('connectors', 'You can read the list, but nothing can be added, changed or used until connectors are allowed again.', { title: 'Connectors are off.', then: load }));
   const mine = view.connectors.filter(c => c.added);
   els.mine.hidden = !mine.length;
   swap(els.mine, h('ul', { class: 'fold-list' }, mine.map(mineRow)));
@@ -328,8 +326,7 @@ function renderOwn() {
       if (out.signIn) await askSignIn(out.id);
       return;
     } catch (err) {
-      if (!err.cancelled) swap(refused, h('div', { class: 'note bad', role: 'alert' }, icon('warn', 18),
-        h('div', {}, h('div', { text: err.message }), err.status === 403 ? h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 16), h('span', { text: 'Open Safety' })) : null)));
+      if (!err.cancelled) swap(refused, refusal(err.message, { then: () => swap(refused) }));
     }
     go.disabled = false;
   });

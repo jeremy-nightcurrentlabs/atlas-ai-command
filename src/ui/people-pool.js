@@ -1,6 +1,7 @@
 // People, Pool tab: several PCs whose owners trust each other share work.
 // Off until the owner turns it on. Everything here asks the core and shows its words as they are.
 import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
+import { need } from './page-settings.js';
 import { icon } from './icons.js';
 import { yesNo, rowFold, factsLine } from './people.js';
 import { option } from './safety.js';
@@ -31,7 +32,8 @@ export function init(el, l) {
   // The way with a link and a code stays, for a PC that cannot be found or whose Atlas is older.
   const code = h('details', { class: 'panel flush people-steps pool-by-code', 'data-key': 'pool-by-code' }, h('summary', {}, h('span', { text: 'Link with a code instead' }), h('span', { class: 'check-more', text: 'For a PC somewhere else, or with an older Atlas' })),
     h('div', { class: 'pool-grid' }, els.add, els.how));
-  els.on = h('div', { class: 'pool-on' }, els.list, els.choices, code);
+  els.far = h('div', { hidden: true });
+  els.on = h('div', { class: 'pool-on' }, els.far, els.list, els.choices, code);
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Pool' }),
       h('p', { class: 'lead', text: 'Share work between this PC and other PCs that run Atlas.' })),
@@ -63,6 +65,8 @@ function render() {
   renderCard();
   els.on.hidden = !view.on;
   if (!view.on) return;
+  els.far.hidden = live.safety?.settings?.reach !== 'pc';
+  if (!els.far.hidden) swap(els.far, need('home', 'Atlas may send your work nowhere but this PC, so it reaches no other PC.', { then: load }));
   renderChoices(); renderList(); renderAdd(); renderHow();
 }
 
@@ -297,6 +301,6 @@ function renderHow() {
       'Give the other owner your link and the code.',
     ]),
     h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'For work to go both ways with one code, both owners tick "Link both ways": one when making the code, the other when typing it. Without the tick, each owner invites the other.' })),
-    h('p', { class: 'row-sub', text: 'On the Safety screen, "Where may Atlas send your work?" must allow your home network. On "This PC only" the pool reaches no other computer.' }),
+    h('p', { class: 'row-sub', text: 'In Settings, "Where may Atlas send your work?" must allow your home network. On "This PC only" the pool reaches no other computer.' }),
     h('p', { class: 'row-sub detail-only', text: 'The full guide is the document "Sharing Atlas" (docs/SHARING.md) that comes with Atlas, under "Pools".' }));
 }

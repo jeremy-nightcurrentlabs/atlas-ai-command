@@ -2,6 +2,7 @@
 // list, and downloads with their progress. Nothing is fetched from the internet by this file:
 // it only asks the core, and the core only goes out when the owner presses Download or Refresh.
 import { h, swap, api, act, toast, bytes, gb, plural, confirmBox } from './util.js';
+import { need, refusal } from './page-settings.js';
 import { locale } from './words.js';
 import { icon } from './icons.js';
 
@@ -183,7 +184,7 @@ function startDownload(btn, m, v) {
       toast(`Downloading ${m.name}. You can keep using Atlas meanwhile.`);
     } catch (e) {
       if (e.cancelled) { toast(e.message); return; }
-      refused.set(m.id, { text: e.message, safety: e.status === 403 });
+      refused.set(m.id, { text: e.message });
     }
     await load();
   });
@@ -205,7 +206,7 @@ function action(m, v, { main = false, label = 'Download' } = {}) {
         icon('download', 15), h('span', { text: d?.keptBytes ? carryOnWords(d) : label }));
       b.addEventListener('click', () => startDownload(b, m, v));
       swap(el, b,
-        off ? h('span', { class: 'model-why', text: 'Turned off on the Safety screen' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and memory together" at the top' }) : null,
+        off ? h('span', { class: 'model-why', text: 'Downloads are off' }) : !v.usable ? h('span', { class: 'model-why', text: v.fit === 'no' ? 'Too big for this computer' : 'To use it, choose "Graphics card and memory together" at the top' }) : null,
         d?.state === 'failed' ? h('span', { class: 'dl-words failed', role: 'alert' }, icon('warn', 16), h('span', { text: stateWords(d) })) : null);
     }
   });
@@ -218,8 +219,7 @@ function action(m, v, { main = false, label = 'Download' } = {}) {
 function refusedNote(m) {
   const r = refused.get(m.id);
   if (!r) return null;
-  return h('div', { class: `note ${r.safety ? 'warn' : 'bad'}`, role: 'alert' }, icon(r.safety ? 'safety' : 'warn', 20),
-    h('div', {}, h('div', { text: r.text }), r.safety ? h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 15), h('span', { text: 'Open Safety' })) : null));
+  return refusal(r.text, { then: () => { refused.delete(m.id); return load(); } });
 }
 
 const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
@@ -398,13 +398,13 @@ function renderFresh() {
     refreshing = false;
     await load();
   });
-  swap(els.fresh,
+  swap(els.fresh, cat.canFetch ? null : need('downloads', 'You can read the list, but no model can be fetched.', { title: 'Downloads are off.', then: load }),
     h('div', { class: 'fresh-row' },
       h('div', { class: 'grow' },
         h('div', { class: 'strong', text: `List last updated ${date}` }),
         h('div', { class: 'row-sub', text: cat.refreshed ? 'Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture and video models come with updates of Atlas.' : 'This is the list that came with Atlas. Looking for new models asks Hugging Face for its newest list. It can take up to a minute. New picture and video models come with updates of Atlas.' }),
         busy ? h('p', { class: 'working', role: 'status', text: 'Looking for new models. This can take up to a minute...' }) : null,
         refreshNote && !busy ? h('p', { class: 'dl-words done', role: 'status' }, icon('check', 16), h('span', { text: refreshNote })) : null),
-      h('div', { class: 'fresh-act' }, b, !cat.canFetch ? h('a', { class: 'model-why', href: '#/safety/choices', text: 'Turned off on the Safety screen' }) : null)),
+      h('div', { class: 'fresh-act' }, b)),
     h('p', { class: 'honest', text: 'Suggestions are based on what fits your computer and what many people use. Atlas has not tested every model.' }));
 }

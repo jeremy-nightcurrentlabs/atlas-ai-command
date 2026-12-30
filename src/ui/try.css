@@ -95,7 +95,6 @@
 .msg-note.failed { color: var(--stop); }
 .msg-note.stopped { color: var(--text-2); }
 .typing { color: var(--text-3); letter-spacing: 3px; }
-.chat-form .row { margin-top: 10px; }
 
 /* how fast the answer is being written: one line under the conversation */
 .pace { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-height: 22px; margin: 0 0 12px; font: 400 13.5px/1.5 var(--font-body); color: var(--text-2); font-variant-numeric: tabular-nums; }
@@ -153,7 +152,6 @@ dialog.confirm .pic-dialog .row { margin-top: 0; }
 
 :root.le1000 {
   .make { grid-template-columns: 280px minmax(0, 1fr); gap: 20px; padding: 18px; }
-  .home-chat .chat-log { max-height: 46vh; }
 }
 :root.le720 {
   #screen-try .page-head { gap: 8px; }

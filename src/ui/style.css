@@ -116,17 +116,17 @@ a { color: var(--brass); }
 .topsign .short { display: none; }
 
 /* ---- how the screens look: view, text size, colours and language, in a small box beside the menu ---- */
-.look {
+#look {
   position: fixed; inset: auto; inset-inline-start: calc(var(--side-w) + 8px); bottom: 12px; margin: 0; width: min(400px, calc(var(--vw) - 24px)); max-height: calc(var(--vh) - 24px); overflow: auto;
   padding: 18px; gap: 16px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: var(--r-panel); box-shadow: var(--shadow);
 }
-.look:popover-open { display: grid; animation: rise .16s var(--ease); }
+#look:popover-open { display: grid; animation: rise .16s var(--ease); }
 .look-group { display: grid; gap: 7px; }
 .look-label { font-size: 13.5px; font-weight: 550; color: var(--text-2); }
-.look .seg-buttons { display: flex; }
-.look .seg-btn { flex: 1; padding: 6px 4px; }
-.look #look-size .seg-btn { flex-direction: column; gap: 3px; min-height: 48px; font-size: 12.5px; }
-.look select { width: 100%; }
+#look .seg-buttons { display: flex; }
+#look .seg-btn { flex: 1; padding: 6px 4px; }
+#look #look-size .seg-btn { flex-direction: column; gap: 3px; min-height: 48px; font-size: 12.5px; }
+#look select { width: 100%; }
 .tabs, .seg-buttons { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--inset); box-shadow: inset 0 0 0 1px var(--line); }
 .tab, .seg-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 32px;
@@ -514,16 +514,13 @@ body.offline .bar > span { transition: none; }
   .nav a .ico { width: 22px; height: 22px; }
   &:not([lang="en"]) .nav a > span { max-width: 100%; padding: 0 1px; font-size: .92em; line-height: 1.12; text-align: center; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
   main { padding: 16px 14px 124px; }
-  .look { inset: calc(var(--bar-h) + 6px) 8px auto; width: auto; }
+  #look { inset: calc(var(--bar-h) + 6px) 8px auto; width: auto; }
   h1 { font-size: 21px; }
   .progress-cell { width: 130px; }
   .row-item.job { flex-wrap: wrap; }
   .row-item.job .progress-cell { order: 3; width: 100%; padding-inline-start: 46px; }
   .field.inline { display: grid; gap: 4px; width: 100%; justify-self: stretch; }
   .field.inline select { max-width: none; width: 100%; }
-  .chat-form .row { flex-wrap: wrap; }
-  .chat-form .btn { white-space: nowrap; padding: 9px 13px; }
-  .chat-form .btn.ghost { margin-inline-end: auto; padding-inline-start: 0; }
   .toast { bottom: calc(122px + env(safe-area-inset-bottom)); }
   .page-head { margin-bottom: 12px; }
   .verdict { padding: 16px; gap: 14px; align-items: flex-start; }

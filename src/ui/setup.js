@@ -2,6 +2,7 @@
 // from "Run setup again". One idea per page. Every page can be skipped and nobody is ever trapped:
 // the way out and the owner switch are always in the bar at the top.
 import { h, swap, api, act, toast, confirmBox, bytes, gb, plural, friendlyName } from './util.js';
+import { need } from './page-settings.js';
 import { langPicker } from './lang-picker.js';
 import { icon, mark, wordmark } from './icons.js';
 import { REACH, WIDER, option, setPin } from './safety.js';
@@ -332,7 +333,7 @@ function startLine() {
   box.addEventListener('change', () => { startTick = box.checked; });
   return h('label', { class: 'check-line setup-start', for: 'setup-start' }, box,
     h('span', {}, 'Start Atlas when I sign in to this computer',
-      h('span', { class: 'check-sub', text: 'Atlas then waits quietly near the clock, ready when you need it. You can change this on the Safety screen.' })));
+      h('span', { class: 'check-sub', text: 'Atlas then waits quietly near the clock, ready when you need it. You can change this in Settings.' })));
 }
 
 /** Does what the tick box says, when the guide finishes from its last page. Only a change is sent. */
@@ -341,7 +342,7 @@ async function applyStart() {
   if (!!startInfo.atSignIn === startTick) return;
   try {
     startInfo = await api('/api/startup', { method: 'POST', body: { atSignIn: startTick }, pinFor: startTick ? 'let Atlas start when you sign in' : 'stop Atlas starting by itself' });
-  } catch (e) { toast(e.cancelled ? 'Atlas was not set to start by itself, because the PIN was not entered. You can do it on the Safety screen.' : e.message, true); }
+  } catch (e) { toast(e.cancelled ? 'Atlas was not set to start by itself, because the PIN was not entered. You can do it in Settings.' : e.message, true); }
 }
 
 // ---------------- downloads: the same live picture the Models screen uses ----------------
@@ -401,7 +402,7 @@ function drawDownloads() {
     swap(slot,
       d?.state === 'failed' ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: stateWords(d) + ' You can try again, or use one of the other two choices below.' })) : null,
       slot._refused ? h('p', { class: 'note bad', role: 'alert' }, icon('warn', 18), h('span', { text: slot._refused })) : null,
-      !slot._canFetch ? h('p', { class: 'note warn' }, icon('lock', 18), h('span', { text: 'Downloading models is turned off on the Safety screen, so Atlas cannot fetch this for you now.' })) : null,
+      !slot._canFetch ? need('downloads', 'Downloads are off, so Atlas cannot fetch this for you now.', { then: () => reload() }) : null,
       btn,
       slot._canFetch ? h('p', { class: 'setup-more', text: 'It is fetched once from the internet, checked, and then runs on this computer only.' }) : null);
   }
@@ -574,7 +575,7 @@ const PAGES = {
     };
     const choices = [
       sg && !sameAsHave ? suggestionCard(sg, s.canFetch !== false, 'Download it')
-        : !sg && !have.length ? h('p', { class: 'note' }, icon('info', 18), h('span', { text: s.canFetch === false ? 'Downloading models is turned off on the Safety screen, so Atlas cannot suggest one to fetch. Use one of the choices below.' : 'Atlas could not find a model in its list that suits this computer. Use one of the choices below.' })) : null,
+        : !sg && !have.length ? s.canFetch === false ? need('downloads', 'Downloads are off, so Atlas cannot suggest a model to fetch.', { then: () => reload() }) : h('p', { class: 'note' }, icon('info', 18), h('span', { text: 'Atlas could not find a model in its list that suits this computer. Use one of the choices below.' })) : null,
       h('h2', { class: 'question', text: sg && !sameAsHave ? 'Or use one you already have' : 'Use one you already have' }),
       h('div', { class: 'options two setup-ways' },
         wayBtn('store', 'store', 'Use a model already on this PC', 'Atlas looks for models that another program downloaded earlier, and lists them here.'),
@@ -699,7 +700,7 @@ const PAGES = {
     };
     return [
       head('Connect other services', 'Connectors let Atlas use other services and tools. This part is optional.'),
-      !v.allowed ? h('p', { class: 'note warn' }, icon('lock', 18), h('span', { text: 'Connectors are turned off on the Safety screen, so none can be added now. Press Next.' })) : null,
+      !v.allowed ? need('connectors', 'Connectors are off, so none can be added now.', { then: async () => { extra.connectors = await api('/api/connectors', { noPin: true }); renderPage(true); } }) : null,
       added.length && !canTick ? tick(`Already added: ${added.join(', ')}.`) : null,
       added.length && !canTick ? h('p', { class: 'setup-ready', text: 'Nothing more is needed here. Press Next.' }) : null,
       v.allowed && canTick ? h('p', { class: 'setup-ready', id: 'setup-cn-how', role: 'status', text: n ? (n === 1 ? 'One is ticked. Press "Add this one and continue" at the bottom and Atlas adds it.' : `${n} are ticked. Press "Add these ${n} and continue" at the bottom and Atlas adds them.`) : cnFailed ? 'Press Continue to move on, or tick one to try it again.' : 'Tick any you would like, then press the button at the bottom. Want none? Press Next.' }) : null,
@@ -750,7 +751,7 @@ const PAGES = {
         busy.map(d => row('info', 'Still downloading', `${d.name}. ${stateWords(d)}.`)),
         failed.map(d => row('pause', 'Did not download', `${d.name}. You can try again on the Models screen.`)),
         row('go', 'Where your work may go', reach ? reach.name : 'This PC only'),
-        row(safety.pinSet ? 'go' : 'info', 'PIN', safety.pinSet ? 'On. Atlas asks for it before changes.' : 'Not set. You can turn one on at any time on the Safety screen.'),
+        row(safety.pinSet ? 'go' : 'info', 'PIN', safety.pinSet ? 'On. Atlas asks for it before changes.' : 'Not set. You can turn one on at any time in Settings.'),
         row(pics ? 'go' : 'info', 'Pictures', pics ? 'Atlas can make pictures.' : 'Not set up. A picture model can be added on the Models screen.'),
         row(ws && ws.length ? 'go' : 'info', 'Folders', ws ? (ws.length ? `${ws.map(w => w.name).join(', ')}.` : 'None chosen. A folder can be added on the Workspace screen.') : 'Looking...'),
         row(cnOn ? 'go' : 'info', 'Connectors', cnOn ? `${plural(cnOn, 'connector')} on.` : 'None added. The Connectors tab on the Tools screen has the list.')),
