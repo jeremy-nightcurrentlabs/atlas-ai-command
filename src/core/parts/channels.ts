@@ -113,6 +113,8 @@ async function install(d: PartDeps) {
     rooms: () => [...matrix.known().map(r => ({ space: `matrix:${r.room}`, name: r.name, shared: r.shared })), ...others()],
     /** Is this a room of an app whose company can read what is said there? */
     open: (space: string): boolean => typeof space === 'string' && more.some(m => space.startsWith(m.kind + ':')),
+    /** Is this a chat room where somebody else may read along, or write in a person's name? later: nobody just wrote there, so that is not known. */
+    shared: (space: string, later = false): boolean => typeof space === 'string' && (space.startsWith('matrix:') || more.some(m => space.startsWith(m.kind + ':'))) && (later || !conv.alone(space)),
     /** Another chat app joins in: the same conversation, commands and rules as Matrix. */
     attach: (m: MoreChat) => { more.push(m); return {
       on: () => conv.addChannel(m.kind, room => m.replyFor(room)), off: () => conv.removeChannel(m.kind),

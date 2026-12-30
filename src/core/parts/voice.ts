@@ -19,7 +19,7 @@ const NOBODY = 'No model on this PC can write down what you say yet. Look under 
 function install(d: PartDeps) {
   const { core } = d, { store, governor, brains } = core;
   const settings = (): VoiceSettings => settingsFrom(store.getSetting<unknown>('home.voice', null));
-  const able = (): Brain[] => brains.list().filter(canHear);
+  const able = (): Brain[] => brains.list().filter(b => canHear(b) && !core.people.far?.(b));
   /** The one the owner chose; else one that is loaded already; else the one that needs least. */
   const listener = (): Brain | null => {
     const l = able(), mine = l.find(b => b.row.id === settings().brain); if (mine) return mine;

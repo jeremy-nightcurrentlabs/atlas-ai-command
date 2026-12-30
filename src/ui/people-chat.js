@@ -107,7 +107,7 @@ function renderSettings() {
   const texters = (live.state?.brains || []).filter(b => b.caps?.text);
   const brain = h('select', { id: 'talk-brain', 'data-key': 'talk-brain' },
     h('option', { value: '', selected: !s.defaultBrain, text: 'Let Atlas choose' }),
-    texters.map(b => h('option', { value: b.id, selected: b.id === s.defaultBrain, text: b.name })));
+    texters.map(b => h('option', { value: b.id, selected: b.id === s.defaultBrain, text: b.online ? `${b.name} (on the internet)` : b.name })));
   brain.addEventListener('change', () => act(brain, async () => {
     view = await api('/api/channels/settings', { method: 'POST', body: { defaultBrain: brain.value } });
     toast(brain.value ? `Saved: ${texters.find(b => b.id === brain.value)?.name || 'that brain'} answers in chat.` : 'Saved: Atlas chooses the brain for chat.');

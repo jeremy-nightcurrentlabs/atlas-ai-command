@@ -9,7 +9,7 @@
 import type { Core } from '../core.ts';
 import type { Part, PartDeps } from '../parts.ts';
 import { GAME_SPACE } from '../jobs.ts';
-import { ownSignIn, runsOnInternet, type Brain } from '../brains/types.ts';
+import { leaves, ownSignIn, runsOnInternet, type Brain } from '../brains/types.ts';
 import { log } from '../log.ts';
 import { plainWhen, type Reminder } from '../reminders.ts';
 import { HomeError } from '../home/search.ts';
@@ -25,11 +25,6 @@ const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, AGAIN = 5 * MIN, TOLD_DAYS
 const clock = (ms: number, zone: string) => { const w = wall(ms, zone); return `${w.h % 12 || 12}:${String(w.mi).padStart(2, '0')} ${w.h < 12 ? 'AM' : 'PM'}`; };
 const reason = (e: unknown) => (Number((e as any)?.status) ? line((e as Error).message, 200) : 'Something went wrong on my side.');
 const many = (n: number, one: string, more = one + 's') => `${n} ${n === 1 ? one : more}`;
-/** Whether what is sent to a brain leaves the house. Atlas itself calls every server that is not on this PC "on your network". Here a person agrees to it, so only an address that can be nowhere else counts as home. */
-const leaves = (b: Brain): boolean => {
-  if (runsOnInternet(b)) return true;
-  try { const h = new URL(b.row.config.url).hostname; return !(/^(?:127|10|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d+)+$/.test(h) || /^[a-z\d-]+(?:\.local|\.lan|\.home\.arpa)?$/i.test(h) || h === '[::1]'); } catch { return !b.managed; }
-};
 /** Where a brain is, as the owner agreed to it. Another address is another question. */
 const site = (b: Brain): string => { let host = ''; try { host = new URL(b.row.config.url).host; } catch { /* one without an address */ } return `${leaves(b) ? 'internet' : 'network'} ${host}`; };
 /** Not now, and nobody's fault: tried again in a few minutes, and said only to somebody who asked. */
