@@ -294,3 +294,25 @@ dialog.confirm:has(.rt-box) { --box-w: 620px; }
 #home-browser .ps-row .seg-buttons { width: auto; }
 #home-browser .ps-row .seg-btn { flex: none; padding-inline: 14px; }
 :root.le720 #home-browser .ps-row { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+
+/* ================= what it remembers (home-memory.js) ================= */
+#home-memory .mem-add { display: grid; gap: 10px; margin-bottom: 14px; }
+#home-memory .mem-add .field { margin: 0; }
+.mem-line { display: flex; gap: 8px; }
+.mem-line input { flex: 1; min-width: 0; }
+.mem-line .btn { flex: none; }
+#home-memory .mem-add .check-line { justify-self: start; }
+.mem-bad .note { margin: 0 0 14px; }
+#mem-find { width: 100%; max-width: 320px; margin-bottom: 6px; }
+.mem-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; }
+.mem-what { display: grid; gap: 2px; min-width: 0; }
+.mem-do { display: flex; align-items: center; gap: 2px; }
+.mem-do .check-line { margin-inline-end: 8px; font-size: 14px; white-space: nowrap; }
+.mem-do .mem-pic { width: calc(var(--ctl-h) - 6px); padding: 0; }
+.mem-do .mem-del:hover:not(:disabled), .mem-do .mem-del:focus-visible { color: var(--stop); border-color: var(--stop); background: var(--stop-wash); }
+.mem-ideas { gap: 8px; margin-top: 10px; }
+.mem-others { margin-top: 18px; }
+.mem-kept { margin-top: 16px; max-width: 74ch; }
+.mem-box textarea { width: 100%; min-height: 84px; }
+:root.le720 .mem-list li { grid-template-columns: minmax(0, 1fr); }
+:root.le720 .mem-do .check-line { flex: 1; }

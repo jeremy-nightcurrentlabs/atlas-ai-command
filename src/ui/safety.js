@@ -440,6 +440,9 @@ function renderTidy() {
     row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
       ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
       async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
+    row('tidy-memory', 'Delete everything Atlas remembers', 'What you and others asked it to remember. Your own list is on the Home screen, under Abilities.',
+      ['Delete everything Atlas remembers?', 'What you, and everybody else here, asked Atlas to remember will be deleted. This cannot be undone.', 'Delete all of it'],
+      async () => { const out = await api('/api/home-memory/delete-all', { method: 'POST', body: { everyone: true } }); toast(`Deleted ${plural(out.deleted, 'thing')}.`); }),
     row('tidy-key', 'Make a new sign-in key', 'Signs out every browser. The desktop app carries on by itself.',
       ['Make a new sign-in key?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
       async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('A new sign-in key is in use.'); await load(); }));
