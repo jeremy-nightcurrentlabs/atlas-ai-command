@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **The Android app no longer asks Google Play services for a font when it starts.** On a test phone with Android 13, Android sometimes closed the app when Play services stopped.
+
 ## 0.1.0-beta.7 (2026-12-30)
 
 - **Manage Atlas from your own phone:** in the Atlas app or the browser of your phone, see what is running, the helpers at work, the Training Academy, tests and downloads. Say yes or no when Atlas asks for permission, stop work, and pause Atlas or a training. You let the phone in with a code from **People, Your own phone** on the PC. People you invite never get this page. At home it needs only your Wi-Fi: press **Use my home Wi-Fi** there. Away from home it needs Tailscale or a VPN. There are no notifications yet: the phone shows a question while the page is open. Both the PC and the phone app need this version. It was tried on simulated phones, not on a real one yet. [How it works](docs/SHARING.md#your-own-phone)

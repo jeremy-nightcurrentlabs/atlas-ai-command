@@ -31,6 +31,17 @@ export function swap(text, from, to, where) {
 }
 export function manifest(xml) {
   xml = swap(xml, '<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />', 'AndroidManifest.xml');
+  // A library of Android asks Google Play services for a font with the newest emoji, each time the app starts. The pages do not use that
+  // font. And while the app holds that line, Android closes it whenever Play services stop: seen on Android 13 ("DEPENDENCY DIED").
+  xml = swap(xml, '<manifest xmlns:android="http://schemas.android.com/apk/res/android">', '<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">', 'AndroidManifest.xml');
+  xml = swap(xml, '    </application>', `        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="\${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
+        </provider>
+    </application>`, 'AndroidManifest.xml');
   // The sign-in to a PC stays on this phone: it is not copied to a backup or to another phone.
   return swap(xml, 'android:usesCleartextTraffic="${usesCleartextTraffic}"', 'android:networkSecurityConfig="@xml/network_security_config"\n        android:allowBackup="false"\n        android:dataExtractionRules="@xml/data_extraction_rules"', 'AndroidManifest.xml');
 }

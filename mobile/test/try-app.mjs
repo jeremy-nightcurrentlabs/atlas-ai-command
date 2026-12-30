@@ -328,6 +328,8 @@ try {
       await app.again(); const now = app.pids(); await sleep(6000);
       if (app.pids() !== now) { gone++; console.log(`Start ${i + 1}: the app was running as ${now}, and is now ${app.pids() || 'gone'}`); app.ended(); }
     }
+    // The app should not hold on to anything of Google's: when that stops, Android closes the app as well.
+    console.log('What the app holds on to:', app.adb('shell', `dumpsys activity providers | grep -E '^ *[0-9]*:?.*->.*${APP}|${APP}.*(gms|google)|FontsProvider' | sort -u | head -20; true`).trim() || 'nothing was listed');
     console.log(`Started 10 times more. The app was gone soon after in ${gone}.`);
   }
   if (app.adb && (failed || app.crashes().length)) app.ended();
