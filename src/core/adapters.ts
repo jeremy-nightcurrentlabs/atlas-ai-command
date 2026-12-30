@@ -15,7 +15,7 @@ export type Info = { architecture: string; name?: string; base?: string; author?
 export type Version = { version: number; sha256: string; file: string; bytes: number; addedAt: number; info: Info };
 export type Event = { at: number; what: 'added' | 'on' | 'off' | 'back' | 'deleted' | 'stopped'; version: number; brain?: string; strength?: number };
 export type Adapter = { id: string; name: string; next: number; versions: Version[]; log: Event[] };
-/** What the owner turned on for a brain. mark and model: the model it was tested with. */
+/** What the owner turned on for a brain. mark and model: the model it was turned on for. */
 export type Active = { id: string; version: number; sha256: string; strength: number; mark: string; model: string; approvedAt: number };
 type Kept = { v: 1; adapters: Adapter[]; on: Record<string, Active>; problems: Record<string, string> };
 

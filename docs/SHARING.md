@@ -61,14 +61,14 @@ You can look after Atlas from your own phone. This is not an invitation: people 
 | On the phone you can | Only on the PC |
 | --- | --- |
 | See what is running, who asked, and which helpers are at work | Change settings, brains and people |
-| See the Training Academy, tests, downloads and reminders | Add a workspace, or allow changes in one |
+| See downloads and reminders | Add a workspace, or allow changes in one |
 | Read what waits for your permission, and say no, yes, yes for this session, or always | Lift a safeguard |
 | See what is allowed without asking, and take it back | Let another phone in |
-| Stop work, pause Atlas, and start, pause, resume or end a training | Set or change the PIN |
+| Stop work, and pause Atlas | Set or change the PIN |
 | Ask questions, also with pictures, and make pictures | |
 | Have Atlas work in one of your workspaces, see what changed there, and undo it | |
 
-- **Set a PIN on the Safety screen.** Then a yes on the phone, undoing and training need the PIN too. Without one, anyone who
+- **Set a PIN on the Safety screen.** Then a yes on the phone and undoing need the PIN too. Without one, anyone who
   holds your unlocked phone can have work done on your PC in your name, commands included.
 - **Yes, for this session** covers one kind of thing in one workspace, until Atlas closes or for at most 12 hours. The question says
   exactly what. It counts on the PC and on your phones. After Atlas has read a web page or a GitHub issue, it asks about each

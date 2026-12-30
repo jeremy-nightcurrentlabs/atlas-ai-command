@@ -38,11 +38,9 @@ export class Answers {
   private of(answer: string | undefined, ws: string): Answer | null {
     if (!answer) return null;
     const key = `${answer} ${ws}`; let a = this.all.get(key);
-    if (!a) { this.all.set(key, a = { ws, steps: [], files: new Map(), folders: [], moves: [], own: [] }); while (this.ws.guest?.id !== ws && this.all.size > MOST) this.all.delete(this.all.keys().next().value!); }
+    if (!a) { this.all.set(key, a = { ws, steps: [], files: new Map(), folders: [], moves: [], own: [] }); while (this.all.size > MOST) this.all.delete(this.all.keys().next().value!); }
     return a;
   }
-  /** The folder of a benchmark was emptied: nothing in it can be put back. */
-  drop(ws: string) { for (const [k, a] of this.all) if (a.ws === ws) this.all.delete(k); }
   private full(ws: string, p: string) { return this.ws.resolve(this.ws.get(ws), p); }
   private print(ws: string, p: string): string | null { try { return printOf(this.full(ws, p)); } catch { return null; } }
   /** The name it is known by already, where capitals make no difference. */

@@ -3,6 +3,7 @@ import { h, swap, api, act, toast, confirmBox, mb, bytes, BRAIN_KIND, VARIANT, f
 import { icon } from './icons.js';
 import { planForm } from './plans.js';
 import * as tuning from './tuning.js';
+import * as adapters from './adapters.js';
 
 let root, live;
 let els = {};
@@ -23,12 +24,14 @@ export function init(el, l) {
   els.settings = h('div', { id: 'brain-settings', class: 'panel' });
   els.tuning = h('div', { id: 'brain-tuning', class: 'panel', hidden: true });
   tuning.init(els.tuning, live);
+  els.adapters = h('div', { id: 'brain-adapters', class: 'panel adapters detail-only' });
+  adapters.init(els.adapters, live);
   els.share = h('div', { id: 'brain-share', class: 'panel', hidden: true });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }),
       h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw. Here is every brain Atlas knows about. Add one or remove one here.' })),
     els.list, els.tuning, els.share,
-    h('div', { class: 'grid brains-lower' }, els.add, (els.side.append(els.settings, els.engines), els.side)));
+    h('div', { class: 'grid brains-lower' }, els.add, (els.side.append(els.settings, els.engines), els.side)), els.adapters);
   live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); } });
   live.on('safety', () => { if (!root.hidden) renderShare(live.state); });
   renderAdd();
@@ -38,6 +41,7 @@ export function show(st) {
   if (st) { renderList(st); renderSettings(st); renderShare(st); }
   loadEngines();
   tuning.load();
+  adapters.show();
   if (addMode === 'store' && !found.store) discover('store');
 }
 

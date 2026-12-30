@@ -26,7 +26,7 @@ const EAGER = { CUDA_MODULE_LOADING: 'EAGER' };
 /** The engine's own settings, as a part of its description. Left out altogether when there are none. */
 const withEnv = (...sets: (Record<string, string> | undefined)[]): { env?: Record<string, string> } => { const all = Object.assign({}, ...sets.filter(Boolean)); return Object.keys(all).length ? { env: all } : {}; };
 
-/** Is an add-on laid over this model? One that was chosen on the CodeForge tab names the model file it was tested with, and stays off any other (see ../adapters.ts). */
+/** Is an add-on laid over this model? One that was chosen on the Brains screen names the model file it was turned on for, and stays off any other (see ../adapters.ts). */
 const addOn = (c: Record<string, any>) => typeof c.loraPath === 'string' && !!c.loraPath && (!c.lora || c.lora.model === c.modelPath);
 /** The engine takes a list here, so a path with a comma or a quotation mark in it goes between quotation marks. */
 const listed = (p: string) => (/[",]/.test(p) ? `"${p.replaceAll('"', '""')}"` : p);

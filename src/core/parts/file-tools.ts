@@ -55,7 +55,7 @@ function withLines(hits: Hit[]): string {
 
 function tools(core: Core): ToolDef[] {
   const ws = core.workspaces;
-  const here = (ctx?: ToolCtx) => ws.listFor(ctx).filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
+  const here = (ctx?: ToolCtx) => ws.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
 
   /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
   const find = (value: unknown, ctx: ToolCtx) => {

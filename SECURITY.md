@@ -52,7 +52,7 @@ you choose to share with. This is what it does and does not defend against today
   and delete one, those of a project, or all. Only your own work is kept, not that of people you invited. They are told only to models on this
   PC, never to one on the internet or on another PC, and no model is trained with them.
 - An adapter (an add-on for a model) is taken in only when the file is a whole LoRA adapter and nothing else. It is read as numbers and text; nothing in it
-  is run by Atlas. What it says about its own quality is never believed. If the file or the model changes, the adapter is off from the next start of Atlas.
+  is run by Atlas. Atlas makes and tests none itself, and turns one on only when you say so. If the file or the model changes, the adapter is off from the next start of Atlas.
 - Pictures in a workspace are shown fenced in: a script in them does not run. A web page does run, in the live preview on the
   Workspace screen, closed off from everything else: it has no part in your session and cannot reach the screens, Atlas itself or
   other programs on this PC, and loads nothing from the internet. It gets only the kinds of files web pages use, from its own workspace,
@@ -503,8 +503,8 @@ Limits to know about:
   - Only over Tailscale, a VPN or **Encrypt the link**. Without that, no code is made, a code that comes in plain is thrown away, and a phone that is in gets nothing.
   - Its key is made by the PC, kept there only as a fingerprint and apart from the keys of people, and on the phone in a cookie that pages cannot read. It does not open the PC's own screens.
   - It sees what is running, with the first words of your own requests. What guests ask is never shown.
-  - It can do much of what you can do at the PC: ask for work in the workspaces on your list, also with pictures, say yes or no, also for this session or always, see what an answer changed and undo it, stop work, pause Atlas, and start, pause or end a training. It can take back what you allowed.
-  - A yes to anything that changes something, every yes that lasts, undoing an answer and training need the PIN where one is set. Saying no, stopping work, pausing or resuming Atlas and taking a yes back do not.
+  - It can do much of what you can do at the PC: ask for work in the workspaces on your list, also with pictures, say yes or no, also for this session or always, see what an answer changed and undo it, stop work, and pause Atlas. It can take back what you allowed.
+  - A yes to anything that changes something, every yes that lasts, and undoing an answer need the PIN where one is set. Saying no, stopping work, pausing or resuming Atlas and taking a yes back do not.
   - Lifted safeguards and "Atlas may work freely in this folder" do not count for what the phone asks. Atlas asks, and a yes to a program or the internet needs two touches.
   - It sees the names of your workspaces and the files an answer changed, not where the folders lie. What changed in files that usually hold passwords is left out.
   - It cannot add or change workspaces, lift safeguards, change the PIN, let anybody in, or change other settings.

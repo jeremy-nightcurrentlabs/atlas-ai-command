@@ -25,7 +25,7 @@ import { levelOf, thinkShare, type Effort } from './effort.ts';
 import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 export type JobState = 'queued' | 'running' | 'paused' | 'done' | 'failed' | 'stopped';
-export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester' | 'repairer';
+export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester';
 /** One line of the list an answer works through (see parts/plan.ts). seen: what the model says it saw. */
 export type PlanLine = { what: string; done: boolean; seen?: string;
   /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
@@ -88,8 +88,6 @@ export type Job = {
   after?: string[];                // the earlier answers of the same conversation, the newest last (see answers.ts); not kept on disk
   noEyes?: boolean;                // the model could not take the person's pictures: it goes on with the words alone
   remarks?: string[]; added?: number; // what the person added while it works and the model has not read yet, and how many it has read
-  codeforge?: boolean;             // when tests fail at the end, CodeForge repairs it instead of the usual loop (see parts/codeforge.ts)
-  advice?: boolean;                // CodeForge's second look has another version for the person to look at
   check?: boolean; checks?: number; // have changed code looked at before the answer counts as finished, and how often that was done
   verdict?: 'good' | 'problems';   // what the last checker said
   byTrying?: boolean;              // the last checker used the page, and did not only read it
@@ -109,7 +107,7 @@ export type Job = {
 
 export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; codeforge?: boolean; after?: unknown;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -173,8 +171,8 @@ const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 export const STEP_SPACE = 'door step';
 /** Where the questions of a game are written. The answers are in them, so the door never shows this work to the person who asked. */
 export const GAME_SPACE = 'home game';
-/** Tasks that are only done to measure how well a model does (see parts/real-tasks.ts). Nothing is learned from them, and they are not taken up again after a restart. */
-export const BENCH_SPACE = 'benchmark';
+/** Tasks that earlier versions did to measure a model (up to 0.1.0-beta.8). One that was cut off is not taken up again. */
+const BENCH_SPACE = 'benchmark';
 
 const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does not understand tools refuses
 const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools (see toolbox.ts)
@@ -254,7 +252,6 @@ export class Jobs extends EventEmitter {
     if (Number.isInteger(a.seed)) job.seed = a.seed;
     if (a.later) job.later = true;
     if (a.check === true) job.check = true;
-    if (a.codeforge === true) job.codeforge = true;
     if (Array.isArray(a.after)) job.after = a.after.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(-MOST_AFTER);
     if (a.helper) {
       const { of, role, mayChange, stay } = a.helper;
@@ -393,7 +390,7 @@ export class Jobs extends EventEmitter {
           state: 'queued', createdAt: r.created_at, partial: '', thinking: false, tokensIn: cp?.tokensIn ?? 0, tokensOut: cp?.tokensOut ?? 0, pictures: 0,
           waitMs: cp?.waitMs ?? 0, runMs: cp?.runMs ?? 0, pauses: cp?.pauses ?? 0, restarts: 0, retries: 0, detail: '', toolSteps: 0 };
         if (cp?.helperOf) this.finish(lost, 'stopped', 'a helper: the request it worked for starts it again');
-        else if (r.space === BENCH_SPACE) this.finish(lost, 'stopped', 'a benchmark: this task is done again when it goes on');
+        else if (r.space === BENCH_SPACE) this.finish(lost, 'stopped', 'a test of an earlier version of Atlas, which this version no longer does');
         else this.finish(lost, 'failed', brain ? 'its saved place could not be read after a restart' : 'its brain was removed before it could continue');
         continue;
       }
@@ -402,7 +399,7 @@ export class Jobs extends EventEmitter {
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
         messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image, video: cp.video,
-        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, check: cp.check === true || undefined, codeforge: cp.codeforge === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
+        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
       this.live.set(job.id, job);
@@ -414,7 +411,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, codeforge: job.codeforge, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, touchedBy: job.touchedBy, later: job.later, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, touchedBy: job.touchedBy, later: job.later, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {

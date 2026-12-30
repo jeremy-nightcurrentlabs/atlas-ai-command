@@ -170,19 +170,18 @@ export async function startCore(o: CoreOpts): Promise<Core> {
 
   let split: Split | null = null;
   let core!: Core;
-  const temporary = (id:string) => id === 'codeforge-benchmark' || id === 'academy-night';
   const governor = new Governor({
-    gpu, supervisor, env: { resolveExe, cardEnv: async engine => { const have = await installedEngine(engine); return have ? cardEnv(await gpu.measure(), have.exe) : undefined; }, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: id => id === 'academy-night' ? core?.parts.academy?.brain() : id === 'codeforge-benchmark' ? core?.parts.benchmarks?.brain() : (id === LOAN ? split?.brain : brains.get(id)),
-    wide: async b => temporary(b.row.id) ? null : split?.plan(b) ?? null, borrow: (b, need, here, signal) => split!.borrow(b, need, here, signal),
+    gpu, supervisor, env: { resolveExe, cardEnv: async engine => { const have = await installedEngine(engine); return have ? cardEnv(await gpu.measure(), have.exe) : undefined; }, logDir: paths.logs, keyFile: o.supervisor ? undefined : keyFile }, brain: id => id === LOAN ? split?.brain : brains.get(id),
+    wide: async b => split?.plan(b) ?? null, borrow: (b, need, here, signal) => split!.borrow(b, need, here, signal),
     remembered: id => id === LOAN ? undefined : store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb,
-    remember: (id, mb) => { if (id !== LOAN && !temporary(id)) store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
+    remember: (id, mb) => { if (id !== LOAN) store.run('INSERT INTO measured (brain_id, vram_mb, at) VALUES (?,?,?) ON CONFLICT(brain_id) DO UPDATE SET vram_mb = excluded.vram_mb, at = excluded.at', id, mb, Date.now()); },
     mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
     // Some graphics cards stop the engine in the middle of an answer because of one shortcut it takes ("flash attention").
     // When that has happened with a model, the shortcut stays off for it: a little slower, but it finishes.
     // An NVIDIA card says "illegal memory access", any other card "device lost" (see stopWords).
     crashed: id => {
       const b = brains.get(id);
-      if (!b?.managed || b === brains.guest || b.row.kind !== 'builtin-text' || b.row.config.flashAttention) return false;
+      if (!b?.managed || b.row.kind !== 'builtin-text' || b.row.config.flashAttention) return false;
       if (stopWords(engineLog(id)) !== 'card') return false;
       brains.update(id, { config: { flashAttention: 'off' } }, 'atlas');
       log('core', `${b.row.name} stopped on this graphics card. It is started in a slower, safer way from now on.`);
@@ -222,12 +221,10 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   guards.on('all back', () => tools.endSession(() => true, 'all safeguards were put back'));
   safety.onPin = () => tools.endSession(() => true, 'the PIN was set');
   let mesh: Mesh | null = null;
-  const jobs = new Jobs({ late: (job, ctx) => core.parts.plan?.late(job, ctx) ?? '', stale: job => core.parts.plan?.stale(job) ?? false, nudge: async (job, ctx) => core.parts.realTasks?.firstEnd(job) ?? core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? await core.parts.blind?.nudge(job, ctx) ?? await core.parts.codeforge?.second(job, ctx) ?? null, stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return [core.parts.checks?.stand(job), core.parts.blind?.stand(job)].filter(Boolean) as string[]; },
+  const jobs = new Jobs({ late: (job, ctx) => core.parts.plan?.late(job, ctx) ?? '', stale: job => core.parts.plan?.stale(job) ?? false, nudge: async (job, ctx) => core.parts.emailWords?.nudge(job, ctx) ?? core.parts.helpers?.nudge(job, ctx) ?? await core.parts.checks?.retest(job, ctx) ?? await core.parts.plan?.nudge(job, ctx) ?? await core.parts.blind?.nudge(job, ctx) ?? null, stand: job => { core.parts.solutions?.ends(job, core.parts.checks?.proof(job) ?? null); return [core.parts.checks?.stand(job), core.parts.blind?.stand(job)].filter(Boolean) as string[]; },
     effort: job => ({ words: asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '').words, files: core.parts.codeMap?.size(job.workspaceId!) ?? 0, trouble: core.parts.checks?.trouble(job.helperOf ?? job.id) === true || (job.verdict === 'problems' && (job.checks ?? 0) > 1) }),
     long: (job, room) => core.parts.pages?.long?.(job, room) ?? '',
     brief: async (job, ctx, share, doing) => (core.tools.wouldAsk('list_files', ctx) || core.tools.wouldAsk('read_file', ctx) ? '' : [briefOf(core.workspaces, job.workspaceId!, share, !core.tools.wouldAsk('keep_plan', ctx) && core.workspaces.get(job.workspaceId!).write), core.parts.knowHow?.told(job.workspaceId!, ctx, share, (job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content) ?? '', core.parts.plan?.begin(job, ctx) ?? '',
-      core.tools.offer(ctx, ['codeforge_inputs']).length && (!Array.isArray(job.useTools) || job.useTools.includes('codeforge_inputs')) && job.useTools !== false
-        ? 'For function tests, use codeforge_inputs to prioritize edge cases before writing tests. Verify expected results from the request and keep all existing checks.' : '',
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : '',
       await core.parts.codeMap?.told(job, ctx, share) ?? '', core.parts.solutions?.told(job, ctx, share) ?? '',
       await core.parts.firstLook?.look(job, ctx, share, doing) ?? ''].filter(Boolean).join('\n\n')),
@@ -308,8 +305,6 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     guards.close();
     core.handed.close();
     core.parts.tuning?.stop();
-    await core.parts.academy?.close?.();
-    await core.parts.benchmarks?.close?.();
     mesh!.stop();
     core.linking.stop();
     split!.stop();

@@ -239,7 +239,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       const messages = b.messages.map((m: any) => ({ role: ['system', 'user', 'assistant'].includes(m.role) ? m.role : 'user', content: String(m.content ?? ''), ...(m.role === 'user' && m.images !== undefined ? { images: takePictures(m.images) } : {}) }));
       // A brain that may use tools is told where it is and what is expected of it, unless the caller wrote its own instructions.
       if (b.tools && !messages.some((m: any) => m.role === 'system')) messages.unshift(workWords(core, { workspaceId: b.workspaceId, userId: b.userId, space: b.space, messages }));
-      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, codeforge: b.codeforge === true, after: b.after }));
+      return jobs.view(jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after }));
     },
     'POST /api/picture': async req => {
       const b = await readJson(req);

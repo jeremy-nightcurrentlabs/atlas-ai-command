@@ -1,7 +1,6 @@
 // The owner's own page: what Atlas is doing, what waits for a yes, and stop and pause. The door offers it to a phone that
 // the owner let in on the PC, and to nobody else. For everybody else this file does nothing: every request it makes is refused.
 const EVERY = 5000, ARM_MS = 700, SURE_MS = 4000;
-const NUMBER = new Intl.NumberFormat();
 const PAGE = 'atlas.page';     // where the page that was open last is remembered
 let page, tabs, count, line, asks, rest, jobs, idle, brand, allowedRow, gone = () => {};
 let now = null, timer = 0, asking = false, again = false, on = false, waiting = null, finger = false, late = false, scrolled = 0;
@@ -308,7 +307,7 @@ async function showAllowed() {
 // ---------- what is running
 
 const KIND = { text: 'An answer', image: 'A picture', video: 'A video' };
-const HELPER = { builder: ['Builder', 'Building'], looker: ['Looker', 'Looking something up'], checker: ['Checker', 'Checking the work'], tester: ['Tester', 'Writing tests'], repairer: ['CodeForge', 'Working on the code'] };
+const HELPER = { builder: ['Builder', 'Building'], looker: ['Looker', 'Looking something up'], checker: ['Checker', 'Checking the work'], tester: ['Tester', 'Writing tests'] };
 function helperRow(p) {
   const [name, busy] = HELPER[p.role] || ['Helper', 'Working'], li = make('li', p.state);
   const words = p.state === 'running' ? (p.doing ? `${busy}: ${p.doing}` : busy) : p.state === 'queued' ? 'Waiting for its turn' : p.state === 'paused' ? 'Paused'
@@ -335,7 +334,7 @@ function work(j) {
 }
 
 const pausing = () => dialog(end => [make('h2', '', 'Pause Atlas?'),
-  choice('pause', 'Pause now', 'Work on this PC stops for now and the graphics card is freed. Waiting work stays in line. A training that is running is paused too, and you resume it by itself.', () => end('pause')),
+  choice('pause', 'Pause now', 'Work on this PC stops for now and the graphics card is freed. Waiting work stays in line.', () => end('pause')),
   choice('hold', 'Finish, then hold', 'What is running is finished first. Then the graphics card is freed, and new work waits until you resume.', () => end('drain')),
   box('mg-buttons', button('Cancel', '', () => end(false)))]);
 const SAID = { pause: 'Atlas is paused.', drain: 'Atlas finishes what is running, and starts nothing new.' };
@@ -349,78 +348,6 @@ function machine() {
   return box('mg-card mg-machine', ...parts);
 }
 
-const NIGHT = { checking: 'Checking the model and the card', loading: 'Loading the model', validation: 'Preparing the check questions', training: 'Preparing new exercises', fitting: 'Training and grading', probing: 'Checking code predictions',
-  tuning: 'Tuning the inner layers', grading: 'Comparing it with the original', paused: 'Paused', done: 'Finished', failed: 'Interrupted', stopped: 'Stopped' };
-const LESSON = { training: 'Training', paused: 'Paused', done: 'Finished', failed: 'Did not work', stopped: 'Stopped' };
-const ENDED = { done: at => `Finished at ${at}`, stopped: at => `Stopped at ${at}`, failed: at => `Interrupted at ${at}`, paused: at => `Paused at ${at}` };
-/** When something ended: the time alone for today, and with the day for everything before. */
-function ended(phase, at) {
-  const words = NIGHT[phase] || 'Finished'; if (!at) return words;
-  if (new Date(at).toDateString() === new Date(now.at).toDateString() && ENDED[phase]) return ENDED[phase](time(at));
-  return `${words} \u00B7 ${new Date(at).toLocaleString([], { ...(now.at - at < 6 * 86_400_000 ? { weekday: 'short' } : { day: 'numeric', month: 'short' }), hour: 'numeric', minute: '2-digit' })}`;
-}
-// What was folded open or shut stays so while the page is drawn again, until the work begins or ends.
-const folds = new Map();
-function fold(key, open, title, state, ...parts) {
-  const d = make('details', 'mg-fold'), head = named(make('summary'), 'fold ' + key), text = box('mg-fold-text', title, state);
-  d.dataset.fold = key; if (open) d.dataset.usual = 'open';
-  head.append(text, icon('more')); d.append(head, box('mg-fold-body', ...parts));
-  head.addEventListener('click', () => folds.set(key, !d.open));
-  return d;
-}
-function pairs(rows) {
-  const dl = make('dl', 'mg-pairs');
-  for (const [label, value] of rows.filter(r => r[1] !== '')) dl.append(box('', make('dt', '', label), make('dd', '', value)));
-  return dl;
-}
-function training(t) {
-  const parts = [], n = t.night, l = t.lessons, act = (key, words, action, said) => named(button(words, 'mg-btn', b => run(b, '/training', { action }, said)), 'training ' + key);
-  if (n) {
-    const right = (a, of) => `${a} of ${of} right`, g = n.grade;
-    parts.push(fold(n.busy ? 'night busy' : 'night', n.busy, make('h3', '', n.goal || 'Overnight training'),
-      make('p', n.busy ? 'mg-state' : 'small', n.stopping ? 'Saving what it has learned' : n.busy ? NIGHT[n.phase] || 'Working' : ended(n.phase, n.endedAt)),
-      n.busy && n.of ? box('mg-far', bar(n.step, n.of, 'How far this step is'), make('span', 'small', `${n.step} of ${n.of}`)) : null,
-      !n.busy && n.message ? make('p', 'small', n.message) : null,
-      pairs([['Model', n.model], ['Ends by', n.busy ? time(n.until) : ''], ['Rounds', String(n.rounds)], ['Better versions kept', String(n.kept)], ['Exercises', NUMBER.format(n.examples)],
-        ['Test before', g ? right(g.before, g.of) : ''], ['Test after', g ? right(g.after, g.of) : ''],
-        ['Result', g ? (g.verdict === 'better' ? 'The trained version won' : g.verdict === 'worse' ? 'The original won' : 'No clear difference') : '']]),
-      n.stopping ? null : box('mg-buttons', ...(n.busy ? [act('pause', 'Pause training', 'pause', 'The training is paused. Its rounds are saved.'),
-        n.rounds > 0 && ['training', 'validation', 'fitting', 'probing', 'tuning'].includes(n.phase) ? act('finish', 'Finish now', 'finish', 'It ends early and tests what it has learned.') : null].filter(Boolean)
-        : n.canResume ? [act('resume', 'Resume training', 'resume', 'The training goes on.')] : []))));
-  }
-  if (l?.state === 'training' || l?.state === 'paused') {
-    parts.push(box('mg-group', make('h3', '', 'Lessons'), make('p', l.state === 'training' ? 'mg-state' : 'mg-state still', LESSON[l.state]), bar(l.step, l.of, 'How far the lessons are'),
-      box('mg-buttons', l.state === 'paused' ? act('lessons', 'Resume lessons', 'lessons-resume', 'The lessons go on.') : act('lessons', 'Pause lessons', 'lessons-pause', 'The lessons are paused.'), act('lessons stop', 'Stop lessons', 'lessons-stop', 'The lessons are stopped.'))));
-  } else if (LESSON[l?.state]) parts.push(row('Lessons', LESSON[l.state]));
-  // An older Atlas says nothing about starting one. Then it is started on the PC.
-  const s = t.start, idling = !n?.busy && !['training', 'paused'].includes(l?.state);
-  if (idling && s?.can) parts.push(box('mg-group mg-begin', parts.length ? null : make('p', 'small', 'No training is running.'), named(button('Start a training', 'mg-btn', () => begin(now.training.start)), 'training start')));
-  else if (idling && s?.why) parts.push(make('p', 'small mg-group', s.why));
-  else if (!parts.length) parts.push(make('p', 'small mg-group', 'No training is running. Start one on the PC, under Training Academy.'));
-  return section('Training Academy', ...parts);
-}
-/** Choosing what to train and for how long. */
-const begin = start => dialog(end => {
-  let goal = start.goals[0]?.id, hours = start.hours[0];
-  const goals = make('div', 'mg-goals'), times = make('div', 'mg-hours'), until = make('p', 'mg-until'), problem = make('p', 'problem'); problem.setAttribute('role', 'alert');
-  const paint = () => {
-    for (const b of goals.children) b.setAttribute('aria-checked', String(b.dataset.v === goal));
-    for (const b of times.children) b.setAttribute('aria-checked', String(Number(b.dataset.v) === hours));
-    until.textContent = `Ends at about ${time(Date.now() + hours * 3_600_000)}`;
-  };
-  const pick = (place, label, b, v, take) => { b.dataset.v = v; b.setAttribute('role', 'radio'); place.setAttribute('role', 'radiogroup'); place.setAttribute('aria-label', label); place.append(b); b.addEventListener('click', () => { take(); paint(); }); };
-  for (const g of start.goals) { const b = button(undefined, 'sheet-row', () => {}); b.append(make('span', '', g.name), icon('done')); pick(goals, 'What to practise', b, g.id, () => { goal = g.id; }); }
-  for (const h of start.hours) { const b = button(`${h} h`, '', () => {}); b.setAttribute('aria-label', `${h} hours`); pick(times, 'How long', b, h, () => { hours = h; }); }
-  const go = button('Start', 'primary', async () => {
-    go.disabled = true; problem.textContent = '';
-    try { await ask('/training', { action: 'start', hours, goal }); end(true); say('The training begins.'); look(); }
-    catch (e) { problem.textContent = e.status === 423 ? 'Nothing was started. It needs your PIN.' : e.message; go.disabled = false; }
-  });
-  paint();
-  return [make('h2', '', 'Start a training'), goals, make('h3', 'mg-cap', 'How long'), times, until,
-    make('p', 'small', 'It uses the graphics card the whole time, so answers from models on this PC may wait until it ends or you pause it.'),
-    problem, box('mg-buttons', button('Cancel', '', () => end(false)), go)];
-});
 const section = (title, ...parts) => { const s = make('section'); s.append(make('h2', 'mg-cap', title), box('mg-card mg-list', ...parts)); return s; };
 /** A name on one side, what there is to say about it on the other. */
 function row(name, value, more = '', done = 0, of = 0) {
@@ -428,7 +355,6 @@ function row(name, value, more = '', done = 0, of = 0) {
 }
 function others() {
   const m = now.more, rows = [];
-  if (now.test) rows.push(row(`Testing a model: ${now.test.name}`, now.test.of ? `${now.test.done} of ${now.test.of}` : 'Loading the model', '', now.test.done, now.test.of));
   for (const d of now.downloads) rows.push(row(`Downloading ${d.name}`, d.totalBytes ? `${Math.floor(d.doneBytes / d.totalBytes * 100)}%` : 'Waiting', '', d.doneBytes, d.totalBytes));
   if (m.proof || m.proofWaiting) rows.push(row('Atlas Proof', `At work: ${m.proof}`, m.proofWaiting ? `Waiting: ${m.proofWaiting}` : ''));
   if (m.commands) rows.push(row('Commands in the terminal', `Running: ${m.commands}`));
@@ -447,7 +373,6 @@ function put(place, all) {
   for (const [key, el] of list) {
     const was = shown.get(key), html = was?.el === el ? was.html : el.outerHTML;
     if (was?.html === html && was.el.parentNode === place) { kept.push(was.el); continue; }
-    for (const d of el.querySelectorAll('details')) { if (was && !was.html.includes(`data-fold="${d.dataset.fold}"`)) folds.delete(d.dataset.fold); d.open = folds.get(d.dataset.fold) ?? d.dataset.usual === 'open'; }
     const focus = was?.el.contains(document.activeElement) ? document.activeElement.dataset.k : undefined;
     if (was?.el.parentNode === place) was.el.replaceWith(el); else place.append(el);
     shown.set(key, { el, html, place }); kept.push(el);
@@ -463,7 +388,7 @@ function draw() {
   late = false;
   put(jobs, now.jobs.map(j => ['job ' + j.id, work(j)]));
   jobs.parentNode.hidden = !now.jobs.length; idle.hidden = now.jobs.length > 0;
-  put(rest, [['machine', machine()], ['now', jobs.parentNode], ['idle', idle], ['training', now.training ? training(now.training) : null], ['others', others()], ['foot', make('p', 'small mg-foot', `Atlas ${now.version}`)]]);
+  put(rest, [['machine', machine()], ['now', jobs.parentNode], ['idle', idle], ['others', others()], ['foot', make('p', 'small mg-foot', `Atlas ${now.version}`)]]);
 }
 
 // ---------- keeping it fresh
@@ -526,7 +451,7 @@ export function start(ended) {
   look();
 }
 export function stop() {
-  on = false; clearTimeout(timer); now = null; delete window.atlasOwner; tray?.end(false); for (const c of cards.values()) c.remove(); cards.clear(); done.clear(); forget(); shown.clear(); folds.clear(); unlocked = { ticket: '', until: 0 };
+  on = false; clearTimeout(timer); now = null; delete window.atlasOwner; tray?.end(false); for (const c of cards.values()) c.remove(); cards.clear(); done.clear(); forget(); shown.clear(); unlocked = { ticket: '', until: 0 };
   if (page) { tell(0, 0); line.hidden = allowedRow.hidden = true; page.hidden = tabs.hidden = true; brand.hidden = false; for (const el of [asks, jobs, rest]) el.textContent = ''; delete document.body.dataset.page; }
 }
 export { ask, look };

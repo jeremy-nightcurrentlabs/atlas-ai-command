@@ -309,7 +309,7 @@ const STYLE = [
 const off = (rules) => Object.fromEntries(rules.map((rule) => [rule, 'off']));
 
 export default [
-  { ignores: ['website/dist/**', 'docs/papers/**', 'mobile/src-tauri/gen/**', 'mobile/src-tauri/target/**', 'src/core/codeforge/**'] },
+  { ignores: ['website/dist/**', 'docs/papers/**', 'mobile/src-tauri/gen/**', 'mobile/src-tauri/target/**'] },
   // Spaces and line breaks are for Prettier.
   {
     space: 2,
