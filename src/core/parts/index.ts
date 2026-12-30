@@ -38,5 +38,6 @@ import { part as selfCheck } from './self-check.ts';
 import { part as browserControl } from './browser-control.ts';
 import { part as phone } from './phone.ts';
 import { part as flows } from './flows.ts';
+import { part as ide } from './ide.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, adapters, blind, firstLook, proof, plans, online, split, updates, home, apps, email, selfCheck, phone, flows];
+export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, updates, home, apps, email, selfCheck, phone, flows];

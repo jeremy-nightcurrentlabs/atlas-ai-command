@@ -21,6 +21,9 @@ import { handsBox } from './people-pool.js';
 import { planLine } from './plans.js';
 import { makePreview, startPreviews, isPage } from './ws-preview.js';
 import { tooSoon, EARLY_WORDS } from './stop-guard.js';
+import { openList, isOpen as listOpen } from './ws-palette.js';
+import { makeTests } from './ws-tests.js';
+import { makeReview } from './ws-review.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
@@ -121,6 +124,12 @@ export function init(rootEl, liveBus) {
   // The safeguard against whole drives was lifted or put back: such a workspace opens or closes with it.
   let foldersLifted = null;
   live.on('state', s2 => { const now = !!s2?.guards?.lifted?.some(g => g.id === 'folders'); if (foldersLifted !== now) { const first = foldersLifted === null; foldersLifted = now; if (!first && loaded && st.list.some(w => w.wide)) loadList(); } });
+  tests = makeTests({ live, id: () => st.id, openFile, ask: askAbout, changeMode, allowed: () => term.refresh(), changed: () => { renderTabs(); } });
+  // What a tool or a command left on disk shows at once, also when it belongs to no answer of the conversation on screen.
+  live.on('tool', u => { if (u.ok !== false) lookAtDisk(); });
+  live.on('terminal', r => { if (r.state !== 'running') lookAtDisk(); });
+  live.on('finished', () => { lookAtDisk(); renderTools(); });
+  window.addEventListener('keydown', shortcut);
   term = makeTerminal({ live, get: () => ws(), allowChanges: btn => changeMode(btn), onOpen: open => { root.querySelector('.ws')?.classList.toggle('term-open', open); if (open && els.ws) applyCols(); } });
   window.addEventListener('resize', () => { if (els.ws?.isConnected) applyCols(); });
   // A question of Atlas stands at the end of the answer it belongs to, also when that is in the workspace that is not on screen.
@@ -234,6 +243,7 @@ async function openWorkspace(id, force) {
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
   st.gitFail = ''; st.addr = { open: false, draft: '', error: '' };
+  tests.reset();
   codemap.info = null; codemap.error = '';
   layout();
   const box = els.askForm?.querySelector('textarea'); if (box && typedBefore) box.value = typedBefore;
@@ -265,6 +275,7 @@ function layout() {
   els.sideTabs = h('div', { class: 'tabs ws-side-tabs', role: 'tablist', 'aria-label': 'Files or changes' });
   els.side = h('div', { class: 'ws-side-body' });
   els.tabs = h('div', { class: 'ws-tabs', role: 'tablist', 'aria-label': 'Open files' });
+  els.tools = h('div', { class: 'wi-tools' });
   els.bar = h('div', { class: 'ws-bar' });
   els.view = h('div', { class: 'ws-view' });
   els.askHead = h('div', { class: 'ws-ask-head' });
@@ -281,7 +292,7 @@ function layout() {
     h('aside', { class: 'panel ws-side', 'aria-label': 'Files' }, back('side', 'folder', 'Show the files column', 'Files'),
       h('div', { class: 'ws-side-head' }, els.sideTabs, fold('side', 'Hide the files column')), els.side),
     splits.side.el,
-    h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, els.tabs, els.bar, els.view, splits.term.el, term.el),
+    h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, h('div', { class: 'wi-top' }, els.tabs, els.tools), els.bar, els.view, splits.term.el, term.el),
     splits.ask.el,
     h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, els.askLog, els.pace.el, els.askForm));
   swap(els.body, els.ws);
@@ -778,7 +789,10 @@ function setText(tab, info) {
   tab.info = info; tab.dirty = false;
   if (info.kind !== 'text') return;
   tab.saved = info.text.replace(/\r\n/g, '\n');
-  tab.changedAt = info.changedAt;
+  tab.changedAt = info.changedAt; tab.draft = undefined;
+  // The same file read again: the place in it stays.
+  if (tab.editor && tab.readAs === info.language) { tab.editor.renew(tab.saved); return; }
+  tab.readAs = info.language;
   tab.mode ||= info.language === 'markdown' || isPage(info.path) ? 'preview' : 'edit';
   tab.editor = null; tab.draft = undefined; tab.finding = false;
 }
@@ -807,9 +821,10 @@ async function closeTab(tab) {
 
 function renderTabs() {
   if (!els.tabs) return;
+  renderTools();
   swap(els.tabs, st.tabs.map(t => h('button', { type: 'button', role: 'tab', class: `ws-tab${t.key === st.cur ? ' on' : ''}`, 'aria-selected': t.key === st.cur ? 'true' : 'false', 'data-key': 'tab:' + t.key,
     onclick: () => { st.cur = t.key; renderTabs(); renderViewer(); if (st.side === 'files' && !st.search) renderFiles(); } },
-    icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : 'history', 15),
+    icon(t.type === 'file' ? (t.info.kind === 'image' ? 'picture' : 'file') : t.type === 'tests' ? 'check' : 'history', 15),
     h('span', { text: t.title }),
     t.dirty ? [h('span', { class: 'ws-dot', 'aria-hidden': 'true' }), h('span', { class: 'sr-only', text: ' (not saved)' })] : null)));
   els.tabs.hidden = !st.tabs.length;
@@ -835,11 +850,17 @@ function drawViewer() {
     els.bar.hidden = true;
     swap(els.view, h('div', { class: 'ws-blank' }, icon('file', 40),
       h('p', { class: 'ws-blank-line', text: isWide(ws()) ? 'Closed by a safeguard' : isWaiting(ws()) ? 'Waiting for your permission' : 'Choose a file on the left to open it here.' }),
+      isShut(ws()) ? null : h('p', { class: 'wi-keys' }, h('span', {}, h('kbd', { text: 'Ctrl+P' }), ' opens a file by a few letters of its name'), h('span', {}, h('kbd', { text: 'Ctrl+Shift+P' }), ' lists all you can do here')),
       h('p', { text: isShut(ws()) ? 'The files of this folder show here once Atlas may use it.' : canWrite() ? 'You can read it, change it and save it. A copy of the earlier version is always kept.' : 'This workspace is look only, so files open for reading.' })));
     return;
   }
   els.bar.hidden = false;
   const close = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-close', onclick: () => closeTab(tab) }, label('cross', 'Close', 15));
+  if (tab.type === 'tests' || tab.type === 'review') {
+    swap(els.bar, tab.type === 'tests' ? h('span', { class: 'ws-path wi-what', text: 'The tests of this project' }) : tab.review.top, h('span', { class: 'grow' }), close);
+    swap(els.view, tab.type === 'tests' ? tests.el : tab.review.el);
+    return;
+  }
   if (tab.type === 'diff' || tab.type === 'proposal') { renderDiffTab(tab, close); return; }
   const info = tab.info, write = canWrite();
   const banner = !write ? h('p', { class: 'ws-banner', role: 'note' }, icon('eye', 17), h('span', { text: 'Look only. This workspace is set so that nothing can be changed.' }),
@@ -874,6 +895,7 @@ function drawViewer() {
   swap(els.bar, where,
     info.sensitive ? h('span', { class: 'ws-private', text: 'private' }) : null,
     unsaved, h('span', { class: 'grow' }), modes,
+    editing ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-outline', title: 'The functions and other names in this file (Ctrl+Shift+O)', onclick: () => showOutline() }, label('trend', 'Outline', 15)) : null,
     editing ? h('button', { type: 'button', class: 'btn small', 'data-key': 'ws-find', 'aria-pressed': tab.finding ? 'true' : 'false', onclick: () => { tab.finding = !tab.finding; renderViewer(); } }, label('search', 'Find', 15)) : null,
     write ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'ws-save', title: 'Save (Ctrl+S)', disabled: !tab.dirty, onclick: e => saveTab(tab, e.currentTarget) }, label('save', 'Save', 15)) : null,
     close);
@@ -895,6 +917,7 @@ function drawViewer() {
   if (!tab.editor) {
     tab.editor = makeEditor({ text: tab.draft ?? tab.saved, language: info.language, readOnly: !write, label: `The text of ${info.name}`,
       onChange: () => markDirty(tab), onSave: () => saveTab(tab), onFind: () => { tab.finding = true; renderViewer(); },
+      onName: (name, line) => goToName(name, tab.path, line), choices: c => choices(tab, c),
       onCursor: (line, col) => { const p = els.view.querySelector('.ws-linecol'); if (p) p.textContent = `Line ${line}, column ${col}`; } });
   }
   tab.editor.setReadOnly(!write);
@@ -903,6 +926,7 @@ function drawViewer() {
       h('span', { class: 'grow', text: write ? 'Ctrl+S saves. Tab moves text in. To leave the editor by keyboard: Escape, then Tab.' : 'This file is open for reading only.' }),
       h('span', { class: 'ws-pos detail-only', text: languageWord(info.language) }),
       h('span', { class: 'ws-pos ws-linecol detail-only', text: '' })));
+  tab.editor.place();
   if (tab.finding) els.view.querySelector('#ws-find-q')?.focus();
 }
 
@@ -1180,6 +1204,186 @@ function renderDiffTab(tab, close) {
   swap(els.view,
     h('p', { class: 'ws-diff-sum', text: `What the brain suggests for ${nameOf(tab.path)}: ${sum}. Nothing is changed until you press Apply to file.` }),
     diffTable(tab.rows, { before: 'Before (the file now)', after: 'After (suggested)', stacked: narrowView() }));
+}
+
+// ---------------- finding the way, the tests, and what an answer changed ----------------
+
+let tests = null;
+const inView = () => loaded && !!st.id && !isShut(ws()) && !!root.offsetParent;
+const openText = () => { const t = curTab(); return t?.type === 'file' && t.info.kind === 'text' && t.mode === 'edit' && t.editor ? t : null; };
+/** The newest answer of this conversation that changed files, if there is one. */
+const lastChanged = () => st.ask.turns.findLast(t => t.done && t.jobId && t.canUndo);
+
+/** The buttons at the end of the tabs. */
+function renderTools() {
+  if (!els.tools) return;
+  const shut = isShut(ws()), last = lastChanged(), state = tests.state();
+  const b = (key, ico, text, title, onclick, cls = '') => h('button', { type: 'button', class: `btn small ghost ${cls}`, 'data-key': key, title, 'aria-label': text, disabled: shut, onclick }, icon(ico, 16), h('span', { class: 'wi-word', text }));
+  swap(els.tools,
+    last ? b('wi-review', 'eye', 'Review changes', 'Look at what the last answer changed, file by file', () => openReview(last.jobId)) : null,
+    b('wi-tests', state === 'failed' ? 'cross' : 'check', state === 'asking' ? 'Tests wait for your yes' : tests.busy() ? 'Tests are running' : 'Run tests', state === 'failed' ? 'Some tests failed when they last ran. Press to run them again.' : state === 'passed' ? 'The tests passed when they last ran. Press to run them again.' : 'Run the tests of this project', () => showTests(true), state === 'failed' ? 'wi-red' : state === 'passed' ? 'wi-green' : ''),
+    b('wi-open', 'search', 'Open a file', 'Open a file by a few letters of its name (Ctrl+P)', () => showFiles()),
+    b('wi-more', 'tools', 'All commands', 'Everything you can do here (Ctrl+Shift+P)', () => showCommands()));
+}
+
+/** Brings one of the special tabs to the front, and makes it when it is not there. */
+function special(tab) {
+  if (!st.tabs.some(t => t.key === tab.key)) st.tabs.push({ path: '', dirty: false, ...tab });
+  st.cur = tab.key;
+  if (cols.askWide) setCols({ askWide: false });
+  renderTabs(); renderViewer();
+}
+
+async function showTests(run) {
+  special({ key: 'tests', type: 'tests', title: 'Tests' });
+  if (run) await tests.run(); else await tests.load();
+}
+
+/** What one answer changed, file by file, with "Put this file back". The Ask Atlas column opens it under an answer. */
+export function openReview(answer) {
+  const key = `review:${answer}`, had = st.tabs.find(t => t.key === key);
+  const review = had?.review || makeReview({ answer, ws: st.id, narrow: narrowReview, openFile, unsaved: p => st.tabs.some(t => t.dirty && t.path === p), changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); } });
+  special({ key, type: 'review', title: 'Review', review });
+  return review.load();
+}
+const narrowReview = () => (els.view?.clientWidth || 0) < 1180;
+
+let diskTimer = 0;
+/** Reads the open files and folders again, a moment after something may have changed them. What the person typed and has not saved is never touched. */
+function lookAtDisk(wait = 350) {
+  if (!loaded || !st.id) return;
+  clearTimeout(diskTimer);
+  diskTimer = setTimeout(async () => {
+    const id = st.id; let gone = false;
+    for (const tab of st.tabs.filter(t => t.type === 'file' && !t.dirty)) {
+      let info;
+      try { info = await api(`${base()}/file?path=${q(tab.path)}`, { noPin: true }); } catch (e) { if (e.status === 404 && id === st.id && !tab.dirty && st.tabs.includes(tab)) { st.tabs.splice(st.tabs.indexOf(tab), 1); if (st.cur === tab.key) st.cur = st.tabs.at(-1)?.key || ''; gone = true; } continue; }
+      if (id !== st.id) return;
+      if (info.changedAt === tab.info.changedAt || tab.dirty) continue;
+      setText(tab, info);
+      if (st.cur === tab.key && !(tab.mode === 'edit' && tab.editor)) renderViewer();
+    }
+    if (gone) { renderTabs(); renderViewer(); }
+    for (const dir of [...st.tree.keys()]) { if (id !== st.id) return; await loadFolder(dir); }
+    if (id === st.id && st.side === 'files' && !st.search && !els.side.contains(document.activeElement)) renderFiles();
+  }, wait);
+}
+
+// ---- lists over the screen
+
+const FILES_HINT = 'Type > for commands';
+function showFiles(query = '') {
+  if (!inView()) return;
+  const id = st.id, recent = st.tabs.filter(t => t.type === 'file').map(t => t.path);
+  openList({ title: 'Open a file: type a few letters of its name', ico: 'file', query, hint: FILES_HINT, empty: 'This folder has no files.', turn: v => (v.startsWith('>') ? () => showCommands(v.slice(1)) : null),
+    items: api(`/api/ide/${id}/files`).then(({ files }) => {
+      const item = f => ({ text: f.path, file: true, ico: 'file', tag: f.private ? 'private' : '', run: () => openFile(f.path) }), open = new Set(recent);
+      return [...files.filter(f => open.has(f.path)), ...files.filter(f => !open.has(f.path))].map(item);
+    }) });
+}
+
+function showCommands(query = '') {
+  if (!inView()) return;
+  const text = openText(), tab = curTab(), c = text?.editor.chosen(), write = canWrite(), last = lastChanged(), press = key => () => root.querySelector(`[data-key="${key}"]`)?.click();
+  const cmd = (when, words, ico, run, keys) => (when ? { text: words, ico, run, keys } : null);
+  const asks = c?.text.trim() && !text.info.sensitive;
+  openList({ title: 'What do you want to do?', ico: 'tools', query, items: [
+    cmd(asks, 'Explain the chosen code', 'info', () => askChosen(text, c, 'explain')),
+    cmd(asks && write, 'Change the chosen code...', 'pencil', () => askChosen(text, c, 'change')),
+    cmd(asks, 'Find mistakes in the chosen code', 'search', () => askChosen(text, c, 'mistakes')),
+    cmd(true, 'Open a file', 'file', () => showFiles(), 'Ctrl+P'),
+    cmd(true, 'Run the tests', 'check', () => showTests(true)),
+    cmd(tests.state(), 'Show the last test result', 'check', () => showTests()),
+    cmd(last, 'Review what the last answer changed', 'eye', () => openReview(last?.jobId)),
+    cmd(text && c.name, `Go to where "${c?.name}" is made`, 'right', () => goToName(c.name, text.path, c.line), 'F12'),
+    cmd(text && c.name, `Find where "${c?.name}" is used`, 'search', () => showUses(c.name, text.path, c.line), 'Shift+F12'),
+    cmd(text, 'Show the outline of this file', 'trend', () => showOutline(), 'Ctrl+Shift+O'),
+    cmd(text, 'Find in this file', 'search', () => { text.finding = true; renderViewer(); }, 'Ctrl+F'),
+    cmd(text?.dirty && write, 'Save this file', 'save', () => saveTab(text), 'Ctrl+S'),
+    cmd(tab, 'Close this tab', 'cross', () => closeTab(tab)),
+    cmd(true, 'Search in all files', 'search', () => { if (cols.sideShut) setCols({ sideShut: false }); st.side = 'files'; st.search = null; renderSide(); els.side.querySelector('#ws-q')?.focus(); }),
+    cmd(true, 'Show what changed since the last saved version', 'history', () => { if (cols.sideShut) setCols({ sideShut: false }); st.side = 'changes'; renderSide(); loadGit().then(renderSide); }),
+    cmd(write, 'New file', 'plus', () => newItem(null, newPlace(), false)),
+    cmd(write, 'New folder', 'folder', () => newItem(null, newPlace(), true)),
+    cmd(true, 'Kept versions of files', 'history', () => keptVersions()),
+    cmd(true, 'Ask Atlas something', 'try', () => askAbout({ words: '' })),
+    cmd(true, term.isOpen() ? 'Hide the Commands panel' : 'Show the Commands panel', 'terminal', () => term.el.querySelector('[data-key="term-toggle"]')?.click()),
+    cmd(true, cols.sideShut ? 'Show the files column' : 'Hide the files column', 'left', () => setCols({ sideShut: !cols.sideShut })),
+    cmd(true, cols.askShut ? 'Show the Ask Atlas column' : 'Hide the Ask Atlas column', 'right', () => setCols({ askShut: !cols.askShut })),
+    cmd(true, 'Change what Atlas may do in this folder', 'lock', press('ws-mode')),
+    cmd(true, 'What Atlas learned', 'info', () => learned()),
+    cmd(true, 'Add another folder', 'folder', press('ws-add')),
+  ].filter(Boolean) });
+}
+
+const KIND_WORD = { function: 'function', method: 'function', class: 'class', type: 'type', constant: 'constant', variable: 'variable', module: 'module', property: 'property', macro: 'macro' };
+
+function showOutline() {
+  const tab = openText(); if (!tab || !inView()) return;
+  openList({ title: `What is in ${tab.title}`, ico: 'trend', empty: 'Atlas found no functions or other names in this file.', items: api(`/api/ide/${st.id}/outline?path=${q(tab.path)}`).then(o => {
+    if (!o.known) throw new Error('This file is not in the code map. It may not be code, or it may be too large.');
+    return o.names.map(n => ({ text: n.name, code: true, ico: n.kind === 'class' || n.kind === 'type' ? 'store' : 'right', deep: !!n.in, sub: `${KIND_WORD[n.kind] || n.kind}, line ${n.line}`, run: () => openFile(tab.path, n.line) }));
+  }) });
+}
+
+const asPlace = p => ({ text: p.text || `line ${p.line}`, find: `${p.path} ${p.text}`, code: true, ico: 'file', sub: `${p.path}, line ${p.line}`, run: () => openFile(p.path, p.line) });
+const lookUp = (name, path, line) => api(`/api/ide/${st.id}/name?name=${q(name)}&path=${q(path)}&line=${line}`);
+
+/** Goes to where a name is made. More than one place it can be: they are listed. */
+async function goToName(name, path, line) {
+  let got; try { got = await lookUp(name, path, line); } catch (e) { if (!e.cancelled) toast(e.message, true); return; }
+  if (!got.made.length) { toast(`"${name}" is not made in this project. It may come from a package, or it is a word of the language.`); return; }
+  // Pressed at the very place it is made: then where it is used is what helps.
+  if (got.made.length === 1 && got.made[0].path === path && got.made[0].line === line) { placesOf(name, got); return; }
+  if (got.made.length === 1) { await openFile(got.made[0].path, got.made[0].line); return; }
+  openList({ title: `"${name}" is made in ${plural(got.made.length, 'place')}`, ico: 'right', items: got.made.map(asPlace) });
+}
+async function showUses(name, path, line) {
+  try { placesOf(name, await lookUp(name, path, line)); } catch (e) { if (!e.cancelled) toast(e.message, true); }
+}
+function placesOf(name, got) {
+  const l = got.uses.map(u => ({ ...asPlace(u), tag: u.maybe ? 'maybe' : '' }));
+  openList({ title: got.uses.length ? `"${name}" is used in ${plural(got.uses.length + got.more, 'place')}` : `Where "${name}" is used`, ico: 'search', empty: got.made.length ? `"${name}" is not used anywhere else in this project.` : `"${name}" is not made in this project, so Atlas does not follow it.`, items: l });
+}
+
+// ---- the small bar on chosen code
+
+const ASK = { explain: l => `Explain ${l} in plain words.`, change: l => `In ${l}, change this: `, mistakes: l => `Look for mistakes in ${l}. Say what is wrong and how to put it right.` };
+function askChosen(tab, c, what) { const l = `${c.from === c.to ? `line ${c.from}` : `lines ${c.from} to ${c.to}`} of ${tab.path}`; askAbout({ path: tab.path, from: c.from, to: c.to, text: c.text, words: ASK[what](l) }); }
+/** Nothing of a private file goes to a model, so there the bar only finds the way. */
+function choices(tab, c) {
+  const b = (key, ico, text, run) => h('button', { type: 'button', class: 'wi-bar-btn', 'data-key': key, onclick: run }, icon(ico, 15), h('span', { text }));
+  return [
+    ...(tab.info.sensitive ? [] : [b('sel-explain', 'info', 'Explain', () => askChosen(tab, c, 'explain')), canWrite() ? b('sel-change', 'pencil', 'Change this...', () => askChosen(tab, c, 'change')) : null, b('sel-mistakes', 'search', 'Find mistakes', () => askChosen(tab, c, 'mistakes'))]),
+    ...(c.name && !tab.info.sensitive ? [b('sel-made', 'right', 'Where it is made', () => goToName(c.name, tab.path, c.line)), b('sel-uses', 'trend', 'Where it is used', () => showUses(c.name, tab.path, c.line))] : []),
+  ].filter(Boolean);
+}
+
+/** The keys of the Workspace. They count only while it is on screen and no box is open. */
+function shortcut(e) {
+  if (e.defaultPrevented || e.altKey || e.isComposing) return;
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  const does = ctrl && k === 'p' ? (e.shiftKey ? () => showCommands() : () => showFiles()) : ctrl && e.shiftKey && k === 'o' ? showOutline : e.key === 'F12' && !ctrl ? () => {
+    const tab = openText(), c = tab?.editor.chosen(); if (!c?.name) return;
+    if (e.shiftKey) showUses(c.name, tab.path, c.line); else goToName(c.name, tab.path, c.line);
+  } : null;
+  if (!does || !inView() || (e.key === 'F12' && !openText())) return;
+  if (document.querySelector('dialog[open]') && !listOpen()) return;
+  e.preventDefault(); does();
+}
+
+/**
+ * Puts a request about a piece of code in the question box, ready to be sent or finished. Nothing is sent by itself.
+ * path, from, to, text: the file, the lines and the code it is about. words: what stands in the box.
+ */
+export function askAbout({ path = '', from = 0, to = 0, text = '', words = '' }) {
+  if (cols.askShut && !cols.askWide) setCols({ askShut: false });
+  const box = els.askForm?.querySelector('textarea'); if (!box) return;
+  // Words that are there already stay, and the new ones go under them.
+  const had = box.value.trim();
+  if (words) box.value = had && had !== words.trim() ? `${had}\n\n${words}` : words;
+  box.dispatchEvent(new Event('input', { bubbles: true }));
+  box.focus({ preventScroll: true }); box.setSelectionRange(box.value.length, box.value.length); box.scrollTop = box.scrollHeight;
 }
 
 // ---------------- Ask Atlas ----------------
