@@ -133,7 +133,7 @@ export const part: Part = {
         watch: { type: 'array', items: { type: 'string' }, description: WATCH_SAYS },
         timeoutSeconds: { type: 'integer', description: 'Stop after this many seconds. 300 if left out (60 with "only"), 600 at most.' },
       } },
-      available: () => core.parts.terminal.term.where().some((w: any) => w.allowed),
+      available: ctx => core.parts.terminal.usable(ctx),
       // Nothing would be run (no tests, or packages are missing): there is nothing to ask about. run() below then starts nothing.
       noAsk: (args, ctx) => !planOf(args, ctx).check,
       trustKey(args, ctx) { const p = planOf(args, ctx); return p.check ? door.key(p.w!.id, p.check.command, ctx, p.check.from) : null; },
@@ -187,12 +187,13 @@ export const part: Part = {
 
     /** CodeForge's one turn in an answer. early: in the middle of the work. Null: it did not take this, or was stopped. */
     const forge = async (job: Job, ctx: ToolCtx, w: Workspace, early: boolean): Promise<Forged | null> => {
-      const t = of(job.id), red = t.red!, c = projectOf(w.id).checks.find(x => x.what === 'tests')!, command = forThisPc(c.command); t.forged = true;
+      const t = of(job.id), red = t.red!, c = projectOf(w.id).checks.find(x => x.what === 'tests')!, command = forThisPc(c.command); t.forged = true; core.parts.realTasks?.firstEnd(job);
       const f: Forged = await core.parts.codeforge.repair(job, ctx, {
         early, failed: (last.get(w.id) ?? []).map(x => x.file ?? '').filter(Boolean),
         all: (signal: AbortSignal) => trial(w, c, command, { ...ctx, signal }),
         prove: async () => { await core.tools.call({ id: `codeforge_${job.id}`, name: 'check_project', args: {} }, ctx); return !t.dirty && !t.red; },
       });
+      core.parts.realTasks?.forged(job, f);
       if (ctx.signal.aborted || !f.mine) return null;
       if (!f.say) { t.dirty = false; t.red = red; t.gave = red.key; }
       return f;
@@ -205,6 +206,8 @@ export const part: Part = {
 
     core.parts.checks = {
       python: pythonHere,
+      /** Another project lies in this workspace now: what failed before says nothing about it. */
+      forget(workspaceId: string) { last.delete(workspaceId); },
       /** Does this project have tests that can run? */
       runs: (workspaceId: string): boolean => !!whole(workspaceId),
       project: projectOf,

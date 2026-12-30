@@ -10,7 +10,7 @@ import net from 'node:net';
 import type http from 'node:http';
 import { EventEmitter } from 'node:events';
 import type { Store } from '../store.ts';
-import type { Jobs, Job } from '../jobs.ts';
+import { BENCH_SPACE, type Jobs, type Job } from '../jobs.ts';
 import type { Governor } from '../governor.ts';
 import type { BrainRegistry } from '../brains/registry.ts';
 import type { Brain, ChatMessage } from '../brains/types.ts';
@@ -420,6 +420,7 @@ export class Mesh extends EventEmitter {
   // ---------- learning from what happened
 
   private finished(j: Job) {
+    if (j.space === BENCH_SPACE) return;                // done to measure something, not for anybody
     const id = j.awayId ?? j.brainId, b = this.d.brains.get(id), node = b?.pool?.peerId ?? '';
     if (!node && this.here(b) && j.runMs > 0) this.worked.push({ at: Date.now(), ms: j.runMs });
     if (!b || !j.sized || j.result === 'stopped' || j.refused) return;

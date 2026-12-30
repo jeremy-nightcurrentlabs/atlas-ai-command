@@ -38,7 +38,7 @@ export type Job = {
   state: JobState;
   createdAt: number; finishedAt?: number;
   // request (content: held in memory and in the checkpoint only while unfinished)
-  messages?: ChatMessage[]; maxTokens?: number; temperature?: number;
+  messages?: ChatMessage[]; maxTokens?: number; temperature?: number; seed?: number;
   useTools?: boolean | string[];   // may the brain use tools for this request: all it is allowed, or only the named ones
   workspaceId?: string;            // the workspace the request is about, if any
   tool?: { name: string; title: string; state: 'asking' | 'working'; own?: boolean };   // the tool in use right now, for the screens. own: something Atlas does itself, in its own words
@@ -109,7 +109,7 @@ export type Job = {
 
 export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; codeforge?: boolean; after?: unknown;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; codeforge?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -173,6 +173,8 @@ const ROUNDS_MOST = 100, ROUNDS_MORE = 20, STILL_MOVING = 10;
 export const STEP_SPACE = 'door step';
 /** Where the questions of a game are written. The answers are in them, so the door never shows this work to the person who asked. */
 export const GAME_SPACE = 'home game';
+/** Tasks that are only done to measure how well a model does (see parts/real-tasks.ts). Nothing is learned from them, and they are not taken up again after a restart. */
+export const BENCH_SPACE = 'benchmark';
 
 const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does not understand tools refuses
 const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools (see toolbox.ts)
@@ -249,6 +251,7 @@ export class Jobs extends EventEmitter {
     if (pics) this.shown.takeIn(job.id, job.messages);       // the pictures stay in memory; the turns keep a key
     job.maxTokens = maxTokens;
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
+    if (Number.isInteger(a.seed)) job.seed = a.seed;
     if (a.later) job.later = true;
     if (a.check === true) job.check = true;
     if (a.codeforge === true) job.codeforge = true;
@@ -384,12 +387,13 @@ export class Jobs extends EventEmitter {
       const brain = this.d.brain(r.brain_id);
       let cp: any = null;
       try { cp = JSON.parse(r.checkpoint ?? 'null'); } catch { /* unreadable checkpoint */ }
-      if (!brain || !cp || cp.helperOf) {
+      if (!brain || !cp || cp.helperOf || r.space === BENCH_SPACE) {
         // It cannot be continued. Record that, so no job ever disappears without a trace.
         const lost: Job = { id: r.id, kind: r.kind, userId: r.user_id, space: r.space, brainId: r.brain_id, brainName: brain?.row.name ?? 'a brain that was removed', priority: r.priority,
           state: 'queued', createdAt: r.created_at, partial: '', thinking: false, tokensIn: cp?.tokensIn ?? 0, tokensOut: cp?.tokensOut ?? 0, pictures: 0,
           waitMs: cp?.waitMs ?? 0, runMs: cp?.runMs ?? 0, pauses: cp?.pauses ?? 0, restarts: 0, retries: 0, detail: '', toolSteps: 0 };
         if (cp?.helperOf) this.finish(lost, 'stopped', 'a helper: the request it worked for starts it again');
+        else if (r.space === BENCH_SPACE) this.finish(lost, 'stopped', 'a benchmark: this task is done again when it goes on');
         else this.finish(lost, 'failed', brain ? 'its saved place could not be read after a restart' : 'its brain was removed before it could continue');
         continue;
       }
@@ -509,7 +513,8 @@ export class Jobs extends EventEmitter {
         grant = await this.d.governor.acquire({ id: job.id, brainId: judge?.row.id ?? job.awayId ?? job.brainId, userId: job.userId, priority: job.priority, front, partOf: !!job.helperOf, since: job.createdAt });
       } catch (e) {
         job.ticketLive = false;
-        if (this.closing) return;
+        // A helper is ended also now: the answer it works for waits for it, and Atlas would never close.
+        if (this.closing && !job.helperOf) return;
         job.waitMs += Date.now() - job.waitingSince;
         const msg = (e as Error).message;
         if (job.awayId && !job.result && !job.stopAsked) {
@@ -668,7 +673,7 @@ export class Jobs extends EventEmitter {
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
             try {
-              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, effort: job.effort, maxTokens: job.maxTokens, temperature: job.temperature,
+              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, effort: job.effort, maxTokens: job.maxTokens, temperature: job.temperature, seed: job.seed,
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },

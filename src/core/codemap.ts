@@ -674,7 +674,7 @@ export class CodeMaps {
 
   /** Takes away the maps of workspaces the owner has removed. */
   prune() {
-    const ids = new Set(this.d.workspaces.list().map(w => w.id));
+    const ids = new Set(this.d.workspaces.all().map(w => w.id));
     let names: string[] = []; try { names = fs.readdirSync(this.dir); } catch { return; }
     for (const n of names) {
       const id = n.replace(/\.json$/, '').replace(/\.\d+\.tmp$/, '');
@@ -682,6 +682,9 @@ export class CodeMaps {
     }
     for (const id of [...this.cache.keys()]) if (!ids.has(id)) this.cache.delete(id);
   }
+
+  /** Other files lie there now: what was known of them does not count any more. */
+  async forget(id: string) { await this.running.get(id)?.catch(() => null); this.cache.delete(id); fs.rmSync(this.file(id), { force: true }); }
 
   /** The map as last saved, without looking at the files again. */
   peek(id: string): CodeMap | null {
@@ -799,7 +802,8 @@ export class CodeMaps {
       resolveImports(map);
       if (this.stopper.signal.aborted) throw new Error('Stopped.');
       // The workspace may have been removed while this was being built.
-      if (this.d.workspaces.list().some(x => x.id === w.id)) {
+      if (this.d.workspaces.guest?.id === w.id) this.cache.set(w.id, map);
+      else if (this.d.workspaces.list().some(x => x.id === w.id)) {
         fs.mkdirSync(this.dir, { recursive: true });
         writeFileAtomic(this.file(w.id), JSON.stringify(map));
         this.cache.set(w.id, map);

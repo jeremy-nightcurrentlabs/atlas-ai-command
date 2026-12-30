@@ -134,7 +134,7 @@ test('every part of CodeForge is off at first and has a switch of its own', asyn
     assert.deepEqual((await call('GET')).body.on, { runtime: false, second: false, adapters: false, benchmarks: false });
     assert.deepEqual((await call('POST', { adapters: true })).body.on, { runtime: false, second: false, adapters: true, benchmarks: false });
     // The Workspace reads it here to show its switch.
-    const live: any = await (await fetch(`${rig.core.url}/api/state`, { headers: { Authorization: `Bearer ${rig.core.token}` } })).json(); assert.equal(live.parts.codeforge.on.adapters, true); assert.match(fs.readFileSync(path.join(import.meta.dirname, '../src/ui/workspace.js'), 'utf8'), /live\.state\?\.parts\?\.codeforge\?\.on\.runtime/);
+    const live: any = await (await fetch(`${rig.core.url}/api/state`, { headers: { Authorization: `Bearer ${rig.core.token}` } })).json(); assert.equal(live.parts.codeforge.on.adapters, true); assert.match(fs.readFileSync(path.join(import.meta.dirname, '../src/ui/workspace.js'), 'utf8'), /live\.state\?\.parts\?\.codeforge\?\.on\?\.runtime/);
     for (const bad of [{}, { training: true }, { runtime: 'yes' }, []]) assert.equal((await call('POST', bad)).status, 400);
     assert.equal(rig.core.parts.codeforge.on('adapters'), true); assert.equal(rig.core.parts.codeforge.on('runtime'), false);
   } finally { await rig.close(); }

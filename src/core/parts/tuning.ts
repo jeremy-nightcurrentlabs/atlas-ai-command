@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
 import type { Part, PartDeps } from '../parts.ts';
-import type { Job } from '../jobs.ts';
+import { BENCH_SPACE, type Job } from '../jobs.ts';
 import { BASIC, bigger, fileMb, planCtx, sizes } from '../context.ts';
 import { askServer, planOllama } from '../servers.ts';
 import { answerRoom } from '../toolbox.ts';
@@ -168,7 +168,7 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
       void run(id, true);
     }, o.restMs ?? REST_MS); t.unref(); waiting.set(id, t);
   };
-  const ended = (job: Job) => { const b = brains.get(job.brainId); if (job.kind !== 'text' || !mine(b)) return; later(job.brainId); if (Date.now() - (told.get(job.brainId) ?? 0) > ASK_AGAIN_MS) void learn(b); };
+  const ended = (job: Job) => { const b = brains.get(job.brainId); if (job.kind !== 'text' || job.space === BENCH_SPACE || !mine(b)) return; later(job.brainId); if (Date.now() - (told.get(job.brainId) ?? 0) > ASK_AGAIN_MS) void learn(b); };
   core.jobs.on('finished', ended);
 
   // ---------- the screen

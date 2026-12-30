@@ -23,7 +23,9 @@ export class BrainRegistry {
   }
   /** Set by the pool: brains lent by other PCs. They are offered next to the owner's own, and are never kept in the database. */
   extra: { get(id: string): Brain | undefined; list(): Brain[] } | null = null;
-  get = (id: string) => this.map.get(id) ?? this.extra?.get(id);
+  /** One that is on no list and never saved: a model with the settings a benchmark compares (see parts/real-tasks.ts). */
+  guest: Brain | null = null;
+  get = (id: string) => this.map.get(id) ?? (this.guest?.row.id === id ? this.guest : this.extra?.get(id));
   list(): Brain[] { return [...this.map.values(), ...(this.extra?.list() ?? [])]; }
 
   add(input: { name: string; kind: BrainKind; config: Record<string, any> }, who = 'owner'): Brain {

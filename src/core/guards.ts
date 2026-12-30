@@ -60,6 +60,8 @@ export class Guards extends EventEmitter {
   private store: Store;
   private timer: NodeJS.Timeout | null = null;
   private wasLifted = '';
+  /** While a benchmark runs: the folder Atlas made for it (see parts/real-tasks.ts). The owner started it, and nothing else of theirs lies there. */
+  bench: string | null = null;
   constructor(store: Store) { super(); this.store = store; this.wasLifted = this.now().map(g => g.id).join(); this.wait(); }
   close() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
 
@@ -79,7 +81,8 @@ export class Guards extends EventEmitter {
    * May a yes the owner gave for a whole workspace ("work freely here") count for this request? The same limits as for
    * lifting: asked by the owner on this PC's screens, not planned for later, and not by a model on another PC.
    */
-  mayBeFree(ctx: Pick<ToolCtx, 'isOwner' | 'remote' | 'space' | 'later'>): boolean {
+  mayBeFree(ctx: Pick<ToolCtx, 'isOwner' | 'remote' | 'space' | 'later' | 'workspaceId'>): boolean {
+    if (this.bench && ctx.workspaceId === this.bench) return ctx.isOwner && !ctx.remote;
     return ctx.isOwner && !ctx.later && SCREENS.has(ctx.space) && (!ctx.remote || this.lifted('remote', ctx));
   }
   /** Is this work of a model on another PC, under the stricter rules? */

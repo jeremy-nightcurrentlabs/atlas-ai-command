@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS measured (brain_id TEXT PRIMARY KEY, vram_mb INTEGER 
 `;
 
 /** What people other than the owner chose for themselves. That it changed is noted, never what it is. */
-const PRIVATE = ['home.places', 'reminders.zones', 'channels.brainChoice'];
+const PRIVATE = ['home.places', 'reminders.zones', 'channels.brainChoice', 'academy.probeHistory.v1'];
 export class Store {
   db: DatabaseSync;
   constructor(file: string) {

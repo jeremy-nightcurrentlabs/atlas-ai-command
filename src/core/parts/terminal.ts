@@ -23,7 +23,7 @@ const RUN = '/api/terminal/runs/([0-9a-f]{12})';
 
 /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
 function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
-  const all = core.workspaces.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
+  const all = core.workspaces.listFor(ctx).filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
   const want = typeof value === 'string' && value.trim() ? value.trim() : ctx.workspaceId;
   const names = core.guards.strict(ctx) ? '' : all.length ? `The workspaces are: ${all.map(w => `"${w.name}"`).join(', ')}.` : 'No workspace has been added yet.';
   if (!want) throw new Error(`Say which workspace. ${names}`);
@@ -116,6 +116,8 @@ export const part: Part = {
 
     core.parts.terminal = {
       allowed: (workspaceId: string) => term.allowed(workspaceId),
+      /** Is there a workspace this request may run commands in? */
+      usable: (ctx: ToolCtx) => (core.workspaces.guest && ctx.workspaceId === core.workspaces.guest.id) || term.where().some(w => w.allowed),
       allow: (workspaceId: string) => term.setAllowed(workspaceId, true),
       rights: (workspaceId: string, ctx: ToolCtx) => term.rightsNow(workspaceId, how(ctx)),
       find: (value: unknown, ctx: ToolCtx) => findWorkspace(core, value, ctx),
@@ -213,7 +215,7 @@ export const part: Part = {
         watch: { type: 'array', items: { type: 'string' }, description: WATCH_SAYS },
         timeoutSeconds: { type: 'integer', description: 'Stop the command after this many seconds. 120 if left out, 600 at most.' },
       } },
-      available: () => term.where().some(w => w.allowed),
+      available: ctx => core.parts.terminal.usable(ctx),
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       noAsk: (args, ctx) => !!better(args, ctx),
       trustKey: (args, ctx) => door.key(args.workspace, typed(args), ctx, eyes(args)),

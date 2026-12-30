@@ -112,13 +112,22 @@ export class Workspaces {
     if (changed) this.save(stored);
     return out;
   }
+  /**
+   * A folder Atlas made for itself, where a benchmark has its tasks done (see parts/real-tasks.ts). It is on no list and never saved.
+   * Work that is about it sees it and no other, and no other work sees it.
+   */
+  guest: Workspace | null = null;
+  /** The workspaces a request may name. */
+  listFor(ctx?: { workspaceId?: string }): (Workspace & { exists: boolean; why?: string })[] { return this.guest && ctx?.workspaceId === this.guest.id ? [this.seen(this.guest)] : this.list(); }
+  /** Every folder a command may be at work in. */
+  all(): (Workspace & { exists: boolean; why?: string })[] { return this.guest ? [...this.list(), this.seen(this.guest)] : this.list(); }
   /** Can this core see the folder at all (as opposed to being refused)? */
   private visible(p: string): boolean {
     try { realPath(p); fs.readdirSync(p); return true; } catch { return false; }
   }
   private save(list: Workspace[]) { this.d.store.setSetting('workspaces', list.map(({ id, name, path: p, write, addedAt, waiting, wide, free }) => ({ id, name, path: p, write, addedAt, ...(free && write ? { free: true } : {}), ...(wide ? { wide: true } : {}), ...(waiting ? { waiting: true } : {}) }))); }
   get(id: string): Workspace {
-    const w = this.list().find(x => x.id === id);
+    const w = this.listFor({ workspaceId: id }).find(x => x.id === id);
     if (!w) throw new WsError(404, 'That workspace does not exist');
     if (w.waiting) throw new WsError(403, w.why ?? WAITING_WORDS);
     if (w.wide && !w.exists && w.why) throw new WsError(403, w.why);

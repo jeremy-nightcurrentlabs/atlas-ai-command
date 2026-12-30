@@ -26,6 +26,7 @@ export type ChatRequest = {
   tools?: ToolSpec[];           // tools the brain may ask for in this answer
   maxTokens?: number;
   temperature?: number;
+  seed?: number;                // the same one gives the same choices of words where the server can do that; without it they differ each time
   effort?: Effort;              // how much there is to think about, for a model that knows levels (see effort.ts)
   think?: boolean;              // false: answer at once, without a hidden thinking phase, where the model can
 };

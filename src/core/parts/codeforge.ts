@@ -151,6 +151,7 @@ function install(d: PartDeps) {
     if (!l.length || l.some(([k, v]) => !SWITCHES.includes(k as Switch) || typeof v !== 'boolean')) throw fail(400, 'Choose what to turn on or off');
     for (const [k, v] of l) core.store.setSetting(`codeforge.${k}`, v);
     core.parts.adapters?.apply();
+    core.parts.benchmarks?.checkOpen?.();
     changed(); return view();
   };
 

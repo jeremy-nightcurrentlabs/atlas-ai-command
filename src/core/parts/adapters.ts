@@ -25,6 +25,12 @@ export type Score = { runId: string; at: number; brainName: string; finished: bo
 export const passed = (s: Score, v: { sha256: string }, mark: string, strength: number): boolean =>
   s.finished === true && s.against?.adapter?.verdict === 'better' && s.lora?.sha256 === v.sha256 && s.lora.mark === mark && s.lora.strength === strength;
 
+// Comparison history is newest first. A later failure supersedes an earlier pass.
+function latestPassed(all: Score[], v: Version, mark: string, strength: number) {
+  const latest = all.find(s => s.finished === true && s.lora?.sha256 === v.sha256 && s.lora.mark === mark && s.lora.strength === strength);
+  return !!latest && passed(latest, v, mark, strength);
+}
+
 export const part: Part = {
   name: 'adapters',
   install({ core, routes, readJson, pin, fail, changed }) {
@@ -36,7 +42,7 @@ export const part: Part = {
     const laid = (id: string, v: Version, model: string, mark: string, strength: number) => ({ loraPath: store.file(v), lora: { id: refOf(id, v.version), version: v.version, sha256: v.sha256, mark, strength, model } satisfies Laid });
 
     /** The strengths at which it passed with this model. */
-    const strengths = (all: Score[], v: Version, mark: string | null) => STRENGTHS.filter(n => mark !== null && all.some(s => passed(s, v, mark, n)));
+    const strengths = (all: Score[], v: Version, mark: string | null) => STRENGTHS.filter(n => mark !== null && latestPassed(all, v, mark, n));
 
     /** Why what is on for this brain can no longer be used, or null. */
     const wrong = (b: Brain, a: Active): string | null => {
@@ -70,7 +76,7 @@ export const part: Part = {
           const all = scores(refOf(a.id, v.version)).filter(s => s.lora?.sha256 === v.sha256), fit = list.filter(({ b }) => fits(store.file(v), b.row.config.modelPath));
           return { version: v.version, bytes: v.bytes, sha256: v.sha256, addedAt: v.addedAt, info: v.info, fits: fit.map(({ b }) => b.row.id),
             passed: Object.fromEntries(fit.map(({ b, mark }) => [b.row.id, strengths(all, v, mark)])),
-            scores: all.map(s => ({ runId: s.runId, at: s.at, brainName: s.brainName, finished: s.finished, tasks: s.tasks, strength: s.lora!.strength, setups: s.setups, against: s.against })) };
+            scores: all.map(s => ({ runId: s.runId, at: s.at, brainName: s.brainName, models: fit.filter(x => x.mark === s.lora!.mark).map(x => x.b.row.id), finished: s.finished, tasks: s.tasks, strength: s.lora!.strength, setups: s.setups, against: s.against })) };
         }) })) };
     };
 
@@ -117,7 +123,7 @@ export const part: Part = {
       if (!store.whole(v)) throw fail(409, 'The file of this version is missing or was changed, so it cannot be used.');
       if (!fits(store.file(v), b.row.config.modelPath)) throw fail(409, 'This adapter was made for another model.');
       const mark = markOf(b); if (!mark) throw fail(409, 'The model file cannot be read just now.');
-      if (!scores(refOf(a.id, v.version)).some(s => passed(s, v, mark, x.strength))) throw fail(409, 'This version has not passed a test with this brain at this strength, so it stays off.');
+      if (!latestPassed(scores(refOf(a.id, v.version)), v, mark, x.strength)) throw fail(409, 'This version has not passed a test with this brain at this strength, so it stays off.');
       const was = kept.on[b.row.id];
       kept.on[b.row.id] = { id: a.id, version: v.version, sha256: v.sha256, strength: x.strength, mark, model: b.row.config.modelPath, approvedAt: Date.now() }; delete kept.problems[b.row.id];
       store.note(a, { what: was?.id === a.id && was.version > v.version ? 'back' : 'on', version: v.version, brain: b.row.name, strength: x.strength });
@@ -137,6 +143,29 @@ export const part: Part = {
 
     core.parts.adapters = {
       apply, view,
+      academyEntry(hash: string) {
+        for (const a of kept.adapters) {
+          const v = a.versions.find(item => item.sha256 === hash);
+          if (v) {
+            const ref = refOf(a.id, v.version);
+            return { ref, name: a.name, version: v.version, active: on() ? usedBy(a.id, v.version) : [],
+              result: core.parts.benchmarks?.summaryFor?.(ref, hash) };
+          }
+        }
+        return null;
+      },
+      // Use the same GGUF validation and store as a manual import. Keep the original in Academy.
+      addAcademy(bytes: Buffer, name: string) {
+        needOn();
+        const file = path.join(store.dir, `${crypto.randomUUID()}.part`);
+        try {
+          fs.writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 });
+          const x = store.add(file, name);
+          core.store.logChange('owner', `adapter added: ${x.adapter.name}, version ${x.version.version}`, null, x.version.sha256);
+          changed();
+        } catch (e) { throw fail(400, (e as Error).message); }
+        finally { fs.rmSync(file, { force: true }); }
+      },
       /** For the comparisons: every version that fits this brain, tested or not. */
       forBenchmark(brainId: string) { const b = brains.get(brainId); return !on() || !mine(b) ? [] : kept.adapters.flatMap(a => a.versions.filter(v => fits(store.file(v), b.row.config.modelPath)).map(v => ({ id: refOf(a.id, v.version), name: a.name, version: v.version }))); },
       /** For the comparisons: a copy of a brain's settings with only this adapter, or with none. It changes no brain and turns nothing on. */

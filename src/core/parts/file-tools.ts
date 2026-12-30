@@ -55,7 +55,7 @@ function withLines(hits: Hit[]): string {
 
 function tools(core: Core): ToolDef[] {
   const ws = core.workspaces;
-  const here = (ctx?: ToolCtx) => ws.list().filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
+  const here = (ctx?: ToolCtx) => ws.listFor(ctx).filter(w => w.exists && (!w.wide || core.guards.lifted('folders', ctx)));
 
   /** The workspace a brain means: by id, or by name whatever the capitals, or the one the request is about. */
   const find = (value: unknown, ctx: ToolCtx) => {
@@ -88,7 +88,7 @@ function tools(core: Core): ToolDef[] {
   };
   const notPrivate = (id: string, p: unknown, ctx: ToolCtx) => { if (isPrivate(id, p, ctx)) throw new Error(PRIVATE); };
 
-  const anyWorkspace = () => here().length > 0;
+  const anyWorkspace = (ctx?: ToolCtx) => here(ctx).length > 0;
   // Trying out pages: one at a time, and only where the window of Atlas is installed.
   const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
   // The checks of a list are many and short: some of them run side by side.
@@ -176,7 +176,7 @@ function tools(core: Core): ToolDef[] {
   };
   /** Who else uses what is declared differently now. It names other files, so a model on another PC is not told. */
   const others = (w: { id: string }, p: string, was: string, now: string, ctx: ToolCtx) => (ctx.remote ? '' : core.parts.codeMap?.changed(w.id, p, was, now) ?? '');
-  const anyChangeable = () => here().some(w => w.write);
+  const anyChangeable = (ctx?: ToolCtx) => here(ctx).some(w => w.write);
   // In a folder without a version history these can only fail, and saving asks the owner first: an answer waited five minutes for a yes that could not have helped.
   const history = (ctx: ToolCtx) => { if (!ctx.workspaceId) return true; try { return ws.hasHistory(ctx.workspaceId); } catch { return true; } };
   const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
@@ -286,7 +286,7 @@ function tools(core: Core): ToolDef[] {
       description: 'Opens an HTML file of a workspace in a closed browser without internet, does the steps you give and tells you, after each one, what the page shows, whether anything besides the text changed, what can be heard, and which faults it reported. Use it after every change to a web page or a game, before you say it is finished. Try each thing it should do. Every call opens the page anew with nothing saved, so make the entries you need in the same call. Steps: "press ArrowLeft x3" (or Enter, Space, a letter, "press Ctrl+Z"), "hold ArrowRight 800", "click New game" (the words on it, a CSS selector or "120,200"), "double click Milk", "right click Milk", "hover Menu", "drag Milk to #done" (with the real mouse; both are named as in click; or "drag .knob by 40,0"), "type hello in #name" (or in the field with that label; it replaces what stood there, and "type \"\" in #name" empties it; a date as 2026-12-31, and for a list the choice), "wait 500" (milliseconds; the clock of the page stands still between the steps, so it moves on by exactly this, and by 300 with a press or a click), "look" (a picture of the page at that moment, for models that can see; without it you get one of the end), "js score" (gives the value of any script expression; it may also set things up, such as an almost finished game; never put test code into the file itself), "watch 114: word, list.length" (from then on you see these values each time line 114 runs, or "watch app.js 20: total" for another file; give it before the step that runs the line), "watch errors" (from then on also errors that the page catches itself). When a value is wrong and you do not see why at once, watch the lines it comes through: that shows it in one trial, and reading the code again does not.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The page, for example "game.html".' },
         steps: { type: 'array', items: { type: 'string' }, description: `What to do on the page, in order, up to ${MOST_STEPS}. For example ["click New game", "press ArrowLeft", "js score"]. "click js [ball.x, ball.y]" clicks where a script says something is, and "reload" opens the page again with what it saved. Leave out to only open it.` } } },
-      available: ctx => !!room && anyWorkspace() && !ctx.remote,
+      available: ctx => !!room && anyWorkspace(ctx) && !ctx.remote,
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the page', MAX_PATH), steps = parseSteps(args.steps);
@@ -432,7 +432,7 @@ function tools(core: Core): ToolDef[] {
     }),
 
     look({
-      available: ctx => anyWorkspace() && history(ctx),
+      available: ctx => anyWorkspace(ctx) && history(ctx),
       name: 'file_history', title: 'See what has changed',
       description: 'Says where a workspace stands in its version history: the branch it is on and which files were added, changed or deleted since the last saved version. Use it before save_version, or to see what work is unsaved. Use show_changes to see the changes inside one file.',
       parameters: { type: 'object', properties: { workspace: WORKSPACE } },
@@ -450,7 +450,7 @@ function tools(core: Core): ToolDef[] {
     }),
 
     look({
-      available: ctx => anyWorkspace() && history(ctx),
+      available: ctx => anyWorkspace(ctx) && history(ctx),
       name: 'show_changes', title: 'See the changes in a file',
       description: 'Shows what changed inside one file since the last saved version, as removed lines (starting with -) and added lines (starting with +). Use it to review work before saving a version. Files that usually hold passwords are never shown.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file to compare with its last saved version.' } } },
@@ -470,7 +470,7 @@ function tools(core: Core): ToolDef[] {
     }),
 
     change({
-      available: ctx => anyChangeable() && history(ctx),
+      available: ctx => anyChangeable(ctx) && history(ctx),
       name: 'save_version', title: 'Save a version',
       description: 'Saves a version of everything that has changed in a workspace into its version history, with a short note saying what changed (a commit of all changes). Use it when a piece of work is finished and the person wants it kept. It does not send anything anywhere. Use file_history first to see what would be saved.',
       parameters: { type: 'object', required: ['message'], properties: { workspace: WORKSPACE, message: { type: 'string', description: `A short note saying what changed, up to ${MAX_NOTE} characters.` } } },

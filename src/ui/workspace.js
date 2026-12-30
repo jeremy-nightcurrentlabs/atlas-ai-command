@@ -86,7 +86,8 @@ export function init(rootEl, liveBus) {
   // Tools: what the brain is using for the answer being written, and whether tools are switched on at all.
   let toolsSeen;
   live.on('state', s2 => {
-    if (loaded && s2?.toolsOn !== toolsSeen) { toolsSeen = s2?.toolsOn; renderAskForm(); }
+    const availability = `${s2?.toolsOn}|${s2?.parts?.codeforge?.on?.runtime}`;
+    if (loaded && availability !== toolsSeen) { toolsSeen = availability; renderAskForm(); }
     const t = st.ask.jobId && st.ask.turns.find(x => x.jobId === st.ask.jobId);
     if (!t || t.done) return;
     const j = (s2?.jobs || []).find(x => x.id === t.jobId);
@@ -1181,11 +1182,41 @@ const texters = () => { const l = (live.state?.brains || []).filter(b => b.caps?
 const askChoices = () => { const l = texters(); return l.length && live.state?.auto?.text !== false ? [AUTO, ...l] : l; };
 const ASK_BRAIN = 'atlas.ws.brain';
 const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
-function forgeSwitch(b) {
-  if (!canForge(b) || !canWrite() || !live.state?.parts?.codeforge?.on.runtime) return null;
-  return h('label', { class: 'check-line ws-forge', for: 'ws-forge', title: 'If tests of your project still fail at the end, CodeForge repairs the code instead of Atlas. Atlas must be allowed to run the tests without asking you. This is new, and not yet proven to be better.' },
-    h('input', { type: 'checkbox', role: 'switch', id: 'ws-forge', 'data-key': 'ws-forge', checked: forges(b.id), onchange: e => { setForge(b.id, e.target.checked); if (e.target.checked && !askTools) toast('CodeForge works when "Let Atlas use tools" is on.'); } }),
-    h('span', { translate: 'no', text: 'CodeForge' }));
+function forgeBlocker() {
+  const brain = texters().find(b => b.id === st.ask.brainId);
+  if (!canForge(brain)) return 'For CodeForge, choose a model on this PC under “Answered by”.';
+  if (!live.state?.parts?.codeforge?.on?.runtime) return 'CodeForge is off on this PC.';
+  if (!canWrite()) return 'Code repair is unavailable in read-only folders.';
+  return '';
+}
+function codingMode(useLine, checkLine, enabled) {
+  const reason = forgeBlocker();
+  const id = st.ask.brainId;
+  const active = enabled && !reason && forges(id);
+  const setup = (title, explanation, path, body, then) => h('button', {
+    type: 'button', class: 'btn small', text: title,
+    onclick: e => act(e.currentTarget, async () => {
+      if (!await confirmBox(title + '?', explanation, title, false)) return;
+      await api(path, {method: 'POST', body, pinFor: title});
+      then();
+      renderAskForm();
+    }),
+  });
+  const runtime = live.state?.parts?.codeforge?.on?.runtime;
+  const status = !enabled ? 'Tools off' : active ? 'Tools + CodeForge' : canWrite() ? 'Tools on' : 'Look only';
+  return h('details', { class: 'ws-coding', open: els.askForm.querySelector('.ws-coding')?.open },
+    h('summary', { 'data-key': 'ws-coding' }, 'Coding mode · ', status),
+    h('div', { class: 'ws-ask-ticks' }, useLine, checkLine,
+      live.state?.toolsOn === false && setup('Enable tools', 'Enable tools across Atlas and for Workspace? Existing folder permissions and approval rules still apply.',
+        '/api/tools/settings', {enabled: true}, () => { askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); }),
+      enabled && runtime === false && canWrite() && canForge(texters().find(b => b.id === id)) &&
+        setup('Enable code repair', 'Enable CodeForge repair on this PC and select it for this model? Existing model preferences resume. Folder permissions stay unchanged.',
+          '/api/codeforge', {runtime: true}, () => setForge(id, true)),
+      enabled && !reason ? h('label', { class: 'check-line ws-forge', for: 'ws-forge' },
+        h('input', { type: 'checkbox', role: 'switch', id: 'ws-forge', 'data-key': 'ws-forge', checked: active,
+          onchange: e => { setForge(id, e.target.checked); renderAskForm(); } }),
+        'Code repair (CodeForge)') : null,
+      enabled && h('span', { class: 'check-sub', text: reason || 'Retries fixes when tests can run without asking. Saved per model.' })));
 }
 const MAX_SEND = 60_000;
 // Pictures that go with the next request: pasted, dropped, chosen, or the picture that is open (ask-pictures.js).
@@ -1203,7 +1234,7 @@ function renderAskHead() {
         label(cols.askWide ? 'right' : 'left', cols.askWide ? 'Smaller' : 'Bigger', 15)),
       els.askFold),
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
-      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))), forgeSwitch(list.find(b => b.id === st.ask.brainId)))
+      h('select', { id: 'ws-brain', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.name }))))
       : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))),
     planLine(list.find(b => b.id === st.ask.brainId)));
 }
@@ -1235,7 +1266,7 @@ function renderAskForm() {
   const toolsOff = live.state?.toolsOn === false;
   const useLine = h('label', { class: `check-line use-tools${toolsOff ? ' is-off' : ''}`, for: 'ws-ask-tools' },
     h('input', { type: 'checkbox', id: 'ws-ask-tools', 'data-key': 'ws-ask-tools', checked: askTools && !toolsOff, disabled: toolsOff, onchange: e => { askTools = e.target.checked; window.atlasKeep.set('atlas.tools.ws', askTools ? '1' : ''); renderAskForm(); } }),
-    h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are switched off on the Tools screen.'
+    h('span', {}, 'Let Atlas use tools', h('span', { class: `check-sub${!toolsOff && !canWrite() ? ' look-only' : ''}`, 'data-key': 'ws-tools-sub', text: toolsOff ? 'Tools are off for this PC.'
       : !canWrite() ? 'This workspace is look only, so Atlas cannot make or change files here. Press Change above to allow it.'
         : ws()?.free ? 'It can then change files, run commands and test its work in this folder without asking you each time.'
         : 'It can then look through this workspace itself, and make or change files in it. It asks you first.' })));
@@ -1247,7 +1278,7 @@ function renderAskForm() {
       st.id && !running ? h('button', { type: 'button', class: 'linkish nowrap', 'data-key': 'ask-notes', title: 'Notes about this project that models read before every request here', onclick: e => openNotes(e.currentTarget) }, 'Project notes') : null),
     // The choices are for the next question, so while an answer is written the room goes to the answer.
     running ? null : quick, pointChips(), askPics.strip(), running ? null : askPics.word(live.state?.brains || [], st.ask.brainId, AUTO.id, id => { st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id); renderAskHead(); renderAskForm(); }),
-    input, askPics.buttons(openPicture()), h('div', { class: 'ws-ask-go' }, running ? h('span', { class: 'grow' }) : h('div', { class: 'ws-ask-ticks' }, useLine, checkLine), add, stop || send));
+    input, askPics.buttons(openPicture()), h('div', { class: 'ws-ask-go' }, running ? h('span', { class: 'grow' }) : codingMode(useLine, checkLine, askTools && !toolsOff), add, stop || send));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
   askPics.bind(els.askForm, input);
