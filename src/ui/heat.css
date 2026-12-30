@@ -17,14 +17,14 @@
 .heat-mark.warn { background: var(--pause); }
 .heat-mark.stop { background: var(--stop); }
 
-.heat-line[data-tone="stop"] { background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--surface-2); border-color: var(--stop); }
+.heat-line[data-tone="stop"] { background: linear-gradient(var(--stop-wash), var(--stop-wash)), var(--surface-2); border-color: color-mix(in srgb, var(--stop) 60%, var(--line-2)); }
 .heat-line[data-tone="stop"] > .ico { color: var(--stop); }
 .heat-line-acts { display: flex; gap: 8px; }
 :root.le720 .heat-go { display: none; }          /* a phone has little room, and the menu is in reach */
 .top-lines:has(> .heat-line:not([hidden])) { margin-bottom: 14px; }
 
-.heat-set { border: 1px solid var(--line-2); border-radius: var(--r-ctl); padding: 6px 14px 12px; margin: 14px 0 0; min-width: 0; }
-.heat-set legend { font-weight: 650; padding: 0 6px; margin-inline-start: -6px; }
+.heat-set { border: 0; border-top: 1px solid var(--line); padding: 4px 0 0; margin: 16px 0 0; min-width: 0; }
+.heat-set legend { font-weight: 600; padding: 0; padding-inline-end: 10px; }
 .heat-pair { display: flex; flex-wrap: wrap; gap: 6px 26px; }
 .heat-pair .field { margin: 6px 0 0; }
 .heat-in { display: flex; align-items: center; gap: 8px; color: var(--text-2); }

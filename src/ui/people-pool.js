@@ -2,6 +2,7 @@
 // Off until the owner turns it on. Everything here asks the core and shows its words as they are.
 import { h, swap, api, act, toast, confirmBox, modal, ago, plural } from './util.js';
 import { icon } from './icons.js';
+import { yesNo, rowFold, factsLine } from './people.js';
 import { option } from './safety.js';
 import * as linking from './link.js';
 import * as split from './people-split.js';
@@ -10,6 +11,7 @@ import { timeBox, leftNode, isLifted } from './guards.js';
 let root, live;
 let view = null, error = '';
 let draft = { name: '', link: '', code: '', both: false }, addError = '', adding = false;
+const opened = new Set();     // the PCs whose settings are open
 let timer = 0;
 const els = {};
 
@@ -18,22 +20,22 @@ const PRIVACY = 'The owner of the PC that runs a request could see it. Pool only
 
 export function init(el, l) {
   root = el; live = l;
-  els.card = h('div', { class: 'panel choice-card', id: 'pool-card' });
+  els.card = h('div', { class: 'panel', id: 'pool-card' });
   els.choices = h('div', { class: 'panel', id: 'pool-choices' });
-  els.list = h('div', { class: 'panel', id: 'pool-list' });
-  els.add = h('div', { class: 'panel', id: 'pool-add' });
-  els.how = h('div', { class: 'panel', id: 'pool-how' });
+  els.list = h('div', { class: 'panel flush', id: 'pool-list' });
+  els.add = h('div', { id: 'pool-add' });
+  els.how = h('div', { id: 'pool-how' });
   els.split = h('div', { class: 'panel', id: 'pool-split' });
   els.link = h('div', { class: 'panel', id: 'pool-link' });
   linking.panel(els.link, l, () => load());
   // The way with a link and a code stays, for a PC that cannot be found or whose Atlas is older.
-  const code = h('details', { class: 'panel people-steps pool-by-code', 'data-key': 'pool-by-code' }, h('summary', {}, h('span', { text: 'Link with a code instead' }), h('span', { class: 'check-more', text: 'For a PC somewhere else, or with an older Atlas' })),
+  const code = h('details', { class: 'panel flush people-steps pool-by-code', 'data-key': 'pool-by-code' }, h('summary', {}, h('span', { text: 'Link with a code instead' }), h('span', { class: 'check-more', text: 'For a PC somewhere else, or with an older Atlas' })),
     h('div', { class: 'pool-grid' }, els.add, els.how));
   els.on = h('div', { class: 'pool-on' }, els.list, els.choices, code);
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Pool' }),
       h('p', { class: 'lead', text: 'Share work between this PC and other PCs that run Atlas.' })),
-    els.link, els.on, els.split, els.card);
+    h('div', { class: 'stack' }, els.link, els.on, els.split, els.card));
   split.init(els.split, l);
   let seen = '';
   live.on('state', st => { const k = JSON.stringify(st.pool || null); if (k !== seen) { seen = k; later(); } });
@@ -76,13 +78,8 @@ function renderCard() {
       render();
     });
   };
-  swap(els.card,
-    h('h2', { class: 'question', id: 'q-pool', text: 'Share work with other PCs?' }),
-    h('p', { class: 'question-sub', text: ABOUT }),
-    h('p', { class: 'note' }, icon('eye', 18), h('span', { text: PRIVACY })),
-    h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-pool' },
-      option(!on, 'No', 'Atlas contacts no other PC.', 'Safest', 'pool-off', btn => set(false, btn)),
-      option(on, 'Yes, with the PCs I add', 'You choose each PC, and what may go to it.', '', 'pool-on', btn => set(true, btn))));
+  swap(els.card, yesNo('q-pool', 'Share work with other PCs?', on ? PRIVACY : ABOUT, on, ['pool-on', 'pool-off'], set),
+    on ? null : h('p', { class: 'note' }, icon('eye', 18), h('span', { text: PRIVACY })));
 }
 
 function renderChoices() {
@@ -129,19 +126,25 @@ function peerRow(p) {
     ['Waiting there', p.reachable ? plural(p.waiting || 0, 'request') + (p.running ? `, ${p.running} running` : '') : 'Not known'],
     ['Last checked', p.checkedAt ? ago(p.checkedAt) : 'Not yet'],
   ];
-  return h('li', { class: 'pool-pc' },
-    h('div', { class: 'person-top' },
-      h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 18)),
-      h('span', { class: 'person-name', text: p.name }),
-      h('span', { class: `pill pool-words ${tone}`, role: 'status', text: words })),
-    h('dl', { class: 'person-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))),
-    h('p', { class: 'row-sub detail-only' }, 'Its link: ', h('span', { class: 'mono', text: p.link })),
+  const [set, fold] = rowFold(opened, p.id, 'pool-set-' + p.id, p.name, renderList, () => [
     h('div', { class: 'pool-lends' },
       h('span', { class: 'row-sub', text: lends.length ? 'Brains it lends you:' : p.reachable ? 'No model there that this PC may use yet. Add one on that PC. If it has one, its owner chooses who may use it in the group your PC is in.' : 'Its models are not known, because it does not answer.' }),
       lends.length ? h('ul', { class: 'pool-brains' }, lends.map(b => h('li', {}, icon(b.kind === 'picture' ? 'picture' : 'try', 15), h('span', { class: 'strong', text: b.name }), h('span', { class: 'row-sub', text: b.kind === 'picture' ? 'draws pictures' : 'writes answers' }), h('span', { class: 'row-sub mono detail-only', text: b.model || '' })))) : null),
     view.auto ? autoLine(p) : null,
     handsPart(p),
-    h('div', { class: 'row wrap person-acts' }, check, renameBtn(p), remove));
+    h('p', { class: 'row-sub detail-only' }, 'Its link: ', h('span', { class: 'mono', text: p.link })),
+    h('div', { class: 'row wrap person-acts' }, check, renameBtn(p), remove)]);
+  return h('li', { class: 'who' },
+    h('div', { class: 'who-head' },
+      h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 17)),
+      h('div', { class: 'who-words' },
+        h('div', { class: 'who-name' }, h('strong', { class: 'person-name', text: p.name }), h('span', { class: `pill pool-words ${tone}`, role: 'status', text: words })),
+        lends.length ? h('div', { class: 'who-lends' }, h('span', { class: 'sr-only', text: 'Brains it lends you:' }), h('span', { class: 'bname', text: lends.map(b => b.name).join(', ') })) : null,
+        factsLine(facts),
+        // What was allowed stays in sight, also while the settings are folded.
+        p.hands?.on ? h('div', { class: 'who-allowed' }, icon('unlock', 14), h('span', { text: `Models on ${p.name} may work on your files` })) : null),
+      h('div', { class: 'who-acts' }, set)),
+    fold);
 }
 
 // ---------------- may models on that PC work on the files of this one ----------------
@@ -237,8 +240,8 @@ function renderList() {
   swap(els.list,
     h('div', { class: 'panel-head' }, h('h2', { text: 'PCs in your pool' }), h('span', { class: 'panel-meta', text: peers.length ? `${up} of ${plural(peers.length, 'PC')} answering` : 'none yet' })),
     peers.length
-      ? h('ul', { class: 'people-rows' }, peers.map(peerRow))
-      : h('div', { class: 'empty pool-empty' }, h('p', { class: 'strong', text: 'No PC yet.' }),
+      ? h('ul', { class: 'who-rows' }, peers.map(peerRow))
+      : h('div', { class: 'empty pool-empty who-empty' }, h('p', { class: 'strong', text: 'No PC yet.' }),
         h('p', { text: 'Press "Link another PC" above, and the same button on the other PC.' })));
 }
 
@@ -250,7 +253,7 @@ function renderAdd() {
   for (const [el, k] of [[name, 'name'], [link, 'link'], [code, 'code']]) el.addEventListener('input', () => { d[k] = el.value; });
   const both = h('input', { type: 'checkbox', id: 'pool-both', 'data-key': 'pool-both', checked: !!d.both });
   both.addEventListener('change', () => { d.both = both.checked; });
-  const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'pool-add-go', disabled: adding }, icon('plus', 17), h('span', { text: adding ? 'Asking the other PC...' : 'Add this PC' }));
+  const go = h('button', { type: 'submit', class: 'btn', 'data-key': 'pool-add-go', disabled: adding }, icon('plus', 17), h('span', { text: adding ? 'Asking the other PC...' : 'Add this PC' }));
   const form = h('form', { class: 'pool-add-form', novalidate: '' },
     h('div', { class: 'field' }, h('label', { for: 'pool-name', text: 'A name for the other PC' }), name, h('span', { class: 'hint', text: 'You choose it. It is what you will see in your lists.' })),
     h('div', { class: 'field' }, h('label', { for: 'pool-link', text: 'The link the other PC shows' }), link, h('span', { class: 'hint', text: 'Its owner finds it on the People tab, under "How do people reach this computer?".' })),

@@ -11,6 +11,8 @@ let view = null, door = null, error = '';
 let fresh = null;            // the invitation just made: its code is shown once, here, until put away
 let pickAddress = false;     // the owner is choosing which private address to use
 let inviteDraft = { name: '', groupId: '', days: 7, pc: false, both: false }, inviteError = '';
+let inviting = false;        // the form for a new invitation is open
+const opened = new Set();    // the people whose settings are open
 let timer = 0;
 const els = {};
 
@@ -28,20 +30,42 @@ export async function copyText(text, what) {
 }
 const copyBtn = (text, what, key) => h('button', { type: 'button', class: 'btn small nowrap', 'data-key': key, onclick: () => copyText(text, what) }, icon('copy', 16), h('span', { text: 'Copy' }));
 
+/** A question with two answers, as one row: the words at the left, the two buttons at the right. */
+export function yesNo(id, title, sub, on, keys, set, words = ['Yes', 'No']) {
+  const pick = (to, word, key) => {
+    const b = h('button', { type: 'button', class: `seg-btn${on === to ? ' on' : ''}`, role: 'radio', 'aria-checked': on === to ? 'true' : 'false', 'data-key': key, text: word });
+    b.addEventListener('click', () => { if (on !== to) set(to, b); });
+    return b;
+  };
+  return h('div', { class: 'people-ask' }, h('div', { class: 'grow' }, h('h2', { class: 'question', id, text: title }), h('p', { class: 'question-sub', text: sub })),
+    h('div', { class: 'seg-buttons', role: 'radiogroup', 'aria-labelledby': id }, pick(true, words[0], keys[0]), pick(false, words[1], keys[1])));
+}
+
+/** The button that opens what can be set for one row, and the part it opens. */
+export function rowFold(set, id, key, name, draw, parts) {
+  const open = set.has(id), box = 'fold-' + key;
+  const btn = h('button', { type: 'button', class: 'btn small ghost who-set', 'data-key': key, 'aria-expanded': String(open), 'aria-controls': box, 'aria-label': `Settings of ${name}`, onclick: () => { if (open) set.delete(id); else set.add(id); draw(); } },
+    icon('sliders', 15), h('span', { text: 'Settings' }));
+  return [btn, h('div', { class: 'who-fold', id: box, hidden: !open }, open ? parts() : null)];
+}
+export const factsLine = facts => h('dl', { class: 'who-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))));
+
 export function init(el, l) {
   root = el; live = l;
-  els.take = h('div', { class: 'panel choice-card', id: 'people-take' });
-  els.door = h('div', { class: 'panel choice-card', id: 'people-door' });
+  els.open = h('button', { type: 'button', class: 'btn primary small people-add', 'data-key': 'invite-open', 'aria-expanded': 'false', 'aria-controls': 'people-invite', onclick: () => showInvite(!inviting) }, icon('plus', 15), h('span', { text: 'Invite someone' }));
+  els.note = h('div', { class: 'people-note' });
+  els.take = h('div', { id: 'people-take' });
+  els.door = h('div', { id: 'people-door' });
+  els.reach = h('div', { class: 'panel', id: 'people-reach' }, els.take, els.door);
   els.phone = h('div', { class: 'panel', id: 'people-phone' });
-  els.list = h('div', { class: 'panel', id: 'people-list' });
-  els.invite = h('div', { class: 'panel', id: 'people-invite' });
+  els.list = h('div', { class: 'panel flush', id: 'people-list' });
+  els.invite = h('div', { class: 'panel', id: 'people-invite', hidden: true });
   els.groups = h('div', { class: 'panel', id: 'people-groups' });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'People' }),
+    h('div', { class: 'page-head' }, h('h1', { text: 'People' }), els.open,
       h('p', { class: 'lead', text: 'Who may use Atlas besides you, what they may do, and how they reach this computer.' })),
-    els.take, els.door, els.phone,
-    h('div', { class: 'people-grid' }, els.list, h('div', { class: 'stack' }, els.invite, els.groups)),
-    h('p', { class: 'people-honest' }, icon('info', 18), h('span', { text: 'People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.' })));
+    els.note, h('div', { class: 'stack' }, els.invite, els.list, els.reach,
+      h('div', { class: 'people-grid' }, els.groups, els.phone)));
   phone.init(els.phone, l, copyBtn, load);
   let seen = '';
   live.on('state', st => {
@@ -64,14 +88,25 @@ async function load() {
 }
 
 function render() {
-  const parts = [els.door, els.phone, els.list, els.invite, els.groups];
-  if (!view || !door) {
-    swap(els.take, error ? h('p', { class: 'note bad', text: error }) : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
-    for (const p of parts) p.hidden = true;
-    return;
-  }
-  for (const p of parts) p.hidden = false;
-  renderTake(); renderDoor(); renderList(); renderInvite(); renderGroups();
+  const parts = [els.list, els.reach, els.phone, els.groups];
+  const ready = !!view && !!door;
+  swap(els.note, error ? h('p', { class: 'note bad', text: error }) : ready ? null : h('p', { class: 'working', text: 'Reading who may use Atlas...' }));
+  els.open.hidden = !ready; els.invite.hidden = !ready || !inviting;
+  for (const p of parts) p.hidden = !ready;
+  if (!ready) return;
+  renderTake(); renderDoor(); renderList(); renderGroups();
+  if (inviting) renderInvite();
+}
+
+/** The form for an invitation is there only while it is wanted. */
+function showInvite(on) {
+  inviting = on;
+  els.open.setAttribute('aria-expanded', String(on)); els.open.classList.toggle('primary', !on);
+  els.invite.hidden = !on;
+  if (!on) { els.open.focus({ preventScroll: true }); return; }
+  renderInvite();
+  els.invite.scrollIntoView({ block: 'nearest' });
+  els.invite.querySelector(fresh ? '.people-code' : '#inv-name')?.focus({ preventScroll: true });
 }
 
 const groupName = id => view.groups.find(g => g.id === id)?.name || 'No group';
@@ -89,12 +124,7 @@ function renderTake() {
       await load();
     });
   };
-  swap(els.take,
-    h('h2', { class: 'question', id: 'q-take', text: 'Take requests from other people?' }),
-    h('p', { class: 'question-sub', text: 'This is the one switch over everyone else. Turn it off and only you can use Atlas, whoever is invited.' }),
-    h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-take' },
-      option(on, 'Yes, from people I invited', 'They wait their turn behind your own work.', '', 'take-on', btn => set(true, btn)),
-      option(!on, 'No, only me', 'Everyone else is told the owner is not taking requests.', 'Safest', 'take-off', btn => set(false, btn))));
+  swap(els.take, yesNo('q-take', 'Take requests from other people?', on ? 'They wait their turn behind your own work.' : 'Everyone else is told the owner is not taking requests.', on, ['take-on', 'take-off'], set));
 }
 
 // ---------------- how people reach this rig ----------------
@@ -170,7 +200,7 @@ function renderDoor() {
           h('span', {}, h('span', { class: 'strong mono', text: a.address }), h('span', { class: 'row-sub', text: a.words })));
       }))
       : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'This computer has no other private network address right now. Connect to your home network or your VPN first.' }));
-    const go = h('button', { type: 'button', class: 'btn primary', 'data-key': 'door-address-go', disabled: !others.length }, h('span', { text: mode === 'address' ? 'Use this address' : 'Open the door on this address' }));
+    const go = h('button', { type: 'button', class: 'btn', 'data-key': 'door-address-go', disabled: !others.length }, h('span', { text: mode === 'address' ? 'Use this address' : 'Open the door on this address' }));
     go.addEventListener('click', async () => {
       const a = others.find(x => x.address === chosen);
       if (!a) return;
@@ -276,13 +306,11 @@ function personRow(p) {
     btn.addEventListener('click', () => fn(btn));
     return btn;
   };
+  const pause = owner ? null : p.paused
+    ? b('p-resume', 'open', 'Resume', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: false } }); toast(`${p.name} can use Atlas again.`); await load(); }), 'ghost')
+    : b('p-pause', 'paused', 'Pause', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: true } }); toast(`${p.name} is paused. They are told the owner has paused their use.`); await load(); }), 'ghost');
   const acts = [];
-  if (!owner) {
-    acts.push(p.paused
-      ? b('p-resume', 'open', 'Resume', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: false } }); toast(`${p.name} can use Atlas again.`); await load(); }))
-      : b('p-pause', 'paused', 'Pause', btn => act(btn, async () => { await api(`/api/people/${p.id}`, { method: 'PATCH', body: { paused: true } }); toast(`${p.name} is paused. They are told the owner has paused their use.`); await load(); })));
-    acts.push(b('p-group', 'people', 'Change group', async () => done(await chooseGroup(p), `${p.name} was moved.`)));
-  }
+  if (!owner) acts.push(b('p-group', 'people', 'Change group', async () => done(await chooseGroup(p), `${p.name} was moved.`)));
   if (!owner && detailed()) acts.push(b('p-pc', 'server', p.pc ? 'This is a person, not a PC' : 'This is a PC in a pool', btn => act(btn, async () => {
     await api(`/api/people/${p.id}`, { method: 'PATCH', body: { pc: !p.pc }, pinFor: p.pc ? `mark ${p.name} as a person` : `mark ${p.name} as a PC` });
     toast(p.pc ? `Saved: ${p.name} counts as a person.` : `Saved: ${p.name} counts as another PC. What it sends here is never passed on to a third PC.`); await load();
@@ -306,27 +334,41 @@ function personRow(p) {
   const facts = owner
     ? [['Used today', plural(p.today, 'request')]]
     : [['Group', groupName(p.groupId)], ['Used today', plural(p.today, 'request')], ['Last seen', p.lastSeen ? ago(p.lastSeen) : 'Not yet'], ['Signed in on', p.keys ? plural(p.keys, 'device') : 'No device']];
-  return h('li', { class: `person${p.paused ? ' is-paused' : ''}` },
-    h('div', { class: 'person-top' },
-      h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon(owner ? 'key' : p.pc ? 'server' : 'people', 18)),
-      h('span', { class: 'person-name', text: p.name }),
-      owner ? h('span', { class: 'tag', text: 'You, the owner' }) : null,
-      p.pc ? pcTag() : null,
-      p.paused ? h('span', { class: 'pill pause' }, icon('paused', 13), 'Paused by you') : null),
-    h('dl', { class: 'person-facts' }, facts.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v })))),
+  const [set, fold] = rowFold(opened, p.id, 'p-set-' + p.id, p.name, renderList, () => [
+    h('p', { class: 'row-sub', text: p.pc ? `${p.name} is another PC in a pool. It sends requests here for its owner.` : owner ? 'Link a chat name: so Atlas knows it is you when you write to it from a chat app.' : `Link a chat name: so ${p.name} can write to Atlas from a chat app. Set chat up first on the Chat tab.` }),
     handles.length ? h('div', { class: 'person-handles detail-only' }, h('span', { class: 'row-sub', text: 'Chat names:' }), handles) : null,
     handles.length ? h('p', { class: 'row-sub simple-only', text: `${plural(handles.length, 'chat name')} linked. Open Detailed view to see or unlink.` }) : null,
-    h('div', { class: 'row wrap person-acts' }, acts),
-    p.pc ? h('p', { class: 'row-sub person-help', text: `${p.name} is another PC in a pool. It sends requests here for its owner.` }) : h('p', { class: 'row-sub person-help', text: owner ? 'Link a chat name: so Atlas knows it is you when you write to it from a chat app.' : `Link a chat name: so ${p.name} can write to Atlas from a chat app. Set chat up first on the Chat tab.` }));
+    h('div', { class: 'row wrap person-acts' }, acts)]);
+  return h('li', { class: `who${p.paused ? ' is-paused' : ''}` },
+    h('div', { class: 'who-head' },
+      h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon(owner ? 'key' : p.pc ? 'server' : 'people', 17)),
+      h('div', { class: 'who-words' },
+        h('div', { class: 'who-name' }, h('strong', { class: 'person-name', text: p.name }), owner ? h('span', { class: 'tag', text: 'You, the owner' }) : null, p.pc ? pcTag() : null,
+          p.paused ? h('span', { class: 'pill pause' }, icon('paused', 13), 'Paused by you') : null),
+        factsLine(facts)),
+      h('div', { class: 'who-acts' }, pause, set)),
+    fold);
 }
 
 function renderList() {
-  const people = view.people || [];
+  const people = view.people || [], invites = view.invites || [];
   const others = people.filter(p => p.role !== 'owner').length;
   swap(els.list,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'People' }), h('span', { class: 'panel-meta', text: others ? plural(others, 'person', 'people') + ' besides you' : 'only you so far' })),
-    h('ul', { class: 'people-rows' }, people.map(personRow)),
-    others ? null : h('p', { class: 'empty', text: 'Nobody else yet. Make an invitation, and the person appears here when they have used it.' }));
+    others && !view.othersAllowed ? h('p', { class: 'note warn pad' }, icon('warn', 18), h('span', { text: 'Everyone else is told the owner is not taking requests.' })) : null,
+    h('ul', { class: 'who-rows', 'aria-label': 'People' }, people.map(personRow)),
+    others || invites.length ? null : h('p', { class: 'empty who-empty', text: 'Nobody else yet. Make an invitation, and the person appears here when they have used it.' }),
+    invites.length ? [h('h2', { class: 'who-title', text: 'Invitations not used yet' }), h('ul', { class: 'who-rows' }, invites.map(inviteRow))] : null);
+}
+
+function inviteRow(i) {
+  const cancel = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'inv-cancel-' + i.id, 'aria-label': `Cancel the invitation for ${i.name}` }, h('span', { text: 'Cancel' }));
+  cancel.addEventListener('click', async () => {
+    if (!(await confirmBox(`Cancel the invitation for ${i.name}?`, 'Its code stops working at once.', 'Cancel the invitation'))) return;
+    act(cancel, async () => { await api(`/api/people/invites/${i.id}`, { method: 'DELETE' }); toast('The invitation is cancelled.'); if (fresh && fresh.name === i.name) fresh = null; await load(); });
+  });
+  return h('li', { class: 'who' }, h('div', { class: 'who-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('clock', 17)),
+    h('div', { class: 'who-words' }, h('div', { class: 'who-name' }, h('strong', { class: 'person-name', text: i.name }), i.pc ? pcTag() : null), h('div', { class: 'row-sub', text: `${groupName(i.groupId)}. Works until ${when(i.expiresAt)}.` })),
+    h('div', { class: 'who-acts' }, cancel)));
 }
 
 // ---------------- invitations ----------------
@@ -343,6 +385,7 @@ function renderInvite() {
     h('span', { class: 'check-sub', text: 'This PC may then also send work there. It needs a yes on both sides: the other owner ticks the same box when typing the code.' })));
   pc.addEventListener('change', () => { bothLine.hidden = !pc.checked; });
   const read = () => { d.both = both.checked; d.name = name.value; d.groupId = group.value; d.days = days.value; d.pc = pc.checked; };
+  for (const el of [name, group, days, pc, both]) el.addEventListener('input', () => read());
   const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'inv-go' }, icon('plus', 17), h('span', { text: 'Make the invitation' }));
   const form = h('form', { class: 'people-invite-form', novalidate: '' },
     h('div', { class: 'field' }, h('label', { for: 'inv-name', text: 'Who is it for?' }), name),
@@ -379,29 +422,17 @@ function renderInvite() {
       h('div', { class: 'people-code-row' }, h('span', { class: 'people-code mono', tabindex: '-1', id: 'inv-code', text: fresh.code }), copyBtn(fresh.code, 'The code', 'inv-copy-code')),
       door.open
         ? h('div', { class: 'people-link' }, h('span', { class: 'mono', text: link }), copyBtn(link, 'The link', 'inv-copy-link'))
-        : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'There is no link yet, because the door is closed. Open it above, under "How do people reach this computer?", then send them the link shown there.' })),
+        : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'There is no link yet, because the door is closed. Open it below, under "How do people reach this computer?", then send them the link shown there.' })),
       fresh.pc || !door.open ? null : !door.encrypted ? plainWarning('inv') : door.plainNetwork ? h('p', { class: 'row-sub', text: 'Tell them: ' + FIRST_TIME }) : null,
       h('p', { class: 'row-sub', text: `Atlas does not keep the code, so it cannot be shown again. It works until ${when(fresh.expiresAt)}. If it gets lost, cancel the invitation and make a new one.` }),
-      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', 'data-key': 'inv-done', onclick: () => { fresh = null; renderInvite(); } }, h('span', { text: 'I have sent it' }))));
+      h('div', { class: 'row end' }, h('button', { type: 'button', class: 'btn', 'data-key': 'inv-done', onclick: () => { fresh = null; showInvite(false); } }, h('span', { text: 'I have sent it' }))));
   }
 
-  const open = view.invites || [];
   swap(els.invite,
     h('div', { class: 'panel-head' }, h('h2', { text: 'Invite someone' })),
-    made,
-    h('p', { class: 'question-sub', text: 'An invitation is a code that works once. The person opens the link, types the code, and is signed in on that device.' }),
-    form,
-    h('h3', { class: 'people-sub', text: 'Invitations not used yet' }),
-    open.length
-      ? h('ul', { class: 'people-invites' }, open.map(i => {
-        const cancel = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'inv-cancel-' + i.id }, h('span', { text: 'Cancel' }));
-        cancel.addEventListener('click', async () => {
-          if (!(await confirmBox(`Cancel the invitation for ${i.name}?`, 'Its code stops working at once.', 'Cancel the invitation'))) return;
-          act(cancel, async () => { await api(`/api/people/invites/${i.id}`, { method: 'DELETE' }); toast('The invitation is cancelled.'); if (fresh && fresh.name === i.name) fresh = null; await load(); });
-        });
-        return h('li', {}, h('div', { class: 'grow' }, h('div', { class: 'strong' }, h('span', { text: i.name }), i.pc ? pcTag() : null), h('div', { class: 'row-sub', text: `${groupName(i.groupId)}. Works until ${when(i.expiresAt)}.` })), cancel);
-      }))
-      : h('p', { class: 'empty', text: 'None are waiting.' }));
+    made || [
+      h('p', { class: 'question-sub', text: 'An invitation is a code that works once. The person opens the link, types the code, and is signed in on that device.' }), form,
+      h('p', { class: 'people-honest' }, icon('info', 16), h('span', { text: 'People you invite can ask questions, make pictures and download files a model writes for them. They cannot see or change files on this PC, and they never see your settings, your work, or each other.' }))]);
 }
 
 // ---------------- groups ----------------
@@ -470,9 +501,9 @@ function renderGroups() {
     h('div', { class: 'panel-head' }, h('h2', { text: 'Groups' }), add),
     h('p', { class: 'question-sub', text: 'A group says what its people may use. Everyone you invite is in one group, so one group always stays.' }),
     h('ul', { class: 'people-groups' }, view.groups.map(g => {
-      const change = h('button', { type: 'button', class: 'btn small', 'data-key': 'g-edit-' + g.id }, icon('pencil', 15), h('span', { text: 'Change' }));
+      const change = h('button', { type: 'button', class: 'btn small ghost', 'aria-label': `Change the group "${g.name}"`, 'data-key': 'g-edit-' + g.id }, icon('pencil', 15), h('span', { text: 'Change' }));
       change.addEventListener('click', async () => after(await editGroup(g), 'The group was changed.'));
-      const del = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'g-del-' + g.id }, icon('remove', 15), h('span', { text: 'Delete' }));
+      const del = h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'g-del-' + g.id }, icon('remove', 15), h('span', { text: 'Delete' }));
       del.addEventListener('click', async () => {
         if (!(await confirmBox(`Delete the group "${g.name}"?`, 'A group can only be deleted when nobody is in it.', 'Delete the group'))) return;
         act(del, async () => { await api(`/api/groups/${g.id}`, { method: 'DELETE' }); toast('The group was deleted.'); await load(); });

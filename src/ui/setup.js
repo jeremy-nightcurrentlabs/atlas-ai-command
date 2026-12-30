@@ -52,16 +52,16 @@ export function init(el, l) {
   els.back.addEventListener('click', () => go(at - 1));
   els.skip = h('button', { type: 'button', class: 'btn ghost', 'data-key': 'setup-skip' }, h('span', { text: 'Skip for now' }));
   els.skip.addEventListener('click', () => next());
-  els.next = h('button', { type: 'button', class: 'btn primary big', 'data-key': 'setup-next' });
+  els.next = h('button', { type: 'button', class: 'btn primary', 'data-key': 'setup-next' });
   els.next.addEventListener('click', mainPress);
   box.append(
     h('header', { class: 'setup-bar' },
-      h('span', { class: 'setup-brand' }, mark(38), wordmark(15)),
+      h('span', { class: 'setup-brand' }, mark(28), wordmark(12)),
       h('span', { class: 'setup-title', text: 'Setup' }),
       h('div', { class: 'setup-bar-end' }, els.lamp, els.close)),
     h('nav', { class: 'setup-progress', 'aria-label': 'Steps of setup' }, els.steps, els.where),
     h('main', { class: 'setup-main' }, els.page),
-    h('footer', { class: 'setup-foot' }, els.back, h('span', { class: 'grow' }), els.skip, els.next));
+    h('footer', { class: 'setup-foot' }, h('div', { class: 'setup-foot-in' }, els.back, h('span', { class: 'grow' }), els.skip, els.next)));
   live.on('state', sync);
   live.on('connection', renderLamp);
   window.addEventListener('atlas-look', () => { if (open) renderPage(); });
@@ -134,7 +134,7 @@ function renderBanner() {
   banner.hidden = !showIt;
   if (!showIt) { if (banner.firstChild) swap(banner); return; }
   if (banner.firstChild) return;
-  const cont = h('button', { type: 'button', class: 'btn primary small', 'data-key': 'setup-continue' }, icon('wand', 16), h('span', { text: 'Continue setup' }));
+  const cont = h('button', { type: 'button', class: 'btn small', 'data-key': 'setup-continue' }, icon('wand', 16), h('span', { text: 'Continue setup' }));
   cont.addEventListener('click', () => start());
   const never = h('button', { type: 'button', class: 'btn small', 'data-key': 'setup-never', text: 'I am done with setup' });
   never.addEventListener('click', () => finish('', 'Setup is closed. To do it later, press "Run setup again" at the bottom of any screen.'));
@@ -192,8 +192,7 @@ function go(i, first) {
 function renderSteps() {
   if (!data) return;
   swap(els.steps, data.steps.map((s, i) => {
-    const b = h('button', { type: 'button', class: `setup-step${i === at ? ' now' : ''}${s.done && i !== at ? ' done' : ''}`, 'data-key': 'setup-step-' + s.id, 'aria-current': i === at ? 'step' : null },
-      h('span', { class: 'setup-dot', 'aria-hidden': 'true' }, s.done && i !== at ? icon('check', 13) : null),
+    const b = h('button', { type: 'button', class: `setup-step${i === at ? ' now' : ''}${s.done && i !== at ? ' done' : ''}`, 'data-key': 'setup-step-' + s.id, title: s.title + (s.done && i !== at ? ' (done)' : ''), 'aria-current': i === at ? 'step' : null },
       h('span', { class: 'setup-step-name', text: s.title }),
       h('span', { class: 'sr-only', text: i === at ? ' (you are here)' : s.done ? ' (done)' : s.optional ? ' (optional)' : '' }));
     b.addEventListener('click', () => { if (i !== at) go(i); });
@@ -239,10 +238,18 @@ function renderMain() {
   const words = working ? (w?.busy || 'Working...') : w ? w.words : at === 0 ? 'Start' : isLast() ? 'Start using Atlas' : id === 'connectors' && cnFailed ? 'Continue' : 'Next';
   swap(els.next, h('span', { text: words }), working ? null : icon(w ? 'check' : 'send', 17));
   els.next.classList.toggle('busy', working);
+  goldOnce();
   els.next.disabled = working; els.back.disabled = working; els.skip.disabled = working; els.close.disabled = working;
   if (working) els.next.setAttribute('aria-busy', 'true'); else els.next.removeAttribute('aria-busy');
   // "Skip for now" leaves the picks as they are, and says so while something is picked.
   swap(els.skip, h('span', { text: w && !working ? 'Skip without adding' : 'Skip for now' }));
+}
+
+/** One gold button at a time: while the page still offers its own (a download, a folder), Next stands back. */
+function goldOnce() {
+  const w = !!waiting();
+  for (const b of els.page.querySelectorAll('[data-gold]')) b.classList.toggle('primary', !w && !b.closest('.setup-add'));
+  els.next.classList.toggle('primary', !els.page.querySelector('.btn.primary:not(:disabled)'));
 }
 
 async function mainPress() {
@@ -312,7 +319,7 @@ function renderPage(keep) {
 }
 
 const head = (title, lead, more) => [h('h1', { text: title }), lead ? h('p', { class: 'setup-lead', text: lead }) : null, more ? h('p', { class: 'setup-more', text: more }) : null];
-const fact = (ico, label, value, sub) => h('li', { class: 'fact' }, icon(ico, 22),
+const fact = (ico, label, value, sub) => h('li', { class: 'fact' }, icon(ico, 20),
   h('div', {}, h('div', { class: 'fact-label', text: label }), h('div', { class: 'fact-value', text: value }), sub ? h('div', { class: 'fact-sub', text: sub }) : null));
 const tick = (text, kind = 'go') => h('p', { class: `setup-tick ${kind}` }, icon(kind === 'go' ? 'check' : kind === 'pause' ? 'warn' : 'info', 18), h('span', { text }));
 
@@ -381,7 +388,7 @@ function drawDownloads() {
         cancel);
       continue;
     }
-    const btn = h('button', { type: 'button', class: 'btn primary big', 'data-key': 'dl-go-' + keyOf(sg), disabled: !slot._canFetch }, icon('download', 19), h('span', { text: d?.state === 'failed' ? 'Try the download again' : slot._label }));
+    const btn = h('button', { type: 'button', class: 'btn primary', 'data-gold': '', 'data-key': 'dl-go-' + keyOf(sg), disabled: !slot._canFetch }, icon('download', 17), h('span', { text: d?.state === 'failed' ? 'Try the download again' : slot._label }));
     btn.addEventListener('click', () => act(btn, async () => {
       try {
         await api('/api/catalog/download', { method: 'POST', body: { id: sg.id, file: sg.file } });
@@ -398,6 +405,7 @@ function drawDownloads() {
       btn,
       slot._canFetch ? h('p', { class: 'setup-more', text: 'It is fetched once from the internet, checked, and then runs on this computer only.' }) : null);
   }
+  goldOnce();
 }
 
 // ---------------- adding a brain without leaving the guide ----------------
@@ -453,7 +461,7 @@ function storeBox() {
   const name = h('input', { type: 'text', id: 'setup-store-name', 'data-key': 'brain-store-name', value: draft.storeName, maxlength: 60, autocomplete: 'off' });
   name.addEventListener('input', () => { draft.storeName = name.value; });
   const picked = !!store[draft.pick];
-  const use = h('button', { type: 'button', class: 'btn primary', 'data-key': 'brain-store-use', disabled: !picked }, icon('check', 17), h('span', { text: 'Use this one' }));
+  const use = h('button', { type: 'button', class: 'btn', 'data-key': 'brain-store-use', disabled: !picked }, icon('check', 17), h('span', { text: 'Use this one' }));
   use.addEventListener('click', () => { const it = store[draft.pick]; if (it) useBrain(use, draft.storeName, { modelPath: it.modelPath, ctx: 8192, thinking: false }); });
   return h('div', { class: 'setup-waybox' },
     h('h3', { class: 'setup-way-title', id: 'setup-store-title', text: 'Models found on this PC' }),
@@ -477,7 +485,7 @@ function fileBox() {
   path.addEventListener('input', () => { const was = !!draft.filePath.trim(); draft.filePath = path.value; if (was !== !!path.value.trim()) renderMain(); });
   path.addEventListener('change', () => { if (!draft.fileName.trim() && path.value.trim()) { draft.fileName = friendlyName(path.value.trim().split(/[\\/]/).pop().replace(/\.gguf$/i, '')); name.value = draft.fileName; } });
   name.addEventListener('input', () => { draft.fileName = name.value; });
-  const use = h('button', { type: 'button', class: 'btn primary', 'data-key': 'brain-file-use' }, icon('check', 17), h('span', { text: 'Use this file' }));
+  const use = h('button', { type: 'button', class: 'btn', 'data-key': 'brain-file-use' }, icon('check', 17), h('span', { text: 'Use this file' }));
   use.addEventListener('click', () => {
     if (!draft.filePath.trim()) { draft.error = 'Type where the model file is first.'; renderPage(true); return; }
     useBrain(use, fileName(), { modelPath: draft.filePath.trim(), ctx: 8192 });
@@ -508,16 +516,16 @@ function segGroup(id, label, items, now, pick, inside) {
 const PAGES = {
   welcome() {
     return [
-      h('div', { class: 'setup-hero' }, mark(104)),
+      h('div', { class: 'setup-hero' }, mark(68)),
       h('h1', { class: 'setup-big', text: 'Welcome to Atlas' }),
       h('p', { class: 'setup-lead', text: 'Your own AI, running on your own computer.' }),
-      h('p', { class: 'setup-more', text: 'This short setup takes a few minutes. You can skip any part of it, and come back to it whenever you like.' }),
+      h('p', { class: 'setup-more', text: 'Pick a model, open a project, start building. You can skip any part of this.' }),
       h('div', { class: 'setup-look' },
         h('h2', { class: 'question', text: 'First, how would you like Atlas to look?' }),
         segGroup('setup-colours', 'Colours', [['night', 'Night', 'Always dark'], ['day', 'Day', 'Always light'], ['auto', 'Auto', `Follows ${SYSTEM}`]], window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 18)),
         segGroup('setup-size', 'Text size', [['smaller', 'Smaller', 11], ['small', 'Small', 13], ['normal', 'Normal', 15], ['large', 'Large', 18], ['larger', 'Larger', 21]], window.atlasLook.size(), v => window.atlasLook.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' })),
         h('div', { class: 'setup-look-group' }, h('label', { class: 'setup-look-label', for: 'setup-lang', text: 'Language' }), langPicker('setup-lang')),
-        h('p', { class: 'setup-more', text: 'You can change all of this at any time, at the top of every screen.' })),
+        h('p', { class: 'setup-more', text: 'You can change all of this at any time. Press "Display" in the menu.' })),
     ];
   },
 
@@ -537,7 +545,7 @@ const PAGES = {
       return b;
     };
     return [
-      head('Your computer', s.words, 'Atlas looked at this computer so it can suggest models that suit it.'),
+      head('Your computer', 'Atlas looked at this computer so it can suggest models that suit it.', g.found ? '' : s.words),
       h('ul', { class: 'facts setup-facts' },
         fact('card', 'Graphics card', g.found ? `${gb(g.totalMb)} of ${g.builtIn ? 'shared ' : ''}memory` : 'None found', g.found ? g.name : 'Models will run on the processor'),
         fact('chip', 'Memory', gb(hw.ramMb), `${gb(hw.ramFreeMb)} free now`),
@@ -556,7 +564,7 @@ const PAGES = {
     const other = h('button', { type: 'button', class: 'linkish', 'data-key': 'brain-other' }, 'See every model Atlas can download');
     other.addEventListener('click', () => { wantModels = true; toast('Fine. The Models screen opens when setup ends, so you can choose there.'); next(); });
     const server = h('button', { type: 'button', class: 'linkish', 'data-key': 'brain-server' }, 'Open the Brains screen');
-    server.addEventListener('click', () => leave('#/brains', 'This is the Brains screen. Use "Add a brain" below, then press "Continue setup" at the top.'));
+    server.addEventListener('click', () => leave('#/brains', 'This is the Brains screen. Press "Add a brain" at the top right, then "Continue setup" above it.'));
     const wayBtn = (key, ico, name, sub) => {
       const on = way === key;
       const b = h('button', { type: 'button', class: `option${on ? ' on' : ''}`, 'aria-expanded': on ? 'true' : 'false', 'data-key': 'brain-way-' + key },
@@ -610,9 +618,9 @@ const PAGES = {
       h('h2', { class: 'question', id: 'setup-q-reach', text: 'Where may Atlas send your work?' }),
       h('p', { class: 'question-sub', text: 'Your work is what you ask and the answers and pictures you get back.' }),
       h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'setup-q-reach' }, REACH.map(r => option(now === r.key, r.name, r.sub, r.tag, 'setup-reach-' + r.key, btn => pick(r, btn)))),
-      h('h2', { class: 'question setup-gap', text: 'Would you like a PIN? (optional)' }),
-      h('p', { class: 'question-sub', text: 'Stops other people in the house changing settings. This guards against accidents and casual changes by people you share this PC with.' }),
-      s.pinSet ? tick('A PIN is on. Atlas asks for it before changes.') : pin,
+      h('div', { class: 'setup-pin' }, h('div', { class: 'grow' }, h('h2', { class: 'question', text: 'Would you like a PIN? (optional)' }),
+      h('p', { class: 'question-sub', text: 'Stops other people in the house changing settings. This guards against accidents and casual changes by people you share this PC with.' })),
+      s.pinSet ? tick('A PIN is on. Atlas asks for it before changes.') : pin),
       h('p', { class: 'setup-more', text: 'The owner switch always works without the PIN, so you can always pause or stop Atlas.' }),
     ];
   },
@@ -638,7 +646,7 @@ const PAGES = {
 
   workspace() {
     const had = (extra.workspaces || []).length > 0;
-    const add = h('button', { type: 'button', class: had ? 'btn' : 'btn primary big', 'data-key': 'setup-folder' }, icon('folder', had ? 17 : 19), h('span', { text: had ? 'Add another folder' : 'Choose a folder' }));
+    const add = h('button', { type: 'button', class: 'btn', 'data-gold': had ? null : '', 'data-key': 'setup-folder' }, icon('folder', 17), h('span', { text: had ? 'Add another folder' : 'Choose a folder' }));
     add.addEventListener('click', async () => {
       const pick = await chooseFolder({ title: 'Choose a folder', intro: 'Choose the folder Atlas may open, or make a new one with "New folder". Atlas cannot see anything outside it.', okLabel: 'Choose this folder', askMode: true });
       if (!pick) return;
@@ -727,12 +735,14 @@ const PAGES = {
       h('span', {}, h('span', { class: 'strong', text: title + ': ' }), text));
     const ready = brains > 0;
     const leaveTo = async (hash, words) => { await applyStart(); finish(hash, words); };
-    const first = h('button', { type: 'button', class: 'btn big', 'data-key': 'setup-first' }, icon('try', 19), h('span', { text: 'Ask your first question' }));
-    first.addEventListener('click', () => leaveTo('#/try', 'This is Try it. Type a question and press Send.'));
-    const toModels = h('button', { type: 'button', class: 'btn big', 'data-key': 'setup-models' }, icon('models', 19), h('span', { text: 'Open Models to choose a brain' }));
+    const first = h('button', { type: 'button', class: 'btn', 'data-key': 'setup-first' }, icon('try', 17), h('span', { text: 'Ask your first question' }));
+    first.addEventListener('click', () => leaveTo('#/try', 'This is Try it. With "Answer" chosen, type a question and press Enter.'));
+    const build = h('button', { type: 'button', class: 'btn', 'data-key': 'setup-build' }, icon('workspace', 17), h('span', { text: 'Open your project' }));
+    build.addEventListener('click', () => leaveTo('#/workspace', 'This is the Workspace. Say what you want built or changed.'));
+    const toModels = h('button', { type: 'button', class: 'btn', 'data-key': 'setup-models' }, icon('models', 17), h('span', { text: 'Open Models to choose a brain' }));
     toModels.addEventListener('click', () => leaveTo('#/models', 'This is the Models screen. Pick a model and press Download.'));
     return [
-      h('div', { class: 'setup-hero small' }, mark(72)),
+      h('div', { class: 'setup-hero' }, mark(52)),
       head(ready ? 'Atlas is ready' : busy.length ? 'Nearly there' : 'Atlas is set up, but has no brain yet',
         ready ? 'Here is what was set up. Everything can be changed later.' : busy.length ? 'Your brain is still downloading. Atlas tells you on the Models screen when it is ready.' : 'Atlas needs a brain before it can answer. You can pick one on the Models screen.'),
       h('ul', { class: 'setup-summary' },
@@ -745,7 +755,7 @@ const PAGES = {
         row(ws && ws.length ? 'go' : 'info', 'Folders', ws ? (ws.length ? `${ws.map(w => w.name).join(', ')}.` : 'None chosen. A folder can be added on the Workspace screen.') : 'Looking...'),
         row(cnOn ? 'go' : 'info', 'Connectors', cnOn ? `${plural(cnOn, 'connector')} on.` : 'None added. The Connectors tab on the Tools screen has the list.')),
       startLine(),
-      h('div', { class: 'setup-finish-actions' }, ready ? first : null, !ready || wantModels ? toModels : null),
+      h('div', { class: 'setup-finish-actions' }, ready && ws?.length ? build : null, ready ? first : null, !ready || wantModels ? toModels : null),
       h('p', { class: 'setup-more', text: 'To go through this again later, press "Run setup again" at the bottom of any screen.' }),
     ];
   },

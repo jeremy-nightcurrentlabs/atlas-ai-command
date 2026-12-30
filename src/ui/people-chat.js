@@ -2,13 +2,13 @@
 // The sign-in details never pass through the screens: they go in a file on this PC.
 import { h, swap, api, act, toast, confirmBox, plural } from './util.js';
 import { icon } from './icons.js';
-import { option } from './safety.js';
-import { copyText } from './people.js';
+import { copyText, yesNo } from './people.js';
 
 let root, live;
 let view = null, error = '';
 let roomsDraft = null, roomsError = '';
 let voiceDraft = null, open = '', roomDraft = null, roomError = '';     // open: the room whose settings are shown
+let howOpen = null;          // the steps, once the owner has opened or closed them
 let timer = 0;
 const els = {};
 
@@ -28,14 +28,13 @@ const STEPS = [
 
 export function init(el, l) {
   root = el; live = l;
-  els.card = h('div', { class: 'panel choice-card', id: 'chat-matrix' });
+  els.card = h('div', { class: 'panel', id: 'chat-matrix' });
   els.settings = h('div', { class: 'panel', id: 'chat-settings' });
   els.rooms = h('div', { class: 'panel', id: 'chat-room-settings' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Chat' }),
       h('p', { class: 'lead', text: 'Write to Atlas from a chat app on your phone or another computer. You and the people you added can ask it things there.' })),
-    els.card, els.settings, els.rooms,
-    h('p', { class: 'people-honest' }, icon('info', 18), h('span', { text: 'Other chat services can be added later.' })));
+    h('div', { class: 'stack' }, els.card, h('div', { class: 'people-grid' }, els.settings, els.rooms)));
   let seen = '';
   live.on('state', st => { const k = JSON.stringify([st.parts?.channels, (st.brains || []).map(b => b.id)]); if (k !== seen) { seen = k; later(); } });
   live.on('look', () => { if (view) render(); });
@@ -75,34 +74,30 @@ function renderCard() {
       render();
     });
   };
-  const onBtn = option(on, 'On', 'Atlas is signed in to your chat server and answers the people it knows.', '', 'matrix-on', btn => set(true, btn));
-  if (!m.fileExists && !on) { onBtn.disabled = true; onBtn.setAttribute('aria-describedby', 'matrix-file-first'); }
   const facts = [];
   if (ch.state === 'on') {
     facts.push(plural(ch.rooms || 0, 'room'));
     facts.push(ch.encrypted ? 'Messages in encrypted rooms are encrypted end to end' : 'Encryption is not set up');
   }
-  swap(els.card,
-    h('h2', { class: 'question', id: 'q-matrix', text: 'Talk to Atlas from Matrix?' }),
-    h('p', { class: 'question-sub', text: 'Matrix is an open chat network. You use it with a chat app on your phone or computer. Atlas needs an account of its own there.' }),
-    h('div', { class: 'chat-state', role: 'status' },
+  const ask = yesNo('q-matrix', 'Talk to Atlas from Matrix?', 'Matrix is an open chat network. You use it with a chat app on your phone or computer. Atlas needs an account of its own there.', on, ['matrix-on', 'matrix-off'], set, ['On', 'Off']);
+  if (!m.fileExists && !on) { const b = ask.querySelector('[data-key="matrix-on"]'); b.disabled = true; b.setAttribute('aria-describedby', 'matrix-file-first'); }
+  swap(els.card, ask,
+    ch.state === 'off' && (!detail || /^off\.?$/i.test(detail)) ? null : h('div', { class: 'chat-state', role: 'status' },
       h('span', { class: `pill ${tone}` }, ch.state === 'on' ? icon('check', 14) : ch.state === 'problem' ? icon('warn', 14) : null, word),
       detail && detail.toLowerCase() !== String(word).toLowerCase() ? h('p', { class: 'chat-detail', text: detail }) : facts.length ? h('p', { class: 'chat-detail', text: facts.join('. ') + '.' }) : null),
-    h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-matrix' },
-      option(!on, 'Off', 'Atlas contacts no chat server.', 'Safest', 'matrix-off', btn => set(false, btn)),
-      onBtn),
     !m.fileExists && !on ? h('p', { class: 'note', id: 'matrix-file-first' }, icon('info', 18),
       h('span', { class: 'simple-only', text: 'Chat needs a one-time set-up. Open Detailed view for the steps.' }),
       h('span', { class: 'detail-only', text: 'On can be chosen once the sign-in file is in place. Steps 1 and 2 below say how.' })) : null,
-    h('div', { class: 'detail-only' },
-    h('h3', { class: 'people-sub', text: 'Where the sign-in details go' }),
-    h('p', { class: 'question-sub', text: 'The password is never typed into Atlas or into a chat. It goes into one file on this PC, once.' }),
-    h('div', { class: 'people-link' }, h('span', { class: 'mono', id: 'matrix-path', text: m.filePath || '' }),
-      h('button', { type: 'button', class: 'btn small nowrap', 'data-key': 'matrix-copy', onclick: () => copyText(m.filePath || '', 'The place of the file') }, icon('copy', 16), h('span', { text: 'Copy' }))),
-    h('p', { class: 'row-sub chat-file' }, m.fileExists ? icon('check', 15) : icon('info', 15), h('span', { text: m.fileExists ? 'The file is there.' : 'The file is not there yet.' })),
-    h('h3', { class: 'people-sub', text: 'How to set it up' }),
-    h('ol', { class: 'chat-steps' }, STEPS.map(t => h('li', { text: t }))),
-    h('p', { class: 'row-sub', text: 'The full guide, with the exact wording for the file, is the document "Talking to Atlas from Matrix" (docs/MATRIX.md) that comes with Atlas.' })));
+    h('details', { class: 'people-steps detail-only', 'data-key': 'matrix-how', open: howOpen ?? !m.fileExists ? '' : null },
+      h('summary', { onclick: e => { howOpen = !e.currentTarget.parentElement.open; } }, h('span', { text: 'How to set it up' }), h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show the steps' }), h('span', { class: 'opened', text: 'Hide the steps' }))),
+      h('div', { class: 'chat-how' },
+        h('h3', { class: 'people-sub', text: 'Where the sign-in details go' }),
+        h('p', { class: 'question-sub', text: 'The password is never typed into Atlas or into a chat. It goes into one file on this PC, once.' }),
+        h('div', { class: 'people-link' }, h('span', { class: 'mono', id: 'matrix-path', text: m.filePath || '' }),
+          h('button', { type: 'button', class: 'btn small nowrap', 'data-key': 'matrix-copy', onclick: () => copyText(m.filePath || '', 'The place of the file') }, icon('copy', 16), h('span', { text: 'Copy' }))),
+        h('p', { class: 'row-sub chat-file' }, m.fileExists ? icon('check', 15) : icon('info', 15), h('span', { text: m.fileExists ? 'The file is there.' : 'The file is not there yet.' })),
+        h('ol', { class: 'chat-steps' }, STEPS.map(t => h('li', { text: t }))),
+        h('p', { class: 'row-sub', text: 'The full guide, with the exact wording for the file, is the document "Talking to Atlas from Matrix" (docs/MATRIX.md) that comes with Atlas.' }))));
 }
 
 function renderSettings() {
@@ -164,7 +159,7 @@ function renderRooms() {
   const tick = (key, checked, words, sub, change) => { const b = h('input', { type: 'checkbox', id: key, 'data-key': key, checked }); b.addEventListener('change', () => change(b.checked)); return h('label', { class: 'check-line', for: key }, b, h('span', {}, words, sub ? h('span', { class: 'check-sub', text: sub }) : null)); };
   const form = r => {
     const d = roomDraft ||= { everything: r.everything, off: [...r.off], voice: r.voice };
-    const save = h('button', { type: 'button', class: 'btn primary', 'data-key': 'room-save' }, h('span', { text: 'Save this room' }));
+    const save = h('button', { type: 'button', class: 'btn', 'data-key': 'room-save' }, h('span', { text: 'Save this room' }));
     save.addEventListener('click', async () => {
       save.disabled = true;
       try { view = await api('/api/channels/room', { method: 'POST', body: { space: r.space, ...d } }); open = ''; roomDraft = null; roomError = ''; toast('Saved: the settings of this room.'); }
@@ -184,8 +179,8 @@ function renderRooms() {
     h('div', { class: 'field' }, h('label', { for: 'chat-voice', text: 'How should Atlas sound in chat?' }), voice,
       h('span', { class: 'hint', text: 'A few words of your own. It changes the tone only. Serious questions still get a serious answer.' }),
       h('div', { class: 'row end' }, saveVoice)),
-    rooms.length ? rooms.map((r, i) => h('div', { class: 'field' },
-      h('div', { class: 'row' }, h('div', {}, h('strong', { text: r.name }), h('p', { class: 'row-sub', text: said(r) })),
-        h('button', { type: 'button', class: 'btn small', 'data-key': 'room-open-' + i, 'aria-expanded': String(open === r.space), 'aria-label': `Settings of ${r.name}`, onclick: () => { open = open === r.space ? '' : r.space; roomDraft = null; roomError = ''; render(); } }, h('span', { text: open === r.space ? 'Close' : 'Change' }))),
+    rooms.length ? rooms.map((r, i) => h('div', { class: 'chat-room' },
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', { text: r.name }), h('p', { class: 'row-sub', text: said(r) })),
+        h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'room-open-' + i, 'aria-expanded': String(open === r.space), 'aria-label': `Settings of ${r.name}`, onclick: () => { open = open === r.space ? '' : r.space; roomDraft = null; roomError = ''; render(); } }, h('span', { text: open === r.space ? 'Close' : 'Change' }))),
       open === r.space ? form(r) : null)) : h('p', { class: 'row-sub', text: 'The rooms Atlas is in are listed here once Matrix is on.' }));
 }

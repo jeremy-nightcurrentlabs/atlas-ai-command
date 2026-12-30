@@ -228,8 +228,9 @@ function follow(st) {
 function draw() {
   if (!root) return;
   const mins = view?.open ? h('p', { class: 'working' }, `${view.name} can be found for ${minutes()}.`) : null;
-  swap(root, h('div', { class: 'panel-head' }, h('h2', { text: 'Link two PCs' })),
-    h('p', { class: 'question-sub', text: 'Press this button on both PCs. One of them then shows who is asking, and you press Accept there. Atlas sets up and saves the rest.' }),
-    error && !link ? h('p', { class: 'note bad', text: error }) : null,
-    h('div', { class: 'row wrap link-acts' }, linkButton('link-start', 'primary big'), mins ? button('link-stop', 'small', 'eye', 'Stop being found', b => send(b, '/stop')) : null), mins);
+  swap(root, h('div', { class: 'people-ask' },
+    h('div', { class: 'grow' }, h('h2', { class: 'question', text: 'Link two PCs' }),
+      h('p', { class: 'question-sub', text: 'Press this button on both PCs. One of them then shows who is asking, and you press Accept there. Atlas sets up and saves the rest.' })),
+    h('div', { class: 'row wrap' }, mins ? button('link-stop', 'small', 'eye', 'Stop being found', b => send(b, '/stop')) : null, linkButton('link-start'))),
+  error && !link ? h('p', { class: 'note bad', text: error }) : null, mins);
 }

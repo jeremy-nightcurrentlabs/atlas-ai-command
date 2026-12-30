@@ -19,23 +19,24 @@ export function init(el, l, o = {}) {
   map = createMap({
     pick, add: POOL, onAdd: windowed ? toPool : startLink,
     // In its own window the map takes all the height there is.
-    tall: () => (windowed ? Math.round(window.innerHeight / (Number(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1)) - 115 - (els.foot?.offsetHeight || 44) : 0),
+    tall: () => (windowed ? Math.round(window.innerHeight / (Number(getComputedStyle(document.documentElement).getPropertyValue('--scale')) || 1)) - 28 - [els.head, els.invite, els.foot].reduce((a, x) => a + (x?.offsetHeight || 0), 0) : 0),
   });
   els.summary = h('p', { class: 'mesh-summary' });
   els.legend = h('div'); els.guests = h('p', { class: 'mesh-guests', hidden: true });
   els.invite = h('div', { class: 'mesh-invite', hidden: true });
   els.note = h('div', { class: 'mesh-problem' });
-  els.open = windowed ? null : h('button', { type: 'button', class: 'btn small', 'data-key': 'mesh-window', onclick: openWindow }, icon('window', 16), h('span', { text: 'Open in its own window' }));
-  els.panel = h('div', { class: 'panel mesh-map' }, h('div', { class: 'mesh-map-head' }, els.summary, els.open), els.invite, map.el, els.foot = h('div', { class: 'mesh-map-foot' }, els.legend, els.guests));
-  els.detail = h('div', { class: 'mesh-detail', id: 'mesh-detail' });
+  els.open = windowed ? null : h('button', { type: 'button', class: 'btn small mesh-window', 'data-key': 'mesh-window', onclick: openWindow }, icon('window', 16), h('span', { text: 'Open in its own window' }));
+  els.panel = h('div', { class: 'panel mesh-map' }, els.head = h('div', { class: 'mesh-map-head' }, els.summary), els.invite, map.el, els.foot = h('div', { class: 'mesh-map-foot' }, els.legend, els.guests));
+  els.detail = h('div', {}); els.shareWork = h('div', { class: 'mesh-share' }); els.shareVotes = h('div', { class: 'mesh-share' });
+  els.detailBox = h('div', { class: 'mesh-detail', id: 'mesh-detail' }, els.detail, els.shareWork);
   els.choices = h('div', { class: 'panel', id: 'mesh-choices' });
-  els.prefs = h('div', { class: 'panel choice-card', id: 'mesh-prefs' });
+  els.prefs = h('div', { class: 'panel', id: 'mesh-prefs' });
   els.trial = h('div', { class: 'panel', id: 'mesh-trial' });
-  els.rank = h('div', { class: 'panel', id: 'mesh-rank' });
+  els.rank = h('div', {}); els.rankBox = h('div', { class: 'panel', id: 'mesh-rank' }, els.rank, els.shareVotes);
   els.body = h('div', { class: 'mesh-body', hidden: true },
-    els.top = h('div', { class: 'mesh-top' }, els.panel, els.detail),
-    h('div', { class: 'mesh-pair' }, els.prefs, h('div', { class: 'stack' }, els.choices, els.trial)), els.rank);
-  root.append(h('div', { class: 'page-head' }, h('h1', { text: 'Mesh' }), h('p', { class: 'lead', text: 'Your PCs, the models they share, and what each one is working on right now.' })), els.note, els.body);
+    els.top = h('div', { class: 'mesh-top' }, els.panel, els.detailBox),
+    h('div', { class: 'mesh-pair' }, h('div', { class: 'stack' }, els.prefs, els.trial), els.choices), els.rankBox);
+  root.append(h('div', { class: 'page-head' }, h('h1', { text: 'Mesh' }), els.open, h('p', { class: 'lead', text: 'Your PCs, the models they share, and what each one is working on right now.' })), els.note, els.body);
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !document.querySelector('dialog[open]')) { const k = picked; pick(k); root.querySelector(`[data-key="mesh-node-${CSS.escape(k)}"]`)?.focus(); } });
   let seen = '';
   live.on('mesh', () => soon());
@@ -107,6 +108,7 @@ function render() {
   else part('detail', ['all', still(view.me), view.nodes.map(still)], renderAll);
   part('choices', [view.decisions, allChoices], renderChoices);
   part('prefs', [view.mode, view.shareWork, view.shareVotes, view.on, view.auto, view.nodes.length], renderPrefs);
+  els.shareWork.hidden = !!picked;          // it is about this PC's own queue
   tick();
 }
 
@@ -136,8 +138,8 @@ function pick(key) {
   render();
   if (!picked || roomBeside()) return;
   // On a phone or in a low window the details can be out of sight: bring their top into view.
-  const r = els.detail.getBoundingClientRect(), low = window.innerHeight;
-  if (r.top > low - 170) els.detail.scrollIntoView({ block: document.documentElement.classList.contains('le720') ? 'start' : 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const r = els.detailBox.getBoundingClientRect(), low = window.innerHeight;
+  if (r.top > low - 170) els.detailBox.scrollIntoView({ block: document.documentElement.classList.contains('le720') ? 'start' : 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 
 /** Brings the times on the screen up to date without asking again. */
@@ -194,9 +196,9 @@ const linkWord = n => h('span', { class: 'mesh-linkword' }, lineSample(linkOf(n)
 
 function renderAll() {
   swap(els.detail, h('div', { class: 'panel-head' }, h('h2', { text: 'Queues' }), h('span', { class: 'mesh-tip', text: 'Press a PC on the map to see its models.' })),
-    h('div', { class: 'mesh-queues' }, [view.me, ...view.nodes].map(n => h('section', { class: `mesh-queue-card${n.key === 'me' ? ' me' : ''}`, 'aria-label': `Queue of ${n.name}` },
+    h('div', { class: 'mesh-queues' }, [view.me, ...view.nodes].map(n => h('section', { class: 'mesh-queue-row', 'aria-label': `Queue of ${n.name}` },
       h('h3', {}, h('button', { type: 'button', class: 'mesh-queue-name', 'data-key': 'mesh-q-' + n.key, onclick: () => pick(n.key) }, icon('server', 17), h('span', { text: n.name })), n.key === 'me' ? h('span', { class: 'mesh-tag quiet', text: 'This PC' }) : linkWord(n)),
-      queueList(n, 4)))));
+      h('div', { class: 'mesh-queue-work' }, queueList(n, 4))))));
 }
 
 function renderOne(n) {
@@ -205,7 +207,7 @@ function renderOne(n) {
   const speed = m => (Number.isFinite(m.tps) && m.tps > 0 ? [h('span', { class: 'simple-only', text: `about ${num(Math.max(1, m.tps * .75))} words a second` }), h('span', { class: 'detail-only', text: `${num(m.tps)} tokens a second` })] : m.kind === 'picture' ? 'draws pictures' : m.kind === 'video' ? 'makes videos' : 'speed not measured yet');
   const card = n.gpu?.name ? `${n.gpu.name}${n.gpu.totalMb ? `, ${mem(n.gpu.freeMb || 0)} of ${mem(n.gpu.totalMb)} free` : ''}` : k ? 'No graphics card' : 'Not known';
   swap(els.detail,
-    h('div', { class: 'mesh-one-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 18)), h('h2', { class: 'mesh-one-name', text: n.name }), me ? h('span', { class: 'mesh-tag quiet', text: 'This PC' }) : linkWord(n),
+    h('div', { class: 'mesh-one-head' }, h('span', { class: 'person-ico', 'aria-hidden': 'true' }, icon('server', 17)), h('h2', { class: 'mesh-one-name', text: n.name }), me ? h('span', { class: 'mesh-tag quiet', text: 'This PC' }) : linkWord(n),
       h('button', { type: 'button', class: 'btn small', 'data-key': 'mesh-all', onclick: () => pick(n.key) }, icon('left', 15), h('span', { text: 'Show every queue' }))),
     !me && n.words ? h('p', { class: 'mesh-words', text: n.words }) : null,
     h('div', { class: 'mesh-one' },
@@ -255,6 +257,7 @@ function renderPrefs() {
     box.addEventListener('change', () => save({ [key]: box.checked }, box, box.checked ? on : off, 'change what your mesh shares'));
     return h('label', { class: 'check-line pool-choice', for: 'mesh-' + key }, box, h('span', {}, words, h('span', { class: 'check-sub', text: sub })));
   };
+  const place = !view.on ? 'The pool is off, so all work stays on this PC. ' : !view.auto ? 'Work goes to another PC only when you pick one of its brains. ' : 'Which PCs are in your mesh, and what may go to them, is set on the Pool tab. ';
   swap(els.prefs,
     h('h2', { class: 'question', id: 'q-mesh', text: 'How should Atlas choose?' }),
     h('p', { class: 'question-sub', text: 'This is for requests left on "Automatic (Atlas chooses)". A brain you pick by hand is always used as you picked it.' }),
@@ -262,11 +265,10 @@ function renderPrefs() {
       mode('balanced', 'Balanced', 'A good answer without a long wait.', 'Recommended'),
       mode('best', 'Best answers', 'The best model, even if you wait longer.'),
       mode('fastest', 'Fastest', 'Whatever can answer soonest.')),
-    h('h3', { class: 'people-sub', text: 'What your mesh shares' }),
-    tick1('shareWork', 'Share my queue with my other PCs', 'They see what kind of work is waiting here and for how long, so they can plan around it. Never the words, and never who asked.', 'Saved: your other PCs can see your queue.', 'Saved: your queue stays on this PC.'),
-    tick1('shareVotes', 'Share my votes with my other PCs', 'Your thumbs up and down then help them choose too. Only the totals for each model are sent.', 'Saved: your votes help your other PCs.', 'Saved: your votes stay on this PC.'),
-    h('p', { class: 'note mesh-pool-note' }, icon('server', 18), h('span', {}, !view.on ? 'The pool is off, so all work stays on this PC. ' : !view.auto ? 'Work goes to another PC only when you pick one of its brains. ' : 'Which PCs are in your mesh, and what may go to them, is set on the Pool tab. ',
-      h('a', { href: POOL, 'data-key': 'mesh-pool', onclick: windowed ? toPool : null, text: 'Open the Pool tab' }))));
+    h('p', { class: 'mesh-pool-note' }, place, h('a', { href: POOL, 'data-key': 'mesh-pool', onclick: windowed ? toPool : null, text: 'Open the Pool tab' })));
+  // What is shared stands under the thing that is shared: the queue under the queues, the votes under the rankings.
+  swap(els.shareWork, tick1('shareWork', 'Share my queue with my other PCs', 'They see what kind of work is waiting here and for how long, so they can plan around it. Never the words, and never who asked.', 'Saved: your other PCs can see your queue.', 'Saved: your queue stays on this PC.'));
+  swap(els.shareVotes, tick1('shareVotes', 'Share my votes with my other PCs', 'Your thumbs up and down then help them choose too. Only the totals for each model are sent.', 'Saved: your votes help your other PCs.', 'Saved: your votes stay on this PC.'));
 }
 
 // ---- try the choice ----
@@ -298,7 +300,7 @@ function renderRank() {
   part('rank', [scores, task, scoresError], () => {
     const now = tasks.find(t => t.id === task);
     const rows = (scores.models || []).filter(m => m.scores?.[task]).sort((a, b) => b.scores[task].score - a.scores[task].score);
-    const chips = h('div', { class: 'mesh-chips', role: 'group', 'aria-label': 'Kind of task' }, tasks.map(t => h('button', { type: 'button', class: `mesh-chip${t.id === task ? ' on' : ''}`, 'aria-pressed': String(t.id === task), 'data-key': 'mesh-task-' + t.id, onclick: () => { task = t.id; renderRank(); }, text: cap(t.words || t.id) })));
+    const chips = h('div', { class: 'seg-buttons mesh-chips', role: 'group', 'aria-label': 'Kind of task' }, tasks.map(t => h('button', { type: 'button', class: `seg-btn${t.id === task ? ' on' : ''}`, 'aria-pressed': String(t.id === task), 'data-key': 'mesh-task-' + t.id, onclick: () => { task = t.id; renderRank(); }, text: cap(t.words || t.id) })));
     swap(els.rank, h('div', { class: 'panel-head' }, h('h2', { text: 'Model rankings' })),
       h('p', { class: 'question-sub', text: 'How well each model does at each kind of task. The mark starts from what the model is, and moves with the thumbs people give to answers. Your own stars count most.' }),
       scoresError ? h('p', { class: 'note bad', text: scoresError }) : null, chips,

@@ -1,96 +1,229 @@
-/* Home: the assistant, reminders, searches and games. */
+/* Home: the assistant, reminders, searches, games and paper trading. */
 
-#screen-home .subscreen > .panel { margin-bottom: var(--gap); }
 .grid.home-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
-.home-p { margin: 0 0 12px; font-size: 15.5px; color: var(--text); max-width: 70ch; }
+.home-p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.55; color: var(--text-2); max-width: 74ch; }
 .home-p:last-child { margin-bottom: 0; }
-.home-sub { margin: 16px 0 6px; font: 650 16px/1.35 var(--font-body); color: var(--text); }
+.home-sub { margin: 18px 0 4px; font: 600 14.5px/1.35 var(--font-body); color: var(--text); }
+.home-list, .home-finds, .home-searches { list-style: none; margin: 0; padding: 0; }
+.home-list li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; }
+.home-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
+.home-when { font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.home-points li { display: flex; align-items: center; gap: 12px; }
+.home-points .grow > .row-sub { display: block; }
+.home-total { font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; min-width: 2.5ch; text-align: end; }
+.home-list .row-sub, .home-find .row-sub, .home-search .row-sub { font-size: 13.5px; }
 
+/* ================= the assistant =================
+   As on Try it: the conversation fills the window. What is coming up stands beside it, quietly, without boxes. */
+:root:not(.le1000):has(#screen-home:not([hidden]) > #part-home:not([hidden])) {
+  main { flex-shrink: 0; height: calc(var(--vh) - var(--bar-h)); min-height: 460px; }
+  .foot { margin-top: 0; padding: 0 0 8px; }
+  .foot::before { display: none; }
+  body > .sr-only { top: 0; }
+  #screen-home { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+}
+#part-home:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#part-home .page-head { margin-bottom: 10px; }
+.home-ask { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 36px; }
+.home-talk { --col: 760px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#part-home .chat-log { flex: 1 1 0; min-height: 0; max-height: none; margin: 0; padding: 10px 0 24px; padding-inline: calc(max(0px, (100% - var(--col)) / 2) + 4px); gap: 26px; }
+.home-foot { width: min(100%, var(--col)); margin: 0 auto 8px; }
+.home-foot > .note { margin: 0 0 10px; }
+.home-now .home-chips { justify-content: flex-start; margin: 0 0 10px; }
+button.pick-pill { border: 0; background: none; }
+button.pick-pill.on { background: var(--brass-wash); }
+button.pick-pill:hover { background: var(--surface-3); }
+.home-chips .btn { white-space: normal; text-align: start; }
+.home-chips[hidden] { display: none; }
 .home-at { margin-inline-start: 8px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .home-pic { display: block; max-width: min(100%, 420px); height: auto; margin: 6px 0; border-radius: var(--r-ctl); }
-.home-chat > .note { margin: 0 0 12px; }
-.home-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-.home-chips .btn { white-space: normal; text-align: start; }
 
-.home-list, .home-finds, .home-searches { list-style: none; margin: 0; padding: 0; }
-.home-list li { display: grid; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; overflow-wrap: anywhere; }
-.home-list li:last-child { border-bottom: 0; padding-bottom: 2px; }
-.home-when { font-weight: 650; color: var(--brass); font-size: 14.5px; }
-.home-points li { display: flex; align-items: baseline; gap: 12px; }
-.home-total { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 2.5ch; text-align: end; }
+.home-side { min-width: 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; padding: 4px 0 12px; }
+.home-side > section { padding: 18px 0; border-top: 1px solid var(--line); }
+.home-side > section:first-child { padding-top: 0; border-top: 0; }
+.home-side .panel-head { margin-bottom: 6px; }
+.home-side h2 { font-size: 14px; }
+.home-side :is(.home-p, .empty, .home-list li) { margin: 0; font-size: 14px; line-height: 1.5; }
+.home-side .home-list li { padding: 7px 0; border: 0; }
+.home-side .home-when { font-size: 13px; }
+.home-side .home-p + .home-p { margin-top: 6px; }
 
-.home-look .seg-buttons { margin-bottom: 14px; }
-.home-look input, .home-box input, .home-box select, #hg-topic { width: 100%; }
+/* ================= setup beside what needs it: open while something is missing, folded once done ================= */
+.home-fold > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; min-height: 46px; cursor: pointer; list-style: none; color: var(--text-2); }
+.home-fold > summary::-webkit-details-marker { display: none; }
+.home-fold > summary h2 { font: 550 14.5px/1.35 var(--font-body); color: inherit; }
+.home-fold > summary:hover { color: var(--text); }
+.home-fold > summary > .ico { flex: none; color: var(--text-3); transition: transform .15s; }
+.home-fold:not([open]) > summary > .ico { transform: rotate(-90deg); }
+[dir="rtl"] .home-fold:not([open]) > summary > .ico { transform: rotate(90deg); }
+.home-fold-meta { margin-inline-start: auto; font-size: 13.5px; color: var(--text-2); font-variant-numeric: tabular-nums; text-align: end; }
+.home-fold-meta .pill { white-space: normal; }
+.home-fold-body { padding: 2px 0 16px; padding-inline-start: 24px; }
+.panel:not(.home-fold) > .home-fold { border-top: 1px solid var(--line); }
+.panel > .home-fold:last-child { margin-bottom: -12px; }
+.home-fold.panel { padding-block: 8px; }
+.home-fold.panel .home-fold-body { padding-bottom: 10px; }
+
+/* ================= searches ================= */
+.home-net .note { margin: 0 0 16px; }
+.home-look { padding-bottom: 18px; }
+.home-look .field { margin: 16px 0 0; }
 .home-look .row, .home-links, .home-acts { gap: 8px; }
-.home-out:not(:empty) { margin-top: 16px; }
+.home-look input { flex: 1 1 320px; min-width: 0; min-height: 44px; font-size: 16px; }
+.home-look .btn { min-height: 44px; }
+.home-box input, .home-box select, #hg-topic, #hp-q, #hp-o { width: 100%; }
+.home-out:not(:empty) { padding: 2px 0 20px; }
 .home-out .note, .home-out .working { margin: 0; }
-.home-find { display: flex; align-items: baseline; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; overflow-wrap: anywhere; }
+.home-out .home-sub:first-child { margin-top: 0; }
+.home-out > .home-p { margin-top: 14px; }
+.home-out .home-links { margin-top: 8px; }
+.home-find { display: flex; align-items: baseline; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 15px; overflow-wrap: anywhere; }
 .home-find:last-child { border-bottom: 0; }
-.home-price { flex: 0 0 84px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-.home-search { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
+.home-price { flex: 0 0 84px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.home-services { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 0 40px; }
+.home-service { display: grid; gap: 7px; align-content: start; padding: 16px 0; border-top: 1px solid var(--line); }
+.home-service p { margin: 0; }
+.home-service .row-sub { font-size: 13.5px; line-height: 1.5; }
+.home-service .row.wrap { gap: 6px; }
+.home-service input { width: 110px; }
+#home-place .home-fold-body { display: flex; flex-wrap: wrap; gap: 14px 40px; }
+#home-place form { flex: 0 1 330px; }
+#home-place .field { margin: 0; }
+#home-place .row { gap: 8px; }
+#home-zip { width: 110px; }
+#home-town { width: 180px; max-width: 100%; }
+#home-page form .field { margin: 0; }
+#home-page .row { flex-wrap: wrap; gap: 8px; }
+#home-page-url { flex: 1 1 200px; min-width: 0; }
+.home-page-bad .note { margin: 0 0 12px; }
+
+.home-search { padding: 14px 0; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
 .home-search:first-child { padding-top: 2px; }
 .home-search:last-child { border-bottom: 0; padding-bottom: 2px; }
-.home-search-top { display: flex; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; }
-.home-search-top > .ico { margin-top: 3px; color: var(--brass); flex: none; }
-.home-search .note { margin: 0; }
-.home-found summary { cursor: pointer; min-height: 32px; color: var(--brass); font-weight: 600; font-size: 15px; }
+.home-search-top { display: flex; gap: 11px; align-items: flex-start; overflow-wrap: anywhere; }
+.home-search-top > .ico { margin-top: 2px; color: var(--text-3); flex: none; }
+.home-search > :not(.home-search-top) { margin: 0; margin-inline-start: 29px; }
+.home-found summary, .home-bets summary { width: fit-content; min-height: 32px; cursor: pointer; font-weight: 550; font-size: 14px; color: var(--text-2); }
+:is(.home-found, .home-bets) summary:hover { color: var(--text); }
 .home-found .home-links { margin-top: 8px; }
-.home-service { display: grid; gap: 8px; padding: 14px 0 0; margin-top: 14px; border-top: 1px solid var(--line); }
-.home-service p { margin: 0; }
-.home-service input { width: 110px; }
-#home-services > .note { margin-bottom: 12px; }
-#home-zip { width: 110px; }
-#home-place .row { gap: 8px; }
 
-.field-label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 15px; }
-#home-game .seg-buttons { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+/* ================= games ================= */
+.field-label { display: block; font-weight: 550; font-size: 13.5px; }
+#part-home-games .seg-buttons { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+#home-game { padding: 22px 24px; }
 #home-game > .note { margin: 0 0 14px; }
-.home-segs { gap: 0 28px; }
-.home-question { margin: 4px 0 16px; font-size: 21px; line-height: 1.4; font-weight: 600; max-width: 60ch; overflow-wrap: anywhere; }
-.home-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
-.home-answer { justify-content: flex-start; text-align: start; white-space: normal; min-height: 56px; overflow-wrap: anywhere; font-size: 16.5px; }
-.home-letter { color: var(--brass); font-weight: 700; }
-.home-said { font-size: 16.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+#home-game .field { margin: 0 0 18px; }
+#home-game > .field + .home-p { margin: -8px 0 18px; font-size: 13.5px; }
 #home-game .row.end { gap: 8px; }
+.home-segs { gap: 0 32px; }
+.home-question { margin: 10px 0 22px; font-size: 22px; line-height: 1.4; font-weight: 600; letter-spacing: -.012em; max-width: 60ch; overflow-wrap: anywhere; }
+.home-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 20px; }
+.home-answer { justify-content: flex-start; gap: 12px; text-align: start; white-space: normal; min-height: 60px; padding-inline: 16px; overflow-wrap: anywhere; font-size: 15.5px; }
+.home-letter { color: var(--text-3); font-weight: 600; }
+.home-said { font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
 #hg-amount { width: 150px; }
-
-:root.le1000 .grid.home-grid { grid-template-columns: minmax(0, 1fr); }
-:root.le720 {
-  .home-answers { grid-template-columns: minmax(0, 1fr); }
-  .home-log { min-height: 220px; }
-  .home-price { flex-basis: 70px; }
-}
-
-/* Bets, polls and paper trading. */
 .home-bets { margin-bottom: 16px; }
-.home-bets summary { cursor: pointer; min-height: 32px; color: var(--brass); font-weight: 600; font-size: 15px; }
 .home-bets form { margin-top: 10px; }
 #hg-stake { width: 130px; }
-.home-bets .seg-buttons, #home-poll .seg-buttons { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
-#hp-q, #hp-o { width: 100%; }
 #home-poll > .note { margin: 0 0 12px; }
+#home-poll .field:first-of-type { margin-top: 0; }
+#home-poll textarea { min-height: 84px; }
+#home-scores .row.end { margin-top: 12px; }
 .home-votes { display: grid; gap: 8px; margin-bottom: 14px; }
 .home-vote { position: relative; overflow: hidden; justify-content: flex-start; text-align: start; white-space: normal; min-height: 48px; overflow-wrap: anywhere; }
 .home-vote > * { position: relative; }
-.home-vote .row-sub { display: block; font-weight: 400; }
+.home-vote .row-sub { display: block; font-weight: 400; font-size: 13.5px; }
 .home-vote.on { border-color: var(--brass); }
-.home-vote > .home-vote-bar { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--go-wash); }
+.home-vote > .home-vote-bar { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--surface-3); }
 
+/* ================= paper trading ================= */
 .home-up, .home-down { direction: ltr; unicode-bidi: isolate; }
 .home-up { color: var(--go); }
 .home-down { color: var(--stop); }
-.pt-worth { margin: 0 0 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font: 700 30px/1.25 var(--font-body); font-variant-numeric: tabular-nums; }
-.pt-gain { font-size: 17px; font-weight: 600; }
+.grid.home-grid.pt-new { grid-template-columns: minmax(0, 680px); }
+.pt-worth { margin: 2px 0 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font: 600 34px/1.2 var(--font-body); letter-spacing: -.022em; font-variant-numeric: tabular-nums; }
+.pt-gain { font-size: 15px; font-weight: 550; letter-spacing: 0; }
 .pt-num { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
-.home-points .grow > .row-sub { display: block; }
-#screen-home-paper .stack > .panel > .note { margin: 0 0 12px; }
-#pt-trade .seg-buttons { display: flex; width: fit-content; }
-.pt-fields { gap: 0 20px; }
-#pt-symbol, #pt-amount { width: 170px; }
+.pt-grid .panel > .note { margin: 0 0 12px; }
+#pt-trade .seg-buttons { display: flex; width: 100%; }
+#pt-trade .seg-btn { flex: 1; }
+#pt-trade .home-segs { display: grid; gap: 14px; }
+#pt-trade .field { margin: 0; }
+.pt-fields { gap: 12px; margin: 14px 0 10px; }
+.pt-fields .field { flex: 1 1 120px; }
+#pt-symbol, #pt-amount { width: 100%; }
+#pt-trade .row.end { margin-top: 14px; }
+#pt-trade .row.end .btn { width: 100%; }
 #pt-add { width: 110px; }
-.pt-add { margin-top: 12px; }
-#pt-service .home-p { margin: 10px 0 12px; }
-#home-page-url { flex: 1 1 260px; min-width: 0; }
-#home-page .row { flex-wrap: wrap; gap: 8px; }
-.home-page-bad .note { margin: 0 0 12px; }
-#home-town { width: 180px; max-width: 100%; }
+.pt-add { margin-top: 6px; }
+.pt-add .btn { min-height: var(--ctl-h); }
+
+/* ================= reminders ================= */
+.grid.rem-page { grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; align-items: start; }
+#rem-add { grid-column: 2; grid-row: 1 / span 2; }
+.rem-item { display: grid; grid-template-columns: 176px minmax(0, 1fr) auto; gap: 4px 18px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.rem-item:first-child { padding-top: 2px; }
+.rem-item:last-child { border-bottom: 0; padding-bottom: 2px; }
+.rem-item .rem-when-line { font: 550 14px/1.5 var(--font-body); color: var(--text); font-variant-numeric: tabular-nums; }
+.rem-item .rem-repeat { display: flex; align-items: baseline; gap: 6px; margin-top: 2px; font-size: 13.5px; color: var(--text-2); }
+.rem-item .rem-repeat .ico { flex: none; align-self: center; color: var(--text-3); }
+.rem-what { min-width: 0; overflow-wrap: anywhere; }
+.rem-item .rem-text { font-size: 15px; line-height: 1.5; }
+.rem-item .tool-tags { margin-top: 6px; }
+.rem-item .tool-tags:empty { display: none; }
+.rem-item .rem-answer { border: 0; font-size: 14.5px; }
+.rem-item .rem-answer-label { font-weight: 550; }
+.rem-do { display: flex; gap: 2px; margin-block: -5px; }
+.rem-do .btn { padding-inline: 9px; }
+.rem-do .rem-pic { width: calc(var(--ctl-h) - 6px); padding: 0; }
+.rem-do .rem-del:hover:not(:disabled), .rem-do .rem-del:focus-visible { color: var(--stop); border-color: var(--stop); background: var(--stop-wash); }
+.rem-form .rem-either { display: flex; }
+.rem-form .rem-either .seg-btn { flex: 1; min-width: 0; padding-inline: 6px; }
+.rem-form .field { margin: 14px 0; }
+.rem-form .field > textarea { min-height: 84px; }
+.rem-form .rem-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rem-form .rem-when .field { margin-top: 12px; }
+.rem-form .rem-when input { width: 100%; }
+#rem-add .row.end .btn { width: 100%; }
+#rem-add .rem-form > .row.end { margin-top: 18px; }
+#rem-calendar .home-sub { padding-top: 14px; border-top: 1px solid var(--line); }
+.cal-list { display: grid; gap: 4px; }
+.cal-list .row.end { margin-top: 6px; }
+
+/* ================= less room ================= */
+:root.le1180 {
+  .home-ask { grid-template-columns: minmax(0, 1fr) 232px; gap: 24px; }
+  .grid.rem-page { grid-template-columns: minmax(0, 1fr) 340px; }
+  .rem-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .rem-item .rem-time { grid-column: 1; }
+  .rem-item .rem-what { grid-column: 1; }
+  .rem-item .rem-do { grid-column: 2; grid-row: 1; }
+}
+:root.le1000 {
+  .grid.home-grid, .grid.rem-page { grid-template-columns: minmax(0, 1fr); }
+  .grid.rem-page { grid-template-rows: none; }
+  #rem-add { grid-column: 1; grid-row: auto; }
+  /* the conversation has the first window, what is coming up follows below it */
+  .home-ask { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .home-talk { height: calc(var(--vh) - var(--bar-h) - 190px); min-height: 400px; }
+  .home-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; overflow: visible; padding: 18px 0 0; border-top: 1px solid var(--line); }
+  .home-side > section { padding: 0; border: 0; }
+  /* the ticket to buy and sell comes right after the account */
+  .pt-grid > .stack { display: contents; }
+  #pt-main { order: 1; }
+  #pt-trade { order: 2; }
+  #pt-held { order: 3; }
+  #pt-past { order: 4; }
+  #pt-watch { order: 5; }
+  #pt-board { order: 6; }
+  #pt-service { order: 7; }
+}
+:root.le720 {
+  .home-talk { height: calc(var(--vh) - var(--bar-h) - 344px); min-height: 320px; }
+  .home-side { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .home-answers { grid-template-columns: minmax(0, 1fr); }
+  .home-price { flex-basis: 70px; }
+  .home-fold-body { padding-inline-start: 0; }
+  .home-look .btn { flex: 1 1 auto; }
+  #home-game { padding: 18px 16px; }
+}

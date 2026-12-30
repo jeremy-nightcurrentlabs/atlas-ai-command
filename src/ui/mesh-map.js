@@ -36,7 +36,7 @@ export const shortCard = gpu => {
 export const lineSample = kind => s('svg', { viewBox: '0 0 30 8', width: 30, height: 8, class: 'mesh-sample', 'aria-hidden': 'true', focusable: 'false' },
   s('path', { d: 'M1 4H29', class: `mesh-line is-${kind}` }));
 
-const LABEL = 98;          // room for the words under a dial
+const LABEL = 76;          // room for the words under a dial
 const TAU = Math.PI * 2;
 const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -64,13 +64,13 @@ export function layout(w, n, least = 0) {
     return { me, at, H, width: Math.min(cw - 6, 170), cell: cw, orbits: [] };
   }
   if (count <= 8) {
-    const dial = 88, H = Math.max(640, least), top = dial / 2 + 22, low = H - 16 - LABEL - dial / 2;
-    const ry = (low - top) / 2, rx = Math.min(w / 2 - 100, ry * 2.5), me = { x: w / 2, y: top + ry, r: 66 };
+    const dial = 88, H = Math.max(count > 6 ? 620 : count > 2 ? 500 : 400, least), top = dial / 2 + 22, low = H - 16 - LABEL - dial / 2;
+    const ry = (low - top) / 2, rx = Math.min(w / 2 - 100, ry * 3.1), me = { x: w / 2, y: top + ry, r: 66 };
     const from = count % 4 ? 0 : Math.PI / count;       // nobody straight above or below this PC, where there is least room
     for (let i = 0; i < count; i++) { const a = from + (i / count) * TAU; at.push({ x: me.x + Math.cos(a) * rx, y: me.y + Math.sin(a) * ry, r: dial / 2 }); }
     return { me, at, H, width: 180, orbits: [[rx, ry]] };
   }
-  const dial = 64, H = Math.max(910, least), top = dial / 2 + 16, ry = (H - 14 - LABEL - dial / 2 - top) / 2, rx = w / 2 - 82;
+  const dial = 64, H = Math.max(820, least), top = dial / 2 + 16, ry = (H - 14 - LABEL - dial / 2 - top) / 2, rx = w / 2 - 82;
   const me = { x: w / 2, y: top + ry, r: 50 }, inner = Math.max(3, Math.round(count * .35)), outer = count - inner;
   const ring = (k, x, y, from) => { for (let i = 0; i < k; i++) { const a = from + (i / k) * TAU; at.push({ x: me.x + Math.cos(a) * x, y: me.y + Math.sin(a) * y, r: dial / 2 }); } };
   // The inner ring is turned so that a line to the outer ring passes between its PCs, not behind them.
@@ -105,7 +105,6 @@ function dialEl(me) {
   const el = h('span', { class: 'mesh-dial', 'aria-hidden': 'true' },
     s('svg', { viewBox: '0 0 100 100', focusable: 'false' },
       s('circle', { class: 'mesh-face', cx: 50, cy: 50, r: 48.5 }),
-      me ? s('circle', { class: 'mesh-ticks', cx: 50, cy: 50, r: 33, pathLength: 180 }) : null,
       s('circle', { class: 'mesh-track', cx: 50, cy: 50, r: R }), arc, star),
     read);
   return { el, arc, star, read };
@@ -127,7 +126,7 @@ export function createMap(o) {
     const me = key === 'me', d = dialEl(me);
     const name = h('span', { class: 'mesh-name' }), card = h('span', { class: 'mesh-card' }), health = h('span', { class: 'mesh-health' }), wait = h('span', { class: 'mesh-wait' });
     const btn = h('button', { type: 'button', class: `mesh-node${me ? ' me' : ''}`, 'data-key': 'mesh-node-' + key, 'aria-pressed': 'false', onclick: () => o.pick(key) },
-      d.el, h('span', { class: 'mesh-label' }, name, card, health, wait));
+      d.el, h('span', { class: 'mesh-label' }, name, card, h('span', { class: 'mesh-now' }, health, wait)));
     return { btn, arc: d.arc, star: d.star, read: d.read, name, card, health, wait, news: 0, sig: '' };
   }
 
@@ -174,10 +173,7 @@ export function createMap(o) {
       svg.setAttribute('viewBox', `0 0 ${w} ${plan.H}`);
       const { me } = plan, ring = r => s('circle', { class: 'mesh-sweep', cx: me.x, cy: me.y, r });
       gBack.replaceChildren(...(plan.orbits.length ? [] : [150, 300, 450, 600].filter(r => r < plan.H).map(ring)),
-        ...plan.orbits.flatMap(([rx, ry]) => [s('ellipse', { class: 'mesh-orbit', cx: me.x, cy: me.y, rx, ry }), s('ellipse', { class: 'mesh-scale', cx: me.x, cy: me.y, rx, ry })]),
-        s('path', { class: 'mesh-axis', d: `M${me.x} 0V${plan.H}M0 ${me.y}H${w}` }),
-        s('circle', { class: 'mesh-bezel', cx: me.x, cy: me.y, r: me.r + 13, pathLength: 240 }),
-        s('circle', { class: 'mesh-bezel major', cx: me.x, cy: me.y, r: me.r + 16, pathLength: 240 }));
+        ...plan.orbits.map(([rx, ry]) => s('ellipse', { class: 'mesh-orbit', cx: me.x, cy: me.y, rx, ry })), ring(me.r + 14));
     }
     places = new Map([['me', plan.me]]);
     peers.forEach((n, i) => places.set(n.key, plan.at[i]));

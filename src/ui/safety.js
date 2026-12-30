@@ -35,7 +35,7 @@ function listen(l) {
   live = l;
   live.on('safety', v => { if (v) { view = v; error = ''; render(); } });
   live.on('look', render);
-  live.on('self-check', n => { loadSelf(); notice('Atlas checked itself', [n.changed ? plural(n.changed, 'thing has changed', 'things have changed') : plural(n.trouble, 'thing needs a look', 'things need a look'), 'See it on the Safety screen.'], { ico: 'safety', key: 'self-check' }); });
+  live.on('self-check', n => { loadSelf(); notice('Atlas checked itself', [n.changed ? plural(n.changed, 'thing has changed', 'things have changed') : plural(n.trouble, 'thing needs a look', 'things need a look'), 'See it on the Safety screen.'], { ico: icon('safety', 18), key: 'self-check' }); });
   // A safeguard was lifted, put back, or its time ran out: read the list again.
   live.on('state', st => { const k = JSON.stringify(st.guards?.lifted || []); if (k !== guardsKey) { guardsKey = k; loadGuardList(); } });
 }
@@ -54,7 +54,7 @@ export const overview = tab('Safety', 'See that Atlas is protected.', () => [
   els.verdict = h('div', { id: 'safety-verdict' }),
   h('div', { class: 'safety-two' }, panel('glance'), panel('checks'), panel('self', 'panel wide'))], () => { loadGuardList(); loadSelf(); });
 export const choices = tab('Your choices', 'You can change these back at any time.', () => [
-  h('div', { class: 'safety-two' }, panel('reach', 'panel wide'), panel('pin'), panel('start'), panel('net', 'panel wide'))], loadStart);
+  h('div', { class: 'panel choice-rows' }, panel('reach', ''), panel('net', ''), panel('pin', ''), panel('start', ''))], loadStart);
 export const safeguards = tab('Safeguards', 'What models may not do without you.', () => [
   h('p', { class: 'safety-intro', text: 'Is one in your way? Turn it off for a while, or until you put it back. Atlas first says what could go wrong. Unless it says otherwise, this counts only for your own work on this PC, never for people you invited.' }),
   els.guards = h('div', { class: 'safety-two', id: 'safety-guards' }), panel('fixed', 'panel safety-next')], loadGuardList);
@@ -62,7 +62,7 @@ export const others = tab('Other people', 'What this PC refuses to make for them
   h('p', { class: 'safety-intro', text: 'This is for requests from other people, other PCs and chat rooms. Who asks is told that this PC does not permit it. Your PC decides, so they cannot switch it off.' }),
   h('div', { class: 'safety-two' }, panel('content'), panel('stricter'))], loadGuardList);
 export const cleanup = tab('Clean up', 'What Atlas keeps on this PC, and how to delete it.', () => [
-  h('div', { class: 'safety-two' }, panel('keep', 'panel wide'), panel('tidy', 'panel wide'), panel('changes', 'panel wide detail-only'))]);
+  h('div', { class: 'panel choice-rows' }, panel('keep', ''), panel('tidy', '')), panel('changes', 'panel safety-next detail-only')]);
 
 // ---------------- safeguards that can be lifted ----------------
 
@@ -246,6 +246,17 @@ export function option(on, name, sub, tag, key, pick) {
   return btn;
 }
 
+/** One choice as a row: the question and a line at the left, what one can do about it at the right, anything more below. */
+const choiceRow = (id, title, sub, acts, ...more) => h('div', { class: 'choice-row' },
+  h('div', { class: 'choice-words' }, h('h2', { class: 'question', id, text: title }), [].concat(sub).filter(Boolean).map(t => h('p', { class: 'question-sub', text: t }))),
+  acts ? h('div', { class: 'choice-acts' }, acts) : null, ...more);
+/** The answers to a question, side by side. Each is [on, name, key, pick, tag]. */
+const choiceSwitch = (id, answers) => h('div', { class: 'seg-buttons', role: 'radiogroup', 'aria-labelledby': id }, answers.map(([on, name, key, pick, tag]) => {
+  const btn = h('button', { type: 'button', class: `seg-btn${on ? ' on' : ''}`, role: 'radio', 'aria-checked': on ? 'true' : 'false', 'data-key': key }, name, tag ? h('span', { class: 'seg-tag', text: tag }) : null);
+  btn.addEventListener('click', () => { if (!on) pick(btn); });
+  return btn;
+}));
+
 function renderReach() {
   const now = view.settings.reach;
   const rank = k => REACH.findIndex(r => r.key === k);
@@ -258,13 +269,12 @@ function renderReach() {
     await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { reach: r.key } })); toast(`Saved: ${r.name.toLowerCase()}.`); });
   };
   const away = (view.brains || []).filter(b => b.where !== 'pc');
-  swap(els.reach,
-    h('h2', { class: 'question', id: 'q-reach', text: 'Where may Atlas send your work?' }),
-    h('p', { class: 'question-sub', text: 'Your work is what you ask and the answers and pictures you get back.' }),
-    h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'q-reach' }, REACH.map(r => option(now === r.key, r.name, r.sub, r.tag, 'reach-' + r.key, btn => pick(r, btn)))),
+  swap(els.reach, choiceRow('q-reach', 'Where may Atlas send your work?',
+    ['Your work is what you ask and the answers and pictures you get back.', REACH.find(r => r.key === now)?.sub],
+    choiceSwitch('q-reach', REACH.map(r => [now === r.key, r.name, 'reach-' + r.key, btn => pick(r, btn), r.tag])),
     away.length ? h('ul', { class: 'reach-brains', 'aria-label': 'Brains that are not on this PC' }, away.map(b => h('li', {},
       h('span', {}, h('span', { class: 'strong', text: b.name }), ` runs ${WHERE[b.where] || WHERE.unknown}`),
-      b.allowed ? h('span', { class: 'pill go' }, icon('check', 14), 'Allowed now') : h('span', { class: 'pill pause' }, icon('warn', 14), 'Not allowed now')))) : null);
+      b.allowed ? h('span', { class: 'pill go' }, icon('check', 14), 'Allowed now') : h('span', { class: 'pill pause' }, icon('warn', 14), 'Not allowed now')))) : null));
 }
 
 /** A small form in a box: fields, the core's own words when it refuses, Cancel and one answer. */
@@ -313,19 +323,14 @@ function renderPin() {
   const on = !!view.settings.pinSet;
   const after = async (out, words) => { if (!out) return; toast(words); const st = await api('/api/state').catch(() => null); if (st) { live.state = st; live.emit('state', st); } await load(); };
   const buttons = on
-    ? [h('button', { type: 'button', class: 'btn', 'data-key': 'pin-change', onclick: async () => after(await setPin(true), 'Your PIN is changed.') }, 'Change PIN'),
-       h('button', { type: 'button', class: 'btn', 'data-key': 'pin-off', onclick: async () => after(await removePin(), 'The PIN is turned off.') }, 'Turn off'),
-       h('button', { type: 'button', class: 'btn', 'data-key': 'pin-lock', disabled: !isUnlocked(), onclick: async () => { await lockNow(); toast('Locked. Your PIN will be asked for before the next change.'); } }, icon('lock', 16), h('span', { text: 'Lock now' }))]
-    : [h('button', { type: 'button', class: 'btn primary', 'data-key': 'pin-on', onclick: async () => after(await setPin(false), 'The PIN is on. Atlas will ask for it before changes.') }, icon('lock', 16), h('span', { text: 'Turn on a PIN' }))];
-  swap(els.pin,
-    h('h2', { class: 'question', text: 'Ask for a PIN before changes?' }),
-    h('p', { class: 'question-sub', text: 'This guards against accidents and casual changes by people you share this PC with.' }),
-    h('div', { class: 'row wrap' },
-      h('span', { class: `pill ${on ? 'go' : 'grey'}` }, on ? icon('check', 14) : null, on ? (isUnlocked() ? 'On. Unlocked on this screen for a few minutes.' : 'On. Atlas asks before changes.') : 'Off')),
-    h('div', { class: 'row wrap', style: { marginTop: '12px' } }, buttons),
-    h('div', { class: 'plain-lines' },
-      h('p', { text: 'The owner switch always works without it.' }),
-      on ? h('p', { text: 'Forgot your PIN? Close Atlas, put an empty file named reset-pin.txt in the Atlas data folder, and start Atlas again.' }) : null));
+    ? [h('button', { type: 'button', class: 'btn small', 'data-key': 'pin-change', onclick: async () => after(await setPin(true), 'Your PIN is changed.') }, 'Change PIN'),
+       h('button', { type: 'button', class: 'btn small', 'data-key': 'pin-off', onclick: async () => after(await removePin(), 'The PIN is turned off.') }, 'Turn off'),
+       h('button', { type: 'button', class: 'btn small', 'data-key': 'pin-lock', disabled: !isUnlocked(), onclick: async () => { await lockNow(); toast('Locked. Your PIN will be asked for before the next change.'); } }, icon('lock', 16), h('span', { text: 'Lock now' }))]
+    : [h('button', { type: 'button', class: 'btn small', 'data-key': 'pin-on', onclick: async () => after(await setPin(false), 'The PIN is on. Atlas will ask for it before changes.') }, icon('lock', 16), h('span', { text: 'Turn on a PIN' }))];
+  swap(els.pin, choiceRow('q-pin', 'Ask for a PIN before changes?',
+    ['This guards against accidents and casual changes by people you share this PC with.', 'The owner switch always works without it.',
+      on ? 'Forgot your PIN? Close Atlas, put an empty file named reset-pin.txt in the Atlas data folder, and start Atlas again.' : ''],
+    [h('span', { class: `pill ${on ? 'go' : 'grey'}` }, on ? icon('check', 14) : null, on ? (isUnlocked() ? 'On. Unlocked on this screen for a few minutes.' : 'On. Atlas asks before changes.') : 'Off'), buttons]));
 }
 
 // ---------------- starting with the computer ----------------
@@ -344,9 +349,8 @@ export const START = [
 
 function renderStart() {
   const v = startView;
-  const head = [h('h2', { class: 'question', id: 'q-start', text: 'Start Atlas with this computer?' }),
-    h('p', { class: 'question-sub', text: 'Then Atlas is ready when you need it, also after a restart.' })];
-  if (!v) { swap(els.start, head, startError ? h('p', { class: 'note bad', text: startError }) : h('p', { class: 'working', text: 'Looking...' })); return; }
+  const row = (sub, acts, ...more) => swap(els.start, choiceRow('q-start', 'Start Atlas with this computer?', ['Then Atlas is ready when you need it, also after a restart.', sub], acts, ...more));
+  if (!v) { row('', startError ? h('p', { class: 'note bad', text: startError }) : h('p', { class: 'working', text: 'Looking...' })); return; }
   const pick = (to, btn) => act(btn, async () => {
     try { startView = await api('/api/startup', { method: 'POST', body: { atSignIn: to }, pinFor: to ? 'let Atlas start when you sign in' : 'stop Atlas starting by itself' }); }
     catch (e) { if (e.cancelled) { toast(e.message); return; } throw e; }
@@ -363,12 +367,11 @@ function renderStart() {
         h('p', { text: 'Answer the question in the Atlas window to let Atlas use these folders.' })] : null)
     : remember('start-advanced', h('details', { class: 'tech start-advanced' }, h('summary', { 'data-key': 'start-advanced' }, 'Advanced: start before anyone signs in', h('span', { class: 'check-more' }, h('span', { class: 'closed', text: 'Show more' }), h('span', { class: 'opened', text: 'Show less' }))),
       h('p', { text: 'Atlas can also run as a background service under its own account, from the moment the computer starts. The guide is the document "Starting Atlas by itself" (docs/STARTUP.md) that comes with Atlas.' })));
-  swap(els.start, head,
+  row(v.can === false ? '' : START.find(o => o.on === !!v.atSignIn).sub,
     v.can === false && s.on ? null
       : v.can === false
       ? h('p', { class: 'note', role: 'status' }, icon('info', 17), h('span', { text: v.why || 'This cannot be changed here.' }))
-      : h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': 'q-start' },
-        START.map(o => option(!!v.atSignIn === o.on, o.name, o.sub, o.tag, 'start-' + (o.on ? 'yes' : 'no'), btn => pick(o.on, btn)))),
+      : choiceSwitch('q-start', START.map(o => [!!v.atSignIn === o.on, o.name, 'start-' + (o.on ? 'yes' : 'no'), btn => pick(o.on, btn), o.tag])),
     service);
 }
 
@@ -378,11 +381,8 @@ function renderKeep() {
     if (d < now && view.pictures > 0 && !(await confirmBox(`Keep pictures and videos for ${d === 1 ? '1 day' : d + ' days'} only?`, `Saved pictures and videos older than ${d === 1 ? '1 day' : d + ' days'} will be deleted.`, 'Yes, keep them for less time'))) return;
     await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { keepPicturesDays: d } })); toast(`Saved: pictures and videos are kept for ${d === 1 ? '1 day' : d + ' days'}.`); });
   };
-  swap(els.keep,
-    h('h2', { class: 'question', id: 'q-keep', text: 'How long should pictures and videos be kept?' }),
-    h('p', { class: 'question-sub', text: 'They are saved on this PC. Older ones are deleted by themselves.' }),
-    h('div', { class: 'options', role: 'radiogroup', 'aria-labelledby': 'q-keep' },
-      (view.settings.keepChoices || [1, 7, 30]).map(d => option(now === d, d === 1 ? '1 day' : `${d} days`, '', '', 'keep-' + d, btn => pick(d, btn)))));
+  swap(els.keep, choiceRow('q-keep', 'How long should pictures and videos be kept?', 'They are saved on this PC. Older ones are deleted by themselves.',
+    choiceSwitch('q-keep', (view.settings.keepChoices || [1, 7, 30]).map(d => [now === d, d === 1 ? '1 day' : `${d} days`, 'keep-' + d, btn => pick(d, btn)]))));
 }
 
 // ---------------- going to the internet: model downloads, and sending projects to GitHub ----------------
@@ -419,33 +419,29 @@ function renderNet() {
     if (to && !(await confirmBox(n.ask[0], [n.ask[1], 'You can change this back at any time.'], n.ask[2], false))) return;
     await act(btn, async () => { took(await api('/api/safety', { method: 'POST', body: { [n.key]: to } })); toast(n.saved[to ? 0 : 1]); });
   };
-  swap(els.net, known.map(n => h('div', { class: 'net-row' },
-    h('div', {}, h('h2', { class: 'question', id: n.id, text: n.q }), h('p', { class: 'question-sub', text: n.sub })),
-    h('div', { class: 'options two', role: 'radiogroup', 'aria-labelledby': n.id },
-      option(st[n.key] === true, n.yes, '', '', n.key + '-yes', btn => set(n, true, btn)),
-      option(st[n.key] === false, n.no, '', '', n.key + '-no', btn => set(n, false, btn))))));
+  swap(els.net, known.map(n => choiceRow(n.id, n.q, n.sub, choiceSwitch(n.id, [
+    [st[n.key] === true, n.yes, n.key + '-yes', btn => set(n, true, btn)],
+    [st[n.key] === false, n.no, n.key + '-no', btn => set(n, false, btn)]]))));
 }
 
 // ---------------- tidy up, recent changes ----------------
 
 function renderTidy() {
   const row = (key, label, explain, ask, run) => {
-    const btn = h('button', { type: 'button', class: 'btn quiet-danger', 'data-key': key }, h('span', { text: label }));
+    const btn = h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': key, 'aria-describedby': 'q-' + key, 'aria-haspopup': 'dialog' }, h('span', { text: ask[2] }));
     btn.addEventListener('click', async () => { if (await confirmBox(...ask)) act(btn, run); });
-    return h('li', {}, h('div', { class: 'grow' }, h('div', { class: 'strong', text: label }), h('div', { class: 'row-sub', text: explain })), btn);
+    return choiceRow('q-' + key, label, explain, btn);
   };
   swap(els.tidy,
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Tidy up' })),
-    h('ul', { class: 'tidy' },
-      row('tidy-pictures', 'Delete all saved pictures and videos', view.pictures ? `${plural(view.pictures, 'picture or video', 'pictures and videos')} saved on this PC now.` : 'No pictures or videos are saved now.',
-        ['Delete all saved pictures and videos?', `${plural(view.pictures, 'picture or video', 'pictures and videos')} will be deleted from this PC. This cannot be undone.`, 'Delete them'],
-        async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture or video', 'pictures and videos')}.`); await load(); }),
-      row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
-        ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
-        async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
-      row('tidy-key', 'Make a new sign-in key', 'Signs out every browser. The desktop app carries on by itself.',
-        ['Make a new sign-in key?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
-        async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('A new sign-in key is in use.'); await load(); })));
+    row('tidy-pictures', 'Delete all saved pictures and videos', view.pictures ? `${plural(view.pictures, 'picture or video', 'pictures and videos')} saved on this PC now.` : 'No pictures or videos are saved now.',
+      ['Delete all saved pictures and videos?', `${plural(view.pictures, 'picture or video', 'pictures and videos')} will be deleted from this PC. This cannot be undone.`, 'Delete them'],
+      async () => { const out = await api('/api/safety/delete-pictures', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'picture or video', 'pictures and videos')}.`); await load(); }),
+    row('tidy-records', 'Delete activity records', view.records ? `${plural(view.records, 'record')} of what was done and when, shown on the Activity screen.` : 'There are no activity records now.',
+      ['Delete activity records?', `${plural(view.records, 'record')} will be deleted. Activity and Usage will start again from empty. This cannot be undone.`, 'Delete the records'],
+      async () => { const out = await api('/api/safety/delete-records', { method: 'POST' }); toast(`Deleted ${plural(out.deleted, 'record')}.`); await load(); }),
+    row('tidy-key', 'Make a new sign-in key', 'Signs out every browser. The desktop app carries on by itself.',
+      ['Make a new sign-in key?', 'Any browser that was signed in will have to sign in again. The desktop app carries on by itself.', 'Make a new key'],
+      async () => { await api('/api/safety/new-key', { method: 'POST' }); toast('A new sign-in key is in use.'); await load(); }));
 }
 
 function renderChanges() {
