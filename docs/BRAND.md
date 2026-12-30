@@ -315,8 +315,8 @@ Rules, made for people who do not see small print well:
 
 ## 5. Parts
 
-- **The menu.** A column at the left: Dashboard, Workspace, Try it, Brains, Tools, Activity, Settings,
-  and under More: Home, Proof, Mesh, People. It folds to its pictures by a button, and by itself in a
+- **The menu.** A column at the left: Dashboard, Workspace, Try it, Home, Brains, Tools, Activity,
+  Settings, and under More: Proof, Mesh, People. It folds to its pictures by a button, and by itself in a
   window that is not wide. Below 720 pixels it is a grid at the bottom with every item in it. The
   Safety sign, the padlock, Display and the lamp stand at its foot.
 - **Tabs.** A menu item with several parts shows them as a row of tabs above the title. In a narrow
