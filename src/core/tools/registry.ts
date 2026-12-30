@@ -217,7 +217,7 @@ export class Tools extends EventEmitter {
   }
   /** For screens: every tool, with the owner's choice for it. */
   list() {
-    return { enabled: this.enabled(), tools: [...this.defs.values()].map(d => ({ name: d.name, title: d.title, group: d.group, risk: d.risk, everyone: !!d.everyone, alwaysAsk: !!d.alwaysAsk, description: d.description, policy: this.policy(d), usual: d.usual ?? DEFAULT[d.risk] })),
+    return { enabled: this.enabled(), tools: [...this.defs.values()].map(d => ({ name: d.name, title: d.title, group: d.group, risk: d.risk, everyone: !!d.everyone, alwaysAsk: !!d.alwaysAsk, ...(d.neverFree ? { neverFree: true } : {}), description: d.description, policy: this.policy(d), usual: d.usual ?? DEFAULT[d.risk] })),
       waiting: this.approvals(), trusted: this.trusted(), session: this.allowedNow() };
   }
 

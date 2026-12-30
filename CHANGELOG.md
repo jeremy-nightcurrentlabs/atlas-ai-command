@@ -9,6 +9,12 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Work in steps in the Workspace:** choose "Build something", "Fix a problem", "Tidy the code", "Write tests", "Review my changes" or "Explain this project". Atlas makes a plan first, you change it or say go, and then you see each step and who does it. Small wishes are done without a plan.
+- **Stronger models from the internet, only if you allow it:** with your own key you can add Claude, GPT, Gemini, Grok or a model from OpenRouter under Brains. Under "Who does what" in the Workspace you choose which model plans, builds, checks and helps with hard questions. Atlas names the model and the company and asks before anything of a project goes out. One yes counts for that piece of work, and you can take it back while the model is busy.
+- **Tests in the Workspace:** run the tests of your project with one button, see what failed with the lines of code, and have Atlas repair it.
+- **Review what Atlas changed:** go through the changes of an answer file by file, and put back what you do not want.
+- **Find your way in the code:** Ctrl+P opens a file by a few letters of its name, Ctrl+Shift+P lists all you can do, and you can go to where a name is defined or used.
+- The columns of the Workspace stay side by side in smaller windows and with larger letters.
 - **A finished page is used by somebody who has not seen its code:** when a model has built or changed a web page and its own checks all pass, a second helper gets only your request and the page, and uses it with mouse and keys like a person. What does not work goes back to be repaired. A made-up mouse event no longer counts as proof that something can be dragged or clicked.
 - **Tests written from your request alone are now off:** in nine finished jobs where such tests failed, they led to no repair and once to a page of results that was right before and wrong after.
 - **The README counts:** before its first step in a workspace, a model is told what the project's README says about how the program must behave. Rules that stand only there were often missed.

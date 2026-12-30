@@ -203,7 +203,8 @@ const asker = a => (a.remote ? `The model on ${a.remote}` : 'Atlas');
 /** Where nothing longer than this once can be allowed, the safeguard that makes Atlas ask may still be lifted for a while. */
 function liftPart(a) {
   if (a.scopes?.length) return null;
-  if (!a.remote && !tools) { loadTools(); return null; }
+  if (!tools) { loadTools(); return null; }
+  if (tools?.tools?.find(t => t.name === a.tool)?.neverFree) return null;      // it asks each time, whatever is lifted
   const own = a.risk === 'run' || tools?.tools?.find(t => t.name === a.tool)?.alwaysAsk ? 'askRun' : 'ask';
   const first = (a.remote ? ['remote', own] : [own]).find(id => !isLifted(id));
   // Lifting is never an answer: this question stays here until the person says Yes or No.
