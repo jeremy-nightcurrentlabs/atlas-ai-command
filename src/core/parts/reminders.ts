@@ -4,6 +4,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
 import { ownSignIn } from '../brains/types.ts';
 import { Reminders, plainWhen, type Due, type Reminder } from '../reminders.ts';
+import { turns, type Errand } from '../home/routines.ts';
 import { goodZone, sayRepeat } from '../home/zone.ts';
 
 export type DueNotice = { reminder: Reminder; late: boolean; dueAt: number; early?: boolean; answer?: string };
@@ -19,7 +20,7 @@ function install(d: PartDeps) {
   const reminders = new Reminders({ store: core.store });
   const listeners = new Set<(n: DueNotice) => void>();
   const delivered: Delivered[] = [];                 // the last 50, in memory only
-  const asking = new Map<string, Due>();             // scheduled requests a brain is working on, by job
+  const asking = new Map<string, Due & { before?: string }>();             // scheduled requests a brain is working on, by job
 
   const deliver = (due: Due, answer?: string) => {
     const r = due.reminder, more = { ...(due.early ? { early: true } : {}), ...(r.forId ? { forId: r.forId } : {}) };
@@ -42,21 +43,26 @@ function install(d: PartDeps) {
     if (r.space && core.parts.rooms?.isOff('reminders', r.space)) return deliver(due, `This was not done. ${core.parts.rooms.offWords('reminders')}`);
     // A command such as ".events in Raleigh this weekend" is run by code. Everything else is for a brain.
     const home = core.parts.home?.scheduled?.(r);
-    if (home) { home.then((t: string) => { if (t) deliver(due, t); }, () => deliver(due, 'This scheduled command did not work this time.')); return; }
-    const brain = brainFor(r);
-    if (!brain) return deliver(due, 'This scheduled request could not be answered, because there is no brain you may use right now.');
+    if (home) { home.then((t: string | Errand) => { if (typeof t !== 'string') toBrain(due, t); else if (t) deliver(due, t); }, () => deliver(due, 'This scheduled command did not work this time.')); return; }
+    toBrain(due);
+  };
+  /** errand: a command that hands its work to a brain, such as a routine. It keeps every limit of a scheduled request. */
+  const toBrain = (due: Due, errand?: Errand) => {
+    const r = due.reminder, brain = brainFor(r);
+    const first = errand?.before ? `${errand.before}\n\n` : '';
+    if (!brain) return deliver(due, first + 'This scheduled request could not be answered, because there is no brain you may use right now.');
     try {
-      const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: [{ role: 'user', content: r.text }], tools: true, later: true } as any);
-      asking.set(job.id, due);
-    } catch (e) { deliver(due, `This scheduled request could not be answered: ${String((e as Error).message).slice(0, 300)}`); }
+      const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: turns(errand ?? { words: r.text }), tools: true, later: true, heard: errand?.outside } as any);
+      asking.set(job.id, errand?.before ? { ...due, before: errand.before } : due);
+    } catch (e) { deliver(due, `${first}This scheduled request could not be answered: ${String((e as Error).message).slice(0, 300)}`); }
   };
   const onFinished = (job: any) => {
     const due = asking.get(job.id); if (!due) return;
     asking.delete(job.id);
     const wrote = typeof job.partial === 'string' ? job.partial.trim() : '', said = wrote && job.result === 'ok' ? core.parts.home?.signed?.(job, wrote) ?? wrote : wrote;
-    deliver(due, job.result === 'ok' ? (said || 'The brain finished but wrote no answer.')
+    deliver(due, (due.before ? `${due.before}\n\n` : '') + (job.result === 'ok' ? (said || 'The brain finished but wrote no answer.')
       : job.result === 'stopped' ? 'This scheduled request was stopped before it was answered.'
-      : `This scheduled request could not be answered: ${String(job.detail || 'the brain had a problem').slice(0, 300)}`);
+      : `This scheduled request could not be answered: ${String(job.detail || 'the brain had a problem').slice(0, 300)}`));
   };
   core.jobs.on('finished', onFinished);
   // The time zone of each person who said one. Without it, times are the PC's own.

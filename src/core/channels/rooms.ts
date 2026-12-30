@@ -16,6 +16,7 @@ export const KINDS: Record<string, Kind> = {
   reminders: { name: 'Reminders and scheduled work', many: true, commands: ['remind', 'reminder', 'reminders', 'rem', 'snooze', 'schedule'], tools: ['set_reminder', 'schedule_request', 'list_reminders', 'cancel_reminder'] },
   recap: { name: 'Recaps', many: true, commands: ['recap'], also: ['recaps'] },
   chatter: { name: 'Chatter', many: false, commands: ['chatter', 'alive'] },
+  routines: { name: 'Routines', many: true, commands: ['run', 'routine', 'routines'], tools: ['save_routine', 'list_routines', 'read_routine'], also: ['routine'] },
 };
 export type RoomSet = { everything?: boolean; off?: string[]; voice?: string };
 const MOST_VOICE = 300, MOST_ROOMS = 300;

@@ -134,6 +134,10 @@ export class Tools extends EventEmitter {
   /** Has this answer read words of strangers, and is this something that goes out, runs or lasts? */
   private heedful(def: ToolDef, ctx: ToolCtx) { return (!!def.lasts || (def.risk === 'outside' && !def.onlyLooks) || def.risk === 'run') && this.wary.has(ctx.root ?? ctx.jobId ?? ''); }
 
+  /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. */
+  heard(answer: string) { this.wary.add(answer); this.outside.add(answer); }
+  /** Has this answer read words from outside? For the warning beside a question. */
+  hasHeard(ctx: ToolCtx): boolean { const id = ctx.root ?? ctx.jobId ?? ''; return this.wary.has(id) || this.outside.has(id); }
   /** Has this answer read words from outside, and is this a command? Then what the owner said for the session does not count. */
   private misled(def: ToolDef, ctx: ToolCtx) { return def.risk === 'run' && this.outside.has(ctx.root ?? ctx.jobId ?? ''); }
 

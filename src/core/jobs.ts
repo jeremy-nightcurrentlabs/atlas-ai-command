@@ -45,6 +45,7 @@ export type Job = {
   toolSteps: number;               // how many times the brain has asked for tools in this job
   touchedBy?: string;              // a model on this PC in the pool decided some of the steps: stricter rules hold to the end of the job (see guards.ts)
   later?: boolean;                 // planned for later by the owner: nothing that is lifted counts for it
+  heard?: boolean;                 // words of strangers came with the request itself: what goes out, runs or lasts is asked about from the start
   chain?: string;                  // work in rounds with a model on another PC: the thread that keeps the rounds together there
   // this PC lends its model for work whose tools are on the PC that asked (see hands.ts): what the model may ask for, and what it asked for
   theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
@@ -107,7 +108,7 @@ export type Job = {
 
 export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; check?: boolean; after?: unknown;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -251,6 +252,7 @@ export class Jobs extends EventEmitter {
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
     if (Number.isInteger(a.seed)) job.seed = a.seed;
     if (a.later) job.later = true;
+    if (a.heard) { job.heard = true; this.d.tools?.heard(job.id); }
     if (a.check === true) job.check = true;
     if (Array.isArray(a.after)) job.after = a.after.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(-MOST_AFTER);
     if (a.helper) {
@@ -399,9 +401,10 @@ export class Jobs extends EventEmitter {
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
         messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image, video: cp.video,
-        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
+        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, heard: cp.heard === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
+      if (job.heard) this.d.tools?.heard(job.id);
       this.live.set(job.id, job);
       this.emit('job', job);
       this.run(job, true).catch(e => log('jobs', 'run error: ' + (e as Error).message));
@@ -411,7 +414,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, touchedBy: job.touchedBy, later: job.later, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, touchedBy: job.touchedBy, later: job.later, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
