@@ -12,6 +12,8 @@ type Deps = { now: () => number; allowUrl: (url: string) => Promise<unknown>; fe
 type Spot = { name: string; lat: number; lon: number; us: boolean };
 type Day = { day: string; code: number; high: number; low: number; rain: number | null; wind: number | null };
 type Forecast = { spot: Spot; days: Day[]; now: { temp: number; code: number } | null; at: number };
+/** The next hours, one by one, in the time of the place itself ("2026-12-24T15:00"). */
+export type Soon = { name: string; us: boolean; hours: { at: string; temp: number; code: number; rain: number | null; wind: number | null }[]; warnings: string };
 export type Ask = { place: string; when: string };
 export const CREDIT = 'Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0. Places from GeoNames.';
 const FRESH = 10 * 60_000, A_DAY = 500, AHEAD = 8, HELP = 'Say it like this: .weather Austin tomorrow, or .weather Dallas TX week.';
@@ -76,6 +78,16 @@ export class Weather {
     const temp = num(j?.current?.temperature_2m), code = num(j?.current?.weather_code), f: Forecast = { spot, days, now: temp === null || code === null ? null : { temp, code }, at: this.d.now() };
     this.kept.delete(key); this.kept.set(key, f); if (this.kept.size > 200) this.kept.delete(this.kept.keys().next().value!);
     return f;
+  }
+  /** What the next hours bring, for checking in. */
+  async soon(place: string, ahead = 12): Promise<Soon> {
+    const spot = (await this.forecast(place)).spot, u = new URL('https://api.open-meteo.com/v1/forecast'), set = (k: string, v: string) => u.searchParams.set(k, v), num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    set('latitude', spot.lat.toFixed(4)); set('longitude', spot.lon.toFixed(4)); set('hourly', 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m'); set('timezone', 'auto'); set('forecast_hours', String(ahead));
+    if (spot.us) { set('temperature_unit', 'fahrenheit'); set('wind_speed_unit', 'mph'); }
+    const t = (await this.get(u, 'The weather service', 'application/json'))?.hourly, hours: Soon['hours'] = [];
+    for (const [i, at] of (Array.isArray(t?.time) ? t.time : []).slice(0, ahead).entries()) { const temp = num(t.temperature_2m?.[i]), code = num(t.weather_code?.[i]); if (typeof at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(at) && temp !== null && code !== null) hours.push({ at, temp, code, rain: num(t.precipitation_probability?.[i]), wind: num(t.wind_speed_10m?.[i]) }); }
+    if (!hours.length) throw new HomeError(502, 'The weather service did not answer in the expected way.');
+    return { name: spot.name, us: spot.us, hours, warnings: await this.warnings(spot) };
   }
   /** Official warnings that hold now or soon. They are asked for anew each time: an old one is worse than none. */
   private async warnings(s: Spot): Promise<string> {

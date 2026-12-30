@@ -227,3 +227,28 @@ button.pick-pill:hover { background: var(--surface-3); }
   .home-look .btn { flex: 1 1 auto; }
   #home-game { padding: 18px 16px; }
 }
+
+/* ================= abilities: by itself (home-checkins.js) ================= */
+.ck-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+.ck-two > div { min-width: 0; }
+.ck-two > div + div { padding-inline-start: 28px; border-inline-start: 1px solid var(--line); }
+.ck-two h3 { margin: 0 0 6px; font: 600 16px/1.35 var(--font-body); color: var(--text); }
+.ck-fields { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.ck-fields select { max-width: 100%; }
+.ck-days { display: flex; flex-wrap: wrap; }
+.ck-days .seg-btn { min-height: calc(var(--ctl-h) - 8px); padding-inline: 9px; }
+.ck-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0 14px; }
+.ck-parts .check-line { min-height: 38px; font-weight: 400; }
+.ck-missing { margin-top: 8px; }
+.ck-do { margin-top: 14px; gap: 6px 12px; }
+.ck-do .row-sub, .ck-eyemore > .row-sub { font-size: 13.5px; }
+.ck-last { margin-top: 10px; }
+.ck-last > summary { min-height: 32px; font-size: 14px; color: var(--text-2); cursor: pointer; }
+.ck-text { padding-top: 6px; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ck-list li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 4px 0; }
+.ck-add .row { flex-wrap: nowrap; }
+.ck-add input { flex: 1; min-width: 0; }
+.ck-where { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ck-where .field { margin-bottom: 0; justify-items: start; }
+:root.le1000 .ck-two { grid-template-columns: minmax(0, 1fr); }
+:root.le1000 .ck-two > div + div { margin-top: 20px; padding: 18px 0 0; border: 0; border-top: 1px solid var(--line); }
