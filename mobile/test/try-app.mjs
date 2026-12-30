@@ -60,6 +60,13 @@ async function android() {
     line = new WebSocket(page.webSocketDebuggerUrl); await once(line, 'open');
     line.addEventListener('message', m => { const j = JSON.parse(m.data); waiting.get(j.id)?.(j); waiting.delete(j.id); });
   };
+  const pids = () => { try { return adb('shell', 'pidof', APP).trim(); } catch { return ''; } };
+  /** Why the app ended, each time, as Android wrote it down. The trial itself ends it with force-stop, which is USER_REQUESTED. */
+  const ends = () => (Number(adb('shell', 'getprop', 'ro.build.version.sdk')) < 30 ? '' : adb('shell', 'dumpsys', 'activity', 'exit-info', APP)).split(/(?=ApplicationExitInfo #)/).slice(1);
+  const ended = () => {
+    console.log('Why the app ended:\n' + ends().map(e => e.replace(/\s+/g, ' ').slice(0, 500)).join('\n'));
+    console.log(adb('shell', 'logcat -d -b crash -v time | tail -80; logcat -d -b main,system,events -v time | grep -E "am_proc_died|am_kill|am_crash|am_anr|lowmemorykiller|lmkd|RustStdoutStderr|has died|F libc|F DEBUG|/libc *\\(|/DEBUG *\\(" | tail -60'));
+  };
   const front = () => adb('shell', 'dumpsys window | grep mCurrentFocus').trim();
   const stop = () => { line.close(); adb('shell', 'am', 'force-stop', APP); };
   await start();
@@ -79,15 +86,23 @@ async function android() {
       adb('shell', 'input', 'keyevent', 'KEYCODE_HOME');
       await until('the home screen', () => /launcher/i.test(front()), 60_000);
       await sleep(2000); stop(); await sleep(1000); await start();
+      const running = pids();
       await until('the app to stay in front', async () => {
         for (let i = 0; i < 5; i++) {
-          if (!front().includes(APP)) { console.log('Something else came in front, so the app is opened once more:', front()); adb('shell', 'am', 'start', '-W', '-n', `${APP}/.MainActivity`); return false; }
+          if (!front().includes(APP)) {
+            console.log('Something else came in front, so the app is opened once more:', front(), '| the app was running:', running, '| now:', pids() || 'not running');
+            ended(); line.close(); await start();       // it may be a new program by now, with a page of its own
+            return false;
+          }
           await sleep(1000);
         }
         return true;
       }, 90_000);
     },
     front,
+    ended,
+    // 4 and 5: it crashed. 6: it hung.
+    crashes: () => ends().filter(e => /reason=[456] \(/.test(e)),
     end: async () => { stop(); },
   };
 }
@@ -305,7 +320,10 @@ try {
   await until('the PC with its new certificate', () => run(`return location.href === ${JSON.stringify(home)} && !document.getElementById('join').hidden || document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`));
   step('Another certificate at that address is refused, until a new code proves it');
   });
+  if (app.adb && (failed || app.crashes().length)) app.ended();
   if (failed) throw new Error(`${failed} of the last 3 parts failed`);
+  // Opened again it goes on, so nothing else here would show that it broke down.
+  if (app.adb) assert.equal(app.crashes().length, 0, 'the app broke down on the way');
   console.log('Everything worked.');
 } catch (e) {
   if (e !== DONE) {
