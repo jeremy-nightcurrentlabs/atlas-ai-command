@@ -25,11 +25,18 @@
   function size() { return forced.size || read('atlas-size', ['smaller', 'small', 'large', 'larger'], 'normal'); }
   function view() { return forced.view || read('atlas-view', ['detailed'], 'simple'); }
 
-  // The layout follows the room there really is: the window width divided by the text size.
-  var STEPS = [1180, 1000, 720];
+  function side() { return read('atlas-side', ['small'], 'full'); }
+
+  // The layout follows the room there really is: the window width divided by the text size, without the menu at the left.
+  // The Mesh window has no menu. In a window that is not wide the menu folds to its pictures by itself.
+  var STEPS = [1180, 1000], alone = /mesh\.html$/.test(location.pathname);
   function fit() {
-    var w = window.innerWidth / (SCALE[size()] || 1);
-    for (var i = 0; i < STEPS.length; i++) root.classList.toggle('le' + STEPS[i], w <= STEPS[i]);
+    var w = window.innerWidth / (SCALE[size()] || 1), phone = w <= 720, rail = !phone && !alone && (side() === 'small' || w <= 1100);
+    var room = phone || alone ? w : w - (rail ? 60 : 224);
+    root.classList.toggle('le720', phone);
+    root.classList.toggle('rail', rail);
+    root.classList.toggle('rail-only', !phone && !alone && w <= 1100);
+    for (var i = 0; i < STEPS.length; i++) root.classList.toggle('le' + STEPS[i], room <= STEPS[i]);
   }
   function apply() {
     var c = theme();
@@ -49,6 +56,8 @@
   window.atlasLook = {
     size: size,
     setSize: function (s) { delete forced.size; write('atlas-size', SCALE[s] ? s : 'normal', 'normal'); apply(); tell(); },
+    side: side,
+    setSide: function (s) { write('atlas-side', s === 'small' ? 'small' : 'full', 'full'); apply(); tell(); },
     view: view,
     setView: function (v) { delete forced.view; write('atlas-view', v === 'detailed' ? 'detailed' : 'simple', 'simple'); apply(); tell(); },
   };

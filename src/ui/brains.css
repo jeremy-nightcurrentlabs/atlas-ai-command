@@ -1,0 +1,30 @@
+/* Brains: the list, adding one, and what is fitted to this PC. */
+
+/* ================= brains ================= */
+.grid.brains-lower { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); margin-top: var(--gap); align-items: start; }
+:root[data-view="simple"] .grid.brains-lower { grid-template-columns: minmax(0, 1fr); }
+.choice { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 8px; margin: 4px 0 14px; }
+:root[data-view="simple"] .choice { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.choice-item {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: start; padding: 12px 14px; position: relative; min-height: 64px;
+  border: 1px solid var(--line-2); border-radius: var(--r-key); cursor: pointer; background: var(--surface-2); transition: border-color .15s, background-color .15s;
+}
+.choice-item:hover { border-color: var(--text-3); }
+.choice-item input { position: absolute; opacity: 0; pointer-events: none; }
+.choice-item:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.choice-ico { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-2); color: var(--text-2); background: var(--surface); }
+.choice-words { min-width: 0; line-height: 1.4; }
+.choice-item.on { border-color: var(--brass-fill); background: linear-gradient(var(--brass-wash), var(--brass-wash)), var(--surface-2); box-shadow: inset 0 0 0 1px var(--brass-fill); }
+.choice-item.on .choice-ico { color: var(--brass); border-color: var(--brass-fill); }
+.add-form { border-top: 1px solid var(--line); padding-top: 4px; }
+.add-form form > .hint { margin: -4px 0 8px; }
+.engine { padding: 12px 0; border-top: 1px solid var(--line); }
+.variants { list-style: none; padding: 0; margin: 7px 0 0; display: grid; gap: 6px; font-size: 15px; color: var(--text-2); }
+.variants li { display: flex; align-items: center; gap: 9px; }
+.variants .pill { min-width: 122px; }
+details.tech { border-top: 1px solid var(--line); padding-top: 4px; margin: 2px 0 0; font-size: 14.5px; color: var(--text-2); }
+details.tech summary { cursor: pointer; font-weight: 600; width: fit-content; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.details { font: 400 13.5px/1.5 var(--font-mono); color: var(--text-2); margin: 2px 0 0; }
+#brain-settings form { gap: 8px 10px; }
+#brain-settings label { font-weight: 600; }
+

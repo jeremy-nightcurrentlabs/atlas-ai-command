@@ -103,7 +103,7 @@ function how() {
   ], { calm: true });
 }
 
-function levels(v) {
+export function levels(v) {
   return modal(done => {
     const error = h('p', { class: 'note bad', role: 'alert', hidden: true });
     const fields = {};

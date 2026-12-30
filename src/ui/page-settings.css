@@ -1,0 +1,21 @@
+/* The settings of one screen, in a panel at the side (page-settings.js). */
+.page-settings-btn { order: 2; }
+dialog.confirm:has(> .page-settings) {
+  --box-w: 420px;
+
+  margin: 0; margin-inline-start: auto; height: var(--vh); max-height: none; padding: 0 22px 22px;
+  background: var(--surface); border-width: 0; border-inline-start: 1px solid var(--line-2); border-radius: 0;
+}
+dialog.confirm[open]:has(> .page-settings) { animation: slide-in .2s var(--ease); }
+@keyframes slide-in { from { transform: translateX(24px); opacity: 0; } }
+.page-settings h2 { margin: 0; }
+.ps-rows { margin: 14px 0 6px; }
+.ps-row { display: grid; gap: 11px; justify-items: start; padding: 18px 0; border-top: 1px solid var(--line); }
+.ps-row:first-child { border-top: 0; }
+.ps-row h3 { font: 600 14.5px/1.4 var(--font-body); }
+dialog.confirm .ps-row p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.45; }
+.ps-row .seg-buttons { display: flex; width: 100%; }
+.ps-row .seg-btn { flex: 1; padding: 5px 6px; white-space: normal; }
+.ps-more { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; font-size: 13.5px; font-weight: 550; text-decoration: none; }
+.ps-more:hover { text-decoration: underline; }
+dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-size: 13.5px; }

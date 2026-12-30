@@ -1,0 +1,60 @@
+/* Try it: the conversation, pictures and videos. Home and the Workspace use the conversation too. */
+
+/* ================= try it ================= */
+.grid.try { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: stretch; }
+.pic-card { display: flex; flex-direction: column; }
+.pic-empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--text-2); font-size: 15px; text-align: center; padding: 12px; border-radius: 3px; background: repeating-linear-gradient(45deg, transparent 0 11px, var(--line) 11px 12px); }
+.pic-empty .ico { color: var(--line-2); }
+.chat-card { display: flex; flex-direction: column; }
+.chat-log {
+  flex: 1 1 300px; min-height: 300px; max-height: max(300px, calc(var(--vh) - 420px)); overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+  padding: 8px 6px 12px 2px; padding-inline: 2px 6px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 12px; scrollbar-width: thin;
+}
+.chat-log > .empty { margin: auto; max-width: 44ch; text-align: center; }
+.msg { padding: 1px 0 1px 14px; padding-inline: 14px 0; border-inline-start: 3px solid var(--line-2); max-width: 94%; }
+.msg.user { border-inline-start-color: var(--text-3); }
+.msg.brain { border-inline-start-color: var(--star); }
+.msg.paused { border-inline-start-color: var(--pause); }
+.msg .who { font: 650 14px/1.3 var(--font-body); color: var(--text-2); margin-bottom: 3px; }
+.msg .text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 17px; line-height: 1.55; }
+.msg.writing .text::after { content: ""; display: inline-block; width: 8px; height: 16px; margin-inline-start: 3px; vertical-align: -2px; background: var(--star); animation: caret 1s steps(2, jump-none) infinite; }
+@keyframes caret { to { opacity: .15; } }
+.meta { font: 400 14px/1.5 var(--font-body); color: var(--text-2); margin: 8px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.msg-note { font-size: 15px; margin-top: 6px; color: var(--text-2); }
+.msg-note.paused { color: var(--pause); font-weight: 600; }
+.msg-note.failed { color: var(--stop); }
+.msg-note.stopped { color: var(--text-2); }
+.typing { color: var(--text-3); letter-spacing: 3px; }
+.chat-form .row { margin-top: 10px; }
+/* how fast the answer is being written: one line under the conversation */
+.pace { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-height: 26px; margin: 0 0 12px; font: 400 14.5px/1.5 var(--font-body); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pace[hidden] { display: none; }
+.pace-word { min-width: 4.6em; }
+.pace-fig { color: var(--text); }
+.pace-fig b { font: 600 18px/1.2 var(--font-mono); letter-spacing: -.02em; }
+.pace.live .pace-word::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: 7px; border-radius: 50%; background: var(--star); }
+.pace-more { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+
+.pic-form .field:first-child { margin-top: 0; }
+.pic-opts { align-items: flex-end; gap: 10px; }
+.pic-opts .field { margin: 4px 0; }
+.pic-go { margin-top: 10px; }
+.pic-status { margin: 12px 0 0; }
+.pic-now { padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface-2); }
+.pic-line { font-size: 15px; margin-bottom: 6px; }
+.pic-view { flex: none; margin-top: 14px; }
+.pic-frame { position: relative; width: 100%; height: clamp(280px, calc(var(--vh) - 540px), 620px); padding: 7px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--inset); }
+.pic-frame::before, .pic-frame::after { content: ""; position: absolute; width: 12px; height: 12px; border: 2px solid var(--brass-fill); pointer-events: none; }
+.pic-frame::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; border-top-left-radius: var(--r-ctl); }
+.pic-frame::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: var(--r-ctl); }
+.pic-big { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: 3px; background: repeating-linear-gradient(45deg, transparent 0 11px, var(--line) 11px 12px); }
+.placeholder {
+  display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--text-2); font-size: 14px;
+  background: repeating-linear-gradient(45deg, transparent 0 11px, var(--line) 11px 12px), var(--surface-2);
+}
+.strip { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.thumb { padding: 0; border: 1px solid var(--line-2); border-radius: 5px; background: var(--inset); cursor: pointer; width: 64px; height: 64px; overflow: hidden; }
+.thumb.on { border-color: var(--brass-fill); box-shadow: 0 0 0 1px var(--brass-fill); }
+.thumb-img { width: 100%; height: 100%; object-fit: cover; display: grid; font-size: 0; }
+.thumb .placeholder span { display: none; }
+

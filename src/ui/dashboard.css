@@ -1,0 +1,118 @@
+/* The Dashboard: the owner switch, the memory dial, what is running and the log. */
+
+/* ================= the owner switch: the master control ================= */
+.switch {
+  display: grid; grid-template-columns: minmax(340px, .62fr) minmax(0, 1fr); gap: 14px 22px; align-items: stretch;
+  padding: 16px 16px 16px 22px; padding-inline: 22px 16px; min-height: 236px; position: relative; overflow: hidden;
+  border-color: color-mix(in srgb, var(--tone) 42%, var(--line));
+  background: linear-gradient(100deg, var(--tone-wash), transparent 62%), var(--surface);
+  transition: border-color .4s;
+}
+.switch::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--tone); transition: background-color .4s; }
+.switch-read { display: flex; align-items: center; gap: 18px; min-width: 0; }
+.switch-dial { position: relative; width: 76px; height: 76px; flex: none; display: grid; place-items: center; color: var(--tone); }
+.dial-ring { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dial-track { fill: none; stroke: var(--line-2); stroke-width: 1; }
+.dial-arc { fill: none; stroke: var(--tone); stroke-width: 3; }
+.dial-star { fill: var(--tone); }
+.switch.changed .switch-dial { animation: settle .6s var(--ease); }
+.switch.changed .dial-ring { animation: swing .9s var(--ease); }
+@keyframes settle { from { transform: scale(.86); opacity: .4; } }
+@keyframes swing { from { transform: rotate(-70deg); } }
+.switch-words { min-width: 0; }
+.switch-now { font: 400 31px/1.15 var(--font-display); letter-spacing: .05em; text-transform: uppercase; color: var(--tone); margin: 5px 0 5px; }
+.switch-text { font-size: 16.5px; margin: 0; color: var(--text); max-width: 56ch; }
+.report { font-size: 14.5px; color: var(--text-2); margin: 6px 0 0; max-width: 64ch; }
+.report-at { font-family: var(--font-mono); font-size: 13px; color: var(--text-3); white-space: nowrap; }
+
+.switch-keys {
+  align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 4px;
+  background: var(--inset); border: 1px solid var(--line-2); border-radius: 11px;
+}
+.key {
+  font: inherit; cursor: pointer; text-align: start; padding: 12px 13px 13px; border-radius: var(--r-key); min-height: 96px;
+  background: transparent; border: 1px solid transparent; color: var(--text);
+  display: grid; gap: 4px; align-content: start;
+  transition: background-color .2s, border-color .2s, color .2s, box-shadow .3s;
+}
+.key-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+.key-glyph { color: var(--tone); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); background: var(--tone-wash); }
+.key-label { font-size: 18px; font-weight: 700; letter-spacing: -.005em; line-height: 1.25; }
+.key-hint { font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.key:hover:not(:disabled):not(.on) { background: var(--surface-2); border-color: var(--line-2); }
+.key.on {
+  background: var(--tone); border-color: var(--tone); color: var(--on-state); cursor: default;
+  box-shadow: 0 8px 22px -12px var(--tone), inset 0 1px 0 color-mix(in srgb, var(--on-state) 22%, transparent);
+}
+.key.on .key-hint { color: var(--on-state); font-weight: 600; }
+.key.on .key-glyph { color: var(--tone); background: var(--on-state); border-color: var(--on-state); }
+.key:disabled { cursor: not-allowed; }
+/* when Atlas is not answering: the keys are plainly out of use, and nothing claims to be current */
+.switch.stale { background: var(--surface); border-color: var(--line-2); border-style: dashed; }
+.switch.stale::before { background: var(--text-3); }
+.switch.stale .switch-dial, .switch.stale .switch-now { color: var(--text-2); }
+.switch.stale .dial-arc { stroke: var(--text-3); stroke-dasharray: 4 5; }
+.switch.stale .dial-star { display: none; }
+.switch.stale .switch-keys { background: repeating-linear-gradient(135deg, transparent 0 9px, var(--line) 9px 10px), var(--inset); border-style: dashed; }
+.switch.stale .key { color: var(--text-2); border: 1px dashed var(--line-2); background: var(--surface); box-shadow: none; }
+.switch.stale .key .key-hint { color: var(--text-2); font-weight: 400; }
+.switch.stale .key .key-glyph { color: var(--text-3); background: none; border-color: var(--line-2); }
+.switch.stale .key.on { border: 1px solid var(--text-3); }
+.switch-last { font: 600 14px/1.2 var(--font-body); letter-spacing: .04em; color: var(--text-2); display: block; margin-bottom: 4px; }
+
+/* ================= dashboard ================= */
+.dash-grid { display: grid; gap: var(--gap); margin-top: var(--gap); grid-template-columns: minmax(340px, .95fr) minmax(0, 1.25fr) minmax(270px, .8fr); align-items: start; }
+:root[data-view="simple"] .dash-grid { grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); }
+:root[data-view="simple"] .dash-work { order: -1; }
+:root[data-view="simple"] .dash-side { grid-column: 1 / -1; }
+.busy-line { font-size: 21px; font-weight: 650; line-height: 1.3; margin: 0 0 2px; word-spacing: .08em; }
+.busy-sub { font-size: 16px; color: var(--text-2); margin: 0 0 6px; }
+
+/* ---- the memory dial ---- */
+.gpu { container-type: inline-size; }
+.gpu-body { display: grid; gap: 4px 22px; align-items: center; }
+.dial-wrap { position: relative; width: 100%; max-width: 320px; margin: 2px auto 0; }
+.dial { display: block; width: 100%; height: auto; overflow: visible; }
+.dial-seg { fill: none; stroke-width: 15; transition: stroke-dasharray .9s var(--ease), stroke-dashoffset .9s var(--ease); }
+.dial-seg.track { stroke: var(--track); }
+.dial-seg.atlas { stroke: var(--brass-fill); }
+.hatch-bg { fill: var(--star-wash); }
+.hatch-line { fill: var(--star); }
+.dial-ticks line { stroke: var(--line-2); stroke-width: 1.2; }
+.dial-ticks line.major { stroke: var(--text-3); stroke-width: 1.4; }
+.dial-seg.free-edge { stroke: var(--text-3); }
+.dial-seg.free-fill { stroke: var(--surface); stroke-width: 12.4; }
+.dial-read { position: absolute; left: 0; right: 0; top: 41%; display: grid; justify-items: center; gap: 3px; text-align: center; pointer-events: none; }
+.dial-num { font: 600 36px/1 var(--font-mono); letter-spacing: -.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.dial-unit { font: 600 14px/1.2 var(--font-body); color: var(--text-2); margin-top: 4px; }
+.dial-sub { font: 500 13px/1.2 var(--font-mono); color: var(--text-3); }
+.dial-plain { font: 700 22px/1.15 var(--font-body); word-spacing: .06em; color: var(--text); max-width: 8.5em; }
+.dial-plain-sub { font-size: 14.5px; color: var(--text-2); }
+.dial-end { position: absolute; bottom: -6px; font: 500 13px/1 var(--font-mono); color: var(--text-3); transform: translateX(-50%); white-space: nowrap; }
+.dial-end.left { left: 15.1%; }
+.dial-end.right { left: 84.9%; }
+.room-line { text-align: center; margin: 14px 0 0; color: var(--text-2); font-size: 15px; }
+
+.legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }
+.legend li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mem-legend { display: grid; gap: 0; margin-top: 16px; }
+.mem-legend li { display: grid; grid-template-columns: 13px 1fr auto; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); color: var(--text-2); }
+.mem-legend li:first-child { border-top: 0; }
+.mem-legend b { font: 600 14.5px/1.3 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.sw { width: 13px; height: 13px; border-radius: 2px; display: inline-block; flex: none; }
+.sw.atlas { background: var(--brass-fill); }
+.sw.other { background: repeating-linear-gradient(45deg, var(--star) 0 1.6px, var(--star-wash) 1.6px 3.8px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--star) 55%, transparent); }
+.sw.free { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--text-3); }
+@container (min-width: 560px) {
+  :root[data-view="detailed"] .gpu-body { grid-template-columns: minmax(0, 310px) minmax(0, 1fr); }
+  :root[data-view="detailed"] .mem-legend { margin-top: 0; }
+}
+
+/* ---- recent decisions: a short log on a meridian line ---- */
+.events { list-style: none; padding: 0; margin: 4px 0 0 3px; margin-inline: 3px 0; border-inline-start: 1px solid var(--line-2); display: grid; gap: 12px; }
+.events li { position: relative; padding-inline-start: 15px; display: grid; gap: 1px; font-size: 14.5px; color: var(--text-2); line-height: 1.4; }
+.events li::before { content: ""; position: absolute; inset-inline-start: -4px; top: 5px; width: 7px; height: 7px; border-radius: 50%; background: var(--surface); border: 1px solid var(--text-3); }
+.events li:first-child::before { background: var(--star); border-color: var(--star); }
+.events li:first-child span { color: var(--text); }
+.events time { font: 500 13px/1.3 var(--font-mono); color: var(--text-3); font-variant-numeric: tabular-nums; }
+

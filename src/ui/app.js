@@ -31,6 +31,7 @@ import * as guards from './guards.js';
 import * as heat from './heat.js';
 import * as link from './link.js';
 import * as updates from './updates.js';
+import { addSettingsButtons } from './page-settings.js';
 
 /** Shared live picture of the core, plus a tiny event hub the screens subscribe to. */
 export const live = {
@@ -230,28 +231,23 @@ function renderLook() {
   seg('look-view', VIEWS, look.view(), v => { look.setView(v); toast(v === 'simple' ? 'Simple view: only what you need.' : 'Detailed view: figures and logs are shown too.'); });
   seg('look-size', SIZES, look.size(), v => look.setSize(v), (key, px) => h('span', { class: 'size-a', 'aria-hidden': 'true', style: { fontSize: px + 'px' }, text: 'A' }));
   seg('theme', THEMES, window.atlasTheme.get(), v => window.atlasTheme.set(v), key => icon(key, 17));
-  // On a wide window the choices are always in sight. On a phone they fold under one line.
-  const strip = document.getElementById('look');
-  const narrow = document.documentElement.classList.contains('le720');
-  if (strip.dataset.narrow !== String(narrow)) { strip.dataset.narrow = String(narrow); setLookOpen(!narrow); }
-}
-
-function setLookOpen(open) {
-  document.getElementById('look').classList.toggle('open', open);
-  document.getElementById('look-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
-}
-
-/** The names of the screens are longer in some languages. When the row does not fit, it goes without its pictures. */
-function fitNav() {
-  const nav = document.querySelector('.nav'), wrap = nav.parentElement;
-  nav.classList.remove('tight');
-  nav.classList.toggle('tight', wrap.scrollWidth > wrap.clientWidth + 1);
+  const root = document.documentElement, rail = root.classList.contains('rail'), fold = document.getElementById('side-fold');
+  // A window too narrow for the whole menu keeps it folded, so there is nothing to choose.
+  fold.hidden = root.classList.contains('rail-only');
+  const word = rail ? 'Show the whole menu' : 'Fold the menu';
+  fold.setAttribute('aria-label', word); fold.title = word;
+  for (const el of document.querySelectorAll('.nav a, #look-toggle')) { if (rail) el.title = el.querySelector('span').textContent; else el.removeAttribute('title'); }
 }
 
 function drawChrome() {
-  document.getElementById('look-toggle').addEventListener('click', () => setLookOpen(!document.getElementById('look').classList.contains('open')));
-  document.getElementById('brand').prepend(mark(38));
-  document.getElementById('brand-words').prepend(wordmark(15));
+  const lookBox = document.getElementById('look'), lookButton = document.getElementById('look-toggle');
+  lookButton.prepend(icon('display', 18));
+  lookBox.addEventListener('toggle', e => lookButton.setAttribute('aria-expanded', e.newState === 'open' ? 'true' : 'false'));
+  const fold = document.getElementById('side-fold');
+  fold.append(icon('sidebar', 18));
+  fold.addEventListener('click', () => window.atlasLook.setSide(window.atlasLook.side() === 'small' ? 'full' : 'small'));
+  document.getElementById('brand').prepend(mark(30));
+  document.getElementById('brand-words').prepend(wordmark(12));
   for (const a of document.querySelectorAll('.nav a')) a.prepend(icon(a.dataset.screen, 18));
   document.getElementById('offline-icon').append(icon('warn', 20));
   document.getElementById('padlock').addEventListener('click', async () => {
@@ -259,8 +255,6 @@ function drawChrome() {
   });
   document.getElementById('look-lang-place').append(langPicker('look-lang'));
   renderLook();
-  fitNav();
-  document.fonts?.ready.then(fitNav);
   renderLamp();
   window.addEventListener('atlas-look', () => {
     renderLook();
@@ -268,7 +262,7 @@ function drawChrome() {
     if (live.state) live.emit('state', live.state);
     window.dispatchEvent(new Event('resize'));
   });
-  window.addEventListener('resize', () => { renderLook(); fitNav(); });
+  window.addEventListener('resize', renderLook);
   onLockChange(() => { renderPadlock(); live.emit('safety', live.safety); });
   live.on('safety', renderSafetySign);
   live.on('state', renderSafetySign);
@@ -346,6 +340,7 @@ async function start() {
     buildTabs(key, sc);
     for (const t of sc.tabs) t.mod.init(document.getElementById('part-' + t.key), live);
   }
+  addSettingsButtons(SCREENS, live);
   setup.init(document.getElementById('setup'), live);
   approvals.init(live, document.getElementById('approval-banner'));
   guards.init(live, document.getElementById('approval-banner'));
