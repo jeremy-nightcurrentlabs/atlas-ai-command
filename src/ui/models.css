@@ -46,11 +46,15 @@ a.model-why { color: var(--brass); }
 .fit.no { color: var(--text-3); }
 
 /* good choices: a group for each kind of work, one row for each model */
+/* two kinds of work side by side where the window is wide enough */
+#models-good { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 720px), 1fr)); column-gap: 48px; align-items: start; }
+#models-good > :not(.good-row) { grid-column: 1 / -1; }
 .good-row { padding: 14px 0 0; border-top: 1px solid var(--line); margin-top: 12px; display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 4px 20px; }
-.good-row:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
 .good-task { font: 600 15px/1.35 var(--font-body); margin: 0; padding-top: 7px; }
 .picks, .model-cards { list-style: none; margin: 0; padding: 0; }
 .pick, .model-card { display: grid; grid-template-columns: minmax(0, 1fr) 190px 260px; align-items: center; gap: 6px 18px; padding: 9px 0; min-width: 0; }
+.good-row .pick { grid-template-columns: minmax(0, 1fr) 130px 190px; }
+.model-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 960px), 1fr)); column-gap: 48px; }
 .pick > .note, .model-card > .note, .model-card > .model-detail { grid-column: 1 / -1; }
 .pick-words { min-width: 0; display: grid; gap: 3px; }
 .pick-name, .model-name { font: 600 15px/1.35 var(--font-body); margin: 0; overflow-wrap: anywhere; }

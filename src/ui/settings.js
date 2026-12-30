@@ -22,7 +22,7 @@ const build = () => {
   els.none = h('p', { class: 'empty', role: 'status', hidden: true, text: 'No setting with these words.' });
   els.back = h('div', { class: 'set-back', hidden: true });
   const look = h('button', { type: 'button', class: 'btn small', 'data-key': 'set-look', onclick: () => document.getElementById('look-toggle').click() }, 'Change');
-  return [els.back, h('div', { class: 'set-find' }, icon('search', 17), els.find), els.none,
+  return [els.back, h('div', { class: 'set-find' }, icon('search', 17), els.find), els.none, h('div', { class: 'set-groups' },
     group('Models', at('run', own('run')), at('idle', own('idle')), at('heat', own('heat')), at('downloads', panel('modelDownloads', ''))),
     group('Internet and other services', at('reach', panel('reach', '')), at('connectors', panel('connectors', '')), at('github', panel('gitRemote', '')), at('updates', panel('updates', '')),
       page('tools/connectors', 'Your connectors', 'Add a service, sign in, or switch one off.'), page('tools/email', 'Email', 'Your mailbox, and who Atlas may write to.')),
@@ -31,7 +31,7 @@ const build = () => {
       page('people/pool', 'Other PCs', 'Link another PC, and share work with it.'), page('people/limits', 'Limits', 'What this PC refuses to make for them.')),
     group('This PC', at('start', panel('start', '')), at('pin', panel('pin', '')), at('keep', own('keep')),
       at('look', h('div', { class: 'ps-row' }, h('div', {}, h('h3', { text: 'How Atlas looks' }), h('p', { text: 'View, text size, colours and language.' })), look)),
-      page('settings/cleanup', 'Clean up', 'What Atlas keeps on this PC, and how to delete it.'))];
+      page('settings/cleanup', 'Clean up', 'What Atlas keeps on this PC, and how to delete it.')))];
 };
 
 function draw() {

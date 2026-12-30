@@ -8,6 +8,7 @@ is quieter, smaller, or one press away.
 ## The frame
 
 - The menu is a column at the left. It folds to its pictures by a button, and by itself in a window that is not wide.
+- A screen uses the whole width of the window, with the menu open or folded. Lists and settings stand in columns where there is room; running text keeps a length that is easy to read.
 - Below 720 pixels the menu goes to the bottom and the brand to a bar at the top.
 - `theme.js` sets the classes `le1180` and `le1000` from the room **beside** the menu, and `le720` from the window. Use these classes, not
   media queries: they follow the text size too.

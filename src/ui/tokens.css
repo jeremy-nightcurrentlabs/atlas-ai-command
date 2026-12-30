@@ -24,7 +24,6 @@
   --scale: 1;
   --ctl-h: 38px;        /* the height of a button or a box to type in; 44px in a narrow window */
   --side-w: 224px;      /* the menu at the left; 60px when it is folded */
-  --page: 1440px;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
 

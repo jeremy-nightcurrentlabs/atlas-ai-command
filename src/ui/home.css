@@ -140,7 +140,7 @@ button.pick-pill:hover { background: var(--surface-3); }
 .home-up, .home-down { direction: ltr; unicode-bidi: isolate; }
 .home-up { color: var(--go); }
 .home-down { color: var(--stop); }
-.grid.home-grid.pt-new { grid-template-columns: minmax(0, 680px); }
+.grid.home-grid.pt-new { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
 .pt-worth { margin: 2px 0 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font: 600 34px/1.2 var(--font-body); letter-spacing: -.022em; font-variant-numeric: tabular-nums; }
 .pt-gain { font-size: 15px; font-weight: 550; letter-spacing: 0; }
 .pt-num { display: grid; justify-items: end; font-variant-numeric: tabular-nums; }

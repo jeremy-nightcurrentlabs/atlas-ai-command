@@ -458,7 +458,6 @@ dialog.confirm.wide { --box-w: 680px; }
 /* ================= the whole window =================
    The Workspace uses the full width of the window, whatever its size, and fits its height without
    scrolling the page. The folder and what can be done with it are one row along the top. */
-:root:has(#screen-workspace:not([hidden])) { --page: var(--vw); }
 .ws-top { align-items: flex-start; gap: 10px 20px; margin-bottom: 12px; }
 .ws-top h1 { line-height: 36px; }
 .ws-top .lead { line-height: 36px; }

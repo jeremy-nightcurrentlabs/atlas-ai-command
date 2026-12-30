@@ -33,6 +33,8 @@
 
 /* the tools of one group */
 #tools-groups { display: grid; gap: var(--gap); }
+/* two groups side by side where the window is wide enough */
+#tools-groups .fold-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr)); align-items: start; }
 .tool-rows, .own-rows, .rem-rows, .tools-used { list-style: none; margin: 0; padding: 0; }
 .tool-row { display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--line); }
 .tool-row .grow, .own-row-top .grow { min-width: 0; flex: 1 1 260px; }

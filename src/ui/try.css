@@ -9,7 +9,7 @@
 :root:has(#screen-try:not([hidden]) > .try-chat:not([hidden])) body > .sr-only { top: 0; }
 #screen-try .page-head { margin-bottom: 14px; }
 .try-modes .ico { color: var(--text-3); }
-.try-chat { --col: 760px; --side: max(0px, calc((100% - var(--col)) / 2)); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.try-chat { --col: clamp(760px, 48%, 1080px); --side: max(0px, calc((100% - var(--col)) / 2)); flex: 1; min-height: 0; display: flex; flex-direction: column; }
 #screen-try .chat-log { flex: 1 1 0; min-height: 0; max-height: none; margin: 0; padding: 10px 0 24px; padding-inline: calc(var(--side) + 4px); gap: 26px; scrollbar-width: thin; }
 .try-chat > :is(.pace, .try-form, div:not([class])) { width: min(100%, var(--col)); margin-inline: auto; }
 .try-chat > .pace { margin: 10px auto 8px; padding-inline: 4px; }

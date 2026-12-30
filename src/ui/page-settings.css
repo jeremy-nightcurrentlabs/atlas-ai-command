@@ -31,21 +31,29 @@ dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-s
 .toast .btn { flex: none; }
 
 /* ---- the Settings screen ---- */
-#part-settings { max-width: 980px; }
+/* As many columns as fit, so that a wide window is used and a row stays short enough to read across. */
+.set-groups { columns: 560px 3; column-gap: 24px; }
+.set-group { break-inside: avoid; padding-top: 26px; }
 .set-find { position: relative; margin-bottom: 8px; }
 .set-find .ico { position: absolute; inset-block-start: 50%; inset-inline-start: 13px; translate: 0 -50%; color: var(--text-3); pointer-events: none; }
 .set-find input { width: 100%; padding-inline-start: 40px; }
 :root[dir="rtl"] .set-find .ico { inset-inline: auto 13px; }
-.set-group > h2 { margin: 26px 0 10px; font: 600 14px/1.3 var(--font-body); color: var(--text-2); }
+.set-group > h2 { margin: 0 0 10px; font: 600 14px/1.3 var(--font-body); color: var(--text-2); }
 .set-not { display: none !important; }
 .set-group .choice-rows { padding: 0; overflow: clip; }
 .set-group .choice-rows > * { padding-inline: 20px; border-top: 1px solid var(--line); }
 .set-group .choice-rows > :first-child { border-top: 0; }
 .set-group .choice-rows > div > .choice-row:first-child { border-top: 0; }
 .set-group .choice-rows > div:has(> :empty), .set-group .choice-rows > div:empty { display: none; }
-.set-group .ps-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 32px; align-items: center; padding-block: 17px; border: 0; }
+/* the buttons go below the words where the two do not fit beside each other */
+.set-group .ps-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 32px; align-items: center; padding-block: 17px; border: 0; }
 .set-group .choice-rows > .ps-row { padding-inline: 20px; border-top: 1px solid var(--line); }
-.set-group .ps-row > .ps-more { grid-column: 1; }
+.set-group .ps-row > div:first-child { flex: 1 1 250px; min-width: 0; }
+.set-group .ps-row > .ps-more { flex: 0 0 100%; }
+.set-group .choice-row { display: flex; flex-wrap: wrap; gap: 10px 32px; }
+.set-group .choice-row > .choice-words { flex: 1 1 250px; min-width: 0; }
+.set-group .choice-row > :not(.choice-words, .choice-acts) { flex: 0 0 100%; }
+.set-group .choice-acts { justify-content: flex-start; }
 .set-group .ps-row h3 { font-size: 15px; }
 .set-group .ps-row p { margin: 3px 0 0; color: var(--text-2); font-size: 13.5px; }
 .set-group .ps-row .seg-buttons { width: auto; }
@@ -59,7 +67,6 @@ dialog.confirm p.ps-said { min-height: 20px; margin: 0; color: var(--go); font-s
 .set-back { position: sticky; top: 0; z-index: 5; padding: 10px 0; margin: 0 0 2px; background: var(--bg); }
 .set-back .btn { box-shadow: var(--shadow, 0 6px 20px rgba(0, 0, 0, .25)); }
 .set-from { color: var(--text-2); font-weight: 500; }
-:root.le720 .set-group .ps-row { grid-template-columns: minmax(0, 1fr); gap: 11px; }
 :root.le720 .set-group .ps-row .seg-buttons { flex-wrap: wrap; }
 
 /* ---- the menu: what is used less often is folded under More ---- */
