@@ -155,6 +155,7 @@ on private network addresses, and only once the owner opened it for people, link
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take
   turns on the loaded model; the mesh may place some on other PCs, and those run at the same time. When an answer changed code that nobody
   has looked at, Atlas starts a checker itself, hands its findings back to be repaired, and checks at most twice.
+- **Ways of working** (`flows.ts`, `parts/flows.ts`): a plan with tools that only look, the owner's yes, then the usual request of the Workspace with that plan in it, and how its check stands. Every step is an ordinary job. One at a time in a workspace; on disk (`flows.json`) only while unfinished, and shown as stopped after a restart.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.
 - **What this PC refuses** (`content.ts`): looked at in `jobs.ts` when a request comes in and again at each turn in line, so every
