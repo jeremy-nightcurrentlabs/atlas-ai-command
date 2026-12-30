@@ -5,6 +5,7 @@
 // And after an edit: when something is declared differently now, the places in other files that use it.
 import fs from 'node:fs';
 import path from 'node:path';
+import { readmeFor } from './brief.ts';
 import { extract, isTest, langOf, viewOf, type CodeMap, type Def } from './codemap.ts';
 import { wordsOf } from './solutions.ts';
 
@@ -45,11 +46,15 @@ export function score(m: CodeMap, root: string, request: string, open = ''): Sco
 }
 
 const flat = (s: string, n: number) => { const t = s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(); return t.length > n ? `${t.slice(0, n)}...` : t; };
-/** What the model is told. '' : nothing stands out, or the project is so small that there is nothing to pick. room: letters. */
+/** What the model is told: the README that belongs to the files that fit, and those files. '' : there is no README, and nothing stands out. room: letters, for each of the two. */
 export function relevant(m: CodeMap, root: string, request: string, o: { open?: string; room: number }): string {
-  const files = Object.keys(m.files); if (files.length < 4 || o.room < 700) return '';
-  const all = score(m, root, request, o.open); if (!all.length || all[0].own < 2 || (all[0].words.size < 2 && !all[0].named.length && all[0].own < 8)) return '';
-  const best = all.filter(x => x.score >= all[0].score * 0.3).slice(0, SHOWN), v = viewOf(m), q = wordsOf(request), out: string[] = []; let room = Math.min(7000, o.room) - 420;
+  const all = score(m, root, request, o.open), fits = all.length > 0 && all[0].own >= 2 && (all[0].words.size >= 2 || all[0].named.length > 0 || all[0].own >= 8);
+  return [readmeFor(root, { near: fits ? (all.find(x => !isTest(x.f)) ?? all[0]).f : undefined, open: o.open, request, most: o.room }), fits ? codeFor(m, all, request, o.room) : ''].filter(Boolean).join('\n\n');
+}
+/** '' : the project is so small that there is nothing to pick. */
+function codeFor(m: CodeMap, all: Scored[], request: string, most: number): string {
+  const files = Object.keys(m.files); if (files.length < 4 || most < 700) return '';
+  const best = all.filter(x => x.score >= all[0].score * 0.3).slice(0, SHOWN), v = viewOf(m), q = wordsOf(request), out: string[] = []; let room = Math.min(7000, most) - 420;
   /** The places in a file that say most of the request's words, the smallest that do. */
   const places = (x: Scored) => {
     const lines = x.text.split('\n');
@@ -65,6 +70,10 @@ export function relevant(m: CodeMap, root: string, request: string, o: { open?: 
     if (row.length > room) break; out.push(flat(row, 600)); room -= row.length + 1;
   }
   if (!out.length) return '';
+  // What the best files are tied to is named too. In half the saved runs that were told only the best files, the model came upon the one left out a round later, and that one had a fault as well.
+  const tied = [...new Set(best.flatMap(x => [...m.files[x.f].imps.map(i => i.to ?? ''), ...v.importersOf(x.f).map(i => i.f)]))].filter(f => m.files[f] && !best.some(x => x.f === f)); let names = '';
+  for (const f of tied) { if (names.length + f.length > Math.min(400, room / 4)) break; names += `${names ? ', ' : ''}${flat(f, 200)}`; }
+  if (names) { out.push(`Not picked, but tied to these: ${names}.`); room -= out.at(-1)!.length + 1; }
   // The code itself of the best places, so that the first step need not be spent on finding it.
   const shown: string[] = [], first = picked.flatMap(({ x, p }, i) => p.slice(0, i ? 1 : 3).filter(({ d }) => d.e > d.l).map(({ d, n }) => ({ x, d, n: n * (x.score / best[0].score) }))).sort((a, b) => b.n - a.n), had: { f: string; l: number; e: number }[] = [];
   for (const { x, d } of first.slice(0, 5)) {

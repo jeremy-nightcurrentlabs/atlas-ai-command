@@ -2,6 +2,8 @@
 // (see ../blind.ts), Atlas runs them, and what fails goes back to the model with the words of the request. Such a test can be wrong
 // itself, so the model weighs it against the request. The tests lie in a folder beside the program and never in the project.
 //
+//   - Off unless the owner's setting "tests.fromRequest" says otherwise. In nine finished jobs in which such tests failed they led to no repair, and to one
+//     page of results that was right before and wrong after.
 //   - It never brings up a question: it is left out where a command would be asked about.
 //   - One helper for an answer. After a repair the same tests run again, a few times.
 import fs from 'node:fs';
@@ -48,7 +50,7 @@ function install(d: PartDeps) {
   core.parts.blind = {
     /** The last one asked before an answer may end. Null: nothing to say. */
     async nudge(job: Job, ctx: ToolCtx): Promise<string | null> {
-      if (job.helperOf || !job.workspaceId || !job.touchedAny?.length || !ctx.aside || !ctx.isOwner || job.effort?.level === 'easy') return null;
+      if (core.store.getSetting('tests.fromRequest', false) !== true || job.helperOf || !job.workspaceId || !job.touchedAny?.length || !ctx.aside || !ctx.isOwner || job.effort?.level === 'easy') return null;
       let m = by.get(job.id);
       if (!m) {
         const list = offers(job), py = list[0]?.lang === 'py'; if (!list.length || !may(job, ctx, py)) return null;

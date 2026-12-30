@@ -240,7 +240,9 @@ function install(d: PartDeps) {
   };
   /** Everything is ticked, and most of it by Atlas's own checks of the code as it is now: a checker would only try the same things once more, for minutes. */
   const settled = (job: Job): boolean => { const p = job.plan ?? [], now = rev.get(job.id) ?? 0, mine = p.filter(l => l.by === 'atlas' && l.rev === now).length; return p.every(l => l.done && (l.by !== 'atlas' || l.rev === now)) && mine >= 3 && mine * 2 >= p.length; };
-  core.parts.plan = { nudge, late, begin, settled, again, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
+  /** The web page this answer made or changed last, and which is still there. */
+  const page = (job: Job): string | undefined => job.touchedAny?.findLast(f => { try { return /\.html?$/i.test(f) && !scratch(f, job) && fs.existsSync(core.workspaces.resolve(core.workspaces.get(job.workspaceId!), f)); } catch { return false; } }) ?? job.plan?.find(l => l.check?.page)?.check!.page;
+  core.parts.plan = { nudge, late, begin, settled, page, again, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
 }
 
 export const part: Part = { name: 'plan', install };
