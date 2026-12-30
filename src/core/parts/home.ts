@@ -5,7 +5,7 @@ import type { Core } from '../core.ts';
 import type { Person } from '../people.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { GAME_SPACE } from '../jobs.ts';
-import { ownSignIn } from '../brains/types.ts';
+import { mayPick } from '../brains/types.ts';
 import { plainWhen, type Reminder } from '../reminders.ts';
 import { readReminder, WHEN_HELP } from '../home/when.ts';
 import { OTHERS, readWhom } from '../home/whom.ts';
@@ -185,7 +185,7 @@ function install(d: PartDeps) {
   const NEEDS = 'There is no text model you may use yet, and this needs one.';
   const write = (a: { system: string; user: string }, userId: string, signal: AbortSignal, what = 'The answer') => new Promise<string>((resolve, reject) => {
     const usable = core.brains.list().filter(b => b.caps.text && !b.pool && core.people.mayUse(userId, b)), auto = core.mesh.can(userId, 'text');
-    const brain = auto ? 'auto' : usable.find(b => !ownSignIn(b))?.row.id;
+    const brain = auto ? 'auto' : usable.find(mayPick)?.row.id;
     if (!brain) return reject(new HomeError(409, what === 'The questions' ? 'There is no text model you may use yet, and a game needs one to write the questions.' : NEEDS));
     const job = core.jobs.submitText({ userId, space: GAME_SPACE, brainId: brain, messages: [{ role: 'system', content: a.system }, { role: 'user', content: a.user }], maxTokens: 6000, tools: false });
     const halt = () => { core.jobs.stopJob(job.id).catch(() => {}); };

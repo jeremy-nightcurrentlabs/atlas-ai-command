@@ -110,7 +110,7 @@ export type Job = {
 
 export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean; check?: boolean; after?: unknown;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -263,7 +263,7 @@ export class Jobs extends EventEmitter {
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
     if (Number.isInteger(a.seed)) job.seed = a.seed;
     if (a.later) job.later = true;
-    if (a.heard) { job.heard = true; this.d.tools?.heard(job.id); }
+    if (a.heard) { job.heard = true; this.d.tools?.heard(job.id, a.heard !== 'earlier'); }
     if (a.check === true) job.check = true;
     if (Array.isArray(a.after)) job.after = a.after.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(-MOST_AFTER);
     if (a.helper) {

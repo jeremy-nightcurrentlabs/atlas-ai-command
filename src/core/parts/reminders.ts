@@ -2,12 +2,13 @@
 // and the tools that let a brain set, list and cancel a person's own reminders.
 import type { Part, PartDeps } from '../parts.ts';
 import type { Core } from '../core.ts';
-import { ownSignIn } from '../brains/types.ts';
+import { mayPick } from '../brains/types.ts';
+import type { ToolCtx } from '../tools/types.ts';
 import { Reminders, plainWhen, type Due, type Reminder } from '../reminders.ts';
 import { turns, type Errand } from '../home/routines.ts';
 import { goodZone, sayRepeat } from '../home/zone.ts';
 
-export type DueNotice = { reminder: Reminder; late: boolean; dueAt: number; early?: boolean; answer?: string };
+export type DueNotice = { reminder: Reminder; late: boolean; dueAt: number; early?: boolean; answer?: string; /** what was private when it was asked is not private any more: nothing of it is said in the room */ held?: boolean };
 type Delivered = { id: string; userId: string; kind: string; text: string; space: string; late: boolean; dueAt: number; at: number; early?: boolean; forId?: string; answer?: string };
 type Live = { core: Core; reminders: Reminders; stop(): void };
 
@@ -20,13 +21,13 @@ function install(d: PartDeps) {
   const reminders = new Reminders({ store: core.store });
   const listeners = new Set<(n: DueNotice) => void>();
   const delivered: Delivered[] = [];                 // the last 50, in memory only
-  const asking = new Map<string, Due & { before?: string }>();             // scheduled requests a brain is working on, by job
+  const asking = new Map<string, Due & { before?: string; alone?: Promise<boolean> }>();             // scheduled requests a brain is working on, by job
 
-  const deliver = (due: Due, answer?: string) => {
+  const deliver = (due: Due, answer?: string, held = false) => {
     const r = due.reminder, more = { ...(due.early ? { early: true } : {}), ...(r.forId ? { forId: r.forId } : {}) };
     delivered.push({ id: r.id, userId: r.userId, kind: r.kind, text: r.text, space: r.space, late: due.late, dueAt: due.dueAt, at: reminders.now(), ...more, ...(answer === undefined ? {} : { answer }) });
     while (delivered.length > 50) delivered.shift();
-    for (const fn of listeners) { try { fn({ reminder: r, late: due.late, dueAt: due.dueAt, ...(due.early ? { early: true } : {}), ...(answer === undefined ? {} : { answer }) }); } catch { /* one listener's trouble is not the others' */ } }
+    for (const fn of listeners) { try { fn({ reminder: r, late: due.late, dueAt: due.dueAt, ...(due.early ? { early: true } : {}), ...(held ? { held } : {}), ...(answer === undefined ? {} : { answer }) }); } catch { /* one listener's trouble is not the others' */ } }
     d.send('reminder', { id: r.id, userId: r.userId, text: r.text, late: due.late, dueAt: due.dueAt, kind: r.kind, space: r.space, ...more, ...(answer === undefined ? {} : { answer }) });
     d.changed();
   };
@@ -34,10 +35,12 @@ function install(d: PartDeps) {
   /** The brain for a scheduled request: the one chosen when it was made, or else the first one this person may use. */
   const brainFor = (r: Reminder) => {
     const usable = core.brains.list().filter(b => b.caps.text && !b.pool && core.people.mayUse(r.userId, b));
-    return usable.find(b => b.row.id === r.brainId) ?? usable.find(b => !ownSignIn(b));      // the owner's own plan is only ever used when the owner chose it
+    return usable.find(b => b.row.id === r.brainId) ?? usable.find(mayPick);      // one on the internet, or the owner's own plan, is only ever used when somebody chose it
   };
   /** For the owner, told in an app whose company can read along: the owner's own tools and what they find stay out of it. */
   const ownOpen = (r: Reminder) => core.people.isOwner(r.userId) && core.parts.channels?.open?.(r.space) === true;
+  /** Is this a room with nobody but the owner in it? What a request of the owner's finds there may be private. */
+  const alone = async (r: Reminder): Promise<boolean> => { try { return core.people.isOwner(r.userId) && await core.parts.channels?.private?.(r.space) === true; } catch { return false; } };
   const onDue = (due: Due) => {
     const r = due.reminder;
     if (r.kind !== 'ask') return deliver(due);
@@ -52,21 +55,24 @@ function install(d: PartDeps) {
   const toBrain = (due: Due, errand?: Errand) => {
     const r = due.reminder, brain = brainFor(r);
     const first = errand?.before ? `${errand.before}\n\n` : '';
-    if (!brain) return deliver(due, first + 'This scheduled request could not be answered, because there is no brain you may use right now.');
+    if (!brain) return deliver(due, first + 'This scheduled request could not be answered, because there is no brain you may use right now that Atlas may choose by itself.');
     try {
       const job = core.jobs.submitText({ userId: r.userId, space: r.space, brainId: brain.row.id, messages: turns(errand ?? { words: r.text }), tools: ownOpen(r) ? ['look_up'] : true, later: true, heard: errand?.outside } as any);
-      asking.set(job.id, errand?.before ? { ...due, before: errand.before } : due);
+      asking.set(job.id, { ...due, ...(errand?.before ? { before: errand.before } : {}), alone: alone(r) });
     } catch (e) { deliver(due, `${first}This scheduled request could not be answered: ${String((e as Error).message).slice(0, 300)}`); }
   };
-  const onFinished = (job: any) => {
+  const onFinished = async (job: any) => {
     const due = asking.get(job.id); if (!due) return;
     asking.delete(job.id);
     const wrote = typeof job.partial === 'string' ? job.partial.trim() : '', said = wrote && job.result === 'ok' ? core.parts.home?.signed?.(job, wrote) ?? wrote : wrote;
+    // Somebody came into the room while the answer was made: it stays on the Atlas screens.
+    const held = await due.alone === true && !(await alone(due.reminder)); if (core.jobs.closing) return;
     deliver(due, (due.before ? `${due.before}\n\n` : '') + (job.result === 'ok' ? (said || 'The brain finished but wrote no answer.')
       : job.result === 'stopped' ? 'This scheduled request was stopped before it was answered.'
-      : `This scheduled request could not be answered: ${String(job.detail || 'the brain had a problem').slice(0, 300)}`));
+      : `This scheduled request could not be answered: ${String(job.detail || 'the brain had a problem').slice(0, 300)}`), held);
   };
-  core.jobs.on('finished', onFinished);
+  const ended = (job: any) => { onFinished(job).catch(() => {}); };
+  core.jobs.on('finished', ended);
   // The time zone of each person who said one. Without it, times are the PC's own.
   const zones = (): Record<string, string> => { const z = core.store.getSetting<Record<string, string>>('reminders.zones', {}); return z && typeof z === 'object' && !Array.isArray(z) ? z : {}; };
   const zoneOf = (id: string): string => { const z = Object.hasOwn(zones(), id) ? zones()[id] : ''; return goodZone(z) ? z : ''; };
@@ -114,6 +120,8 @@ function install(d: PartDeps) {
 
   // ---------- tools for brains. A person's brain only ever sees and changes that person's own reminders.
 
+  /** In a chat where somebody else may read along or write, only what was set there counts, as with .reminders. */
+  const near = (ctx: ToolCtx): { mine: Reminder[]; more: number } => { const all = reminders.open(ctx.userId), mine = core.parts.channels?.shared?.(ctx.space, ctx.later) === true ? all.filter(r => r.space === ctx.space.slice(0, 80)) : all; return { mine, more: all.length - mine.length }; };
   const often = (r: Reminder) => (r.repeat === 'weekdays' ? 'on weekdays' : ['daily', 'weekly', 'monthly'].includes(r.repeat) ? r.repeat : sayRepeat(r.repeat));
   const line = (r: Reminder, zone = '') => `${r.id}: ${plainWhen(r.dueAt, zone)}${r.repeat === 'none' ? '' : `, repeats ${often(r)}`}${r.kind === 'ask' ? ', scheduled request' : ''}${r.paused ? ', paused' : ''}: ${r.text}`;
   core.tools.register({
@@ -161,8 +169,8 @@ function install(d: PartDeps) {
     description: 'Lists the reminders and scheduled requests still waiting for the person you are working for, soonest first, each with its id.',
     parameters: { type: 'object', properties: {} },
     async run(_a, ctx) {
-      const mine = reminders.open(ctx.userId), zone = zoneOf(ctx.userId);
-      return mine.length ? `It is now ${plainWhen(reminders.now(), zone)}. Waiting:\n${mine.slice(0, 100).map(r => line(r, zone)).join('\n')}${mine.length > 100 ? `\nand ${mine.length - 100} more.` : ''}` : 'There are no reminders waiting.';
+      const { mine, more } = near(ctx), zone = zoneOf(ctx.userId), rest = more ? ` ${more} more ${more === 1 ? 'was' : 'were'} set somewhere else and ${more === 1 ? 'is' : 'are'} not told in this room.` : '';
+      return (mine.length ? `It is now ${plainWhen(reminders.now(), zone)}. Waiting:\n${mine.slice(0, 100).map(r => line(r, zone)).join('\n')}${mine.length > 100 ? `\nand ${mine.length - 100} more.` : ''}` : 'There are no reminders waiting.') + rest;
     },
   });
   core.tools.register({
@@ -171,7 +179,7 @@ function install(d: PartDeps) {
     parameters: { type: 'object', properties: { id: { type: 'string', description: 'The id of the reminder.' }, text: { type: 'string', description: 'Words from the reminder, when the id is not known.' } } },
     summary: a => `Cancel the reminder ${a.id ? String(a.id).slice(0, 20) : `about "${String(a.text).slice(0, 100)}"`}`,
     async run(a, ctx) {
-      const mine = reminders.open(ctx.userId);
+      const { mine } = near(ctx);
       let hit: Reminder[];
       if (typeof a.id === 'string' && a.id.trim()) hit = mine.filter(r => r.id === a.id.trim().toLowerCase());
       else if (typeof a.text === 'string' && a.text.trim()) { const want = a.text.trim().toLowerCase(); hit = mine.filter(r => r.text.toLowerCase().includes(want)); }
@@ -185,7 +193,7 @@ function install(d: PartDeps) {
   });
 
   reminders.start(onDue);
-  live.push({ core, reminders, stop() { reminders.stop(); core.jobs.off('finished', onFinished); core.people.off('removed', onRemoved); listeners.clear(); asking.clear(); delivered.length = 0; } });
+  live.push({ core, reminders, stop() { reminders.stop(); core.jobs.off('finished', ended); core.people.off('removed', onRemoved); listeners.clear(); asking.clear(); delivered.length = 0; } });
 }
 
 export const part: Part = {

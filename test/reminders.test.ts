@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeRig, tmpDir, until } from './helpers.ts';
+import { Conversations } from '../src/core/channels/conversations.ts';
 import { nextDue, parseLocal, plainWhen, localIso } from '../src/core/reminders.ts';
 
 const J = { 'Content-Type': 'application/json' };
@@ -227,4 +228,29 @@ test('the owner\'s screen can make, change and delete reminders, and needs the P
     assert.equal((await call(`/api/reminders/${made.body.id}`, undefined, 'DELETE', pin.body.ticket)).status, 404);
     assert.equal(R.open().length, 0);
   } finally { await rig.close(); }
+});
+
+test('in a chat others can read or write in, a brain lists and cancels only what was set there', async () => {
+  const rig = await makeRig(); const R = rig.core.parts.reminders, room = 'matrix:!shared:home.test';
+  try {
+    R.create('owner', { text: 'see the doctor', inMinutes: 90, space: 'home:pc' }); R.create('owner', { text: 'bring chairs', inMinutes: 80, space: room });
+    const l = await use(rig, 'list_reminders', {}, ctx('owner', room)); assert.match(l.text, /bring chairs/); assert.ok(!l.text.includes('doctor')); assert.match(l.text, /1 more was set somewhere else/);
+    const no = await use(rig, 'cancel_reminder', { text: 'doctor' }, ctx('owner', room)); assert.equal(no.ok, false); assert.match(no.text, /No waiting reminder/); assert.equal(R.open('owner').length, 2);
+    assert.equal((await use(rig, 'cancel_reminder', { text: 'chairs' }, ctx('owner', room))).ok, true);
+    assert.match((await use(rig, 'list_reminders', {}, ctx('owner', 'home:pc'))).text, /doctor/);
+    // A room where this person is alone shows all of theirs, but only while they are there to ask.
+    const ch = rig.core.parts.channels, shared = ch.shared; ch.shared = (_s: string, later?: boolean) => later === true; assert.match((await use(rig, 'list_reminders', {}, ctx('owner', room))).text, /doctor/);
+    assert.ok(!(await use(rig, 'list_reminders', {}, { ...ctx('owner', room), later: true } as any)).text.includes('doctor')); ch.shared = shared;
+  } finally { await rig.close(); }
+});
+
+test('an answer made for a private room is not said there when somebody else came in meanwhile', async () => {
+  const rig = await makeRig(); const { core } = rig, R = core.parts.reminders, room = 'matrix:!mine:home.test';
+  const said: string[] = [], conv = new Conversations(core); conv.addChannel('matrix', () => ({ say: async (t: string) => { said.push(t); } }));
+  try {
+    const c = clock(rig), got: any[] = []; R.onDue((x: any) => got.push(x)); let alone = true; core.parts.channels.private = async () => alone;
+    const go = async (then: boolean) => { alone = true; const had = got.length; R.create('owner', { text: 'the secret plan', inMinutes: 1, ask: true, space: room }); c.t += 61_000; R.tick(); await new Promise(r => { setImmediate(r); }); alone = then; await until(() => got.length > had, 15_000, 'the answer'); return got.at(-1); };
+    let x = await go(true); assert.equal(x.held, undefined); assert.match(said.at(-1)!, /the secret plan[^]*w1 w2/);
+    x = await go(false); assert.equal(x.held, true); assert.match(said.at(-1)!, /only on the Atlas screens/); assert.ok(!/secret|w1/.test(said.at(-1)!)); assert.match(R.delivered().at(-1).answer, /w1 w2/, 'the screens have it');
+  } finally { conv.stop(); await rig.close(); }
 });

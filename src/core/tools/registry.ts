@@ -142,8 +142,8 @@ export class Tools extends EventEmitter {
   /** Is this one use asked about every time? What cannot be told is asked about. */
   private each(def: ToolDef, ctx: ToolCtx, args: Record<string, any>): boolean { try { return def.each?.(args, ctx) === true; } catch { return true; } }
 
-  /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. */
-  heard(answer: string) { this.wary.add(answer); this.outside.add(answer); this.given.add(answer); }
+  /** Words of strangers came with the request itself, so its answer is treated as if a tool had read them. given: false when an earlier answer of the conversation had read them. */
+  heard(answer: string, given = true) { this.wary.add(answer); this.outside.add(answer); if (given) this.given.add(answer); }
   /** Did words of strangers come with the request itself, such as a file? For tools with questions of their own. */
   wasGiven(answer: string): boolean { return this.given.has(answer); }
   /** Has this answer read words from outside? For the warning beside a question. */

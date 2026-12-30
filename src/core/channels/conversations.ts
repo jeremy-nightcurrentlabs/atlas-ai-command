@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';
 import type { Person } from '../people.ts';
-import { ownSignIn, type Brain, type ChatMessage } from '../brains/types.ts';
+import { leaves, mayPick, ownSignIn, type Brain, type ChatMessage } from '../brains/types.ts';
 import type { Incoming, Mention, Reply } from './types.ts';
 import { canSee } from '../shown.ts';
 import { MOST_GIVEN, type Given } from '../home/papers.ts';
@@ -36,7 +36,7 @@ const MAX_TEXT = 12_000;       // longest message a person may send to a brain f
 const MAX_PENDING = 3;         // requests one person may have under way in one room
 const DAY = 86_400_000;
 
-type Exchange = { q: string; a: string };
+type Exchange = { q: string; a: string; heard?: boolean };        // heard: words of strangers were read for this answer, so they may stand in it
 /** given: files and pictures the owner handed over (memory only, like the rest). theirs: there was one, so what others wrote is part of this conversation. */
 type Talk = { exchanges: Exchange[]; lastAt: number; given?: Given[]; theirs?: boolean };
 type Pending = { job: Job; reply: RoomReply; talkKey: string; question: string; draw: boolean; quiet: boolean; notice?: NodeJS.Timeout; typing?: NodeJS.Timeout };
@@ -120,6 +120,7 @@ export class Conversations {
       const off = core.parts.reminders?.onDue?.((due: any) => {
         const r = due?.reminder;
         if (!r || typeof r.space !== 'string' || typeof r.text !== 'string' || !this.mine(r.space)) return;
+        if (due.held) { this.speak(r.space, 'A request you set for this time is finished. Somebody else can read this room now, so the answer is only on the Atlas screens.').catch(() => {}); return; }
         const late = due.late ? '\n(This was due while I was closed.)' : '';
         const answer = typeof due.answer === 'string' ? due.answer.trim() : '';
         // Turned off in that room: said once for each, and never what it was about.
@@ -152,10 +153,13 @@ export class Conversations {
 
   private space(channel: string, room: string) { return (channel + ':' + room).slice(0, 80); }   // jobs keep 80 characters of a space
   private get chosen(): Rooms | undefined { return this.core.parts.rooms; }
+  /** Is this a room where only one person hears Atlas, and nobody else can read along? */
+  alone(space: string): boolean { return this.rooms.get(space.slice(0, 80))?.alone === true; }
   mine(space: string): boolean { return this.rooms.has(space) || this.voices.has(space.split(':', 1)[0]); }
   private replyFor(space: string): RoomReply | null {
     const known = this.rooms.get(space);
-    if (known) return known.reply;
+    // In an app that others run, the app itself says each time whether that chat may still be spoken to: a person may be linked no more.
+    if (known && !this.core.parts.channels?.open?.(space)) return known.reply;
     const kind = space.split(':', 1)[0];
     try { return this.voices.get(kind)?.(space.slice(kind.length + 1)) ?? null; } catch { return null; }
   }
@@ -289,7 +293,7 @@ export class Conversations {
     const mine = this.usable(person, 'text');
     const pick = (id: unknown) => mine.find(b => b.row.id === id);
     const chosen = this.choices()[this.talkKey(space, person.id)];
-    const auto = () => (this.core.mesh.can(person.id, 'text', true) ? null : mine.find(b => !ownSignIn(b)) ?? null);      // chat may carry tools, which stay here. Nothing on this PC to choose from: the first one they may use
+    const auto = () => (this.core.mesh.can(person.id, 'text', true) ? null : mine.find(mayPick) ?? null);      // chat may carry tools, which stay here. Nothing on this PC to choose from: the first one they may use
     if (chosen === 'auto') return auto();
     return pick(chosen) ?? pick(this.core.store.getSetting<string>('channels.defaultBrain', '')) ?? auto();
   }
@@ -307,7 +311,7 @@ export class Conversations {
     const talk = this.talk(this.talkKey(space, person.id)), given = talk?.given ?? [], pics = given.flatMap(g => (g.kind === 'picture' ? [g.pic] : [])), papers = given.flatMap(g => (g.kind === 'paper' ? [g.paper] : []));
     let brain = this.brainFor(person, space);
     // A picture needs a brain that can see: the chosen one when it can, else Atlas takes one that does.
-    if (pics.length && !(brain && canSee(brain)) && this.usable(person, 'text').some(b => canSee(b) && !ownSignIn(b))) brain = null;
+    if (pics.length && !(brain && canSee(brain)) && this.usable(person, 'text').some(b => canSee(b) && mayPick(b))) brain = null;
     if (!brain && !this.usable(person, 'text').length) return this.say(reply, 'There is no brain you may use on this rig yet. Ask the owner.');
     if (this.mineHere(person, space).length >= MAX_PENDING) return this.say(reply, BUSY(said));
     const key = this.talkKey(space, person.id);
@@ -320,7 +324,9 @@ export class Conversations {
       ...turns(errand ?? { words: text }).map((m, i, all) => (i < all.length - 1 ? m : { ...m, ...(pics.length ? { images: pics } : {}), ...(papers.length ? { papers } : {}), ...(talk?.theirs ? { theirs: true } : {}) })),
     ];
     let job: Job;
-    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages, heard: errand?.outside,
+    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages,
+      // What strangers wrote may stand in an earlier answer. Only the owner can be asked about it: for anybody else a question is a no.
+      heard: errand?.outside || (this.core.people.isOwner(person.id) && history.some(x => x.heard) ? 'earlier' : errand?.outside),
       // In a room that is not encrypted the chat server could write a message in the owner's name, so the owner's own tools stay out of reach there.
       // Looking something up on the web shows nothing of the owner's, so that works there too.
       tools: trusted || (web ? ['look_up'] : false) } as any); }
@@ -381,7 +387,7 @@ export class Conversations {
       const wrote = job.partial.trim(), answer = wrote && (this.core.parts.home?.signed(job, wrote) ?? wrote);
       if (!answer) return this.say(p.reply, 'I had no answer for that. Please try again, or put it another way.');
       const t = this.talk(p.talkKey) ?? { exchanges: [], lastAt: 0 }, part = this.core.jobs.papers.read(job.id); if (job.messages?.some(m => m.theirs)) t.theirs = true;
-      t.exchanges.push({ q: p.question, a: answer.replace(/\n\nPages I read for this:\n[^]*$/, '') });
+      t.exchanges.push({ q: p.question, a: answer.replace(/\n\nPages I read for this:\n[^]*$/, ''), ...(job.heard ? { heard: true } : {}) });
       this.keep(p.talkKey, p.question, answer);
       while (t.exchanges.length > MAX_EXCHANGES) t.exchanges.shift();
       t.lastAt = this.o.now();
@@ -613,7 +619,7 @@ export class Conversations {
     for (const k of keys.slice(0, Math.max(0, keys.length - 499))) delete all[k];     // the oldest choices go first
     all[key] = b && !auto ? b.row.id : 'auto';
     this.core.store.setSetting('channels.brainChoice', all, person.id);
-    return auto || !b ? 'From now on I choose the best brain for each question in this room.' : `${b.row.name} will answer you in this room from now on.`;
+    return auto || !b ? 'From now on I choose the best brain for each question in this room.' : `${b.row.name} will answer you in this room from now on.${ownSignIn(b) || leaves(b) ? ' It runs on the internet, so what you ask here is sent there.' : ''}`;
   }
 }
 

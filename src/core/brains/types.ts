@@ -110,6 +110,13 @@ export interface Brain {
 export function runsOnInternet(b: Brain): boolean { return b.place === 'cloud' || (!b.managed && cloudName(modelLabel(b.row))); }
 /** A brain that works on the owner's own account at a service (a ChatGPT or Grok plan, or a key of their own at a company). That is for one person: nobody else may use it, it cannot be shared, and Atlas never chooses it by itself. */
 export const ownSignIn = (b: Brain): boolean => b.row.kind === 'chatgpt' || b.row.kind === 'grok' || b.row.kind === 'online';
+/** Whether what is sent to a brain leaves the house. Atlas itself calls every server that is not on this PC "on your network". Where it matters that nothing goes out unasked, only an address that can be nowhere else counts as home. */
+export const leaves = (b: Brain): boolean => {
+  if (runsOnInternet(b)) return true;
+  try { const h = new URL(b.row.config.url).hostname; return !(/^(?:127|10|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d+)+$/.test(h) || /^[a-z\d-]+(?:\.local|\.lan|\.home\.arpa)?$/i.test(h) || h === '[::1]'); } catch { return !b.managed; }
+};
+/** May Atlas take this brain by itself, when nobody chose one? Never the owner's own account at a service, and never one on the internet. */
+export const mayPick = (b: Brain): boolean => !ownSignIn(b) && !leaves(b);
 export const cloudName = (model: string): boolean => /(?:^|[-:])cloud$/.test(model.trim().toLowerCase());
 
 /** A model whose built-in refusals were taken out ("abliterated" and the like), told from its name, file or source. */

@@ -186,7 +186,8 @@ you choose to share with. This is what it does and does not defend against today
   Tell the people in it. `.recap off` wipes them, and so does removing a person for that person's messages.
 - `.chatter` is off until the owner turns it on in a room. Nothing of what is said in the room goes into it.
 - A command set with `.schedule` runs with the rights of the person who set it. In a room that is not encrypted, the owner can schedule commands only, not questions to a brain.
-- With a Brave key, a brain may look things up while it answers in chat. Only search words go to Brave, and only https pages that the search found, or that the person wrote, are opened. In a room without encryption that is its only tool for the owner. After it has read words of strangers, setting or cancelling a reminder is asked about first.
+- With a Brave key, a brain may look things up while it answers in chat. Only search words go to Brave, and only https pages that the search found, or that the person wrote, are opened. In a room without encryption that is its only tool for the owner. After it has read words of strangers, setting or cancelling a reminder is asked about first. For the owner that holds for the rest of that conversation too, until `.new`.
+- The answer to a question the owner set for later in a private room is not said there when somebody else came in while it was made. It is on the Atlas screens.
 - News and pages reach a model only as quoted text. Ideas for paper trading never trade.
 - `.room` is refused in a room without encryption. Files made with `.file` are built in memory and encrypted where the room is.
 

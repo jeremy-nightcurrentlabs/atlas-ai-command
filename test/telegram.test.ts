@@ -226,6 +226,8 @@ test('linking with a code from the screen; strangers get one dull sentence, what
     said = await dull(MAYA, `/start ${code.replace('-', '')}`); assert.match(said[0], /Hello Maya\. You are linked now.*Telegram can read/); assert.equal(core.people.byHandle('telegram', String(MAYA))?.id, maya.id); assert.deepEqual(await dull(STRANGER, code), [], 'used up');
     assert.match(await w.next(MAYA, '/help'), /what I understand/); const l = (await call('/api/chat-apps')).body.apps[0].linked; assert.ok(l.some((x: any) => x.name === 'Maya' && x.handle === String(MAYA)));
     assert.equal((await call('/api/chat-apps/telegram/unlink', { handle: String(MAYA) })).status, 200); assert.equal(core.people.byHandle('telegram', String(MAYA)), null); assert.equal((await call('/api/chat-apps/telegram/unlink', { handle: '1' })).status, 404);
+    // Unlinked: what was set for later is not told there any more, although Atlas heard from that chat a moment ago.
+    core.parts.reminders.create(maya.id, { text: 'call the bank', inMinutes: 1, space: `telegram:${MAYA}` }); const had = t.said().length; core.parts.reminders.setClock(() => Date.now() + 61_000); core.parts.reminders.tick(); await sleep(150); assert.equal(t.said().length, had); assert.equal(core.parts.reminders.open(maya.id).length, 0);
     assert.equal((await call(`/api/people/${maya.id}/link`, { kind: 'telegram', handle: '@maya' })).status, 400, 'a name there never stands for a person');
   } finally { await w.rig.close(); await w.t.close(); }
 });

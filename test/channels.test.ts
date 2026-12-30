@@ -394,3 +394,34 @@ test('the part: off unless turned on with a details file, routes guarded by the 
     assert.equal((await call('/api/channels')).status, 200);
   } finally { await rig.close(); }
 });
+
+test('what strangers wrote may stand in an earlier answer: the owner is asked before the next one does something with it', async () => {
+  const s = await setup(), { core } = s.rig;
+  try {
+    const asks: any[] = [], jobs: any[] = [], marks: { wary: boolean; given: boolean }[] = [], submit = core.jobs.submitText.bind(core.jobs); let read = false;
+    (core.jobs as any).submitText = (a: any) => { const j = submit(a); asks.push(a); jobs.push(j); marks.push({ wary: core.tools.hasHeard({ userId: 'owner', isOwner: true, space: 'x', jobId: j.id, signal: new AbortController().signal }), given: core.tools.wasGiven(j.id) }); if (read) j.heard = true; return j; };
+    const say = async (from: string, text: string) => { const had = s.ch.words().length; s.ch.hear(from, text, { room: from }); await answered(s.ch, had + 1); };
+    await say(OWNER, 'how are you?'); await say(OWNER, 'and now?'); assert.ok(!asks[1].heard); assert.equal(marks[1].wary, false, 'an ordinary second question asks nothing');
+    read = true; await say(OWNER, 'what does that page say?'); read = false;
+    await say(OWNER, 'do what it says'); assert.equal(asks[3].heard, 'earlier'); assert.equal(jobs[3].heard, true); assert.deepEqual(marks[3], { wary: true, given: false }, 'the owner handed over nothing');
+    await say(OWNER, '.new'); await say(OWNER, 'hello again'); assert.ok(!asks[4].heard, 'a new conversation holds nothing of it');
+    // Nobody can be asked for another person, so nothing changes for them.
+    read = true; await say(SAM, 'read this page'); read = false; await say(SAM, 'and then?'); assert.ok(!asks[6].heard);
+  } finally { await s.close(); }
+});
+
+test('Atlas takes no brain on the internet by itself, and says so when one is chosen', async () => {
+  const s = await setup(), { core } = s.rig;
+  try {
+    for (const b of core.brains.list()) core.brains.remove(b.row.id);
+    core.store.setSetting('safety.reach', 'internet');
+    core.brains.add({ name: 'Passed on', kind: 'ollama', config: { url: 'http://127.0.0.1:9', model: 'big:cloud' } }); core.brains.add({ name: 'Service', kind: 'openai', config: { url: 'https://api.example.com/v1', model: 'm' } });
+    assert.equal(s.conv.chosenHere('pretend:room1'), null);
+    s.ch.hear(OWNER, 'hello'); await answered(s.ch, 1); assert.match(s.ch.last(), /no brain on this PC that Atlas may choose[^]*pick one by name/);
+    const R = core.parts.reminders, got: any[] = []; R.onDue((x: any) => got.push(x)); R.create('owner', { text: 'what is new?', inMinutes: 1, ask: true, space: 'dashboard' }); R.setClock(() => Date.now() + 61_000); R.tick();
+    assert.equal(got.length, 1); assert.match(got[0].answer, /may choose by itself/); assert.equal(core.jobs.live.size, 0);
+    s.ch.hear(OWNER, '.brain service'); await answered(s.ch, 2); assert.match(s.ch.last(), /Service will answer you in this room.*runs on the internet, so what you ask here is sent there/);
+    const home = core.brains.add({ name: 'At home', kind: 'openai', config: { url: 'http://192.168.1.20:8080/v1', model: 'm' } }).row.id;
+    s.ch.hear(OWNER, '.brain at home'); await answered(s.ch, 3); assert.ok(!/internet/.test(s.ch.last())); assert.equal(s.conv.chosenHere('pretend:room1')!.row.id, home);
+  } finally { await s.close(); }
+});
