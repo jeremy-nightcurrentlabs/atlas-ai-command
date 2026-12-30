@@ -101,6 +101,7 @@ async function android() {
     },
     front,
     ended,
+    pids,
     // 4 and 5: it crashed. 6: it hung.
     crashes: () => ends().filter(e => /reason=[456] \(/.test(e)),
     end: async () => { stop(); },
@@ -320,6 +321,15 @@ try {
   await until('the PC with its new certificate', () => run(`return location.href === ${JSON.stringify(home)} && !document.getElementById('join').hidden || document.querySelector('.mg-lamp')?.textContent === 'Atlas is running'`));
   step('Another certificate at that address is refused, until a new code proves it');
   });
+  // On Android 13 the app was gone shortly after a start, now and then. Once more is luck, so it is started many times.
+  if (app.adb) {
+    let gone = 0;
+    for (let i = 0; i < 10; i++) {
+      await app.again(); const now = app.pids(); await sleep(6000);
+      if (app.pids() !== now) { gone++; console.log(`Start ${i + 1}: the app was running as ${now}, and is now ${app.pids() || 'gone'}`); app.ended(); }
+    }
+    console.log(`Started 10 times more. The app was gone soon after in ${gone}.`);
+  }
   if (app.adb && (failed || app.crashes().length)) app.ended();
   if (failed) throw new Error(`${failed} of the last 3 parts failed`);
   // Opened again it goes on, so nothing else here would show that it broke down.
