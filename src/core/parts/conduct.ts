@@ -252,7 +252,7 @@ function install({ core }: PartDeps) {
     };
     /** Repairs what fails, as long as fewer things fail each time. What made it worse is taken back. */
     const settle = async (begin: Look, tries: number, first: string[]): Promise<Look> => {
-      let best = begin, undone = ''; const now = () => best.faults.filter(f => !c.kept.includes(f.key));
+      let best = begin, undone = '', vain = 0; const now = () => best.faults.filter(f => !c.kept.includes(f.key));
       while (now().length && c.tries < tries) {
         c.tries++; const mark = core.answers.mark(job.id, id), all = now().sort((a, b) => b.weight - a.weight).slice(0, MOST_FAULTS).map(f => f.say), named = files.filter(f => all.some(s => s.includes(f.path))).map(f => f.path);
         const back = () => { const { undone: l } = core.answers.backTo(job.id, id, mark); if (l.length) { jobs.touched(job, l); for (const f of l) jobs.outdate(job.id, f); } renew(); adopt(best); seen = undefined; };
@@ -265,8 +265,8 @@ function install({ core }: PartDeps) {
         } catch (e) { if (e instanceof Limit) back(); throw e; }      // nobody tried what is there now
         const less = weight(after) < weight(best); aiLog(job.id, 'a repair', { before: best.faults.length, now: after.faults.length, broke: after.broke.length });
         if (less && !after.broke.length) { best = after; undone = ''; adopt(best); continue; }
-        back(); if (!less && !after.broke.length) break;      // what it broke is new to the next one, who may find another way
-        undone = `An earlier repair was taken back, because it broke what had worked. Find another way that keeps that working: ${after.broke.map(b => flat(b, 300)).slice(0, 3).join('; ')}`;
+        back(); if (!less && !after.broke.length && ++vain > 1) break;      // what it broke, or what came out after it, is new to the next one, who may find another way
+        undone = !after.broke.length ? `An earlier repair did not help and was taken back. After it, this came out:\n${after.faults.slice(0, 3).map(f => flat(f.say, 400)).join('\n')}\nSo the cause is another one, or there is a second one.` : `An earlier repair was taken back, because it broke what had worked. Find another way that keeps that working: ${after.broke.map(b => flat(b, 300)).slice(0, 3).join('; ')}`;
       }
       return best;
     };
