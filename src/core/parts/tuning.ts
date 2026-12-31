@@ -5,12 +5,15 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import type { Part, PartDeps } from '../parts.ts';
 import type { Job } from '../jobs.ts';
-import { BASIC, bigger, fileMb, planCtx, sizes } from '../context.ts';
+import { BASIC, bigger, ctxMb, fileMb, planCtx, sizes } from '../context.ts';
+import { makeBrain } from '../brains/adapters.ts';
 import { askServer, planOllama } from '../servers.ts';
 import { answerRoom } from '../toolbox.ts';
 import { aiLog, log } from '../log.ts';
 import { readGguf } from '../engines/gguf.ts';
+import type { GpuReading } from '../gpu.ts';
 import { ownSignIn, runsOnInternet, type Brain } from '../brains/types.ts';
+import { togetherMb } from '../governor.ts';
 import { GAIN_MB, judge, lower, measure, type Measured, type Reason, type Tuned } from '../tuning.ts';
 
 const REST_MS = 60_000;             // a model is tested by itself only when nobody has needed it for this long
@@ -48,14 +51,29 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
     if (b.row.kind === 'builtin-text' && typeof b.row.config.modelPath === 'string') { const f = b.row.config.modelPath; try { if (!lengths.has(f)) lengths.set(f, readGguf(f).contextLength ?? 131_072); return lengths.get(f)!; } catch { /* not readable just now */ } }
     return 131_072;
   };
+  // ---------- models that stay loaded together (parts/together.ts): each gets a part of the card, not all that is left of it
+
+  const together = () => store.getSetting<string[]>('models.together', []).filter(id => brains.get(id));
+  /** Atlas decides its size, so it can be made to fit beside others. */
+  const bends = (b: Brain) => { const c = b.row.config; return b.row.kind === 'builtin-text' && b.usesLocalGpu && !Array.isArray(c.engineCmd) && typeof c.modelPath === 'string' && typeof c.gpuLayers !== 'number' && !c.vramEstimateMb && !own(b); };
+  const shares = (b: Brain, ids = together()) => ids.length > 1 && ids.includes(b.row.id) && bends(b);
+  /** What a model takes with the smallest memory. */
+  const floorMb = (b: Brain) => { if (!bends(b)) return b.needMb(); const c = b.row.config, kv = c.kvMb ?? 45; return b.needMb() - ctxMb(c.ctx ?? BASIC, c.kvMb) + ctxMb(BASIC, kv) + Math.max(0, kv - 45) * BASIC / 1024 + (c.eyesInRam === true ? fileMb(c.mmprojPath) : 0); };
+  /** The card as one of them sees it: its own smallest need, and an equal part of what is left over. FREE is what planCtx keeps for other programs. */
+  const partOf = (b: Brain, ids: string[], g: GpuReading): { card: GpuReading; ramMb: number } => {
+    const FREE = 2950, all = ids.map(id => brains.get(id)).filter((x): x is Brain => !!x), inRam = g.kind === 'system' || g.kind === 'apple' || !!g.builtIn;
+    const most = togetherMb(g, 0), room = inRam ? Math.min(ramMb() * 0.6, most) : most - FREE;
+    const mine = floorMb(b) + Math.max(0, room - all.reduce((n, x) => n + floorMb(x), 0)) / Math.max(1, all.filter(bends).length);
+    return inRam ? { card: g, ramMb: mine / 0.6 } : { card: { ...g, totalMb: mine + FREE, usedMb: FREE - 350 }, ramMb: ramMb() };
+  };
   /** The computer and the model the tests were made with. After a new card, more memory or another file they are made again. */
-  const keyOf = (b: Brain) => { const g = governor.lastReading, c = b.row.config; return crypto.createHash('sha256').update(JSON.stringify([g?.name, Math.round((g?.totalMb ?? 0) / 512), Math.round(ramMb() / 1024), b.managed ? fileMb(c.modelPath) : [c.url, c.model], b.managed && mixed()])).digest('hex').slice(0, 16); };
+  const keyOf = (b: Brain) => { const g = governor.lastReading, c = b.row.config; return crypto.createHash('sha256').update(JSON.stringify([g?.name, Math.round((g?.totalMb ?? 0) / 512), Math.round(ramMb() / 1024), b.managed ? fileMb(c.modelPath) : [c.url, c.model], b.managed && mixed(), ...(shares(b) ? together().toSorted() : [])])).digest('hex').slice(0, 16); };
   const kept = (b: Brain): Tuned | null => { const t = b.row.config.tuned as Tuned | undefined; return t && t.key === keyOf(b) ? t : null; };
   /** The settings that go with a size. size: found by the tests; without it the sums decide. */
-  const plan = (b: Brain, size?: number): Record<string, any> | null => {
-    const g = governor.lastReading;
+  const plan = (b: Brain, size?: number, ids = together()): Record<string, any> | null => {
+    const g = governor.lastReading, part = g && shares(b, ids) ? partOf(b, ids, g) : null;
     if (b.managed) {
-      const c = b.row.config, p = planCtx({ ...b, row: { ...b.row, config: { ...c, ctxAuto: true } }, usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: () => b.needMb(), split: () => b.split?.() ?? null } as Brain, g, mixed(), ramMb(), size);
+      const c = b.row.config, p = planCtx({ ...b, row: { ...b.row, config: { ...c, ctxAuto: true } }, usesLocalGpu: b.usesLocalGpu, caps: b.caps, needMb: () => b.needMb(), split: () => b.split?.() ?? null } as Brain, part?.card ?? g, !part && mixed(), part?.ramMb ?? ramMb(), size);
       return p && { ctx: p.ctx, kvMb: p.kvMb, ...(p.eyesInRam || c.eyesInRam ? { eyesInRam: p.eyesInRam } : {}), ...(p.gpuLayers === undefined ? {} : { gpuLayers: p.gpuLayers, vramEstimateMb: p.vramEstimateMb }) };
     }
     if (b.row.kind !== 'ollama' || !b.row.config.ctxMost) return null;
@@ -75,6 +93,12 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
     if (!mine(b) || !sets(b) || own(b)) return;
     const c = plan(b, kept(b)?.use); if (c) put(b, { ...c, ctxAuto: true });
   };
+  /** What these models would take if they stayed loaded together, and how much each keeps in mind then. */
+  const beside = (ids: string[]) => ids.map(id => brains.get(id)).filter((b): b is Brain => !!b).map(b => {
+    const c = shares(b, ids) ? plan(b, undefined, ids) : null, next = c ? makeBrain({ ...b.row, config: { ...b.row.config, ...c } }) : b;
+    const seen = now(next) === now(b) ? store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', b.row.id)?.vram_mb ?? 0 : 0;
+    return { id: b.row.id, needMb: Math.ceil(Math.max(next.needMb(), seen)), ctx: b.caps.text ? now(next) : null };
+  });
   /** Asks another server about its model. */
   const learn = async (b: Brain) => {
     if (!mine(b) || b.managed || closed || o.ask === false) return;
@@ -121,7 +145,7 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
   /** Runs the tests. By itself: only the size it has now, and a smaller one is used from the next start on. Asked for: until the right size is found. */
   const run = async (id: string, itself: boolean): Promise<void> => {
     const b = brains.get(id); if (!mine(b) || !tests(b) || running || closed) return;
-    const r: Running = running = { id, name: b.row.name, ctx: now(b) ?? 0, done: 0, of: 4, byItself: itself, ac: new AbortController() }, before = { ...b.row.config };
+    const r: Running = running = { id, name: b.row.name, ctx: now(b) ?? 0, done: 0, of: 4, byItself: itself, ac: new AbortController() }, chosen = together().join(), before = { ...b.row.config };
     problems.delete(id); news();
     try {
       if (!b.managed) await learn(b);
@@ -152,6 +176,8 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
     } catch (e) {
       // Stopped, or not allowed: everything stays as it was before.
       const c = brains.get(id); if (c && !itself) put(c, { [field(c)]: before[field(c)] ?? BASIC, kvMb: before.kvMb, eyesInRam: before.eyesInRam ?? false, ...(before.gpuLayers === undefined ? {} : { gpuLayers: before.gpuLayers, vramEstimateMb: before.vramEstimateMb }) });
+      // The card was divided anew meanwhile: the size from before no longer fits.
+      const z = brains.get(id); if (z && together().join() !== chosen) fit(z);
       if (!itself) problems.set(id, r.ac.signal.aborted ? (r.why === 'paused' ? 'The test ended because Atlas was paused. Nothing was changed.' : r.why === 'busy' ? 'There was no room for the test, because other programs or models use the graphics card. Close them and try again. Nothing was changed.' : 'The test was stopped. Nothing was changed.') : plain((e as Error).message));
     } finally { running = null; news(); }
   };
@@ -214,7 +240,7 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
     brains.added = b => { try { fit(b); } catch { /* it works as it is */ } void learn(b); };
   };
   start();
-  const api = { fit, learn, run, view, stop() { closed = true; running?.ac.abort(); for (const t of waiting.values()) clearTimeout(t); core.jobs.off('finished', ended); } };
+  const api = { fit, beside, learn, run, view, stop() { closed = true; running?.ac.abort(); for (const t of waiting.values()) clearTimeout(t); core.jobs.off('finished', ended); } };
   core.parts.tuning = api;
   return api;
 }

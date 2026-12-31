@@ -6,7 +6,8 @@ import { icon } from './icons.js';
 import { yesNo, rowFold, factsLine } from './people.js';
 import { option } from './safety.js';
 import * as linking from './link.js';
-import * as split from './people-split.js';
+import { acrossLink } from './brains-across.js';
+import { askButton } from './asks.js';
 import { timeBox, leftNode, isLifted } from './guards.js';
 
 let root, live;
@@ -26,7 +27,6 @@ export function init(el, l) {
   els.list = h('div', { class: 'panel flush', id: 'pool-list' });
   els.add = h('div', { id: 'pool-add' });
   els.how = h('div', { id: 'pool-how' });
-  els.split = h('div', { class: 'panel', id: 'pool-split' });
   els.link = h('div', { class: 'panel', id: 'pool-link' });
   linking.panel(els.link, l, () => load());
   // The way with a link and a code stays, for a PC that cannot be found or whose Atlas is older.
@@ -37,8 +37,7 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Pool' }),
       h('p', { class: 'lead', text: 'Share work between this PC and other PCs that run Atlas.' })),
-    h('div', { class: 'stack' }, els.link, els.on, els.split, els.card));
-  split.init(els.split, l);
+    h('div', { class: 'stack' }, els.link, els.on, acrossLink('pool-across'), els.card));
   let seen = '';
   live.on('state', st => { const k = JSON.stringify(st.pool || null); if (k !== seen) { seen = k; later(); } });
   live.on('look', () => { if (view) render(); });
@@ -53,7 +52,6 @@ async function load() {
   try { view = await api('/api/pool', { noPin: true }); error = ''; }
   catch (e) { error = e.message; }
   render();
-  split.load();
 }
 
 function render() {
@@ -147,7 +145,7 @@ function peerRow(p) {
         factsLine(facts),
         // What was allowed stays in sight, also while the settings are folded.
         p.hands?.on ? h('div', { class: 'who-allowed' }, icon('unlock', 14), h('span', { text: `Models on ${p.name} may work on your files` })) : null),
-      h('div', { class: 'who-acts' }, set)),
+      h('div', { class: 'who-acts' }, askButton('pool-ask-' + p.id, { peer: p.id, cls: 'small' }), set)),
     fold);
 }
 

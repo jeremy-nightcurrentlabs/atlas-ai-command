@@ -180,6 +180,7 @@ export class Pool extends EventEmitter {
   names(): string[] { return this.list.map(p => p.name); }
   private at(link: string) { return this.list.find(p => p.link === link); }
   named(link: string): string | null { return this.at(link)?.name ?? null; }
+  nameOf(id: string): string | null { return this.list.find(p => p.id === id)?.name ?? null; }
   idOf(link: string): string | null { return this.at(link)?.id ?? null; }
   /** How the PC at that link stands, asked anew. dead: it no longer takes the key this PC holds (its owner removed this PC, say). */
   async standing(link: unknown): Promise<'none' | 'good' | 'dead' | 'away'> {
@@ -254,6 +255,17 @@ export class Pool extends EventEmitter {
   /** A fresh look at every PC, without setting anything else in motion: the Governor asks this while it decides. */
   async splitLook() { if (this.on()) await Promise.all(this.list.map(p => this.look(p))); }
   async splitAsk(id: string, what: 'borrow' | 'beat' | 'return', body: Record<string, unknown>, ms?: number, signal?: AbortSignal): Promise<any> { return this.ask(this.need(id), 'POST', 'api/split/' + what, body, { ms, signal }); }
+  /** Asks another PC to share something, or for its owner's answer (asks.ts). */
+  async shareAsk(id: string, what: 'ask' | 'see' | 'end', body: Record<string, unknown>): Promise<any> {
+    const peer = this.need(id);
+    try { return await this.ask(peer, 'POST', 'api/share/' + what, body); }
+    catch (e) {
+      // Every other reason has words already. These two would speak of a brain.
+      if ((e as PoolError).status === 404) throw new PoolError(409, `Atlas on ${peer.name} is too old to be asked. Update it there first`);
+      if ((e as PoolError).status === 403 && !/safety setting/.test((e as Error).message)) throw new PoolError(403, `${peer.name} did not take the question`);
+      throw e;
+    }
+  }
   /** A line to the program that lends the card there. Every rule for speaking to another PC holds for it too. */
   async splitLine(id: string, loan: string, signal: AbortSignal): Promise<TLSSocket> {
     const peer = this.need(id); await this.mayReach(peer);

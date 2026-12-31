@@ -108,6 +108,18 @@ dialog .approval-buttons .btn { min-height: 44px; }
 .approval-banner .grow { min-width: 200px; flex: 1; }
 .approval-banner-sub { color: var(--text-2); }
 
+/* Another PC asks to share, and what became of what this PC asked (asks.js): one line each. */
+.asks-lines { display: grid; gap: 8px; }
+.asks-lines[hidden] { display: none; }
+.asks-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.asks-note { display: block; margin-top: 2px; overflow: hidden; overflow-wrap: anywhere; }
+.asks-more { margin: 0; padding-inline: 16px; font-size: 13.5px; color: var(--text-2); }
+.ask-box form { display: grid; gap: 14px; }
+fieldset.share-what { grid-template-columns: minmax(0, 1fr); }
+.share-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.share-row .lift-time { flex: 1 1 260px; height: auto; }
+.share-row .check-sub { display: block; font-weight: 400; font-size: 13.5px; color: var(--text-2); }
+
 /* ---- "Let Atlas use tools", and the line that says a tool is in use ---- */
 .check-line { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-weight: 550; font-size: 14.5px; }
 .check-line input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--brass-fill); cursor: pointer; padding: 0; }
@@ -160,6 +172,7 @@ dialog .approval-buttons .btn { min-height: 44px; }
   .subnav a { flex: 1 0 auto; justify-content: center; min-height: 44px; padding-inline: 8px; font-size: 14px; }
   .subnav a .ico { display: none; }
   .approval-banner .btn { width: 100%; }
+  .asks-acts { flex: 1 1 100%; flex-wrap: nowrap; }
 }
 .use-tools.is-off { color: var(--text-2); cursor: default; }
 .check-line input[type="checkbox"] { appearance: none; border: 1.5px solid var(--text-3); border-radius: 6px; background: var(--inset); display: inline-grid; place-content: center; margin: 0; }

@@ -448,6 +448,12 @@ export class Door extends EventEmitter {
         const b = await this.body(req), { split } = this.core;
         return json(200, loan[1] === 'borrow' ? await split.lend(me.id, b) : loan[1] === 'beat' ? split.beat(me.id, b.id) : await split.giveBack(me.id, b.id));
       }
+      // A linked PC asks this one to share: the owner here answers on the screen (asks.ts).
+      const share = /^\/api\/share\/(ask|see|end)$/.exec(p);
+      if (share && method === 'POST') {
+        if (!me.pc || !isSealed(req)) throw new DoorError(403, 'This is for PCs in a pool');
+        return json(200, this.core.asks.answer(me.id, share[1], await this.body(req, 4000)));
+      }
       if (p === '/api/mesh/offer' && method === 'POST') return json(200, this.core.mesh.offer(me.id, await this.body(req)));
       if (p === '/api/chat' && method === 'POST') {
         const b = await this.body(req, me.pc || phone ? 12_000_000 : undefined);      // pictures come along from the owner's phone only

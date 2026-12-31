@@ -6,6 +6,8 @@ import { planForm } from './plans.js';
 import { onlineForm } from './online.js';
 import * as tuning from './tuning.js';
 import * as adapters from './adapters.js';
+import { acrossLink } from './brains-across.js';
+import { keepLoaded } from './together.js';
 
 let root, live;
 let els = {};
@@ -37,9 +39,9 @@ export function init(el, l) {
   els.list.append(h('div', { class: 'panel flush' }, els.empty, els.rows, els.itself), els.trouble);
   tuning.init(live, () => { if (!root.hidden) renderList(live.state); });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }), els.open,
+    h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }), h('button', { type: 'button', class: 'btn small', 'data-key': 'brains-keep-loaded', onclick: () => keepLoaded() }, icon('models', 14), h('span', { text: 'Keep models loaded' })), els.open,
       h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw.' })),
-    h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share,
+    h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share, acrossLink('brains-across'),
       h('div', { class: 'brains-more detail-only' }, els.settings, els.engines, els.adapters)));
   live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); renderSettings(st); } });
   live.on('safety', () => { if (!root.hidden) renderShare(live.state); });
@@ -145,10 +147,10 @@ function removeButton(b) {
 }
 
 function drawRow(r, b, st) {
-  const lw = loadedWord(b, st), tune = tuning.of(b.id);
+  const lw = loadedWord(b, st), tune = tuning.of(b.id), kept = (st.loaded || []).some(x => x.brainId === b.id && x.kept);
   // Something that needs the owner is not left folded away, unless the owner folds it.
   const open = !!tune && (opened.get(b.id) ?? !!tune.problem);
-  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, open, tuning.stamp(b.id)]);
+  const seen = JSON.stringify([b.name, b.kind, b.where, b.company, b.caps, b.needMb, b.measured, b.sharesFromMb, b.resume, lw, kept, open, tuning.stamp(b.id)]);
   if (r.seen === seen) return;
   r.seen = seen;
   const set = tune ? h('button', { type: 'button', class: 'btn small ghost brain-set', 'data-key': 'set-' + b.id, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': r.fold.id, 'aria-label': `Settings: ${b.name}` },
@@ -157,7 +159,7 @@ function drawRow(r, b, st) {
   swap(r.head,
     h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, kindIcon(b)),
     h('div', { class: 'brain-words' },
-      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), tuning.pills(b.id)),
+      h('div', { class: 'brain-name' }, h('span', { class: 'strong' }, nameNode(b.name)), tuning.pills(b.id), kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null),
       h('div', { class: 'brain-what' }, h('span', { text: canDo(b) }), h('span', { text: b.online && b.company ? `Online, at ${b.company}` : cap1(b.where || '') })),
       h('div', { class: 'brain-what detail-only' }, h('span', { text: BRAIN_KIND[b.kind] || b.kind }), h('span', { text: `Memory it needs: ${memoryWord(b)}` }), b.resume ? h('span', { text: `On pause: ${b.resume}` }) : null)),
     h('span', { class: `pill ${lw.tone} brain-now`, text: lw.text }),

@@ -11,8 +11,13 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 - **Every coding task ends with a short report:** Atlas itself says what changed, what passed, what failed and what nobody checked, and whether all tests ran or only some. When a repair did not work out, it says which test kept failing and what was tried.
 - **Project notes in the Workspace:** see, correct or begin the notes that Atlas reads before every task, with a warning when they are too long to be read whole.
+- **One model on several PCs, easy to find:** Brains has a new page, Across PCs. Tick which linked PCs run a big model together, one or several, see how much room each has, and see what they can run. The Models screen can list only those models. Lending your own card stands there too.
+- **Ask another PC to share:** press "Ask to share" beside a linked PC and ask for its graphics card, or that it takes your requests. Its owner sees who asks for what at the top of their Atlas, with Decline and Allow, and lends the card for 1 hour, 8 hours or always. Both PCs need this version.
+- **Several models on one graphics card:** on the Dashboard and on Brains, "Keep models loaded" lets you choose models that stay on the card side by side and work at the same time. Atlas shows whether they fit, divides the memory between them, and loads them again after something else needed the room.
 - **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
 - **Read on while Atlas downloads:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
+- **No more loading without end:** when other programs hold the graphics card and a big model is waiting for room, a smaller model that fits is no longer loaded and thrown out over and over. And when a model's engine stops right after starting, Atlas tries it three times, then stops and says why.
+- **Stop a waiting request:** every request under "Waiting in line" on the Dashboard has its own button to stop it. A request for a model that needs nearly the whole graphics card, and finds no room for ten minutes, ends by itself and says that the model is too large.
 
 ## 0.1.0-beta.9 (2026-12-31)
 

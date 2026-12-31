@@ -249,3 +249,66 @@ test('where memory numbers are only approximate, one model at a time', async () 
   (await gov.acquire({ id: '2', brainId: 'b', userId: 'u', priority: 5 })).release();
   assert.deepEqual(gov.snapshot().loaded.map(l => l.brainId), ['b']);
 });
+
+test('a big model that other programs leave no room for does not make a small one load and unload without end', async () => {
+  const s = setup(8000); s.add('big', 6000); s.add('small', 2000);
+  s.gpu.externalMb = 2500;
+  let big = false;
+  const pBig = s.ask('big', 'ann', 5, true).then(g => { big = true; return g; });
+  (await s.ask('small', 'bob')).release();
+  for (let i = 0; i < 20; i++) { s.gov.pump(); await sleep(5); }
+  assert.equal(big, false);
+  assert.deepEqual(s.sup.started, ['small'], 'loaded once, and left alone');
+  assert.match(s.gov.snapshot().queue[0].reason, /another program is using the graphics card/);
+  s.gpu.externalMb = 0;                       // the other program was closed
+  s.gov.pump();
+  (await pBig).release();
+  assert.deepEqual(s.sup.started, ['small', 'big']);
+});
+
+test('making room in vain is not repeated, also when a model gave back less than it seemed to take', async () => {
+  const s = setup(8000); s.add('big', 6000); s.add('small', 2000);
+  s.gpu.externalMb = 1000;
+  (await s.ask('small', 'bob')).release();
+  s.gpu.externalMb = 2500; const measure = s.gpu.measure.bind(s.gpu);
+  // While the small one is loaded the card shows 1,000 MB more than there will be.
+  s.gpu.measure = async () => { const r = await measure(); return s.sup.live.has('small') ? { ...r, freeMb: r.freeMb + 1000 } : r; };
+  const pBig = s.ask('big', 'ann', 5, true); pBig.catch(() => {});
+  (await s.ask('small', 'bob')).release();
+  for (let i = 0; i < 20; i++) { s.gov.pump(); await sleep(5); }
+  assert.ok(s.sup.started.length <= 2, `loaded ${s.sup.started.length} times`);
+  await s.gov.shutdown();
+});
+
+test('an engine that stops right after starting is tried three times, and then the job hears why', async () => {
+  const s = setup(8000); s.add('a', 2000); s.add('b', 1000);
+  const start = s.sup.start.bind(s.sup);
+  s.sup.start = async (spec, signal) => { const p = await start(spec, signal); if (spec.label === 'a') (p as any).crash(); return p; };
+  await assert.rejects(s.ask('a'), /Could not load a: its engine stopped 3 times right after starting/);
+  assert.equal(s.sup.started.length, 3);
+  (await s.ask('b')).release();
+});
+
+test('an engine that stopped once right after starting is started again, and the job runs', async () => {
+  const s = setup(8000); s.add('a', 2000);
+  const start = s.sup.start.bind(s.sup); let first = true;
+  s.sup.start = async (spec, signal) => { const p = await start(spec, signal); if (first) { first = false; (p as any).crash(); } return p; };
+  (await s.ask('a')).release();
+  assert.equal(s.sup.started.length, 2);
+});
+
+test('a model that needs nearly the whole card and finds no room ends after a while and says so; a smaller one waits on', async () => {
+  const s = setup(8000); s.add('large', 7400); s.add('middle', 5000);
+  s.gpu.externalMb = 3500;
+  let at = 1_000_000; (s.gov as any).d.now = () => at;
+  let middle = false, why = '';
+  s.ask('large', 'ann').catch(e => { why = e.message; }); s.ask('middle', 'bob').then(g => { middle = true; g.release(); }, () => {});
+  await sleep(20); at += 9 * 60_000; s.gov.pump(); await sleep(20);
+  assert.equal(why, '', 'the other program may still be closed');
+  at += 2 * 60_000; s.gov.pump(); await sleep(20);
+  assert.match(why, /needs about 7,400 MB of graphics memory and the card has 8,000 MB\. .*Choose a smaller model/);
+  assert.equal(s.gov.snapshot().queue.length, 1);
+  s.gpu.externalMb = 0; s.gov.pump(); await sleep(40);
+  assert.equal(middle, true);
+  await s.gov.shutdown();
+});

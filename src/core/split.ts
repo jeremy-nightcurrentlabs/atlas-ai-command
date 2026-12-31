@@ -57,6 +57,8 @@ export type SplitDeps = {
   switchOpen: () => boolean; mayShare: () => boolean;
   /** The lending program for this PC's card. Null: this computer has no card that can be lent. */
   program: () => Promise<LendProgram | null>;
+  /** The models of this PC, to say which of them run on several PCs. */
+  brains?: () => Brain[];
   /** How the engine calls this PC's own card. */
   device: () => Promise<string | undefined>;
   timing?: Partial<SplitTiming>;
@@ -139,10 +141,17 @@ export class Split extends EventEmitter {
 
   /** May models of this PC use the cards of other PCs? */
   uses(): boolean { return this.d.store.getSetting<boolean>('split.use', false) === true; }
-  private lendTo(): Record<string, true> { const v = this.d.store.getSetting<any>('split.lend', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
-  lends(who: string): boolean { return this.d.people.get(who)?.pc === true && Object.hasOwn(this.lendTo(), who); }
+  /** The PCs the owner picked to run big models with. Null: every PC in the pool that lends its card, also one that is linked later. */
+  private picks(): string[] | null { const v = this.d.store.getSetting<any>('split.pcs', null); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : null; }
+  private picked(id: string): boolean { return this.uses() && (this.picks()?.includes(id) ?? true); }
+  /** For each PC: true, or until when. */
+  private lendTo(): Record<string, true | number> { const v = this.d.store.getSetting<any>('split.lend', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+  lends(who: string): boolean { const to = this.lendTo(), v = Object.hasOwn(to, who) ? to[who] : 0; return this.d.people.get(who)?.pc === true && (v === true || v > Date.now()); }
+  /** Until when, if it is not for always. */
+  lendsUntil(who: string): number | null { const v = this.lends(who) ? this.lendTo()[who] : true; return v === true ? null : v; }
   set(b: any) {
     if (typeof b?.use !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
+    if (b.pcs !== undefined) this.pick(b.pcs);
     if (b.use !== this.uses()) {
       this.d.store.setSetting('split.use', b.use);
       this.d.store.logChange('owner', `Shared Model Split was turned ${b.use ? 'on' : 'off'}: big models ${b.use ? 'may use' : 'no longer use'} the cards of other PCs`, null, null);
@@ -151,15 +160,32 @@ export class Split extends EventEmitter {
     }
     return this.view();
   }
+  /** Its owner said yes to this PC asking for its card (asks.ts): it takes part from now on, and no other PC
+   *  that was not chosen. With every PC of the pool ticked, PCs that are linked later take part too, as on the screen. */
+  include(id: string) {
+    const all = this.d.pool.ids(), now = !this.uses() ? [id] : this.picks()?.filter(x => all.includes(x)).concat(id) ?? null;
+    this.set({ use: true, pcs: now && all.every(x => now.includes(x)) ? null : now });
+  }
+  private pick(pcs: unknown) {
+    const { store, pool } = this.d, names = new Map(pool.view().peers.map(p => [p.id, p.name]));
+    if (pcs !== null && !(Array.isArray(pcs) && pcs.length > 0 && pcs.every(id => typeof id === 'string' && names.has(id)))) throw new SplitError(400, 'Pick at least one PC of your pool');
+    const now = pcs === null ? null : [...new Set(pcs as string[])];
+    if (JSON.stringify(now) === JSON.stringify(this.picks())) return;
+    store.setSetting('split.pcs', now);
+    store.logChange('owner', now ? `Big models may run together with these PCs: ${now.map(id => names.get(id)).join(', ')}` : 'Big models may run together with every PC in the pool that lends its card', null, null);
+    for (const x of [...this.out]) if (now && x.ids.some(id => !now.includes(id))) { x.why = 'that PC was taken off the list for big models'; x.end(); }
+    this.emit('change');
+  }
   async setLend(b: any) {
     if (typeof b?.on !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
+    if (b.minutes !== undefined && b.minutes !== null && ![60, 480].includes(b.minutes)) throw new SplitError(400, 'Choose 1 hour, 8 hours, or always');
     const p = typeof b.id === 'string' ? this.d.people.get(b.id) : null;
     if (!p?.pc) throw new SplitError(404, 'That PC is not a guest of this one');
     const now = { ...this.lendTo() };
-    if (b.on) now[p.id] = true; else delete now[p.id];
+    if (b.on) now[p.id] = b.minutes ? Date.now() + b.minutes * 60_000 : true; else delete now[p.id];
     for (const id of Object.keys(now)) if (!this.d.people.get(id)) delete now[id];
     this.d.store.setSetting('split.lend', now);
-    this.d.store.logChange('owner', `Lending this graphics card was turned ${b.on ? 'on' : 'off'} for a PC: ${p.name}`, null, null);
+    this.d.store.logChange('owner', `Lending this graphics card was turned ${b.on ? 'on' : 'off'} for a PC: ${p.name}${b.on && b.minutes ? ` (${b.minutes / 60} h)` : ''}`, null, null);
     if (!b.on && this.loan?.who === p.id) await this.endLoan('the owner stopped lending');
     if (!Object.keys(now).length) this.tidyCache(0);
     this.emit('change'); return this.view();
@@ -169,33 +195,40 @@ export class Split extends EventEmitter {
 
   view() {
     const { pool, people, governor } = this.d, r = governor.lastReading, l = this.loan;
-    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb } : null, words: this.offerWords(p) }));
+    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb } : null, words: this.offerWords(p), on: this.picked(p.id), state: this.offerState(p) }));
     const here = this.canLend() && r ? { totalMb: r.totalMb, freeMb: this.roomHere() } : null;
-    return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.offer?.freeMb ?? 0), 0),
-      guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id) })),
+    return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.on && o.state === 'ready' ? o.offer!.freeMb : 0), 0),
+      models: (this.d.brains?.() ?? []).flatMap(b => { const w = this.wideNeed(b); return w ? [{ id: b.row.id, name: b.row.name, needMb: w }] : []; }),
+      guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id), until: this.lendsUntil(p.id) })),
       lent: l && !l.ended ? { name: l.name, mb: l.mb, since: l.since } : null,
       using: [...this.out].flatMap(b => b.names), said: this.said };
   }
+  private offerState(p: { reachable: boolean; offer: Offer | null }): 'away' | 'asks' | 'older' | 'busy' | 'ready' {
+    return !p.reachable ? 'away' : !p.offer ? 'asks' : p.offer.build !== LLAMA_BUILD ? 'older' : p.offer.freeMb < LEAST_MB ? 'busy' : 'ready';
+  }
   private offerWords(p: { name: string; reachable: boolean; offer: Offer | null }): string {
-    return !p.reachable ? `${p.name} is not answering` : !p.offer ? `${p.name} does not lend its graphics card to this PC. Its owner can turn that on there`
-      : p.offer.build !== LLAMA_BUILD ? `${p.name} has another version of Atlas. Both PCs need the same one for this`
-      : p.offer.freeMb < LEAST_MB ? `The graphics card of ${p.name} is in use just now` : `${p.name} has ${gb(p.offer.freeMb)} GB to lend`;
+    const s = this.offerState(p);
+    return s === 'away' ? `${p.name} is not answering` : !p.offer ? `${p.name} does not lend its graphics card to this PC. Its owner can turn that on there`
+      : s === 'older' ? `${p.name} has another version of Atlas. Both PCs need the same one for this`
+      : s === 'busy' ? `The graphics card of ${p.name} is in use just now` : `${p.name} has ${gb(p.offer.freeMb)} GB to lend`;
   }
 
   // ---------- lending this PC's card
 
-  private canLend(): boolean { const r = this.d.governor.lastReading; return !!r?.exact && !r.builtIn && r.kind !== 'system' && r.kind !== 'apple'; }
+  canLend(): boolean { const r = this.d.governor.lastReading; return !!r?.exact && !r.builtIn && r.kind !== 'system' && r.kind !== 'apple'; }
   /** What the card would hold if Atlas's own models made way. */
   private roomHere(): number {
     const g = this.d.governor, r = g.lastReading; if (!r) return 0;
     const own = g.snapshot().loaded.reduce((n, l) => n + l.vramMb, 0);
-    return Math.max(0, Math.min(r.totalMb, r.freeMb + own) - g.opts.marginMb);
+    // A model that is only being made ready gives way: counted is what was free before it began.
+    const quiet = g.snapshot().loaded.find(l => l.quietFrom !== undefined)?.quietFrom ?? 0;
+    return Math.max(0, Math.min(r.totalMb, Math.max(r.freeMb, quiet) + own) - g.opts.marginMb);
   }
   /** For the door: what this guest could borrow. Undefined when the owner did not say yes: the guest learns nothing more. */
   offerFor(who: string): Offer | undefined {
     if (!this.lends(who) || !this.canLend()) return undefined;
     const s = this.d.governor.snapshot(), mine = this.loan?.who === who;
-    const busy = !this.d.switchOpen() || this.d.store.getSetting('others.allowed', true) !== true || this.opening || (!!this.loan && !mine) || (!mine && (s.loaded.some(l => l.state !== 'idle') || s.queue.length > 0));
+    const busy = !this.d.switchOpen() || this.d.store.getSetting('others.allowed', true) !== true || this.opening || (!!this.loan && !mine) || (!mine && (s.loaded.some(l => l.state !== 'idle' && l.quietFrom === undefined) || s.queue.length > 0));
     return { freeMb: busy ? 0 : Math.max(0, this.roomHere() - SWAY_MB), totalMb: this.d.governor.lastReading!.totalMb, build: LLAMA_BUILD };
   }
   lent(): boolean { return !!this.loan && !this.loan.ended; }
@@ -270,7 +303,19 @@ export class Split extends EventEmitter {
     } catch (e) { log('split', 'the kept parts could not be tidied: ' + (e as Error).message); }
   }
 
+  /** What was lent for a while is over: the switch goes back by itself, and the kept parts go when nobody may borrow any more. */
+  private expire() {
+    const to = this.lendTo(), now = Date.now(), over = Object.keys(to).filter(id => to[id] !== true && (to[id] as number) <= now); if (!over.length) return;
+    for (const id of over) delete to[id];
+    this.d.store.setSetting('split.lend', to);
+    for (const id of over) this.d.store.logChange('Atlas', `Lending this graphics card ended for a PC, because the time was up: ${this.d.people.get(id)?.name ?? ''}`, null, null);
+    const last = !Object.keys(to).length, tidy = () => { if (last) this.tidyCache(0); };
+    if (this.loan && over.includes(this.loan.who)) void this.endLoan('the time was up').then(tidy); else tidy();
+    this.emit('change');
+  }
+
   private tick() {
+    this.expire();
     const l = this.loan; if (!l || l.ended) return;
     const now = Date.now(), g = this.d.governor;
     if (!g.isRunning(LOAN)) return void this.endLoan('the program that lends it stopped');           // Pause, Stop, heat, or it failed
@@ -285,17 +330,22 @@ export class Split extends EventEmitter {
 
   /** Does this model need more than this PC's card, and could other PCs help? null: this has nothing to do with it. */
   bigger(b: Brain): { needMb: number } | null {
+    const need = this.uses() && this.d.pool.on() ? this.wideNeed(b) : null;
+    return need ? { needMb: need } : null;
+  }
+  /** What a model of this PC needs when it is too big for this PC alone. Null: it is not. */
+  private wideNeed(b: Brain): number | null {
     const r = this.d.governor.lastReading, need = b.wideMb?.() ?? null;
-    if (!need || !this.uses() || !this.d.pool.on() || !r?.exact || r.builtIn || r.kind === 'system') return null;
+    if (!need || !r?.exact || r.builtIn || r.kind === 'system') return null;
     if (need + this.d.governor.opts.marginMb <= r.totalMb) return null;
     // A model of experts shares well with ordinary memory, which is much nearer than another PC.
     const s = this.d.mayShare() ? b.split?.() : null;
     if (s && s.leastMb + this.d.governor.opts.marginMb <= r.totalMb && s.ramMb <= os.totalmem() / 1048576 * 0.75) return null;
-    return { needMb: need };
+    return need;
   }
   /** What the other PCs could add right now, in MB: for the advice on the Models screen. */
   extraMb(): number { return !this.uses() || !this.d.pool.on() ? 0 : this.usable().reduce((n, o) => n + Math.max(0, Math.floor((o.freeMb - WORK_MB) * 0.92)), 0); }
-  private usable() { return this.d.pool.splits().filter(p => p.offer && p.reachable && p.offer.build === LLAMA_BUILD && p.offer.freeMb >= LEAST_MB).map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
+  private usable() { return this.d.pool.splits().filter(p => this.picked(p.id) && this.offerState(p) === 'ready').map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
 
   /** Asked by the Governor before it makes room. why: it needs other PCs and they cannot help now. */
   async plan(b: Brain): Promise<{ needMb: number } | { why: string } | null> {
@@ -303,7 +353,7 @@ export class Split extends EventEmitter {
     await Promise.all([this.d.pool.splitLook(), this.d.governor.measure()]);
     const here = this.roomHere();
     if (shareOut(w.needMb, here, this.usable())) return w;
-    const words = this.d.pool.splits().map(p => this.offerWords(p));
+    const words = this.d.pool.splits().map(p => (this.picked(p.id) ? this.offerWords(p) : `${p.name} is not picked for big models`));
     return { why: `This model needs about ${gb(w.needMb)} GB of graphics memory, more than this PC and the PCs that lend it their cards have free now (${gb(here)} GB here). ${words.length ? words.join('. ') : 'No other PC is in your pool'}` };
   }
 

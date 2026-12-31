@@ -15,6 +15,7 @@ import * as email from './email.js';
 import * as people from './people.js';
 import * as peopleChat from './people-chat.js';
 import * as peoplePool from './people-pool.js';
+import * as across from './brains-across.js';
 import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
 import * as reminders from './reminders.js';
@@ -30,6 +31,7 @@ import { settings } from './settings.js';
 import * as guards from './guards.js';
 import * as heat from './heat.js';
 import * as link from './link.js';
+import * as asks from './asks.js';
 import * as updates from './updates.js';
 import { addSettingsButtons } from './page-settings.js';
 
@@ -68,6 +70,7 @@ const SCREENS = {
   brains: { title: 'Brains', tabs: [
     { id: '', key: 'brains', label: 'Your brains', title: 'Brains', mod: brains },
     { id: 'models', key: 'models', label: 'Models', title: 'Models', mod: models },
+    { id: 'across', key: 'across', ico: 'server', label: 'Across PCs', title: 'One model on several PCs', mod: across },
   ] },
   mesh: { title: 'Mesh', mod: mesh },
   workspace: { title: 'Workspace', mod: workspace },
@@ -359,6 +362,7 @@ async function start() {
   guards.init(live, document.getElementById('approval-banner'));
   heat.init(live);
   link.init(live);
+  asks.init(live);
   updates.init(live);
   live.on('reminder', onReminder);
   window.addEventListener('hashchange', route);

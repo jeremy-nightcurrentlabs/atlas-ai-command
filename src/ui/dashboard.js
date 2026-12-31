@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { linkButton } from './link.js';
 import { verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
+import { keepLoaded } from './together.js';
 
 const POSITIONS = {
   open: { label: 'Open', tone: 'go', text: 'Atlas is working normally.' },
@@ -166,7 +167,8 @@ function renderGpu(st) {
   const system = g.kind === 'system';
 
   swap(gpuEls.head,
-    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }));
+    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }),
+    h('button', { type: 'button', class: 'btn small', 'data-key': 'keep-loaded', onclick: () => keepLoaded() }, icon('models', 14), h('span', { text: 'Keep models loaded' })));
   swap(gpuEls.note, system ? h('p', { class: 'note warn' }, icon('warn', 16), h('span', { text: 'No graphics card was found. Models run on the processor, slowly.' })) : null);
   drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
   swap(gpuEls.legend,
@@ -181,7 +183,7 @@ function renderGpu(st) {
       ? h('p', { class: 'row-sub', text: 'No model is loaded. The room is free for other programs.' })
       : h('ul', { class: 'rows' }, loaded.map(l => {
           const stateWord = l.state === 'busy' ? 'Working' : l.state === 'loading' ? 'Loading' : `Idle for ${dur(Date.now() - (l.lastUsed || l.loadedAt))}`;
-          const btn = h('button', { type: 'button', class: 'btn small', title: 'Unload: frees the room a model takes. Atlas loads it again when it is needed.', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
+          const btn = h('button', { type: 'button', class: 'btn small', title: l.kept ? 'Unload: frees the room a model takes. It is then no longer kept loaded.' : 'Unload: frees the room a model takes. Atlas loads it again when it is needed.', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
           btn.addEventListener('click', () => act(btn, async () => {
             await api(`/api/brains/${encodeURIComponent(l.brainId)}/unload`, { method: 'POST' });
             toast(`Unloaded ${l.name}.`);
@@ -191,7 +193,7 @@ function renderGpu(st) {
             h('div', { class: 'grow' },
               h('div', { class: 'strong' }, nameNode(l.name)),
               h('div', { class: 'row-sub' }, h('span', { class: 'detail-only' }, h('span', { class: 'fig', text: mb(l.vramMb) }), system ? ' of memory' : ' of graphics memory'),
-                h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }))),
+                h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }), l.kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null)),
             btn);
         })));
 }
@@ -211,6 +213,16 @@ function progressOf(j, st) {
   return h('span', { class: 'doing live', title: TOKENS_HINT }, j.thinking ? 'Thinking' : 'Writing', j.tokensOut ? h('span', { class: 'fig detail-only', text: ` · ${j.tokensOut} tokens so far` }) : '');
 }
 
+/** Stops one piece of work, running or waiting. */
+function stopButton(j) {
+  const btn = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'stopjob-' + j.id }, icon('stop', 14), h('span', { text: 'Stop this' }));
+  btn.addEventListener('click', async () => {
+    if (!(await confirmBox('Stop this one?', `${(j.userName || who(j.userId))}'s ${kindWord(j.kind).toLowerCase()} will end now. What was done so far is kept.`, 'Stop it'))) return;
+    act(btn, () => api(`/api/jobs/${encodeURIComponent(j.id)}/stop`, { method: 'POST' }));
+  });
+  return btn;
+}
+
 function renderWorking(st) {
   const el = root.querySelector('#dash-working');
   if (!st) return;
@@ -221,11 +233,7 @@ function renderWorking(st) {
     h('p', { class: 'busy-sub', text: busySub(jobs, st) }),
     jobs.length === 0 ? null :
       h('ul', { class: 'rows' }, jobs.map(j => {
-        const btn = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'stopjob-' + j.id }, icon('stop', 14), h('span', { text: 'Stop this' }));
-        btn.addEventListener('click', async () => {
-          if (!(await confirmBox('Stop this one?', `${(j.userName || who(j.userId))}'s ${kindWord(j.kind).toLowerCase()} will end now. What was done so far is kept.`, 'Stop it'))) return;
-          act(btn, () => api(`/api/jobs/${encodeURIComponent(j.id)}/stop`, { method: 'POST' }));
-        });
+        const btn = stopButton(j);
         return h('li', { class: 'row-item job' },
           h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(j.kind === 'image' ? 'picture' : j.kind === 'video' ? 'video' : 'try', 16)),
           h('div', { class: 'grow' },
@@ -267,7 +275,9 @@ function renderWaiting(st) {
         h('div', { class: 'grow' },
           h('div', { class: 'strong' }, `${(item.userName || who(item.userId))} · ${kindWord(item.kind)} · `, nameNode(item.brainName)),
           h('div', { class: 'row-sub', text: plainReason(item.reason) })),
-        h('span', { class: 'fig nowrap wait-time', text: `waiting ${dur(item.waitingMs)}` }))))]);
+        h('span', { class: 'fig nowrap wait-time', text: `waiting ${dur(item.waitingMs)}` }),
+        // Not for a test of a model or a loan: those have no request behind them.
+        item.kind ? stopButton(item) : null)))]);
 }
 
 
