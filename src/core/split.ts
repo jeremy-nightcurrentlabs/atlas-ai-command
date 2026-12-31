@@ -220,13 +220,15 @@ export class Split extends EventEmitter {
   private roomHere(): number {
     const g = this.d.governor, r = g.lastReading; if (!r) return 0;
     const own = g.snapshot().loaded.reduce((n, l) => n + l.vramMb, 0);
-    return Math.max(0, Math.min(r.totalMb, r.freeMb + own) - g.opts.marginMb);
+    // A model that is only being made ready gives way: counted is what was free before it began.
+    const quiet = g.snapshot().loaded.find(l => l.quietFrom !== undefined)?.quietFrom ?? 0;
+    return Math.max(0, Math.min(r.totalMb, Math.max(r.freeMb, quiet) + own) - g.opts.marginMb);
   }
   /** For the door: what this guest could borrow. Undefined when the owner did not say yes: the guest learns nothing more. */
   offerFor(who: string): Offer | undefined {
     if (!this.lends(who) || !this.canLend()) return undefined;
     const s = this.d.governor.snapshot(), mine = this.loan?.who === who;
-    const busy = !this.d.switchOpen() || this.d.store.getSetting('others.allowed', true) !== true || this.opening || (!!this.loan && !mine) || (!mine && (s.loaded.some(l => l.state !== 'idle') || s.queue.length > 0));
+    const busy = !this.d.switchOpen() || this.d.store.getSetting('others.allowed', true) !== true || this.opening || (!!this.loan && !mine) || (!mine && (s.loaded.some(l => l.state !== 'idle' && l.quietFrom === undefined) || s.queue.length > 0));
     return { freeMb: busy ? 0 : Math.max(0, this.roomHere() - SWAY_MB), totalMb: this.d.governor.lastReading!.totalMb, build: LLAMA_BUILD };
   }
   lent(): boolean { return !!this.loan && !this.loan.ended; }

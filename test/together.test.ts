@@ -134,3 +134,47 @@ for (const [card, sizes] of [[16_376, [3500, 3500, 3500]], [97_887, [20_000, 20_
     await call(rig, 'POST', '/api/together', { ids: [] }); assert.deepEqual(minds(), alone);
   } finally { await rig.close(); }
 });
+
+const vram = (b: Brain, mb: number) => { b.row.config = { ...b.row.config, engineCmd: ['x', '--vram', String(mb)], vramEstimateMb: mb }; };
+
+test('a model that is made smaller lets the others in, also when that happens while it loads', async () => {
+  for (const early of [false, true]) {
+    const s = setup(16_000), known = new Map<string, number>(); for (const [id, mb] of [['a', 13_000], ['b', 4000], ['c', 4000]] as const) s.add(id, mb);
+    Object.assign((s.gov as any).d, { remembered: (id: string) => known.get(id), remember: (id: string, mb: number) => known.set(id, mb) }); s.sup.loadMs = 40;
+    s.gov.keep(['a']); await until(() => s.gov.snapshotLease('a') === (early ? 'loading' : 'idle'));
+    await s.tick(); vram((s.gov as any).d.brain('a'), 5000); void s.gov.renew('a'); s.gov.keep(['a', 'b', 'c']);
+    await until(async () => { await s.tick(); return s.idle() === 'a,b,c'; }, 4000, `all three, early: ${early}`);
+    assert.equal(s.gpu.used(), 13_000);
+  }
+});
+
+test('memory that another program gives back while a model loads is not held back twice', async () => {
+  const s = setup(16_000); for (const id of ['a', 'b', 'c']) s.add(id, 4500);
+  s.sup.loadMs = 40; s.gpu.externalMb = 6000; s.gov.keep(['a', 'b', 'c']);
+  await until(() => s.gov.snapshotLease('a') === 'loading'); s.gpu.externalMb = 0;
+  await until(async () => { await s.tick(); return s.idle() === 'a,b,c'; }, 4000);
+});
+
+test('a request does not wait for a model that is only being made ready', async () => {
+  const s = setup(8000); s.add('kept', 6000); s.add('asked', 5000); s.sup.loadMs = 300;
+  s.gov.keep(['kept']); await until(() => s.gov.snapshotLease('kept') === 'loading');
+  assert.equal(s.gov.snapshot().loaded[0].quietFrom, 8000, 'a loan of the card may count on this');
+  const g = await s.ask('asked'); assert.deepEqual(s.sup.started, ['asked'], 'the other load was given up'); g.release();
+  s.clock.ms += 61_000; await s.tick(); await until(() => s.gov.snapshotLease('kept') === 'loading');
+  (await s.ask('kept')).release(); assert.deepEqual(s.sup.started, ['asked', 'kept'], 'a request for the model itself takes over its load');
+});
+
+test('a chosen model that cannot fit does not push others out for nothing', async () => {
+  const s = setup(8000, { idleUnloadMs: 0 }); s.add('huge', 9000); s.add('x', 2000);
+  (await s.ask('x')).release(); s.gov.keep(['huge']); await until(() => !!s.gov.keptReason('huge'));
+  s.clock.ms += 6 * 60_000; await s.tick(); await sleep(20); assert.equal(s.idle(), 'x');
+});
+
+test('a small computer with built-in graphics: what is divided is also accepted', async () => {
+  const rig = await makeRig({ totalMb: 8044 }), measure = rig.gpu.measure.bind(rig.gpu);
+  try {
+    rig.gpu.measure = async (...a) => ({ ...await measure(...a), kind: 'intel' as const, builtIn: true, exact: false }); await rig.core.governor.measure(); rig.core.governor.setOpen(false);
+    const ids = [0, 1].map(i => rig.core.brains.add({ name: `S${i}`, kind: 'builtin-text', config: { modelPath: model(1000) } }).row.id);
+    const r = await call(rig, 'POST', '/api/together', { ids }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok(r.body.needMb <= 8044 * 0.6);
+  } finally { await rig.close(); }
+});

@@ -28,6 +28,7 @@ export type Lease = {
   reserveMb: number;       // what this model may take at its busiest; held back even when it is idle
   loadedAt: number; lastUsed: number; abort?: AbortController;
   step?: number;           // which way of sharing it was loaded with
+  quiet?: boolean;         // it is being loaded only because the owner wants it to stay loaded: anybody's request goes first
   stale?: boolean;         // its settings changed while it was loaded: it is started anew before its next turn
   apart?: boolean;         // it works on the processor and takes nothing of the card, so it counts for nothing there
   wide?: boolean;          // shared out over several PCs: what it takes here is only a part of what it needs
@@ -100,7 +101,8 @@ export class Governor extends EventEmitter {
   /** How long each model took to load the last time, in ms. */
   loadTimes = new Map<string, number>();
   private kept = new Set<string>();                   // models the owner wants loaded all the time, side by side
-  private keptWhy = new Map<string, { at: number; why: string; failed: boolean }>();   // why one of them is not loaded just now
+  private leaving = 0;                                // engines being stopped: what they free must not be taken for room a new model left
+  private keptWhy = new Map<string, { at: number; why: string; failed: boolean; ours?: boolean }>();   // why one of them is not loaded just now
   events: { at: number; what: string }[] = [];        // short history for the dashboard
 
   constructor(deps: GovernorDeps) {
@@ -163,7 +165,7 @@ export class Governor extends EventEmitter {
     return {
       open: this.open,
       queue: this.ordered().map(t => ({ id: t.id, brainId: t.brainId, userId: t.userId, priority: t.priority, waitingMs: this.now() - t.enqueuedAt, reason: t.waitReason })),
-      loaded: [...this.leases.values()].map(l => ({ brainId: l.brainId, name: l.name, state: l.state, vramMb: Math.max(l.vramMb, l.peakMb), reserveMb: l.reserveMb, loadedAt: l.loadedAt, lastUsed: l.lastUsed, pid: l.proc?.pid, kept: this.kept.has(l.brainId) })),
+      loaded: [...this.leases.values()].map(l => ({ brainId: l.brainId, name: l.name, state: l.state, vramMb: Math.max(l.vramMb, l.peakMb), reserveMb: l.reserveMb, loadedAt: l.loadedAt, lastUsed: l.lastUsed, pid: l.proc?.pid, kept: this.kept.has(l.brainId), ...(l.quiet && l.state === 'loading' ? { quietFrom: l.baselineFreeMb } : {}) })),
       gpu: this.lastReading,
       events: this.events.slice(-30),
     };
@@ -184,15 +186,22 @@ export class Governor extends EventEmitter {
   }
   /** Loads the next chosen model, if there is room as things are. Requests of people go first. */
   private async keepUp() {
-    const free = () => this.open && !this.closed && ![...this.leases.values()].some(l => l.state === 'loading') && this.queue.every(t => this.leases.has(t.brainId));
+    // Changed while it was loading, or loaded in part because the card was full then: started anew, once nobody needs it.
+    for (const l of [...this.leases.values()]) {
+      if (l.state !== 'idle' || !this.kept.has(l.brainId) || this.queue.some(t => t.brainId === l.brainId)) continue;
+      const b = this.d.brain(l.brainId), r = this.lastReading;
+      const whole = !!b && !!r?.exact && l.shared && this.leases.size === 1 && this.now() - l.loadedAt > KEPT_REST_MS && this.now() - l.lastUsed > KEPT_BACK_MS && r.freeMb + l.vramMb - this.opts.marginMb >= this.needOf(b);
+      if (l.stale) await this.unload(l.brainId, 'its settings were changed', false); else if (whole) await this.unload(l.brainId, 'to make room');
+    }
+    const free = () => this.open && !this.closed && !this.leaving && ![...this.leases.values()].some(l => l.state === 'loading') && this.queue.every(t => this.leases.has(t.brainId));
     for (const brain of this.missing()) {
       if (!free()) return;
       const id = brain.row.id, room = await this.ensureRoom(brain, true);
       if (!free() || !this.kept.has(id) || this.leases.has(id)) return;
-      if (!room.ok) { this.keptWhy.set(id, { at: this.now(), why: room.reason, failed: false }); continue; }
+      if (!room.ok) { this.keptWhy.set(id, { at: this.now(), why: room.reason, failed: !!room.never, ours: room.holdsLine }); continue; }
       this.keptWhy.delete(id);
       // Nobody waits for it: this turn is in no line, and only carries the model's name.
-      this.beginLoad({ id: `keep-${id}`, brainId: id, userId: 'owner', priority: 0, enqueuedAt: this.now(), waitReason: '', resolve: () => {}, reject: () => {} }, brain, room.reading, room.shareMb, room.wideMb, room.apart);
+      this.beginLoad({ id: `keep-${id}`, brainId: id, userId: 'owner', priority: 0, enqueuedAt: this.now(), waitReason: '', resolve: () => {}, reject: () => {} }, brain, room.reading, room.shareMb, room.wideMb, room.apart, true);
       return;
     }
   }
@@ -242,13 +251,17 @@ export class Governor extends EventEmitter {
         let lease = this.leases.get(t.brainId);
         if (lease && lease.state !== 'loading' && lease.proc && !lease.proc.alive) { this.leases.delete(t.brainId); lease = undefined; }   // it died
         if (lease?.state === 'busy') { this.setReason(t, 'waiting: this brain is answering someone else'); continue; }
-        if (lease?.state === 'loading') { this.setReason(t, 'loading the model'); continue; }
+        if (lease?.state === 'loading') { lease.quiet = false; this.setReason(t, 'loading the model'); continue; }
         if (lease?.state === 'idle') {
           if (blocked && !lease.apart) { this.setReason(t, 'waiting for a turn'); continue; }
-          if (lease.stale) { await this.unload(t.brainId, 'its settings were changed'); this.again = true; continue; }
+          if (lease.stale) { await this.unload(t.brainId, 'its settings were changed', false); this.again = true; continue; }
           this.grantManaged(t, brain, lease);
           continue;
         }
+        // A model that is loaded only to be ready gives way at once, and comes back later.
+        const quiet = !blocked && brain.usesLocalGpu ? [...this.leases.values()].find(l => l.state === 'loading' && l.quiet) : undefined;
+        if (quiet) { await this.unload(quiet.brainId, 'to make room'); this.again = true; }
+        if (!this.queue.includes(t)) continue;
         if ((blocked && brain.usesLocalGpu) || loading()) { this.setReason(t, 'waiting for a turn'); continue; }
         const room = await this.ensureRoom(brain);
         if (!this.mayStart(t)) return;
@@ -298,7 +311,7 @@ export class Governor extends EventEmitter {
       if (l && l === lease) {
         l.state = 'idle'; l.lastUsed = this.now();
         // The engine still runs but its card is gone: it is stopped, so the next job gets a fresh one.
-        if (l.stale) this.unload(t.brainId, 'its settings were changed').then(() => this.pump(), () => {});
+        if (l.stale) this.unload(t.brainId, 'its settings were changed', false).then(() => this.pump(), () => {});
         else if (l.proc?.alive && this.d.cardLost?.(t.brainId)) {
           const safer = this.d.crashed?.(t.brainId);
           if (!safer && l.shared) this.steps.set(t.brainId, { step: Math.min(SPLITS - 1, (l.step ?? 0) + 1), at: Date.now() });
@@ -396,7 +409,7 @@ export class Governor extends EventEmitter {
           if (n > 0) { this.note(`Asked ${n} other model server${n > 1 ? 's' : ''} to give graphics memory back`); await this.settle(); continue; }
         }
         if (!ours && wideMb && r.exact && r.freeMb - spokenFor - this.opts.marginMb >= least) return { ok: true, reading: r, shareMb: undefined, wideMb };
-        if (!ours && share && r.exact && r.freeMb - spokenFor - this.opts.marginMb >= least) return { ok: true, reading: r, shareMb: spokenFor };
+        if (!ours && share && !(gentle && this.kept.size > 1) && r.exact && r.freeMb - spokenFor - this.opts.marginMb >= least) return { ok: true, reading: r, shareMb: spokenFor };
         const reason = !r.exact ? 'waiting: another model is using this machine' : ours ? 'waiting: the graphics card is busy with another model'
             : `waiting: does not fit right now, because another program is using the graphics card (this model needs ${share ? 'at least' : 'about'} ${(least / 1024).toFixed(1)} GB, ${(r.freeMb / 1024).toFixed(1)} GB is free). It starts by itself when there is room`;
         return { ok: false, reason, reading: r, holdsLine: ours };
@@ -406,10 +419,10 @@ export class Governor extends EventEmitter {
   }
 
   /** shareMb: set when the model is shared with ordinary memory. That much of the card is already promised to others. */
-  private beginLoad(t: Ticket, brain: Brain, before: GpuReading, shareMb?: number, wideMb?: number, apart = false) {
+  private beginLoad(t: Ticket, brain: Brain, before: GpuReading, shareMb?: number, wideMb?: number, apart = false, quiet = false) {
     const shared = shareMb !== undefined;
     const lease: Lease = { brainId: brain.row.id, name: brain.row.name, state: 'loading', vramMb: 0, peakMb: 0,
-      reserveMb: apart ? 0 : shared && before.exact ? brain.split!()!.leastMb : wideMb ? before.freeMb - this.opts.marginMb : this.needOf(brain), shared, wide: !!wideMb, apart,
+      reserveMb: apart ? 0 : shared && before.exact ? brain.split!()!.leastMb : wideMb ? before.freeMb - this.opts.marginMb : this.needOf(brain), shared, wide: !!wideMb, apart, quiet,
       baselineFreeMb: before.freeMb, loadedAt: this.now(), lastUsed: this.now(), abort: new AbortController() };
     this.leases.set(brain.row.id, lease);
     this.setReason(t, 'loading the model');
@@ -488,21 +501,25 @@ export class Governor extends EventEmitter {
   /** The settings of a model were changed. If it is loaded it is stopped, as soon as it has nothing to do, and the next turn starts it with the new ones. */
   async renew(brainId: string): Promise<void> {
     const l = this.leases.get(brainId);
-    if (l?.state === 'idle') await this.unload(brainId, 'its settings were changed'); else if (l) l.stale = true;
+    if (l?.state === 'idle') await this.unload(brainId, 'its settings were changed', false); else if (l) l.stale = true;
   }
 
-  /** Stop one model's engine and wait for the memory to show as free. */
-  async unload(brainId: string, why = 'asked'): Promise<boolean> {
+  /** Stop one model's engine and wait for the memory to show as free. learn false: what it took says nothing about the next start, because its settings changed. */
+  async unload(brainId: string, why = 'asked', learn = true): Promise<boolean> {
     const lease = this.leases.get(brainId);
     if (!lease) return false;
     this.leases.delete(brainId);
     this.running.delete(brainId);
     lease.abort?.abort();
     const peak = Math.max(lease.vramMb, lease.peakMb);
-    if (lease.proc) await lease.proc.stop();
-    // Remembered use only ever goes up: a low reading (a model unloaded before it did any work) proves nothing.
-    if (!lease.shared && !lease.wide && !lease.apart && this.lastReading?.exact && peak > (this.d.remembered?.(brainId) ?? 0) && peak > 200) this.d.remember?.(brainId, peak);
-    await this.settle();
+    this.leaving++;
+    try {
+      if (lease.proc) await lease.proc.stop();
+      // Remembered use only ever goes up: a low reading (a model unloaded before it did any work) proves nothing.
+      if (learn && !lease.shared && !lease.wide && !lease.apart && this.lastReading?.exact && peak > (this.d.remembered?.(brainId) ?? 0) && peak > 200) this.d.remember?.(brainId, peak);
+      await this.settle();
+    } finally { this.leaving--; }
+    if (this.kept.size) this.pump();
     this.note(`Unloaded ${lease.name}: ${why}. ${mb(this.lastReading?.freeMb)} MB free now.`);
     return true;
   }
@@ -537,13 +554,19 @@ export class Governor extends EventEmitter {
       const used = busy[0].baselineFreeMb - r.freeMb;
       if (used > busy[0].peakMb) busy[0].peakMb = used;
     }
-    const back = this.missing().length > 0, after = this.opts.idleUnloadMs || (back ? KEPT_BACK_MS : 0);
+    // While a model was loading, another program gave memory back: the model seems to have taken less than it did. A text model has all it needs
+    // from the start, so once the card holds about as much as all of them need, what they have is not held back for them a second time.
+    const here = [...this.leases.values()].filter(l => !l.apart);
+    if (r.exact && !this.leaving && here.every(l => l.state !== 'loading') && r.usedMb >= here.reduce((n, l) => n + l.reserveMb, 0) * 0.7) {
+      for (const l of here) if (!l.shared && !l.wide && l.vramMb < l.reserveMb * 0.7 && this.d.brain(l.brainId)?.row.kind === 'builtin-text') l.vramMb = l.reserveMb;
+    }
+    const gone = this.missing(), back = gone.some(b => this.keptWhy.get(b.row.id)?.ours), after = this.opts.idleUnloadMs || (back ? KEPT_BACK_MS : 0);
     if (after > 0) {
       for (const l of [...this.leases.values()]) {
         if (l.state === 'idle' && !this.kept.has(l.brainId) && this.now() - l.lastUsed > after) await this.unload(l.brainId, 'not used for a while');
       }
     }
     this.emit('change');
-    if (this.queue.length || back) this.pump();
+    if (this.queue.length || gone.length || [...this.leases.values()].some(l => l.state === 'idle' && this.kept.has(l.brainId) && (l.stale || l.shared))) this.pump();
   }
 }

@@ -228,7 +228,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     // Removed from the list first, so a job in flight cannot bring it back; then its engine is stopped.
     'DELETE /api/brains/([\\w-]+)': async (req, _res, _u, m) => { safety.needUnlocked(ticket(req)); const removed = brains.remove(m[1]); core.parts.together?.drop(m[1]); await governor.unload(m[1], 'this brain was removed'); return { removed }; },
-    'POST /api/brains/([\\w-]+)/unload': async (_req, _res, _u, m) => { core.parts.together?.drop(m[1]); return { unloaded: await governor.unload(m[1], 'asked by the owner') }; },
+    'POST /api/brains/([\\w-]+)/unload': async (req, _res, _u, m) => { if (core.parts.together?.has(m[1])) { safety.needUnlocked(ticket(req)); core.parts.together.drop(m[1]); } return { unloaded: await governor.unload(m[1], 'asked by the owner') }; },
     'GET /api/discover/ollama-store': () => ollamaStoreModels(),
     // What a model file is, read from the file itself by Atlas's own reader.
     'GET /api/model-info': (_req, _res, url) => { const p = modelFile(url.searchParams.get('path')); if (!fs.existsSync(p)) throw new HttpError(404, 'That file was not found'); return readGguf(p); },

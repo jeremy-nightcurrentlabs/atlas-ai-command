@@ -13,6 +13,7 @@ import { aiLog, log } from '../log.ts';
 import { readGguf } from '../engines/gguf.ts';
 import type { GpuReading } from '../gpu.ts';
 import { ownSignIn, runsOnInternet, type Brain } from '../brains/types.ts';
+import { togetherMb } from '../governor.ts';
 import { GAIN_MB, judge, lower, measure, type Measured, type Reason, type Tuned } from '../tuning.ts';
 
 const REST_MS = 60_000;             // a model is tested by itself only when nobody has needed it for this long
@@ -61,7 +62,7 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
   /** The card as one of them sees it: its own smallest need, and an equal part of what is left over. FREE is what planCtx keeps for other programs. */
   const partOf = (b: Brain, ids: string[], g: GpuReading): { card: GpuReading; ramMb: number } => {
     const FREE = 2950, all = ids.map(id => brains.get(id)).filter((x): x is Brain => !!x), inRam = g.kind === 'system' || g.kind === 'apple' || !!g.builtIn;
-    const room = inRam ? Math.min(ramMb(), g.kind === 'apple' ? g.totalMb : Infinity) * 0.6 : (g.exact ? g.totalMb : g.totalMb * 0.8) - FREE;
+    const most = togetherMb(g, 0), room = inRam ? Math.min(ramMb() * 0.6, most) : most - FREE;
     const mine = floorMb(b) + Math.max(0, room - all.reduce((n, x) => n + floorMb(x), 0)) / Math.max(1, all.filter(bends).length);
     return inRam ? { card: g, ramMb: mine / 0.6 } : { card: { ...g, totalMb: mine + FREE, usedMb: FREE - 350 }, ramMb: ramMb() };
   };
@@ -144,7 +145,7 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
   /** Runs the tests. By itself: only the size it has now, and a smaller one is used from the next start on. Asked for: until the right size is found. */
   const run = async (id: string, itself: boolean): Promise<void> => {
     const b = brains.get(id); if (!mine(b) || !tests(b) || running || closed) return;
-    const r: Running = running = { id, name: b.row.name, ctx: now(b) ?? 0, done: 0, of: 4, byItself: itself, ac: new AbortController() }, before = { ...b.row.config };
+    const r: Running = running = { id, name: b.row.name, ctx: now(b) ?? 0, done: 0, of: 4, byItself: itself, ac: new AbortController() }, chosen = together().join(), before = { ...b.row.config };
     problems.delete(id); news();
     try {
       if (!b.managed) await learn(b);
@@ -175,6 +176,8 @@ export function installTuning(d: PartDeps, o: TuningDeps = {}) {
     } catch (e) {
       // Stopped, or not allowed: everything stays as it was before.
       const c = brains.get(id); if (c && !itself) put(c, { [field(c)]: before[field(c)] ?? BASIC, kvMb: before.kvMb, eyesInRam: before.eyesInRam ?? false, ...(before.gpuLayers === undefined ? {} : { gpuLayers: before.gpuLayers, vramEstimateMb: before.vramEstimateMb }) });
+      // The card was divided anew meanwhile: the size from before no longer fits.
+      const z = brains.get(id); if (z && together().join() !== chosen) fit(z);
       if (!itself) problems.set(id, r.ac.signal.aborted ? (r.why === 'paused' ? 'The test ended because Atlas was paused. Nothing was changed.' : r.why === 'busy' ? 'There was no room for the test, because other programs or models use the graphics card. Close them and try again. Nothing was changed.' : 'The test was stopped. Nothing was changed.') : plain((e as Error).message));
     } finally { running = null; news(); }
   };
