@@ -142,13 +142,17 @@ export const part: Part = {
       forget: (workspaceId: string) => maps.forget(workspaceId),
       /** How many files of code there are, as far as is known without looking. */
       size(workspaceId: string): number { const m = maps.peek(workspaceId); return m ? Object.keys(m.files).length : 0; },
+      /** The map, for as long as somebody can be made to wait for it. null: not yet. */
+      async map(workspaceId: string, signal: AbortSignal) {
+        const w = core.workspaces.list().find(x => x.id === workspaceId && x.exists); if (!w) return null; let late: NodeJS.Timeout | undefined;
+        return Promise.race([maps.get(w, { signal }), new Promise<null>(r => { late = setTimeout(() => r(null), 8000); })]).catch(() => null).finally(() => clearTimeout(late));
+      },
       /** For the start of a job: the code that fits the request. A map that takes long is not waited for: the next request has it. */
       async told(job: Job, ctx: ToolCtx, share: number): Promise<string> {
         if (core.tools.wouldAsk('code_find', ctx) || share < 3000) return '';
         const w = core.workspaces.list().find(x => x.id === job.workspaceId && x.exists); if (!w || w.wide) return '';
         const { words, open } = asked((job.messages ?? []).findLast(m => m.role === 'user' && !m.own)?.content ?? '');
-        let late: NodeJS.Timeout | undefined;
-        const m = await Promise.race([maps.get(w, { signal: ctx.signal }), new Promise<null>(r => { late = setTimeout(() => r(null), 8000); })]).catch(() => null).finally(() => clearTimeout(late)); if (!m) return '';
+        const m = await core.parts.codeMap.map(w.id, ctx.signal); if (!m) return '';
         const text = relevant(m, w.path, words, { open, room: Math.floor(share * 0.3) }); if (text) aiLog(job.id, 'told which code fits the request', { files: Object.keys(m.files).length, letters: text.length });
         return text;
       },

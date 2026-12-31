@@ -23,6 +23,10 @@ export function levelOf(words: string, files = 0): Level {
 /** How much of the usual room for thinking one round gets. */
 export const thinkShare = (e: Effort): number => (e.level === 'easy' ? 0.5 : e.level === 'hard' ? 1.5 : 1) + (e.up ? 0.5 : 0);
 
+/** How much of the usual room for one round of thinking a small model gets, whatever its memory: 1,500 tokens for usual work. What it has not found by
+ *  then it seldom finds: it goes round in circles, and each circle costs the person half a minute and leads it further away from the request. */
+export const SMALL_THINKS = 0.375;
+
 /** The levels a model's own template knows, from the least to the most. Empty: it knows none, or says so in a way that is not known here. */
 export function levelsIn(template: unknown): string[] {
   if (typeof template !== 'string' || !/\breasoning_effort\b/.test(template)) return [];

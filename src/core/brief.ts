@@ -9,21 +9,22 @@ import { Workspaces } from './workspace.ts';
 export const NOTES = ['AGENTS.md', 'ATLAS.md', 'CLAUDE.md'];
 /** Letters of the notes that a model gets at most. The screen says so too (src/ui/ws-notes.js). */
 export const MOST_NOTES = 6000;
-const MOST_NAMES = 40;
+const MOST_NAMES = 40, MOST_FILES = 60;
 // A README often begins with where to get the program and ends with who made it. Neither says how it must behave.
 const ASIDE = /^\W*(?:(?:how to )?install(?:ation|ing)?\b.*|licen[cs](?:es?|ing)|contribut(?:ing|ors?)(?: (?:to|guide).*)?|credits?|acknowledge?ments?|thanks|authors?|maintainers?|change ?log|road ?map|screenshots?|(?:table of )?contents|sponsors?|support|community|donat(?:e|ions?)|star history)\W*$/i;
 const RULE = /\b(?:must|never|always|only|at (?:most|least)|not|no (?:more|longer)|limit|unless|except)\b/i;
 const README = /^readme(?:\.(?:md|markdown|mdx|rst|adoc|txt))?$/i, ENOUGH = 300, MOST_BYTES = 1_000_000;
 const oneLine = (s: string, n: number) => s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, n);
 
-/** share: how many letters it may take, by the size of the model's memory. */
-export function briefOf(ws: Workspaces, id: string, share = MOST_NOTES, writes = false): string {
+/** share: how many letters it may take, by the size of the model's memory. all: every file instead of what is in the top folder, for a model that guesses paths. */
+export function briefOf(ws: Workspaces, id: string, share = MOST_NOTES, writes = false, all?: string[]): string {
   const out: string[] = []; let names: { path: string; dir: boolean; sensitive?: boolean }[];
   try { names = ws.tree(id, '').entries as any; } catch { return ''; }
   // A link may lead to a file that is private under its own name: such a file is not read here.
   const open = (p: string) => { const w = ws.get(id), real = fs.realpathSync.native(ws.resolve(w, p)); return !Workspaces.describe(path.basename(real), 0).sensitive && !Workspaces.inGit(path.relative(fs.realpathSync.native(w.path), real)); };
   const text = (p: string) => { try { if (!open(p)) return ''; const f: any = ws.read(id, p); return f.kind === 'text' && !f.sensitive ? String(f.text) : ''; } catch { return ''; } };
-  if (names.length) {
+  if (all?.length) out.push(`Its files: ${all.slice(0, MOST_FILES).map(f => oneLine(f, 120)).join(', ')}${all.length > MOST_FILES ? `, and ${all.length - MOST_FILES} more` : ''}.`);
+  else if (names.length) {
     const seen = names.filter(e => !e.sensitive);
     out.push(`In its top folder: ${seen.slice(0, MOST_NAMES).map(e => oneLine(e.path, 80) + (e.dir ? '/' : '')).join(', ')}${seen.length > MOST_NAMES ? `, and ${seen.length - MOST_NAMES} more` : ''}.`);
   } else out.push('It is empty.');
