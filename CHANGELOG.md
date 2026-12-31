@@ -10,6 +10,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 ## Next
 
 - **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
+- **Read on while Atlas downloads:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
 
 ## 0.1.0-beta.9 (2026-12-31)
 

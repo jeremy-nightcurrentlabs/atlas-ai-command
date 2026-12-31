@@ -73,25 +73,38 @@ async function open(look = false) {
   if (opened) return;
   opened = true;
   let v = live.state?.parts?.updates, full = null, error = '';
-  const body = h('div', { class: 'update-box' });
+  // The notes stay the same list while the rest changes: made anew, a list that is being read jumps back to its first line.
+  const head = h('div', {}), news = h('div', {}), rest = h('div', {}), body = h('div', { class: 'update-box' }, head, news, rest);
   const send = async (path, opts = {}) => {
     error = '';
     try { full = await api('/api/updates' + path, { method: 'POST', pinFor: 'update Atlas', ...opts }); v = full; } catch (e) { if (!e.cancelled) error = e.message; }
     draw();
   };
   const btn = (key, words, fn, cls = 'btn') => h('button', { type: 'button', class: cls, 'data-key': key, onclick: fn, text: words });
-  let shown = '';
+  const words = () => (v.percent === null ? `${v.doing}...` : `${v.doing}: ${v.percent}% of ${gb(v)}`);
+  let shown = '', told = '';
   function draw(now) {
     if (now) v = { ...full, ...now, daily: full?.daily ?? null };
     if (!v) return;
-    const key = JSON.stringify([v, error, !!full]); if (key === shown) return; shown = key;
-    const notes = full && full.found === v.found ? notesOf(full.notes) : [], can = v.kind in HOW, server = v.kind === 'server';
+    // One percent more changes a line and a bar, and nothing else in the box.
+    const key = JSON.stringify([{ ...v, percent: v.percent === null }, error, !!full]);
+    if (key === shown) {
+      const line = rest.querySelector('.update-far'), bar = rest.querySelector('.update-bar');
+      if (line && line.textContent !== words()) line.textContent = words();
+      if (bar) bar.style.width = `${v.percent}%`;
+      return;
+    }
+    shown = key;
+    const text = full && full.found === v.found ? full.notes || '' : '', can = v.kind in HOW, server = v.kind === 'server';
     const title = v.found ? `Atlas ${v.found} is out` : v.doing ? 'Looking for a new version' : v.lookedAt ? (v.problem ? 'Atlas could not look' : 'You have the newest version') : 'New versions of Atlas';
     document.getElementById('update-title').textContent = title;
-    swap(body,
-      h('p', { text: `You have ${v.version}.${v.found && v.megabytes ? ` The new one is ${gb(v)}.` : ''}` }),
-      notes.length ? h('ul', { class: 'update-notes', tabindex: '0', 'aria-label': 'What changed' }, notes.map(l => h('li', {}, l.map(x => (x.bold ? h('strong', { text: x.text }) : x.text))))) : null,
-      v.doing ? h('div', { class: 'chromium-busy' }, h('p', { role: 'status', text: v.percent === null ? `${v.doing}...` : `${v.doing}: ${v.percent}% of ${gb(v)}` }), v.percent === null ? null : h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${v.percent}%` }))) : null,
+    swap(head, h('p', { text: `You have ${v.version}.${v.found && v.megabytes ? ` The new one is ${gb(v)}.` : ''}` }));
+    if (text !== told) {
+      told = text; const notes = notesOf(text);
+      swap(news, notes.length ? h('ul', { class: 'update-notes', tabindex: '0', 'aria-label': 'What changed' }, notes.map(l => h('li', {}, l.map(x => (x.bold ? h('strong', { text: x.text }) : x.text))))) : null);
+    }
+    swap(rest,
+      v.doing ? h('div', { class: 'chromium-busy' }, h('p', { class: 'update-far', role: 'status', text: words() }), v.percent === null ? null : h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', { class: 'update-bar', style: `width:${v.percent}%` }))) : null,
       error || v.problem ? h('p', { class: 'note bad', role: 'alert', text: error || v.problem }) : null,
       v.found && !v.doing ? [
         can && v.megabytes ? h('p', { text: v.ready ? `Atlas closes and opens again by itself. Running work keeps its place, and your models, chats and settings stay. ${HOW[v.kind]}` : 'You can keep working while it downloads. Nothing is installed until you press Install.' }) : null,
