@@ -377,6 +377,10 @@ function nearest(all: string, t: string): string {
 
 /** The check asked for no more than a good end, and not a word came out: a command that does nothing at all would pass it. */
 export const proves = (steps: Step[], done: { came: Came }[]) => steps.some(s => s.do === 'want' && !(s.want.kind === 'exit' && !s.want.not && s.want.codes.every(c => c === 0))) || done.some(d => d.came.of !== 'run' || d.came.out.trim() || d.came.err.trim());
+/** Words no person is meant to read: a value was missing, or was put into a text as it is. Whatever the check asked for, a line with one shows a fault. '' : none, or the request speaks of them itself. */
+export function odd(facts: string, asked = ''): string {
+  const m = /^.*(?<![\w.'"`])(undefined|NaN|\[object \w+\])(?![\w'"`-]).*$/m.exec(facts); return m && !/\b(?:undefined|NaN|object)\b/i.test(asked) ? `"${m[0].replace(/^printed: /, '').trim().slice(0, 160)}" came out, with ${m[1]} in it: a value is missing there, or was never turned into words` : '';
+}
 export const EMPTY = 'It ended well, but nothing came out, so this proves nothing. First make what the sentence speaks of, and then write what must come out, such as "says ..." or "file NAME says ...".';
 
 /** null: it is as it must be. Otherwise a sentence that says what was wanted and what came. */

@@ -14,6 +14,7 @@ import { FORMS, judge, ownCheck, ready, sameCheck, type Check, type Verdict } fr
 import { PAGE_FORM, PROGRAM_FORM, alike, flat, formOf, given, openIn, openWords, planText, rowsFrom, same, setAside, wishes, type Forms, type Row } from '../gate.ts';
 import { ASKS, HTML, addressOf, served } from '../served.ts';
 import { MOST_WISHES, kindOf, lineOf, oneChange, wishesOf } from '../wishes.ts';
+import { odd } from '../trials.ts';
 import { asked as wordsOf } from './first-look.ts';
 
 /** Begins what is said when Atlas ran the checks of the list by itself after a change. */
@@ -78,7 +79,7 @@ function install(d: PartDeps) {
       if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
       const end = Math.min(until, Date.now() + ONE_CHECK), v = check.program ? await core.parts.trials.run({ program: check.program }, ctx, { until: end }) : await core.parts.served.prove(what, check, ctx, end);
       aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: (check.program ?? check.steps).length, again, program: true });
-      return v;
+      const strange = v.ok && check.program ? odd(v.facts, `${what}\n${said(job).join('\n')}`) : ''; return strange ? { ok: false, facts: `${strange}. ${v.facts}` } : v;
     } catch (e) {
       if (ctx.signal.aborted) throw e;
       return { ok: false, hint: true, facts: `the check could not be carried out: ${String((e as Error).message ?? '').slice(0, 300)}` };

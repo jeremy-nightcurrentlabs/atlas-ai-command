@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, sleep, tmpDir, until, type Rig } from './helpers.ts';
-import { at, fill, jsonOf, judge, parseProgram, proves, tell, type Came, type Outcome, type Want } from '../src/core/trials.ts';
+import { at, fill, jsonOf, judge, odd, parseProgram, proves, tell, type Came, type Outcome, type Want } from '../src/core/trials.ts';
 import { LIMITS, copyProject, throwAway } from '../src/core/parts/trials.ts';
 import { bwrapArgs, confineTest, flatpakArgs, macProfile } from '../src/core/confine.ts';
 
@@ -307,4 +307,9 @@ test('a copy that lies inside the project is not copied into itself', async () =
 test('a good end without a word proves nothing', () => {
   const run = (out: string, err = '') => [{ came: { of: 'run' as const, out, err, code: 0 } }], s = (...l: string[]) => parseProgram(l);
   assert.equal(proves(s('run node a.mjs low 4', 'exit 0'), run('')), false); assert.equal(proves(s('run node a.mjs low 4', 'exit 0'), run('Nail: 3')), true); assert.equal(proves(s('run node a.mjs low 4', 'says nothing'), run('')), true); assert.equal(proves(s('run node a.mjs x', 'exit 1'), run('')), true);
+});
+
+test('a missing value in what a program says is a fault, whatever the check asked for', () => {
+  assert.match(odd('run node a.mjs add Nail 5 exit code 0\nprinted: Nail: undefined'), /"Nail: undefined" came out/); assert.match(odd('printed: Total: NaN'), /NaN/); assert.match(odd('body: <li>[object Object]</li>'), /object Object/);
+  for (const t of ['printed: Nail: 5', 'errors: x is undefined-safe.undefined2', 'printed: the value "undefined" is refused']) assert.equal(odd(t), '', t); assert.equal(odd('printed: undefined', 'Print undefined when nothing is there'), '');
 });

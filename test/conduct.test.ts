@@ -173,7 +173,7 @@ test('a check that needed a later part holds at the end, without a word of a mod
 test('a repair that breaks something else is taken back, and what still fails is said', async () => {
   const b = await bench(); b.play = (k, t, n) => (k === 'build' && partOf(t) === 1 ? [['a.txt', 'small one']] : k === 'weigh' ? `YES: "${/<sentence>\n(.*)\n/.exec(t)![1]}"` : k === 'repair' ? [['a.txt', `two, try ${n}`]] : usual(k, t));
   try {
-    const j = await b.run(); assert.equal(b.read('a.txt'), 'small one', 'as it was before the repairs'); assert.equal(b.count('repair'), 2, 'one for the part, and one at the end');
+    const j = await b.run(); assert.equal(b.read('a.txt'), 'small one', 'as it was before the repairs'); assert.equal(b.count('repair'), 4, 'three for the part, each told what the last one broke, and one at the end');
     assert.equal(j.parts[0].state, 'faults'); assert.equal(j.parts[1].state, 'done'); const l = j.plan.find((x: any) => x.what === 'two is kept'); assert.match(l.failed, /without two/); assert.equal(l.done, false); assert.equal(j.plan.filter((x: any) => x.done).length, 6);
     assert.match(b.calls.at(-1)!.text, /do NOT work:\n- two is kept/); assert.equal(b.core.answers.changes(j.id, b.ws).length, 3); assert.ok(!b.core.answers.stands(j.id, b.ws).undone);
     b.core.answers.undo(j.id, b.ws); assert.deepEqual(fs.readdirSync(b.dir), []);
@@ -183,7 +183,7 @@ test('a repair that breaks something else is taken back, and what still fails is
 test('a repair that repairs much and breaks one thing is taken back too, and the next one is told', async () => {
   const b = await bench(), told: string[] = []; b.play = (k, t, n) => { if (k === 'repair') told.push(t); return k === 'build' && partOf(t) === 1 ? [['a.txt', 'one']] : k === 'weigh' ? `YES: "${/<sentence>\n(.*)\n/.exec(t)![1]}"` : k === 'repair' ? [['a.txt', n === 1 ? 'small two' : 'small one two']] : usual(k, t); };
   try {
-    const j = await b.run(); assert.equal(b.count('repair'), 2); assert.match(told[1], /taken back, because it broke what had worked: "one is kept"/); assert.match(told[1], /<file path="a\.txt">\none\n/); assert.equal(b.read('a.txt'), 'small one two'); assert.ok(j.plan.every((l: any) => l.done)); assert.ok(j.parts.every((p: any) => p.state === 'done'));
+    const j = await b.run(); assert.equal(b.count('repair'), 2); assert.match(told[1], /taken back, because it broke what had worked[^:]*: "one is kept"/); assert.match(told[1], /<file path="a\.txt">\none\n/); assert.equal(b.read('a.txt'), 'small one two'); assert.ok(j.plan.every((l: any) => l.done)); assert.ok(j.parts.every((p: any) => p.state === 'done'));
   } finally { await b.close(); }
 });
 

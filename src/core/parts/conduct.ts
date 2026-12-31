@@ -22,7 +22,7 @@ import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
 import { scratch } from './plan.ts'; import { briefOf, readmeFor } from '../brief.ts';
 import { TEST_ORDER, WEIGH_ORDER, PLAN_ORDER, against, buildOrder, buildTask, byHeadings, checksFrom, doneBy, factsOf, isLarge, mostOf, namesOn, onlyPage, planFrom, planTask, repairTask, roomIn, testTask, weighTask, type Conduct, type Source, type Ways, type WishCheck } from '../conduct.ts';
-import { parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts';
+import { odd, parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts';
 
 /** For one answer. Rounds are those of all its helpers together. */
 const LIMITS = { rounds: 500, ms: 4 * 3_600_000, build: 26, repair: 14, tries: 3 };
@@ -174,7 +174,10 @@ function install({ core }: PartDeps) {
       if (t) { l.tests = { passed: t.passed, failed: t.failed }; if (t.failed > c.base) bad('tests', `Tests of the project fail${c.base ? ` (${c.base} failed before this work began)` : ''}:\n${t.text.slice(0, 3000)}`, t.failed - c.base); else l.good.add('tests'); if (was?.tests && t.passed < was.tests.passed) l.broke.push(`${was.tests.passed} tests of the project passed before, and now ${t.passed}`); }
       const due = c.checks.filter(k => !k.out && !(k.page && broken.has(k.page.page))); l.found = due.length ? await proveAll(due) : l.found; let weighed = 0;
       for (const k of due) {
-        const o = l.found.get(k)!, key = `check ${c.checks.indexOf(k)}`; if (o.hint || o.cannot) { l.found.delete(k); continue; } if (o.ok) { l.good.add(key); continue; }
+        const o = l.found.get(k)!, key = `check ${c.checks.indexOf(k)}`; if (o.hint || o.cannot) { l.found.delete(k); continue; } if (o.ok) {
+          const strange = odd(o.facts, c.asked); if (strange) bad(`odd ${key}`, `Atlas did this: ${doneBy(k)}. ${strange}.`);
+          l.good.add(key); continue;
+        }
         if (!k.sure && !was?.good.has(key) && (weighed++ >= MOST_WEIGHED || !await weigh(k, o))) { l.found.delete(k); continue; }
         bad(key, say(k, o));
       }
@@ -262,8 +265,8 @@ function install({ core }: PartDeps) {
         } catch (e) { if (e instanceof Limit) back(); throw e; }      // nobody tried what is there now
         const less = weight(after) < weight(best); aiLog(job.id, 'a repair', { before: best.faults.length, now: after.faults.length, broke: after.broke.length });
         if (less && !after.broke.length) { best = after; undone = ''; adopt(best); continue; }
-        back(); if (!less) break;
-        undone = `An earlier repair was taken back, because it broke what had worked: ${after.broke.map(b => flat(b, 300)).slice(0, 3).join('; ')}`;
+        back(); if (!less && !after.broke.length) break;      // what it broke is new to the next one, who may find another way
+        undone = `An earlier repair was taken back, because it broke what had worked. Find another way that keeps that working: ${after.broke.map(b => flat(b, 300)).slice(0, 3).join('; ')}`;
       }
       return best;
     };
