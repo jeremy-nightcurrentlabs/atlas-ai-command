@@ -59,6 +59,12 @@ result.careful = JSON.parse(inside(`import fs from 'node:fs'; import path from '
     alone: run('cat /proc/net/route | wc -l', { noNetwork: true }).out })); process.exit(0);`));
 if (result.careful.can && result.careful.writes !== undefined) need(result.careful.writes && !result.careful.secret && !result.careful.outside && Number(result.careful.alone) <= 1, `careful commands do not hold: ${JSON.stringify(result.careful)}`);
 
+// Speech to text: its library is there, whole, and opens in this program. Its model is not part of the installer.
+const speech = fs.globSync('engines/speech-*/**/sherpa-onnx.node', { cwd: app }).map(f => path.join(app, f));
+need(speech.length === 1, 'the engine for speech to text is missing');
+result.speech = JSON.parse(inside(`const m = { exports: {} }; process.dlopen(m, ${JSON.stringify(speech[0])}); console.log(JSON.stringify(typeof m.exports.createOfflineRecognizer)); process.exit(0);`));
+need(result.speech === 'function', 'the engine for speech to text does not open');
+
 // The program that lends a card to another PC sits beside every text engine, and the one for the processor opens its line.
 // On a Mac Atlas lends nothing (lendProgram in src/core/split.ts), so there is nothing to try there.
 const lenders = fs.globSync(`engines/llama-*/**/ggml-rpc-server${WIN ? '.exe' : ''}`, { cwd: app }).map(f => path.join(app, f));

@@ -2002,6 +2002,7 @@
   "Stop looking for this?": "これを探すのをやめますか",
   "What was found for it is removed too.": "この検索で見つかったものも削除されます。",
   "Removed.": "削除しました。",
+  "over {1}": "{1}以上",
   "under {1}": "{1}以下",
   "under {1} miles": "{1}マイル未満",
   "within {1} miles of home": "自宅から{1}マイル以内",

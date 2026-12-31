@@ -37,7 +37,9 @@ const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
 async function moved(from: string, to: string) {
   for (let n = 0; ; n++) try { fs.renameSync(from, to); return; } catch (e) { if (n >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes((e as any).code)) throw e; await new Promise(r => { setTimeout(r, 500); }); }
 }
-const WORKER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'worker.ts');
+/** Written with ./ because the package for npm holds worker.js instead (tools/installer/npm-pack.ts). */
+// eslint-disable-next-line unicorn/relative-url-style
+const WORKER = fileURLToPath(new URL('./worker.ts', import.meta.url));
 
 export type SpeechView = { possible: boolean; installed: boolean; loaded: boolean; name: string; licence: string; bytes: number; doing: '' | 'download' | 'check' | 'unpack'; percent: number | null; problem: string };
 export type SpeechOpts = { paths: Paths; tell?: () => void; may: () => boolean; open: () => boolean; model?: SpeechModel; build?: EngineBuild | null; worker?: string; idleMs?: number; free?: () => number };

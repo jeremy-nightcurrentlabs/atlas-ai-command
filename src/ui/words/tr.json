@@ -2002,6 +2002,7 @@
   "Stop looking for this?": "Bunu aramayı bırakalım mı?",
   "What was found for it is removed too.": "Bunun için bulunanlar da kaldırılır.",
   "Removed.": "Kaldırıldı.",
+  "over {1}": "{1} üstü",
   "under {1}": "{1} altı",
   "under {1} miles": "{1} milin altında",
   "within {1} miles of home": "evin çevresinde {1} mil",

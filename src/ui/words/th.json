@@ -2002,6 +2002,7 @@
   "Stop looking for this?": "เลิกหาสิ่งนี้หรือไม่",
   "What was found for it is removed too.": "สิ่งที่พบจากการค้นหานี้จะถูกลบด้วย",
   "Removed.": "ลบแล้ว",
+  "over {1}": "เกิน {1}",
   "under {1}": "ต่ำกว่า {1}",
   "under {1} miles": "ต่ำกว่า {1} ไมล์",
   "within {1} miles of home": "ภายใน {1} ไมล์จากบ้าน",

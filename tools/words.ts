@@ -143,6 +143,7 @@ function forPeople(t: string, named: boolean, file: string): boolean {
   if (/^(?:[/#<]|https?:|--|\.(?!\.\. )|\w+:\{|data:|atlas[. -]|npx |npm |curl |sudo )|[\w)]=(?:["{%\w/]|$)|=>|= \?|<\/?\w+|\\\w|\bVALUES\b|^(?:SELECT|INSERT|UPDATE|DELETE|ALTER|CREATE) |;$|\|\w+\||^\[\w+\]|default-src|\$\w+[ .:=]|^break case/.test(t)) return false;
   classes ??= new Set(fs.readdirSync(at('src/ui')).filter(f => f.endsWith('.css')).flatMap(f => [...fs.readFileSync(at('src/ui', f), 'utf8').matchAll(/\.([a-z][\w-]*)/g)].map(m => m[1])));
   const parts = bare.split(/\s+/);
+  if (t === 'over {1}') return true;      // a price in a search on Home; "over" is also the name of a style
   if (/^[a-z]/.test(t) && parts.every(w => /^[a-z][\w-]*$/.test(w) && (w.includes('-') || classes!.has(w))) && !parts.every(w => SMALL.has(w))) return false;
   const core = file.startsWith('src/core');
   if (/^\([a-z]+\)$/.test(t)) return SMALL.has(t.slice(1, -1));

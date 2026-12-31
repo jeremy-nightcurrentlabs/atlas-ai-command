@@ -2002,6 +2002,7 @@
   "Stop looking for this?": "Lopetetaanko tämän etsiminen?",
   "What was found for it is removed too.": "Myös sille löydetyt tulokset poistetaan.",
   "Removed.": "Poistettu.",
+  "over {1}": "yli {1}",
   "under {1}": "alle {1}",
   "under {1} miles": "alle {1} mailia",
   "within {1} miles of home": "enintään {1} mailin päässä kotoa",

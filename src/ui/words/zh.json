@@ -2002,6 +2002,7 @@
   "Stop looking for this?": "停止查找这个吗？",
   "What was found for it is removed too.": "为它找到的结果也会移除。",
   "Removed.": "已移除。",
+  "over {1}": "高于 {1}",
   "under {1}": "低于 {1}",
   "under {1} miles": "低于 {1} 英里",
   "within {1} miles of home": "离家 {1} 英里以内",
