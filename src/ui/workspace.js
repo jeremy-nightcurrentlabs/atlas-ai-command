@@ -28,6 +28,7 @@ import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
 import { reportCard } from './ws-report.js';
+import { NEW, beginNotes, notesBar, notesFile } from './ws-notes.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
@@ -642,15 +643,45 @@ function newButtons() {
 }
 
 function fileActions() {
-  if (!canWrite()) return h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'Look only. To change files, press Change beside "Look only" above.' }));
+  const notes = h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-notes', title: 'What Atlas reads about this project before every task', onclick: e => openNotes(e.currentTarget) }, label('pencil', 'Project notes', 15));
+  if (!canWrite()) return [h('p', { class: 'ws-foot-note' }, icon('eye', 16), h('span', { text: 'Look only. To change files, press Change beside "Look only" above.' })), notes];
   const sel = st.sel;
   return h('div', { class: 'ws-actions' },
     sel ? h('p', { class: 'ws-actions-where', title: sel.path, text: `Chosen: ${nameOf(sel.path)}` }) : null,
     sel ? h('div', { class: 'ws-actions-grid' },
       h('button', { type: 'button', class: 'btn small', 'data-key': 'f-rename', onclick: e => renameItem(e.currentTarget) }, label('pencil', 'Rename', 15)),
       h('button', { type: 'button', class: 'btn small quiet-danger', 'data-key': 'f-delete', onclick: e => deleteItem(e.currentTarget) }, label('remove', 'Delete', 15))) : null,
+    notes,
     h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-kept', onclick: () => keptVersions() }, label('history', 'Kept versions', 15)),
     h('button', { type: 'button', class: 'btn small ghost ws-kept-btn', 'data-key': 'f-learned', onclick: () => learned() }, label('check', 'What Atlas learned', 15), toLook() ? h('span', { class: 'ws-learn-new', text: `${toLook()} new` }) : null));
+}
+
+// ---- the project's notes (ws-notes.js)
+
+const notesNow = () => notesFile(st.tree.get('')?.entries);
+/** The line over the open file, when that is a file for notes. */
+function sayNotes() {
+  const t = curTab(), text = t?.type === 'file' && t.info.kind === 'text';
+  els.notes?.say(text ? { path: t.path, used: notesNow(), text: t.editor ? t.editor.value() : t.draft ?? t.saved, write: canWrite(), crlf: t.info.lineEnding === 'crlf' } : null);
+}
+
+/** Opens the notes that Atlas reads, or helps to begin them. */
+async function openNotes(btn) {
+  const id = st.id;
+  await loadFolder('');
+  if (id !== st.id) return;
+  if (!st.tree.has('') || st.treeError) { toast(st.treeError || 'The folder could not be opened.', true); return; }
+  if (!notesNow()) {
+    if (!(await beginNotes(canWrite())) || id !== st.id) return;
+    await act(btn, async () => { await api(`${base()}/file`, { method: 'POST', body: { path: NEW, text: '', create: true }, pinFor: 'make the project notes' }); await refreshFolder(''); });
+  }
+  const path = notesNow(); if (!path || id !== st.id) return;
+  if (cols.askWide) setCols({ askWide: false });
+  await openFile(path);
+  const tab = curTab();
+  // With nothing in it there is nothing to read, only to write.
+  if (tab?.path === path && canWrite() && tab.mode !== 'edit' && !(tab.editor?.value() ?? tab.saved ?? '').trim()) { tab.mode = 'edit'; renderViewer(); }
+  if (tab?.mode === 'edit') tab.editor?.focus({ preventScroll: true });
 }
 
 function askName(title, intro, start, okLabel) {
@@ -895,6 +926,7 @@ function drawViewer() {
   }
 
   // text and code
+  els.notes = notesBar(); sayNotes();
   const twoWay = info.language === 'markdown' || isPage(info.path);
   const modes = twoWay ? h('div', { class: 'seg-buttons', role: 'group', 'aria-label': 'How to show this file' },
     [['preview', 'eye', 'Preview'], ['edit', info.language === 'html' ? 'file' : 'pencil', info.language === 'html' ? 'Code' : (write ? 'Edit' : 'Text')]].map(([m, ico, word]) =>
@@ -913,7 +945,7 @@ function drawViewer() {
     const text = tab.editor ? tab.editor.value() : tab.saved;
     if (info.language === 'markdown') {
       const picture = src => (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src) ? null : `${base()}/raw?path=${q(join(dirOf(info.path), src.replace(/^\.\//, '')))}`);
-      swap(els.view, banner, h('div', { class: 'ws-preview', tabindex: 0 }, renderMarkdown(text, { image: picture }).el));
+      swap(els.view, banner, els.notes.el, h('div', { class: 'ws-preview', tabindex: 0 }, renderMarkdown(text, { image: picture }).el));
     } else {
       // It stays where it is when the rest is drawn again: a frame that is moved starts over.
       tab.live ||= makePreview({ base: base(), path: info.path, name: info.name });
@@ -925,12 +957,12 @@ function drawViewer() {
 
   if (!tab.editor) {
     tab.editor = makeEditor({ text: tab.draft ?? tab.saved, language: info.language, readOnly: !write, label: `The text of ${info.name}`,
-      onChange: () => markDirty(tab), onSave: () => saveTab(tab), onFind: () => { tab.finding = true; renderViewer(); },
+      onChange: () => { markDirty(tab); sayNotes(); }, onSave: () => saveTab(tab), onFind: () => { tab.finding = true; renderViewer(); },
       onName: (name, line) => goToName(name, tab.path, line), choices: c => choices(tab, c),
       onCursor: (line, col) => { const p = els.view.querySelector('.ws-linecol'); if (p) p.textContent = `Line ${line}, column ${col}`; } });
   }
   tab.editor.setReadOnly(!write);
-  swap(els.view, banner, tab.finding ? findBar(tab) : null, tab.editor.el,
+  swap(els.view, banner, els.notes.el, tab.finding ? findBar(tab) : null, tab.editor.el,
     h('p', { class: 'ws-keys' },
       h('span', { class: 'grow', text: write ? 'Ctrl+S saves. Tab moves text in. To leave the editor by keyboard: Escape, then Tab.' : 'This file is open for reading only.' }),
       h('span', { class: 'ws-pos detail-only', text: languageWord(info.language) }),
@@ -1278,6 +1310,7 @@ function lookAtDisk(wait = 350) {
     }
     if (gone) { renderTabs(); renderViewer(); }
     for (const dir of [...st.tree.keys()]) { if (id !== st.id) return; await loadFolder(dir); }
+    if (id === st.id) sayNotes();
     if (id === st.id && st.side === 'files' && !st.search && !els.side.contains(document.activeElement)) renderFiles();
   }, wait);
 }
@@ -1325,6 +1358,7 @@ function showCommands(query = '') {
     cmd(true, 'Show what changed since the last saved version', 'history', () => { if (cols.sideShut) setCols({ sideShut: false }); st.side = 'changes'; renderSide(); loadGit().then(renderSide); }),
     cmd(write, 'New file', 'plus', () => newItem(null, newPlace(), false)),
     cmd(write, 'New folder', 'folder', () => newItem(null, newPlace(), true)),
+    cmd(true, 'Project notes, which Atlas reads before every task', 'pencil', () => openNotes(null)),
     cmd(true, 'Kept versions of files', 'history', () => keptVersions()),
     cmd(true, 'Ask Atlas something', 'try', () => askAbout({ words: '' })),
     cmd(true, term.isOpen() ? 'Hide the Commands panel' : 'Show the Commands panel', 'terminal', () => term.el.querySelector('[data-key="term-toggle"]')?.click()),
@@ -1595,7 +1629,7 @@ function askOptions() {
     v => { askTools = v; window.atlasKeep.set('atlas.tools.ws', v ? '1' : '0'); }, off),
     off ? need('tools', 'Atlas needs tools to read and change your files.', { then: () => { askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); renderAskForm(); } }) : null,
     canWrite() && askTools && !off ? tick('ws-ask-check', askCheck, 'Have changed code checked', 'A second look before the answer is finished. It takes longer.', v => { askCheck = v; window.atlasKeep.set('atlas.check.ws', v ? '1' : '0'); }) : null,
-    st.id ? h('button', { type: 'button', class: 'linkish', 'data-key': 'ask-notes', title: 'Notes about this project that models read before every request here', onclick: e => openNotes(e.currentTarget) }, 'Write notes for Atlas about this project') : null);
+    st.id ? h('button', { type: 'button', class: 'linkish', 'data-key': 'ask-notes', title: 'What Atlas reads about this project before every task', onclick: e => openNotes(e.currentTarget) }, 'Project notes') : null);
 }
 
 /** Under a question: what from the live preview went along with it. */
@@ -1657,19 +1691,6 @@ async function undoAnswer(turn, btn) {
     st.tabs.find(t => t.key === `review:${turn.jobId}`)?.review.load();
     renderAskLog(); renderTools();
     toast(out.left.length ? 'Some files were left as they are. See the list under the answer.' : `Undone: ${plural(out.undone.length, 'file')}.`, !!out.left.length);
-  });
-}
-
-/** The notes a model reads before every request in this workspace. Made with a short example when there are none yet. */
-async function openNotes(btn) {
-  await act(btn, async () => {
-    const have = (st.tree.get('')?.entries || []).find(e => !e.dir && /^(agents|atlas|claude)\.md$/i.test(e.path));
-    if (have) return openFile(have.path);
-    if (!canWrite()) { toast('This workspace is look only. Allow changes first, then the notes can be made.', true); return; }
-    if (!(await confirmBox('Make project notes?', ['Atlas makes a file called AGENTS.md in this workspace. Models read it before every request here, so you do not have to repeat yourself.', 'Write in plain words how you want things done in this project.'], 'Make the file', false))) return;
-    await api(`${base()}/file`, { method: 'POST', body: { path: 'AGENTS.md', create: true, text: '# Project notes\n\nWhat this project is:\n\nHow I want things done:\n- \n\nHow to start it and how to test it:\n- \n' }, pinFor: 'make the project notes' });
-    await refreshFolder('');
-    await openFile('AGENTS.md');
   });
 }
 

@@ -148,6 +148,8 @@ on private network addresses, and only once the owner opened it for people, link
 - **Pictures in a request** (`shown.ts`, `src/ui/ask-pictures.js`): a screenshot or photo the owner puts in the Ask Atlas box. The screen draws it anew, smaller; the core takes only real PNG, JPEG, WebP and GIF, holds it in memory only (the saved request carries a key, `ChatMessage.pics`), shows it only to a model on this PC that can see, and keeps such a job on this PC.
 - **A finished page is used once by someone who has not seen the code** (`hands` in `parts/helpers.ts`; off unless the setting `pages.useFinished` is on): when Atlas confirmed every line of the list, no
   checker reads the code. A checker that has only `try_page` gets the request and the page, and never the list or the files.
+- **The report** (`report.ts`, `ws-report.js`): made at the end of a coding answer from `job.ran` (each check, whether all tests or some were run, and whether code changed after it) and the changed files. No model is asked and nothing is run for it. `checkAtEnd` in `flows.ts` uses the same.
+- **Project notes** (`ws-notes.js`): the notes file that `brief.ts` sends along, opened in the ordinary editor. Atlas writes nothing into it by itself.
 - **Helpers** (`parts/helpers.ts`): a model in a workspace hands parts of a job to other agents (builder, looker, checker, tester), each with an
   empty memory and only the tools its part needs, and gets short reports back. A helper is an ordinary job with `helperOf` set. The job
   that asked gives its turn on the model away while they work (`aside` in `jobs.ts`) and gets it back first, so on one card helpers take

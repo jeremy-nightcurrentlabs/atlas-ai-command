@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Every coding task ends with a short report:** Atlas itself says what changed, what passed, what failed and what nobody checked, and whether all tests ran or only some. When a repair did not work out, it says which test kept failing and what was tried.
+- **Project notes in the Workspace:** see, correct or begin the notes that Atlas reads before every task, with a warning when they are too long to be read whole.
 - **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
 - **Read on while Atlas downloads:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
 

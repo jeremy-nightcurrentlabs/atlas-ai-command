@@ -7,7 +7,9 @@ import { Workspaces } from './workspace.ts';
 
 /** Looked for in this order. The first one that is there counts. */
 export const NOTES = ['AGENTS.md', 'ATLAS.md', 'CLAUDE.md'];
-const MOST_NOTES = 6000, MOST_NAMES = 40;
+/** Letters of the notes that a model gets at most. The screen says so too (src/ui/ws-notes.js). */
+export const MOST_NOTES = 6000;
+const MOST_NAMES = 40;
 // A README often begins with where to get the program and ends with who made it. Neither says how it must behave.
 const ASIDE = /^\W*(?:(?:how to )?install(?:ation|ing)?\b.*|licen[cs](?:es?|ing)|contribut(?:ing|ors?)(?: (?:to|guide).*)?|credits?|acknowledge?ments?|thanks|authors?|maintainers?|change ?log|road ?map|screenshots?|(?:table of )?contents|sponsors?|support|community|donat(?:e|ions?)|star history)\W*$/i;
 const RULE = /\b(?:must|never|always|only|at (?:most|least)|not|no (?:more|longer)|limit|unless|except)\b/i;
