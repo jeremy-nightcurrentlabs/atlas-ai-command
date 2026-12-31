@@ -3,7 +3,7 @@
 // Nothing here uses the browser's own speech recognition, because browsers send the sound to their makers. The recording goes to the
 // core, where a model on this PC writes it down. For reading aloud only voices of this computer are used: a browser may offer others,
 // and those send the text away.
-import { h, swap, api, act, toast, bytes } from './util.js';
+import { h, swap, api, act, toast, bytes, confirmBox } from './util.js';
 import { icon } from './icons.js';
 import { locale } from './words.js';
 import { loudness, pieces, RATE, speakable, Turn, wav } from './home-voice-say.js';
@@ -128,101 +128,126 @@ const written = async (sound, signal) => (await api('/api/home-voice/hear', { me
 
 // ---------------- the chat box ----------------
 
-const c = {};                          // the chat: its box, its send(), and how it stands
-let state = '', free = null, giveUp = null, trouble = null, byVoice = false, starting = false;
+const boxes = [];                      // every box that can be talked into
+let c = null;                          // the one that is talked into now, or was last
+let state = '', free = null, giveUp = null, starting = false, begin = false;
 const NOTHING = 'I heard nothing. Talk a little louder, or closer to the microphone.';
 
-/** Joins the chat box: gives back the button, and the line above the box that says what is going on. */
+/**
+ * Joins a box for words: gives back the button, and the line above the box that says what is going on.
+ * input(): the box as it is now; here(): is it in sight?; place(): what it belongs to; send, busy, asks: the chat, for a box that may
+ * send by itself and be used without hands (home). Every other box only gets the words, and the person sends them.
+ */
 export function talkBox(box, l) {
-  Object.assign(c, box); wire(l);
-  c.button = h('button', { type: 'button', class: 'pick-pill voice-mic', 'data-key': 'home-mic' });
-  c.button.addEventListener('click', press);
-  c.bar = h('div', { class: 'voice-bar', hidden: true });
-  c.input.addEventListener('input', () => { if (!c.input.value.trim()) byVoice = false; });
-  // Whoever leaves the screen is no longer listened to.
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
-  window.addEventListener('hashchange', () => { if (!onHome()) leave(); else if (c.begin) { c.begin = false; handsFree(); } });
-  window.addEventListener('pagehide', () => { leave(); hush(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && state && !document.querySelector('dialog[open]')) { e.preventDefault(); cancel(); } });
-  watchers.add(drawBar); drawBar();
-  return { button: c.button, bar: c.bar, /** Did a machine write some of what is in the box? */ heard: () => byVoice && !!c.input.value.trim(), sent: () => { byVoice = false; } };
+  const me = { place: () => '', ...box, trouble: null, byVoice: false, drawn: '' }, first = !boxes.length; boxes.push(me); c ??= me; wire(l);
+  me.button = h('button', { type: 'button', class: 'pick-pill voice-mic', 'data-key': `${me.key}-mic` });
+  me.button.addEventListener('click', () => press(me));
+  me.bar = h('div', { class: 'voice-bar', hidden: true });
+  if (first) {
+    document.addEventListener('input', e => { for (const b of boxes) if (e.target === b.input() && !e.target.value.trim()) b.byVoice = false; });
+    // Whoever leaves the screen is no longer listened to.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
+    window.addEventListener('hashchange', () => { if (!c.here()) leave(); if (begin && onHome()) { begin = false; handsFree(); } });
+    window.addEventListener('pagehide', () => { leave(); hush(); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && state && !document.querySelector('dialog[open]')) { e.preventDefault(); cancel(); } });
+  }
+  watchers.add(() => drawBar(me)); drawBar(me);
+  return { button: me.button, bar: me.bar, /** Did a machine write some of what is in the box? */ heard: () => me.byVoice && !!me.input()?.value.trim(), sent: () => { me.byVoice = false; },
+    /** The box belongs to something else now: what is being said was not meant for that. */ moved: () => { if (c === me) leave(); } };
 }
 const onHome = () => location.hash === HERE;
 function leave() { if (state || free) cancel(); }
 function to(s) { state = s; news(); }
 function cancel() { free = null; giveUp?.abort(); giveUp = null; open?.drop(); to(''); }
-function press() {
-  trouble = null;
+const say = (me, trouble) => { me.trouble = trouble; news(); };
+function press(me) {
+  if (c !== me) { leave(); c = me; } me.trouble = null;
   if (free) { cancel(); return; }
   if (state === 'listen') { open?.finish(); return; }
   if (state) { cancel(); return; }
-  once();
+  once(me);
 }
 /** Is there everything it takes? If not, the line above the box says what is missing. */
-function ready() {
+function ready(me) {
   if (view?.listener && canRecord()) return true;
-  trouble = !view ? { text: error || 'One moment, then press again.' } : canRecord() ? { text: 'To write down what you say, Atlas needs a model that hears speech. There is none on this PC yet.', setup: true } : { text: MIC.unable }; news(); return false;
+  say(me, !view ? { text: error || 'One moment, then press again.' } : canRecord() ? { setup: true } : { text: MIC.unable }); return false;
 }
 /** One turn: gives the words, '' when nothing was said, or null when it was called off. */
-async function hear(patience, still) {
-  to('listen'); hush(); const meter = c.bar.querySelector('.voice-meter');
-  const sound = await record({ patience, level: (l, ms) => { const m = c.bar.querySelector('.voice-meter') ?? meter; if (m) m.style.setProperty('--level', String(Math.min(1, l * 9))); const t = c.bar.querySelector('.voice-time'), s = Math.floor(ms / 1000); if (t && t.dataset.s !== String(s)) { t.dataset.s = String(s); t.textContent = `0:${String(s).padStart(2, '0')}`; } } }).done;
+async function hear(me, patience, still) {
+  to('listen'); hush();
+  // What writes it down is loaded meanwhile. The answer says who that is, and whether it has to start first.
+  api('/api/home-voice/warm', { method: 'POST', body: {}, noPin: true }).then(v => { if (v?.listener) { view = v; news(); } }, () => { /* said when the words are asked for */ });
+  const sound = await record({ patience, level: (l, ms) => { me.bar.querySelector('.voice-meter')?.style.setProperty('--level', String(Math.min(1, l * 9))); const t = me.bar.querySelector('.voice-time'), s = Math.floor(ms / 1000); if (t && t.dataset.s !== String(s)) { t.dataset.s = String(s); t.textContent = `0:${String(s).padStart(2, '0')}`; } } }).done;
   if (!still()) return null; if (!sound) return '';
   to('write'); const stop = giveUp = new AbortController();
   try { const words = await written(sound, stop.signal); return still() ? words : null; } catch (e) { if (!still() || stop.signal.aborted) return null; throw e; }
 }
-async function once() {
-  if (starting || !ready()) return; starting = true;
-  const mine = c.turn = {}, still = () => c.turn === mine && !free && (state === 'listen' || state === 'write');
+async function once(me) {
+  if (starting || !ready(me)) return; starting = true;
+  const mine = me.turn = {}, where = me.place(), still = () => c === me && me.turn === mine && me.place() === where && !free && (state === 'listen' || state === 'write');
   try {
-    const words = await hear(8000, still); if (words === null) return;
-    to(''); if (!words) { trouble = { text: NOTHING }; news(); return; }
-    const empty = !c.input.value.trim(); put(words);
-    if (set().alone && empty) await c.send(); else c.input.focus();
-  } catch (e) { if (c.turn === mine) { trouble = { text: e.message }; to(''); } } finally { starting = false; }
+    const words = await hear(me, 8000, still); if (words === null) return;
+    to(''); if (!words) { say(me, { text: NOTHING }); return; }
+    const empty = !me.input().value.trim(); put(me, words);
+    if (me.send && set().alone && empty) await me.send(); else me.input().focus();
+  } catch (e) { if (c === me && me.turn === mine) { me.trouble = { text: e.message }; to(''); } } finally { starting = false; }
 }
-function put(words) { const had = c.input.value.trimEnd(); c.input.value = had ? `${had} ${words}` : words; byVoice = true; c.input.dispatchEvent(new Event('input', { bubbles: true })); c.input.setSelectionRange(c.input.value.length, c.input.value.length); }
+function put(me, words) { const box = me.input(), had = box.value.trimEnd(); box.value = had ? `${had} ${words}` : words; me.byVoice = true; box.dispatchEvent(new Event('input', { bubbles: true })); box.setSelectionRange(box.value.length, box.value.length); }
 
 /** Talking without hands: listen, send, read the answer aloud, listen again. It ends by its button, by leaving the screen, and by itself after a minute of silence. */
 export async function handsFree() {
-  if (free) return; if (state) cancel();
-  if (!ready()) return;
-  if (!voice()) { trouble = { text: 'Talking without hands needs a voice of this computer, and there is none this browser can use.', setup: true }; news(); return; }
-  if (c.input.value.trim()) { trouble = { text: 'Your words are still in the box. Send them or clear them first.' }; news(); return; }
-  trouble = null; const mine = free = {}, still = () => free === mine, sleep = ms => new Promise(r => { setTimeout(r, ms); }); let silent = 0;
+  const me = boxes.find(b => b.send); if (free || !me) return; if (state) cancel(); c = me;
+  if (!ready(me)) return;
+  if (!voice()) { say(me, { text: 'Talking without hands needs a voice of this computer, and there is none this browser can use.', link: true }); return; }
+  if (me.input().value.trim()) { say(me, { text: 'Your words are still in the box. Send them or clear them first.' }); return; }
+  me.trouble = null; const mine = free = {}, still = () => free === mine, sleep = ms => new Promise(r => { setTimeout(r, ms); }); let silent = 0;
   while (starting) await sleep(50);
   try {
     while (still()) {
-      const words = await hear(20_000, still); if (words === null) break;
-      if (!words) { if (++silent >= 3) { trouble = { text: 'I heard nothing for a minute, so I stopped listening.' }; break; } continue; }
-      silent = 0; put(words); to('work'); await c.send(); if (!still()) break;
-      if (c.input.value.trim()) break;                    // it was not taken, and the box says why
+      const words = await hear(me, 20_000, still); if (words === null) break;
+      if (!words) { if (++silent >= 3) { me.trouble = { text: 'I heard nothing for a minute, so I stopped listening.' }; break; } continue; }
+      silent = 0; put(me, words); to('work'); await me.send(); if (!still()) break;
+      if (me.input().value.trim()) break;                    // it was not taken, and the box says why
       // The answer first, all of it, and only then the microphone: or Atlas would listen to itself.
-      let calm = 0; while (still() && calm < 4) { calm = c.busy() || reading() ? 0 : calm + 1; to(c.asks() ? 'asks' : reading() ? 'read' : 'work'); await sleep(250); }
-      if (c.asks()) continue;
+      let calm = 0; while (still() && calm < 4) { calm = me.busy() || reading() ? 0 : calm + 1; to(me.asks() ? 'asks' : reading() ? 'read' : 'work'); await sleep(250); }
+      if (me.asks()) continue;
     }
-  } catch (e) { if (still()) trouble = { text: e.message }; }
+  } catch (e) { if (still()) me.trouble = { text: e.message }; }
   if (still()) { free = null; open?.drop(); to(''); }
 }
-export function startHandsFree() { if (onHome()) handsFree(); else { c.begin = true; location.hash = HERE; } }
+export function startHandsFree() { if (onHome()) handsFree(); else { begin = true; location.hash = HERE; } }
+
+// ---------------- Atlas's own speech to text ----------------
+
+const getOwn = btn => act(btn, async () => { const v = await api('/api/home-voice/get', { method: 'POST', body: {}, pinFor: 'download speech to text' }); asked++; view = v; news(); });
+const stopOwn = btn => act(btn, async () => { const v = await api('/api/home-voice/get/stop', { method: 'POST', body: {}, noPin: true }); asked++; view = v; news(); });
+const far = o => (o.doing === 'download' ? `Downloading speech to text: ${o.percent ?? 0}% of ${bytes(o.bytes)}` : o.doing === 'unpack' ? `Unpacking speech to text: ${o.percent ?? 0}%. This takes a minute or two.` : 'Checking the download...');
+/** The line above the box while there is nothing yet that writes down speech. */
+function missing(btn) {
+  const o = view?.own, link = h('a', { href: SETUP, 'data-key': 'voice-setup', text: 'Set up voice' });
+  if (view?.listener) return ['check', 'Speech to text is ready. Press the microphone and talk.'];
+  if (o?.doing) return ['download', far(o), btn('voice-get-stop', 'Stop', e => stopOwn(e.currentTarget))];
+  if (o?.possible && view.mayGet) return [o.problem ? 'warn' : 'info', o.problem || `Atlas can write down what you say, on this PC. That needs one download of ${bytes(o.bytes)}.`, btn('voice-get', 'Download', e => getOwn(e.currentTarget)), link];
+  return ['warn', 'To write down what you say, Atlas needs a model that hears speech. There is none on this PC yet.', link];
+}
+/** A model on the graphics card may have to start first, and another one goes to rest for it. */
+const writing = () => { const m = view?.listener; return m && !m.processor && m.resting ? `Starting ${m.name} on the graphics card. If there is no room beside it, the model that was loaded rests until your next request.` : 'Writing down what you said...'; };
 
 const FREE = { listen: ['mic', 'Atlas is listening', 'Just talk. It is sent when you pause.'], write: ['pencil', 'Writing down what you said', 'The microphone is off.'], work: ['clock', 'Atlas is working on it', 'The microphone is off.'], read: ['speaker', 'Atlas is answering', 'The microphone is off.'], asks: ['hand', 'Atlas asks you something', 'Answer with the buttons above. A spoken yes does not count.'] };
-let drawn = '';
-function drawBar() {
-  if (!c.bar) return;
-  const on = state === 'listen', auto = !state && !free && reading(), key = JSON.stringify([state, !!free, auto, trouble, !!open?.on]); if (key === drawn) return; drawn = key;
-  c.button.classList.toggle('on', on); c.button.setAttribute('aria-pressed', on ? 'true' : 'false');
-  const name = free ? 'Stop talking without hands' : on ? 'Stop and write it down' : state ? 'Cancel' : 'Talk'; c.button.title = name;
-  swap(c.button, icon(state ? 'stop' : 'mic', 18), h('span', { class: 'sr-only', text: name }));
+function drawBar(me) {
+  const mine = c === me, now = mine ? state : '', hands = mine && !!free, on = now === 'listen', auto = !!me.send && !state && !free && reading(), t = me.trouble, key = JSON.stringify([now, hands, auto, t, on && !!open?.on, now === 'write' && writing(), t?.setup && [view?.own, view?.mayGet, !!view?.listener]]); if (key === me.drawn) return; me.drawn = key;
+  me.button.classList.toggle('on', on); me.button.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const name = hands ? 'Stop talking without hands' : on ? 'Stop and write it down' : now ? 'Cancel' : 'Talk'; me.button.title = name;
+  swap(me.button, icon(now ? 'stop' : 'mic', 18), h('span', { class: 'sr-only', text: name }));
   const btn = (k, words, fn, cls = '') => h('button', { type: 'button', class: `btn small${cls}`, 'data-key': k, onclick: fn }, h('span', { text: words })), meter = h('span', { class: 'voice-meter', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i'), h('i'));
-  c.bar.hidden = !(state || free || auto || trouble); c.bar.classList.toggle('free', !!free); c.bar.classList.toggle('hot', on);
-  if (free) { const [ico, title, sub] = FREE[state] ?? FREE.work; swap(c.bar, h('span', { class: 'voice-sign', 'aria-hidden': 'true' }, icon(ico, 30)), h('div', { class: 'voice-words', role: 'status' }, h('p', { class: 'voice-big', text: title }), h('p', { class: 'voice-sub', text: sub })), on ? meter : null, btn('voice-stop', 'Stop', cancel, ' danger')); }
-  else if (on) swap(c.bar, h('span', { class: 'voice-dot', 'aria-hidden': 'true' }), h('span', { class: 'voice-words', role: 'status', text: open?.on ? 'Listening. Press the button again when you are done.' : 'One moment, then talk...' }), h('span', { class: 'voice-time', 'aria-hidden': 'true' }), meter,
-    voice() ? btn('voice-free', 'Without hands', () => { cancel(); handsFree(); }, ' ghost') : null, btn('voice-cancel', 'Cancel', cancel));
-  else if (state === 'write') swap(c.bar, h('span', { class: 'voice-words working', role: 'status', text: 'Writing down what you said...' }), btn('voice-cancel', 'Cancel', cancel));
-  else if (auto) swap(c.bar, icon('speaker', 18), h('span', { class: 'voice-words', role: 'status', text: 'Reading aloud' }), btn('voice-hush', 'Stop reading', hush));
-  else if (trouble) swap(c.bar, icon('warn', 18), h('span', { class: 'voice-words', role: 'alert', text: trouble.text }), trouble.setup ? h('a', { href: SETUP, 'data-key': 'voice-setup', text: 'Set up voice' }) : null, h('button', { type: 'button', class: 'home-file-off', 'aria-label': 'Close', title: 'Close', 'data-key': 'voice-close', onclick: () => { trouble = null; news(); } }, icon('cross', 14)));
-  else swap(c.bar);
+  me.bar.hidden = !(now || hands || auto || t); me.bar.classList.toggle('free', hands); me.bar.classList.toggle('hot', on);
+  if (hands) { const [ico, title, sub] = FREE[now] ?? FREE.work; swap(me.bar, h('span', { class: 'voice-sign', 'aria-hidden': 'true' }, icon(ico, 30)), h('div', { class: 'voice-words', role: 'status' }, h('p', { class: 'voice-big', text: title }), h('p', { class: 'voice-sub', text: sub })), on ? meter : null, btn('voice-stop', 'Stop', cancel, ' danger')); }
+  else if (on) swap(me.bar, h('span', { class: 'voice-dot', 'aria-hidden': 'true' }), h('span', { class: 'voice-words', role: 'status', text: open?.on ? 'Listening. Press the button again when you are done.' : 'One moment, then talk...' }), h('span', { class: 'voice-time', 'aria-hidden': 'true' }), meter,
+    me.send && voice() ? btn('voice-free', 'Without hands', () => { cancel(); handsFree(); }, ' ghost') : null, btn('voice-cancel', 'Cancel', cancel));
+  else if (now === 'write') swap(me.bar, h('span', { class: 'voice-words working', role: 'status', text: writing() }), btn('voice-cancel', 'Cancel', cancel));
+  else if (auto) swap(me.bar, icon('speaker', 18), h('span', { class: 'voice-words', role: 'status', text: 'Reading aloud' }), btn('voice-hush', 'Stop reading', hush));
+  else if (t) { const [ico, words, ...more] = t.setup ? missing(btn) : ['warn', t.text, t.link ? h('a', { href: SETUP, 'data-key': 'voice-setup', text: 'Set up voice' }) : null]; swap(me.bar, icon(ico, 18), h('span', { class: 'voice-words', role: t.setup ? 'status' : 'alert', text: words }), more, h('button', { type: 'button', class: 'home-file-off', 'aria-label': 'Close', title: 'Close', 'data-key': 'voice-close', onclick: () => say(me, null) }, icon('cross', 14))); }
+  else swap(me.bar);
 }
 
 // ---------------- what comes in by itself ----------------
@@ -231,6 +256,7 @@ function wire(l) {
   if (live) return; live = l; load();
   let seen = '';
   live.on('state', st => { const k = JSON.stringify([(st.brains || []).map(b => [b.id, b.name, b.caps?.hears]), (st.downloads || []).map(x => [x.id, x.state])]); if (k !== seen) { seen = k; load(); } });
+  live.on('speech', o => { if (!view) return; const was = view.own?.doing; view = { ...view, own: o }; news(); if (was && !o.doing) { load(); if (o.installed) toast('Speech to text is ready.'); } });
   live.on('connection', on => { if (on) load(); else leave(); });
   live.on('home', e => { const t = e.line; if (t?.from === 'atlas' && t.text && (free || set().aloud)) byItself('line-' + t.id, t.text); });
   live.on('reminder', r => {
@@ -274,27 +300,39 @@ function hearing() {
 }
 async function tryMic() {
   if (state || free) cancel(); if (tried?.now) { if (tried.now === 'listen') open?.finish(); return; }
-  if (!ready()) { trouble = null; news(); return; }
+  if (!view?.listener || !canRecord()) { news(); return; }
   hush(); const mine = tried = { now: 'listen' }; news();
   try { const sound = await record({ patience: 8000 }).done; if (tried !== mine) return; if (!sound) { tried = { bad: NOTHING }; } else { mine.now = 'write'; news(); const text = await written(sound); if (tried !== mine) return; tried = text ? { text } : { bad: NOTHING }; } }
   catch (e) { if (tried === mine) tried = { bad: e.message }; }
   mic = await micState(); news();
 }
+/** Atlas's own speech to text in the panel: getting it, how far that is, and taking it away again. */
+function own() {
+  const o = view.own, busy = !!o?.doing, l = view.listener; if (!o?.possible) return null;
+  const btn = (k, ico, words, fn, cls = 'btn') => { const b = h('button', { type: 'button', class: cls, 'data-key': k }, icon(ico, 16), h('span', { text: words })); b.addEventListener('click', () => fn(b)); return b; };
+  if (busy) return h('div', { class: 'voice-own' }, h('p', { role: 'status', text: far(o) }), h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${o.percent ?? 100}%` })), btn('voice-own-stop', 'stop', 'Stop', stopOwn, 'btn small'));
+  if (o.installed) return h('p', { class: 'hint' }, `Speech to text of Atlas (${o.name}, ${o.licence}) understands 25 languages of Europe. `, h('button', { type: 'button', class: 'linkish', 'data-key': 'voice-own-off', onclick: async e => { const b = e.currentTarget; if (await confirmBox('Remove speech to text?', ['The microphone stops working until you download it again, unless another model on this PC hears speech.'], 'Remove it', false)) await act(b, async () => { const v = await api('/api/home-voice/get/remove', { method: 'POST', body: {}, pinFor: 'remove speech to text' }); asked++; view = v; news(); }); } }, 'Remove it'));
+  return h('div', { class: 'voice-own' }, h('p', { class: 'home-p', text: l ? 'Atlas also has speech to text of its own. It works on the processor, so the model you work with can stay on the graphics card.' : 'Atlas can write down what you say, in the Home chat and in the Workspace. It works on the processor, so the model you work with stays on the graphics card. Everything stays on this PC.' }),
+    o.problem ? h('p', { class: 'note bad', role: 'alert', text: o.problem }) : null,
+    view.mayGet ? btn('voice-own-get', 'download', `Download speech to text (${bytes(o.bytes)})`, getOwn, l ? 'btn' : 'btn primary') : h('p', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'voice-net', text: 'See the setting' })),
+    h('p', { class: 'hint', text: `Once, from GitHub. It is ${o.name} (${o.licence}) and understands 25 languages of Europe. While you talk it needs about 1 GB of ordinary memory.` }));
+}
 function talking() {
   const l = view.listener, many = view.models.length > 1, doing = tried?.now;
   return [mic ? h('p', { class: mic.ok ? 'voice-line' : 'note warn' }, icon(mic.ok ? 'mic' : 'warn', 18), h('span', { text: mic.text })) : null,
     l ? [many ? choice('brain', 'Which model listens?', [['', `Chosen by Atlas (${l.name})`], ...view.models.map(m => [m.id, m.name])], view.models.some(m => m.id === set().brain) ? set().brain : '') : h('p', { class: 'voice-line' }, icon('check', 18), h('span', {}, h('strong', { translate: 'no', text: l.name }), ' ', l.processor ? 'writes down what you say. It works on the processor, so the graphics card stays free.' : 'writes down what you say. It takes its turn on the graphics card, like any other work.')),
-      tick('alone', 'Send by itself when I stop talking', 'Off: your words wait in the box until you have checked and sent them.'),
+      tick('alone', 'Send by itself when I stop talking', 'In the Home chat. Off: your words wait in the box until you have checked and sent them. In the Workspace they always do.'),
       h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn', 'data-key': 'voice-mic-try', disabled: doing === 'write', onclick: tryMic }, icon(doing ? 'stop' : 'mic', 17), h('span', { text: doing === 'listen' ? 'Stop' : 'Try the microphone' })),
         voice() ? h('button', { type: 'button', class: 'btn', 'data-key': 'voice-go-free', onclick: () => { tried = null; startHandsFree(); } }, h('span', { text: 'Talk without hands' })) : null),
       tried ? h('p', { class: tried.bad ? 'note warn' : 'voice-got', role: 'status' }, doing === 'listen' ? 'Say something, for example: what is on tomorrow?' : doing ? 'Writing down what you said...' : tried.bad ?? [h('span', { class: 'row-sub', text: 'I heard:' }), ' ', h('span', { dir: 'auto', translate: 'no', text: tried.text })]) : null]
-      : [h('p', { class: 'home-p', text: 'To write down what you say, Atlas needs a model that hears speech. Everything stays on this PC.' }),
+      : view.own?.possible ? null : [h('p', { class: 'home-p', text: 'To write down what you say, Atlas needs a model that hears speech. Everything stays on this PC.' }),
         view.offers.length ? h('ul', { class: 'home-list voice-offers' }, view.offers.map(o => { const b = h('button', { type: 'button', class: 'btn small', 'data-key': 'voice-get-' + o.id, disabled: !view.canFetch || o.under }, icon('download', 15), h('span', { text: o.under ? 'Downloading' : 'Download' }));
           b.addEventListener('click', () => act(b, async () => { await api('/api/catalog/download', { method: 'POST', body: { id: o.id, file: o.file }, pinFor: `download the model ${o.name}` }); toast(`Downloading ${o.name}. You can keep using Atlas meanwhile.`); await load(); }));
           return h('li', {}, h('span', { class: 'strong', translate: 'no', text: o.name }), b, h('span', { class: 'row-sub', text: `${bytes(o.bytes)}. ${o.only ? 'It only writes down speech, on the processor.' : 'It also answers questions and sees pictures.'}` })); }))
           : h('p', { class: 'hint', text: 'None in the list suits this PC as it is now.' }),
         view.canFetch ? null : h('p', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'voice-net', text: 'See the setting' })),
-        h('p', { class: 'hint' }, view.small ? 'Any model that says "Hears speech" on the Models screen will do. ' : 'Any model that says "Hears speech" on the Models screen will do. Press "Refresh" there to look for a small one made only for this, such as Qwen3 ASR 0.6B. ', h('a', { href: '#/models', 'data-key': 'voice-models', text: 'Open Models' }))]];
+        h('p', { class: 'hint' }, view.small ? 'Any model that says "Hears speech" on the Models screen will do. ' : 'Any model that says "Hears speech" on the Models screen will do. Press "Refresh" there to look for a small one made only for this, such as Qwen3 ASR 0.6B. ', h('a', { href: '#/models', 'data-key': 'voice-models', text: 'Open Models' }))],
+    own()];
 }
 function drawPanel() {
   if (!root?.isConnected || !root.offsetParent) return;
@@ -309,7 +347,7 @@ export const panel = {
   init(l) {
     wire(l); body = h('div');
     root = h('section', { class: 'panel', id: 'home-voice', 'aria-labelledby': 'voice-title' }, h('div', { class: 'panel-head' }, h('h2', { id: 'voice-title', text: 'Voice' })),
-      h('p', { class: 'home-p', text: 'Talk to your assistant with a microphone, and hear its answers.' }), body);
+      h('p', { class: 'home-p', text: 'Talk to Atlas with a microphone, here and in the Workspace, and hear the answers of your assistant.' }), body);
     watchers.add(drawPanel); window.addEventListener('hashchange', () => { if (tried?.now && location.hash !== SETUP) { tried = null; open?.drop(); } });
     return root;
   },

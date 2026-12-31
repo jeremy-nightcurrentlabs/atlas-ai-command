@@ -8,6 +8,8 @@ Atlas AI Command is MIT licensed (see `LICENSE`). It uses the following work by 
 |---|---|---|---|
 | llama.cpp (`llama-server`) | Running text models | MIT | <https://github.com/ggml-org/llama.cpp> |
 | stable-diffusion.cpp (`sd-server`) | Running picture and video models | MIT | <https://github.com/leejet/stable-diffusion.cpp> |
+| sherpa-onnx | Writing down speech | Apache 2.0 | <https://github.com/k2-fsa/sherpa-onnx> |
+| ONNX Runtime, inside the package of sherpa-onnx | The same | MIT | <https://github.com/microsoft/onnxruntime> |
 
 `npm install` fetches one exact published build of each for your kind of computer into the
 `engines` folder and refuses it unless its SHA-256 fingerprint matches the one written in
@@ -50,6 +52,11 @@ The licence text for each typeface is beside its files.
 Atlas does not include any AI model. You choose and download model files yourself, and each
 model has its own licence, set by whoever made it. Read it before you use a model, especially
 for anything commercial.
+
+One is offered by a button of its own, for talking to Atlas: Parakeet TDT 0.6B v3, made by NVIDIA, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is downloaded in the form the sherpa-onnx project made of it
+(ONNX, 8 bits), which changed the format and not what it was taught.
+Source: <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>. NVIDIA does not endorse Atlas or that form.
 
 ## Names
 

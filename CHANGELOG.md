@@ -16,6 +16,11 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **One model on several PCs, easy to find:** Brains has a new page, Across PCs. Tick which linked PCs run a big model together, one or several, see how much room each has, and see what they can run. The Models screen can list only those models. Lending your own card stands there too.
 - **Ask another PC to share:** press "Ask to share" beside a linked PC and ask for its graphics card, or that it takes your requests. Its owner sees who asks for what at the top of their Atlas, with Decline and Allow, and lends the card for 1 hour, 8 hours or always. Both PCs need this version.
 - **Several models on one graphics card:** on the Dashboard and on Brains, "Keep models loaded" lets you choose models that stay on the card side by side and work at the same time. Atlas shows whether they fit, divides the memory between them, and loads them again after something else needed the room.
+||||||| parent of e2d6268 (Talk to Atlas in the Workspace too, with speech to text of its own on the processor)
+- **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
+- **Read on while Atlas downloads:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
+- **Talk to Atlas in the Workspace too:** press the microphone beside Send, say what you want, check the words and send them. A spoken yes never starts a plan.
+- **Speech to text of its own:** press Download once (about 490 MB) and Atlas writes down what you say in 25 languages of Europe. It works on the processor, so the model you work with stays loaded. No sound leaves your PC.
 
 ## 0.1.0-beta.9 (2026-12-31)
 

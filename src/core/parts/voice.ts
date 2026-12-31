@@ -2,6 +2,9 @@
 // writes down what was said, and the words go into the chat box. No sound leaves the PC, none is written to disk, and it is dropped
 // as soon as the words are there. Reading answers aloud happens in the page alone, with a voice of the computer.
 //
+// Atlas has a small model of its own for this (speech/speech.ts). It works on the processor, so the model on the graphics card stays where it is.
+// Any other model on this PC that hears speech can be chosen instead.
+//
 // Words that were spoken are the owner's, typed by a machine that can mishear. They never answer a question Atlas asks the owner.
 import crypto from 'node:crypto';
 import type { Part, PartDeps } from '../parts.ts';
@@ -9,25 +12,31 @@ import type { Brain } from '../brains/types.ts';
 import { engineAuth } from '../engines/key.ts';
 import { canHear } from '../hears.ts';
 import { log } from '../log.ts';
+import { Speech, type SpeechOpts } from '../speech/speech.ts';
 import { heardWords, isSilence, MOST_SOUND, noCommand, readSound, settingsFrom, SPEEDS, VoiceError, type VoiceSettings } from '../home/voice.ts';
 import { HERE } from './home.ts';
 
 const BODY = Math.ceil(MOST_SOUND / 3) * 4 + 200, WAIT_MS = 4 * 60_000, TURNS = 200;
 export const ON_SCREEN = 'Atlas is waiting for your answer to a question. Answer it with the buttons on the screen first. A spoken answer does not count there.';
-const NOBODY = 'No model on this PC can write down what you say yet. Look under Abilities, at "Voice".';
+const NOBODY = 'Nothing on this PC can write down what you say yet. Look under Abilities, at "Voice".';
+const OWN = 'atlas';
+/** Tests put a stand-in here. */
+export const speechOpts: Partial<SpeechOpts> = {};
 
+const running = new Set<Speech>();
 function install(d: PartDeps) {
   const { core } = d, { store, governor, brains } = core;
+  let told = 0; const speech = new Speech({ paths: core.paths, may: () => core.safety.modelDownloads(), open: () => governor.isOpen(), tell: () => { const v = speech.view(); if (v.doing && v.percent && Date.now() - told < 400) return; told = Date.now(); d.send('speech', v); }, ...speechOpts }); running.add(speech);
   const settings = (): VoiceSettings => settingsFrom(store.getSetting<unknown>('home.voice', null));
   const able = (): Brain[] => brains.list().filter(b => canHear(b) && !core.people.far?.(b));
-  /** The one the owner chose; else one that is loaded already; else the one that needs least. */
-  const listener = (): Brain | null => {
-    const l = able(), mine = l.find(b => b.row.id === settings().brain); if (mine) return mine;
+  /** The model the owner chose; else Atlas's own, when it is here; else one that is loaded already; else the one that needs least. */
+  const listener = (): Brain | typeof OWN | null => {
+    const l = able(), mine = l.find(b => b.row.id === settings().brain); if (mine) return mine; if (speech.installed()) return OWN;
     return l.sort((a, b) => Number(!!b.usesLocalGpu && governor.snapshotLease(b.row.id) !== null) - Number(!!a.usesLocalGpu && governor.snapshotLease(a.row.id) !== null) || Number(a.usesLocalGpu) - Number(b.usesLocalGpu) || a.needMb() - b.needMb())[0] ?? null;
   };
-  const say = (b: Brain) => ({ id: b.row.id, name: b.row.name, processor: !b.usesLocalGpu, only: !b.caps.text });
+  const say = (b: Brain | typeof OWN) => (b === OWN ? { id: OWN, name: speech.view().name, processor: true, only: true, resting: false } : { id: b.row.id, name: b.row.name, processor: !b.usesLocalGpu, only: !b.caps.text, resting: governor.snapshotLease(b.row.id) === null });
   const view = async () => {
-    const l = listener(), v = { settings: settings(), speeds: SPEEDS, models: able().map(say), listener: l && say(l), offers: [] as unknown[], canFetch: false, small: false };
+    const l = listener(), v = { settings: settings(), speeds: SPEEDS, models: able().map(say), listener: l && say(l), own: speech.view(), mayGet: core.safety.modelDownloads(), offers: [] as unknown[], canFetch: false, small: false };
     if (l) return v;
     const c = await core.catalog.list(), under = new Set(c.downloads.map((x: any) => x.id));
     v.canFetch = c.canFetch; v.small = c.models.some(m => m.hears && m.tasks.includes('listening'));
@@ -50,6 +59,15 @@ function install(d: PartDeps) {
   const write = async (sound: Buffer, gone: AbortSignal): Promise<string> => {
     const b = listener(); if (!b) throw d.fail(409, NOBODY);
     if (!governor.isOpen()) throw d.fail(409, 'Atlas is on hold. Press Open at the top first, then talk again.');
+    if (b === OWN) {
+      const late = AbortSignal.timeout(WAIT_MS);
+      try { return heardWords(await speech.write(sound, AbortSignal.any([gone, late]))); }
+      catch (e) {
+        if ((e as any).plain) throw d.fail(503, (e as Error).message); if (late.aborted) throw d.fail(504, 'This took too long. Try a shorter sentence.');
+        if (!gone.aborted) log('voice', 'speech could not be written down: ' + (e as Error).message);
+        throw governor.isOpen() ? d.fail(502, 'Speech to text stopped before it was done. Try again.') : d.fail(409, 'Atlas was put on hold.');
+      }
+    }
     const id = 'voice-' + crypto.randomBytes(6).toString('hex'), late = AbortSignal.timeout(WAIT_MS), over = AbortSignal.any([gone, late]);
     const drop = () => { governor.cancel(id, 'no longer needed'); }; over.addEventListener('abort', drop, { once: true });
     let grant;
@@ -73,7 +91,7 @@ function install(d: PartDeps) {
     } finally { grant.release(); }
   };
 
-  const told: string[] = [];
+  const said: string[] = [];
   Object.assign(d.routes, {
     'GET /api/home-voice': () => view(),
     'POST /api/home-voice/settings': async (req: any) => {
@@ -85,6 +103,14 @@ function install(d: PartDeps) {
       }
       store.setSetting('home.voice', next); d.changed(); return view();
     },
+    'POST /api/home-voice/get': (req: any) => {
+      d.pin(req); if (!speech.view().possible) throw d.fail(400, 'There is no speech to text for this kind of PC.'); if (!core.safety.modelDownloads()) throw d.fail(409, 'Downloads are turned off. You can turn them on in the settings.');
+      void speech.install().then(() => { core.store.logChange('owner', 'Speech to text installed', null, null); d.changed(); }, () => { /* said in the view */ }); return view();
+    },
+    'POST /api/home-voice/get/stop': () => { speech.cancel(); return view(); },
+    'POST /api/home-voice/get/remove': (req: any) => { d.pin(req); try { speech.remove(); } catch (e) { throw d.fail(409, (e as Error).message); } store.logChange('owner', 'Speech to text removed', null, null); d.changed(); return view(); },
+    /** Somebody has begun to talk: what is needed is loaded meanwhile. */
+    'POST /api/home-voice/warm': () => { if (listener() === OWN && governor.isOpen()) speech.warm().catch(() => { /* said when the words are asked for */ }); return view(); },
     'POST /api/home-voice/hear': async (req: any, res: any) => {
       if (busy) { req.resume?.(); throw d.fail(429, 'I am still writing down the last thing you said.'); }
       busy = true; const gone = new AbortController(); res.on?.('close', () => { if (!res.writableEnded) gone.abort(); });
@@ -96,12 +122,12 @@ function install(d: PartDeps) {
     /** Atlas may be open in the app and in a browser at once. The first one that asks reads this aloud, the others stay quiet. */
     'POST /api/home-voice/turn': async (req: any) => {
       const id = (await d.readJson(req))?.id; if (typeof id !== 'string' || !id || id.length > 120) throw d.fail(400, 'Nothing to read.');
-      if (told.includes(id)) return { mine: false }; told.push(id); if (told.length > TURNS) told.shift(); return { mine: true };
+      if (said.includes(id)) return { mine: false }; said.push(id); if (said.length > TURNS) said.shift(); return { mine: true };
     },
   });
 
   core.parts.voice = {
-    settings, listener,
+    settings, listener, speech,
     /** Words that came in by voice, on their way into the Home chat: never a command, and never while the owner is asked something. */
     spoken: (text: string): string => {
       if (core.tools.approvals().some(a => a.userId === 'owner' && a.space === HERE)) throw d.fail(409, ON_SCREEN);
@@ -110,4 +136,4 @@ function install(d: PartDeps) {
   };
 }
 
-export const part: Part = { name: 'voice', install };
+export const part: Part = { name: 'voice', install, stop: () => { for (const s of running) s.stop(); running.clear(); } };
