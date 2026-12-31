@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { scratch } from '../src/core/parts/plan.ts';
 import { makeRig, finished, textCfg, tmpDir, until } from './helpers.ts';
-import { locate, placeholder } from '../src/core/patch.ts';
+import { locate, named, placeholder, unnumbered } from '../src/core/patch.ts';
 import { faultIn } from '../src/core/codecheck.ts';
 import { briefOf } from '../src/core/brief.ts';
 
@@ -39,6 +39,75 @@ test('an edit finds its place in spite of line numbers and other spaces, and nev
   assert.equal(edit('a: 1\n  80: http\n', ' 80: http', ' 80: web'), 'a: 1\n  80: web\n', 'a number that is the text itself');
   assert.equal(edit('\uFEFFusing A;\nx\n', '1: using A;', '1: using B;'), '\uFEFFusing B;\nx\n');
   assert.equal(edit('a $& b', 'a $& b', "c $' d"), "c $' d");
+});
+
+test('signs and spaces a small model writes another way are understood, and nothing is guessed', () => {
+  const css = '.hero { color: red; padding: 10px }\n\n.card { margin: 0 }\n  <a href="x">Tap & go</a>\n';
+  assert.equal(edit(css, '.hero{color:red;padding:10px}', '.hero{color:blue}'), css.replace('.hero { color: red; padding: 10px }', '.hero{color:blue}'));
+  assert.equal(edit(css, 'color:red;padding:10px', 'color:blue'), css.replace('color: red; padding: 10px', 'color:blue'));
+  assert.equal(edit(css, '.hero { color: red; padding: 10px }\n.card { margin: 0 }', '.a{}'), '.a{}\n  <a href="x">Tap & go</a>\n', 'an empty line was left out');
+  assert.equal(edit(css, '&lt;a href=&quot;x&quot;&gt;Tap &amp; go', '&lt;a href=&quot;y&quot;&gt;Go'), css.replace('<a href="x">Tap & go', '<a href="y">Go'));
+  assert.equal(edit(css, '<a href=\\"x\\">Tap', '<a href=\\"y\\">Tap'), css.replace('"x"', '"y"'));
+  assert.equal(edit('one();\ntwo();\n', 'one();\\ntwo();', 'one();\\nthree();'), 'one();\nthree();\n');
+  assert.equal(edit('if a:\n    first_thing( 1 )\n    second()\n', '  first_thing(1)\n  second()', '  first_thing(2)\n  if b:\n    second()'), 'if a:\n    first_thing(2)\n    if b:\n      second()\n', 'the depth is that of the file');
+  for (const [text, find] of [['a { color: red; top: 1px }\nb { color: red; top: 1px }\n', 'color:red;top:1px'], ['maximum = 10 + 20;\n', 'mum=10+20;'], ['if a:\n  one_thing()\n  other_thing()\n', 'if a:\n  one_thing()\nother_thing()'], ['x = y;\n', 'x=y;'], ['p { color: red; top: 1px }\n', 'color:red;top:2px']]) assert.equal(typeof edit(text, find, 'z'), 'object', find);
+  assert.deepEqual([named('lines 12-18'), named('Line 3'), named('lines: 4 to 6'), named('lines 6-4'), named('lines of code'), named('line 3 is wrong')], [{ from: 12, to: 18 }, { from: 3, to: 3 }, { from: 4, to: 6 }, null, null, null]);
+  assert.deepEqual([unnumbered('12: a\n13:   b', 12), unnumbered('80: http', 2), unnumbered('12: a\nb', 12)], ['a\n  b', '80: http', '12: a\nb']);
+});
+
+test('after a second change that misses, lines can be named by number, but only as they were last shown', async () => {
+  const rig = await makeRig(), { core } = rig, dir = tmpDir('misses');
+  try {
+    const rows = Array.from({ length: 40 }, (_, i) => `<p class="row-${i + 1}">Row number ${i + 1}</p>`), file = path.join(dir, 'index.html'); fs.writeFileSync(file, rows.join('\r\n') + '\r\n');
+    const w = core.workspaces.add(dir, true, 'misses'); core.tools.setPolicy('edit_file', 'allow'); core.tools.on('ask', (id: string) => { setImmediate(() => core.tools.answer(id, true)); });
+    const ctx: any = { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: w.id, jobId: 'm1' }; let n = 0;
+    const call = async (name: string, args: any, c = ctx) => { const r = await core.tools.call({ id: `m${++n}`, name, args: { path: 'index.html', ...args } }, c); return r.text; }, now = () => fs.readFileSync(file, 'utf8');
+    const bad = { find: '<p class="row-20">Row numbr 20</p>', replace: '<p class="row-20">Twenty</p>' }, start = now();
+    let t = await call('edit_file', { find: 'lines 3-4', replace: 'x' }); assert.match(t, /you have not seen all of those lines yet/); assert.match(t, /\n3: <p class="row-3"/); assert.equal(now(), start);
+    core.tools.emit('job ended', 'm1');
+    t = await call('edit_file', bad); assert.match(t, /The lines that come closest/); assert.doesNotMatch(t, /lines 12-18/);
+    t = await call('edit_file', bad); assert.match(t, /change 2 in a row that did not work.*"lines 12-18"/s); assert.match(t, /\n20: <p class="row-20">Row number 20<\/p>/);
+    // What the owner is asked shows the text that goes, not a number.
+    const def: any = core.tools.get('edit_file'); assert.match(def.detail({ path: 'index.html', find: 'lines 20', replace: 'x' }, ctx), /This text goes:\n\n<p class="row-20">Row number 20/);
+    t = await call('edit_file', { find: 'line 20', replace: '20: <p class="row-20">Twenty</p>\n' }); assert.match(t, /^Changed index\.html .* at line 20/);
+    assert.equal(now(), start.replace('Row number 20<', 'Twenty<'), 'only that line, with the line ends of the file');
+    // The file is another one now: old numbers do not count, and the new ones are shown.
+    const before = now(); t = await call('edit_file', { find: 'lines 21-22', replace: 'x' }); assert.match(t, /has changed since you saw it/); assert.equal(now(), before);
+    t = await call('edit_file', { find: 'lines 21-22', replace: '' }); assert.match(t, /^Changed/); assert.equal(now(), before.split('\r\n').filter((_, i) => i !== 20 && i !== 21).join('\r\n'));
+    t = await call('edit_file', { find: 'lines 30-90', replace: 'x' }); assert.match(t, /has only 38 lines/);
+    // Again and again: the whole file is offered, and in the end to leave it.
+    for (let i = 0; i < 5; i++) t = await call('edit_file', bad); assert.match(t, /change 6 in a row.*write_file.*leave it out, finish/s); assert.match(t, /The new text is in the file already, at line 20/);
+    t = await call('edit_file', { find: 'Row number 1', replace: 'x' }); assert.match(t, /times, so it is not clear/); assert.match(t, /It begins at these lines: 1, 10, 11/);
+    // A model on another PC is shown no lines it did not ask for.
+    for (let i = 0; i < 3; i++) t = await call('edit_file', bad, { ...ctx, jobId: 'm2', remote: 'PC' }); assert.doesNotMatch(t, /Row number/);
+    t = await call('edit_file', { find: 'lines 1-2', replace: 'x' }, { ...ctx, jobId: 'm2', remote: 'PC' }); assert.doesNotMatch(t, /Row number/);
+  } finally { await rig.close(); }
+});
+
+test('a whole path, a web address or the name of the project in front is understood, and never leads outside', async () => {
+  const rig = await makeRig(), { core } = rig, up = tmpDir('paths'), dir = path.join(up, 'site');
+  try {
+    fs.mkdirSync(path.join(dir, 'css'), { recursive: true }); fs.writeFileSync(path.join(dir, 'index.html'), '<h1>Tap dance</h1>\n'); fs.writeFileSync(path.join(dir, 'css', 'a.css'), 'a{}\n'); fs.writeFileSync(path.join(dir, '.env'), 'KEY=secretword\n'); fs.writeFileSync(path.join(up, 'other.html'), 'outside\n');
+    const w = core.workspaces.add(dir, true, 'My site'); for (const t of ['edit_file', 'write_file', 'delete_file']) core.tools.setPolicy(t, 'allow');
+    core.tools.on('ask', (id: string) => { setImmediate(() => core.tools.answer(id, true)); });
+    const ctx: any = { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: w.id, jobId: 'p1' }; let n = 0;
+    const call = (name: string, args: any, c = ctx) => core.tools.call({ id: `p${++n}`, name, args }, c);
+    for (const p of [path.join(dir, 'index.html'), `file://${dir}/index.html`, 'https://localhost:3000/index.html?x=1#a', 'My site/index.html', 'site/index.html', '/workspace/index.html', '/home/someone/site/index.html', 'C:\\Users\\someone\\site\\index.html', '../index.html', '`index.html`']) {
+      const r = await call('read_file', { path: p }); assert.match(r.text, /1: <h1>Tap dance/, p); assert.match(r.text, /done with "index\.html"/, p); assert.equal(r.path, 'index.html', p);
+    }
+    let r = await call('edit_file', { path: 'https://atlas.example/index.html', find: 'Tap dance', replace: 'Tap company' }); assert.match(r.text, /^Changed index\.html/); assert.match(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), /Tap company/);
+    r = await call('list_files', { path: dir }); assert.match(r.text, /index\.html/);
+    // A path that leads nowhere: the files that are there are named, private ones are not.
+    for (const p of ['../other.html', path.join(up, 'other.html'), 'https://example.com/shop', 'src/index.html']) { r = await call('read_file', { path: p }); assert.equal(r.ok, false, p); assert.match(r.text, /The files that are there: .*index\.html/, p); assert.doesNotMatch(r.text, /outside\n|\.env/, p); }
+    for (const p of [path.join(dir, '.env'), '../.env', 'https://x.example/.env']) { r = await call('read_file', { path: p }); assert.equal(r.ok, false, p); assert.doesNotMatch(r.text, /secretword/); }
+    // Writing and deleting never go by the end of a path. A whole path inside the workspace is clear enough.
+    r = await call('write_file', { path: '/elsewhere/index.html', content: 'x' }); assert.match(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), /Tap company/);
+    r = await call('write_file', { path: 'C:/elsewhere/index.html', content: 'x' }); assert.equal(r.ok, false); assert.match(r.text, /Paths begin inside the workspace "My site"/);
+    r = await call('write_file', { path: path.join(dir, 'new', 'b.js'), content: 'let a = 1;\n' }); assert.match(r.text, /^Created the file new\/b\.js/);
+    r = await call('write_file', { path: 'site/index.html', content: '<p>new</p>' }); assert.ok(fs.existsSync(path.join(dir, 'site', 'index.html')), 'a new folder may have the name of the project');
+    r = await call('delete_file', { path: '../index.html' }); assert.equal(r.ok, false); assert.ok(fs.existsSync(path.join(dir, 'index.html'))); assert.ok(fs.existsSync(path.join(up, 'other.html')));
+    r = await call('read_file', { path: 'nothing.html' }, { ...ctx, remote: 'PC' }); assert.doesNotMatch(r.text, /The files that are there/);
+  } finally { await rig.close(); }
 });
 
 test('a line that stands for code that was left out is noticed, and ordinary comments are not', () => {

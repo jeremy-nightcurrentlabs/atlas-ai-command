@@ -1114,7 +1114,7 @@ export class Jobs extends EventEmitter {
         if (ctx.signal.aborted && !out.ok) return;
         msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text + this.again(job, call, out.text) });
         if (this.d.tools?.hasHeard(ctx)) job.heard = true;       // kept with the job, so that a restart in the middle does not make it forget
-        if (out.ok && (call.name === 'write_file' || call.name === 'edit_file')) this.touched(job, [String(call.args.path)]);
+        if (out.ok && (call.name === 'write_file' || call.name === 'edit_file')) this.touched(job, [out.path ?? String(call.args.path)]);
         this.save(job);
       }
     } finally { job.tool = undefined; this.emit('job', job); }

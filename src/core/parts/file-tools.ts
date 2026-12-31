@@ -11,7 +11,7 @@ import type { ToolCtx, ToolDef } from '../tools/types.ts';
 import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Step, type Trial } from '../try-page.ts';
 import { CHECKED_AGAIN, scratch } from './plan.ts';
 import { aiLog } from '../log.ts';
-import { locate, placeholder } from '../patch.ts';
+import { locate, named, placeholder, unnumbered } from '../patch.ts';
 import { faultIn } from '../codecheck.ts';
 import { LEFT } from '../toolbox.ts';
 import { Workspaces, type Hit } from '../workspace.ts';
@@ -21,6 +21,8 @@ import { mereTry } from '../test-trail.ts';
 type Args = Record<string, any>;
 
 // A model that copies an older change it still sees shortened would write the note into the file (see makeRoom in toolbox.ts).
+/** What a workspace says of a path that leads nowhere (workspace.ts). */
+const NOWHERE = /^(?:That path leads outside the workspace|That file was not found|That name cannot be used on Windows|That is not a file path|there is no such file)/;
 const COPIED = 'Nothing was written, because the text has the note that stands for text Atlas left out to save room. Read the file with read_file and send the real text.';
 const MAX_ENTRIES = 500;          // names in one folder listing
 const MAX_LINES = 4000;           // lines of a file in one answer
@@ -103,7 +105,7 @@ function tools(core: Core): ToolDef[] {
       if (fs.statSync(full).size > 30 * 1024 * 1024) throw new Error('too large for a trial');
       return fs.readFileSync(full);
     };
-    const start = path.relative(w.path, ws.resolve(ws.get(w.id), p)).replace(/\\/g, '/');
+    const start = path.relative(w.path, ws.resolve(ws.get(w.id), meant(ws.get(w.id), p, true))).replace(/\\/g, '/');
     read(start);
     const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true || side === 'glance', glance: side === 'glance', ...(looks === undefined ? {} : { looks }) });
     if (side) {
@@ -136,7 +138,7 @@ function tools(core: Core): ToolDef[] {
     throw new Error(`${shown(p)} was not changed, because this takes out or alters what its tests expect: ${gone.slice(0, 3).map(l => `"${l.slice(0, 140)}"`).join(', ')}${gone.length > 3 ? ` and ${gone.length - 3} more lines` : ''}. These tests were there before you: they say how the program must keep working for those who use it, also what it answers. Leave them as they are, add new ones beside them, and repair the code until all pass. Only if the request itself asks for the different behavior, send this once more.`);
   };
   // For each answer still going on: the files it made itself, and how often it tried its pages.
-  const mine = new Map<string, { made: Set<string>; trials: number; same: number; /** test files as they were before it changed them */ given: Map<string, string>; /** tests it wanted to change or delete, and was told to keep */ kept?: Set<string> }>();
+  const mine = new Map<string, { made: Set<string>; trials: number; same: number; /** test files as they were before it changed them */ given: Map<string, string>; /** tests it wanted to change or delete, and was told to keep */ kept?: Set<string>; /** lines of a file it was shown with their numbers */ shown?: Map<string, { text: string; spans: [number, number][] }>; /** changes to a file that did not work, in a row */ missed?: Map<string, number> }>();
   const about = (ctx: ToolCtx) => { const id = ctx.jobId ?? ''; let m = mine.get(id); if (!m) { m = { made: new Set(), given: new Map(), trials: 0, same: 0 }; if (id) mine.set(id, m); } return m; };
   core.tools.on('job ended', (id: string) => { mine.delete(id); readBy.delete(id); });
   /** Which lines of which file an answer has read. A model read the same eight lines eleven times and changed nothing. The text is given all the same, because it may have been shortened in its memory. */
@@ -145,6 +147,41 @@ function tools(core: Core): ToolDef[] {
     const id = ctx.jobId; if (!id) return '';
     const all = readBy.get(id) ?? [], n = all.filter(r => r.file === file && r.from <= from && r.to >= to).length + 1; readBy.set(id, [...all, { file, from, to }].slice(-200));
     return n < 3 ? '' : `\n\n[You have now read these lines ${n} times, and the file has not changed since. Reading them again shows nothing new. Make the change with edit_file now, or go on with the next open thing.${/\.(?:html?|m?js)$/i.test(file) && core.tools.offer(ctx, ['try_page']).length ? ' ' + LOST : ''}]`;
+  };
+  /** Remembers which lines an answer was shown with their numbers, and how the file was then: only those can be changed by number. */
+  const showed = (ctx: ToolCtx, full: string, text: string, from: number, to: number) => { if (!ctx.jobId || to < from) return; const all = (about(ctx).shown ??= new Map()), was = all.get(full); all.set(full, { text, spans: [...(was?.text === text ? was.spans : []), [from, to] as [number, number]].slice(-50) }); };
+  /** A piece of a file with line numbers, whole lines only, so that nothing is lost when they are replaced. */
+  const piece = (ctx: ToolCtx, full: string, text: string, from: number, to: number): string => {
+    const all = text.replace(/\r\n/g, '\n').split('\n'), out: string[] = []; let n = Math.max(1, from), size = 0;
+    for (; n <= Math.min(to, all.length); n++) { const row = `${n}: ${all[n - 1]}`; if ((size += row.length + 1) > 5000) break; out.push(row); }      // registry.ts cuts what is much longer
+    showed(ctx, full, text, Math.max(1, from), n - 1); return out.join('\n');
+  };
+  /**
+   * What a model is told when a change did not work. A small model misquoted the same file 17 times in one answer, and was told each time
+   * to copy it exactly, which is what it cannot do. From the second time on it may name the lines by number, then write the file anew,
+   * and in the end it is to stop.
+   */
+  const missed = (ctx: ToolCtx, full: string, name: string, raw: string, why: string, near?: { line: number; text: string }, put = '', same = ''): Error => {
+    const all = (about(ctx).missed ??= new Map()), n = (all.get(full) ?? 0) + 1; all.set(full, n);
+    if (n === 6) aiLog(ctx.jobId ?? '--------', 'changes to one file did not work', { inARow: n });
+    // A model on another PC may not have been allowed to read here, so it is not shown any lines.
+    if (ctx.remote) return new Error(why);
+    const text = raw.replace(/\r\n/g, '\n'), rows = text.split('\n').length, there = put.trim().length >= 20 ? text.indexOf(put.trim()) : -1;
+    // More than one place: they are named, so that the next try can say which.
+    const at: number[] = []; if (same) for (let i = text.indexOf(same); i >= 0 && at.length < 8; i = text.indexOf(same, i + same.length)) at.push(text.slice(0, i).split('\n').length);
+    const done = at.length ? `It begins at these lines: ${at.join(', ')}.\n` : there < 0 ? '' : `The new text is in the file already, at line ${text.slice(0, there).split('\n').length}. This change may be done: then go on with the next thing.\n`;
+    if (n < 2) return Object.assign(new Error(why), near || done ? { forModel: `${done}${near ? `The lines that come closest, as they are in the file now:\n${near.text}` : ''}`.trim() } : {});
+    const lines = near ? piece(ctx, full, raw, near.line, near.line + near.text.split('\n').length - 1) : text.length <= 4000 ? piece(ctx, full, raw, 1, rows) : '';
+    const how = `That was change ${n} in a row that did not work on ${name}. Do not copy the old text again. Name the lines by their number instead: call edit_file with "find" set to "lines 12-18" (with the right numbers) and "replace" set to the new text for exactly those lines.`;
+    const anew = n >= 3 && text.length <= 12_000 ? ` Or write the whole file anew with write_file.` : '', stop = n >= 6 ? ` If the page or program works without this change, leave it out, finish, and say in your answer what you could not change.` : '';
+    return Object.assign(new Error(why), { forModel: `${done}${how}${anew}${stop}\n${lines ? `The file as it is now:\n${lines}` : 'Read the part you want to change with read_file first, to see its numbers.'}` });
+  };
+  /** The lines a change names by number, or null when it does not. */
+  const byNumber = (args: any, text: string): { from: number; to: number } | null => (args.all === true || typeof args.find !== 'string' || text.includes(args.find) ? null : named(args.find));
+  /** For the owner who is asked: the text that really goes. */
+  const goes = (args: any, ctx: ToolCtx): string => {
+    const f = String(args.find ?? ''); if (!named(f)) return f;
+    try { const w = find(args.workspace, ctx); if (isPrivate(w.id, args.path, ctx)) return f; const r: any = ws.read(w.id, args.path); if (r.kind !== 'text' || r.sensitive) return f; const t = r.text.replace(/\r\n/g, '\n'), l = byNumber(args, t); return l ? t.split('\n').slice(l.from - 1, l.to).join('\n') : f; } catch { return f; }
   };
   /** After a change: the tests that failed and are gone with it, said while they can still be put back. */
   const took = (w: { id: string }, ctx: ToolCtx) => { const said = core.parts.checks?.lost(ctx, w.id); return said ? `\n\n[Atlas] ${said}` : ''; };
@@ -186,9 +223,47 @@ function tools(core: Core): ToolDef[] {
   const anyChangeable = (ctx?: ToolCtx) => here(ctx).some(w => w.write);
   // In a folder without a version history these can only fail, and saving asks the owner first: an answer waited five minutes for a yes that could not have helped.
   const history = (ctx: ToolCtx) => { if (!ctx.workspaceId) return true; try { return ws.hasHistory(ctx.workspaceId); } catch { return true; } };
-  const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def });
+  /**
+   * The file a path stands for. Small models give the whole path on the PC, a web address, or the name of the project in front, and then
+   * nothing worked for a whole answer. Only what is inside the workspace is ever meant, and the rules for private files hold as before.
+   * known: only a file that is there already may be meant by the end of a path. For writing and deleting that would be a guess.
+   */
+  const meant = (w: { id: string; path: string; name: string }, p: string, known: boolean): string => {
+    if (exists(w, p)) return p;
+    let s = p.trim().replace(/^["'`<]+|["'`>]+$/g, '').replace(/\\/g, '/');
+    const net = /^(https?|file):\/\/([^/]*)(\/[^?#]*)?/i.exec(s);
+    if (net) { try { s = decodeURIComponent(net[3] ?? '/'); } catch { return p; } if (/^\/[a-z]:\//i.test(s)) s = s.slice(1); }
+    const same = (a: string, b: string) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b), root = `${w.path.replace(/\\/g, '/').replace(/\/+$/, '')}/`;
+    const inside = same(s.slice(0, root.length), root); if (inside) s = s.slice(root.length);
+    else if (same(`${s}/`, root)) return '.';
+    const parts = s.split('/').filter(x => x && x !== '.'), plain = parts.join('/'); if (!plain) return p;
+    if (exists(w, plain) || (inside && !parts.includes('..'))) return plain;
+    // A plain path that is not there stays what it is: the model may only want to know whether there is such a file.
+    const own = [w.name, path.basename(w.path), 'workspace'].some(x => x.toLowerCase() === parts[0].toLowerCase());
+    if (known && (net || own || parts.includes('..') || /^(?:\/|[a-z]:)/i.test(s))) { const tail = parts.filter(x => x !== '..'); for (let i = 0; i < tail.length; i++) { const t = tail.slice(i).join('/'); if (exists(w, t) && !isFolder(w, t)) return t; } }
+    return p;
+  };
+  const tidy = (known: boolean) => (args: any, ctx: ToolCtx): string | undefined => {
+    if (typeof args.path !== 'string') return undefined;
+    const t = meant(find(args.workspace, ctx), args.path, known); return t === args.path ? undefined : t;
+  };
+  /** A path that leads nowhere: the model is told which files there are, so that it does not guess again. */
+  const paths = (def: Omit<ToolDef, 'group' | 'risk'>): Partial<ToolDef> => (!def.parameters.properties.path ? {} : {
+    tidy: tidy(/^(?:read_file|edit_file|try_page)$/.test(def.name)),
+    async run(args, ctx) {
+      try { return await def.run(args, ctx); } catch (e) {
+        const x = e as Error & { forModel?: string }; if (ctx.remote || x.forModel || !NOWHERE.test(x.message)) throw e;
+        try {
+          const w = find(args.workspace, ctx), f = ws.findFiles(w.id, '**/*').files.filter(f => !f.sensitive).slice(0, 40).map(f => f.path);
+          x.forModel = `Paths begin inside the workspace "${w.name}", for example "${f[0] ?? 'index.html'}", without a drive, a web address or "..". ${f.length ? `The files that are there: ${f.join(', ')}` : 'There is no file in it yet.'}`;
+        } catch { /* the plain reason will do */ }
+        throw e;
+      }
+    },
+  });
+  const look = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'look', available: anyWorkspace, ...def, ...paths(def) });
   // Change tools are not offered at all while no workspace allows changes, so nothing is asked of the owner for nothing.
-  const change = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'change', available: anyChangeable, free: (args, ctx) => !!find(args.workspace, ctx).free, ...def });
+  const change = (def: Omit<ToolDef, 'group' | 'risk'>): ToolDef => ({ group: 'Files', risk: 'change', available: anyChangeable, free: (args, ctx) => !!find(args.workspace, ctx).free, ...def, ...paths(def) });
 
   return [
     look({
@@ -243,6 +318,7 @@ function tools(core: Core): ToolDef[] {
           out.push(row); chars += row.length + 1; last = n;
         }
         const head = `${f.path} in "${w.name}", ${from === last ? `line ${from}` : `lines ${from} to ${last}`} of ${all.length}:`;
+        showed(ctx, nameOf(w.id, args.path), f.text, from, cutInLine ? last - 1 : last);
         const cut = cutInLine ? `\n[Line ${last} is too long to show whole, so it was cut.]` : last < to ? `\n[Cut here because it is long. Lines ${last + 1} to ${to} were left out: ask again with "fromLine" set to ${last + 1}.]` : '';
         return `${head}\n${out.join('\n')}${cut}${seenBefore(ctx, `${w.id}|${f.path}|${f.changedAt}`, from, last)}`;
       },
@@ -327,7 +403,7 @@ function tools(core: Core): ToolDef[] {
         if (gap) throw Object.assign(new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code. Use edit_file to change only a part, or write the whole file.`), { forModel: `The line: ${gap}` });
         if (had?.kind === 'text' && args.content.replace(/\r\n/g, '\n') === had.text.replace(/\r\n/g, '\n')) throw new Error('That is word for word what is in this file already, so nothing was written and nothing is different now. If something does not work, the reason is still there: change something, or look somewhere else.');
         if (had?.kind === 'text') keepsTests(w, p, had.text, args.content, ctx);
-        const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
+        const r = ws.write(w.id, p, args.content); about(ctx).missed?.delete(nameOf(w.id, p)); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
         return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}${had?.kind === 'text' ? others(w, r.path, had.text, args.content, ctx) : ''}${took(w, ctx)}`;
       },
     }),
@@ -339,9 +415,9 @@ function tools(core: Core): ToolDef[] {
         find: { type: 'string', description: 'The exact text to replace. It must be in the file exactly once.' }, replace: { type: 'string', description: 'The text to put in its place. Empty to take the text out.' }, all: { type: 'boolean', description: 'true: change every place with exactly this text.' } } },
       summary(args, ctx) {
         const at = where(args, ctx);
-        return `Change the file ${shown(args.path)} in ${at.name}: ${args.all === true ? 'everywhere in it, ' : ''}replace ${count(lines(String(args.find ?? '')), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
+        return `Change the file ${shown(args.path)} in ${at.name}: ${args.all === true ? 'everywhere in it, ' : ''}replace ${count(lines(goes(args, ctx)), 'line')} of text with ${count(lines(String(args.replace ?? '')), 'line')}. A copy of the present version is kept.${at.note}`;
       },
-      detail: args => `This text goes:\n\n${String(args.find ?? '')}\n\nThis text comes in its place:\n\n${String(args.replace ?? '') || '(nothing)'}`,
+      detail: (args, ctx) => `This text goes:\n\n${goes(args, ctx)}\n\nThis text comes in its place:\n\n${String(args.replace ?? '') || '(nothing)'}`,
       async run(args, ctx) {
         const w = find(args.workspace, ctx);
         const p = text(args.path, 'The path of the file', MAX_PATH);
@@ -354,7 +430,8 @@ function tools(core: Core): ToolDef[] {
         const f: any = ws.read(w.id, p);
         if (f.sensitive && !core.guards.lifted('private', ctx)) throw new Error(PRIVATE);
         if (f.kind !== 'text') throw new Error(f.message ?? 'That is not a text file, so it cannot be changed this way.');
-        if (args.find === args.replace) throw new Error('"find" and "replace" are the same, so nothing would change.');
+        const full = nameOf(w.id, p), miss = (why: string, near?: { line: number; text: string }, put = '', same = '') => missed(ctx, full, f.path, f.text, why, near, put, same);
+        if (args.find === args.replace) throw miss('"find" and "replace" are the same, so nothing would change.');
         // The brain is shown and writes plain line ends. Only the piece it changes is touched: its lines get the ends the file mostly has.
         const raw: string = f.text, before = raw.replace(/\r\n/g, '\n'), eol = (t: string) => (f.lineEnding === 'crlf' ? t.replace(/\r?\n/g, '\r\n') : t);
         const find1 = args.find.replace(/\r\n/g, '\n'), put1 = args.replace.replace(/\r\n/g, '\n');
@@ -366,23 +443,31 @@ function tools(core: Core): ToolDef[] {
           return out.join('') + raw.slice(from);
         };
         let now: string, line: number, how = '';
-        if (args.all === true) {
+        const by = byNumber(args, before);
+        if (by) {
+          const seen = about(ctx).shown?.get(full), rows = before.split('\n'), last = rows.length > 1 && rows.at(-1) === '' ? rows.length - 1 : rows.length;
+          if (by.to > last) throw miss(`${f.path} has only ${count(last, 'line')}. Nothing was changed.`);
+          const known = seen?.text === raw && Array.from({ length: by.to - by.from + 1 }, (_, i) => by.from + i).every(n => seen.spans.some(([a, b]) => n >= a && n <= b));
+          if (!known) throw Object.assign(new Error(`Nothing was changed, because ${seen && seen.text !== raw ? `${f.path} has changed since you saw it, so its lines may have other numbers now` : 'you have not seen all of those lines yet'}.`), ctx.remote ? {} : { forModel: `The lines as they are now. Use these numbers:\n${piece(ctx, full, raw, by.from - 8, by.to + 8)}` });
+          const at = rows.slice(0, by.from - 1).reduce((n, l) => n + l.length + 1, 0), long = rows.slice(by.from - 1, by.to).join('\n').length, fresh = unnumbered(put1, by.from);
+          // Empty takes the lines out whole. Otherwise a line end at the end of the new text is the one that is there already.
+          line = by.from; now = fresh ? put([at], long, fresh.replace(/\n$/, '')) : put([at], long + (at + long < before.length ? 1 : 0), '');
+        } else if (args.all === true) {
           const at: number[] = []; for (let i = before.indexOf(find1); i >= 0; i = before.indexOf(find1, i + find1.length)) at.push(i);
-          if (!at.length) throw new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`);
+          if (!at.length) throw miss(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`, undefined, put1);
           line = before.slice(0, at[0]).split('\n').length; now = put(at, find1.length, put1); how = `, in ${count(at.length, 'place')}, the first`;
         } else {
           const at = locate(before, find1, put1);
           if (!('from' in at)) {
-            if (at.times) throw new Error(`The text to find is in ${f.path} ${at.times} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`);
-            // A model on another PC may not have been allowed to read here, so it is not shown any lines.
-            throw Object.assign(new Error(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`), at.near && !ctx.remote ? { forModel: `The lines that come closest, as they are in the file now:\n${at.near.text}` } : {});
+            if (at.times) throw miss(`The text to find is in ${f.path} ${at.times} times, so it is not clear which one is meant. Nothing was changed. Include more of the lines around it.`, undefined, '', find1);
+            throw miss(`The text to find is not in ${f.path}. Nothing was changed. Read the file again and copy the text exactly.`, at.near, put1);
           }
           line = before.slice(0, at.from).split('\n').length; now = put([at.from], at.to - at.from, at.put);
           if (at.how === 'spaces') how = ' (the spaces at the start of the lines were taken from the file)';
         }
         if (now === raw) throw new Error('That is how the file is already, so nothing would change.');
         keepsTests(w, p, raw, now, ctx);
-        const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx, false, line); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
+        const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); about(ctx).missed?.delete(full); wrote(w, r.path, ctx, false, line); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
         return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}${others(w, r.path, raw, now, ctx)}${took(w, ctx)}`;
       },
     }),

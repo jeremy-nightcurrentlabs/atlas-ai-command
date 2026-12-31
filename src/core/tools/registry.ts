@@ -341,7 +341,8 @@ export class Tools extends EventEmitter {
   // ---------- using a tool
 
   /** Runs one tool for a brain. Never throws: what went wrong is told to the brain in plain words, so it can tell the person. */
-  async call(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string }> {
+  /** path: the file it was really about, when the brain gave its path another way. */
+  async call(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; path?: string }> {
     const began = Date.now(), out = await this.use(c, ctx), def = this.defs.get(c.name);
     // Atlas's own words say why. What a connector, a command or an own tool says is theirs, so it stays out of the log.
     const own = !def || ['Files', 'Code map', 'Everyday'].includes(def.group);
@@ -356,7 +357,7 @@ export class Tools extends EventEmitter {
     if (!this.mustAsk(def, ctx, args) || (ctx.jobId && this.yes.has(ctx.root ?? ctx.jobId) && this.canJob(def, ctx))) return false;
     try { const key = this.strict(ctx) || this.mayLookOnly(def, ctx) ? null : def.trustKey?.(args, ctx) ?? null; return key === null || !this.trustedList().some(t => t.print === this.print(def.name, key)); } catch { return true; }
   }
-  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string }> {
+  private async use(c: ToolCall, ctx: ToolCtx): Promise<{ ok: boolean; text: string; why?: string; path?: string }> {
     const def = this.defs.get(c.name);
     if (!def || !this.offered(def, ctx)) return { ok: false, text: `There is no tool called "${String(c.name).slice(0, 60)}" available here.` };
     const args = c.args && typeof c.args === 'object' && !Array.isArray(c.args) ? { ...c.args } : {};
@@ -369,6 +370,8 @@ export class Tools extends EventEmitter {
       const is = Array.isArray(v) ? 'array' : v === null ? 'null' : Number.isInteger(v) ? 'integer' : typeof v;
       if (want && want !== is && !(want === 'number' && is === 'integer')) return { ok: false, text: `For the tool ${def.name}, "${k}" must be ${want === 'string' ? 'text' : `a ${want}`}.` };
     }
+    let path: string | undefined; try { path = def.tidy?.(args, ctx); } catch { /* the tool says itself what is wrong */ }
+    const taken = path === undefined ? '' : `\n[There is no "${String(args.path).slice(0, 200)}" here, so this was done with "${path}". Write the path like that from now on.]`; if (path !== undefined) args.path = path;
     if (ctx.mayChange && def.risk === 'change' && !ctx.mayChange.includes(plainPath(args.path))) return { ok: false, text: `You may only change these files: ${ctx.mayChange.join(', ')}. Another helper may be working on the others. Say in your report what else should change.` };
     let summary = def.title;
     try { if (def.summary) { summary = visible(def.summary(args, ctx)); if (summary.length > 1200) summary = summary.slice(0, 1200) + ' ... and more that does not fit here.'; } } catch { /* the title will do */ }
@@ -413,12 +416,12 @@ export class Tools extends EventEmitter {
       const text = typeof out === 'string' ? out : JSON.stringify(out);
       const pic = /^picture-job: ([\w-]{1,64})$/m.exec(text)?.[1];
       this.record(def, ctx, true, Date.now() - started, pic ? { pictureJobId: pic } : {});
-      return { ok: true, text: text.length > MAX_RESULT ? text.slice(0, MAX_RESULT) + '\n[The rest was left out because it is too long.]' : text };
+      return { ok: true, text: (text.length > MAX_RESULT ? text.slice(0, MAX_RESULT) + '\n[The rest was left out because it is too long.]' : text) + taken, ...(path === undefined ? {} : { path }) };
     } catch (e) {
       this.record(def, ctx, false, Date.now() - started, { reason: String((e as Error).message ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').slice(0, 300) });
       // forModel: more for the model's eyes, such as the lines of a file. It is not part of the reason that is logged and shown.
       const why = `That did not work: ${String((e as Error).message ?? e).slice(0, 500)}`, more = (e as any).forModel;
-      return { ok: false, text: typeof more === 'string' ? `${why}\n${more.slice(0, 2500)}` : why, why };
+      return { ok: false, text: typeof more === 'string' ? `${why}${taken}\n${more.slice(0, 7000)}` : why + taken, why };
     }
   }
   /** Counts only: which tool, for whom, whether it worked. Never what was asked or answered. */

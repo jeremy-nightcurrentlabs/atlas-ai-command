@@ -2,7 +2,7 @@
 // stay in, the spaces at the start of a line differ, a space at the end is missing. When there is exactly one place that can
 // be meant, that is the place. When there is none, the model is shown the lines that come closest, so its next try is right.
 
-export type Place = { from: number; to: number; put: string; how: 'exact' | 'numbers' | 'spaces' };
+export type Place = { from: number; to: number; put: string; how: 'exact' | 'numbers' | 'spaces' | 'signs' };
 export type Miss = { times: number; near?: { line: number; text: string } };
 
 const NUMBER = /^\s*\d+: ?/;
@@ -12,8 +12,46 @@ const indent = (s: string) => /^[ \t]*/.exec(s)![0];
 
 /** text and find with plain line ends. */
 export function locate(text: string, find: string, put: string): Place | Miss {
+  const as = place(text, find, put); if ('from' in as || as.times) return as;
+  // Small models write the signs of the text another way: \n for a new line, &lt; for <, or "a{b:c}" where the file has "a { b: c }".
+  for (const plain of [unslash, unweb]) {
+    const f = plain(find), p = plain(put); if (f === find) continue;
+    const again = place(text, f, p); if ('from' in again) return { ...again, how: 'signs' };
+  }
+  return squeezed(text, find, put) ?? as;
+}
+/** Only when it is all in one line: otherwise a \n in it is a part of the code. */
+const unslash = (s: string) => (s.includes('\n') ? s : s.replace(/\\(?:r\\n|n|t|"|')/g, m => (m === '\\t' ? '\t' : /n$/.test(m) ? '\n' : m[1])));
+const unweb = (s: string) => s.replace(/&(lt|gt|quot|#39|amp);/g, (_, n: string) => ({ lt: '<', gt: '>', quot: '"', '#39': "'", amp: '&' })[n]!);
+
+/** The same letters with other spaces between them, or other empty lines. Only one place in the whole file may be meant, and never a piece of a word. */
+function squeezed(text: string, find: string, put: string): Place | null {
+  const key = find.replace(/\s+/g, ''); if (key.length < 12 || text.length > 2_000_000) return null;
+  const at: number[] = []; let flat = ''; for (const m of text.matchAll(/\S+/g)) { for (let i = 0; i < m[0].length; i++) at.push(m.index + i); flat += m[0]; }
+  if (count(flat, key) !== 1) return null;
+  const k = flat.indexOf(key), from = at[k], to = at[k + key.length - 1] + 1, word = /[\p{L}\p{N}_$]/u;
+  if ((word.test(text[from]) && word.test(text[from - 1] ?? '')) || (word.test(text[to - 1]) && word.test(text[to] ?? ''))) return null;
+  const start = text.lastIndexOf('\n', from - 1) + 1, end = (text.indexOf('\n', to) + 1 || text.length + 1) - 1, whole = !text.slice(start, from).trim() && !text.slice(to, end).trim();
+  if (!whole) return /\n/.test(find.trim()) || /\n/.test(text.slice(from, to)) || /\n/.test(put.trim()) ? null : { from, to, put: put.trim(), how: 'spaces' };
+  // Whole lines: what the file has in them, with the depth the model gave them, so that the new text moves as it does elsewhere.
+  const has = text.slice(start, end).split('\n'), want = find.split('\n').filter(r => r.trim()), full = has.filter(r => r.trim()); let i = 0;
+  if (want.length !== full.length || want.some((r, n) => r.replace(/\s+/g, '') !== full[n].replace(/\s+/g, ''))) return null;
+  const as = bySpaces(text, has.map(r => (r.trim() ? indent(want[i++]) + r.trim() : '')).join('\n'), put); return 'from' in as ? as : null;
+}
+/** Names whole lines by their number, "lines 12-18": for a model that cannot copy text without a mistake. */
+export function named(find: string): { from: number; to: number } | null {
+  const m = /^\s*lines?:?\s+(\d{1,6})(?:\s*(?:-|\u2013|to)\s*(\d{1,6}))?\s*[.:]?\s*$/i.exec(find); if (!m) return null;
+  const from = +m[1], to = +(m[2] ?? m[1]); return from >= 1 && to >= from ? { from, to } : null;
+}
+/** The new text without line numbers that were copied along: only when every line has one, and they count on from there. */
+export function unnumbered(put: string, from: number): string {
+  const rows = put.split('\n'), all = rows.filter(r => r.trim()).map(numberOf);
+  return all.length && all[0] !== undefined && Math.abs(all[0] - from) <= 1 && all.every((n, i) => n !== undefined && (!i || n > all[i - 1]!)) ? rows.map(r => r.replace(NUMBER, '')).join('\n') : put;
+}
+
+function place(text: string, find: string, put: string): Place | Miss {
   // The sign some Windows programs put in front of a file is no part of its first line.
-  if (text.startsWith('\uFEFF') && !find.startsWith('\uFEFF')) { const p = locate(text.slice(1), find, put); return 'from' in p ? { ...p, from: p.from + 1, to: p.to + 1 } : p; }
+  if (text.startsWith('\uFEFF') && !find.startsWith('\uFEFF')) { const p = place(text.slice(1), find, put); return 'from' in p ? { ...p, from: p.from + 1, to: p.to + 1 } : p; }
   const n = count(text, find);
   if (n === 1) { const from = text.indexOf(find); return { from, to: from + find.length, put, how: 'exact' }; }
   if (n > 1) return { times: n };

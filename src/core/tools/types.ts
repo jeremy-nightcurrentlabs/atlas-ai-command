@@ -39,6 +39,8 @@ export type ToolDef = {
   alwaysAsk?: boolean;
   /** true: this one use needs no question, because it only takes back something this same answer made, or the owner's yes to a website covers it (parts/browser-control.ts). Never asked for a model on another PC. */
   noAsk?(args: Record<string, any>, ctx: ToolCtx): boolean;
+  /** What the path a brain gave stands for, when it can be only one: many write the whole path on the PC or a web address. Looked at before anything is asked or done. */
+  tidy?(args: Record<string, any>, ctx: ToolCtx): string | undefined;
   /** Everything the tool would send or do, in full, for the owner to read when asked (up to 6,000 characters). The summary stays one short sentence. */
   detail?(args: Record<string, any>, ctx: ToolCtx): string;
   /** A plain warning the owner reads before answering, when this use is riskier than it looks. */
