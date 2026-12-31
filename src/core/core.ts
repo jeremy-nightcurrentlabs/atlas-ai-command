@@ -242,7 +242,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
   // Made before unfinished jobs are put back, so a job that was running on another PC still finds its brain.
   const pool = new Pool({ store, paths, safety, brains, jobs, governor, people });
   mesh = new Mesh({ store, jobs, governor, brains, people, safety, pool, rigName, switchState: () => ownerSwitch.state, mayRun: b => catalog.allowBrain(b), timing: o.meshTiming });
-  split = new Split({ store, governor, people, pool, logDir: paths.logs, cacheDir: path.join(paths.root, 'split-cache'), switchOpen: () => ownerSwitch.state === 'open', mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
+  split = new Split({ store, governor, people, pool, brains: () => brains.list(), logDir: paths.logs, cacheDir: path.join(paths.root, 'split-cache'), switchOpen: () => ownerSwitch.state === 'open', mayShare: () => store.getSetting<string>('models.runMode', 'gpu') === 'mixed',
     program: async () => { if (o.lendProgram || o.supervisor) return o.lendProgram ?? null; await resolveExe('llama'); const have = await installedEngine('llama'); return lendProgram(have, path.join(paths.root, 'split-cache'), have ? await cardEnv(await gpu.measure(), have.exe) : undefined); },
     device: async () => { const have = o.supervisor ? null : await installedEngine('llama'); return have ? deviceName(have.backend) : undefined; }, timing: o.splitTiming });
   people.far = b => !!split!.bigger(b);

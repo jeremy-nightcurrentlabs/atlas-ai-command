@@ -3,6 +3,7 @@
 import { h, swap, api, act, toast, dur, mem, ago, plural, num, friendlyName, cap } from './util.js';
 import { startLink } from './link.js';
 import { icon } from './icons.js';
+import { acrossLink } from './brains-across.js';
 import { option } from './safety.js';
 import { optionsList } from './answer-tools.js';
 import { createMap, legend, lineSample, LINK, linkOf, known, waitingOf, runningOf, POSITION, seconds } from './mesh-map.js';
@@ -35,6 +36,7 @@ export function init(el, l, o = {}) {
   els.rank = h('div', {}); els.rankBox = h('div', { class: 'panel', id: 'mesh-rank' }, els.rank, els.shareVotes);
   els.body = h('div', { class: 'mesh-body', hidden: true },
     els.top = h('div', { class: 'mesh-top' }, els.panel, els.detailBox),
+    windowed ? null : acrossLink('mesh-across'),
     h('div', { class: 'mesh-pair' }, h('div', { class: 'stack' }, els.prefs, els.trial), els.choices), els.rankBox);
   root.append(h('div', { class: 'page-head' }, h('h1', { text: 'Mesh' }), els.open, h('p', { class: 'lead', text: 'Your PCs, the models they share, and what each one is working on right now.' })), els.note, els.body);
   root.addEventListener('keydown', e => { if (e.key === 'Escape' && picked && !document.querySelector('dialog[open]')) { const k = picked; pick(k); root.querySelector(`[data-key="mesh-node-${CSS.escape(k)}"]`)?.focus(); } });

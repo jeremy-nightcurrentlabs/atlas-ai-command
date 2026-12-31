@@ -182,3 +182,27 @@ test('turning the pool or the split off lets the other card go at once', async (
     }
   } finally { await close(); }
 });
+
+test('the owner picks which PCs run a big model: one, several, or all of them', async () => {
+  const a = await makeRig({ split: FAST }), b = await makeRig({ split: FAST }), c = await makeRig({ split: FAST }); const A = api(a);
+  try {
+    const B = (await link(a, b, 'B')).id, C = (await link(a, c, 'C')).id;
+    for (const r of [b, c]) await r.core.split.setLend({ id: guest(r), on: true });
+    const on = () => a.core.split.view().others.filter(o => o.on).map(o => o.name), big = giant(a);
+    const ask = async (id = big) => finished(a.core, a.core.jobs.submitText({ brainId: id, messages: hi }).id);
+    assert.deepEqual(on(), [], 'off at first'); assert.deepEqual(a.core.split.view().models.map(m => m.name), ['Giant'], 'and it says what would need it');
+    a.core.split.set({ use: true }); await a.core.pool.checkAll(); assert.deepEqual(on(), ['B', 'C']); const all = a.core.split.extraMb();
+    // One of them: only that one is asked, and only its room counts.
+    assert.equal((await A('/api/split', { use: true, pcs: [C] })).status, 200); assert.deepEqual(on(), ['C']); assert.ok(a.core.split.extraMb() < all);
+    let j = await ask(); assert.equal(j.result, 'ok', j.detail); assert.ok(c.core.split.lent() && !b.core.split.lent());
+    const huge = a.core.brains.add({ name: 'Huge', kind: 'builtin-text', config: { ...textCfg(5000), vramEstimateMb: 17_000 } }).row.id;
+    j = await ask(huge); assert.equal(j.result, 'failed'); assert.match(j.detail, /B is not picked for big models/);
+    // Taken off the list while it helps: its card goes back at once.
+    j = await ask(); assert.equal(j.result, 'ok', j.detail); await A('/api/split', { use: true, pcs: [B] });
+    await until(() => !c.core.split.lent(), 4000, 'the card of C to go back');
+    // Both by name, and all again.
+    await A('/api/split', { use: true, pcs: [B, C] }); j = await ask(huge); assert.equal(j.result, 'ok', j.detail); assert.ok(b.core.split.lent() && c.core.split.lent());
+    assert.equal((await A('/api/split', { use: true, pcs: null })).body.others.every((o: any) => o.on), true);
+    for (const pcs of [[], ['nobody'], 'all', [7]]) assert.equal((await A('/api/split', { use: true, pcs })).status, 400);
+  } finally { for (const r of [a, b, c]) await r.close(); }
+});

@@ -15,6 +15,7 @@ import * as email from './email.js';
 import * as people from './people.js';
 import * as peopleChat from './people-chat.js';
 import * as peoplePool from './people-pool.js';
+import * as across from './brains-across.js';
 import * as tools from './tools.js';
 import * as ownTools from './own-tools.js';
 import * as reminders from './reminders.js';
@@ -68,6 +69,7 @@ const SCREENS = {
   brains: { title: 'Brains', tabs: [
     { id: '', key: 'brains', label: 'Your brains', title: 'Brains', mod: brains },
     { id: 'models', key: 'models', label: 'Models', title: 'Models', mod: models },
+    { id: 'across', key: 'across', ico: 'server', label: 'Across PCs', title: 'One model on several PCs', mod: across },
   ] },
   mesh: { title: 'Mesh', mod: mesh },
   workspace: { title: 'Workspace', mod: workspace },

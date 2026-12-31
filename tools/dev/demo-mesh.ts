@@ -30,6 +30,10 @@ for (const a of cores) for (const b of cores) if (a !== b) {
   if (a.pool.names().includes(to)) continue;
   await a.pool.add({ name: to, link: b.door.status().link, code: b.people.invite({ name: from, pc: true }).code });
 }
+// Two of the others lend their card to the first PC, which has a model that is too big for it: see "Across PCs".
+for (const c of cores.slice(1, 3)) await c.split.setLend({ id: c.people.list().find(p => p.pc && p.name === PCS[0].name)!.id, on: true });
+cores[0].brains.add({ name: 'Scholar 49B', kind: 'builtin-text', config: { ...textCfg(5000, ['--words', '120']), modelPath: '/models/scholar-49b-q4_k_m.gguf', vramEstimateMb: 27_000 } });
+await cores[0].pool.checkAll();
 console.log(`DEMO ${cores[0].url}/?token=${fs.readFileSync(cores[0].paths.token, 'utf8')}`);
 
 const ASKS = ['Write a short story about a lighthouse', 'Fix this function: function add(a, b) { return a - b }', 'Prove step by step that the square root of 2 is irrational', 'Translate good morning to French', 'What is the capital of Peru?', 'Write an email to thank a neighbour', 'Hello, how are you today?'];
@@ -37,7 +41,9 @@ let going = true;
 const stop = async () => { going = false; for (const c of cores) await c.stop().catch(() => {}); for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); process.exit(0); };
 process.on('SIGINT', stop); process.on('SIGTERM', stop);
 if (process.env.ATLAS_DEMO_MINUTES) setTimeout(stop, Number(process.env.ATLAS_DEMO_MINUTES) * 60_000);
+// ATLAS_DEMO_QUIET=1: nobody asks anything, so every card is free.
 for (let n = 0; going; n++) {
+  if (process.env.ATLAS_DEMO_QUIET) { await sleep(1000); continue; }
   const c = cores[n % 3 === 2 ? 1 + (n % 3) : 0];
   if (c.jobs.live.size < 6) try {
     if (n % 9 === 4) c.jobs.submitImage({ brainId: cores[2] === c ? 'auto' : c.brains.list().find(b => b.caps.image)?.row.id ?? 'auto', prompt: 'a harbour at dusk' });

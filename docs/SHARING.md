@@ -214,12 +214,13 @@ it is cut between its layers, and each PC holds a part on its graphics card. A 1
 models that need about 20 GB.
 
 1. Link the PCs as above. Both need the same version of Atlas.
-2. On the PC that lends its card: People, Pool tab, Shared Model Split, tick **"... may use this graphics card"**.
-3. On the PC that has the model: turn the pool on, and tick **"Let big models on this PC use the graphics cards of my other PCs"**.
-4. The Models screen now marks models as **"Runs with your other PCs"**. Download one and use it like any other. The model file is only needed on this PC.
+2. On each PC that lends its card: open **Brains, Across PCs**, and under **"Lend this graphics card"** tick the PC that may use it.
+3. On the PC that has the model: open the same page, and under **"Which PCs run it?"** tick one PC or several. Beside each stands how much it has free, or why it cannot help now.
+4. The same page lists what these PCs can run together. **"Show all ... and download"** opens the Models screen with only those. Download one and use it like any other. The model file is only needed on this PC.
 
 What to expect:
 
+- Atlas uses as few of the ticked PCs as the model needs, the one with the most room first, because every PC more makes it slower. A PC that is not ticked is never used. When all are ticked, a PC that you link later joins in as well, once its owner lends its card.
 - It gives **room, not speed**. The PCs take turns on every word, and each turn crosses the network. A model that fits on one PC is never split.
 - Use a network cable. The first load sends the other PC its part of the model: about a minute and a half for 10 GB on an
   ordinary (gigabit) home network, much longer on Wi-Fi. Large parts are kept there, up to 40 GB, so later loads are quicker.

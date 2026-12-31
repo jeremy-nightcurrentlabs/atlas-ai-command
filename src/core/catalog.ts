@@ -430,7 +430,9 @@ export class Catalog extends EventEmitter {
       // The best choice: the highest quality that runs with room to spare; else the usual balance; else anything that runs.
       const pick = variants.find(v => v.fit === 'great') ?? variants.find(v => v.quant === 'Q4_K_M' && v.usable) ?? [...variants].reverse().find(v => v.fit === 'ok')
         ?? variants.find(v => v.quant === 'Q4_K_M' && v.fit !== 'no') ?? [...variants].reverse().find(v => v.usable) ?? variants[variants.length - 1];
-      return { id: e.id, kind: e.kind, name: e.name, publisher: e.publisher, licence: e.licence ?? 'not stated', paramsB: e.paramsB, tasks: e.tasks, downloads: e.downloads, createdAt: e.createdAt,
+      // The file for the cards of several PCs: the usual balance, else the finest one that they can hold.
+      const wide = variants.find(v => v.fit === 'split' && v.quant === 'Q4_K_M') ?? [...variants].reverse().find(v => v.fit === 'split');
+      return { id: e.id, wide: wide?.file, kind: e.kind, name: e.name, publisher: e.publisher, licence: e.licence ?? 'not stated', paramsB: e.paramsB, tasks: e.tasks, downloads: e.downloads, createdAt: e.createdAt,
         note: e.note, terms: e.terms, untried: e.untried, abliterated: e.abliterated, readsPictures: !!e.mmproj && !e.hears, hears: hearsSpeech(e), best: pick.file, fit: pick.fit, words: pick.words, usable: pick.usable, installed: variants.some(v => v.installed), variants,
         page: `https://huggingface.co/${e.id}` };
     });

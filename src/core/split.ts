@@ -57,6 +57,8 @@ export type SplitDeps = {
   switchOpen: () => boolean; mayShare: () => boolean;
   /** The lending program for this PC's card. Null: this computer has no card that can be lent. */
   program: () => Promise<LendProgram | null>;
+  /** The models of this PC, to say which of them run on several PCs. */
+  brains?: () => Brain[];
   /** How the engine calls this PC's own card. */
   device: () => Promise<string | undefined>;
   timing?: Partial<SplitTiming>;
@@ -139,10 +141,14 @@ export class Split extends EventEmitter {
 
   /** May models of this PC use the cards of other PCs? */
   uses(): boolean { return this.d.store.getSetting<boolean>('split.use', false) === true; }
+  /** The PCs the owner picked to run big models with. Null: every PC in the pool that lends its card, also one that is linked later. */
+  private picks(): string[] | null { const v = this.d.store.getSetting<any>('split.pcs', null); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : null; }
+  private picked(id: string): boolean { return this.uses() && (this.picks()?.includes(id) ?? true); }
   private lendTo(): Record<string, true> { const v = this.d.store.getSetting<any>('split.lend', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
   lends(who: string): boolean { return this.d.people.get(who)?.pc === true && Object.hasOwn(this.lendTo(), who); }
   set(b: any) {
     if (typeof b?.use !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
+    if (b.pcs !== undefined) this.pick(b.pcs);
     if (b.use !== this.uses()) {
       this.d.store.setSetting('split.use', b.use);
       this.d.store.logChange('owner', `Shared Model Split was turned ${b.use ? 'on' : 'off'}: big models ${b.use ? 'may use' : 'no longer use'} the cards of other PCs`, null, null);
@@ -150,6 +156,16 @@ export class Split extends EventEmitter {
       this.emit('change'); void this.d.pool.checkAll();
     }
     return this.view();
+  }
+  private pick(pcs: unknown) {
+    const { store, pool } = this.d, names = new Map(pool.view().peers.map(p => [p.id, p.name]));
+    if (pcs !== null && !(Array.isArray(pcs) && pcs.length > 0 && pcs.every(id => typeof id === 'string' && names.has(id)))) throw new SplitError(400, 'Pick at least one PC of your pool');
+    const now = pcs === null ? null : [...new Set(pcs as string[])];
+    if (JSON.stringify(now) === JSON.stringify(this.picks())) return;
+    store.setSetting('split.pcs', now);
+    store.logChange('owner', now ? `Big models may run together with these PCs: ${now.map(id => names.get(id)).join(', ')}` : 'Big models may run together with every PC in the pool that lends its card', null, null);
+    for (const x of [...this.out]) if (now && x.ids.some(id => !now.includes(id))) { x.why = 'that PC was taken off the list for big models'; x.end(); }
+    this.emit('change');
   }
   async setLend(b: any) {
     if (typeof b?.on !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
@@ -169,17 +185,22 @@ export class Split extends EventEmitter {
 
   view() {
     const { pool, people, governor } = this.d, r = governor.lastReading, l = this.loan;
-    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb } : null, words: this.offerWords(p) }));
+    const others = pool.splits().map(p => ({ id: p.id, name: p.name, offer: p.offer ? { freeMb: p.offer.freeMb, totalMb: p.offer.totalMb } : null, words: this.offerWords(p), on: this.picked(p.id), state: this.offerState(p) }));
     const here = this.canLend() && r ? { totalMb: r.totalMb, freeMb: this.roomHere() } : null;
-    return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.offer?.freeMb ?? 0), 0),
+    return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.on && o.state === 'ready' ? o.offer!.freeMb : 0), 0),
+      models: (this.d.brains?.() ?? []).flatMap(b => { const w = this.wideNeed(b); return w ? [{ id: b.row.id, name: b.row.name, needMb: w }] : []; }),
       guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id) })),
       lent: l && !l.ended ? { name: l.name, mb: l.mb, since: l.since } : null,
       using: [...this.out].flatMap(b => b.names), said: this.said };
   }
+  private offerState(p: { reachable: boolean; offer: Offer | null }): 'away' | 'asks' | 'older' | 'busy' | 'ready' {
+    return !p.reachable ? 'away' : !p.offer ? 'asks' : p.offer.build !== LLAMA_BUILD ? 'older' : p.offer.freeMb < LEAST_MB ? 'busy' : 'ready';
+  }
   private offerWords(p: { name: string; reachable: boolean; offer: Offer | null }): string {
-    return !p.reachable ? `${p.name} is not answering` : !p.offer ? `${p.name} does not lend its graphics card to this PC. Its owner can turn that on there`
-      : p.offer.build !== LLAMA_BUILD ? `${p.name} has another version of Atlas. Both PCs need the same one for this`
-      : p.offer.freeMb < LEAST_MB ? `The graphics card of ${p.name} is in use just now` : `${p.name} has ${gb(p.offer.freeMb)} GB to lend`;
+    const s = this.offerState(p);
+    return s === 'away' ? `${p.name} is not answering` : !p.offer ? `${p.name} does not lend its graphics card to this PC. Its owner can turn that on there`
+      : s === 'older' ? `${p.name} has another version of Atlas. Both PCs need the same one for this`
+      : s === 'busy' ? `The graphics card of ${p.name} is in use just now` : `${p.name} has ${gb(p.offer.freeMb)} GB to lend`;
   }
 
   // ---------- lending this PC's card
@@ -285,17 +306,22 @@ export class Split extends EventEmitter {
 
   /** Does this model need more than this PC's card, and could other PCs help? null: this has nothing to do with it. */
   bigger(b: Brain): { needMb: number } | null {
+    const need = this.uses() && this.d.pool.on() ? this.wideNeed(b) : null;
+    return need ? { needMb: need } : null;
+  }
+  /** What a model of this PC needs when it is too big for this PC alone. Null: it is not. */
+  private wideNeed(b: Brain): number | null {
     const r = this.d.governor.lastReading, need = b.wideMb?.() ?? null;
-    if (!need || !this.uses() || !this.d.pool.on() || !r?.exact || r.builtIn || r.kind === 'system') return null;
+    if (!need || !r?.exact || r.builtIn || r.kind === 'system') return null;
     if (need + this.d.governor.opts.marginMb <= r.totalMb) return null;
     // A model of experts shares well with ordinary memory, which is much nearer than another PC.
     const s = this.d.mayShare() ? b.split?.() : null;
     if (s && s.leastMb + this.d.governor.opts.marginMb <= r.totalMb && s.ramMb <= os.totalmem() / 1048576 * 0.75) return null;
-    return { needMb: need };
+    return need;
   }
   /** What the other PCs could add right now, in MB: for the advice on the Models screen. */
   extraMb(): number { return !this.uses() || !this.d.pool.on() ? 0 : this.usable().reduce((n, o) => n + Math.max(0, Math.floor((o.freeMb - WORK_MB) * 0.92)), 0); }
-  private usable() { return this.d.pool.splits().filter(p => p.offer && p.reachable && p.offer.build === LLAMA_BUILD && p.offer.freeMb >= LEAST_MB).map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
+  private usable() { return this.d.pool.splits().filter(p => this.picked(p.id) && this.offerState(p) === 'ready').map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
 
   /** Asked by the Governor before it makes room. why: it needs other PCs and they cannot help now. */
   async plan(b: Brain): Promise<{ needMb: number } | { why: string } | null> {
@@ -303,7 +329,7 @@ export class Split extends EventEmitter {
     await Promise.all([this.d.pool.splitLook(), this.d.governor.measure()]);
     const here = this.roomHere();
     if (shareOut(w.needMb, here, this.usable())) return w;
-    const words = this.d.pool.splits().map(p => this.offerWords(p));
+    const words = this.d.pool.splits().map(p => (this.picked(p.id) ? this.offerWords(p) : `${p.name} is not picked for big models`));
     return { why: `This model needs about ${gb(w.needMb)} GB of graphics memory, more than this PC and the PCs that lend it their cards have free now (${gb(here)} GB here). ${words.length ? words.join('. ') : 'No other PC is in your pool'}` };
   }
 

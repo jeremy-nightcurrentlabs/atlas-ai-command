@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **One model on several PCs, easy to find:** Brains has a new page, Across PCs. Tick which linked PCs run a big model together, one or several, see how much room each has, and see what they can run. The Models screen can list only those models. Lending your own card stands there too.
 - **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
 - **Read on while Atlas downloads:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
 

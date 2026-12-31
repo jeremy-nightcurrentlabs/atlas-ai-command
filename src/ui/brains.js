@@ -6,6 +6,7 @@ import { planForm } from './plans.js';
 import { onlineForm } from './online.js';
 import * as tuning from './tuning.js';
 import * as adapters from './adapters.js';
+import { acrossLink } from './brains-across.js';
 
 let root, live;
 let els = {};
@@ -39,7 +40,7 @@ export function init(el, l) {
   root.append(
     h('div', { class: 'page-head' }, h('h1', { text: 'Brains' }), els.open,
       h('p', { class: 'lead', text: 'A brain is an AI model that can answer or draw.' })),
-    h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share,
+    h('div', { class: 'stack' }, els.add, els.list, els.pool, els.share, acrossLink('brains-across'),
       h('div', { class: 'brains-more detail-only' }, els.settings, els.engines, els.adapters)));
   live.on('state', st => { if (!root.hidden) { renderList(st); renderShare(st); renderSettings(st); } });
   live.on('safety', () => { if (!root.hidden) renderShare(live.state); });

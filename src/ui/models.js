@@ -10,6 +10,7 @@ let root, live, cat = null, error = '';
 let task = 'all', query = '', shown = 24;
 // The two ticks above the list stay as the owner left them.
 const SHOW_ALL = 'atlas.models.all', ABLITERATED = 'atlas.models.abliterated';
+let onlyWide = false;           // only what runs on several PCs together (Shared Model Split)
 let onlyRuns = window.atlasKeep.get(SHOW_ALL) !== '1', showAbliterated = window.atlasKeep.get(ABLITERATED) === '1';
 let refreshNote = '', refreshing = false;
 const refused = new Map();      // model id -> the core's own words when a download was refused
@@ -56,6 +57,13 @@ export function init(el, l) {
 }
 
 export function show() { load(); }
+
+/** From "Across PCs": the whole list, cut down to what the PCs run together. */
+export function showAcross() {
+  onlyWide = true; task = 'all'; query = ''; shown = 24;
+  location.hash = '#/brains/models';
+  load().then(() => els.all.scrollIntoView({ block: 'start' }));
+}
 
 async function load() {
   try { cat = await api('/api/catalog'); error = ''; refreshing = !!cat.refreshing; }
@@ -223,6 +231,8 @@ function refusedNote(m) {
 }
 
 const best = m => m.variants.find(v => v.file === m.best) || m.variants[0];
+/** With only the models for several PCs in the list, a card is about the file that is meant for them. */
+const shownFile = m => (onlyWide && m.variants.find(v => v.file === m.wide)) || best(m);
 const fitOf = v => (v.fit === 'mixed' && v.experts ? 'shared' : v.fit === 'great' && cat.hardware?.gpu?.builtIn ? 'inside' : v.fit);
 const fitBadge = fit => { const f = FIT[fit] || FIT.no; return h('span', { class: `fit ${f.cls}` }, icon(f.ico, 14), h('span', { text: f.label })); };
 const sizeOf = v => bytes(v.downloadBytes || v.sizeBytes);
@@ -308,7 +318,7 @@ function renderGood() {
 const taskMatch = (m, t) => t === 'all' || (t === 'pictures' ? m.kind === 'picture' : t === 'videos' ? m.kind === 'video' : m.tasks.includes(t) || (t === 'coding' && m.tasks.includes('coding-general')));
 
 function card(m) {
-  const v = best(m);
+  const v = shownFile(m);
   const labels = (cat.tasks || []).filter(([id]) => taskMatch(m, id)).map(([, l]) => l);
   const others = m.variants.length > 1 || v.tokensPerSecond;
   const speed = x => (x.tokensPerSecond ? `Measured here: about ${Math.round(x.tokensPerSecond * 0.75)} words a second` : '');
@@ -316,7 +326,7 @@ function card(m) {
     h('div', { class: 'pick-words' },
       h('h3', { class: 'model-name', text: m.name }),
     byLine(m, v, [m.readsPictures ? h('span', { text: 'Reads pictures' }) : null, m.hears ? h('span', { text: 'Hears speech' }) : null, labels.length ? h('span', { class: 'model-tasks', text: 'Good for: ' + labels.join(', ').toLowerCase() }) : null]),
-    h('p', { class: 'model-words', text: m.words }),
+    h('p', { class: 'model-words', text: v.words || m.words }),
     m.abliterated ? h('p', { class: 'model-note' }, h('strong', { text: 'Abliterated. ' }), 'Its built-in refusals were taken out, so it answers things the original would not. It can also be a little less accurate.') : null,
     m.note ? h('p', { class: 'model-note', text: m.note }) : null,
     m.terms ? h('p', { class: 'model-note', text: m.terms }) : null,
@@ -344,7 +354,7 @@ const inView = () => cat.models.filter(m => showAbliterated || !m.abliterated);
 
 function filtered() {
   const q = query.trim().toLowerCase();
-  return inView().filter(m => taskMatch(m, task) && (!onlyRuns || m.usable) && (!q || `${m.name} ${m.publisher}`.toLowerCase().includes(q)));
+  return inView().filter(m => taskMatch(m, task) && (!onlyRuns || m.usable) && (!onlyWide || m.wide) && (!q || `${m.name} ${m.publisher}`.toLowerCase().includes(q)));
 }
 
 function renderList() {
@@ -352,9 +362,9 @@ function renderList() {
   els.count.textContent = `${plural(list.length, 'model')} of ${inView().length}`;
   const hidden = inView().filter(m => taskMatch(m, task) && !m.usable).length;
   swap(els.list, list.length ? h('ul', { class: 'model-cards' }, list.slice(0, shown).map(card))
-    : h('p', { class: 'empty', text: query.trim() ? 'No model in the list has that name. Check the spelling, or clear the search box.' : 'No model here runs on this computer as it is set now.' }));
+    : h('p', { class: 'empty', text: query.trim() ? 'No model in the list has that name. Check the spelling, or clear the search box.' : onlyWide ? 'No model here runs on your PCs together right now.' : 'No model here runs on this computer as it is set now.' }));
   const more = list.length > shown ? h('button', { type: 'button', class: 'btn', onclick: () => { shown += 24; renderList(); } }, icon('down', 16), h('span', { text: `Show ${Math.min(24, list.length - shown)} more` })) : null;
-  swap(els.more, more, onlyRuns && hidden ? h('p', { class: 'models-hidden', text: `${plural(hidden, 'model')} too big for this computer ${hidden === 1 ? 'is' : 'are'} not shown.` }) : null);
+  swap(els.more, more, onlyRuns && !onlyWide && hidden ? h('p', { class: 'models-hidden', text: `${plural(hidden, 'model')} too big for this computer ${hidden === 1 ? 'is' : 'are'} not shown.` }) : null);
 }
 
 function renderAll() {
@@ -367,6 +377,8 @@ function renderAll() {
   search.addEventListener('input', () => { query = search.value; shown = 24; renderList(); });
   const only = h('input', { type: 'checkbox', id: 'models-only', checked: onlyRuns });
   only.addEventListener('change', () => { onlyRuns = only.checked; window.atlasKeep.set(SHOW_ALL, onlyRuns ? '' : '1'); shown = 24; renderList(); });
+  const wide = h('input', { type: 'checkbox', id: 'models-wide', checked: onlyWide });
+  wide.addEventListener('change', () => { onlyWide = wide.checked; shown = 24; renderList(); });
   const abl = h('input', { type: 'checkbox', id: 'models-abliterated', checked: showAbliterated, 'aria-describedby': 'models-abliterated-about' });
   abl.addEventListener('change', () => { showAbliterated = abl.checked; window.atlasKeep.set(ABLITERATED, showAbliterated ? '1' : ''); shown = 24; about.hidden = !showAbliterated; renderList(); });
   const about = h('p', { class: 'model-note models-about', id: 'models-abliterated-about', hidden: !showAbliterated,
@@ -377,6 +389,7 @@ function renderAll() {
     h('div', { class: 'models-tools' },
       h('div', { class: 'field models-search' }, h('label', { for: 'models-search', text: 'Search by name' }), search),
       h('label', { class: 'tick', for: 'models-only' }, only, h('span', { text: 'Show only what runs on this computer' })),
+      onlyWide || cat.models.some(m => m.wide) ? h('label', { class: 'tick', for: 'models-wide' }, wide, h('span', { text: 'Show only what runs on several PCs together' })) : null,
       h('label', { class: 'tick', for: 'models-abliterated' }, abl, h('span', { text: 'Show abliterated models' }))),
     about,
     els.list, els.more);
