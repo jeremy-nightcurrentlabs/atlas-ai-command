@@ -241,7 +241,7 @@ const tidy = (s: string) => { const t = s.trim().replace(/^(?:[*•-]|\d{1,2}[.)
 const HELD = /(?<![$\w])\{([A-Z_a-z]\w*)\}/g;
 
 /** Reads the lines of a check. Throws in words a model can act on. */
-export function parseProgram(given: string[]): Step[] {
+export function parseProgram(given: string[], /** these lines only prepare something */ prepares = false): Step[] {
   const raw = linesOf(given), out: Step[] = [], kept = new Set(['port']); let unread = '', rows = null as string[] | null, last: Step | undefined, wanted = false;
   if (raw.filter(l => l.trim()).length > MOST_LINES * 5) no(`This check is too long: ${MOST_LINES} lines are enough for one wish.`);
   // What a file holds may go on over the next lines.
@@ -309,9 +309,16 @@ export function parseProgram(given: string[]): Step[] {
   }
   if (unread) no(`Atlas cannot read "${cutShort(unread)}".`);
   if (!out.some(s => s.do === 'run' || s.do === 'start' || s.do === 'ask')) no('This check does nothing yet: it needs a line with "run" and a command, or "start" and a request.');
-  if (!out.some(s => s.do === 'want')) no('This check does not say what must come out, so it would prove nothing. Add a line such as "says TEXT" or "exit 0" after the command, or "status 200" after the request.');
+  if (!prepares && !out.some(s => s.do === 'want')) no('This check does not say what must come out, so it would prove nothing. Add a line such as "says TEXT" or "exit 0" after the command, or "status 200" after the request.');
   if (out.length > MOST_LINES) no(`This check is too long: ${MOST_LINES} lines are enough for one wish.`);
   return out;
+}
+/** What is done before a page of a server is opened: files and commands first, then the server, then what is asked of it. The server may also be started among the lines themselves. */
+export function parseBefore(start: string, before: string[]): Step[] {
+  const [mine, ...rest] = parseProgram([`start ${start}`, ...before], true), first = rest.findIndex(s => s.do === 'ask' || s.do === 'start' || s.do === 'stop'), at = first < 0 ? rest.length : first;
+  if (rest[at]?.do !== 'start') rest.splice(at, 0, mine);
+  if (rest.findLastIndex(s => s.do === 'start') < rest.findLastIndex(s => s.do === 'stop')) no('The server is stopped before the page is opened. Write "start again" after "stop".');
+  return rest;
 }
 /** What is done, what must come out, and whether an arrow stood between them. */
 function splitAt(s: string): [string, string, boolean] | null {

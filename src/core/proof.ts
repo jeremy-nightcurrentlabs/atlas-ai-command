@@ -3,11 +3,14 @@
 // a few steps and what must be true after them; Atlas opens the page anew, with nothing pressed before, does the steps and
 // judges what try-page.ts measured. Nothing here opens a page: `judge` is handed the trial.
 import { Script } from 'node:vm';
+import { addressOf } from './served.ts';
 import { TUNES, compareTune, tuneSays } from './tunes.ts';
 import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial, stepWords } from './try-page.ts';
 
-/** program: the check of a program or server instead (trials.ts); page is empty then. */
-export type Check = { page: string; steps: string[]; expect: string[]; program?: string[] };
+/** program: the check of a program or server instead (trials.ts); page is empty then.
+ *  A page that comes from a server of the project is named by its address, such as "/admin" (served.ts). start: the command of that server.
+ *  before: what is done before the page is opened, in lines of a program, such as "POST /api/tools {...}". */
+export type Check = { page: string; steps: string[]; expect: string[]; program?: string[]; start?: string; before?: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'stays' | 'true' | 'rate'; js: string; /** what stands before === in it, read on its own, so that the facts can say what it really was */ left?: number; /** a rate that has to fall */ slower?: boolean; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
 export type Ready = { /** the line itself */ what: string; check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a card changes its color": the change has to be where it was clicked */ there?: boolean; /** a picture that goes with music: that it stands still now is the opposite */ along?: boolean };
@@ -42,7 +45,8 @@ export function checkOf(l: any): Check | null {
   const steps = list(l?.steps ?? c.steps, /\n+/), raw = l?.expect ?? l?.expects ?? c.expect ?? c.expects;
   // One text may name several: "looks changed, sound". Words and expressions keep their commas.
   const expect = list(raw, /\n+/).flatMap(e => e.split(NEXT)).filter(Boolean).flatMap(e => /^\s*(text|js|true|value)\b/i.test(e) ? [e] : /^\s*(?:each step )?looks changed\s*(?::|each\b)|^\s*sound(?: ended)?\s*:/i.test(e) ? [/^\s*(?:each step looks changed|looks changed|sound ended|sound)/i.exec(e)![0].trim()] : e.split(/[,;]|\band\b/).map(x => x.trim()).filter(Boolean));
-  return page || steps.length || expect.length ? { page, steps: steps.filter((x, i) => i || !/^(?:open|load) (?:the |this )?(?:page|file)\.?$/i.test(x)).slice(0, 30), expect: expect.slice(0, 6) } : null;
+  const start = flat(l?.start ?? c.start, 300), before = list(l?.before ?? c.before, /\n+/).slice(0, 20);
+  return page || steps.length || expect.length ? { page, steps: steps.filter((x, i) => i || !/^(?:open|load) (?:the |this )?(?:page|file)\.?$/i.test(x)).slice(0, 30), expect: expect.slice(0, 6), ...(start ? { start } : {}), ...(before.length ? { before } : {}) } : null;
 }
 export const sameCheck = (a?: Check, b?: Check) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -129,7 +133,7 @@ const pace = (js: string) => `await (async () => { const n = () => Number(${js})
 /** Makes a check ready to run, or throws a hint in plain words: what is missing, or why it would not prove the line. */
 export function ready(line: string, check: Check): Ready {
   const what = about(line);
-  if (!/\.html?$/i.test(check.page)) throw new Error('give "page", the page to open, for example "index.html".');
+  if (!/\.html?$/i.test(check.page) && addressOf(check.page) === null) throw new Error('give "page", the page to open, for example "index.html".');
   if (!check.expect.length) throw new Error(`say in "expect" what must be true after the steps: ${FORMS}.`);
   if (check.steps.length > MOST_CHECK_STEPS) throw new Error(`a check has at most ${MOST_CHECK_STEPS} steps. Do only what this line says, on the freshly opened page.`);
   if (check.steps.some(s => /\bnew\s+(?:Drag|Mouse|Pointer|Touch)Event\b/.test(s))) throw new Error('a made-up mouse event proves nothing: the page can answer it and still not work with a real mouse. Use the steps of a person: "drag Milk to Eggs", "click Save", "double click Milk".');

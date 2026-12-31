@@ -18,8 +18,8 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog, log } from '../log.ts';
 import { GIT_PART, Workspaces, type Workspace } from '../workspace.ts';
-import { HOW, at, fill, jsonOf, judge, parseProgram, plain, tell, type Came, type Outcome, type ProgramCheck, type Step } from '../trials.ts';
-import { forThisPc } from './terminal.ts';
+import { HOW, at, fill, jsonOf, judge, parseBefore, parseProgram, plain, tell, type Came, type Outcome, type ProgramCheck, type Step } from '../trials.ts';
+import type { Site } from '../try-page.ts'; import { forThisPc } from './terminal.ts';
 
 const WIN = process.platform === 'win32';
 /** Seconds: one command, a server until it answers, one request, one whole check. And how many files and bytes a copy may have, how large one file, and how much a build may have left in one folder. */
@@ -107,6 +107,8 @@ const portsIn = (s: string) => [...s.matchAll(/(?:localhost|127\.0\.0\.1|0\.0\.0
 
 // ---------- one request
 
+/** A page of the server that a check has started. open: opens it in the closed browser and judges. It has `ms` milliseconds. */
+export type Visit = { start: string; before: string[]; page: string; open(site: Site, ms: number, signal: AbortSignal): Promise<Outcome> };
 type Server = { id: string; ended: boolean; over: Promise<unknown>; port: number; host: string; line: string; command: string };
 async function ask(s: Extract<Step, { do: 'ask' }>, on: Server, ms: number, signal: AbortSignal, log: () => { out: string; err: string }): Promise<Came & { late?: boolean }> {
   const heads: Record<string, string> = { Host: `localhost:${on.port}`, Accept: '*/*', Connection: 'close' }, has = (n: string) => s.headers.some(([k]) => k.toLowerCase() === n);
@@ -149,12 +151,12 @@ function install(d: PartDeps) {
   const onPath = (name: string) => (process.env.PATH ?? '').split(path.delimiter).some(p => !!p && (WIN ? ['.exe', '.cmd', '.bat'] : ['']).some(e => fs.existsSync(path.join(p, name + e))));
 
   /** Carries out a check that may run. args: the tool call whose question showed the rights. */
-  async function carryOut(steps: Step[], w: Workspace, ctx: ToolCtx, until: number, args: object, signal: AbortSignal): Promise<Outcome> {
+  async function carryOut(steps: Step[], w: Workspace, ctx: ToolCtx, until: number, args: object, signal: AbortSignal, visit?: Visit): Promise<Outcome> {
     if (signal.aborted) throw new Cannot('Stopped.');
     if (steps.some(s => s.do === 'start') && core.guards.strict(ctx) && terminal.rights(w.id, ctx) === 'reduced') throw new Cannot('A command for a model on another PC gets no network, so a server cannot be tried here.');
     let base: string; try { base = await terminal.trialFolder(w.id, ctx); } catch (e) { throw new Cannot(String((e as Error).message)); }
     const root = fs.realpathSync.native(w.path), dir = path.join(base, path.basename(root).replace(/[^\p{L}\p{N} ._-]/gu, '_').replace(/[. ]+$/, '') || 'project'), home = path.join(base, 'home of the trial');
-    let server: Server | null = null, port = 0; const mine = new Set<number>();
+    let server: Server | null = null, port = 0, quietBefore: Set<number> | null = null; const mine = new Set<number>();
     try {
       const { hidden, large } = await copyProject(root, dir, signal, core.paths.root); fs.mkdirSync(home, { recursive: true });
       const end = Math.min(until, Date.now() + LIMITS.whole * 1000), left = () => end - Date.now(), env: Record<string, string> = { ...envFor(home) };
@@ -162,6 +164,8 @@ function install(d: PartDeps) {
       let came: Came | undefined, ran = '';
       const note = () => { const said = done.map(x => `${x.came.out}\n${x.came.err}`).join('\n').split('\n').filter(l => /ENOENT|no such file|not found|cannot find|missing|FileNotFound|not set|undefined/i.test(l)).join('\n'), miss = [...hidden, ...large].find(f => said.includes(path.basename(f))); return miss ? `The copy in which this ran has no ${path.basename(miss)}, because ${hidden.includes(miss) ? 'such files usually hold passwords' : 'it is very large'}. Make one for the check with "file ${path.basename(miss)}: ...".` : ''; };
       const bad = (wrong: string[], more = ''): Outcome => ({ ok: false, facts: tell(wrong.map(spare), done, [more, note()].filter(Boolean).join('\n')), ...(note() ? { hint: true } : {}) });
+      /** Before a page: what was to be prepared is not there, so nothing can be said about the page. */
+      const unready = (why: string): Outcome => ({ ...bad([`What the page needs could not be prepared: ${why.replace(/\.$/, '')}.`]), hint: true });
       const late = () => (until <= Date.now() + 50 ? 'The time for checks was up before this one had ended.' : `This check took longer than ${LIMITS.whole} seconds in all, so it was stopped.`);
       const file = (name: string): string | null => { try { const f = inside(dir, name, root); if (!fs.statSync(f).isFile()) return null; const r = fs.realpathSync.native(f); if (path.relative(dir, r).startsWith('..')) return null; const fd = fs.openSync(r, 'r'); try { const b = Buffer.alloc(Math.min(BODY, fs.fstatSync(fd).size)); return b.subarray(0, fs.readSync(fd, b, 0, b.length, 0)).toString('utf8'); } finally { fs.closeSync(fd); } } catch { return null; } };
       const printed = (id: string) => { const p = term.printed(id); return { ...p, out: spare(p.out), err: spare(p.err) }; };
@@ -192,7 +196,7 @@ function install(d: PartDeps) {
         for (let again = 0; ; again++) {
           await stopServer(); port = await freePort(); mine.add(port); taken.add(port);
           const command = ready(plainCommand.replaceAll('{PORT}', String(port))), named = [...new Set([...steps.flatMap(s => (s.do === 'ask' && s.port ? [s.port] : [])), ...portsIn(command)])].filter(p => p !== port);
-          const looks = Date.now(), before = await listening(), quiet = new Set<number>(); if (!before) for (const p of named) if (!await answersAt(p)) quiet.add(p);
+          const looks = Date.now(), before = await listening(), quiet = new Set<number>(); quietBefore = before; if (!before) for (const p of named) if (!await answersAt(p)) quiet.add(p);
           let id = ''; const s: Server = { id: '', ended: false, over: Promise.resolve(), port: 0, host: '', line, command }; let ends: any, broke: unknown;
           s.over = go(command, Math.max(1, left() / 1000) + 5, '', x => { id = s.id = x; server = s; }).then(r => { ends = r; }, e => { broke = e; }).finally(() => { s.ended = true; });
           const until1 = Date.now() + Math.min(LIMITS.start * 1000, left()), began = Date.now(); let literal: number[] | null = null, looked = 0;
@@ -236,7 +240,7 @@ function install(d: PartDeps) {
           catch { throw new Cannot(`The file "${s.path.slice(0, 120)}" cannot be made in the copy of the project. Give a path inside the project, such as "data/people.csv".`, true); }
         } else if (s.do === 'wait') await Promise.race([sleep(Math.min(s.ms, Math.max(0, left()))), new Promise<void>(r => { signal.addEventListener('abort', () => r(), { once: true }); })]);
         else if (s.do === 'stop') { const p = server ? printed((server as Server).id) : { out: '', err: '' }; await stopServer(); came = { of: 'stop', ...p, file }; }
-        else if (s.do === 'start') { const asks = steps.slice(i + 1).some(x => x.do === 'ask'), wrong = await startServer(s.line, s.command, asks); if (wrong) return bad([wrong]); }
+        else if (s.do === 'start') { const asks = !!visit || steps.slice(i + 1).some(x => x.do === 'ask'), wrong = await startServer(s.line, s.command, asks); if (wrong) return bad([wrong]); }
         else if (s.do === 'run') {
           const c = ready(s.command), own = Math.min(LIMITS.command, left() / 1000), r = await go(c, own, s.input); ran = `${r.out}\n${r.err}`;
           if (signal.aborted) throw new Cannot('Stopped.');
@@ -249,14 +253,16 @@ function install(d: PartDeps) {
           if (r.state === 'stopped') throw new Cannot('Stopped.');
           if (r.exitCode === null) throw new Cannot(spare(`The command could not be run. ${plain(ran).trim().slice(0, 400)}`));
           const lack = notHere(c, r.raw, r.exitCode, dir); if (lack) throw new Cannot(lack);
+          if (visit && r.exitCode && steps[i + 1]?.do !== 'want') return unready(`"${s.line}" ended with exit code ${r.exitCode}`);
         } else if (s.do === 'ask') {
           const on = server as Server | null; if (!on || (!on.port && !on.ended)) throw new Cannot('No server is running for this request. Write "start" and its command first.', true);
           if (on.ended) { const got: Came = { of: 'ask', ...printed(on.id), out: '' }; done.push({ line: s.line, came: got }); return bad(['The server had ended before this request.']); }
           const own = Math.min(LIMITS.request * 1000, left()), a = await ask(s, on, own, signal, () => printed(on.id)); const got: Came = { ...a, file }; came = got; done.push({ line: s.line, came });
           if (a.status === undefined) { if (a.late && own < LIMITS.request * 1000) throw new Cannot(late()); return bad([a.late ? `The server did not answer this request within ${LIMITS.request} seconds.` : 'The server gave no answer to this request.']); }
+          if (visit && a.status >= 400 && steps[i + 1]?.do !== 'want') return unready(`"${s.line}" was answered with status ${a.status}`);
         } else if (s.do === 'keep') {
           const c = came!, v = s.from === 'text' ? plain(c.out).trim() : s.from === 'header' ? s.path === 'set-cookie' ? c.headers?.['set-cookie']?.split(';')[0] : c.headers?.[s.path.toLowerCase()] : at(jsonOf(c.out), s.path);
-          if (v === undefined || v === null || v === '') return bad([`Wanted to keep ${s.from === 'text' ? 'what came out' : `${s.from} ${s.path}`}, but ${s.from === 'json' && jsonOf(c.out) === undefined ? 'what came out is not JSON' : 'there is no such thing in the answer'}.`]);
+          if (v === undefined || v === null || v === '') return (visit ? unready : (w: string) => bad([w]))(`Wanted to keep ${s.from === 'text' ? 'what came out' : `${s.from} ${s.path}`}, but ${s.from === 'json' && jsonOf(c.out) === undefined ? 'what came out is not JSON' : 'there is no such thing in the answer'}.`);
           kept.set(s.name, typeof v === 'object' ? JSON.stringify(v) : String(v));
         } else {
           let wrong = judge(s.want, came!);
@@ -266,8 +272,18 @@ function install(d: PartDeps) {
           // Everything else that is said about the same thing is looked at too, so that it is repaired in one go.
           const all = [wrong]; for (const x of steps.slice(i + 1)) { if (x.do !== 'want') break; const y = judge(fill(x, kept).want, came!); if (y) all.push(y); }
           if (came!.of === 'start' || came!.of === 'stop') done.push({ line: srv?.line ?? 'stop', came: came! });
-          return bad(all);
+          return visit ? unready(all.join(' ')) : bad(all);
         }
+      }
+      if (visit) {
+        const s = server as Server | null; if (!s?.port) throw new Cannot('No server is running, so the page cannot be opened.', true); if (s.ended) return bad(['The server had ended before the page was opened.']);
+        // One command may start a second server beside it, for the data. Only a port that was free before, and that the server or its files name.
+        const now = quietBefore ? await listening() : null, was = printed(s.id), ports = [s.port, ...now ? [...new Set([...portsIn(`${s.command}\n${was.out}\n${was.err}`), ...await portsOf(dir)])].filter(n => n !== s.port && now.has(n) && !quietBefore!.has(n) && !taken.has(n)) : []].slice(0, 5); for (const p of ports) { mine.add(p); taken.add(p); }
+        const page = visit.page.replace(/\{(\w+)\}/g, (all, k: string) => { const v = kept.get(k.toLowerCase()); return v === undefined ? all : encodeURIComponent(v); });
+        const r = await visit.open({ url: `http://localhost:${s.port}${page}`, kind: 'here', ports }, Math.max(1000, left()), signal); r.facts = spare(r.facts).replaceAll(`http://localhost:${s.port}`, ''); if (signal.aborted) throw new Cannot('Stopped.');
+        if (s.ended && !r.cannot) return bad([`The server ended while the page was used. ${r.facts}`]);
+        // What the server itself complained about says where to look.
+        const err = printed(s.id).err.slice(was.err.length).trim(); return !r.ok && !r.hint && !r.cannot && err ? { ...r, facts: `${r.facts}. The server printed: ${plain(err).replace(/\s+/g, ' ').slice(0, 300)}` } : r;
       }
       return { ok: true, facts: tell([], done) };
     } finally {
@@ -278,12 +294,12 @@ function install(d: PartDeps) {
   }
 
   /** From the lines to the outcome. Never throws. */
-  async function tryOut(check: ProgramCheck, workspace: string | undefined, ctx: ToolCtx, o: { until?: number }, args: object, may: boolean): Promise<Outcome> {
-    let steps: Step[]; try { steps = parseProgram(check?.program); } catch (e) { return { ok: false, hint: true, facts: (e as Error).message }; }
+  async function tryOut(check: ProgramCheck, workspace: string | undefined, ctx: ToolCtx, o: { until?: number; visit?: Visit }, args: object, may: boolean): Promise<Outcome> {
+    let steps: Step[]; try { steps = o.visit ? parseBefore(o.visit.start, o.visit.before) : parseProgram(check?.program); } catch (e) { return { ok: false, hint: true, facts: (e as Error).message }; }
     if (!may) return { ok: false, cannot: true, facts: 'Atlas may not run this here without asking first, so it was not tried.' };
     const stop = new AbortController(), pass = () => stop.abort(), began = Date.now(), until = o.until ?? Infinity; ctx.signal.addEventListener('abort', pass); if (ctx.signal.aborted) stop.abort();
     const work = (async (): Promise<Outcome> => {
-      try { return await inTurn(stop.signal, until, () => carryOut(steps, terminal.find(workspace, ctx), ctx, until, args, stop.signal)); }
+      try { return await inTurn(stop.signal, until, () => carryOut(steps, terminal.find(workspace, ctx), ctx, until, args, stop.signal, o.visit)); }
       catch (e) { const words = stop.signal.aborted ? 'Stopped before it had ended.' : String((e as Error).message).slice(0, 900); return { ok: false, facts: words, ...(e instanceof Cannot && e.hint && !stop.signal.aborted ? { hint: true } : { cannot: true }) }; }
     })(), mine = { stop, over: work }; going.add(mine);
     try { const r = await work; aiLog(ctx.jobId ?? '--------', 'tried a program', { steps: steps.length, ok: r.ok, hint: !!r.hint, cannot: !!r.cannot, ms: Date.now() - began }); return r; }
@@ -297,6 +313,8 @@ function install(d: PartDeps) {
     may: (ctx: ToolCtx) => may(ctx),
     /** until: the moment (as Date.now() counts) at which it has to be over. */
     run: (check: ProgramCheck, ctx: ToolCtx, o: { until?: number } = {}): Promise<Outcome> => tryOut(check, ctx.workspaceId, ctx, o, {}, may(ctx, check)),
+    /** Starts the server of the project like a check of a program, opens one of its pages, and ends it. */
+    visit: (v: Visit, ctx: ToolCtx, o: { until?: number } = {}): Promise<Outcome> => { const check = { program: [...v.before, `start ${v.start}`] }; return tryOut(check, ctx.workspaceId, ctx, { ...o, visit: v }, {}, may(ctx, check)); },
   };
 
   const wrong = (args: Record<string, any>) => { try { parseProgram(args.program); return null; } catch (e) { return (e as Error).message; } };

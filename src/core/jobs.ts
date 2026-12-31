@@ -40,7 +40,7 @@ export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester';
 /** One line of the list an answer works through (see parts/plan.ts). seen: what the model says it saw. */
 export type PlanLine = { what: string; done: boolean; seen?: string;
   /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
-  by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[]; program?: string[] };      // program: what Atlas runs for a program or server (trials.ts); page is empty then
+  by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[]; program?: string[]; start?: string; before?: string[] };      // program: what Atlas runs for a program or server (trials.ts); page is empty then. start, before: for a page that comes from a server (proof.ts)
   /** own: Atlas made this line from the request (wishes.ts). part: the part of a large job it belongs to. skip: why it asks for nothing, so that it is neither done nor open. */
   own?: true; part?: number; skip?: string };
 /** One check that was run in an answer, for the report at its end (report.ts). Plain values only, so that it can be kept as it is. */
