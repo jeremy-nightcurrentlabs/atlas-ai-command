@@ -281,5 +281,5 @@ test('how the check stands: only what was really seen counts', () => {
   const t = { touchedAny: ['a.js'] };
   assert.equal(checkAtEnd({}).state, 'skipped'); assert.match(checkAtEnd(t).note!, /Nobody checked/); assert.match(checkAtEnd({ ...t, notes: ['the check of the work did not finish'] }).note!, /^The check did not finish/); assert.equal(checkAtEnd({ ...t, verdict: 'good' }).state, 'done');
   assert.equal(checkAtEnd({ ...t, verdict: 'good', notes: ['some tests of the project still fail'] }).state, 'failed'); assert.equal(checkAtEnd({ ...t, notes: ['all tests of the project passed after the last change'] }).state, 'done');
-  assert.match(checkAtEnd({ ...t, verdict: 'good', plan: [{ what: 'a', done: false }] }).note!, /Not confirmed: 1 of 1 thing on the list/); assert.equal(checkAtEnd({ ...t, verdict: 'problems' }).state, 'failed');
+  assert.match(checkAtEnd({ ...t, verdict: 'good', plan: [{ what: 'a', done: false }] }).note!, /Not confirmed: 1 of 1 on the list/); assert.equal(checkAtEnd({ ...t, verdict: 'problems' }).state, 'failed');
 });

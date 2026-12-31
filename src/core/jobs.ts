@@ -456,6 +456,7 @@ export class Jobs extends EventEmitter {
     return this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).length > 0;
   }
   /** Pictures a tool made for the model to look at in its next round. Only in memory, and gone after that round. */
+  private turned = new Map<string, number>();      // when a file that counts was last changed for each running job
   private vain = new Map<string, { n: number; told: number }>();      // tries of each running job since it last changed something that counts
   private repeats = new Map<string, Map<string, { says: string; n: number; at?: number }>>();      // what each running job asked its tools, and how often in vain
   private sights = new Map<string, { of: string; data: string }[]>();
@@ -1060,11 +1061,11 @@ export class Jobs extends EventEmitter {
   }
 
   /** A check was run for an answer, by itself or by a helper. The same command again takes the place of the earlier run. */
-  saw(id: string | undefined, r: Omit<Ran, 'at'> & { at?: number }) {
+  saw(id: string | undefined, { began, ...r }: Omit<Ran, 'at'> & { at?: number; began?: number }) {
     const job = id ? this.live.get(id) : undefined; if (!job) return;
     const short = (s: string, n: number) => { const t = s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(); return t.length > n ? `${t.slice(0, n)}...` : t; };
     const names = r.names?.slice(0, MOST_NAMES).map(n => short(n, 100)), command = short(r.command, 160);
-    const all = [...(job.ran ?? []).filter(x => x.what !== r.what || (r.what !== 'page' && x.command !== command)), { ...r, command, names: names?.length ? names : undefined, at: r.at ?? Date.now() }];
+    const all = [...(job.ran ?? []).filter(x => x.what !== r.what || (r.what !== 'page' && x.command !== command)), { ...r, command, names: names?.length ? names : undefined, at: r.at ?? Date.now(), ...(began && (this.turned.get(job.id) ?? 0) >= began ? { stale: true } : {}) }];      // changed while it ran: it may have seen the old files
     // Too many: what is out of date goes first.
     while (all.length > MOST_RAN) all.splice(Math.max(0, all.findIndex(x => x.stale)), 1);
     job.ran = all;
@@ -1078,7 +1079,9 @@ export class Jobs extends EventEmitter {
   /** A file tool changed files for an answer: what was checked before says nothing about them any more. */
   outdate(id: string | undefined, file: string) {
     const job = id ? this.live.get(id) : undefined;
-    if (job?.ran?.length && counts(file, job)) job.ran = job.ran.map(r => ({ ...r, stale: true }));
+    if (!job || !counts(file, job)) return;
+    this.turned.set(job.id, Date.now());
+    if (job.ran?.length) job.ran = job.ran.map(r => ({ ...r, stale: true }));
   }
 
   private story(job: Job): string {
@@ -1111,7 +1114,7 @@ export class Jobs extends EventEmitter {
     // The checkpoint held the request while the job was unfinished. It is deleted now.
     this.d.store.run('DELETE FROM jobs WHERE id = ?', job.id);
     this.live.delete(job.id);
-    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.shown.end(job.id); this.papers.end(job.id);
+    this.d.tools?.jobEnded(job.id); this.sights.delete(job.id); this.repeats.delete(job.id); this.vain.delete(job.id); this.turned.delete(job.id); this.shown.end(job.id); this.papers.end(job.id);
     this.d.store.scrub();   // the finished job's request is gone from the database and from its write-ahead file
     this.finished.push(job);
     while (this.finished.length > 50) {

@@ -18,13 +18,14 @@ export type Report = { result: 'failed' | 'open' | 'checked' | 'partly' | 'unche
   changed: Pick<Reviewed, 'path' | 'change' | 'was' | 'dir'>[]; more?: number; commands?: true; passed: ReportLine[]; failed: ReportLine[]; unchecked: ReportLine[] };
 type Of = Partial<Pick<Job, 'ran' | 'commandAt' | 'plan' | 'notes' | 'verdict' | 'byTrying' | 'result' | 'messages'>>;
 
-const NOTES = /\.(?:md|markdown|mdx|txt|rst|adoc|log)$|(?:^|\/)(?:license|licence|notice|authors|changelog|readme)$/i, PAGE = /\.html?$/i;
+// A .txt file is a note only by its name: many programs read their data or their packages from one.
+const NOTES = /\.(?:md|markdown|rst|adoc|log)$|(?:^|\/)(?:license|licence|notice|authors|changelog|readme|notes|todo)(?:\.txt)?$/i, PAGE = /\.html?$/i;
 /** Does a change to this file make an earlier check out of date? Notes do not, and neither does a file made only to try something. */
 export const counts = (file: string, job?: Of): boolean => { const f = file.replace(/\\/g, '/'); return !NOTES.test(f) && !mereTry(f) && !scratch(f, job); };
 
-const MOST_FILES = 60, ALL_WORK = 'Everything on the list works on the page. Atlas tried it.';
+const MOST_FILES = 60, ALL_WORK = 'Everything on the list works on the page. Atlas tried it.', LATER = 'Files changed after the last check.';
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
-const NAME = { types: 'Type check', lint: 'Lint check', build: 'Build' };
+const NAME = { types: 'Type check', lint: 'Lint check', build: 'The build' };
 
 /** How the tests went, in one sentence. */
 function testWords(r: Ran): string {
@@ -43,14 +44,18 @@ export function reportOf(job: Of, files: readonly Reviewed[]): Report | null {
   const ran = [...(job.ran ?? [])].sort((a, b) => a.at - b.at), plan = job.plan ?? [], notes = job.notes ?? [], said = (re: RegExp) => notes.some(n => re.test(n));
   if (!files.length && !ran.length && !job.commandAt && !plan.length) return null;
   const passed: ReportLine[] = [], failed: ReportLine[] = [], unchecked: ReportLine[] = [], strong: string[] = [];
-  const code = files.filter(f => counts(f.path, job)), line = (text: string, r?: Ran, names = r?.names): ReportLine => ({ text, ...(names?.length ? { names } : {}), ...(r?.command ? { command: r.command } : {}) });
+  // A .txt file makes an earlier check out of date, but alone it is no code that somebody has to try.
+  const code = files.filter(f => counts(f.path, job) && !/\.txt$/i.test(f.path)), line = (text: string, r?: Ran, names = r?.names): ReportLine => ({ text, ...(names?.length ? { names } : {}), ...(r?.command ? { command: r.command } : {}) });
   let part = '', stale = false;
 
   // ---- the tests: the newest run of all of them counts, and runs of a few only beside it
   const tests = ran.filter(r => r.what === 'tests'), fresh = tests.filter(r => !r.stale), whole = fresh.findLast(r => r.scope === 'all'), old = tests.findLast(r => r.stale && r.scope === 'all');
-  const few = fresh.filter(r => r.scope !== 'all' && !(whole && r.state === 'passed'));
-  for (const r of whole ? [whole, ...few] : few) (r.state === 'passed' ? passed : failed).push(line(testWords(r), r));
-  if (whole?.state === 'passed' && !few.length) strong.push(testWords(whole));
+  // Once all of them passed, an earlier run of a few that failed is over, whatever repaired it.
+  const few = fresh.filter(r => r.scope !== 'all' && !(whole && (r.state === 'passed' || (whole.state === 'passed' && r.at < whole.at))));
+  const none = whole?.state === 'passed' && whole.passed === 0;      // all were skipped
+  if (none) unchecked.push(line(whole.skipped ? testWords(whole) : 'No tests were run.', whole));
+  for (const r of whole && !none ? [whole, ...few] : few) (r.state === 'passed' ? passed : failed).push(line(testWords(r), r));
+  if (whole?.state === 'passed' && !none && !few.length) strong.push(testWords(whole));
   if (!whole) {
     const last = old ?? (few.length ? undefined : tests.at(-1));
     if (last) { stale = true; unchecked.push(line(before(last.scope === 'all' ? 'All tests' : 'Some of the tests', last.state), last, last === tests.at(-1) ? last.names : [])); }
@@ -74,7 +79,7 @@ export function reportOf(job: Of, files: readonly Reviewed[]): Report | null {
   // ---- the list of what was asked for. It stands beside the report with a word for each line, so here are only numbers.
   const page = ran.findLast(r => r.what === 'page'), all = plan.length, mine = plan.filter(l => l.done && l.by === 'atlas'), bad = plan.filter(l => !l.done && l.failed), open = plan.filter(l => !l.done && !l.failed).length;
   const good = page ? (page.stale ? 0 : Math.min(page.passed ?? 0, mine.length)) : mine.filter(l => !/^before the last change: /.test(l.seen ?? '')).length, was = mine.length - good, word = plan.filter(l => l.done && l.by !== 'atlas').length;
-  const list = (what: string, n: number) => `${what}: ${n} of ${many(all, 'thing')} on the list.`, tell = (to: ReportLine[], what: string, n: number) => { to.push({ text: list(what, n), list: true }); };
+  const list = (what: string, n: number) => `${what}: ${n} of ${all} on the list.`, tell = (to: ReportLine[], what: string, n: number) => { to.push({ text: list(what, n), list: true }); };
   if (good === all && good) { passed.push({ text: ALL_WORK, list: true }); strong.push(ALL_WORK); }
   else if (good) { tell(passed, 'Atlas tried it and it works', good); part ||= list('Atlas tried it and it works', good); }
   if (bad.length && !page?.stale) tell(failed, 'Does not work', bad.length);
@@ -94,19 +99,21 @@ export function reportOf(job: Of, files: readonly Reviewed[]): Report | null {
   const seen = new Set([page?.command.split(', ') ?? [], plan.map(l => l.check?.page ?? '')].flat()), alone = tried ? [] : code.filter(f => PAGE.test(f.path) && f.change !== 'deleted' && !f.dir && !seen.has(f.path)).map(f => f.path);
   if (alone.length) unchecked.push({ text: alone.length === 1 ? 'Atlas did not try this page itself:' : 'Atlas did not try these pages itself:', names: alone.slice(0, 5) });
   if (!stale && said(/changed code after it last tried it/)) { stale = true; unchecked.push({ text: 'Code changed after it was last tried.' }); }
-  const last = Math.max(0, ...ran.filter(r => !r.stale).map(r => r.at)); if (last && (job.commandAt ?? 0) > last) unchecked.push({ text: 'A command ran after the last check. If it changed files, nobody checked that.' });
+  // Tests or a try on the page count here. A build after the command does not say that the work still does what it should.
+  const last = Math.max(0, ...(fresh.length || (page && !page.stale) ? ran.filter(r => r.what === 'tests' || r.what === 'page') : ran).filter(r => !r.stale).map(r => r.at)), since = !!last && (job.commandAt ?? 0) > last;
+  if (since) unchecked.push({ text: 'A command ran after the last check. If it changed files, nobody checked that.' });
   const early = !!job.result && job.result !== 'ok'; if (early) unchecked.push({ text: 'The answer ended early, so the work may not be finished.' });
 
   // ---- all of it in one line
   const cut = early ? ' The answer ended early.' : '';
   const [result, head]: [Report['result'], string] = failed.length ? ['failed', failed[0].text]
     : open || (bad.length && page?.stale) ? ['open', open ? list('Not confirmed', open) : 'Some things on the list did not work, and were not tried again.']
-      : strong.length ? [early ? 'partly' : 'checked', strong.slice(0, 2).join(' ') + cut]
+      : strong.length ? [early || since ? 'partly' : 'checked', strong.slice(0, 2).join(' ') + (since ? ' A command ran after that.' : '') + cut]
         : part ? ['partly', part + cut]
-          : stale ? ['unchecked', 'Files changed after the last check.' + cut]
+          : stale ? ['unchecked', LATER + cut]
             : code.length || (job.commandAt && !files.length) || word ? ['unchecked', (form ? form + ' Nobody tried the work yet.' : said(/check of the work did not finish/) ? 'The check did not finish.' : 'Nobody checked this yet.') + cut]
               : passed.length ? ['partly', passed[0].text + cut] : ['none', files.length ? 'No code changed, so there was nothing to check.' : 'Nothing was changed.'];
-  const blocker = blockerOf(tests, failed.length > 0 || stale, bad.length ? bad[0].what : '');
+  const blocker = blockerOf(tests.filter(r => !(whole?.state === 'passed' && r.at < whole.at)), failed.length > 0 || stale, bad.length ? bad[0].what : '');
   return { result, head, ...(blocker ? { blocker } : {}), changed: files.slice(0, MOST_FILES).map(({ path, change, was, dir }) => ({ path, change, ...(was ? { was } : {}), ...(dir ? { dir } : {}) })), ...(files.length > MOST_FILES ? { more: files.length - MOST_FILES } : {}), ...(job.commandAt ? { commands: true as const } : {}), passed, failed, unchecked };
 }
 

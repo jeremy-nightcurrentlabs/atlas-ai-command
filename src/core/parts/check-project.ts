@@ -60,7 +60,7 @@ export const part: Part = {
     /** The tests that failed in this answer and were taken away without having passed. */
     const gone = (job: Job): string[] => { try { return job.workspaceId ? tests.get(job.id)?.trail.gone(lookAt(job.workspaceId)) ?? [] : []; } catch { return []; } };
     /** For the report at the end of the answer (report.ts). */
-    const note = (ctx: ToolCtx, w: Workspace, r: Pick<Ran, 'what' | 'command' | 'scope'>, end: number | null, out: string, res?: Result) => {
+    const note = (ctx: ToolCtx, w: Workspace, r: Pick<Ran, 'what' | 'command' | 'scope'> & { began?: number }, end: number | null, out: string, res?: Result) => {
       const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id || r.command.split(/[\s"']+/).some(p => isTest(p) && mereTry(p))) return;
       const bad = end === null ? ended(out).filter(e => !e.ok).map(e => e.name) : [], tests = r.what === 'tests', state = end === null ? 'never ended' as const : end || res?.failed ? 'failed' as const : 'passed' as const;
       const faults = tests || end === null || state === 'passed' ? [] : problems(out, w.path);
@@ -169,7 +169,7 @@ export const part: Part = {
         const watch = args.watch?.length ? parseWatch(args.watch) : c.what === 'tests' && (args.only || args.failed) ? [] : undefined;
         const r = await door.run(args, w.id, c.command, args.timeoutSeconds ?? (args.only ? 60 : 300), ctx, c.from, undefined, watch);
         const e = r.ended, out = clean(r.tail(READ)), ran = `Ran: ${c.command}`;
-        const mine = { what: c.what, command: c.command, scope: c.what !== 'tests' || c.command === whole(w.id) ? 'all' as const : args.only ? 'some' as const : 'failed before' as const };
+        const mine = { began: e.startedAt, what: c.what, command: c.command, scope: c.what !== 'tests' || c.command === whole(w.id) ? 'all' as const : args.only ? 'some' as const : 'failed before' as const };
         // Only a run that came to an end says something about the code. Anything else is an error, so that it does not count as a try.
         if (e.state === 'timed-out') {
           // Some tests had ended: that is worth more than "nothing is known", and it names the one that hangs.
@@ -222,9 +222,9 @@ export const part: Part = {
         return known && [known, circling.find(Boolean)].filter(Boolean).join('\n');
       },
       /** For run_command: a model often runs all tests that way. */
-      saw(ctx: ToolCtx, workspaceId: string, command: string, out: string, exitCode: number) {
+      saw(ctx: ToolCtx, workspaceId: string, command: string, out: string, exitCode: number, began?: number) {
         const w = ws.get(workspaceId), res = read(clean(out), w.path), all = command.trim() === whole(workspaceId); heard = undefined;
-        const told = (what: What) => note(ctx, w, { what, command, scope: what !== 'tests' || bare(command) === whole(workspaceId) ? 'all' : 'some' }, exitCode, clean(out), res);
+        const told = (what: What) => note(ctx, w, { began, what, command, scope: what !== 'tests' || bare(command) === whole(workspaceId) ? 'all' : 'some' }, exitCode, clean(out), res);
         if (!res.found || (!exitCode && !res.passed)) {
           // Another check of the project, or tests of a kind Atlas cannot read: how the command ended says how it went.
           let what: What | undefined; try { what = projectOf(workspaceId).checks.find(c => forThisPc(c.command) === bare(command))?.what; } catch { /* no project to be read */ }

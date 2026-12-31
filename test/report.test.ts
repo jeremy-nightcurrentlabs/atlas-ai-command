@@ -33,6 +33,12 @@ test('a part of the tests is called a part, and what is older than the last chan
   assert.deepEqual([r.result, r.unchecked], ['checked', []], 'a run of all of them says more than an older one of a few');
   r = reportOf({ ran: [ran({ at: 5 })], commandAt: 9 }, files('a.js'))!;
   assert.equal(r.commands, true); assert.match(texts(r.unchecked)[0], /A command ran after the last check/);
+  assert.deepEqual([r.result, r.head], ['partly', 'All 12 tests passed. A command ran after that.'], 'nobody knows what it changed');
+  r = reportOf({ ran: [ran({ scope: 'some', state: 'failed', failed: 1, passed: undefined, names: ['x'], command: 'x' }), ran({ at: 2 })] }, files('a.js'))!;
+  assert.deepEqual([r.result, r.failed, r.blocker], ['checked', [], undefined], 'a wrong command first, or a repair by a command: all of them passed after it');
+  r = reportOf({ ran: [ran({ at: 1 }), ran({ scope: 'some', state: 'failed', failed: 1, command: 'x', at: 2 })] }, files('a.js'))!; assert.equal(r.result, 'failed', 'a failure after it stays one');
+  r = reportOf({ ran: [ran({ passed: 0, skipped: 2 })] }, files('a.js'))!;
+  assert.deepEqual([r.result, r.head, texts(r.unchecked)], ['unchecked', 'Nobody checked this yet.', ['0 tests passed, and 2 were skipped.']]);
 });
 
 test('a build or a type check alone never makes the work checked, and a page nobody tried is named', () => {
@@ -42,6 +48,7 @@ test('a build or a type check alone never makes the work checked, and a page nob
   assert.deepEqual([r.result, r.head], ['unchecked', 'Nobody checked this yet.']); assert.deepEqual(r.unchecked.at(-1)!.names, ['index.html']);
   r = reportOf({}, files('README.md'))!; assert.equal(r.result, 'none'); assert.deepEqual(r.unchecked, []);
   assert.deepEqual(['a.js', 'data.json', 'checkout.js', 'notes.md', 'debug.js', 'verify.html'].map(f => counts(f)), [true, true, true, false, false, false]);
+  assert.deepEqual(['words.txt', 'requirements.txt', 'LICENSE.txt', 'docs/notes.txt'].map(f => counts(f)), [true, true, false, false]);
 });
 
 test('the list: what Atlas tried, what only the model says, what is open and what is older', () => {
@@ -49,11 +56,11 @@ test('the list: what Atlas tried, what only the model says, what is open and wha
   let r = reportOf({ plan: [mine], ran: [page()] }, files('i.html'))!;
   assert.deepEqual([r.result, r.head], ['checked', 'Everything on the list works on the page. Atlas tried it.']); assert.deepEqual(texts(r.unchecked), ['No tests were run.']);
   r = reportOf({ plan: [mine, { ...mine, what: 'b' }, { what: 'c', done: true, seen: 'read' }], ran: [page()] }, files('i.html'))!;
-  assert.equal(r.result, 'partly'); assert.ok(texts(r.unchecked).some(t => /^Worked before the last change, and not tried again since: 1 of 3 things on the list/.test(t))); assert.ok(texts(r.unchecked).some(t => /^Only the model says/.test(t)));
-  r = reportOf({ plan: [mine, { what: 'b', done: false }], ran: [page()] }, files('i.html'))!; assert.deepEqual([r.result, r.head], ['open', 'Not confirmed: 1 of 2 things on the list.']);
+  assert.equal(r.result, 'partly'); assert.ok(texts(r.unchecked).some(t => /^Worked before the last change, and not tried again since: 1 of 3 on the list/.test(t))); assert.ok(texts(r.unchecked).some(t => /^Only the model says/.test(t)));
+  r = reportOf({ plan: [mine, { what: 'b', done: false }], ran: [page()] }, files('i.html'))!; assert.deepEqual([r.result, r.head], ['open', 'Not confirmed: 1 of 2 on the list.']);
   const bad = { what: 'Stop stops it', done: false, failed: 'nothing changed' };
   r = reportOf({ plan: [mine, bad], ran: [page({ state: 'failed', failed: 1 })] }, files('i.html'))!;
-  assert.deepEqual([r.result, r.head, r.blocker], ['failed', 'Does not work: 1 of 2 things on the list.', 'What does not work: "Stop stops it".']);
+  assert.deepEqual([r.result, r.head, r.blocker], ['failed', 'Does not work: 1 of 2 on the list.', 'What does not work: "Stop stops it".']);
   r = reportOf({ plan: [mine, bad], ran: [page({ state: 'failed', failed: 1, stale: true })] }, files('i.html'))!; assert.deepEqual([r.result, r.passed], ['open', []]);
 });
 
@@ -108,6 +115,16 @@ test('a real answer: what ran is remembered with the job, helpers count, and the
     core.jobs.live.set('parent', { id: 'parent' } as any); const ctx = { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: w.id, jobId: 'child', root: 'parent' };
     await core.tools.call({ id: 'h1', name: 'check_project', args: {} }, ctx); const p: any = core.jobs.live.get('parent'); assert.equal(p.ran[0].state, 'passed');
     await core.tools.call({ id: 'h2', name: 'write_file', args: { path: 'calc.js', content: 'exports.add = () => 0;\n' } }, ctx); assert.equal(p.ran[0].stale, true); core.jobs.live.delete('parent');
+  } finally { await rig.close(); }
+});
+
+test('a file changed while the tests ran: the run may have seen the old one', async () => {
+  const rig = await makeRig(); try {
+    const { jobs } = rig.core, job: any = { id: 'j' }, r = { what: 'tests' as const, command: 'npm test', scope: 'all' as const, state: 'passed' as const, passed: 3 }; jobs.live.set('j', job);
+    jobs.saw('j', { ...r, began: Date.now() }); assert.equal(job.ran[0].stale, undefined);
+    const began = Date.now(); jobs.outdate('j', 'README.md'); jobs.saw('j', { ...r, began }); assert.equal(job.ran[0].stale, undefined);
+    jobs.outdate('j', 'calc.js'); jobs.saw('j', { ...r, began }); assert.equal(job.ran[0].stale, true); assert.equal(job.ran[0].began, undefined);
+    jobs.saw('j', { ...r, began: Date.now() + 5 }); assert.equal(job.ran[0].stale, undefined); jobs.live.delete('j');
   } finally { await rig.close(); }
 });
 
