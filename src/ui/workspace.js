@@ -241,9 +241,9 @@ async function openWorkspace(id, force) {
   if (!force && id === st.id) return;
   if (st.tabs.some(t => t.dirty) && !(await confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving'))) { renderPicker(); return; }
   if (showing !== id) {
-    if (showing) talks.set(showing, { turns: st.ask.turns, jobId: st.ask.jobId, stopSince: st.ask.stopSince, typed: els.askForm?.querySelector('textarea')?.value || '' });
+    if (showing) talks.set(showing, { turns: st.ask.turns, jobId: st.ask.jobId, stopSince: st.ask.stopSince, typed: els.askForm?.querySelector('textarea')?.value || '', heard: askVoice.heard() });
     const was = talks.get(id); talks.delete(id);
-    Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || '';
+    Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || ''; askVoice.mark(was?.heard);
   }
   if (showing !== id) pointClear();      // what was pointed at belongs to the workspace it was seen in
   st.id = id; showing = id; askVoice.moved();
@@ -349,7 +349,7 @@ function applyCols() {
 
 function setCols(change) {
   Object.assign(cols, change);
-  if (change.askShut) cols.askWide = false;
+  if (change.askShut) { cols.askWide = false; askVoice.moved(); }      // nobody is listened to where that is not seen
   window.atlasKeep.set('atlas.ws.cols', JSON.stringify(cols));
   applyCols();
   renderAskHead();

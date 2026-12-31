@@ -29,11 +29,12 @@ const tone = Buffer.from(wav([Float32Array.from({ length: 16_000 }, (_, i) => Ma
 /** A program that opens archives like the real one and says what it is told to. A sound with a mark in it makes it slow, or end. */
 function standIn(dir: string) {
   const f = path.join(dir, 'worker.ts');
-  fs.writeFileSync(f, `import { takeOut } from ${JSON.stringify(new URL('../src/core/speech/bunzip.ts', import.meta.url).href)};
+  fs.writeFileSync(f, `import fs from 'node:fs';
+import { takeOut } from ${JSON.stringify(new URL('../src/core/speech/bunzip.ts', import.meta.url).href)};
 process.on('disconnect', () => process.exit(0));
 process.on('message', (m: any) => {
   if (m.unpack) { takeOut(m.unpack.archive, m.unpack.dest, m.unpack.want, percent => process.send!({ percent })); process.send!({ done: true }); }
-  else if (m.load) process.send!({ done: true });
+  else if (m.load) setTimeout(() => process.send!({ done: true }), fs.existsSync(m.load.dir + '/slow') ? 1500 : 0);
   else if (m.sound[44] === 1) process.exit(3);
   else if (m.sound[44] !== 2) process.send!({ id: m.id, text: '.yes ' + m.sound.length + ' ' + Object.keys(process.env).sort().join(',') });
 });
@@ -73,7 +74,7 @@ test('it is downloaded once, carries on after a break, and a wrong file is never
     const { speech, root } = make(s.url); assert.equal(speech.installed(), false); s.how.cut = 500;
     const both = [speech.install(), speech.install()]; await Promise.all(both); assert.equal(speech.installed(), true); assert.deepEqual(s.seen, [undefined, 'bytes=500-']); assert.deepEqual(fs.readdirSync(root), ['tiny'], 'the archive is not kept');
     assert.equal(speech.view().doing, ''); await speech.install(); assert.equal(s.seen.length, 2, 'nothing more is downloaded');
-    fs.appendFileSync(path.join(root, 'tiny', 'tokens.txt'), 'x'); assert.equal(speech.installed(), false, 'a file that is not whole does not count'); speech.remove(); assert.equal(fs.existsSync(root), false);
+    fs.appendFileSync(path.join(root, 'tiny', 'tokens.txt'), 'x'); assert.equal(speech.installed(), false, 'a file that is not whole does not count'); await speech.remove(); assert.equal(fs.existsSync(root), false);
     s.how.body = Buffer.from(ARCHIVE); s.how.body[700] ^= 1; await assert.rejects(speech.install(), /refused and deleted/); assert.equal(speech.installed(), false); assert.deepEqual(fs.readdirSync(root), []); assert.match(speech.view().problem, /refused/);
     s.how.body = Buffer.concat([ARCHIVE, ARCHIVE]); await assert.rejects(speech.install(), /larger than it should be/); s.how.code = 404; await assert.rejects(speech.install(), /answered 404/); speech.stop();
     await assert.rejects(make(s.url, { may: () => false }).speech.install(), /turned off/); await assert.rejects(make(s.url, { build: null }).speech.install(), /no speech to text/);
@@ -89,6 +90,7 @@ test('the program beside Atlas knows nothing, ends when it is not needed, and st
     const stop = new AbortController(), p = speech.write(marked(2), stop.signal); setTimeout(() => stop.abort(), 100); await assert.rejects(p); assert.equal(speech.view().loaded, false);
     await speech.write(tone, never); await until(() => !speech.view().loaded, 5000, 'it to end by itself');
     const held = speech.write(marked(2), never); setTimeout(() => { open = false; }, 100); await assert.rejects(held, /ended/); assert.equal(speech.view().loaded, false); speech.stop(); await assert.rejects(speech.write(tone, never), /closing/);
+    const slow = make(s.url); await slow.speech.install(); fs.writeFileSync(path.join(slow.root, 'tiny', 'slow'), ''); const t = Date.now(); await assert.rejects(slow.speech.write(tone, AbortSignal.timeout(200))); assert.ok(Date.now() - t < 1000, 'whoever leaves does not wait for the model'); assert.match(await slow.speech.write(tone, never), /yes/); slow.speech.stop();
     const full = make(s.url, { free: () => 5e8 }); await full.speech.install(); await assert.rejects(full.speech.write(tone, never), /1.3 GB of ordinary memory/); full.speech.stop();
   } finally { s.close(); }
 });
@@ -120,5 +122,5 @@ test('every kind of computer has the engine, with the fingerprint of each file, 
 
 test('in the Workspace spoken words wait in the box, and a spoken yes starts no plan', () => {
   const ws = fs.readFileSync(path.join(ROOT, 'src/ui/workspace.js'), 'utf8'), box = /askVoice = talkBox\(\{(.*?)\}, live\)/.exec(ws)![1];
-  assert.ok(!/\bsend\b/.test(box), 'the box is never sent by the microphone'); assert.match(ws, /askVoice\.heard\(\) && flows\.waiting\(st\.ask\) && saysGo\(input\.value\)/); assert.ok(!/onsubmit = [^\n]*\bask\(/.test(ws), 'both ways to send go through that check');
+  assert.ok(!/\bsend\b/.test(box), 'the box is never sent by the microphone'); assert.match(ws, /askVoice\.heard\(\) && flows\.waiting\(st\.ask\) && saysGo\(input\.value\)/); assert.match(ws, /heard: askVoice\.heard\(\) \}\);/); assert.match(ws, /askVoice\.mark\(was\?\.heard\)/); assert.ok(!/onsubmit = [^\n]*\bask\(/.test(ws), 'both ways to send go through that check');
 });

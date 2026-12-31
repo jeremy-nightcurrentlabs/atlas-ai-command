@@ -152,7 +152,7 @@ export function talkBox(box, l) {
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && state && !document.querySelector('dialog[open]')) { e.preventDefault(); cancel(); } });
   }
   watchers.add(() => drawBar(me)); drawBar(me);
-  return { button: me.button, bar: me.bar, /** Did a machine write some of what is in the box? */ heard: () => me.byVoice && !!me.input()?.value.trim(), sent: () => { me.byVoice = false; },
+  return { button: me.button, bar: me.bar, /** Did a machine write some of what is in the box? */ heard: () => me.byVoice && !!me.input()?.value.trim(), sent: () => { me.byVoice = false; }, /** Words that were put away come back, with what was known about them. */ mark: on => { me.byVoice = !!on; },
     /** The box belongs to something else now: what is being said was not meant for that. */ moved: () => { if (c === me) leave(); } };
 }
 const onHome = () => location.hash === HERE;

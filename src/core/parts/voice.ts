@@ -63,7 +63,7 @@ function install(d: PartDeps) {
       const late = AbortSignal.timeout(WAIT_MS);
       try { return heardWords(await speech.write(sound, AbortSignal.any([gone, late]))); }
       catch (e) {
-        if ((e as any).plain) throw d.fail(503, (e as Error).message); if (late.aborted) throw d.fail(504, 'This took too long. Try a shorter sentence.');
+        if ((e as any).plain) throw d.fail(503, (e as Error).message); if (late.aborted) speech.drop(); if (late.aborted) throw d.fail(504, 'This took too long. Try a shorter sentence.');
         if (!gone.aborted) log('voice', 'speech could not be written down: ' + (e as Error).message);
         throw governor.isOpen() ? d.fail(502, 'Speech to text stopped before it was done. Try again.') : d.fail(409, 'Atlas was put on hold.');
       }
@@ -108,7 +108,7 @@ function install(d: PartDeps) {
       void speech.install().then(() => { core.store.logChange('owner', 'Speech to text installed', null, null); d.changed(); }, () => { /* said in the view */ }); return view();
     },
     'POST /api/home-voice/get/stop': () => { speech.cancel(); return view(); },
-    'POST /api/home-voice/get/remove': (req: any) => { d.pin(req); try { speech.remove(); } catch (e) { throw d.fail(409, (e as Error).message); } store.logChange('owner', 'Speech to text removed', null, null); d.changed(); return view(); },
+    'POST /api/home-voice/get/remove': async (req: any) => { d.pin(req); try { await speech.remove(); } catch (e) { throw d.fail(409, (e as Error).message); } store.logChange('owner', 'Speech to text removed', null, null); d.changed(); return view(); },
     /** Somebody has begun to talk: what is needed is loaded meanwhile. */
     'POST /api/home-voice/warm': () => { if (listener() === OWN && governor.isOpen()) speech.warm().catch(() => { /* said when the words are asked for */ }); return view(); },
     'POST /api/home-voice/hear': async (req: any, res: any) => {

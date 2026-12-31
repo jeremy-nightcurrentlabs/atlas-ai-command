@@ -32,6 +32,11 @@ export const MODEL: SpeechModel = {
 };
 /** Ordinary memory it takes while it is loaded, measured with a minute of speech, and a little more. */
 const NEED_BYTES = 1.3e9;
+const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
+/** Windows does not move a folder while something looks into it, such as a virus scanner. That passes. */
+async function moved(from: string, to: string) {
+  for (let n = 0; ; n++) try { fs.renameSync(from, to); return; } catch (e) { if (n >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes((e as any).code)) throw e; await new Promise(r => { setTimeout(r, 500); }); }
+}
 const WORKER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'worker.ts');
 
 export type SpeechView = { possible: boolean; installed: boolean; loaded: boolean; name: string; licence: string; bytes: number; doing: '' | 'download' | 'check' | 'unpack'; percent: number | null; problem: string };
@@ -74,7 +79,7 @@ export class Speech {
     const s = fs.statfsSync(this.root), free = s.bavail * s.bsize, need = m.bytes - size() + Object.values(m.files).reduce((a, x) => a + x.bytes, 0) + 50e6;
     if (free < need) throw new Error(`There is not enough room on the disk: this needs ${(need / 1e9).toFixed(1)} GB and ${(free / 1e9).toFixed(1)} GB is free.`);
     this.say('download', Math.floor(size() / m.bytes * 100));
-    if (!installedExe(this.o.paths, build)) await installBuild(this.o.paths, build, x => { log('engines', x); });      // it comes with Atlas; a copy of the source code may lack it
+    if (!installedExe(this.o.paths, build)) await installBuild(this.o.paths, build, x => { log('engines', x); }, undefined, signal);      // it comes with Atlas; a copy of the source code may lack it
     signal.throwIfAborted();
     // A connection that breaks off is taken up again where it was.
     for (let failed = 0; size() < m.bytes;) {
@@ -94,9 +99,9 @@ export class Speech {
       try { await this.answer(w, { unpack: { archive: file, dest: fresh, want: Object.fromEntries(Object.entries(m.files).map(([f, x]) => [f, x.bytes])) } }, undefined, p => { this.say('unpack', p); }); } finally { signal.removeEventListener('abort', stop); stop(); }
       this.say('check');
       for (const [f, x] of Object.entries(m.files)) if (await sha256File(path.join(fresh, f)) !== x.sha256) throw new Error('Unpacking went wrong. Press Download to try again.');
-      signal.throwIfAborted(); this.drop(); fs.rmSync(this.dir, { recursive: true, force: true }); fs.renameSync(fresh, this.dir);
+      signal.throwIfAborted(); await this.end(); fs.rmSync(this.dir, GONE); await moved(fresh, this.dir);
       fs.writeFileSync(path.join(this.dir, '.installed'), JSON.stringify({ sha256: m.sha256, at: new Date().toISOString() })); fs.rmSync(file, { force: true });
-    } finally { fs.rmSync(fresh, { recursive: true, force: true }); }
+    } finally { fs.rmSync(fresh, GONE); }
   }
   private async fetch(file: string, have: number, signal: AbortSignal) {
     const m = this.model, final = (t: string) => Object.assign(new Error(t), { final: true }), stuck = new AbortController(); let timer = setTimeout(() => { stuck.abort(); }, 60_000);
@@ -111,9 +116,9 @@ export class Speech {
       if (got < m.bytes) throw new Error('short');
     } finally { clearTimeout(timer); }
   }
-  remove() {
+  async remove() {
     if (this.now) throw new Error('It is being downloaded right now. Stop that first.');
-    this.drop(); try { fs.rmSync(this.root, { recursive: true, force: true }); } catch { throw new Error('It is in use right now. Try again in a moment.'); }
+    await this.end(); try { fs.rmSync(this.root, GONE); } catch { throw new Error('It is in use right now. Try again in a moment.'); }
     this.problem = ''; this.o.tell?.();
   }
 
@@ -137,9 +142,10 @@ export class Speech {
   /** Loads the model, so that the words come quicker. */
   warm(): Promise<ChildProcess> {
     if (this.closed) return Promise.reject(new Error('Atlas is closing.'));
-    if (this.ready) return this.ready;
-    const free = (this.o.free ?? os.freemem)(); if (free < NEED_BYTES) return Promise.reject(Object.assign(new Error(`Writing down speech needs ${(NEED_BYTES / 1e9).toFixed(1)} GB of ordinary memory, and ${(free / 1e9).toFixed(1)} GB is free. Close a program, or let a model rest, and try again.`), { plain: true }));
-    const c = this.child = this.start(), engine = installedExe(this.o.paths, this.build!)!; this.used = Date.now();
+    this.used = Date.now(); if (this.ready) return this.ready;
+    // A Mac counts only what is wholly unused, which is little on a healthy one. It is not asked.
+    const free = (this.o.free ?? (() => (process.platform === 'darwin' ? Infinity : os.freemem())))(); if (free < NEED_BYTES) return Promise.reject(Object.assign(new Error(`Writing down speech needs ${(NEED_BYTES / 1e9).toFixed(1)} GB of ordinary memory, and ${(free / 1e9).toFixed(1)} GB is free. Close a program, or let a model rest, and try again.`), { plain: true }));
+    const c = this.child = this.start(), engine = installedExe(this.o.paths, this.build!)!;
     c.once('exit', () => { if (this.child === c) this.forget(); });
     this.clock ??= setInterval(() => { if (!this.o.open() || (!this.working && Date.now() - this.used > (this.o.idleMs ?? 5 * 60_000))) this.drop(); }, 1000).unref();
     const mine: Promise<ChildProcess> = this.answer(c, { load: { engine, dir: this.dir, threads: Math.max(1, Math.min(6, os.availableParallelism() >> 1)) } }).then(() => c, e => { c.kill('SIGKILL'); if (this.child === c) this.forget(); throw e; });
@@ -148,13 +154,16 @@ export class Speech {
   private forget() { this.child = null; this.ready = null; if (this.clock) clearInterval(this.clock); this.clock = null; }
   /** Ends the program. Whoever waits for words is told. */
   drop() { const c = this.child; this.forget(); c?.kill('SIGKILL'); }
+  /** The same, and waits until it has let go of its files. */
+  private async end() { const c = this.child, over = c && c.exitCode === null && c.signalCode === null ? new Promise(r => { c.once('exit', r); setTimeout(r, 5000).unref(); }) : null; this.drop(); await over; }
   stop() { this.closed = true; this.cancel(); this.drop(); }
 
   /** What was said, in words. The sound is a WAV file that was checked before. */
   async write(sound: Buffer, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted(); this.working++;
     try {
-      const c = await this.warm(); signal.throwIfAborted();
+      // Whoever leaves while it loads does not wait for that. It may finish, for the next time.
+      const c = await Promise.race([this.warm(), new Promise<never>((_, bad) => { signal.addEventListener('abort', () => { bad(signal.reason); }, { once: true }); })]); signal.throwIfAborted();
       // Nothing can be taken back once it works, so a person who leaves ends the program.
       const leave = () => { if (this.child === c) this.drop(); }; signal.addEventListener('abort', leave, { once: true }); const id = ++this.n;
       try { return String((await this.answer(c, { id, sound }, id)).text ?? ''); } finally { signal.removeEventListener('abort', leave); }
