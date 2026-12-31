@@ -92,7 +92,7 @@ test('a whole path, a web address or the name of the project in front is underst
     core.tools.on('ask', (id: string) => { setImmediate(() => core.tools.answer(id, true)); });
     const ctx: any = { userId: 'owner', isOwner: true, space: 'workspace', signal: new AbortController().signal, workspaceId: w.id, jobId: 'p1' }; let n = 0;
     const call = (name: string, args: any, c = ctx) => core.tools.call({ id: `p${++n}`, name, args }, c);
-    for (const p of [path.join(dir, 'index.html'), `file://${dir}/index.html`, 'https://localhost:3000/index.html?x=1#a', 'My site/index.html', 'site/index.html', '/workspace/index.html', '/home/someone/site/index.html', 'C:\\Users\\someone\\site\\index.html', '../index.html', '`index.html`']) {
+    for (const p of [path.join(dir, 'index.html'), `file://${dir}/index.html`, 'https://localhost:3000/index.html?x=1#a', 'My site/index.html', 'site/index.html', '/workspace/index.html', '/home/you/site/index.html', 'C:\\Users\\you\\site\\index.html', '../index.html', '`index.html`']) {
       const r = await call('read_file', { path: p }); assert.match(r.text, /1: <h1>Tap dance/, p); assert.match(r.text, /done with "index\.html"/, p); assert.equal(r.path, 'index.html', p);
     }
     let r = await call('edit_file', { path: 'https://atlas.example/index.html', find: 'Tap dance', replace: 'Tap company' }); assert.match(r.text, /^Changed index\.html/); assert.match(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), /Tap company/);
