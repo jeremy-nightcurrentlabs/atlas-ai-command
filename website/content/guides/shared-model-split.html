@@ -14,15 +14,16 @@
 </ul>
 
 <h2 id="setup">Set it up</h2>
-<p>One PC lends its card, and the other uses it. Both owners have to say yes. Call them the big PC, where you download and use the model, and the helper, which lends its card.</p>
+<p>{{since:0.1.0-beta.10}} One PC lends its card, and the other uses it. Both owners have to say yes. Call them the big PC, where you download and use the model, and the helper, which lends its card.</p>
 <ol class="steps">
-<li><p>On the helper, open <b class="ui">People</b>, <b class="ui">Pool</b>, and find <b class="ui">Shared Model Split</b>. People is in the menu under <b class="ui">More</b>.</p></li>
-<li><p>Under <b class="ui">Lend this graphics card</b>, tick the line with the name of the big PC. Read the warning and press <b class="ui">Yes, lend it</b>.</p></li>
-<li><p>On the big PC, open the same place. Tick <b class="ui">Let big models on this PC use the graphics cards of my other PCs</b>.</p></li>
-<li><p>You now read how much this PC has to use, and how much each helper has to lend.</p></li>
-<li><p>On the big PC, open <b class="ui">Brains</b>, <b class="ui">Models</b>. Models that are possible now are marked <b class="ui">Runs with your other PCs</b>. Download one and use it like any other. The helper needs no copy.</p></li>
+<li><p>On the helper, open <b class="ui">Brains</b>, <b class="ui">Across PCs</b>.</p></li>
+<li><p>Under <b class="ui">Lend this graphics card</b>, tick the big PC. Read the warning and press <b class="ui">Yes, lend it</b>.</p></li>
+<li><p>On the big PC, open the same page. Under <b class="ui">Which PCs run it?</b>, tick one PC or several. Beside each one you read how much of its card is free for you, or why it cannot help now.</p></li>
+<li><p>Under <b class="ui">What you can run together</b> stand the models that are possible now. Press the button below them, download one, and use it like any other. The helper needs no copy.</p></li>
 </ol>
-{{shot:share-split|Shared Model Split, turned on: what this PC has to use, two other PCs that lend their graphics memory, and one that lends nothing|The other PCs lend their graphics memory only after their owners said yes.}}
+{{shot:share-split|One model on several PCs: this PC and two other PCs are ticked and say how much of their graphics cards is free, and a fourth PC that does not lend yet has the button Ask to share|A PC lends its graphics memory only after its owner said yes.}}
+<p>You can also ask from your own PC. Press <b class="ui">Ask to share</b> beside a PC that does not lend yet, choose <b class="ui">Its graphics card</b>, and press <b class="ui">Send the request</b>. Its owner sees who asks, and can decline, or lend the card for an hour, for 8 hours or until they turn it off. After a yes, that PC is ticked for you.</p>
+<p>Atlas uses as few of the ticked PCs as the model needs. It never uses one that is not ticked.</p>
 <div class="note warn"><strong>Lend only to a PC you trust fully</strong><p>The program that lends the card was not made to stand up to a hostile owner. Someone who controls the other PC and means harm could use it to break into yours. The lending PC gets numbers worked out from your words, and a skilled owner could work some of the words back.</p></div>
 
 <h2 id="expect">What to expect</h2>
@@ -30,11 +31,11 @@
 <p>A card is lent to one PC at a time. A model that needs other PCs cannot be used by PCs that are guests of yours.</p>
 
 <h2 id="back">Take a card back</h2>
-<p>The owner of a lent card can take it back at any moment. On the helper, press <b class="ui">Take it back now</b> under <b class="ui">Shared Model Split</b>. <b class="ui">Pause</b> and <b class="ui">Stop</b> on the owner switch do the same, and so does a card that gets too hot.</p>
+<p>The owner of a lent card can take it back at any moment. On the helper, open <b class="ui">Brains</b>, <b class="ui">Across PCs</b>, and press <b class="ui">Take it back now</b>. <b class="ui">Pause</b> and <b class="ui">Stop</b> on the owner switch do the same, and so does a card that gets too hot.</p>
 <p>You rarely need to. When the helper's owner has work waiting for the card, the loan ends by itself at the next quiet moment.</p>
 
 <h2 id="wrong">If it does not work</h2>
-<details id="does-not-lend"><summary>A PC "does not lend its graphics card to this PC"</summary><p>Its owner has not ticked your PC yet. That is step 2, on the helper.</p></details>
+<details id="does-not-lend"><summary>A PC "does not lend you its graphics card yet"</summary><p>Its owner has not said yes. Do step 2 on the helper, or press <b class="ui">Ask to share</b> beside it.</p></details>
 <details id="other-version"><summary>A PC "has another version of Atlas"</summary><p>Bring both to the same version. See <a href="/guides/updates.html">Updating Atlas</a>.</p></details>
 <details id="in-use"><summary>The graphics card of the other PC "is in use just now"</summary><p>It is working on something else, or is paused. Try again when that is done.</p></details>
 <details id="no-card"><summary>"This PC has no graphics card that Atlas can measure"</summary><p>This PC cannot take part. It can still <a href="/guides/mesh.html">send whole requests</a> to your other PCs.</p></details>
