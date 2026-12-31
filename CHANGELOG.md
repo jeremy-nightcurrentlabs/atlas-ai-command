@@ -10,6 +10,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 ## Next
 
 - **Every coding task ends with a short report:** Atlas itself says what changed, what passed, what failed and what nobody checked, and whether all tests ran or only some. When a repair did not work out, it says which test kept failing and what was tried.
+- **Small models get their changes into the file:** when a model gives the whole path on the PC or a web address for a file of the project, Atlas takes the file it means, and otherwise tells it which files there are. After a second change that did not work, the model may name the lines by number instead of copying them.
 - **Project notes in the Workspace:** see, correct or begin the notes that Atlas reads before every task, with a warning when they are too long to be read whole.
 - **One model on several PCs, easy to find:** Brains has a new page, Across PCs. Tick which linked PCs run a big model together, one or several, see how much room each has, and see what they can run. The Models screen can list only those models. Lending your own card stands there too.
 - **Ask another PC to share:** press "Ask to share" beside a linked PC and ask for its graphics card, or that it takes your requests. Its owner sees who asks for what at the top of their Atlas, with Decline and Allow, and lends the card for 1 hour, 8 hours or always. Both PCs need this version.
