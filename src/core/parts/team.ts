@@ -163,6 +163,13 @@ function install(d: PartDeps) {
     return id && !(t.online === 'never' && online(brains.get(id))) ? id : fallbackId;
   };
   core.parts.team = { get, brainFor, allowed, still, note, online: (id: string) => online(brains.get(id)),
+    /** For a second opinion (parts/online-review.ts), which has a yes of its own: may this model get code of this project at all, whatever the owner would say? '': it may, or the reason. */
+    async blocked(wsId: string, id: string, ctx: ToolCtx): Promise<string> {
+      const b = fits(id); if (!b) return 'it is not there any more';
+      const no = await goesOut(b) ? barrier(wsId, ctx) : ''; if (no) return no;
+      try { await safety.allowBrain(b); return ''; } catch { return 'your safety setting does not allow it'; }
+    },
+    choices: () => Promise.all(brains.list().filter(b => fits(b.row.id)).map(async b => { const out = await goesOut(b); return { id: b.row.id, name: b.row.name, online: out, company: out ? companyOf(b) : '' }; })),
     /** Work in several answers: it begins, or one more answer (jobId) belongs to it. It is over with tools.jobEnded(flowId). */
     joins(flowId: string, jobId?: string) { flows.add(flowId); if (jobId) partOf.set(jobId, flowId); },
     /** The owner pressed a button that starts a part anew, so what got no yes before may be asked again. */
@@ -225,7 +232,7 @@ function install(d: PartDeps) {
   // ---------- for the screens
 
   const place = (id: string) => { const w = core.workspaces.list().find(x => x.id === id); if (!w) throw fail(404, 'That workspace does not exist'); return w; };
-  const view = async (wsId: string) => ({ team: get(wsId), choices: await Promise.all(brains.list().filter(b => fits(b.row.id)).map(async b => { const out = await goesOut(b); return { id: b.row.id, name: b.row.name, online: out, company: out ? companyOf(b) : '' }; })) });
+  const view = async (wsId: string) => ({ team: get(wsId), choices: await core.parts.team.choices() });
   routes['GET /api/team/([\\w-]+)'] = (_q, _r, _u, m) => { place(m[1]); return view(m[1]); };
   routes['PUT /api/team/([\\w-]+)'] = async (req, _r, _u, m) => {
     const b = await readJson(req), w = place(m[1]), next = get(w.id);

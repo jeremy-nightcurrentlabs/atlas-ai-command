@@ -25,7 +25,7 @@ const CORE = ['adapters', 'parts/adapters', 'amd', 'api', 'catalog', 'chromium',
   'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'proof/strength', 'report', 'speech/speech'];
 // These tell people things on the screens, and also hold what a model is told or what Atlas writes in a chat. NOT_SHOWN takes that out.
 const MIXED = ['channels/apps', 'channels/discord', 'channels/telegram', 'answers', 'before-command', 'brains/online', 'brains/online-shared', 'flows', 'home/checkins', 'home/devices', 'home/memory', 'home/papers', 'home/pdf', 'home/routines', 'home/voice',
-  ...['chat-apps', 'checkins', 'devices', 'files', 'flows', 'ide', 'memory', 'online', 'routines', 'tasks', 'team', 'voice'].map(f => 'parts/' + f)];
+  ...['chat-apps', 'checkins', 'devices', 'files', 'flows', 'ide', 'memory', 'online', 'online-review', 'routines', 'tasks', 'team', 'voice'].map(f => 'parts/' + f)];
 const NOT_SHOWN = new RegExp([String.raw`(?:^|\s)\.(?!\.)[a-z]+\b`, String.raw`^(?:\[|- |\{%|\{1\}\(|\{1\} In this step|\{1\} Tell me|\{1\}: \{2\} \(switched)`, String.raw`\b(?:list_routines|home_devices|home_device_set|show_changes|read_file)\b`,
   '^(?:You are |You see |You keep |You can see and use |What files and pages |First look |Find the cause first|Look for what |Find out how |Read only what |The person |Repair the cause|Change how |Write tests, in |Explain this project to |Explain a hard |Nothing has changed since |'
   + 'Look over this |Go through |Think through |Name (?:only|at most) |End with |Use plain |Your answer was cut |Asks a stronger |The expert |There is no expert |Write the question |Up to \\{1\\} files|The whole question|Files cannot be read here|A scheduled request may |When something has to |'

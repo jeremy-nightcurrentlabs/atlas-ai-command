@@ -39,6 +39,14 @@ function isAccount(s: string): boolean {
 }
 const me = (() => { try { return os.userInfo().username; } catch { return ''; } })();
 
+/** Only keys and passwords, for code that is about to leave this PC (see review.ts). Everything else stays, or whoever reads the code would find faults that are not in it. */
+export function withoutKeys(text: string): { text: string; found: number } {
+  let s = text; for (const [what, by] of KEYS) s = s.replace(what, by);
+  s = mask(s);
+  const n = (t: string) => t.match(/\[hidden\]/g)?.length ?? 0;
+  return { text: s, found: Math.max(0, n(s) - n(text)) };
+}
+
 /** The text without keys, passwords, mail addresses, phone, card, bank and social security numbers, internet addresses of computers, and names of user folders. */
 export function clean(text: string): string {
   let s = text; for (const [what, by] of KEYS) s = s.replace(what, by);
