@@ -85,7 +85,11 @@ test('the program beside Atlas knows nothing, ends when it is not needed, and st
   const s = await shop(); let open = true;
   try {
     const { speech } = make(s.url, { idleMs: 1200, open: () => open }); await speech.install(); assert.equal(speech.view().loaded, false);
-    const text = await speech.write(tone, never); assert.match(text, new RegExp(`^\\.yes ${tone.length} `)); assert.ok(!/TOKEN|HOME|PATH|USER/.test(text), text); assert.equal(speech.view().loaded, true);
+    const text = await speech.write(tone, never); assert.match(text, new RegExp(`^\\.yes ${tone.length} `)); 
+    // Windows cannot start a program without these, so Node.js adds them by itself.
+    const own = process.platform === 'win32' ? /^(?:HOMEDRIVE|HOMEPATH|LOGONSERVER|PATH|SYSTEMDRIVE|SYSTEMROOT|TEMP|USERDOMAIN|USERNAME|USERPROFILE|WINDIR)$/i : /^(?!)/;
+    assert.deepEqual(text.split(' ')[2].split(',').filter(n => !own.test(n) && !['ELECTRON_RUN_AS_NODE', 'NODE_NO_WARNINGS', 'SystemRoot'].includes(n)), [], text);
+    assert.equal(speech.view().loaded, true);
     await assert.rejects(speech.write(marked(1), never), /ended/); assert.match(await speech.write(tone, never), /yes/);
     const stop = new AbortController(), p = speech.write(marked(2), stop.signal); setTimeout(() => stop.abort(), 100); await assert.rejects(p); assert.equal(speech.view().loaded, false);
     await speech.write(tone, never); await until(() => !speech.view().loaded, 5000, 'it to end by itself');
