@@ -12,7 +12,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { FORMS, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
 import { PAGE_FORM, PROGRAM_FORM, alike, flat, formOf, given, openIn, openWords, planText, rowsFrom, same, setAside, wishes, type Forms, type Row } from '../gate.ts';
-import { MOST_WISHES, kindOf, lineOf, wishesOf } from '../wishes.ts';
+import { MOST_WISHES, kindOf, lineOf, oneChange, wishesOf } from '../wishes.ts';
 import { asked as wordsOf } from './first-look.ts';
 
 /** Begins what is said when Atlas ran the checks of the list by itself after a change. */
@@ -292,7 +292,7 @@ function install(d: PartDeps) {
   const put = (job: Job, sure = false): boolean => {
     if (job.plan || job.helperOf || job.role || job.userId !== 'owner' || !job.workspaceId || !(job.useTools === true || (Array.isArray(job.useTools) && job.useTools.includes('keep_plan')))) return false;
     try { if (!core.workspaces.get(job.workspaceId).write) return false; } catch { return false; }
-    const text = said(job).join('\n\n'), kind = kindOf(text), list = kind === 'talk' || (sure && kind !== 'work') ? [] : wishesOf(text); if (list.length < 3) return false;
+    const text = said(job).join('\n\n'), kind = kindOf(text), list = kind === 'talk' || (sure && kind !== 'work') || oneChange(text) ? [] : wishesOf(text); if (list.length < 3) return false;
     job.plan = list.slice(0, MOST_WISHES).map(w => ownLine(lineOf(w))); heard.set(job.id, job.added ?? 0); tell(job);
     aiLog(job.id, 'made the list of wishes from the request', { lines: job.plan.length });
     return true;

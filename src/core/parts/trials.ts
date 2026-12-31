@@ -29,6 +29,9 @@ const AT_ONCE = 2, MOST_RUNNING = 4, MOST_LETTERS = 3500, BODY = 1024 * 1024;
 /** Reached through a link, left out, and copied only while they are small: a program may be started from what its build made. */
 const LINKED = new Set(['node_modules', '.venv', 'venv']), LEFT = new Set(['__pycache__', '.cache', '.pytest_cache', '.mypy_cache', '.gradle', '.turbo', '.parcel-cache', 'coverage']), BUILT = new Set(['dist', 'build', 'target', 'out', '.next', 'bin', 'obj']);
 const USED = /EADDRINUSE|address already in use|only one usage of each socket address/i;
+/** Commands that change installed packages. SHARED: always those of this PC. PACKAGES: those of the folder. */
+const SHARED = /(?:^|[;&|(])\s*(?:(?:\S*[\\/])?(?:python3?|py)(?:\.exe)?\s+(?:-\d\S*\s+)?-m\s+)?(?:\S*[\\/])?pip3?(?:\.exe)?\s+(?:un)?install\b|(?:^|[;&|(])\s*(?:npm|pnpm|yarn|bun)(?:\.cmd)?(?:(?!\s--\s)[^;&|])*\s(?:-g|--global|global)\b/i;
+const PACKAGES = /(?:^|[;&|(])\s*(?:(?:npm|pnpm|yarn|bun|uv|poetry)(?:\.cmd)?(?:\s+(?:--?(?:prefix|cwd|dir|C)[\s=]+\S+|-\S+))*\s+(?:ci|i|install|clean-install|add|update|up|upgrade|remove|rm|un|uninstall|prune|dedupe|link|sync)(?![\w:-])|yarn(?:\.cmd)?\s*(?:$|[;&|)]))/i;
 const sleep = (ms: number) => new Promise<void>(r => { setTimeout(r, ms); });
 
 /** It cannot be done here, which says nothing about the program. `hint`: the check itself is wrong. */
@@ -52,17 +55,18 @@ async function small(dir: string): Promise<boolean> {
   return true;
 }
 /** Copies a project. Answers what was left out that a program may miss. */
-export async function copyProject(from: string, to: string, signal: AbortSignal, own = ''): Promise<{ hidden: string[]; large: string[] }> {
-  const hidden: string[] = [], large: string[] = [], links: [string, string][] = [], root = fs.realpathSync.native(from), todo = ['']; let files = 0, bytes = 0;
+export async function copyProject(from: string, to: string, signal: AbortSignal, own = ''): Promise<{ hidden: string[]; large: string[]; /** installed packages of the project are reached through a link */ linked: boolean }> {
+  const hidden: string[] = [], large: string[] = [], links: [string, string][] = [], root = fs.realpathSync.native(from), todo = ['']; let files = 0, bytes = 0, linked = false;
   fs.mkdirSync(to, { recursive: true });
   while (todo.length) {
     const rel = todo.pop()!, dir = path.join(root, rel);
     for (const e of await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => [] as fs.Dirent[])) {
       const p = path.join(rel, e.name), full = path.join(root, p), there = path.join(to, p); if (signal.aborted) throw new Cannot('Stopped.');
-      if (GIT_PART(e.name) || full === own) continue;
+      // The temporary folder may lie in the project, and then this copy does too: it must not be copied into itself.
+      if (GIT_PART(e.name) || full === own || /^atlas-trial-/.test(e.name)) continue;
       if (e.isDirectory()) {
         if (LEFT.has(e.name)) continue;
-        if (LINKED.has(e.name)) { fs.symlinkSync(full, there, 'junction'); continue; }
+        if (LINKED.has(e.name)) { fs.symlinkSync(full, there, 'junction'); linked = true; continue; }
         if (BUILT.has(e.name) && !await small(full)) { large.push(p); continue; }
         fs.mkdirSync(there, { recursive: true }); todo.push(p); continue;
       }
@@ -80,7 +84,7 @@ export async function copyProject(from: string, to: string, signal: AbortSignal,
   }
   // A link inside the project leads to the same thing inside the copy. One that leads out of it is left out.
   for (const [real, p] of links) { const rel = path.relative(root, real), target = path.join(to, rel); if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !fs.existsSync(target)) continue; try { if (LINKED.has(path.basename(p)) || !WIN || fs.statSync(target).isDirectory()) fs.symlinkSync(target, path.join(to, p), 'junction'); else fs.copyFileSync(target, path.join(to, p)); } catch { /* without it */ } }
-  return { hidden, large };
+  return { hidden, large, linked };
 }
 
 // ---------- ports of this PC
@@ -156,7 +160,7 @@ function install(d: PartDeps) {
     const root = fs.realpathSync.native(w.path), dir = path.join(base, path.basename(root).replace(/[^\p{L}\p{N} ._-]/gu, '_').replace(/[. ]+$/, '') || 'project'), home = path.join(base, 'home of the trial');
     let server: Server | null = null, port = 0; const mine = new Set<number>();
     try {
-      const { hidden, large } = await copyProject(root, dir, signal, core.paths.root); fs.mkdirSync(home, { recursive: true });
+      const { hidden, large, linked } = await copyProject(root, dir, signal, core.paths.root); fs.mkdirSync(home, { recursive: true });
       const end = Math.min(until, Date.now() + LIMITS.whole * 1000), left = () => end - Date.now(), env: Record<string, string> = { ...envFor(home) };
       const kept = new Map<string, string>(), done: { line: string; came: Came }[] = [], spare = (s: string) => fromHere(s, dir, base);
       let came: Came | undefined, ran = '';
@@ -168,6 +172,8 @@ function install(d: PartDeps) {
 
       /** Runs one command in the copy. started: a server, which does not end by itself. */
       const go = async (line: string, seconds: number, input?: string, started?: (id: string) => void) => {
+        // Through the link it would empty or change what is installed for the project itself.
+        if (SHARED.test(line) || (linked && PACKAGES.test(line))) throw new Cannot('This command installs or removes packages, and those are not in the copy: it would change the ones the project and this PC use. So it was not run. Try the program itself.', true);
         while (term.running() >= MOST_RUNNING) { if (signal.aborted) throw new Cannot('Stopped.'); if (left() < 500) throw new Cannot('Too many commands were running on this PC, so this check could not begin.'); await sleep(200); }
         const piped = WIN && input !== undefined; let id = '';
         // PowerShell reads what is typed itself, so there it is handed on in a line of its own.
@@ -232,7 +238,7 @@ function install(d: PartDeps) {
         if (left() < 100) throw new Cannot(late());
         const s = given.do === 'run' || given.do === 'start' ? { ...given, ...fill({ do: given.do, command: given.command, ...('input' in given ? { input: given.input } : {}) }, safe(kept)) } as typeof given : fill(given, port ? new Map([...kept, ['port', String(port)]]) : kept);
         if (s.do === 'file') {
-          let f: string; try { f = inside(dir, s.path, root); fs.mkdirSync(path.dirname(f), { recursive: true }); const up = path.relative(dir, fs.realpathSync.native(path.dirname(f))); if (up.startsWith('..') || path.isAbsolute(up)) throw new Error('outside'); try { if (fs.lstatSync(f).isSymbolicLink()) fs.unlinkSync(f); } catch { /* it is new */ } fs.writeFileSync(f, s.text); }
+          let f: string; try { f = inside(dir, s.path, root); let near = path.dirname(f); while (!fs.existsSync(near)) near = path.dirname(near); if (path.relative(dir, fs.realpathSync.native(near)).startsWith('..')) throw new Error('outside'); fs.mkdirSync(path.dirname(f), { recursive: true }); const up = path.relative(dir, fs.realpathSync.native(path.dirname(f))); if (up.startsWith('..') || path.isAbsolute(up)) throw new Error('outside'); try { if (fs.lstatSync(f).isSymbolicLink()) fs.unlinkSync(f); } catch { /* it is new */ } fs.writeFileSync(f, s.text); }
           catch { throw new Cannot(`The file "${s.path.slice(0, 120)}" cannot be made in the copy of the project. Give a path inside the project, such as "data/people.csv".`, true); }
         } else if (s.do === 'wait') await Promise.race([sleep(Math.min(s.ms, Math.max(0, left()))), new Promise<void>(r => { signal.addEventListener('abort', () => r(), { once: true }); })]);
         else if (s.do === 'stop') { const p = server ? printed((server as Server).id) : { out: '', err: '' }; await stopServer(); came = { of: 'stop', ...p, file }; }
@@ -340,6 +346,11 @@ function fromHere(s: string, dir: string, base: string): string {
 function envFor(home: string): Record<string, string> {
   const env: Record<string, string> = { HOME: home, USERPROFILE: home, PYTHONIOENCODING: 'utf-8', PYTHONUNBUFFERED: '1', NO_COLOR: '1', BROWSER: 'none' }, real = os.homedir();
   for (const [k, p] of Object.entries({ CARGO_HOME: '.cargo', RUSTUP_HOME: '.rustup', GOPATH: 'go', ...(WIN ? {} : { PYTHONUSERBASE: '.local' }) })) { const f = path.join(real, p); if (!process.env[k] && fs.existsSync(f)) env[k] = f; }
+  // Where the system names a place for data by itself, that would still be the person's own.
+  const places: Record<string, string> = { APPDATA: 'AppData/Roaming', LOCALAPPDATA: 'AppData/Local', XDG_DATA_HOME: '.local/share', XDG_CONFIG_HOME: '.config', XDG_STATE_HOME: '.local/state', XDG_CACHE_HOME: '.cache' };
+  // What was installed there stays known.
+  if (WIN) for (const [k, at, p] of [['PYTHONUSERBASE', 'APPDATA', 'Python'], ['npm_config_prefix', 'APPDATA', 'npm'], ['npm_config_cache', 'LOCALAPPDATA', 'npm-cache'], ['PLAYWRIGHT_BROWSERS_PATH', 'LOCALAPPDATA', 'ms-playwright']]) { const f = process.env[at] && path.join(process.env[at], p); if (f && !process.env[k] && fs.existsSync(f)) env[k] = f; }
+  for (const [k, p] of Object.entries(places)) if (process.env[k]) fs.mkdirSync(env[k] = path.join(home, p), { recursive: true });
   return env;
 }
 /** The program or a package it needs is not on this PC: a sentence, or null. What the project itself lacks is a fault of the work. */

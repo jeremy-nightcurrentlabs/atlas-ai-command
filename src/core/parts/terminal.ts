@@ -186,8 +186,8 @@ export const part: Part = {
         const testing = !also?.trial && TESTS.test(command), go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: testing ? { ms: allTests(command) ? QUIET_MS : (seconds as number) * 1000, after: ONE_ENDED, soon: OVER_MS, over: (printed: string) => core.parts.checks?.over(w.id, command, printed) === true } : undefined, beside: lay(watched), trial: also?.trial });
         let run: RunInfo | undefined, blind = '';
         const onAbort = () => { if (run) void term.stop(run.id).catch(() => { /* already gone */ }); };
-        // A trial works in a copy. Where the box lets it only look at the project, nothing there can change.
-        const was = also?.trial && term.rightsNow(w.id, how(ctx)) === 'reduced' && cutsNetwork() ? null : await past.before(ctx, w.id);
+        // A trial works in a copy. Where the box lets it only look at the project, nothing there can change. Elsewhere what changes is most likely the person's own work.
+        const was = also?.trial && term.rightsNow(w.id, how(ctx)) === 'reduced' && cutsNetwork() ? null : await past.before(ctx, w.id, !!also?.trial);
         ctx.signal.addEventListener('abort', onAbort);
         try {
           if (ctx.signal.aborted) throw new Error('Stopped.');
@@ -199,7 +199,7 @@ export const part: Part = {
           const id = run.id;
           return { ended, seconds: seconds as number, tail: chars => term.tail(id, chars), seen: !watch ? '' : blind || tellSeen(term.leftBeside(id), watch) };
         }
-        finally { ctx.signal.removeEventListener('abort', onAbort); await past.after(was); }
+        finally { ctx.signal.removeEventListener('abort', onAbort); await past.after(was, !!also?.trial); }
       },
     };
     core.parts.terminal.door = door;

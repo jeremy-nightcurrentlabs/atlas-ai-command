@@ -18,6 +18,12 @@ test('only large work is built in parts: no question, no small change, and no pa
   assert.equal(onlyPage('Make a web page with a list'), true); assert.equal(onlyPage('Make a web page and a server for it'), false);
 });
 
+test('a question about a pasted text is no large work, whatever the text says', () => {
+  const text = `Use of the old mill began in 1820. Keep in mind that the roads were bad. ${Array.from({ length: 30 }, (_, i) => `The mill was sold in the year ${1830 + i} for the price of ${i} horses.`).join(' ')} Visitors must see it.`;
+  for (const q of ['What does this text say about the mill?', 'Explain this text to me.', 'Was steht in diesem Text?']) for (const s of ['usual', 'small'] as const) assert.equal(isLarge(`${q}\n\n${text}`, wishesOf(`${q}\n\n${text}`), s), false, q);
+  const work = `Can you build this for me?\n${items(15)}`; assert.equal(isLarge(work, wishesOf(work), 'usual'), true);
+});
+
 test('JSON is read as models write it', () => {
   assert.deepEqual(readJson('Here it is:\n```json\n{"a": [1, 2,], // two\n b: \'x\', "c": "one\ntwo"}\n```'), { a: [1, 2], b: 'x', c: 'one\ntwo' });
   assert.deepEqual(readJson('<think>{"no": 1}</think> {"parts": [{"title": "One", "wishes": [1, 2]}, {"title": "Tw'), { parts: [{ title: 'One', wishes: [1, 2] }, { title: 'Tw' }] }, 'cut off');
@@ -211,6 +217,34 @@ test('what the person adds goes to the next part', async () => {
     let heard = 0; b.core.jobs.on('heard', () => { heard++; }); const job = b.submit(); id = job.id; const j = await finished(b.core, id);
     const builds = b.calls.filter(c => c.kind === 'build'); assert.match(builds[1].text, /The person added this[\s\S]*the seventh is kept/); assert.doesNotMatch(builds[2].text, /seventh is kept\n<\/added>/); assert.equal(builds.length, 4, 'after the last part comes one more'); assert.match(builds[3].text, /the eighth is kept/);
     assert.equal(heard, 2); assert.equal(j.remarks, undefined); assert.equal(j.plan.length, 9);
+  } finally { await b.close(); }
+});
+
+test('a word of thanks is no new part, and a polite question that asks for work is one', async () => {
+  const b = await bench(); let id = ''; b.play = (k, t) => { if (k === 'build' && partOf(t) === 1) { b.core.jobs.remark(id, 'Thanks!'); b.core.jobs.remark(id, 'Is it ready soon?'); } if (k === 'build' && partOf(t) === 2) b.core.jobs.remark(id, 'Can you also keep the seventh?'); return k === 'check' ? checks(t.replace(/^8\. .*$/gm, '')) : usual(k, t); };
+  try {
+    const job = b.submit(); id = job.id; const j = await finished(b.core, id), builds = b.calls.filter(c => c.kind === 'build'); assert.equal(j.result, 'ok', j.detail);
+    assert.equal(builds.length, 3); assert.doesNotMatch(builds.map(c => c.text).join('\n'), /Thanks!|ready soon/); assert.match(builds[2].text, /keep the seventh/); assert.match(b.calls.at(-1)!.text, /ready soon/, 'what is asked is answered at the end');
+  } finally { await b.close(); }
+});
+
+test('a repair that is taken back leaves what a command changed in files Atlas never wrote', async () => {
+  const b = await bench();
+  try {
+    const { answers, workspaces } = b.core, id = b.ws, put = (p: string, t: string) => { answers.wrote('jback', id, workspaces.write(id, p, t)); }; for (const f of ['person.txt', 'both.txt', 'gone.txt']) fs.writeFileSync(path.join(b.dir, f), 'old'); put('own.txt', 'one');
+    const mark = answers.mark('jback', id), door = (p: string, t: string) => { const kept = workspaces.write(id, p, t); answers.wrote('jback', id, { ...kept, by: 'command' }); };
+    put('own.txt', 'two'); put('both.txt', 'worse'); door('both.txt', 'worse still'); door('person.txt', 'written by the person meanwhile'); door('new.txt', 'also'); answers.deleted('jback', id, 'gone.txt', workspaces.delete(id, 'gone.txt').kept, false, 'command');
+    assert.deepEqual(answers.backTo('jback', id, mark).undone.sort(), ['both.txt', 'gone.txt', 'own.txt']); assert.deepEqual(['own.txt', 'both.txt', 'gone.txt', 'person.txt', 'new.txt'].map(b.read), ['one', 'old', 'old', 'written by the person meanwhile', 'also']);
+    answers.undo('jback', id); assert.equal(b.read('person.txt'), 'old', 'the person can still undo all of it'); assert.equal(b.read('own.txt'), '');
+  } finally { await b.close(); }
+});
+
+test('a file the person puts back while a repair goes on does not mix up what the repair did', async () => {
+  const b = await bench();
+  try {
+    const { answers, workspaces } = b.core, id = b.ws, put = (p: string, t: string) => { answers.wrote('jmix', id, workspaces.write(id, p, t)); }; put('a.txt', 'one'); put('b.txt', 'one');
+    const mark = answers.mark('jmix', id); put('b.txt', 'worse'); assert.equal(answers.putBack('jmix', id, 'a.txt').done, true); put('c.txt', 'worse'); assert.equal(answers.bringBack('jmix', id, 'a.txt').done, true);
+    assert.deepEqual(answers.backTo('jmix', id, mark).undone.sort(), ['b.txt', 'c.txt']); assert.deepEqual(['a.txt', 'b.txt', 'c.txt'].map(b.read), ['one', 'one', '']);
   } finally { await b.close(); }
 });
 

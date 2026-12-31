@@ -4,7 +4,7 @@
 // Who does it, and when, is in parts/conduct.ts.
 import { extract, isTest, langOf } from './codemap.ts';
 import { FORMS, checkOf, type Check } from './proof.ts';
-import { HOW } from './trials.ts'; import { kindOf, type Wish } from './wishes.ts'; import type { Strength } from './strength.ts';
+import { HOW } from './trials.ts'; import { asksFirst, kindOf, type Wish } from './wishes.ts'; import type { Strength } from './strength.ts';
 
 export type Part = { title: string; wishes: number[]; files: string[]; state: 'open' | 'working' | 'done' | 'faults' };
 /** A check of one wish. sure: it failed, and was found to go by the words of the request. out: it asked for something the request does not say, or could not be carried out. */
@@ -26,7 +26,7 @@ export const mostOf = (s: Strength) => MOST[s];
 const bare = (words: string) => words.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '').trim();
 /** Is this work, and large? A pasted file or log makes a small wish long, so what stands in a block of code is not counted. */
 export function isLarge(words: string, wishes: Wish[], strength: Strength): boolean {
-  const said = bare(words); if (kindOf(said) === 'talk') return false;
+  const said = bare(words); if (kindOf(said) === 'talk' || asksFirst(said)) return false;
   return wishes.length >= MANY[strength] || (said.length > LONG && wishes.length >= MANY.small);
 }
 /** Work that is only seen in a browser: it can be built and tried without any command. */

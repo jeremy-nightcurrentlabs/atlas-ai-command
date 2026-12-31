@@ -273,3 +273,29 @@ test('in a box the project can only be looked at, and the copy lies where the bo
     const args = fs.readFileSync(said, 'utf8'); assert.ok(args.includes(`--ro-bind ${b.dir} ${b.dir}`)); assert.match(args, /--chdir \S*confine\/scratch\/\w+\/trial-/); assert.deepEqual(fs.readdirSync(path.join(b.rig.dir, 'confine', 'scratch', b.w.id)).filter(f => f.startsWith('trial-')), []);
   } finally { confineTest.can = null; process.env.PATH = was; await sleep(0); }
 });
+
+test('what the person changes in the project while a program is tried is never taken back as its work', async () => {
+  const b = await bench({ 'slow.mjs': 'console.log("begun"); setTimeout(() => {}, 1500);', 'mine.txt': 'old' }), ctx = { ...b.ctx, jobId: 'jperson' };
+  const mark = b.core.answers.mark('jperson', b.w.id), going = b.run(['run node slow.mjs', 'says begun'], {}, ctx); await until(() => b.core.parts.terminal.term.running() > 0); await sleep(300);
+  fs.writeFileSync(path.join(b.dir, 'mine.txt'), 'my own words'); fs.writeFileSync(path.join(b.dir, 'new.txt'), 'mine too'); good(await going);
+  assert.deepEqual(b.core.answers.review('jperson', b.w.id).map((f: any) => f.by), ['unsure', 'unsure']);
+  assert.deepEqual(b.core.answers.backTo('jperson', b.w.id, mark).undone, []); assert.equal(fs.readFileSync(path.join(b.dir, 'mine.txt'), 'utf8'), 'my own words'); assert.ok(fs.existsSync(path.join(b.dir, 'new.txt')));
+});
+
+test('a check cannot reach the installed packages of the project through the link in the copy', async () => {
+  const b = await bench({ 'node_modules/p/index.js': 'module.exports = 1;', 'package.json': '{}', 'a.mjs': '' }), there = () => fs.readdirSync(path.join(b.dir, 'node_modules'));
+  for (const c of ['npm ci', 'npm install left-pad', 'cd . && npm i', 'pnpm add x', 'yarn', 'npm --silent uninstall p', 'python3 -m pip install x']) { const r = await b.run([`run ${c}`, 'exit 0']); assert.deepEqual([r.ok, r.hint], [false, true], `${c}: ${r.facts}`); assert.match(r.facts, /installs or removes packages/); }
+  const r = await b.run(['file node_modules/fresh/index.js: x', 'run node a.mjs', 'exit 0']); assert.equal(r.hint, true, r.facts); assert.deepEqual(there(), ['p'], 'not even an empty folder is made there');
+  good(await b.run(['run node -e "console.log(\'npm run x\')"', 'says npm run x'])); good(await b.run(['file deep/er/a.txt: x', 'run node a.mjs', 'file deep/er/a.txt exists']));
+});
+
+test('a program that keeps its data where the system says gets a place of the trial for it', async () => {
+  const b = await bench({ 'where.mjs': 'console.log(["XDG_DATA_HOME", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA"].map(k => process.env[k] ?? "none").join("\\n"));' }), away = tmpDir('real data'), names = ['XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'APPDATA', 'LOCALAPPDATA'], was = names.map(n => process.env[n]);
+  for (const n of names) process.env[n] = away;
+  try { const f = good(await b.run(['run node where.mjs', 'exit 0', `says not ${away}`])); assert.match(f, /home of the trial/); } finally { names.forEach((n, i) => { if (was[i] === undefined) delete process.env[n]; else process.env[n] = was[i]; }); }
+});
+
+test('a copy that lies inside the project is not copied into itself', async () => {
+  const from = tmpDir('copy inside'), base = fs.mkdtempSync(path.join(from, 'atlas-trial-12345678-')), other = fs.mkdtempSync(path.join(from, 'atlas-trial-12345678-')); fs.writeFileSync(path.join(from, 'a.js'), 'x'); fs.writeFileSync(path.join(other, 'b.js'), 'x');
+  await copyProject(from, path.join(base, 'p'), new AbortController().signal); assert.deepEqual(fs.readdirSync(path.join(base, 'p')), ['a.js']);
+});

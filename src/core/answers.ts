@@ -28,7 +28,7 @@ type Step = ({ do: 'write'; path: string; kept?: string; made: boolean; after: s
   | { do: 'move'; from: string; path: string; after: string | null; dir: boolean; folders: string[] } | { do: 'folder'; path: string; folders: string[] }) & { by?: By; lost?: string; at?: number };
 type Answer = { ws: string; steps: Step[]; files: Map<string, Was>; folders: string[]; moves: [string, string][]; own: string[];      // own: every folder it made, also on the way to a file
   back?: Map<string, Back>;                                                                       // files the person put back one by one, by the name the answer left them under
-  mark?: number;                                                                                  // how many steps there were when somebody wanted to be able to come back to here
+  mark?: Set<unknown>;                                                                            // the steps there were when somebody wanted to be able to come back to here
   user?: string; result?: Job['result']; plan?: PlanLine[]; undone?: string[]; at: number };      // at: when something last happened to it. The rest is known once the answer has ended. undone: what was put back
 /** One file that was put back alone. was: its name before the answer (null: the answer had made it). now: its name after it (null: deleted). kept: the copy of what the answer had made of it. */
 type Back = { change: Change; steps: Step[]; was: string | null; now: string | null; print: string | null; kept?: { id: string; path: string } };
@@ -125,7 +125,7 @@ export class Answers {
     const after = this.print(ws, r.path);
     // The same file again, as this answer left it: still one step, with the version from before it.
     const last = a.steps.findLast(s => s.do !== 'write' || key(s.path) === key(r.path));
-    if (last?.do === 'write' && a.steps.indexOf(last) >= (a.mark ?? 0) && !r.created && !last.lost && last.by === r.by && last.after === r.was) { last.after = after; last.at = Date.now(); this.count(a, last); this.save(answer!, ws); return; }
+    if (last?.do === 'write' && !a.mark?.has(last) && !r.created && !last.lost && last.by === r.by && last.after === r.was) { last.after = after; last.at = Date.now(); this.count(a, last); this.save(answer!, ws); return; }
     this.add(answer!, a, { do: 'write', path: r.path, kept: r.kept, made: r.created, after, was: r.created ? null : r.was, folders: r.folders ?? [], ...(r.by ? { by: r.by } : {}) });
   }
   madeFolder(answer: string | undefined, ws: string, p: string, folders: string[] = [p], by?: By) { const a = this.of(answer, ws); if (a) this.add(answer!, a, { do: 'folder', path: p, folders, ...(by ? { by } : {}) }); }
@@ -264,11 +264,14 @@ export class Answers {
     return { undone, left: [...left].map(([path, why]) => ({ path, why })), again: stay.length > 0 };
   }
 
-  /** Where an answer stands now, for backTo. What it does from here on is kept apart from what it did before. */
-  mark(answer: string, ws: string): number { const a = this.all.get(`${answer} ${ws}`); return a ? a.mark = a.steps.length : 0; }
-  /** Takes back only what an answer did since that mark: a repair that made things worse. It is part of the work and no undoing by the person, so nobody is told that these files were restored. */
-  backTo(answer: string, ws: string, mark: number): { undone: string[]; left: { path: string; why: string }[] } {
-    const a = this.all.get(`${answer} ${ws}`), late = a?.steps.slice(mark); if (!a || !late?.length) return { undone: [], left: [] };
+  /** Where an answer stands now, for backTo: the steps themselves and not their number, because the person may put single files back meanwhile. What it does from here on is kept apart from what it did before. */
+  mark(answer: string, ws: string): Set<unknown> { const a = this.all.get(`${answer} ${ws}`), mark = new Set<unknown>(a?.steps); if (a) a.mark = mark; return mark; }
+  /** Did it do anything since then? */
+  acted(answer: string, ws: string, mark: Set<unknown>): boolean { return this.all.get(`${answer} ${ws}`)?.steps.some(s => !mark.has(s)) === true; }
+  /** Takes back only what an answer did since that mark: a repair that made things worse. It is part of the work and no undoing by the person, so nobody is told that these files were restored.
+   *  Nobody asked the person, and who changed a file while a command ran is not known. So of what commands wrote only the files go back that the answer wrote itself. */
+  backTo(answer: string, ws: string, mark: Set<unknown>): { undone: string[]; left: { path: string; why: string }[] } {
+    const a = this.all.get(`${answer} ${ws}`), own = new Set(a?.steps.flatMap(s => (s.by ? [] : s.do === 'move' ? [key(s.from), key(s.path)] : [key(s.path)]))), late = a?.steps.filter(s => !mark.has(s) && (!s.by || (s.by === 'command' && (s.do !== 'write' || own.has(key(s.path)))))); if (!a || !late?.length) return { undone: [], left: [] };
     const was = a.undone, out = this.undo(answer, ws, new Set(late)); a.undone = was; this.save(answer, ws); return out;
   }
 

@@ -22,7 +22,7 @@ import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
 import { scratch } from './plan.ts';
 import { TEST_ORDER, WEIGH_ORDER, PLAN_ORDER, against, buildOrder, buildTask, byHeadings, checksFrom, doneBy, factsOf, isLarge, mostOf, namesOn, onlyPage, planFrom, planTask, repairTask, roomIn, testTask, weighTask, type Conduct, type Source, type Ways, type WishCheck } from '../conduct.ts';
-import { parseProgram, type Outcome } from '../trials.ts'; import { lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts';
+import { parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts';
 
 /** For one answer. Rounds are those of all its helpers together. */
 const LIMITS = { rounds: 500, ms: 4 * 3_600_000, build: 26, repair: 14, tries: 3 };
@@ -187,7 +187,7 @@ function install({ core }: PartDeps) {
     const added = () => {
       const said = [...job.remarks ?? []]; if (!said.length || !hear()) return;
       for (const text of said) {
-        if (/[?？]\s*$/.test(text)) continue; let of = wishesOf(text); if (!of.length) of = [{ n: 1, what: flat(text, 220), from: text }];
+        const of = kindOf(text) === 'talk' ? [] : wishesOf(text); if (!of.length) continue;      // a word of thanks is no work
         const mine = of.map(x => ({ ...x, n: 0 })); for (const x of mine) { x.n = c.wishes.length + 1; c.wishes.push(x); if (!job.plan?.some(l => l.what.toLowerCase() === lineOf(x).toLowerCase())) job.plan?.push({ what: lineOf(x), done: false, own: true }); }
         let at = job.parts!.findIndex(p => p.state === 'open'); if (at < 0) at = job.parts!.push({ title: flat(text, 60), wishes: [], files: [], state: 'open' }) - 1;
         job.parts![at].wishes.push(...mine.map(x => x.n)); c.added.push({ text, part: at });
@@ -199,7 +199,7 @@ function install({ core }: PartDeps) {
       for (let n = 0; n < 2; n++) {
         const j = await ask('builder', buildTask(c, job.parts!, at, { files, first: first(), room }, again), order, limits.build, true);
         // Nothing was written, and it did not say why in words of its own: one more try with a fresh memory. A part others did already needs none.
-        if (core.answers.mark(job.id, id) > at0 || (c.changed.length && j.result === 'ok')) return;
+        if (core.answers.acted(job.id, id, at0) || (c.changed.length && j.result === 'ok')) return;
         again = 'Somebody tried this part before you and changed no file at all. Begin with write_file now.';
       }
     };
@@ -226,7 +226,7 @@ function install({ core }: PartDeps) {
         let after: Look;
         try {
           await ask('builder', repairTask(c, all, { files, first: [...named, ...first, ...c.changed], room }, undone), order, limits.repair);
-          if (core.answers.mark(job.id, id) === mark) break;
+          if (!core.answers.acted(job.id, id, mark)) break;
           after = await look(best);
         } catch (e) { if (e instanceof Limit) back(); throw e; }      // nobody tried what is there now
         const less = weight(after) < weight(best); aiLog(job.id, 'a repair', { before: best.faults.length, now: after.faults.length, broke: after.broke.length });

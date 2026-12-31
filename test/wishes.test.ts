@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MOST_WISHES, kindOf, lineOf, wishesOf } from '../src/core/wishes.ts';
+import { MOST_WISHES, kindOf, lineOf, oneChange, wishesOf } from '../src/core/wishes.ts';
 import { checkFrom, openWords, rowsFrom, setAside } from '../src/core/gate.ts';
 import type { PlanLine } from '../src/core/jobs.ts';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
@@ -201,5 +201,20 @@ test('a question gets no list, nor does work with two wishes, a look only folder
     // later in the same conversation: only the new wishes
     const next: any = { ...fake, id: 'z', plan: undefined, added: undefined, messages: [...fake.messages, { role: 'assistant', content: 'done' }, { role: 'user', content: 'Make it red. Make it round. Make it loud.' }] }; plan.put(next); assert.deepEqual(next.plan.map((l: PlanLine) => l.what), ['Make it red', 'Make it round', 'Make it loud']);
     fs.mkdirSync(path.join(b.dir, 'ro')); const ro = b.core.workspaces.add(path.join(b.dir, 'ro'), false).id; assert.equal(plan.put({ ...fake, plan: undefined, workspaceId: ro }), false);
+  } finally { await b.rig.close(); }
+});
+
+test('a request that begins with a question gets its list only when a file is changed, and asking to look at something is no work', () => {
+  for (const t of ['How do I add a button? I want to put it in the header. Is it hard?', 'Is this safe? I think the code must be checked. We need to be sure. What would you do?', 'Why is the total wrong? Fix it. Add a test.']) assert.equal(kindOf(t), 'unsure', t);
+  for (const t of ['Could you please check if the login is safe? Is the hash good? Are cookies safe?', 'Hi! I need your help. The page is slow. I do not know why. What could it be?']) assert.equal(kindOf(t), 'talk', t);
+  for (const t of ['Can you make a page with a list? It must have a button. It must be blue.', 'I need your help with a page. Make it blue. Add a list.', 'Check if a name is empty and show an error. Add a test. Make it blue.', 'Add a button. Is that hard? Make it red.']) assert.equal(kindOf(t), 'work', t);
+});
+
+test('one small change told in three sentences gets no list', async () => {
+  for (const t of ['Fix the typo in the header. It says Helo. It should be Hello.', 'Ändere den Titel. Er heißt Laden. Er soll Shop heißen.']) assert.equal(oneChange(t), true, t);
+  for (const t of ['Build a page. It is blue. It has a clock.', 'Fix the cart. The total must have the tax in it. An empty cart must say so.', 'Fix the cart. Add a test. It is slow.', 'Fix these:\n- the cart\n- the menu\n- the clock']) assert.equal(oneChange(t), false, t);
+  const b = await bench(); try {
+    const list = (words: string) => { const job: any = { id: 'jsmall', userId: 'owner', workspaceId: b.ws, useTools: true, messages: [{ role: 'user', content: words }] }; b.core.parts.plan.put(job, true); return job.plan?.length; };
+    assert.equal(list('Fix the typo in the header. It says Helo. It should be Hello.'), undefined); assert.equal(list('Build a page. It is blue. It has a clock.'), 3);
   } finally { await b.rig.close(); }
 });

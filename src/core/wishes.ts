@@ -21,7 +21,7 @@ const PLEASANT = new RegExp(`^(?:${[
   '(?:vielen |besten |lieben )?(?:dank|danke)(?: (?:im voraus|schön|sehr|für (?:deine|ihre) hilfe))*',
   'merci(?: (?:beaucoup|d[\'’]avance|bien|pour (?:ton|votre) aide))*', '(?:muchas |mil )?gracias(?: (?:de antemano|por adelantado|por (?:tu|su) ayuda))*',
   'ありがとう(?:ございます)?|よろしく(?:お願いします|お願いいたします)?|谢谢(?:你|您)?|謝謝(?:你|您)?|你好|您好|こんにちは|감사합니다|안녕하세요',
-  '(?:this was|these were) not confirmed yet', 'you are an? (?:(?:expert|senior|experienced|skilled|professional|great|full.?stack|web|software) ?)+(?:developer|engineer|programmer|coder|assistant)?', '(?:good luck|have fun|take your time|viel (?:erfolg|spaß)|mit freundlichen grüßen|viele grüße|liebe grüße|best regards|kind regards|greetings|cordialement|saludos)(?:,? \\p{L}+)?',
+  '(?:this was|these were) not confirmed yet', '(?:i need your help|(?:please |can you |could you )?help me|ich brauche (?:deine|ihre) hilfe)', 'you are an? (?:(?:expert|senior|experienced|skilled|professional|great|full.?stack|web|software) ?)+(?:developer|engineer|programmer|coder|assistant)?', '(?:good luck|have fun|take your time|viel (?:erfolg|spaß)|mit freundlichen grüßen|viele grüße|liebe grüße|best regards|kind regards|greetings|cordialement|saludos)(?:,? \\p{L}+)?',
 ].join('|')})$`, 'iu');
 const BACKGROUND = new RegExp(`^(?:${[
   '(?:I|we) (?:run|own|have) an? (?:(?:very |small|little|tiny|local|family|online|own) ?)*(?:\\p{L}+ )?(?:shop|store|bakery|business|company|café|cafe|restaurant|club|studio|farm|hotel|salon)(?: (?:in|near) \\p{Lu}[\\p{L} ]{1,30})?',
@@ -222,21 +222,31 @@ export const lineOf = (w: Wish): string => (w.under && !w.what.toLowerCase().sta
 const start = (words: string) => new RegExp(`^${LEAD}(?:${words})(?![\\p{L}])`, 'iu');
 const POLITE = start('(?:can|could|would|will) (?:you|we)|i (?:want|need|would like)|i[\'’]d like|we need|(?:kannst|könntest|würdest) du|(?:können|könnten|würden) sie|ich (?:möchte|brauche|will|hätte gern)|(?:peux|pourrais)-tu|(?:pouvez|pourriez)-vous|je (?:veux|voudrais)|j[\'’]aimerais|(?:puedes|podrías|puede|podría)|(?:quiero|necesito|quisiera|me gustaría)');
 const TELL = start('explain|describe|tell me|show me how|compare|recommend|advise|suggest|summari[sz]e|review|erkläre?|beschreibe?|sag(?:e)? mir|vergleiche?|empfiehl|zeig mir,? wie|explique[zr]?|décris|décrivez|dis-moi|compare[zr]?|conseille|recommande|explica|explícame|describe|dime|recomienda');
-const ADVICE = /(?<!\p{L})(?:advice|opinion|explain|explanation|understand|know|tell me|recommend\w*|rat|meinung|erklär\w*|versteh\w*|wissen|conseils?|avis|expliquer|comprendre|savoir|consejo|opinión|explicar|entender|saber)(?!\p{L})/iu;
+const ADVICE = /(?<!\p{L})(?:advice|opinion|check (?:if|whether)|see (?:if|whether)|prüf\w*,? ob|explain|explanation|understand|know|tell me|recommend\w*|rat|meinung|erklär\w*|versteh\w*|wissen|conseils?|avis|expliquer|comprendre|savoir|consejo|opinión|explicar|entender|saber)(?!\p{L})/iu;
 const HANDS_OFF = /(?<!\p{L})(?:(?:do not|don['’]t) (?:change|touch|edit) (?:anything|any|the (?:code|files?))|(?:change|ändere?|verändere?) (?:nothing|nichts)|ne (?:change|modifie)[zr]? rien|no cambies nada)(?!\p{L})/iu;
 const RULE = /(?<!\p{L})(?:must|should|shall|has to|have to|needs? to|soll|sollen|sollte|muss|müssen|doit|doivent|devrait|debe|deben|debería)(?!\p{L})/iu;
 
 /** work: it surely asks to make or change something. talk: a question, or a wish for advice or an explanation. unsure: the first change of a file will tell. */
 export function kindOf(request: string): 'work' | 'talk' | 'unsure' {
-  const all = wishesOf(request).map(w => w.what); let talk = 0, work = 0, rules = 0;
+  const { talk, work, rules, asked } = counted(request);
   if (HANDS_OFF.test(request)) return 'talk';
   if (/^(?:this was|these were) not confirmed yet\. /i.test(request)) return 'work';      // "Finish these" (src/ui/ask-talk.js)
-  for (const s of all) {
+  return work ? (asked ? 'unsure' : 'work') : talk ? 'talk' : rules ? 'work' : 'unsure';
+}
+/** Does it begin with a question? Orders that come after it may be those of a text that was pasted, or of what the person thinks of doing. */
+export const asksFirst = (request: string): boolean => counted(request).asked;
+const MEND = start('fix|repair|rename|change|replace|correct|repariere?|korrigiere?|ändere?|ersetze?|corrige[zr]?|change[zr]?|remplace[zr]?|corregir|cambia|reemplaza');
+/** "Fix the typo in the header. It says Helo. It should be Hello.": three sentences, and one small change. */
+export const oneChange = (request: string): boolean => { const t = request.trim(), { work, rules } = counted(t); return t.length <= 200 && !t.includes('\n') && work === 1 && rules <= 1 && MEND.test(t); };
+function counted(request: string): { talk: number; work: number; rules: number; asked: boolean } {
+  let talk = 0, work = 0, rules = 0, asked = false;
+  for (const { what: s } of wishesOf(request)) {
     const asks = /[?？؟]["”»)]*$/u.test(s);
     if (TELL.test(s) || (ADVICE.test(s) && (asks || POLITE.test(s)))) talk++;
     else if ((ORDER.test(s) && !asks) || POLITE.test(s) || /(?:してください|して下さい|作って|直して|追加して|请|請|帮我|幫我|해\s?주세요|만들어)/u.test(s)) work++;
     else if (asks) talk++;
     else if (RULE.test(s)) rules++;
+    if (talk && !work) asked = true;
   }
-  return work ? 'work' : talk ? 'talk' : rules ? 'work' : 'unsure';
+  return { talk, work, rules, asked };
 }
