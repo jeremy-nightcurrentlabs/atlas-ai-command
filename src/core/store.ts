@@ -75,5 +75,8 @@ export class Store {
   }
   logChange(who: string, what: string, before: string | null, after: string | null) {
     this.run('INSERT INTO change_log (at, who, what, before, after) VALUES (?,?,?,?,?)', Date.now(), who, what, before, after);
+    this.logged?.();
   }
+  /** Something the owner chose is being changed: a setting, a workspace or a model. It is in force a moment later. */
+  logged: (() => void) | null = null;
 }

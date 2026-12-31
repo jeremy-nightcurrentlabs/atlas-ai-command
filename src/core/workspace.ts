@@ -76,11 +76,43 @@ const shown = (u: string) => u.replace(/\/\/[^/@]+@/, '//');
 const inside = (root: string, p: string) => { const r = path.relative(root, p); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
 const same = (a: string, b: string) => process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b;
 
-/** A fingerprint of a file as it is now. A folder is only known to be there; null: nothing is. */
-export function printOf(full: string): string | null {
-  try { return fs.statSync(full).isDirectory() ? 'folder' : crypto.createHash('sha256').update(fs.readFileSync(full)).digest('hex'); } catch { return null; }
+/** Is there anything at that name? A link counts, also one that leads nowhere, and so does what cannot be looked at. */
+const present = (full: string): boolean => { try { fs.lstatSync(full); return true; } catch (e) { return !['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? ''); } };
+const linkTo = (full: string): string | null => { try { return fs.lstatSync(full).isSymbolicLink() ? fs.readlinkSync(full) : null; } catch { return null; } };
+const UNREADABLE = 'unreadable ', PIECE = 1024 * 1024, LARGE = 64 * PIECE;
+/** Two names that differ only in capitals, and there is one file behind them: asked of the disk, because it depends on the disk and not on the system.
+ *  Only for giving a file other capitals. Whether a path may be used is never decided with this. */
+export function oneFile(a: string, b: string): boolean {
+  if (a.toLowerCase() !== b.toLowerCase()) return false;
+  const id = (p: string) => { const st = fs.lstatSync(p, { bigint: true }); return `${st.dev} ${st.ino}`; }, x = path.basename(a), y = path.basename(b);
+  try {
+    if (id(a) !== id(b) || id(path.dirname(a)) !== id(path.dirname(b))) return false;
+    // Two names of one file can also stand side by side (hard links). Then both are in the list of the folder.
+    const names = x === y ? [] : fs.readdirSync(path.dirname(a)); return !(names.includes(x) && names.includes(y));
+  } catch { return false; }
 }
-
+/** What stands for something that is there and cannot be read. It is another one each time, so it never equals one that was written down. */
+export const unreadable = () => UNREADABLE + crypto.randomBytes(8).toString('hex');
+export const isUnreadable = (print: string | null) => !!print?.startsWith(UNREADABLE);
+/** Large files that did not change since they were read are not read again. */
+const largeKnown = new Map<string, { as: string; print: string }>();
+/** A fingerprint of a file as it is now, whatever its size. A folder is only known to be there, and a link by where it leads. null: nothing is there. */
+export function printOf(full: string): string | null {
+  let fd: number | undefined;
+  try {
+    const st = fs.lstatSync(full, { bigint: true });
+    if (st.isDirectory()) return 'folder';
+    if (st.isSymbolicLink()) return `link:${fs.readlinkSync(full)}`;
+    if (!st.isFile()) return unreadable();               // a pipe or a device: reading it might never end
+    const as = [st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(' '), had = largeKnown.get(full); if (had?.as === as) return had.print;
+    const hash = crypto.createHash('sha256'), piece = Buffer.allocUnsafe(Math.min(PIECE, Number(st.size) + 1));
+    fd = fs.openSync(full, 'r');
+    for (let n; (n = fs.readSync(fd, piece, 0, piece.length, null)) > 0;) hash.update(piece.subarray(0, n));
+    const print = hash.digest('hex');
+    if (st.size > LARGE) { largeKnown.delete(full); largeKnown.set(full, { as, print }); if (largeKnown.size > 50) largeKnown.delete(largeKnown.keys().next().value!); }
+    return print;
+  } catch { return present(full) ? unreadable() : null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
 export class Workspaces {
   private d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean };
   constructor(d: { store: Store; paths: Paths; allowRemote: () => boolean; git?: string; wide?: () => boolean }) { this.d = d; }
@@ -400,17 +432,21 @@ export class Workspaces {
 
   private keepDir(w: Workspace) { return path.join(this.d.paths.root, 'workspace-kept', w.id); }
   /** Keeps a copy of a file before Atlas changes or deletes it. */
-  private keep(w: Workspace, full: string, why: 'changed' | 'deleted'): string | undefined { return fs.existsSync(full) ? this.store(w, full, full, why) : undefined; }
+  private keep(w: Workspace, full: string, why: 'changed' | 'deleted'): string | undefined { return present(full) ? this.store(w, full, full, why) : undefined; }
   /** A kept version from a copy that was made earlier: from is that copy, rel the name the file has in the workspace. */
   keepCopy(id: string, rel: string, from: string, why: 'changed' | 'deleted' = 'changed'): string { const w = this.get(id); return this.store(w, this.resolve(w, rel), from, why); }
   private store(w: Workspace, full: string, from: string, why: 'changed' | 'deleted'): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const dest = path.join(this.keepDir(w), `${stamp}-${crypto.randomBytes(3).toString('hex')}`);
     fs.mkdirSync(dest, { recursive: true });
-    const st = fs.statSync(from);
-    if (st.isDirectory()) fs.cpSync(from, path.join(dest, 'item'), { recursive: true, verbatimSymlinks: true });
-    else fs.copyFileSync(from, path.join(dest, 'item'));
-    fs.writeFileSync(path.join(dest, 'about.json'), JSON.stringify({ path: this.spelled(w, full), why, at: Date.now(), dir: st.isDirectory(), size: st.size }));
+    try {
+      const st = fs.lstatSync(from), link = linkTo(from);
+      // Of a link only where it leads is noted: what it leads to is another file.
+      if (link !== null) { /* noted below */ } else if (st.isDirectory()) fs.cpSync(from, path.join(dest, 'item'), { recursive: true, verbatimSymlinks: true });
+      else if (st.isFile()) fs.copyFileSync(from, path.join(dest, 'item'));
+      else throw new Error('it is not a usual file');
+      fs.writeFileSync(path.join(dest, 'about.json'), JSON.stringify({ path: this.spelled(w, full), why, at: Date.now(), dir: st.isDirectory(), size: link === null ? st.size : 0, ...(link === null ? {} : { link, ...(fs.statSync(from, { throwIfNoEntry: false })?.isDirectory() ? { toFolder: true } : {}) }) }));
+    } catch (e) { fs.rmSync(dest, { recursive: true, force: true }); throw new WsError(500, `Atlas could not keep a copy of it first, so it was left as it is: ${(e as Error).message}`); }
     return path.basename(dest);
   }
   /** Its path in the capitals it really has: a model may ask for readme.md and mean README.md. */
@@ -425,7 +461,12 @@ export class Workspaces {
     return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
   /** The fingerprint of a kept version. there: only whether it is still there. null: it is gone. */
-  keptPrint(id: string, keptId: string, there = false): string | null { if (!/^[\w-]+$/.test(keptId)) return null; const f = path.join(this.keepDir(this.get(id)), keptId, 'item'); return there ? (fs.existsSync(f) ? 'there' : null) : printOf(f); }
+  keptPrint(id: string, keptId: string, there = false): string | null {
+    if (!/^[\w-]+$/.test(keptId)) return null;
+    const dir = path.join(this.keepDir(this.get(id)), keptId), item = path.join(dir, 'item');
+    if (present(item)) return there ? 'there' : printOf(item);
+    try { const { link } = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8')); return typeof link === 'string' ? `link:${link}` : null; } catch { return null; }
+  }
   /** The text of a kept version, for a look at what changed. null: it is gone, a folder, too large, or not text. */
   keptText(id: string, keptId: string, most = 300_000): string | null {
     if (!/^[\w-]+$/.test(keptId)) return null;
@@ -436,12 +477,22 @@ export class Workspaces {
     const w = this.get(id);
     if (typeof keptId !== 'string' || !/^[\w-]+$/.test(keptId)) throw new WsError(400, 'That kept version does not exist');
     const dir = path.join(this.keepDir(w), keptId);
-    let about: { path: string; dir: boolean }; try { about = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8')); } catch { throw new WsError(404, 'That kept version does not exist'); }
+    let about: { path: string; dir: boolean; link?: string; toFolder?: boolean }; try { about = JSON.parse(fs.readFileSync(path.join(dir, 'about.json'), 'utf8')); } catch { throw new WsError(404, 'That kept version does not exist'); }
     const full = this.resolve(w, about.path); this.canWrite(w, full);
     if (!again) this.keep(w, full, 'changed');
     fs.mkdirSync(path.dirname(full), { recursive: true });
     if (about.dir) { fs.rmSync(full, { recursive: true, force: true }); fs.cpSync(path.join(dir, 'item'), full, { recursive: true, verbatimSymlinks: true }); }
-    else fs.copyFileSync(path.join(dir, 'item'), full);
+    else {
+      // Made beside it and moved into place: a link that is there now is replaced, and what it leads to is not touched.
+      const tmp = `${full}.atlas-${crypto.randomBytes(4).toString('hex')}.tmp`;
+      try {
+        if (typeof about.link === 'string') fs.symlinkSync(about.link, tmp, about.toFolder ? (path.isAbsolute(about.link) ? 'junction' : 'dir') : 'file'); else fs.copyFileSync(path.join(dir, 'item'), tmp);
+        fs.renameSync(tmp, full);
+      } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+    }
+    // Where capitals make no difference, what was there may have passed its own on: the file gets back those it had.
+    const folder = path.dirname(full), name = path.basename(full), names = fs.readdirSync(folder), other = names.includes(name) ? undefined : names.find(n => oneFile(path.join(folder, n), full));
+    if (other) fs.renameSync(path.join(folder, other), full);
     return { path: about.path };
   }
 
@@ -449,16 +500,16 @@ export class Workspaces {
   write(id: string, rel: unknown, text: unknown, o: { expectChangedAt?: unknown; create?: boolean } = {}) {
     const w = this.get(id); let full = this.resolve(w, rel); this.canWrite(w, full);
     if (typeof text !== 'string' || Buffer.byteLength(text) > MAX_TEXT) throw new WsError(400, 'That is too large to save from here (over 2 MB)');
-    const exists = fs.existsSync(full);
+    const exists = fs.existsSync(full), there = present(full);       // there and not exists: a link that leads nowhere
     if (exists && fs.statSync(full).isDirectory()) throw new WsError(400, 'That is a folder');
-    if (o.create && exists) throw new WsError(409, 'A file with that name is already there');
+    if (o.create && there) throw new WsError(409, 'A file with that name is already there');
     if (exists && typeof o.expectChangedAt === 'number' && Math.abs(fs.statSync(full).mtimeMs - o.expectChangedAt) > 2) throw new WsError(409, 'This file was changed by another program since you opened it. Open it again to see the newer version.');
     if (exists) full = path.join(w.path, this.spelled(w, full));          // it keeps the capitals it has
-    const kept = exists ? this.keep(w, full, 'changed') : undefined, was = exists ? printOf(full) : undefined, folders = this.missing(w, path.dirname(full));
+    const kept = there ? this.keep(w, full, 'changed') : undefined, was = there ? printOf(full) : undefined, folders = this.missing(w, path.dirname(full));
     fs.mkdirSync(path.dirname(full), { recursive: true });
     const tmp = `${full}.atlas-${crypto.randomBytes(4).toString('hex')}.tmp`;
     try { fs.writeFileSync(tmp, text); fs.renameSync(tmp, full); } catch (e) { fs.rmSync(tmp, { force: true }); throw new WsError(500, `The file could not be saved: ${(e as Error).message}`); }
-    return { path: this.rel(w, full), changedAt: fs.statSync(full).mtimeMs, kept, created: !exists, was, folders };
+    return { path: this.rel(w, full), changedAt: fs.statSync(full).mtimeMs, kept, created: !there, was, folders };
   }
   /** The folders that will be made on the way to this one, the outermost first. */
   private missing(w: Workspace, dir: string): string[] {
@@ -478,7 +529,7 @@ export class Workspaces {
     this.canWrite(w, a); this.canWrite(w, b);
     if (inside(realPath(a), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not renamed from here.");
     if (same(a, w.path)) throw new WsError(400, 'The workspace folder itself is not renamed from here');
-    if (fs.existsSync(b) && !same(a, b)) throw new WsError(409, 'Something with that name is already there');
+    if (present(b) && !same(a, b) && !oneFile(a, b)) throw new WsError(409, 'Something with that name is already there');
     const folders = this.missing(w, path.dirname(b));
     fs.mkdirSync(path.dirname(b), { recursive: true });
     fs.renameSync(a, b);
@@ -486,9 +537,10 @@ export class Workspaces {
   }
   /** Deleting keeps a copy in Atlas's own folder first, so it can be put back. */
   delete(id: string, rel: unknown) {
-    const w = this.get(id); const full = this.resolve(w, rel, { mustExist: true }); this.canWrite(w, full);
+    const w = this.get(id); const full = this.resolve(w, rel); this.canWrite(w, full);
+    if (!present(full)) throw new WsError(404, 'That file was not found');
     if (same(full, w.path)) throw new WsError(400, 'The workspace folder itself is not deleted from here');
-    if (inside(realPath(full), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not deleted from here.");
+    if (fs.existsSync(full) && inside(realPath(full), this.data)) throw new WsError(403, "That folder holds Atlas's own data, so it is not deleted from here.");
     const kept = this.keep(w, full, 'deleted');
     fs.rmSync(full, { recursive: true, force: true });
     return { kept };

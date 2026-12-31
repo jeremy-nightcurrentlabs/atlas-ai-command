@@ -2,6 +2,7 @@
 // The PC's screens (api.ts) and the owner's phone (door.ts) use the same words.
 import type { Core } from './core.ts';
 import type { ChatMessage } from './brains/types.ts';
+import type { Under } from './jobs.ts';
 
 export function workWords(core: Core, a: { workspaceId?: unknown; userId?: unknown; space?: unknown; messages: ChatMessage[] }): ChatMessage {
   const w = typeof a.workspaceId === 'string' ? core.workspaces.list().find(x => x.id === a.workspaceId) : undefined;
@@ -23,3 +24,7 @@ export function workWords(core: Core, a: { workspaceId?: unknown; userId?: unkno
     free && w?.write ? 'The owner is still asked before anything is sent outside this PC or a website is opened. If they say no, do not try again; tell them what you would have done.' : 'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
   ].filter(Boolean).join(' ') };
 }
+
+/** What stands in place of the answer of a tool that was cut off when Atlas closed. theirs: what its helpers were doing. */
+export const cutWords = (u?: Under, theirs: Under[] = []) => (theirs.length ? `Atlas was closed in the middle of this. A helper was at work on this then: ${theirs.map(t => `${t.title}${t.what ? ` (${t.what.slice(0, 400)})` : ''}`).join('; ')}. It is not known how far it came, nor what the helpers did before that, and Atlas did not do it again. Look at how things stand first, and ask for it anew only if it is still needed.` : !u || u.asking ? 'Atlas was closed before this was done. It was not done, and no earlier yes counts for it any more. Ask for it anew if it is still needed.'
+  : 'Atlas was closed in the middle of this. It is not known how far it came, and Atlas did not do it again. Look at how things stand first, and ask for it anew only if it is still needed.');

@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { log } from './log.ts';
 import { writeFileAtomic } from './paths.ts';
-import { Workspaces, printOf } from './workspace.ts';
+import { Workspaces, isUnreadable, oneFile, printOf, unreadable } from './workspace.ts';
 import type { Job, PlanLine } from './jobs.ts';
 
 /** What became of a file in all. orig null: the answer made it. after null: it is gone now. */
@@ -25,7 +25,7 @@ type Was = { orig: string | null; after: string | null; dir?: boolean };
 export type By = 'command' | 'unsure';
 /** One thing that was done. folders: those that had to be made for it. made: nothing was there before. was: its fingerprint before the step. lost: why the version from before is not there. */
 type Step = ({ do: 'write'; path: string; kept?: string; made: boolean; after: string | null; was?: string | null; folders: string[] } | { do: 'delete'; path: string; kept?: string; dir: boolean; was?: string | null }
-  | { do: 'move'; from: string; path: string; after: string | null; dir: boolean; folders: string[] } | { do: 'folder'; path: string; folders: string[] }) & { by?: By; lost?: string };
+  | { do: 'move'; from: string; path: string; after: string | null; dir: boolean; folders: string[] } | { do: 'folder'; path: string; folders: string[] }) & { by?: By; lost?: string; at?: number };
 type Answer = { ws: string; steps: Step[]; files: Map<string, Was>; folders: string[]; moves: [string, string][]; own: string[];      // own: every folder it made, also on the way to a file
   back?: Map<string, Back>;                                                                       // files the person put back one by one, by the name the answer left them under
   user?: string; result?: Job['result']; plan?: PlanLine[]; undone?: string[]; at: number };      // at: when something last happened to it. The rest is known once the answer has ended. undone: what was put back
@@ -45,7 +45,7 @@ const MOST = 60, MOST_TOLD = 2000;
 const LOST = 'lost';
 const NOTHING = 'Atlas remembers the changes of the newest answers. Older versions are under "Kept versions".';
 const MIDDLE = 'it was also changed in the middle of this answer, so only what came after that was undone';
-const UNSURE = 'it changed around the time Atlas was closed, so this may be your own change', NO_COPY = 'no copy of it was kept', TAKEN = 'something new has that name now', GONE = 'it is not there any more';
+const UNSURE = 'it changed around the time Atlas was closed, so this may be your own change', NO_COPY = 'no copy of it was kept', TAKEN = 'something new has that name now', GONE = 'it is not there any more', NOT_READ = 'it cannot be read now, so it was left as it is';
 const HEAD = 'What your earlier answers in this conversation did, as Atlas remembers it. It is background: what the person asks for now counts. A command may have changed more.\n';
 const flat = (s: string) => s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 220);
 /** Some of a list, and how many more there are. */
@@ -113,7 +113,9 @@ export class Answers {
     return a;
   }
   private full(ws: string, p: string) { return this.ws.resolve(this.ws.get(ws), p); }
-  private print(ws: string, p: string): string | null { try { return printOf(this.full(ws, p)); } catch { return null; } }
+  private print(ws: string, p: string): string | null { try { return printOf(this.full(ws, p)); } catch { return unreadable(); } }        // not to be had, such as a link that leads out, is not the same as not there
+  /** One file under two names that differ only in capitals. The disk decides, not the system. */
+  private one(ws: string, x: string, y: string): boolean { try { return key(x) === key(y) || oneFile(this.full(ws, x), this.full(ws, y)); } catch { return false; } }
   /** The name it is known by already, where capitals make no difference. */
   private known(a: Answer, p: string): string { return a.files.has(p) ? p : [...a.files.keys()].find(k => key(k) === key(p)) ?? p; }
 
@@ -122,15 +124,20 @@ export class Answers {
     const after = this.print(ws, r.path);
     // The same file again, as this answer left it: still one step, with the version from before it.
     const last = a.steps.findLast(s => s.do !== 'write' || key(s.path) === key(r.path));
-    if (last?.do === 'write' && !r.created && !last.lost && last.by === r.by && last.after === r.was) { last.after = after; this.count(a, last); this.save(answer!, ws); return; }
+    if (last?.do === 'write' && !r.created && !last.lost && last.by === r.by && last.after === r.was) { last.after = after; last.at = Date.now(); this.count(a, last); this.save(answer!, ws); return; }
     this.add(answer!, a, { do: 'write', path: r.path, kept: r.kept, made: r.created, after, was: r.created ? null : r.was, folders: r.folders ?? [], ...(r.by ? { by: r.by } : {}) });
   }
   madeFolder(answer: string | undefined, ws: string, p: string, folders: string[] = [p], by?: By) { const a = this.of(answer, ws); if (a) this.add(answer!, a, { do: 'folder', path: p, folders, ...(by ? { by } : {}) }); }
   deleted(answer: string | undefined, ws: string, path: string, kept: string | undefined, dir: boolean, by?: By) {
     const a = this.of(answer, ws); if (a) this.add(answer!, a, { do: 'delete', path, kept, dir, was: kept ? this.ws.keptPrint(ws, kept) ?? undefined : undefined, ...(by ? { by } : {}) });
   }
-  moved(answer: string | undefined, ws: string, from: string, to: string, dir: boolean, folders: string[] = []) {
-    const a = this.of(answer, ws); if (a) this.add(answer!, a, { do: 'move', from, path: to, after: dir ? 'folder' : this.print(ws, to), dir, folders });
+  moved(answer: string | undefined, ws: string, from: string, to: string, dir: boolean, folders: string[] = [], by?: By) {
+    const a = this.of(answer, ws); if (a) this.add(answer!, a, { do: 'move', from, path: to, after: this.print(ws, to), dir, folders, ...(by ? { by } : {}) });
+  }
+  /** Did the file tools of another answer than `except` do something to this file since then? For a command that ran meanwhile: that is not its work. */
+  wroteSince(ws: string, path: string, at: number, except: string): boolean {
+    const hit = (s: Step, p: string) => key(p) === key(path) || ((s.do === 'move' || s.do === 'delete') && s.dir && under(path, p));
+    return [...this.all].some(([id, a]) => a.ws === ws && id !== `${except} ${ws}` && a.steps.some(s => !s.by && (s.at ?? 0) >= at && (hit(s, s.path) || (s.do === 'move' && hit(s, s.from)))));
   }
   /** A command changed or deleted this, and there is no copy from before. why: in words that follow the name of the file. */
   lost(answer: string | undefined, ws: string, path: string, why: string, change: 'changed' | 'deleted' = 'changed') {
@@ -139,7 +146,7 @@ export class Answers {
     if (last?.lost && last.do === (change === 'deleted' ? 'delete' : 'write')) return;
     this.add(answer!, a, { ...(change === 'deleted' ? { do: 'delete', path, dir: false } : { do: 'write', path, made: false, after: LOST, folders: [] }), by: 'command', lost: why });
   }
-  private add(answer: string, a: Answer, s: Step) { a.steps.push(s); this.count(a, s); this.save(answer, a.ws); }
+  private add(answer: string, a: Answer, s: Step) { s.at = Date.now(); a.steps.push(s); this.count(a, s); this.save(answer, a.ws); }
   /** Works a step into what became of each file in all. */
   private count(a: Answer, s: Step) {
     if (s.do !== 'delete') a.own.push(...s.folders);
@@ -223,17 +230,17 @@ export class Answers {
         if (s.by === 'unsure' && !must) { leave(s, UNSURE); continue; }
         const is = this.print(ws, s.path), again = safe.has(key(s.path));
         if (s.do === 'write') {
-          if (is !== s.after && !must) { leave(s, is === null ? GONE : 'it was changed after this answer wrote it'); continue; }
+          if (is !== s.after && !must) { leave(s, is === null ? GONE : isUnreadable(is) ? NOT_READ : 'it was changed after this answer wrote it'); continue; }
           if (!s.kept && !s.made) { leave(s, NO_COPY); continue; }
           if (s.kept) this.ws.restore(ws, s.kept, again); else if (is !== null) this.ws.delete(ws, s.path);
           safe.add(key(s.path));
         } else if (s.do === 'delete') {
-          if (is !== null && !must) { leave(s, TAKEN); continue; }
+          if (is !== null && !must) { leave(s, isUnreadable(is) ? NOT_READ : TAKEN); continue; }
           if (!s.kept) { leave(s, NO_COPY); continue; }
           this.ws.restore(ws, s.kept, is === null || again); safe.add(key(s.path));
         } else if (s.do === 'move') {
-          const other = this.print(ws, s.from), onlyCapitals = key(s.from) === key(s.path);
-          if (is !== s.after && (!must || is === null)) { leave(s, is === null ? GONE : 'it was changed after this answer moved it'); continue; }
+          const other = this.print(ws, s.from), onlyCapitals = this.one(ws, s.from, s.path);
+          if (is !== s.after && (!must || is === null)) { leave(s, is === null ? GONE : isUnreadable(is) ? NOT_READ : 'it was changed after this answer moved it'); continue; }
           if (other !== null && !onlyCapitals) { leave(s, `something new is called "${s.from}" now`); continue; }
           this.ws.rename(ws, s.path, s.from); done.add(s.from);
           // What is known to be kept moves along. Of anything else at that name nothing is known.
@@ -277,7 +284,8 @@ export class Answers {
       return { path, change: w.after === null ? 'deleted' : w.orig === null ? 'made' : moved ? 'moved' : 'changed', ...(moved ? { was: w.orig! } : {}), state: this.asLeft(ws, path, w) ? 'here' : 'edited', ...this.whose(this.stepsOf(a, p).steps), ...(w.dir ? { dir: true } : {}), ...secret(path, w.orig) };
     });
     const back = [...a.back ?? []].filter(([p]) => !now.some(f => f.path === p)).map(([path, b]): Reviewed => ({ path, change: b.change, ...(b.was && b.was !== path ? { was: b.was } : {}), state: 'back', ...this.whose(b.steps), ...secret(path, b.was) }));
-    const folders = [...a.moves.map(([was, path]): Reviewed => ({ path, was, change: 'moved', state: 'here', dir: true })), ...a.folders.map((path): Reviewed => ({ path, change: 'made', state: 'here', dir: true }))];
+    const by = (what: 'move' | 'folder', path: string) => this.whose(a.steps.filter(s => s.do === what && key(s.path) === key(path)));
+    const folders = [...a.moves.map(([was, path]): Reviewed => ({ path, was, change: 'moved', state: 'here', ...by('move', path), dir: true })), ...a.folders.map((path): Reviewed => ({ path, change: 'made', state: 'here', ...by('folder', path), dir: true }))];
     return [...now, ...back, ...folders].sort((x, y) => x.path.localeCompare(y.path));
   }
 
@@ -296,7 +304,7 @@ export class Answers {
       }
       const [, w] = had, { steps, together } = this.stepsOf(a, had[0]), whole = together ? { whole: together } : {};
       if (steps.some((s, i) => (s.do === 'delete' || (s.do === 'write' && !s.made)) && !s.lost && !(s.kept && this.ws.keptPrint(ws, s.kept, true)) && !steps.slice(0, i).some(x => x.lost))) return { ...say('lost', NO_COPY), ...whole };
-      if (state === 'edited') return { ...say('edited', w.after === null ? TAKEN : this.print(ws, f.path) === null ? GONE : 'it was changed after this answer'), ...whole };
+      if (state === 'edited') { const is = this.print(ws, f.path); return { ...say('edited', isUnreadable(is) ? NOT_READ : w.after === null ? TAKEN : is === null ? GONE : 'it was changed after this answer'), ...whole }; }
       if (steps.some(s => s.by === 'unsure')) return { ...say('edited', UNSURE), ...whole };
       // Between two steps it was not as the first of them had left it: somebody changed it in the middle.
       let last: string | null | undefined;
@@ -387,7 +395,7 @@ export class Answers {
     if (!this.ws.get(ws).write) throw Object.assign(new Error('This workspace is look only. Allow changes first.'), { status: 403 });
     const taken = (p: string) => ({ done: false, why: `something new is called "${p}" now` }), moved = b.was !== null && b.now !== null && b.was !== b.now;
     if (b.was !== null && this.print(ws, b.was) !== b.print) return { done: false, why: 'it was changed after you put it back' };
-    if (b.now !== null && (b.was === null || moved) && key(b.now) !== key(b.was ?? '') && this.print(ws, b.now) !== null) return taken(b.now);
+    if (b.now !== null && (b.was === null || moved) && !this.one(ws, b.now, b.was ?? '') && this.print(ws, b.now) !== null) return taken(b.now);
     if (b.now === null) this.ws.delete(ws, b.was!);
     else {
       // The copy goes to the name it was made under, which is the one before the move or the one after it.

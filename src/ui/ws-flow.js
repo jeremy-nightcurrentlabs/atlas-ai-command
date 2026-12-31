@@ -439,7 +439,7 @@ export function flowDesk(o) {
       }
       ui.busy = end;
       const ok = await act(button, async () => {
-        await api(url(turn.flow.id, end), { method: 'POST', body, pinFor: 'go on with this work' });
+        await api(url(turn.flow.id, end), { method: 'POST', body, pinFor: end === '/stop' ? 'stop this work' : 'go on with this work' });
         return true;
       });
       ui.busy = '';

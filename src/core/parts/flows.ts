@@ -135,7 +135,7 @@ function install(d: PartDeps) {
       const messages: ChatMessage[] = [{ role: 'user', content: id === 'plan' ? planAsk(f.goal, f.context, again) : id === 'build' ? workAsk(f.goal, f.plan ?? '', f.context) : planAsk(f.goal, f.context) }];
       if (id === 'build') { const told = workWords(core, { workspaceId: w.id, space: 'workspace', messages }), more = workOrder(f.kind, !!f.plan); messages.unshift(more ? { ...told, content: `${told.content} ${more}` } : told); }
       else messages.unshift({ role: 'system', own: true, content: id === 'plan' ? planOrder(f.kind, w.name) : lookOrder(f.kind, w.name, changed.files, changed.known) });
-      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look') }) });
+      const job = jobs.submitText({ brainId: who.id, messages, space: 'workspace', workspaceId: w.id, flowId: f.id, after: f.after, ...(id === 'build' ? { tools: true, check: true } : { tools: lookTools(f.kind).filter(n => tools.get(n)?.risk === 'look') }) });
       if (id === 'build' && f.far) job.touchedBy ??= f.far;       // before its first step: that waits for a turn
       if (who.id !== f.brainId) f.by = who.id;
       core.parts.team?.joins(f.id, job.id);
@@ -186,14 +186,15 @@ function install(d: PartDeps) {
   };
   const stopped = (step: FlowStep, job?: Job) => { step.state = 'skipped'; step.note = job?.touchedAny?.length ? 'Stopped. What it changed so far stays, and can be undone.' : 'Stopped.'; };
 
-  const stop = async (f: Flow) => {
+  /** detail: why work that was held ends, for the history. */
+  const stop = async (f: Flow, detail = 'stopped by the owner') => {
     if (!open(f)) return;
     const job = f.jobId ? jobs.live.get(f.jobId) ?? jobs.held.get(f.jobId) : undefined, step = f.steps.find(s => s.state === 'running' || s.state === 'waiting' || s.state === 'held');
     if (step) stopped(step, job);
     if (step?.id === 'build' && job?.partial.trim()) f.answer = job.partial.trim();
     // Ended first: what the job still says after this is late.
     end(f, 'stopped');
-    if (job) await jobs.stopJob(job.id);
+    if (job && !jobs.dropHeld(job.id, detail)) await jobs.stopJob(job.id);
   };
 
   // ---------- after a restart, and when a folder goes
@@ -201,8 +202,9 @@ function install(d: PartDeps) {
   try {
     const kept = JSON.parse(fs.readFileSync(file, 'utf8')) as Flow[]; let at = 0;
     for (const f of Array.isArray(kept) ? kept : []) {
-      if (typeof f?.id !== 'string' || !isKind(f.kind) || !Array.isArray(f.steps) || !workspaces.list().some(w => w.id === f.workspaceId)) { if (typeof f?.jobId === 'string' && !jobs.held.has(f.jobId)) void jobs.stopJob(f.jobId).catch(() => {}); continue; }      // held work without its folder is still told about (tasks.ts)
-      const step = f.steps.find(s => s.state === 'running' || s.state === 'waiting' || s.state === 'held'), job = f.jobId; f.turn = at++;
+      if (typeof f?.id !== 'string' || !isKind(f.kind) || !Array.isArray(f.steps) || !workspaces.list().some(w => w.id === f.workspaceId)) { if (typeof f?.jobId === 'string') void jobs.stopJob(f.jobId).catch(() => {}); continue; }      // held work without its folder is still told about (tasks.ts)
+      // The job knows the work it belongs to, also when Atlas was closed before this was noted here.
+      const step = f.steps.find(s => s.state === 'running' || s.state === 'waiting' || s.state === 'held'), job = f.jobId ??= [...jobs.held.values()].find(j => j.flowId === f.id)?.id; f.turn = at++;
       if (!step) { if (job) void jobs.stopJob(job).catch(() => {}); continue; }
       all.set(f.id, f);
       if (step.state === 'waiting') { if (!step.note?.includes(AGAIN)) step.note = [step.note, AGAIN].filter(Boolean).join(' '); continue; }
@@ -219,6 +221,7 @@ function install(d: PartDeps) {
     const step = f.steps.find(s => s.state === 'held'), job = f.jobId ? jobs.held.get(f.jobId) : undefined;
     if (f.state !== 'held' || !step) throw d.fail(409, 'This is not waiting to be resumed any more.');
     if (brainId) f.brainId = brainId;
+    if (job?.touchedBy) f.far ??= job.touchedBy;
     ready(f.workspaceId, f.kind, f.brainId);
     if (!job) { f.jobId = undefined; return start(f, step.id as 'plan' | 'build' | 'look'); }
     const turn = ++f.turn, ac = f.ac = new AbortController(), late = () => jobs.closing || f.turn !== turn || f.state !== 'running';
@@ -240,9 +243,11 @@ function install(d: PartDeps) {
   /** For parts/tasks.ts. */
   core.parts.flows = {
     held: () => [...all.values()].filter(f => f.state === 'held').map(f => ({ ...view(f), jobId: f.jobId, brainId: f.brainId })),
+    /** The work a job is a step of, whatever state it is in. */
+    of: (jobId: string) => { const f = [...all.values()].find(x => x.jobId === jobId); return f && { ...view(f), jobId: f.jobId, brainId: f.brainId }; },
     jobOf: (id: string) => all.get(id)?.jobId,
     resume: (id: string, note: string, brainId?: string) => { const f = all.get(id); if (!f) throw d.fail(404, 'That is not there any more. Start it again.'); return resume(f, note, brainId); },
-    leave: async (id: string, note?: string) => { const f = all.get(id); if (!f) return; const step = f.steps.find(s => s.state === 'held'); await stop(f); if (note && step) { step.note = note; tell(f); } },
+    leave: async (id: string, note?: string, detail?: string) => { const f = all.get(id); if (!f) return; const step = f.steps.find(s => s.state === 'held'); await stop(f, detail); if (note && step) { step.note = note; tell(f); } },
     ready: (id: string) => { const f = all.get(id); if (f) ready(f.workspaceId, f.kind, f.brainId); },
   };
 
@@ -305,7 +310,12 @@ function install(d: PartDeps) {
       await begun(start(f, 'plan', { plan: plan || '(none)', say }));
       return view(f);
     },
-    [`POST /api/flows/${ID}/stop`]: async (_req, _res, _u, m) => { const f = get(m[1]); await stop(f); return view(f); },
+    [`POST /api/flows/${ID}/stop`]: async (req, _res, _u, m) => {
+      const f = get(m[1]);
+      // Work that was cut off when Atlas closed: with this it cannot be resumed any more. Stopping what is at work never needs the PIN.
+      if (f.state === 'held' || (f.jobId && jobs.held.has(f.jobId))) d.pin(req);
+      await stop(f); return view(f);
+    },
   } satisfies PartDeps['routes']);
 }
 /** The answer to the screen has the number of the job in it when that is there at once. It never waits for a question to the owner. */

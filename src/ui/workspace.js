@@ -83,7 +83,7 @@ export function init(rootEl, liveBus) {
   let brainsSeen = '';
   startPreviews(live);
   startAsk();
-  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) team.load(st.id); } });
+  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) { team.load(st.id); tasks.load(st.id); } } });
   let looked = 0;
   live.on('state', () => { if (looked !== toLook()) { looked = toLook(); if (loaded && st.side === 'files' && !st.search) renderFiles(); } });
   live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t); } });
@@ -166,7 +166,7 @@ async function loadList() {
   const first = !loaded;
   loaded = true;
   // A folder that was waiting for permission and can be used now is opened properly.
-  if (first || st.id !== showing || (wasWaiting !== isShut(ws()))) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); }
+  if (first || st.id !== showing || (wasWaiting !== isShut(ws()))) await openWorkspace(st.id, true); else { renderPicker(); renderSide(); tasks.load(st.id); }
 }
 
 // ---------------- waiting for permission (only when Atlas runs as a background service) ----------------
@@ -1426,7 +1426,9 @@ function startAsk() {
   flows = flowDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
     fresh: id => freshAt()[id] || 0, newTurn: flow => ({ question: flow.goal, sent: flow.goal, kind: flow.kind, text: '', jobId: null, done: false, brain: 'Atlas' }) });
   tasks = taskDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
-    write: canWrite, model: () => st.ask.brainId, hasModel: name => texters().some(b => b.name === name), review: openReview, changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); }, unsaved: paths => st.tabs.filter(t => t.dirty && paths.includes(t.path)).map(t => t.title) });
+    reload: () => loaded ? loadList() : null, reveal: () => { if (cols.askShut) setCols({ askShut: false }); },
+    write: canWrite, model: () => st.ask.brainId, review: openReview, changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); }, unsaved: paths => st.tabs.filter(t => t.dirty && paths.includes(t.path)).map(t => t.title) });
+  els.body.before(tasks.notice);
 }
 
 /** What the column asks the core when a workspace comes on the screen. */
@@ -1650,7 +1652,7 @@ let adding = false;
 async function undoAnswer(turn, btn) {
   if (!canWrite() || !turn.jobId) return;
   const dirty = st.tabs.filter(t => t.dirty && turn.files.some(f => f.path === t.path));
-  if (!(await confirmBox('Undo everything this answer changed?', ['Files it changed or deleted go back to how they were before, and files it made are taken away.', 'Atlas keeps a copy of how they are now. Files you changed after the answer are left alone, and so is anything a command changed.', ...(dirty.length ? [`Your unsaved changes in ${dirty.map(t => t.title).join(', ')} stay open and are not saved.`] : [])], 'Undo the changes', false))) return;
+  if (!(await confirmBox('Undo everything this answer changed?', ['Files it changed or deleted go back to how they were before, and files it made are taken away. That counts for files its commands changed in the project too.', 'Atlas keeps a copy of how they are now. Files you changed after the answer are left alone. Folders such as node_modules and build, and things outside the project, do not go back.', ...(dirty.length ? [`Your unsaved changes in ${dirty.map(t => t.title).join(', ')} stay open and are not saved.`] : [])], 'Undo the changes', false))) return;
   await act(btn, async () => {
     const out = await api(`${base()}/undo-answer`, { method: 'POST', body: { answer: turn.jobId }, pinFor: 'undo the changes of this answer' });
     turn.undone = { ...out, undone: [...new Set([...(turn.undone?.undone || []), ...out.undone])] }; turn.undoneKey = JSON.stringify(turn.undone);

@@ -38,7 +38,8 @@ on private network addresses, and only once the owner opened it for people, link
   anew at every load. A load that fails is tried twice more, each time with less on the card. Where
   graphics memory cannot be measured (graphics built into the processor, and Intel and other cards on Linux) it starts with the second, more careful way.
 - **Jobs** (`jobs.ts`): every request is a job in a queue. Jobs can be paused, resumed and stopped,
-  and unfinished work survives a restart.
+  and unfinished work survives a restart. Work on the owner's files is held after a restart until the owner
+  resumes, restores or leaves it (`parts/tasks.ts`), and a use of a tool that was cut off is never repeated by itself.
 - **Speed** (`pace.ts`): how fast an answer is being written, in tokens a second, for the line under the chat in Try it and in
   the Workspace (`src/ui/pace.js`). Only the writing is timed: not the wait, the start of a brain, the reading of the question or
   a tool. The built-in engine and Ollama count exactly; for other servers and other PCs Atlas counts what arrives and says "about".
@@ -138,7 +139,8 @@ on private network addresses, and only once the owner opened it for people, link
   pressed, Stop ends it at once, and when anything goes wrong the model simply starts without it.
   When the model wrote the page anew, the keys and buttons that the request names are tried again in the same way, and after a small change only while
   something was still dead: at most four times in one answer, for 15 seconds each, said with the answer of the file tool.
-  `answers.ts` undoes what the file tools changed in one answer; what a command changed is not known to it.
+  `answers.ts` undoes what one answer changed, also after a restart. What a command changed is found by comparing the
+  workspace before and after it (`before-command.ts`).
   It also remembers, in memory only, what the last answers of a conversation did and what their lists left open; `brief` tells that to the model.
   The screen sends just the ids of those answers (`after`). `remark` in `jobs.ts` hands over
   what the person adds while an answer is written.

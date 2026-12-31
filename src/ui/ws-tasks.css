@@ -24,6 +24,7 @@
 .ws-task-files, .ws-task-ticks, .ws-task-old { list-style: none; margin: 0; padding: 0; }
 .ws-task-files li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; padding: 3px 0; }
 .ws-task-path { min-width: 0; overflow-wrap: anywhere; font: 500 14px/1.5 var(--font-mono); }
+.ws-task-place { min-width: 0; font-size: 14px; font-weight: 600; }
 .ws-task-did { color: var(--text-2); font-size: 14px; }
 .ws-task-more summary { min-height: 32px; padding: 4px 0; cursor: pointer; color: var(--brass); font-size: 14px; font-weight: 600; }
 .ws-task-ticks { display: grid; gap: 8px; margin-top: 8px; }
@@ -44,3 +45,11 @@
 /* in a small window the page scrolls, not the card */
 :root.le1000 .ws-tasks.ws-tasks:not([hidden]) { flex: none; min-height: 0; max-height: none; overflow: visible; }
 :root.le1000 .ws-task-go { position: static; }
+
+/* the line at the top: only where the card is folded away, or far below the files */
+.ws-task-notice { align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+.ws-task-notice > .btn { margin: 0; }
+.ws-task-notice .grow { flex: 1 1 220px; min-width: 0; }
+.ws-task-notice[hidden], :root:not(.le1000) .ws-task-notice:not(:has(+ .ws-body > .ws.ask-shut)) { display: none; }
+.ws-tasks { scroll-margin-top: calc(var(--bar-h, 0px) + 12px); }
+.ws-task h3:focus:not(:focus-visible), .ws-task-box h2:focus { outline: none; }

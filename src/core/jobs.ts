@@ -19,6 +19,7 @@ import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
 import { isTest } from './codemap.ts';
 import { Papers } from './home/papers.ts';
+import { cutWords } from './told.ts';
 import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
@@ -95,9 +96,11 @@ export type Job = {
   plan?: PlanLine[];               // what was asked for, line by line
   after?: string[];                // the earlier answers of the same conversation, the newest last (see answers.ts); not kept on disk
   goal?: string;                   // what the person asked for, in their own words: for work that waits after a restart
+  flowId?: string;                 // the work in steps (parts/flows.ts) it is a step of, so that this is known also when that work's own record is lost
   under?: Under[];                 // the tools at work right now, kept with the job so that a cut-off one is known after a restart
   back?: boolean;                  // put back after a restart: what a tool was asked for before that is not done again by itself
   heldSince?: number;              // when Atlas was closed
+  putBack?: Record<string, number>; // files the person had restored while it was held, and their dates right after that
   ran?: Ran[];                     // the checks that were run
   noEyes?: boolean;                // the model could not take the person's pictures: it goes on with the words alone
   remarks?: string[]; added?: number; // what the person added while it works and the model has not read yet, and how many it has read
@@ -119,9 +122,9 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'after' | 'goal' | 'under' | 'back' | 'heldSince' | 'ran' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'after' | 'goal' | 'flowId' | 'under' | 'back' | 'heldSince' | 'putBack' | 'ran' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; check?: boolean; after?: unknown;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; check?: boolean; after?: unknown; flowId?: string;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -213,10 +216,12 @@ const badCall = (c: ToolCall) => c.bad === 'cut'
   ? `Your request to use ${c.name.slice(0, 60)} was cut off, because you ran out of room while writing it. Nothing was done. Do not send the same again. Make it much shorter: change one small part at a time with edit_file, or write a short first version of the file and add to it afterwards.`
   : `The details of your request to use ${c.name.slice(0, 60)} could not be read, because they were not valid JSON. Nothing was done. Send it again with valid details.`;
 
-/** Tools whose calls were cut off by a restart. What only looks may be done again, but not helpers that build: they change files and run commands. */
-const repeats = (call: ToolCall, risk?: string) => risk === 'look' && !(call.name === 'use_helpers' && Array.isArray(call.args?.helpers) && call.args.helpers.some((h: any) => h?.role === 'builder' || h?.role === 'tester'));
-const CUT = (u?: Under) => (!u || u.asking ? 'Atlas was closed before this was done. It was not done, and no earlier yes counts for it any more. Ask for it anew if it is still needed.'
-  : 'Atlas was closed in the middle of this. It is not known how far it came, and Atlas did not do it again. Look at how things stand first, and ask for it anew only if it is still needed.');
+/** Tools whose calls were cut off by a restart. What only looks may be done again. Of helpers only lookers: all others can change files or run commands. */
+const repeats = (call: ToolCall, risk?: string) => risk === 'look' && (call.name !== HELPERS || (Array.isArray(call.args?.helpers) && call.args.helpers.every((h: any) => h?.role === 'looker')));
+const HELPERS = 'use_helpers';
+/** theirs: what its helpers were in the middle of. */
+/** Is this entry on the root that very use of a tool? Two answers may count their uses with the same numbers. */
+const isUse = (u: Under, root: Job, job: Job, call: ToolCall) => u.id === call.id && (u.by ?? root.id) === job.id;
 /** What a tool was used on, in one line: the command, the file, or the first thing that was said. */
 const usedOn = (call: ToolCall) => { const a = call.args ?? {}, v = a.command ?? a.path ?? a.from ?? Object.values(a).find(x => typeof x === 'string') ?? ''; return String(v).slice(0, 4000); };
 
@@ -296,6 +301,7 @@ export class Jobs extends EventEmitter {
     if (a.later) job.later = true;
     if (a.heard) { job.heard = true; this.d.tools?.heard(job.id, a.heard !== 'earlier'); }
     if (a.check === true) job.check = true;
+    if (a.flowId) job.flowId = a.flowId;
     if (job.userId === 'owner' && a.workspaceId && !a.helper) job.goal = asked(a.messages.findLast(m => m.role === 'user' && !m.own)?.content ?? '').words.slice(0, 4000);
     if (Array.isArray(a.after)) job.after = a.after.filter((x): x is string => typeof x === 'string' && /^[\w-]{1,64}$/.test(x)).slice(-MOST_AFTER);
     if (a.helper) {
@@ -443,7 +449,7 @@ export class Jobs extends EventEmitter {
         else this.finish(lost, 'failed', brain ? 'its saved place could not be read after a restart' : 'its brain was removed before it could continue');
         continue;
       }
-      const job: Job = { id: r.id, kind: r.kind, userId: r.user_id, space: r.space, brainId: r.brain_id, brainName: brain?.row.name ?? 'a brain that was removed', priority: r.priority,
+      const job: Job = { id: r.id, kind: r.kind, userId: r.user_id, space: r.space, brainId: r.brain_id, brainName: brain?.row.name ?? (typeof cp.brainName === 'string' ? cp.brainName : 'a brain that was removed'), priority: r.priority,
         state: 'queued', createdAt: r.created_at, partial: cp.partial ?? '', thinking: false,
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
@@ -451,8 +457,10 @@ export class Jobs extends EventEmitter {
         useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, heard: cp.heard === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, room: cp.room, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
-      job.goal = typeof cp.goal === 'string' ? cp.goal : undefined; job.ran = Array.isArray(cp.ran) ? cp.ran : undefined; job.under = Array.isArray(cp.under) ? cp.under : undefined; job.back = true;
-      if (holds) { job.state = 'held'; job.heldSince = r.updated_at; this.held.set(job.id, job); aiLog(job.id, 'was cut off when Atlas closed, and waits for the person'); continue; }
+      // Words of a model on another PC are carried over: the stricter rules hold from here.
+      else if (cp.ranOn && (cp.partial || cp.firstAnswer !== undefined)) job.touchedBy ??= cp.ranOn;
+      job.flowId = typeof cp.flowId === 'string' ? cp.flowId : undefined; job.goal = typeof cp.goal === 'string' ? cp.goal : undefined; job.ran = Array.isArray(cp.ran) ? cp.ran : undefined; job.under = Array.isArray(cp.under) ? cp.under : undefined; job.back = true;
+      if (holds) { job.state = 'held'; job.heldSince = cp.heldSince ?? r.updated_at; job.putBack = cp.putBack ?? undefined; this.held.set(job.id, job); aiLog(job.id, 'was cut off when Atlas closed, and waits for the person'); continue; }
       if (job.heard) this.d.tools?.heard(job.id);
       this.live.set(job.id, job);
       this.emit('job', job);
@@ -488,7 +496,7 @@ export class Jobs extends EventEmitter {
     if (job.partial) { msgs.push({ role: 'assistant', content: job.partial }); job.partial = ''; }
     if (o.note) msgs.push({ role: 'user', own: true, content: o.note });
     if (job.heard) this.d.tools?.heard(job.id);
-    job.under = undefined; job.back = undefined; job.heldSince = undefined; job.verdict = undefined; job.restarts++; job.state = 'queued';
+    job.under = undefined; job.back = undefined; job.heldSince = undefined; job.putBack = undefined; job.verdict = undefined; job.restarts++; job.state = 'queued';
     (job.notes ??= []).push('went on after Atlas was closed');
     this.held.delete(id); this.live.set(id, job); this.save(job);
     aiLog(id, 'the person resumed it', { model: job.brainName });
@@ -496,6 +504,8 @@ export class Jobs extends EventEmitter {
     this.run(job, true).catch(e => log('jobs', 'run error: ' + (e as Error).message));
     return job;
   }
+  /** The person had files restored while it is held. What is not touched after that is as Atlas left it, also after another restart. */
+  notePutBack(id: string, files: Record<string, number>) { const job = this.held.get(id); if (job) { job.putBack = { ...job.putBack, ...files }; this.save(job); } }
   /** Held work ends here. Its words go; what it changed stays. */
   dropHeld(id: string, detail = 'cut off when Atlas was closed, and not resumed'): boolean {
     const job = this.held.get(id); if (!job) return false;
@@ -509,13 +519,13 @@ export class Jobs extends EventEmitter {
     const answered = new Set(msgs.slice(at + 1).map(m => m.toolCallId));
     for (const call of asked ?? []) {
       if (answered.has(call.id) || again(call)) continue;
-      msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: call.bad ? badCall(call) : CUT(job.under?.find(u => u.id === call.id)) });
+      msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: call.bad ? badCall(call) : cutWords(job.under?.find(u => u.id === call.id && !u.by), call.name === HELPERS ? job.under?.filter(u => u.by && !u.asking) : undefined) });
       aiLog(job.id, 'a use of a tool was cut off by a restart, and is not done again', { tool: this.d.tools?.get(call.name) ? call.name : 'unknown' });
     }
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ goal: job.goal, under: job.under, ran: job.ran, messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, room: job.room, touchedBy: job.touchedBy, later: job.later, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ goal: job.goal, flowId: job.flowId, brainName: job.brainName, heldSince: job.heldSince, putBack: job.putBack, under: job.under, ran: job.ran, messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, room: job.room, touchedBy: job.touchedBy, later: job.later, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
@@ -1086,9 +1096,10 @@ export class Jobs extends EventEmitter {
         this.emit('tool', job, job.tool);
         // A brain may only use what this request offered it, whatever name it asks for.
         const mayUse = !!this.d.tools && job.useTools !== false && this.d.tools.offer(ctx, Array.isArray(job.useTools) ? job.useTools : undefined).some(t => t.name === call.name);
-        if (mayUse && def?.risk !== 'look') this.begins(job, call, def!.title);
+        if (mayUse && !repeats(call, def?.risk)) this.begins(job, call, def!.title);
         const out = mayUse ? await this.d.tools!.call(call, ctx) : { ok: false, text: `There is no tool called "${String(call.name).slice(0, 60)}" available here.` };
-        this.ends(job, call, ctx.signal.aborted && !(out.text === 'Stopped.' && !out.ok) && (!out.ok || def?.risk === 'run'));
+        // It was stopped in the middle, unless it says that it had not begun. Helpers say the same word when they had.
+        this.ends(job, call, ctx.signal.aborted && (call.name === HELPERS || !(out.text === 'Stopped.' && !out.ok)) && (!out.ok || (this.closing && def?.risk === 'run')));
         // Interrupted before the tool did anything: leave it unanswered, so it is asked again after Resume.
         if (ctx.signal.aborted && !out.ok) return;
         msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: out.text + this.again(job, call, out.text) });
@@ -1102,14 +1113,16 @@ export class Jobs extends EventEmitter {
   /** A tool begins to do something. It is on disk before that, so that it is known also after a crash. A helper's is kept with the answer it works for. */
   private begins(job: Job, call: ToolCall, title: string) {
     const root = (job.helperOf && this.live.get(job.helperOf)) || job;
-    root.under = [...(root.under ?? []).filter(u => u.id !== call.id), { id: call.id, tool: call.name, title, what: usedOn(call), ...(root === job ? {} : { by: job.id }) }]; this.save(root);
+    // What a model on another PC does here stays, also when its report never comes: the stricter rules hold for whoever goes on.
+    const far = root === job ? undefined : job.touchedBy ?? job.ranOn; if (far) root.touchedBy ??= far;
+    root.under = [...(root.under ?? []).filter(u => !isUse(u, root, job, call)), { id: call.id, tool: call.name, title, what: usedOn(call), ...(root === job ? {} : { by: job.id }) }]; this.save(root);
   }
-  /** cut: it was stopped in the middle. When Atlas is closing that is kept. */
+  /** cut: it was stopped in the middle, because Atlas closes or pauses. That is kept until it is done again. */
   private ends(job: Job, call: ToolCall, cut: boolean) {
     const root = (job.helperOf && this.live.get(job.helperOf)) || job;
-    if (!root.under || (cut && this.closing)) return;
+    if (!root.under || cut) return;
     // Its helpers have ended when its own use of a tool has.
-    const left = root.under.filter(u => u.id !== call.id && (root !== job || !u.by || this.closing));
+    const left = root.under.filter(u => !isUse(u, root, job, call) && (root !== job || !u.by || this.closing));
     root.under = left.length ? left : undefined; if (root !== job) this.save(root);
   }
 
@@ -1256,10 +1269,10 @@ export class Jobs extends EventEmitter {
     for (const id of new Set(ids)) if (this.onlyWaits(id) && await this.stopJob(id)) n++;
     return n;
   }
-  /** Stop one job, running or waiting. */
+  /** Stop one job, running or waiting. Work that is held ends with dropHeld: its words are lost with it, so that needs the person's PIN (parts/tasks.ts). */
   async stopJob(id: string): Promise<boolean> {
     const j = this.live.get(id);
-    if (!j) return this.dropHeld(id, 'stopped by the owner');
+    if (!j) return false;
     j.stopAsked = true;
     aiLog(j.id, 'STOP WAS ASKED FOR', { whileIt: j.state === 'queued' ? 'waited' : j.state, afterMs: Date.now() - j.createdAt });
     if (j.state === 'running' && j.ac) { await this.interrupt(STOP, x => x.id === id); return true; }
@@ -1277,7 +1290,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { goal, under, back, heldSince, ran, messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
+    const { goal, flowId, under, back, heldSince, putBack, ran, messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial, ...(plan ? { plan } : {}), ...(ran ? { ran } : {}) } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.held.get(id) ?? this.finished.find(j => j.id === id); }

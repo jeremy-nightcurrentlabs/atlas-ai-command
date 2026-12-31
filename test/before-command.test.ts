@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { Answers } from '../src/core/answers.ts';
 import { BeforeCommand, type Limits } from '../src/core/before-command.ts';
 import { makeRig, finished, textCfg, tmpDir } from './helpers.ts';
 
@@ -97,6 +99,102 @@ test('Atlas ended suddenly during a command: at the next start what differs is u
     assert.ok(b.core.answers.preview('j1', b.ws).every(f => f.state === 'edited'));
     b.core.answers.undo('j1', b.ws); assert.equal(b.read('a.txt'), 'after');
     b.core.answers.undo('j1', b.ws, undefined, new Set(['a.txt'])); assert.equal(b.read('a.txt'), 'before'); assert.equal(b.read('new.txt'), 'n');
+  } finally { await b.rig.close(); }
+});
+
+test('only the capitals of a name changed: that is a move, and nothing is deleted when it is undone', async () => {
+  const b = await bench(), was = { platform: Object.getOwnPropertyDescriptor(process, 'platform')!, fs: { ...fs } };
+  try {
+    b.put('Readme.md', 'my own words'); b.put('Docs/Sub/a.md', 'A'); b.put('Notes.txt', 'n1');
+    const { readdirSync, renameSync } = was.fs;
+    // A disk that ignores capitals, where this one does not.
+    if (process.platform === 'linux') {
+      const fix = (p: any) => {
+        if (typeof p !== 'string' || !p.startsWith(b.dir + '/')) return p;
+        return p.slice(b.dir.length + 1).split('/').reduce((at, n) => { let l: string[] = []; try { l = readdirSync(at); } catch { /* not there */ } return `${at}/${l.includes(n) ? n : l.find(x => x.toLowerCase() === n.toLowerCase()) ?? n}`; }, b.dir);
+      };
+      for (const k of ['lstatSync', 'statSync', 'existsSync', 'openSync', 'readFileSync', 'rmSync', 'readdirSync', 'rmdirSync', 'mkdirSync'] as const) { const o = was.fs[k] as any; (fs as any)[k] = (p: any, ...r: any[]) => o(fix(p), ...r); }
+      fs.copyFileSync = (x, y, m) => was.fs.copyFileSync(fix(x), fix(y), m);
+      fs.renameSync = (x, y) => { const to = fix(y), from = fix(x); if (to !== String(y) && to !== from) was.fs.rmSync(to, { force: true }); renameSync(fix(x), path.join(path.dirname(String(y)) === b.dir ? b.dir : fix(path.dirname(String(y))), path.basename(String(y)))); };
+      fs.realpathSync = Object.assign((p: any) => was.fs.realpathSync(fix(p)), { native: (p: any) => was.fs.realpathSync.native(fix(p)) }) as any;
+      Object.defineProperty(process, 'platform', { value: 'win32' });
+    }
+    // This part takes hold of the disk when it is loaded, so it is loaded once more.
+    const again = '../src/core/workspace.ts?capitals', { Workspaces } = await import(again), workspaces = new Workspaces({ store: b.core.store, paths: b.core.paths, allowRemote: () => false });
+    const answers = new Answers(workspaces), bc = new BeforeCommand({ root: b.core.paths.root, workspaces, answers: () => answers });
+    const names = () => (readdirSync(b.dir, { recursive: true }) as string[]).map(n => n.replace(/\\/g, '/')).sort(), before = names();
+    const move = (x: string, y: string) => { renameSync(b.file(x), b.file(y)); };
+    const s = await bc.before({ jobId: 'j1' }, b.ws); move('Readme.md', 'README.md'); move('Docs', 'docs'); move('docs/Sub', 'docs/sub'); move('Notes.txt', 'NOTES.txt'); fs.writeFileSync(b.file('NOTES.txt'), 'n2'); await bc.after(s);
+    assert.ok(!answers.review('j1', b.ws).some(f => f.change === 'made' || f.change === 'deleted'));
+    assert.deepEqual(answers.undo('j1', b.ws).left, []); assert.deepEqual(names().map(n => n.replace('NOTES', 'Notes')), before, 'one that was written as well may keep its new capitals'); assert.equal(b.read('Readme.md'), 'my own words'); assert.equal(b.read('Notes.txt'), 'n1');
+  } finally { for (const k of ['lstatSync', 'statSync', 'existsSync', 'openSync', 'readFileSync', 'rmSync', 'readdirSync', 'rmdirSync', 'mkdirSync', 'copyFileSync', 'renameSync', 'realpathSync'] as const) (fs as any)[k] = was.fs[k];
+    Object.defineProperty(process, 'platform', was.platform); await b.rig.close(); }
+});
+
+test('a folder that cannot be reached at the start keeps its copies, and they are used as soon as it is back', async () => {
+  for (const how of ['asked', 'a new command', 'ended'] as const) {
+    const b = await bench();
+    try {
+      b.put('a.txt', 'precious'); await b.bc.before({ jobId: 'j1' }, b.ws); b.put('a.txt', 'cut off');
+      const next = b.make(), copies = path.join(b.store, 'j1', b.ws, 'pack'); fs.renameSync(b.dir, b.dir + '-off');
+      await next.recover([]); assert.equal(await next.recoverOne('j1'), false); await next.ended('j1'); assert.ok(fs.existsSync(copies), 'also of an answer that is over');
+      fs.renameSync(b.dir + '-off', b.dir);
+      if (how === 'asked') assert.deepEqual(await Promise.all([next.recoverOne('j1'), next.recoverOne('j1')]), [true, true]);
+      else if (how === 'ended') await next.ended('j1');
+      else await next.after(await next.before({ jobId: 'j1' }, b.ws));
+      assert.deepEqual(b.says('j1'), [['a.txt', 'changed', 'unsure']], how); if (how !== 'a new command') assert.ok(!fs.existsSync(path.join(b.store, 'j1')));
+      b.core.answers.undo('j1', b.ws, undefined, new Set(['a.txt'])); assert.equal(b.read('a.txt'), 'precious');
+    } finally { await b.rig.close(); }
+  }
+});
+
+test('looking for what was cut off leaves an answer alone whose command runs right now', async () => {
+  const b = await bench();
+  try {
+    b.put('a.txt', 'one'); const s = await b.bc.before({ jobId: 'j1' }, b.ws); await b.bc.recover([]);
+    b.put('a.txt', 'two'); await b.bc.after(s);
+    assert.deepEqual(b.says('j1'), [['a.txt', 'changed', 'command']]); b.core.answers.undo('j1', b.ws); assert.equal(b.read('a.txt'), 'one');
+  } finally { await b.rig.close(); }
+});
+
+test('what another answer wrote while the command ran is not taken for the work of the command', async () => {
+  const b = await bench();
+  try {
+    b.put('b.txt', 'v0');
+    await b.run('j1', () => { b.put('mine.txt', 'm'); b.core.answers.wrote('j2', b.ws, b.core.workspaces.write(b.ws, 'b.txt', 'task two')); b.core.answers.wrote('j2', b.ws, b.core.workspaces.write(b.ws, 'their/new.txt', 'task two')); });
+    assert.deepEqual(b.says('j1').map(f => f[0]), ['mine.txt']); b.core.answers.undo('j1', b.ws); assert.equal(b.read('b.txt'), 'task two'); assert.equal(b.read('their/new.txt'), 'task two');
+  } finally { await b.rig.close(); }
+});
+
+test('changes deep inside folders that builds fill are named, and installed parts by what says what is in them', async () => {
+  const b = await bench({ inside: 20 });
+  try {
+    b.put('build/scripts/x.js', 'mine'); b.put('dist/css/i.css', 'mine'); b.put('node_modules/.package-lock.json', '{}'); b.put('node_modules/p/i.js', '1'); b.put('.cache/n.txt', 'n');
+    await b.run('j1', () => { b.put('a.txt', 'a'); }); assert.deepEqual(b.says('j1').map(f => f[0]), ['a.txt']);
+    await b.run('j2', () => { b.put('build/scripts/x.js', 'theirs'); fs.rmSync(b.file('dist/css/i.css')); b.put('node_modules/.package-lock.json', '{"a":1}'); fs.rmSync(b.file('.cache'), { recursive: true }); });
+    assert.deepEqual(b.core.answers.preview('j2', b.ws).map(f => [f.path, f.state]).sort(), [['.cache', 'lost'], ['build', 'lost'], ['dist', 'lost'], ['node_modules', 'lost']]);
+    for (let n = 0; n < 25; n++) b.put(`target/${n}`, 'x');
+    await b.run('j3', () => {}); assert.ok(b.says('j3').some(f => f[0] === 'target'), 'more than is looked over');
+  } finally { await b.rig.close(); }
+});
+
+test('the version history is read only from an ordinary file', { skip: !LINKS && 'needs links and pipes' }, async () => {
+  const b = await bench();
+  try {
+    const out = tmpDir('history'); fs.writeFileSync(path.join(out, 'HEAD'), 'outside-words'); fs.mkdirSync(b.file('.git')); fs.symlinkSync(path.join(out, 'HEAD'), b.file('.git/HEAD'));
+    let s = await b.bc.before({ jobId: 'j1' }, b.ws); assert.doesNotMatch(fs.readFileSync(path.join(b.store, 'j1', b.ws, 'index.json'), 'utf8'), /outside-words/); await b.bc.after(s);
+    fs.rmSync(b.file('.git/HEAD')); execFileSync('mkfifo', [b.file('.git/HEAD')]);
+    s = await b.bc.before({ jobId: 'j2' }, b.ws); await b.bc.after(s); assert.deepEqual(b.says('j2'), []);
+  } finally { await b.rig.close(); }
+});
+
+test('empty folders a command made or took away are undone too', async () => {
+  const b = await bench();
+  try {
+    fs.mkdirSync(b.file('old/inner'), { recursive: true }); b.put('has/a.txt', 'a'); fs.mkdirSync(b.file('has/none'));
+    const dirs = () => (fs.readdirSync(b.dir, { recursive: true }) as string[]).map(n => n.replace(/\\/g, '/')).sort(), was = dirs();
+    await b.run('j1', () => { fs.rmSync(b.file('old'), { recursive: true }); fs.rmSync(b.file('has'), { recursive: true }); fs.mkdirSync(b.file('new/deep'), { recursive: true }); });
+    assert.deepEqual(b.says('j1').map(f => f.slice(0, 2)), [['has/a.txt', 'deleted'], ['has/none', 'deleted'], ['new', 'made'], ['new/deep', 'made'], ['old', 'deleted']]); assert.deepEqual(b.core.answers.undo('j1', b.ws).left, []); assert.deepEqual(dirs(), was);
   } finally { await b.rig.close(); }
 });
 

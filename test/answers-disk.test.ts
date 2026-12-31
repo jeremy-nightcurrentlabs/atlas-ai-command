@@ -96,7 +96,7 @@ test('what cannot be restored is named with the reason, also after a restart', (
 
 test('a folder goes back in one piece or not at all, and one with something else in it stays', () => {
   const b = bench({ 'd/x.js': 'x', 'd/y.js': 'y' }); b.write('d/x.js', 'x2'); b.move('d', 'e'); b.answers.madeFolder('a1', b.id, b.ws.makeFolder(b.id, 'm').path); b.restart();
-  assert.deepEqual(b.states(), { e: 'ready', 'e/x.js': 'ready', m: 'ready' }); b.put('m/mine', 'x'); assert.equal(b.states().m, 'edited');
+  assert.deepEqual(b.states(), { e: 'ready', 'e/x.js': 'ready', m: 'ready' }); fs.mkdirSync(path.join(b.dir, 'c')); b.answers.madeFolder('a1', b.id, 'c', ['c'], 'command'); assert.deepEqual(b.answers.review('a1', b.id).map(f => f.by), ['command', undefined, undefined, undefined]); b.put('m/mine', 'x'); assert.equal(b.states().m, 'edited');
   same(b); assert.deepEqual([b.read('d/x.js'), b.read('d/y.js'), b.has('e'), b.has('m/mine')], ['x', 'y', false, true]);
 });
 
@@ -124,4 +124,69 @@ test('no words are on disk, an unreadable record harms nothing, and only the new
   // Many steps at once are written down once.
   const once = all().length; b.answers.together(() => { b.write('t1.js', 'x', 'many'); b.write('t2.js', 'x', 'many'); assert.equal(all().filter(f => f.startsWith('many')).length, 0); });
   assert.equal(all().length, once); b.restart(); assert.equal(b.answers.preview('many', b.id).length, 2);
+});
+
+test('what cannot be read is never taken for gone, and is not replaced without a copy', t => {
+  const b = bench({ 'a.js': 'a', 'b.js': 'b' }); b.remove('a.js'); b.write('b.js', 'b2'); b.put('a.js', 'mine'); const locked = [path.join(b.dir, 'a.js'), path.join(b.dir, 'b.js')];
+  for (const name of ['openSync', 'readFileSync', 'copyFileSync'] as const) { const real = fs[name] as (...a: unknown[]) => unknown; t.mock.method(fs, name, (...a: unknown[]) => { if (locked.includes(String(a[0]))) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }); return real(...a); }); }
+  assert.deepEqual(b.answers.preview('a1', b.id).map(f => [f.path, f.state, /cannot be read/.test(f.why ?? '')]), [['a.js', 'edited', true], ['b.js', 'edited', true]]);
+  assert.deepEqual(b.answers.since('a1', b.id).map(f => f.now).sort(), ['changed', 'new']);
+  for (const over of [undefined, new Set(['a.js', 'b.js'])]) { const r = b.answers.undo('a1', b.id, undefined, over); assert.equal(r.left.length, 2); assert.ok(r.left.every(l => /cannot be read|could not keep a copy/.test(l.why)), JSON.stringify(r.left)); }
+  t.mock.restoreAll(); assert.deepEqual([b.read('a.js'), b.read('b.js')], ['mine', 'b2']);
+  // Readable again: it is restored, with a copy of what was there.
+  assert.equal(b.answers.undo('a1', b.id, undefined, new Set(['a.js', 'b.js'])).left.length, 0); assert.ok(b.texts().includes('mine')); assert.deepEqual([b.read('a.js'), b.read('b.js')], ['a', 'b']);
+});
+
+test('a file of more than 2 GB is there like any other', () => {
+  const b = bench({ 'data.bin': 'old' }), big = path.join(b.dir, 'data.bin'); b.remove('data.bin'); b.put('data.bin', 'mine'); fs.truncateSync(big, 2200 * 1024 * 1024);
+  try {
+    assert.deepEqual(b.states(), { 'data.bin': 'edited' }); assert.equal(b.answers.undo('a1', b.id).left.length, 1); assert.equal(fs.statSync(big).size, 2200 * 1024 * 1024);
+    fs.renameSync(big, path.join(b.dir, 'out.bin')); b.answers.wrote('a2', b.id, { path: 'out.bin', created: true, by: 'command' }); assert.deepEqual(b.answers.preview('a2', b.id).map(f => [f.change, f.state]), [['made', 'ready']]);
+  } finally { fs.rmSync(big, { force: true }); fs.rmSync(path.join(b.dir, 'out.bin'), { force: true }); }
+});
+
+test('a link is replaced or put back, and what it leads to is not touched', { skip: process.platform === 'win32' && 'making a link needs special rights on Windows' }, () => {
+  const at = (b: ReturnType<typeof bench>, f: string) => path.join(b.dir, f), b = bench({ 'a.js': 'a', 'other.js': 'theirs' });
+  b.write('a.js', 'a2'); fs.rmSync(at(b, 'a.js')); fs.symlinkSync('other.js', at(b, 'a.js')); assert.deepEqual(b.states(), { 'a.js': 'edited' });
+  assert.deepEqual(b.answers.undo('a1', b.id, undefined, new Set(['a.js'])).left, []); assert.deepEqual([b.read('a.js'), b.read('other.js'), fs.lstatSync(at(b, 'a.js')).isSymbolicLink()], ['a', 'theirs', false]);
+  const kept = (b.ws.kept(b.id) as any[]).find(k => k.link); assert.equal(kept.link, 'other.js'); b.ws.restore(b.id, kept.id); assert.equal(fs.readlinkSync(at(b, 'a.js')), 'other.js'); assert.equal(b.read('other.js'), 'theirs');
+  // One that leads nowhere is something too, and nothing is made where it leads.
+  const c = bench({ 'a.js': 'a' }), out = path.join(tmpDir('answers-out'), 'made.js'); c.remove('a.js'); fs.symlinkSync(out, at(c, 'a.js')); assert.deepEqual(c.states(), { 'a.js': 'edited' });
+  assert.equal(c.answers.undo('a1', c.id).left.length, 1); assert.deepEqual(c.answers.undo('a1', c.id, undefined, new Set(['a.js'])).left, []); assert.equal(fs.existsSync(out), false); assert.equal(c.read('a.js'), 'a');
+  // One that leads out of the workspace to a file that is there is left, with the reason.
+  const d = bench({ 'a.js': 'a' }); fs.writeFileSync(out, 'outside'); d.remove('a.js'); fs.symlinkSync(out, at(d, 'a.js')); assert.deepEqual(d.states(), { 'a.js': 'edited' });
+  assert.match(d.answers.undo('a1', d.id, undefined, new Set(['a.js'])).left[0].why, /leads outside/); assert.equal(fs.readFileSync(out, 'utf8'), 'outside');
+  // The answer itself wrote where a link was: the link comes back.
+  const e = bench({ 'real.js': 'r' }); fs.symlinkSync('real.js', at(e, 'l.js')); e.write('l.js', 'new'); e.restart(); assert.deepEqual(same(e).left, []); assert.equal(fs.readlinkSync(at(e, 'l.js')), 'real.js'); assert.equal(e.read('real.js'), 'r');
+  // A link to a folder is moved and deleted like the link it is.
+  const f = bench({ 'src/x.js': 'x' }); fs.symlinkSync('src', at(f, 'now')); f.move('now', 'then'); f.remove('then'); f.restart(); assert.deepEqual(f.answers.undo('a1', f.id).left, []); assert.equal(fs.readlinkSync(at(f, 'now')), 'src'); assert.equal(f.read('src/x.js'), 'x');
+});
+
+test('the work of another answer is known by file and time, and a command can change only the capitals', () => {
+  const b = bench({ 'a.js': 'a', 'd/x.js': 'x', 'm.js': 'm' }), start = Date.now(); b.write('a.js', 'a2'); b.write('b.js', 'b', 'a2'); b.move('m.js', 'n.js'); b.remove('d'); b.command('c.js', 'c');
+  const did = (p: string, except: string, at = start) => b.answers.wroteSince(b.id, p, at, except);
+  assert.deepEqual(['a.js', 'b.js', 'm.js', 'n.js', 'd/x.js', 'c.js', 'other.js'].map(p => did(p, 'a2')), [true, false, true, true, true, false, false]);
+  assert.deepEqual([did('a.js', 'a1'), did('b.js', 'a1'), did('b.js', 'a1', Date.now() + 1000), b.answers.wroteSince('0123456789ab', 'b.js', start, 'a1')], [false, true, false, false]);
+  b.restart(); assert.equal(did('b.js', 'a1'), true);
+  const c = bench({ 'Readme.md': 'words' }); fs.renameSync(path.join(c.dir, 'Readme.md'), path.join(c.dir, 'README.md')); c.answers.moved('a1', c.id, 'Readme.md', 'README.md', false, [], 'command'); c.restart();
+  assert.deepEqual(c.answers.preview('a1', c.id).map(f => [f.path, f.was, f.by, f.state]), [['README.md', 'Readme.md', 'command', 'ready']]); assert.deepEqual(same(c).left, []); assert.deepEqual(fs.readdirSync(c.dir), ['Readme.md']);
+});
+
+test('where capitals make no difference, a file gets back the ones it had, whatever the system', t => {
+  const b = bench({ 'Readme.md': 'words', 'Notes.md': 'old' });
+  // A disk like that of a Mac, for this folder only: a name in other capitals finds the file, and what is replaced keeps its name.
+  const list = fs.readdirSync.bind(fs) as (p: string) => string[], find = (p: unknown) => { if (typeof p !== 'string' || path.dirname(p) !== b.dir) return p; const all = list(b.dir), n = path.basename(p); return path.join(b.dir, all.includes(n) ? n : all.find(x => x.toLowerCase() === n.toLowerCase()) ?? n); };
+  for (const name of ['lstatSync', 'openSync', 'copyFileSync'] as const) { const real = fs[name] as (...a: unknown[]) => unknown; t.mock.method(fs, name, (p: unknown, ...a: unknown[]) => real(find(p), ...a)); }
+  const rename = fs.renameSync.bind(fs); t.mock.method(fs, 'renameSync', (from: string, to: string) => rename(find(from) as string, find(from) === find(to) ? to : find(to) as string));
+  b.ws.rename(b.id, 'Readme.md', 'README.md'); b.answers.moved('a1', b.id, 'Readme.md', 'README.md', false, [], 'command'); assert.ok(list(b.dir).includes('README.md'));
+  const kept = b.ws.write(b.id, 'Notes.md', 'new').kept!; fs.renameSync(path.join(b.dir, 'Notes.md'), path.join(b.dir, 'NOTES.md'));
+  assert.deepEqual(b.answers.undo('a1', b.id).left, []); b.ws.restore(b.id, kept);
+  t.mock.restoreAll(); assert.deepEqual(list(b.dir).sort(), ['Notes.md', 'Readme.md']); assert.deepEqual([b.read('Notes.md'), b.read('Readme.md')], ['old', 'words']);
+});
+
+test('two files whose names differ only in capitals are never taken for one', t => {
+  const b = bench({ 'a.md': 'one' });
+  if (fs.existsSync(path.join(b.dir, 'A.md'))) { t.skip('capitals make no difference on this disk'); return; }
+  b.put('A.md', 'two'); assert.throws(() => b.ws.rename(b.id, 'a.md', 'A.md'), /already there/); assert.equal(b.read('A.md'), 'two');
+  fs.rmSync(path.join(b.dir, 'A.md')); fs.linkSync(path.join(b.dir, 'a.md'), path.join(b.dir, 'A.md')); assert.throws(() => b.ws.rename(b.id, 'a.md', 'A.md'), /already there/); assert.equal(b.read('a.md'), 'one');
 });
