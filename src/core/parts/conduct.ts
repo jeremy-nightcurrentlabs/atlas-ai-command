@@ -71,6 +71,7 @@ function install({ core }: PartDeps) {
     let c = job.conduct!; const small = strengthOf(brain);
     if (!c) {
       const turns = job.messages!.filter(m => m.role === 'user' && !m.own), last = turns.at(-1); if (!last || last.images?.length || last.pics?.length || last.papers?.length) return null;
+      if (job.whole) return null;
       const words = asked(last.content).words, wishes = wishesOf(words); if (!isLarge(words, wishes, small) || !mayRun(job, ctx, brain, words)) return null;
       const before = turns.slice(-3, -1).map(m => asked(m.content).words.slice(0, 1500)).join('\n\n');
       c = job.conduct = { asked: words, before, wishes, design: '', start: '', checks: [], rounds: 0, ms: 0, tries: 0, kept: [], base: 0, changed: [], added: [] };

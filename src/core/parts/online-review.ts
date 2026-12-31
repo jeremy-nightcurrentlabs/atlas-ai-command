@@ -186,6 +186,7 @@ function install(d: PartDeps) {
     for (const f of chosen) { const t = f.edits.length ? tryEdits(f.edits, text, seen, texts) : { no: '' }; if ('texts' in t) { texts = t.texts; made.push(f); } else open.push(f); }
     const messages = [{ role: 'user' as const, content: repairAsk(r.goal, made, open) }], after = r.answers;
     const job = jobs.submitText({ brainId: coder, space: 'workspace', workspaceId: w.id, tools: true, check: true, after, messages: [workWords(core, { workspaceId: w.id, space: 'workspace', messages }), ...messages] });
+    job.whole = true;
     // The list of this work is what was chosen, and not what Atlas would read out of a text it wrote itself. Up to two things need none, as elsewhere (parts/plan.ts).
     if (chosen.length > 2) job.plan = chosen.map(f => ({ what: f.title, done: false, own: true as const }));
     // Before the model's first step: that waits for its turn, and this does not. All of it is a part of that answer, so it can be reviewed and undone with it.

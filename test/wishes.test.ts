@@ -224,3 +224,8 @@ test('a sentence that only says that wishes follow is none itself', () => {
   for (const t of ['Please make these changes.', 'I need a few improvements to the page.', 'Do the following three things.']) assert.equal(wishesOf(`${t} The title is green.`).length, 1, t);
   for (const t of ['Add three things to the menu.', 'Add three buttons.', 'Change some features so that they are quicker.']) assert.equal(wishesOf(`${t} The title is green.`).length, 2, t);
 });
+
+test('"change nothing else" beside an order is work, and "change nothing" is not', () => {
+  for (const t of ['Add a search box and change nothing else.', 'Repair the total. Do not change anything else.', 'Füge eine Suche hinzu und ändere nichts weiter.', "Ajoute une recherche et ne change rien d'autre.", 'Add a button and do not touch the code except the page.']) assert.equal(kindOf(t), 'work', t);
+  for (const t of ['Look at the page and change nothing.', 'Do not change anything, just tell me why it is slow.']) assert.equal(kindOf(t), 'talk', t);
+});
