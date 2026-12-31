@@ -271,7 +271,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
     return { text: one('llama', LLAMA_BUILD), picture: one('sd', SD_BUILD) };
   };
 
-  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces), pool, mesh, split, heat, parts: {}, installed: [], updatesOpts: o.updates, tuningOpts: o.tuning, engineInfo, stop: async () => {} } as unknown as Core;
+  core = { rigName, paths, store, gpu, brains, governor, jobs, ownerSwitch, api: null, token, url: '', safety, catalog, workspaces, connectors, people, tools, guards, content, handed: new Handed(), answers: new Answers(workspaces, path.join(paths.root, 'answers')), pool, mesh, split, heat, parts: {}, installed: [], updatesOpts: o.updates, tuningOpts: o.tuning, engineInfo, stop: async () => {} } as unknown as Core;
   jobs.on('finished', job => core.answers.ended(job));
   core.door = new Door(core, o.doorNets);
   core.linking = new Linking(core);

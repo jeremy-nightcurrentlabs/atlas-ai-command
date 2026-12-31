@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { makeRig, finished, until, sleep, textCfg, type Rig } from './helpers.ts';
+import { makeRig, until, sleep, textCfg, type Rig } from './helpers.ts';
 import { MOST_PLAN, checkAtEnd, checkNow, lookOrder, lookTools, planAsk, planFrom, planOrder, workAsk, type FlowView } from '../src/core/flows.ts';
 import { levelOf } from '../src/core/effort.ts';
 
@@ -188,7 +188,7 @@ test('a workspace that is look only, becomes look only, or is removed', async ()
   } finally { await b.close(); }
 });
 
-test('after a restart an unfinished flow is shown as stopped with its words, its job is ended, and nothing stays on disk', async () => {
+test('after a restart a plan still waits for a go, work that was cut off is held and does not run, and nothing stays on disk once both have ended', async () => {
   const b = await bench(['--words', '300']), file = path.join(b.rig.dir, 'flows.json'); let again: Rig | undefined;
   try {
     const other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'atlas-flows-'))), ws2 = b.core.workspaces.add(other, true).id;
@@ -198,9 +198,12 @@ test('after a restart an unfinished flow is shown as stopped with its words, its
     await b.core.stop(); assert.ok(fs.existsSync(file));
     again = await makeRig({ dir: b.rig.dir });
     const { flows } = (await call(again, '/api/flows')).b, one = flows.find((x: FlowView) => x.id === f.id), two = flows.find((x: FlowView) => x.id === g.id);
-    assert.equal(one.state, 'stopped'); assert.match(one.plan, /^w1/); assert.match(one.steps[0].note, /Atlas was closed/); assert.equal(two.state, 'stopped'); assert.equal(two.goal, 'The total is wrong when I add a tax to it');
-    await until(() => again!.core.jobs.live.size === 0, 5000, 'no job left behind'); assert.equal((await finished(again.core, g.steps[0].jobId)).result, 'stopped'); assert.ok(!fs.existsSync(file));
-    assert.equal((await call(again, `/api/flows/${f.id}/go`, {})).status, 409); fs.rmSync(other, { recursive: true, force: true });
+    assert.equal(one.state, 'waiting'); assert.match(one.plan, /^w1/); assert.match(one.steps[0].note, /Atlas was closed/); assert.equal(two.state, 'held'); assert.equal(two.steps[0].state, 'held'); assert.equal(two.goal, 'The total is wrong when I add a tax to it');
+    assert.equal(again.core.jobs.live.size, 0, 'nothing goes on by itself'); assert.ok(again.core.jobs.held.has(g.steps[0].jobId)); assert.equal((await call(again, `/api/flows/${g.id}/go`, {})).status, 409);
+    assert.equal((await call(again, '/api/flows', { workspaceId: ws2, kind: 'build', goal: 'Something else that is new here', brainId: b.brain })).status, 409, 'held work comes first');
+    assert.equal((await call(again, `/api/flows/${f.id}/go`, { plan: 'say so' })).status, 200, 'a new go counts');
+    assert.equal((await call(again, `/api/flows/${g.id}/stop`, {})).b.state, 'stopped'); assert.equal(again.core.jobs.get(g.steps[0].jobId)!.result, 'stopped');
+    await until(() => again!.core.jobs.live.size === 0, 15_000, 'the work to end'); assert.ok(!fs.existsSync(file)); fs.rmSync(other, { recursive: true, force: true });
   } finally { await again?.close(); await b.close(); }
 });
 

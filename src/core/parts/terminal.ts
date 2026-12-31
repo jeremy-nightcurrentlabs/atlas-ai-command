@@ -7,6 +7,7 @@ import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { ONE_ENDED, OVER_MS, QUIET_MS, TESTS, allTests, cutsTests } from '../checks.ts';
 import { isTest } from '../codemap.ts';
+import { BeforeCommand } from '../before-command.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
 import { TOO_OLD, WATCH_SAYS, beside, parseWatch, tellSeen, type Watch } from '../watching.ts';
@@ -114,6 +115,11 @@ export const part: Part = {
     // In a workspace where a command has run with reduced rights, Atlas's own git calls run with reduced rights too (see workspace.ts).
     core.workspaces.gitGuard = { marked: cwd => term.marked(cwd), run: (cwd, program, args, o) => term.runGit(cwd, program, args, o), exclusive: (cwd, fn) => term.exclusive(cwd, fn), scratchFile: (cwd, prefix) => term.scratchFile(cwd, prefix) };
 
+    // What a command of an answer changes is found by comparing the workspace before and after it (see before-command.ts).
+    const past: BeforeCommand = core.parts.beforeCommand = new BeforeCommand({ root: core.paths.root, workspaces: core.workspaces, answers: () => core.answers });
+    core.tools.on('used', (u: { jobId?: string; root?: string }) => past.used(u.root ?? u.jobId));
+    core.tools.on('job ended', (id: string) => { void past.ended(id); });
+
     core.parts.terminal = {
       allowed: (workspaceId: string) => term.allowed(workspaceId),
       /** Is there a workspace this request may run commands in? */
@@ -175,15 +181,21 @@ export const part: Part = {
         // Files beside the command: the helper that looks inside, and whatever the part that asked has laid there.
         const lay = (watched: boolean) => { const eyes = watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined; return also ? { files: { ...eyes?.files, ...also.files }, read: eyes?.read ?? '', env: (dir: string, env: Record<string, string>) => also.env(dir, eyes ? eyes.env(dir, env) : env) } : eyes; };
         const testing = TESTS.test(command), go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: testing ? { ms: allTests(command) ? QUIET_MS : (seconds as number) * 1000, after: ONE_ENDED, soon: OVER_MS, over: (printed: string) => core.parts.checks?.over(w.id, command, printed) === true } : undefined, beside: lay(watched) });
-        let run = go(!!watch), blind = '';
-        const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
+        let run: RunInfo | undefined, blind = '';
+        const onAbort = () => { if (run) void term.stop(run.id).catch(() => { /* already gone */ }); };
+        const was = await past.before(ctx, w.id);
         ctx.signal.addEventListener('abort', onAbort);
         try {
+          if (ctx.signal.aborted) throw new Error('Stopped.');
+          // The look took a moment: the rights are still those the owner said yes to.
+          if (shown.has(args) && shown.get(args) !== term.rightsNow(w.id, how(ctx))) throw new Error('The rights this command would get changed just before it began, so it was not run. Ask again.');
+          run = go(!!watch);
           let ended = await term.wait(run.id);
           if (watch && ended.exitCode && TOO_OLD.test(term.tail(run.id, 3000)) && !ctx.signal.aborted) { run = go(false); ended = await term.wait(run.id); blind = watch.length ? 'Nothing could be watched: this project is run by a version of Node older than 18.18.' : ''; }
-          return { ended, seconds: seconds as number, tail: chars => term.tail(run.id, chars), seen: !watch ? '' : blind || tellSeen(term.leftBeside(run.id), watch) };
+          const id = run.id;
+          return { ended, seconds: seconds as number, tail: chars => term.tail(id, chars), seen: !watch ? '' : blind || tellSeen(term.leftBeside(id), watch) };
         }
-        finally { ctx.signal.removeEventListener('abort', onAbort); }
+        finally { ctx.signal.removeEventListener('abort', onAbort); await past.after(was); }
       },
     };
     core.parts.terminal.door = door;

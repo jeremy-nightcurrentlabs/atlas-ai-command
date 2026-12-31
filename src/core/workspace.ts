@@ -400,14 +400,16 @@ export class Workspaces {
 
   private keepDir(w: Workspace) { return path.join(this.d.paths.root, 'workspace-kept', w.id); }
   /** Keeps a copy of a file before Atlas changes or deletes it. */
-  private keep(w: Workspace, full: string, why: 'changed' | 'deleted'): string | undefined {
-    if (!fs.existsSync(full)) return;
+  private keep(w: Workspace, full: string, why: 'changed' | 'deleted'): string | undefined { return fs.existsSync(full) ? this.store(w, full, full, why) : undefined; }
+  /** A kept version from a copy that was made earlier: from is that copy, rel the name the file has in the workspace. */
+  keepCopy(id: string, rel: string, from: string, why: 'changed' | 'deleted' = 'changed'): string { const w = this.get(id); return this.store(w, this.resolve(w, rel), from, why); }
+  private store(w: Workspace, full: string, from: string, why: 'changed' | 'deleted'): string {
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     const dest = path.join(this.keepDir(w), `${stamp}-${crypto.randomBytes(3).toString('hex')}`);
     fs.mkdirSync(dest, { recursive: true });
-    const st = fs.statSync(full);
-    if (st.isDirectory()) fs.cpSync(full, path.join(dest, 'item'), { recursive: true, verbatimSymlinks: true });
-    else fs.copyFileSync(full, path.join(dest, 'item'));
+    const st = fs.statSync(from);
+    if (st.isDirectory()) fs.cpSync(from, path.join(dest, 'item'), { recursive: true, verbatimSymlinks: true });
+    else fs.copyFileSync(from, path.join(dest, 'item'));
     fs.writeFileSync(path.join(dest, 'about.json'), JSON.stringify({ path: this.spelled(w, full), why, at: Date.now(), dir: st.isDirectory(), size: st.size }));
     return path.basename(dest);
   }
@@ -422,6 +424,8 @@ export class Workspaces {
     let names: string[] = []; try { names = fs.readdirSync(this.keepDir(w)); } catch { /* nothing kept yet */ }
     return names.sort().reverse().slice(0, 200).map(n => { try { return { id: n, ...JSON.parse(fs.readFileSync(path.join(this.keepDir(w), n, 'about.json'), 'utf8')) }; } catch { return null; } }).filter(Boolean);
   }
+  /** The fingerprint of a kept version. there: only whether it is still there. null: it is gone. */
+  keptPrint(id: string, keptId: string, there = false): string | null { if (!/^[\w-]+$/.test(keptId)) return null; const f = path.join(this.keepDir(this.get(id)), keptId, 'item'); return there ? (fs.existsSync(f) ? 'there' : null) : printOf(f); }
   /** The text of a kept version, for a look at what changed. null: it is gone, a folder, too large, or not text. */
   keptText(id: string, keptId: string, most = 300_000): string | null {
     if (!/^[\w-]+$/.test(keptId)) return null;

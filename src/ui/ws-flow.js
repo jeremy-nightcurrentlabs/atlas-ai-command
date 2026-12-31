@@ -63,6 +63,8 @@ export const wayWords = w => (w.change ? 'Atlas plans first. You say when it sta
 
 const ENDED = new Set(['done', 'failed', 'stopped']);
 export const isEnded = flow => ENDED.has(flow?.state);
+/** Nothing goes on, and it has not ended: the plan waits for a yes, or Atlas was closed in the middle and the work is held (ws-tasks.js). */
+export const isResting = flow => flow?.state === 'waiting' || flow?.state === 'held';
 
 /** The list of flows in an answer of the core, and one flow in it. */
 export const flowList = out => (Array.isArray(out) ? out : out?.flows || []).filter(f => f && f.id);
@@ -93,8 +95,9 @@ const STATE = {
   failed: 'Did not work',
   skipped: 'Not needed',
   stopped: 'Stopped',
+  held: 'Cut off',
 };
-const SIGN = { waiting: 'hand', done: 'check', failed: 'cross', stopped: 'cross' };
+const SIGN = { waiting: 'hand', held: 'clock', done: 'check', failed: 'cross', stopped: 'cross' };
 
 /** Once it is all done: does the step itself say all there is to say about this helper? What went out by another model, and what was found wrong, stays. */
 const toldAlready = (p, step) => p.state === 'done' && p.found !== 'problems' && (!p.online || p.model === step.model);
@@ -110,7 +113,7 @@ export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {} }
     steps.map(s => {
       // A flow that was stopped keeps its open step: said as it is.
       const asks = s.state === 'running' && s.id !== 'check' && !s.jobId && !!s.note; // Atlas wants to know first which model may do it
-      const state = asks && !isEnded(flow) ? 'waiting' : s === last || (isEnded(flow) && (s.state === 'running' || s.state === 'waiting')) ? 'stopped' : s.state;
+      const state = flow.state === 'held' && s.state === 'running' ? 'held' : asks && !isEnded(flow) ? 'waiting' : s === last || (isEnded(flow) && (s.state === 'running' || s.state === 'waiting')) ? 'stopped' : s.state;
       const team = helpersOf(s.id, helpers).filter(p => flow.state !== 'done' || !toldAlready(p, s));
       // While somebody checks, the line of that helper says who it is and what it does.
       const told = s.id === 'check' && state === 'running' && team.some(p => p.model === s.model);
@@ -342,6 +345,8 @@ export function flowDesk(o) {
       turn.tool = null;
       turn.toolKey = '';
       if (flow.state === 'waiting') turn.text = '';
+      // Held: the card over the conversation has the buttons. Its job is followed again when the work is resumed.
+      else if (flow.state === 'held') Object.assign(turn, { text: '', jobId: null, done: false });
       else if (!turn.done) {
         const last = answerJob(flow);
         if (last && last !== turn.jobId) turn.jobId = last;
@@ -389,6 +394,7 @@ export function flowDesk(o) {
         let turn = talk.turns.find(t => t.flow?.id === flow.id);
         if (turn && turn.flowAt >= asked) continue; // told by an event meanwhile, which is newer
         if (!turn) {
+          if (flow.state === 'held') continue; // the card tells of it, and it becomes a turn when it goes on
           if (at(flow) <= o.fresh(id) || talk.turns.some(t => t.starts)) continue;
           turn = o.newTurn(flow);
           const next = talk.turns.findIndex(t => t.flow && at(t.flow) > at(flow));

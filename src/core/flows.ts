@@ -7,9 +7,9 @@ import type { HelperView, Job } from './jobs.ts';
 
 export type FlowKind = 'build' | 'fix' | 'improve' | 'tests' | 'review' | 'explain';
 export type StepId = 'plan' | 'build' | 'check' | 'look';
-export type FlowStep = { id: StepId; title: string; state: 'todo' | 'running' | 'waiting' | 'done' | 'failed' | 'skipped'; jobId?: string; model?: string; online?: boolean; company?: string; note?: string };
-/** What the screens get. answer: the last words of the work itself, or of a look. */
-export type FlowView = { id: string; workspaceId: string; kind: FlowKind; goal: string; state: 'running' | 'waiting' | 'done' | 'failed' | 'stopped'; plan?: string; answer?: string; steps: FlowStep[]; createdAt: number };
+export type FlowStep = { id: StepId; title: string; state: 'todo' | 'running' | 'waiting' | 'held' | 'done' | 'failed' | 'skipped'; jobId?: string; model?: string; online?: boolean; company?: string; note?: string };
+/** What the screens get. held: Atlas was closed in the middle, and the person says how it goes on (see parts/tasks.ts). answer: the last words of the work itself, or of a look. */
+export type FlowView = { id: string; workspaceId: string; kind: FlowKind; goal: string; state: 'running' | 'waiting' | 'held' | 'done' | 'failed' | 'stopped'; plan?: string; answer?: string; steps: FlowStep[]; createdAt: number };
 
 /** The most letters of a plan a model wrote, and of anything a person types. */
 export const MOST_PLAN = 6000, MOST_TYPED = 20_000, MOST_CONTEXT = 400_000;

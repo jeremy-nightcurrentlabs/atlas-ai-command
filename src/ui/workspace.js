@@ -14,8 +14,9 @@ import { label, learned, widen } from './ws-learned.js';
 import { chatPicture } from './picture-keep.js';
 import { earlier, openOf, finishWords } from './ask-talk.js';
 import { askPictures, thumbs, withShots } from './ask-pictures.js';
-import { flowDesk, waysList, waysRow, wayChosen, wayOf, saysGo } from './ws-flow.js';
+import { flowDesk, isResting, waysList, waysRow, wayChosen, wayOf, saysGo } from './ws-flow.js';
 import { teamDesk, noOnline } from './ws-team.js';
+import { taskDesk } from './ws-tasks.js';
 import { splitter } from './splitter.js';
 import { need } from './page-settings.js';
 import { githubExtra } from './ws-github.js';
@@ -300,7 +301,7 @@ function layout() {
     splits.side.el,
     h('section', { class: 'panel ws-main', 'aria-label': 'The open file' }, h('div', { class: 'wi-top' }, els.tabs, els.tools), els.bar, els.view, splits.term.el, term.el),
     splits.ask.el,
-    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, els.askLog, els.pace.el, els.askForm));
+    h('aside', { class: 'panel ws-ask', 'aria-label': 'Ask Atlas' }, back('ask', 'try', 'Show the Ask Atlas column', 'Ask Atlas'), els.askHead, tasks.el, els.askLog, els.pace.el, els.askForm));
   swap(els.body, els.ws);
   els.ws.classList.toggle('term-open', term.isOpen());
   applyCols();
@@ -1417,19 +1418,21 @@ const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
 
 const FRESH = 'atlas.ws.fresh';      // when the conversation of a workspace was last begun anew: what was done before that is not brought back
 const freshAt = () => { try { return JSON.parse(window.atlasKeep.get(FRESH) || '{}') || {}; } catch { return {}; } };
-let flows = null, team = null, askFor = '';
+let flows = null, team = null, tasks = null, askFor = '';
 
 function startAsk() {
   const redraw = id => { if (id !== st.id || !els.askForm) return; renderAskHead(); renderAskLog(); renderAskForm(); };
   team = teamDesk({ redraw });
   flows = flowDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
     fresh: id => freshAt()[id] || 0, newTurn: flow => ({ question: flow.goal, sent: flow.goal, kind: flow.kind, text: '', jobId: null, done: false, brain: 'Atlas' }) });
+  tasks = taskDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); },
+    write: canWrite, model: () => st.ask.brainId, hasModel: name => texters().some(b => b.name === name), review: openReview, changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); }, unsaved: paths => st.tabs.filter(t => t.dirty && paths.includes(t.path)).map(t => t.title) });
 }
 
 /** What the column asks the core when a workspace comes on the screen. */
 function loadAsk(id) {
   if (askFor !== id) { askFor = id; st.ask.way = ''; st.ask.part = null; waysUi.more = false; }
-  flows.load(id); team.load(id);
+  flows.load(id); team.load(id); tasks.load(id);
 }
 
 const companyOf = name => (live.state?.brains || []).find(b => b.name === name || b.id === name)?.company || team.company(name);
@@ -1504,6 +1507,7 @@ const openPicture = () => { const t = curTab(); return t?.type === 'file' && t.i
 
 function renderAskHead() {
   if (!els.askHead) return;
+  tasks.draw();
   const list = askChoices();
   if (!list.some(b => b.id === st.ask.brainId)) st.ask.brainId = list.find(b => b.id === keptBrain())?.id || list[0]?.id || '';
   swap(els.askHead,
@@ -1594,7 +1598,7 @@ function askOptions() {
     v => { askTools = v; window.atlasKeep.set('atlas.tools.ws', v ? '1' : '0'); }, off),
     off ? need('tools', 'Atlas needs tools to read and change your files.', { then: () => { askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); renderAskForm(); } }) : null,
     canWrite() && askTools && !off ? tick('ws-ask-check', askCheck, 'Have changed code checked', 'A second look before the answer is finished. It takes longer.', v => { askCheck = v; window.atlasKeep.set('atlas.check.ws', v ? '1' : '0'); }) : null,
-    st.id ? h('button', { type: 'button', class: 'linkish', 'data-key': 'ask-notes', title: 'Notes about this project that models read before every request here', onclick: e => openNotes(e.currentTarget) }, 'Write notes for Atlas about this project') : null);
+    st.id ? h('button', { type: 'button', class: 'linkish', 'data-key': 'ask-notes', title: 'Notes about this project that models read before every request here', onclick: e => openNotes(e.currentTarget) }, 'Write notes for Atlas about this project') : null, tasks.link());
 }
 
 /** Under a question: what from the live preview went along with it. */
@@ -1843,7 +1847,7 @@ function renderAskLog() {
       steps ? waysList(canWrite(), pickWay) : null,
       h('p', { text: steps ? canWrite() ? 'Or type a question below.' : 'This folder is look only. To let Atlas build here, press Change at the top.'
         : canWrite() ? 'Ask what something does, what is wrong with it, or say what you want made. For example: Make a web page called index.html that shows our opening hours.' : 'Open a file and ask what it does or what is wrong with it. This folder is look only, so nothing in it is changed.' }),
-      team.online(st.id) === false ? noOnline() : null));
+      team.online(st.id) === false ? noOnline() : null, tasks.link()));
     return;
   }
   // Each turn's element is made once and then only brought up to date, so selected text stays selected
@@ -1858,7 +1862,7 @@ function renderAskLog() {
     if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, h('span', { text: plainBrain(t.brain, t.ranOn) }), t.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${t.ranOn}` })) : null); }
     if (t.flow) flows.draw(t, companyOf, () => { st.ask.way = t.flow.kind; renderAskForm(); typeInto(t.flow.goal === wayOf(t.flow.kind)?.goal ? '' : t.flow.goal); });
     // the words
-    const bodyKey = t.flow?.state === 'waiting' ? 'waiting' : t.error ? 'error:' + t.error : t.done ? 'done:' + t.text : 'writing';
+    const bodyKey = isResting(t.flow) ? 'waiting' : t.error ? 'error:' + t.error : t.done ? 'done:' + t.text : 'writing';
     if (t.bodyKey !== bodyKey) {
       t.bodyKey = bodyKey;
       if (bodyKey === 'waiting') swap(t.bodyEl);

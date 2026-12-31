@@ -4,8 +4,8 @@
 //     as part of their words, so the list, the tests, the checker, undoing and the questions to the owner work in it unchanged.
 //   - Making a plan and looking get only tools that look, whatever the workspace allows.
 //   - One at a time in each workspace: two would change the same files.
-//   - What was asked and planned is on disk only while a flow is unfinished, as with any request. After a restart such a flow is
-//     shown as stopped, with its words, and its job is ended: nobody may be there to watch it go on.
+//   - What was asked and planned is on disk only while a flow is unfinished, as with any request. After a restart a plan still waits
+//     for its go, and work that was cut off is held until the person resumes or leaves it (tasks.ts): nobody may be there to watch it.
 //   - Which model does which part is up to parts/team.ts where that is there. Otherwise the model that was chosen does all of it.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -24,6 +24,7 @@ import { KINDS, MOST_CONTEXT, MOST_TYPED, checkAtEnd, checkNow, isKind, lookOrde
 const MOST_KEPT = 20;
 const AUTO = 'auto', ASK_SHOWS = 200;
 const PAUSED = 'Atlas is paused, so this waits. Press Open on the Dashboard to carry on.';
+const AGAIN = 'Atlas was closed since this plan was made. Read it again before you say go.';
 const LOOK_ONLY = 'This workspace is look only, so nothing can be changed in it. Allow changes first, or choose "Review my changes" or "Explain this project".';
 
 /** held: its job waits because the owner paused Atlas. far: a model on another PC wrote the plan, so the stricter rules hold for the work too. by: the model of the running step, when it is another one than was chosen for the whole. cut: why that step was stopped. turn: grows with every start and stop, so that what comes late is known as late. */
@@ -36,7 +37,7 @@ function install(d: PartDeps) {
   const all = new Map<string, Flow>(), told = new Map<string, string>();
   let saved = '';
 
-  const open = (f: Flow) => f.state === 'running' || f.state === 'waiting';
+  const open = (f: Flow) => f.state === 'running' || f.state === 'waiting' || f.state === 'held';
   const stepOf = (f: Flow, id: StepId) => f.steps.find(s => s.id === id);
   const view = (f: Flow): FlowView => ({ id: f.id, workspaceId: f.workspaceId, kind: f.kind, goal: f.goal, state: f.state, ...(f.plan === undefined ? {} : { plan: f.plan }), ...(f.answer ? { answer: f.answer } : {}), steps: f.steps.map(s => (f.held && s.jobId && s.jobId === f.jobId ? { ...s, note: [s.note, PAUSED].filter(Boolean).join(' ') } : { ...s })), createdAt: f.createdAt });
   const save = () => {
@@ -100,7 +101,7 @@ function install(d: PartDeps) {
 
   const end = (f: Flow, state: 'done' | 'failed' | 'stopped') => {
     f.state = state; f.turn++; f.ac?.abort(); f.ac = undefined; f.jobId = f.by = undefined;
-    for (const s of f.steps) if (s.state === 'running' || s.state === 'waiting' || s.state === 'todo') { s.state = 'skipped'; if (s.id === 'check') delete s.note; }
+    for (const s of f.steps) if (s.state === 'running' || s.state === 'waiting' || s.state === 'held' || s.state === 'todo') { s.state = 'skipped'; if (s.id === 'check') delete s.note; }
     f.context = undefined;
     tools.jobEnded(f.id);
     tell(f);
@@ -187,7 +188,7 @@ function install(d: PartDeps) {
 
   const stop = async (f: Flow) => {
     if (!open(f)) return;
-    const job = f.jobId ? jobs.live.get(f.jobId) : undefined, step = f.steps.find(s => s.state === 'running' || s.state === 'waiting');
+    const job = f.jobId ? jobs.live.get(f.jobId) ?? jobs.held.get(f.jobId) : undefined, step = f.steps.find(s => s.state === 'running' || s.state === 'waiting' || s.state === 'held');
     if (step) stopped(step, job);
     if (step?.id === 'build' && job?.partial.trim()) f.answer = job.partial.trim();
     // Ended first: what the job still says after this is late.
@@ -200,15 +201,50 @@ function install(d: PartDeps) {
   try {
     const kept = JSON.parse(fs.readFileSync(file, 'utf8')) as Flow[]; let at = 0;
     for (const f of Array.isArray(kept) ? kept : []) {
-      if (typeof f?.id !== 'string' || !isKind(f.kind) || !Array.isArray(f.steps) || !workspaces.list().some(w => w.id === f.workspaceId)) { if (typeof f?.jobId === 'string') void jobs.stopJob(f.jobId).catch(() => {}); continue; }
-      const step = f.steps.find(s => s.state === 'running' || s.state === 'waiting'), job = f.jobId; if (step) step.note = 'Atlas was closed before this was finished.';
-      Object.assign(f, { state: 'stopped', turn: at++, jobId: undefined, context: undefined });
-      for (const s of f.steps) if (s.state !== 'done' && s.state !== 'failed') { s.state = 'skipped'; if (s.id === 'check') delete s.note; }
+      if (typeof f?.id !== 'string' || !isKind(f.kind) || !Array.isArray(f.steps) || !workspaces.list().some(w => w.id === f.workspaceId)) { if (typeof f?.jobId === 'string' && !jobs.held.has(f.jobId)) void jobs.stopJob(f.jobId).catch(() => {}); continue; }      // held work without its folder is still told about (tasks.ts)
+      const step = f.steps.find(s => s.state === 'running' || s.state === 'waiting' || s.state === 'held'), job = f.jobId; f.turn = at++;
+      if (!step) { if (job) void jobs.stopJob(job).catch(() => {}); continue; }
       all.set(f.id, f);
-      if (job) void jobs.stopJob(job).catch(() => {});
+      if (step.state === 'waiting') { if (!step.note?.includes(AGAIN)) step.note = [step.note, AGAIN].filter(Boolean).join(' '); continue; }
+      f.state = step.state = 'held'; step.note = 'Atlas was closed before this was finished.';
+      const check = stepOf(f, 'check'); if (check) { check.state = 'todo'; delete check.note; }
+      // Without its job the step begins anew: the job had ended, or there was none yet.
+      if (job && !jobs.held.has(job)) { f.jobId = undefined; void jobs.stopJob(job).catch(() => {}); }
     }
-    fs.rmSync(file, { force: true });
+    save();
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') { log('flows', 'the work that was under way could not be read'); fs.rmSync(file, { force: true }); } }
+
+  /** The person wants a held flow to go on. The model of its step is chosen as at the beginning, so an online one needs a new yes. */
+  const resume = async (f: Flow, note: string, brainId?: string): Promise<void> => {
+    const step = f.steps.find(s => s.state === 'held'), job = f.jobId ? jobs.held.get(f.jobId) : undefined;
+    if (f.state !== 'held' || !step) throw d.fail(409, 'This is not waiting to be resumed any more.');
+    if (brainId) f.brainId = brainId;
+    ready(f.workspaceId, f.kind, f.brainId);
+    if (!job) { f.jobId = undefined; return start(f, step.id as 'plan' | 'build' | 'look'); }
+    const turn = ++f.turn, ac = f.ac = new AbortController(), late = () => jobs.closing || f.turn !== turn || f.state !== 'running';
+    core.parts.team?.joins(f.id);
+    f.state = step.state = 'running'; f.by = f.cut = undefined; delete step.note; tell(f);
+    /** It could not go on: it is held as before, with the reason. */
+    const back = (why: string) => { f.turn++; f.state = step.state = 'held'; f.by = undefined; step.note = why; tell(f); };
+    try {
+      let who = await pick(f, step, ac.signal); if (late()) return;
+      if (who.id !== f.brainId && !holds(f, who.id)) who = { id: f.brainId, note: `"${nameOf(who.id) ?? 'The chosen model'}" may not be used any more, so it was not.` };
+      ready(f.workspaceId, f.kind, who.id);
+      if (who.id !== f.brainId) f.by = who.id;
+      core.parts.team?.joins(f.id, job.id);
+      step.note = who.note;
+      onJob(jobs.resumeHeld(job.id, { note, brainId: who.id }));
+      tell(f);
+    } catch (e) { if (late()) return; back((e as Error).message); throw e; }
+  };
+  /** For parts/tasks.ts. */
+  core.parts.flows = {
+    held: () => [...all.values()].filter(f => f.state === 'held').map(f => ({ ...view(f), jobId: f.jobId, brainId: f.brainId })),
+    jobOf: (id: string) => all.get(id)?.jobId,
+    resume: (id: string, note: string, brainId?: string) => { const f = all.get(id); if (!f) throw d.fail(404, 'That is not there any more. Start it again.'); return resume(f, note, brainId); },
+    leave: async (id: string, note?: string) => { const f = all.get(id); if (!f) return; const step = f.steps.find(s => s.state === 'held'); await stop(f); if (note && step) { step.note = note; tell(f); } },
+    ready: (id: string) => { const f = all.get(id); if (f) ready(f.workspaceId, f.kind, f.brainId); },
+  };
 
   const before = workspaces.onSaved;
   workspaces.onSaved = () => {
@@ -227,6 +263,7 @@ function install(d: PartDeps) {
   const waiting = (id: string) => {
     const f = get(id);
     if (f.state === 'running') throw d.fail(409, 'Atlas is still at work on this. Wait until the plan is there, or stop it.');
+    if (f.state === 'held') throw d.fail(409, 'This was cut off when Atlas closed. Resume it or leave it first.');
     if (f.state !== 'waiting') throw d.fail(409, 'This has ended already. Start it again.');
     return f;
   };
@@ -239,7 +276,7 @@ function install(d: PartDeps) {
       if (!goal) throw d.fail(400, b.kind === 'fix' ? 'Say what goes wrong' : 'Say what you want to have built');
       const brainId = String(b.brainId ?? ''), w = ready(String(b.workspaceId ?? ''), b.kind, brainId);
       const other = [...all.values()].find(f => f.workspaceId === w.id && open(f));
-      if (other) throw d.fail(409, other.state === 'waiting' ? `A plan is waiting for you in this workspace ("${KINDS[other.kind].title}"). Say go or stop it first.` : `Atlas is still at work in this workspace ("${KINDS[other.kind].title}"). Wait until it is finished, or stop it first.`);
+      if (other) throw d.fail(409, other.state === 'held' ? `Work that was cut off when Atlas closed waits for you in this workspace ("${KINDS[other.kind].title}"). Resume it or leave it first.` : other.state === 'waiting' ? `A plan is waiting for you in this workspace ("${KINDS[other.kind].title}"). Say go or stop it first.` : `Atlas is still at work in this workspace ("${KINDS[other.kind].title}"). Wait until it is finished, or stop it first.`);
       const f: Flow = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, kind: b.kind, goal, state: 'running', createdAt: Date.now(), brainId, context, turn: 0,
         after: Array.isArray(b.after) ? b.after.filter((x: unknown): x is string => typeof x === 'string' && x.length <= 64).slice(-4) : undefined,
         steps: Object.entries(k.steps).map(([id, title]) => ({ id: id as StepId, title: title!, state: 'todo' })) };

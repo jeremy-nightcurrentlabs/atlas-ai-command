@@ -166,6 +166,7 @@ test('pause, resume, stop, "finish, then hold" and a restart while a helper work
     const again = await makeRig({ dir: b.rig.dir });
     try {
       assert.deepEqual([...again.core.jobs.live.values()].filter(j => j.helperOf && j.id === four.helpers![0].id), []);
+      assert.equal(again.core.jobs.live.size, 0, 'work in a workspace waits for the person after a restart'); again.core.jobs.resumeHeld(four.id);
       assert.equal((await finished(again.core, four.id)).result, 'ok');
     } finally { await again.close(); }
   } finally { await b.close(); }

@@ -1,0 +1,46 @@
+/* Work that Atlas was closed in the middle of: the card over the conversation, and the window that restores (ws-tasks.js).
+   Colours come from tokens.css only. */
+
+.ws-tasks { flex: 0 1 auto; min-height: 150px; max-height: 60%; overflow-y: auto; scrollbar-width: thin; display: grid; align-content: start; gap: 12px; margin-bottom: 10px; }
+.ws-tasks[hidden] { display: none; }
+/* nothing asked yet: the card has the room of the empty conversation */
+.ws-tasks:not([hidden]):has(+ .ws-ask-log > .ws-ask-empty) { flex: 1 1 0; max-height: none; }
+.ws-tasks:not([hidden]) + .ws-ask-log:has(> .ws-ask-empty) { display: none; }
+
+.ws-task { min-width: 0; padding: 12px 14px 0; border: 1px solid var(--brass-fill); border-radius: var(--r-ctl); background: var(--surface-2); font-size: 15px; line-height: 1.45; }
+.ws-task h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font: 650 16px/1.4 var(--font-body); }
+.ws-task h3 .ico { flex: none; color: var(--brass); }
+.ws-task-lead, .ws-task-hint { margin: 0; color: var(--text-2); font-size: 14px; }
+.ws-task-goal { max-height: 9em; margin: 10px 0; padding-inline-start: 11px; border-inline-start: 2px solid var(--line-2); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-task-cut { margin: 10px 0; }
+.ws-task-cut > div { min-width: 0; }
+.ws-task-cut p { margin: 0; }
+.ws-task-cut pre { max-height: 7em; margin: 5px 0; padding: 0; overflow: auto; border: 0; background: none; color: var(--text); font: 500 13.5px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-task .ws-step-plan { margin-top: 8px; }
+.ws-task-trouble { margin: 12px 0 0; }
+
+.ws-task-part { margin-top: 12px; }
+.ws-task-part h4 { margin: 0 0 4px; font: 650 14.5px/1.4 var(--font-body); }
+.ws-task-files, .ws-task-ticks, .ws-task-old { list-style: none; margin: 0; padding: 0; }
+.ws-task-files li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; padding: 3px 0; }
+.ws-task-path { min-width: 0; overflow-wrap: anywhere; font: 500 14px/1.5 var(--font-mono); }
+.ws-task-did { color: var(--text-2); font-size: 14px; }
+.ws-task-more summary { min-height: 32px; padding: 4px 0; cursor: pointer; color: var(--brass); font-size: 14px; font-weight: 600; }
+.ws-task-ticks { display: grid; gap: 8px; margin-top: 8px; }
+.ws-task-ticks .check-line { margin: 0; }
+
+/* the four choices stay in sight however long the card is */
+.ws-task-go { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 8px 0 12px; background: var(--surface-2); }
+
+.ws-task-box { text-align: start; }
+.ws-task-box .ws-task-hint { margin: 4px 0 0; }
+.ws-task-box > .ws-task-hint { margin-top: 12px; }
+.ws-task-old { display: grid; margin-top: 12px; }
+.ws-task-old li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.ws-task-old .grow { min-width: 0; }
+.ws-task-old .check-sub { display: block; color: var(--text-2); font-size: 14px; }
+.ws-ask-empty > .linkish { margin-top: 10px; }
+
+/* in a small window the page scrolls, not the card */
+:root.le1000 .ws-tasks.ws-tasks:not([hidden]) { flex: none; min-height: 0; max-height: none; overflow: visible; }
+:root.le1000 .ws-task-go { position: static; }
