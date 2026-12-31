@@ -69,6 +69,13 @@ export function helperLines(helpers, companyOf = () => '') {
   }));
 }
 
+/** Large work that is built in parts: how each stands. */
+export function partLines(parts) {
+  if (!parts?.length) return null;
+  return h('ul', { class: 'helpers' }, parts.map((p, i) => h('li', { class: p.state === 'working' ? 'running' : p.state === 'open' ? 'queued' : 'done' },
+    icon(p.state === 'done' ? 'check' : p.state === 'faults' ? 'info' : p.state === 'working' ? 'people' : 'clock', 15), h('span', { text: `Part ${i + 1} of ${parts.length}: ${p.title}` }))));
+}
+
 /** What was asked for, line by line: ticked with what Atlas measured or with what the model saw, or still open. done: the answer has ended. more: what stands under the list. */
 export function planLines(plan, done, more) {
   if (!plan?.length) return null;

@@ -29,7 +29,7 @@ const MOST_AGAIN = 14, MOST_LATER = 60;
 const ONE_CHECK = 60_000, ALL_CHECKS = 150_000;
 // Programs are tried in a copy of the folder each, and servers take a port: only a few at once.
 const AT_ONCE = 3;
-const TRIES = new Set(['try_page', 'try_site', 'run_command', 'check_project']);
+const TRIES = new Set(['try_page', 'try_site', 'try_program', 'run_command', 'check_project']);
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|cs|c|cc|cpp|go|rs|rb|php|vue|svelte|sh|ps1)$/i;
 const SEEN = /\b(?:colou?rs?|patterns?|animat\w*|flash\w*|lights?|lamps?|bulbs?)\b/i;
 /** Steps of the newest try that changed nothing one can see. See try-page.ts for the words. */
@@ -325,7 +325,7 @@ function install(d: PartDeps) {
   /** The web page this answer made or changed last, and which is still there. */
   const pageOf = (job: Job): string | undefined => job.touchedAny?.findLast(f => { try { return /\.html?$/i.test(f) && !scratch(f, job) && fs.existsSync(core.workspaces.resolve(core.workspaces.get(job.workspaceId!), f)); } catch { return false; } });
   const page = (job: Job): string | undefined => pageOf(job) ?? job.plan?.find(l => l.check?.page)?.check!.page;
-  core.parts.plan = { nudge, late, begin, put, written, settled, page, again, text: planText, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
+  core.parts.plan = { nudge, late, begin, put, written, settled, page, again, text: planText, /** for conduct.ts, which ticks lines itself */ rev: (job: Job) => rev.get(job.id) ?? 0, told: (job: Job) => { tell(job); note(job, !!job.plan?.some(l => l.check?.page)); }, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
 }
 
 export const part: Part = { name: 'plan', install };

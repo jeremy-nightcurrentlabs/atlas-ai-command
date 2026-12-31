@@ -29,6 +29,7 @@ import { pictureSize, type Sized } from './mesh/tasks.ts';
 import { levelOf, thinkShare, SMALL_THINKS, type Effort } from './effort.ts';
 import { strengthOf } from './strength.ts';
 import { OPENS, inShort } from './small.ts';
+import type { Conduct, Part } from './conduct.ts';
 import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 /** held: work in a workspace that was cut off when Atlas closed. It waits for the person to say how it goes on (see parts/tasks.ts). */
@@ -98,6 +99,8 @@ export type Job = {
   helperOf?: string;               // this job is a helper: the job it works for
   role?: HelperRole; mayChange?: string[];
   helpers?: HelperView[];          // the helpers this job has had, for the screens
+  parts?: Part[]; conduct?: Conduct; // a large request that is built in parts, and what is remembered of that (see parts/conduct.ts)
+  most?: number;                   // a part of such work: how many rounds with tools it has
   aside?: boolean;                 // it gave its turn away and waits for its helpers
   changed?: string[];              // files it changed that nobody has looked at since
   changedAt?: number;              // the round in which it last changed a file
@@ -132,10 +135,10 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'after' | 'goal' | 'flowId' | 'under' | 'back' | 'heldSince' | 'putBack' | 'ran' | 'commandAt' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'conduct' | 'most' | 'after' | 'goal' | 'flowId' | 'under' | 'back' | 'heldSince' | 'putBack' | 'ran' | 'commandAt' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; check?: boolean; after?: unknown; flowId?: string;
-  helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
+  helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean; rounds?: number } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
 
@@ -156,6 +159,8 @@ type Deps = {
   /** What a helper is told when it stops before its part is really done. */
   /** Few rounds are left: what no longer works, or ''. */
   late?: (job: Job, ctx: ToolCtx) => string | Promise<string>;
+  /** A large request is built in parts before the first round. say: what the model is told of it. done: it only has to write the answer. hear: takes in what the person added. */
+  conduct?: (job: Job, ctx: ToolCtx, brain: Brain, hear: () => boolean) => Promise<{ say: string; done: boolean } | null>;
   nudge?: (job: Job, ctx: ToolCtx) => string | null | Promise<string | null>;
   /** Was code changed after it was last tried, although lines of the list are ticked? */
   stale?: (job: Job) => boolean;
@@ -214,6 +219,8 @@ const NO_TOOLS = /\(code (400|404|422|500|501)\)/;   // how a brain that does no
 const TOOL_SHARE = 0.4;            // at most this much of a model's memory goes to describing tools (see toolbox.ts)
 const LEFT_OUT = 'left out some tools to fit this model\'s memory: ';
 const CHECKED = 'a checker read the work and found nothing wrong', TRIED = 'a checker tried the work and found nothing wrong', UNCHECKED = 'the check of the work did not finish', STILL = 'the last check found problems, and nobody has checked since';
+/** Said by parts/conduct.ts. */
+export const LONG_ENOUGH = 'stopped building because one answer had taken too long';
 const LENGTH = 'reached the length limit', usedUp = (most: number) => 'stopped using tools after ' + most + ' rounds';
 /** What the model is told when its turns with tools are nearly or wholly used up, or when it ended without a word. */
 const FEW_LEFT = 5;
@@ -323,7 +330,7 @@ export class Jobs extends EventEmitter {
     if (a.helper) {
       const { of, role, mayChange, stay } = a.helper;
       // It works under the rules of the job it helps, never under looser ones.
-      job.helperOf = of.id; job.role = role; job.mayChange = mayChange; job.later = of.later; job.touchedBy = of.touchedBy;
+      job.helperOf = of.id; job.role = role; job.mayChange = mayChange; job.most = a.helper.rounds; job.later = of.later; job.touchedBy = of.touchedBy;
       // Another PC may take it, by the mesh's own rules. Here it uses the model that is loaded already.
       if (!stay && mesh && !brain.pool && (brain.managed || brain.usesLocalGpu)) job.auto = true;
     }
@@ -470,7 +477,7 @@ export class Jobs extends EventEmitter {
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
         messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image, video: cp.video,
-        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, heard: cp.heard === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, room: cp.room, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
+        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, heard: cp.heard === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, parts: Array.isArray(cp.parts) ? cp.parts : undefined, conduct: cp.conduct ?? undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, room: cp.room, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
       // Words of a model on another PC are carried over: the stricter rules hold from here.
@@ -541,7 +548,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ goal: job.goal, flowId: job.flowId, brainName: job.brainName, heldSince: job.heldSince, putBack: job.putBack, under: job.under, ran: job.ran, commandAt: job.commandAt, messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, room: job.room, touchedBy: job.touchedBy, later: job.later, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ goal: job.goal, flowId: job.flowId, brainName: job.brainName, heldSince: job.heldSince, putBack: job.putBack, under: job.under, ran: job.ran, commandAt: job.commandAt, messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, parts: job.parts, conduct: job.conduct, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, room: job.room, touchedBy: job.touchedBy, later: job.later, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
@@ -566,7 +573,9 @@ export class Jobs extends EventEmitter {
     const sees = !job.touchedBy && canSee(brain), small = !!brain && !!job.workspaceId && !!job.useTools && !job.theirTools && !job.touchedBy && strengthOf(brain) === 'small';
     return { ...(small ? { small } : {}), ...(sees ? { show: p => { this.sights.set(job.id, [...(this.sights.get(job.id) ?? []), ...p].slice(-MOST_SIGHTS)); } } : {}), userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, root: job.helperOf, mayChange: job.mayChange, remote: brain?.pool?.peerName ?? job.touchedBy };
   }
-  private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.role && job.role !== 'builder' ? ROUNDS_LOOK : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }
+  private rounds(job: Job, ctx: ToolCtx): number { return job.most ?? (this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.role && job.role !== 'builder' ? ROUNDS_LOOK : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS); }
+  /** Writes down where the work stands and tells the screens, for a part that works on it for long. */
+  keep(job: Job) { if (!job.result && this.live.has(job.id)) { this.save(job); this.emit('job', job); } }
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
   private consider(job: Job, inLine = false): boolean {
     if (job.kind === 'video') return false;
@@ -710,10 +719,11 @@ export class Jobs extends EventEmitter {
           // Said with the instructions and not kept: it is looked up again whenever the work starts. A PC in the pool never gets it.
           // A brain the owner connected themselves does, as it gets what read_file gives it.
           let about = '';
-          if (job.workspaceId && job.useTools && !job.theirTools && !brain.pool && toolCtx.isOwner && !job.helperOf) {
+          const brief = async () => { if (job.workspaceId && job.useTools && !job.theirTools && !brain.pool && toolCtx.isOwner && !job.helperOf) {
             const doing = (title?: string) => { job.tool = title ? { name: 'atlas', title, state: 'working', own: true } : undefined; this.emit('job', job); };
             try { about = await this.d.brief?.(job, toolCtx, Math.floor(memory * 0.25), doing) ?? ''; } catch { /* it works without */ } finally { if (job.tool) doing(); }
-          }
+          } };
+          await brief();
           // A small model reads the short words where there are some. spared: the room that gives.
           const { small } = toolCtx, spared = () => { const first = job.messages![0]; return small && first?.short ? Math.max(0, tokens(first.content) - tokens(first.short)) : 0; };
           const inFew = (l: ChatMessage[]) => { if (!l[0]?.short) return l; const { short, ...rest } = l[0]; return [small ? { ...rest, content: short } : rest, ...l.slice(1)]; };
@@ -758,6 +768,15 @@ export class Jobs extends EventEmitter {
               }
               faults = true;
               this.emit('reset', job);
+            }
+            // A large request is built in parts first. What this model was told of the project before that is no longer true.
+            const built = job.helperOf || job.partial || job.theirTools ? null : await this.d.conduct?.(job, toolCtx, brain, hear);
+            if (ac.signal.aborted) throw ac.signal.reason ?? new Error('aborted');
+            if (lost) throw lost;
+            if (built) {
+              job.messages!.push({ role: 'user', own: true, content: built.say }); job.toolSteps ||= 1; about = '';
+              if (built.done) job.wordless = true; else await brief();
+              this.save(job);
             }
             hear();
             while (most >= ROUNDS_WORK && most < ROUNDS_MOST && most - job.toolSteps <= FEW_LEFT && !job.role && job.changedAt !== undefined && job.toolSteps - job.changedAt <= STILL_MOVING) { most = Math.min(ROUNDS_MOST, most + ROUNDS_MORE); aiLog(job.id, 'the work moves on, so it gets more rounds', { most }); }
@@ -806,7 +825,7 @@ export class Jobs extends EventEmitter {
               job.effort = { level: job.role === 'checker' && whole === 'hard' ? 'usual' : whole }; aiLog(job.id, 'how much it may think', job.effort);
             }
             if (work?.trouble && job.effort && !job.effort.up && !job.helperOf) { job.effort = { ...job.effort, up: true }; aiLog(job.id, 'the work keeps failing, so it may think more', job.effort); }
-            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && (specs.length > 0 || job.role === 'tester') && !plain; let thought = 0, mind = '';
+            const enough = new AbortController(), mayCut = !!job.workspaceId && !job.theirTools && !brain.pool && (specs.length > 0 || job.role === 'tester' || !!job.most) && !plain; let thought = 0, mind = '';
             const began = Date.now(), size = weightAll(sent) + (sight?.length ?? 0) * SIGHT_TOKENS + told.shown * SHOWN_TOKENS + (specs.length ? tokens(JSON.stringify(specs)) : 0);
             aiLog(job.id, 'asked the model', { model: brain.row.name, round: job.toolSteps + 1, memory: known || 'not known', aboutTokens: size, ...(known ? { leftForAnswer: Math.max(0, known - size) } : {}), tools: specs.length, ...(sight ? { pictures: sight.length } : {}), ...(told.shown ? { picturesFromThePerson: told.shown } : {}), ...(fit !== job.messages ? { toolAnswersShortened: true } : {}), ...(job.partial ? { continuing: true } : {}), ...(plain ? { thinking: false } : {}) });
             const pace = job.meter ??= new Pace();
@@ -1165,7 +1184,7 @@ export class Jobs extends EventEmitter {
     if (job.role || job.helperOf) return '';
     const v = this.vain.get(job.id) ?? { n: 0, told: 0 }; this.vain.set(job.id, v);
     if (/^(?:write_file|edit_file)$/.test(call.name) && !MERE_TRY.test(String(call.args?.path ?? '')) && !isTest(String(call.args?.path ?? '').replace(/\\/g, '/'))) { v.n = 0; v.told = 0; return ''; }
-    if (!/^(?:run_command|check_project|try_page|try_site)$/.test(call.name) || ++v.n < 8 * (v.told + 1)) return '';
+    if (!/^(?:run_command|check_project|try_page|try_site|try_program)$/.test(call.name) || ++v.n < 8 * (v.told + 1)) return '';
     v.told++; for (const m of job.messages ?? []) delete m.thought;
     aiLog(job.id, 'many trials and nothing changed', { trials: v.n });
     return `\n\n[Atlas] Those were ${v.n} trials since you last changed the work itself. Stop here and step back, without another trial script. 1. Say what the request, word for word, wants to happen. 2. Go through the last trial by hand, line by line, and say what must come out. 3. Compare. It may be that the program is right and what you expected, or your own test, is wrong: then correct that. A test you rewrote again and again asks for the wrong thing or leans on the clock: write down in what order things happen, step by step, and expect just that, or take that one test of yours away. Else change the one line that is wrong. If all of it works, take away your trial files and go on with the next open thing.`;
@@ -1334,7 +1353,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { goal, flowId, under, back, heldSince, putBack, ran, commandAt, messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
+    const { conduct, most, goal, flowId, under, back, heldSince, putBack, ran, commandAt, messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial, ...(plan ? { plan } : {}) } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.held.get(id) ?? this.finished.find(j => j.id === id); }
