@@ -37,6 +37,8 @@ const GONE = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 };
 async function moved(from: string, to: string) {
   for (let n = 0; ; n++) try { fs.renameSync(from, to); return; } catch (e) { if (n >= 20 || !['EPERM', 'EACCES', 'EBUSY'].includes((e as any).code)) throw e; await new Promise(r => { setTimeout(r, 500); }); }
 }
+/** For Atlas itself: people are told in other words. */
+const ENDED = 'the program ended';
 /** Written with ./ because the package for npm holds worker.js instead (tools/installer/npm-pack.ts). */
 // eslint-disable-next-line unicorn/relative-url-style
 const WORKER = fileURLToPath(new URL('./worker.ts', import.meta.url));
@@ -70,7 +72,7 @@ export class Speech {
     if (!this.build) return Promise.reject(new Error('There is no speech to text for this kind of PC.'));
     if (!this.o.may()) return Promise.reject(new Error('Downloads are turned off. You can turn them on in the settings.'));
     this.problem = ''; const stop = this.halt = new AbortController();
-    this.now = this.get(this.build, stop.signal).then(() => { log('voice', 'speech to text is in place'); }, e => { this.problem = stop.signal.aborted ? 'The download was stopped. It carries on where it was when you press Download again.' : (e as Error).message; throw new Error(this.problem); })
+    this.now = this.get(this.build, stop.signal).then(() => { log('voice', 'speech to text is in place'); }, e => { this.problem = stop.signal.aborted ? 'The download was stopped. It carries on where it was when you press Download again.' : (e as Error).message === ENDED ? 'Unpacking went wrong. Press Download to try again.' : (e as Error).message; throw new Error(this.problem); })
       .finally(() => { this.now = null; this.halt = null; this.doing = ''; this.percent = null; this.o.tell?.(); });
     return this.now;
   }
@@ -137,7 +139,7 @@ export class Speech {
     return new Promise((ok, bad) => {
       const end = (f: () => void) => { c.off('message', heard); c.off('exit', gone); c.off('error', gone); f(); };
       const heard = (m: any) => { if (m?.percent !== undefined) { far?.(m.percent); return; } if (m?.id !== id) return; end(() => { if (m.bad === undefined) ok(m); else bad(new Error(String(m.bad))); }); };
-      const gone = () => { end(() => { bad(new Error('the program ended')); }); };
+      const gone = () => { end(() => { bad(new Error(ENDED)); }); };
       c.on('message', heard); c.on('exit', gone); c.on('error', gone); if (c.connected) c.send(ask, e => { if (e) gone(); }); else gone();
     });
   }
