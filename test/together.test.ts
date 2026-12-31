@@ -178,3 +178,25 @@ test('a small computer with built-in graphics: what is divided is also accepted'
     const r = await call(rig, 'POST', '/api/together', { ids }); assert.equal(r.status, 200, JSON.stringify(r.body)); assert.ok(r.body.needMb <= 8044 * 0.6);
   } finally { await rig.close(); }
 });
+
+test('a request that other programs leave no room for neither stops the chosen models nor makes them load without end', async () => {
+  const s = setup(16_000); s.add('a', 2000); s.add('b', 2000); s.add('big', 12_000); s.gpu.externalMb = 6000;
+  let big = false; const p = s.ask('big').then(g => { big = true; return g; }); await sleep(20);
+  s.gov.keep(['a', 'b']);
+  await until(async () => { await s.tick(); return s.idle() === 'a,b'; }, 4000, 'both loaded while the big one waits');
+  for (let i = 0; i < 20; i++) { s.clock.ms += 2000; await s.tick(); await sleep(8); }
+  (await s.ask('a')).release(); await sleep(20);
+  assert.deepEqual(s.sup.started, ['a', 'b'], 'each was started once'); assert.equal(big, false);
+  s.gpu.externalMb = 0; await s.tick(); (await p).release();
+  assert.equal(s.idle(), 'a,big', 'with room it gets its turn, and only the one used longest ago had to go');
+});
+
+test('a chosen model whose engine keeps stopping is left alone, and a request for it hears why', async () => {
+  const s = setup(); s.add('a', 2000); s.sup.loadMs = 1;
+  const start = s.sup.start.bind(s.sup); s.sup.start = async (...x) => { const e = await start(...x); (e as any).crash(); return e; };
+  s.gov.keep(['a']); await until(() => !!s.gov.keptReason('a'));
+  for (let i = 0; i < 10; i++) { await s.tick(); await sleep(5); }
+  assert.equal(s.sup.started.length, 1);
+  await assert.rejects(s.ask('a'), /its engine stopped 3 times right after starting/);
+  assert.equal(s.sup.started.length, 4);
+});
