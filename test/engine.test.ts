@@ -59,7 +59,7 @@ test('the engine contract check fails a program that is not an engine', async ()
 test('engines shipped inside the app are checked against fingerprints written in the source', async () => {
   const lock = JSON.parse(fs.readFileSync(new URL('../src/core/engines/engines.lock.json', import.meta.url), 'utf8'));
   const keys = Object.keys(lock);
-  assert.ok(keys.length > 0 && keys.every(k => /^[a-z0-9]+-[a-z0-9]+\/(llama|sd)-/.test(k)));
+  assert.ok(keys.length > 0 && keys.every(k => /^[a-z0-9]+-[a-z0-9]+\/(llama|sd|speech)-/.test(k)));
   for (const k of keys) for (const [f, sum] of Object.entries(lock[k])) assert.match(sum as string, /^[0-9a-f]{64}$/, `${k}/${f}`);
   // A made-up shipped engine: unchanged passes, a changed file is named.
   const key = `${process.platform}-${process.arch}/llama-b13528-cpu`;
