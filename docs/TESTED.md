@@ -52,8 +52,8 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 
 ## How it was tested
 
-- **Automatic tests** (no graphics card needed): at GitHub on 31 December 2026, 1,132 passed on a clean Windows computer (the code of
-  0.1.0-beta.9) and 1,126 on Linux (the first repairs after it), and none failed. Some tests are left out on each system, mostly because they need a window or belong to the other system.
+- **Automatic tests** (no graphics card needed): at GitHub on 31 December 2026, with the code of 0.1.0-beta.10, 1,192 passed on a clean
+  Windows computer and 1,239 on Linux, and none failed. Some tests are left out on each system, mostly because they need a window or belong to the other system.
   Run them with `npm test`. From the source code on Windows, encrypted chat needs
   the [Microsoft Visual C++ runtime](https://aka.ms/vc14/vc_redist.x64.exe); the installer brings it.
 - **The installers:** GitHub installs each one on a clean computer of its own kind (Windows, Ubuntu and macOS, each on x64 and arm64), opens
