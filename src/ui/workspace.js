@@ -17,6 +17,7 @@ import { askPictures, thumbs, withShots } from './ask-pictures.js';
 import { flowDesk, isResting, waysList, waysRow, wayChosen, wayOf, saysGo, checkTold } from './ws-flow.js';
 import { teamDesk, noOnline } from './ws-team.js';
 import { taskDesk } from './ws-tasks.js';
+import { secondDesk } from './ws-second.js';
 import { splitter } from './splitter.js';
 import { need } from './page-settings.js';
 import { githubExtra } from './ws-github.js';
@@ -87,7 +88,7 @@ export function init(rootEl, liveBus) {
   let brainsSeen = '';
   startPreviews(live);
   startAsk();
-  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) { team.load(st.id); tasks.load(st.id); } } });
+  live.on('state', s2 => { const sig = (s2?.brains || []).map(b => b.id + b.name).join('|'); if (loaded && sig !== brainsSeen) { brainsSeen = sig; renderAskHead(); renderAskForm(); if (st.id) { team.load(st.id); tasks.load(st.id); second.load(st.id); } } });
   let looked = 0;
   live.on('state', () => { if (looked !== toLook()) { looked = toLook(); if (loaded && st.side === 'files' && !st.search) renderFiles(); } });
   live.on('delta', d => { const t = turnOf(d.jobId); if (t) { t.text += d.text; paintAnswer(t); } });
@@ -1455,7 +1456,7 @@ const keptBrain = () => window.atlasKeep.get(ASK_BRAIN) || '';
 
 const FRESH = 'atlas.ws.fresh';      // when the conversation of a workspace was last begun anew: what was done before that is not brought back
 const freshAt = () => { try { return JSON.parse(window.atlasKeep.get(FRESH) || '{}') || {}; } catch { return {}; } };
-let flows = null, team = null, tasks = null, askFor = '';
+let flows = null, team = null, tasks = null, second = null, askFor = '';
 
 function startAsk() {
   const redraw = id => { if (id !== st.id || !els.askForm) return; renderAskHead(); renderAskLog(); renderAskForm(); };
@@ -1466,12 +1467,13 @@ function startAsk() {
     reload: () => loaded ? loadList() : null, reveal: () => { if (cols.askShut) setCols({ askShut: false }); },
     write: canWrite, model: () => st.ask.brainId, review: openReview, changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); }, unsaved: paths => st.tabs.filter(t => t.dirty && paths.includes(t.path)).map(t => t.title) });
   els.body.before(tasks.notice);
+  second = secondDesk({ live, redraw, here: () => st.id, talk: id => id === st.id ? st.ask : talks.get(id), waitFor, answered: onAnswer, follow: id => { els.pace?.start(); els.pace?.follow(id); }, write: canWrite, model: () => st.ask.brainId, open: openFile, jump: () => askFollow.jump() });
 }
 
 /** What the column asks the core when a workspace comes on the screen. */
 function loadAsk(id) {
   if (askFor !== id) { askFor = id; st.ask.way = ''; st.ask.part = null; waysUi.more = false; }
-  flows.load(id); team.load(id); tasks.load(id);
+  flows.load(id); team.load(id); tasks.load(id); second.load(id);
 }
 
 const companyOf = name => (live.state?.brains || []).find(b => b.name === name || b.id === name)?.company || team.company(name);
@@ -1558,7 +1560,7 @@ function renderAskHead() {
     list.length ? h('div', { class: 'field inline ws-ask-brain' }, h('label', { for: 'ws-brain', text: 'Answered by' }),
       h('select', { id: 'ws-brain', title: 'The model that answers', 'data-key': 'ws-brain', onchange: e => { st.ask.brainId = e.target.value; window.atlasKeep.set(ASK_BRAIN, st.ask.brainId); renderAskHead(); renderAskForm(); } }, list.map(b => h('option', { value: b.id, selected: b.id === st.ask.brainId, text: b.online ? `${b.name} (online${b.company ? `, ${b.company}` : ''})` : b.name }))))
       : h('p', { class: 'note' }, icon('info', 17), h('span', {}, 'There is no brain that writes answers yet. ', h('a', { href: '#/brains', text: 'Add one on the Brains screen.' }))),
-    planLine(list.find(b => b.id === st.ask.brainId)), list.length ? team.line(st.id, ws()?.name || '') : null);
+    planLine(list.find(b => b.id === st.ask.brainId)), list.length ? [team.line(st.id, ws()?.name || ''), second.line(st.id, ws()?.name || '')] : null);
 }
 
 /** An empty conversation. A plan that still waited for a yes is let go. */
@@ -1892,7 +1894,7 @@ function renderAskLog() {
     t.meEl ||= h('div', { class: 'ws-turn me' }, h('div', { class: 'who', text: 'You' }), h('div', { class: 'text', text: t.question }),
       t.kind ? h('div', { class: 'ws-turn-file' }, icon(wayOf(t.kind)?.ico || 'try', 13), h('span', { text: wayOf(t.kind)?.name || '' })) : null,
       t.withFile ? h('div', { class: 'ws-turn-file' }, icon('file', 13), h('span', { text: `with ${t.withFile}` })) : null, seenLines(t.seen), thumbs(t.shots));
-    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.askEl = h('div', { class: 'approval-slot' }); t.flowEl = t.kind ? h('div', { class: 'ws-turn-flow' }) : null; t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.flowEl, t.bodyEl, t.extraEl, t.askEl); }
+    if (!t.el) { t.whoEl = h('div', { class: 'who' }); t.bodyEl = h('div', { class: 'ws-turn-body' }); t.extraEl = h('div', { class: 'ws-turn-extra' }); t.askEl = h('div', { class: 'approval-slot' }); second.draw(t); t.flowEl = t.kind ? h('div', { class: 'ws-turn-flow' }) : null; t.el = h('div', { class: 'ws-turn' }, t.whoEl, t.flowEl, t.bodyEl, t.extraEl, t.secondEl, t.askEl); }
     const whoKey = t.brain + '|' + (t.ranOn || '');
     if (t.whoKey !== whoKey) { t.whoKey = whoKey; swap(t.whoEl, h('span', { text: plainBrain(t.brain, t.ranOn) }), t.ranOn ? h('span', { class: 'ran-on' }, icon('server', 13), h('span', { text: `Ran on ${t.ranOn}` })) : null); }
     if (t.flow) flows.draw(t, companyOf, () => { st.ask.way = t.flow.kind; renderAskForm(); typeInto(t.flow.goal === wayOf(t.flow.kind)?.goal ? '' : t.flow.goal); });
@@ -1940,6 +1942,7 @@ function renderAskLog() {
             canWrite() ? h('button', { type: 'button', class: 'btn small primary', 'data-key': 'prop-apply-side', onclick: e => applyProposal(t, e.currentTarget) }, label('check', 'Apply to file', 15))
               : h('span', { class: 'hint', text: 'Look only: it cannot be applied here.' }))) : null);
     }
+    if (second.draw(t, !t.error && !!t.canUndo && (!t.undone || t.undone.again), ws()?.name || '') && t === st.ask.turns.at(-1)) begin = t.secondEl;
     // A plan that waits, or work that has just ended, is read from its beginning.
     const stage = t.flow?.state === 'waiting' ? 'waiting' : t.flow && t.done ? 'done' : '';
     if ((t.stage || '') !== stage) { again ||= t.stage === 'waiting'; t.stage = stage; if (stage) begin = stage === 'waiting' ? t.flowEl.lastElementChild : t.el; }

@@ -696,10 +696,10 @@ export class CodeMaps {
     } catch { return null; }
   }
 
-  /** The map, brought up to date first when it was last checked more than about ten seconds ago. */
-  async get(w: Workspace, o: { signal?: AbortSignal; force?: boolean } = {}): Promise<CodeMap> {
+  /** The map, brought up to date first when it was last checked more than about ten seconds ago, or before `since`. */
+  async get(w: Workspace, o: { signal?: AbortSignal; force?: boolean; since?: number } = {}): Promise<CodeMap> {
     const now = this.peek(w.id);
-    if (!o.force && now && Date.now() - now.checkedAt < FRESH_MS && !this.running.has(w.id)) return now;
+    if (!o.force && now && Date.now() - now.checkedAt < FRESH_MS && now.checkedAt > (o.since ?? 0) && !this.running.has(w.id)) return now;
     let job = this.running.get(w.id);
     if (job && o.force) { await job.catch(() => null); job = undefined; }
     if (!job) {

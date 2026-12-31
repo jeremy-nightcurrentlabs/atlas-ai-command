@@ -1,0 +1,42 @@
+/* The second opinion under finished work, and the window that sets it up (ws-second.js). */
+.ws-second-slot:not(:empty) { margin-top: 10px; }
+.ws-second { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); font-size: 15px; line-height: 1.45; }
+.ws-second :is(p, ul) { margin: 0; }
+.ws-second-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
+.ws-second-head .ico { flex: none; color: var(--text-3); }
+.ws-second-head.good > .ico { color: var(--go); }
+.ws-second-head.warn > .ico { color: var(--pause); }
+.ws-second-line, .ws-second .hint { color: var(--text-2); font-size: 14px; }
+.ws-second-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-second ul { padding: 0; list-style: none; }
+.ws-second-files li, .ws-second-found li { padding: 5px 0; border-top: 1px solid var(--line); }
+.ws-second .check-line { align-items: flex-start; min-height: 0; padding: 4px 0; }
+.ws-second .check-line > span, .ws-second-done { min-width: 0; overflow-wrap: anywhere; }
+.ws-second-files .linkish { margin-inline-start: 32px; }
+.ws-second-path { font: 500 14px/1.45 var(--font-mono); }
+.ws-second-left { display: flex; gap: 14px; padding-inline-start: 2px; }
+.ws-second-left .ico { flex: none; margin-top: 3px; color: var(--text-3); }
+.ws-second-left > span { min-width: 0; overflow-wrap: anywhere; }
+.ws-second-left .check-sub, .ws-second-done .check-sub { display: block; color: var(--text-2); font-size: 13.5px; }
+.ws-second-title { display: block; font-weight: 600; }
+.ws-second-tag { margin-inline-end: 12px; color: var(--text-2); font-size: 13.5px; font-weight: 400; }
+.ws-second-tag.bad { color: var(--stop); }
+.ws-second-tag.warn { color: var(--pause); }
+.ws-second-found details { margin-inline-start: 32px; }
+.ws-second-found .ws-second-done + details { margin-inline-start: 0; }
+.ws-second-found summary { min-height: 30px; padding: 4px 0; color: var(--brass); font-size: 14px; font-weight: 600; cursor: pointer; }
+.ws-second-found details > * + * { margin-top: 6px; }
+.ws-second-edit { max-height: 16em; margin: 0; padding: 8px 10px; overflow: auto; border-radius: var(--r-ctl); background: var(--inset); font: 500 13px/1.5 var(--font-mono); white-space: pre; }
+.ws-second-edit :is(del, ins) { display: block; text-decoration: none; }
+.ws-second-edit del { color: var(--stop); }
+.ws-second-edit ins { color: var(--go); }
+.ws-second-missing li { padding: 3px 0; }
+
+dialog.confirm.ws-second-box { --box-w: 640px; }
+.ws-second-rest:not(:empty) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.ws-second-rest h3, .ws-second-words h3 { margin: 10px 0 0; font: 650 16px/1.35 var(--font-body); }
+.ws-second-rest .option { min-height: 0; padding: 11px 10px 11px 38px; padding-inline: 38px 10px; }
+.ws-second-rest .option::before { inset-inline-start: 11px; top: 13px; }
+.ws-second-rest .option-name { font-size: 15px; }
+.ws-second-rest .option-sub { display: block; color: var(--text-2); font-size: 14px; }
+.ws-second-words pre { max-height: 28vh; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--r-ctl); background: var(--inset); font: 500 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

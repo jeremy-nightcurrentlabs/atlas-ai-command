@@ -167,6 +167,12 @@ on private network addresses, and only once the owner opened it for people, link
   yes is a question of the tool registry that only Atlas can bring up; it covers one answer, and what it rests on is looked at again
   while the model works. Without a yes the usual model does the part and the answer says so. The tool `ask_expert` puts one question
   to a stronger model.
+- **Second opinion** (`parts/online-review.ts`, `review.ts`, screen in `ui/ws-second.js`): a model the owner chose looks at finished work.
+  `review.ts` is pure: it packs the request, the changes and the files around them (`codeMap.around`), reads the answer, and keeps a
+  fault as "placed" only when the code it quotes is really in the file. The part shows the package, sends it only with the mark of the
+  package that was shown, and starts the repair as an ordinary job with the check on. Changes that were written out exactly are made by
+  Atlas before the model's first step, as a part of that answer, so small models only do what is left. Packages and opinions are kept in
+  memory only. Try the screens with `node tools/dev/demo-second.ts`.
 - **Ways of working** (`flows.ts`, `parts/flows.ts`): a plan with tools that only look, the owner's yes, then the usual request of the Workspace with that plan in it, and how its check stands. Every step is an ordinary job. One at a time in a workspace; on disk (`flows.json`) only while unfinished, and shown as stopped after a restart.
 - **Safeguards** (`guards.ts`): what the owner may lift, for how long, and for whom it counts. Each part asks `lifted(id, request)`
   at the moment it matters.
