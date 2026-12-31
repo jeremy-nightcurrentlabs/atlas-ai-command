@@ -27,19 +27,19 @@
 <p>There are four cases, and all but the first are your choice.</p>
 <ul>
 <li><strong>A file it made itself in the same answer.</strong> A model may remove its own fresh file without a question, for example after a test.</li>
-<li><strong>You chose <b class="ui">Atlas may work freely in this folder</b>.</strong> Then files are changed and deleted, and commands run, with no question each time.</li>
+<li><strong>You chose <b class="ui">Atlas may work freely in this folder</b>.</strong> Then files are changed and commands run with no question each time. Atlas still asks before a file goes that was there before your request, unless you named that file for deleting. It cannot see what a script deletes inside, so that can still happen without a question.</li>
 <li><strong>You set <b class="ui">Delete a file</b> to <b class="ui">Allow</b>, or turned off the safeguard that asks.</strong> The answer <b class="ui">Yes, for this session</b> to writing a file does not go that far: deleting still asks.</li>
 <li><strong>You gave a longer yes to deleting itself, or to commands.</strong> With <b class="ui">Yes, for this session</b>, that kind of thing is not asked about again in this folder until Atlas closes, or for 12 hours at most. The card says what it covers, and you can <a href="/guides/tools.html#take-back">take it back</a>.</li>
 </ul>
 
 <h2 id="back">How do I get a deleted file back?</h2>
-<p>If a file tool of Atlas deleted it, you have these ways back:</p>
+<p>If Atlas deleted it inside your project, you have these ways back:</p>
 <ul>
-<li><b class="ui">Review changes</b>, under the answer, shows each file. <b class="ui">Put this file back</b> brings back a single one. It works until you close Atlas. {{since:0.1.0-beta.9}}</li>
-<li><b class="ui">Undo these changes</b>, under the answer, puts back every file that answer touched. It works until you close Atlas.</li>
+<li><b class="ui">Review changes</b>, under the answer, shows each file. <b class="ui">Put this file back</b> brings back a single one. {{since:0.1.0-beta.9}}</li>
+<li><b class="ui">Undo these changes</b>, under the answer, puts back every file that answer touched. For older work, also after a restart, use <b class="ui">Restore an earlier task</b>.</li>
 <li><b class="ui">Kept versions</b>, under the file list, still has the copy later. Press <b class="ui">Put back</b>.</li>
 </ul>
-<p>If a <em>command</em> deleted it, Atlas has no copy. Then your own copy or a version saved with git is the way back. The kept copies are also on the same PC, so they do not help when the disk fails.</p>
+<p>This also counts for most files that a <em>command</em> deleted in the project. Atlas has no copy of very large files, of files that usually hold passwords, or of anything outside the project. Then your own copy or a version saved with git is the way back. The kept copies are also on the same PC, so they do not help when the disk fails.</p>
 
 <h2 id="cannot">What can approvals not protect me from?</h2>
 <p>An approval is only as good as your reading of it. These gaps stay:</p>

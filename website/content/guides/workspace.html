@@ -17,7 +17,7 @@
 <div class="table"><table class="stack"><thead><tr><th scope="col">Choice</th><th scope="col">What it means</th></tr></thead><tbody>
 <tr><th scope="row"><b class="ui">Atlas may look only</b></th><td>Files can be read. Nothing can be changed from Atlas, by you or by a model.</td></tr>
 <tr><th scope="row"><b class="ui">Atlas may make changes, and asks first</b></th><td>You can edit files here. A model asks before each change and each command.</td></tr>
-<tr><th scope="row"><b class="ui">Atlas may work freely in this folder</b></th><td>A model changes files, runs commands and tests, and tries its work without a question each time. It still asks before it opens a website, sends something out or installs a browser.</td></tr>
+<tr><th scope="row"><b class="ui">Atlas may work freely in this folder</b></th><td>A model changes files, runs commands and tests, and tries its work without a question each time. It still asks before it opens a website, sends something out or installs a browser, and before it deletes a file that was there before your request, unless you named that file for deleting.</td></tr>
 </tbody></table></div>
 <div class="note warn"><strong>Work freely is for project folders</strong><p>Commands then run with reduced rights, so they cannot change most files outside the folder. They can still read many of your files and use the internet, and models make mistakes. Do not choose this for a folder with private papers.</p></div>
 
@@ -40,6 +40,7 @@
 </ol>
 <p>For a plain question or a quick wish, choose no job. Type it and press <b class="ui">Send</b>. If a text file is open, its text goes along, and a line above the box says so.</p>
 <p>Small steps work better than one long wish, most of all with a small model.</p>
+<p>You can also talk. Press the microphone beside the button, say what you want, and read the words before you send them. A spoken yes never starts a plan. The first time, Atlas offers a download that writes down speech: see <a href="/guides/abilities.html#voice">Voice</a>.</p>
 
 <h2 id="plan">Read the plan first</h2>
 <p>Before Atlas changes a file for one of the first four jobs, it reads the project and writes a plan. The plan says what you get, the steps, the files and how the work is checked. Then Atlas waits for you.</p>
@@ -55,6 +56,8 @@
 <h2 id="steps">Watch the steps</h2>
 <p>Each step shows how it stands and which model does it: the plan, the work, and the check. <b class="ui">Stop</b> ends the work at any time. What was changed so far stays, and you can undo it.</p>
 <p>The last step tells you what was really checked, for example that all tests of the project passed. If nobody checked the work, it says that too. Then try it yourself before you rely on it.</p>
+<h3 id="report">The report at the end</h3>
+<p>Under an answer that changed code, Atlas itself writes a short report: what changed, what passed, what failed, and what nobody checked. It says whether all tests ran or only some. If a repair did not work out, it names the test that kept failing and what was tried. No model writes this report, so it does not repeat a claim that Atlas did not see for itself.</p>
 <h3>Say more while it works</h3>
 <p>Type in the same box and press <b class="ui">Add</b>. The model reads it at its next step. Nothing is stopped.</p>
 <h3>The list of what you asked for</h3>
@@ -113,13 +116,26 @@
 <li><b class="ui">Keep</b> marks a file as looked at and goes to the next one. The change is there already, so nothing else happens.</li>
 <li><b class="ui">Put this file back</b> undoes the change to this file only. <b class="ui">Bring the change back</b> reverses that.</li>
 </ul>
-<p>This works until you close Atlas. A file you changed after the answer is not put back, so your own work is not lost.</p>
+<p>A file you changed after the answer is not put back, so your own work is not lost.</p>
 <h3>Other ways back</h3>
 <ul>
-<li><b class="ui">Undo these changes</b>, under an answer, puts back every file that one answer changed. Files you changed since then are left alone, and so is anything a command changed.</li>
+<li><b class="ui">Undo these changes</b>, under an answer, puts back every file that one answer changed. This also counts for files of the project that a command changed. Files you changed since then are left alone, and Atlas names what it cannot restore.</li>
+<li><b class="ui">Restore an earlier task</b>, under <b class="ui">Options</b> by the question box, does the same for older work, also after Atlas was closed. You first see what would happen to each file. If you changed one later, it stays as it is unless you tick it, and then Atlas keeps a copy of yours.</li>
 <li><b class="ui">Kept versions</b>, under the file list, has earlier versions of single files. Press <b class="ui">Put back</b>.</li>
 <li>On the <b class="ui">Changes</b> tab, <b class="ui">Start keeping history</b> and <b class="ui">Save a version</b> mark a point you can compare with later. This needs git, a free program for keeping versions, on your PC. Sending versions to GitHub is in <a href="/guides/connectors.html#github">Connectors and GitHub</a>.</li>
 </ul>
+
+<p>What a command did outside the project, in the version history, or in folders such as <code>node_modules</code> cannot be restored this way. Atlas also cannot tell who changed a file while a command ran, so look through the list first.</p>
+
+<h2 id="closed">Go on after Atlas was closed</h2>
+<p>If Atlas was closed in the middle of a job, the Workspace shows it at the next start under <b class="ui">This was not finished</b>. Nothing goes on by itself. You see what was asked, which files were changed, and what you changed since then. Choose one:</p>
+<ul>
+<li><b class="ui">Resume this task</b> goes on with it. Atlas asks for permission again, except for what you allowed always. A command that was cut off is not repeated by itself.</li>
+<li><b class="ui">Review changes</b> shows each file first.</li>
+<li><b class="ui">Restore before this task</b> puts the files back to how they were before.</li>
+<li><b class="ui">Leave it as it is</b> ends the job and keeps the files as they are now.</li>
+</ul>
+<p>Until you choose, Atlas keeps what you asked for in this job on your PC.</p>
 
 <h2 id="helpers">Helpers</h2>
 <p>A helper is a model that takes over a part of the work: a builder makes a part, a looker finds something out, a checker looks for mistakes. You see each one under the answer. They have no more rights than the answer they work for. On one graphics card they take turns.</p>

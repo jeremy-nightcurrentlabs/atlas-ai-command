@@ -9,6 +9,25 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.10 (2026-12-31)
+
+- **Bug fix, models that loaded over and over:** when other programs hold the graphics card and a big model is waiting for room, a smaller model that fits is no longer loaded and thrown out over and over. And when a model's engine stops right after starting, Atlas tries it three times, then stops and says why.
+- **Bug fix, changes to files that kept failing:** when a model gives the whole path on the PC or a web address for a file of the project, Atlas takes the file it means, and otherwise tells it which files there are. After a second change that did not work, the model may name the lines by number instead of copying them.
+- **Bug fix, files that a model deleted:** also where Atlas may work freely, it now asks you before a file or folder that was there before your request is deleted, unless you named it for deleting. That counts for commands such as `rm`, `del` and `git clean` too, but Atlas cannot see what a script does inside. While an answer is still going on, the list of files says "Deleted" instead of "Changed" when a file is gone.
+- **Bug fix, the update window:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
+- **Bug fixes in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
+- **Stop a waiting request, or clear the queue:** every request under "Waiting in line" on the Dashboard has its own button to stop it, and **Clear queue** removes them all after a warning. Running work goes on. Both also work while Atlas is paused or on hold. A request for a model that needs nearly the whole graphics card, and finds no room for ten minutes, ends by itself and says that the model is too large.
+- **Every coding task ends with a short report:** Atlas itself says what changed, what passed, what failed and what nobody checked, and whether all tests ran or only some. When a repair did not work out, it says which test kept failing and what was tried.
+- **Project notes in the Workspace:** see, correct or begin the notes that Atlas reads before every task, with a warning when they are too long to be read whole.
+- **One model on several PCs, easy to find:** Brains has a new page, Across PCs. Tick which linked PCs run a big model together, one or several, see how much room each has, and see what they can run. The Models screen can list only those models. Lending your own card stands there too.
+- **Ask another PC to share:** press "Ask to share" beside a linked PC and ask for its graphics card, or that it takes your requests. Its owner sees who asks for what at the top of their Atlas, with Decline and Allow, and lends the card for 1 hour, 8 hours or always. Both PCs need this version.
+- **Several models on one graphics card:** on the Dashboard and on Brains, "Keep models loaded" lets you choose models that stay on the card side by side and work at the same time. Atlas shows whether they fit, divides the memory between them, and loads them again after something else needed the room.
+- **Close Atlas in the middle of a coding task and pick it up again:** at the next start the Workspace shows the task and waits. Resume it, review its changes, restore the files to how they were before it, or leave it as it is. A command that was cut off is not repeated by itself, and Atlas asks for permission anew.
+- **Your own edits stay:** when you changed a file after a task did, restoring leaves your version alone unless you choose otherwise, and then a copy of it is kept.
+- **Undo works after a restart, and for commands too:** Atlas now remembers what an answer changed after it was closed, and also undoes files of the project that a command changed. It names what it cannot restore.
+- **Talk to Atlas in the Workspace too:** press the microphone beside Send, say what you want, check the words and send them. A spoken yes never starts a plan.
+- **Speech to text of its own:** press Download once (about 490 MB) and Atlas writes down what you say in 25 languages of Europe. It works on the processor, so the model you work with stays loaded. No sound leaves your PC.
+
 ## 0.1.0-beta.9 (2026-12-31)
 
 - **Every page is in the menu:** open Home, Tools, Settings or another screen, and its pages stand under its name at the left. With the menu folded they are a clear bar above the title.
