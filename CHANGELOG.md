@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
+
 ## 0.1.0-beta.9 (2026-12-31)
 
 - **Every page is in the menu:** open Home, Tools, Settings or another screen, and its pages stand under its name at the left. With the menu folded they are a clear bar above the title.

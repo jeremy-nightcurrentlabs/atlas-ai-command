@@ -9,6 +9,7 @@ import { downloadText } from './answer-tools.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 import { readButton, talkBox } from './home-voice.js';
+import { plainText } from './reminders.js';
 
 let live = null;
 let view = null, error = '';
@@ -271,7 +272,7 @@ const soonWhen = (ms, now) => {
 
 function drawSide() {
   swap(a.soon, h('div', { class: 'panel-head' }, h('h2', { text: 'Coming up' }), h('a', { class: 'panel-meta', href: '#/home/reminders', 'data-key': 'home-all-rem', text: 'All reminders' })),
-    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { text: r.text }))))
+    view.reminders.length ? h('ul', { class: 'home-list' }, view.reminders.map(r => h('li', {}, h('span', { class: 'home-when', text: soonWhen(r.dueAt, view.now) }), h('span', { text: plainText(r.text) }))))
       : h('p', { class: 'empty', text: 'No reminders are waiting.' }));
   const s = view.searches.filter(x => !x.paused);
   swap(a.watch, h('div', { class: 'panel-head' }, h('h2', { text: 'Watching for' }), h('a', { class: 'panel-meta', href: '#/home/searches', 'data-key': 'home-all-find', text: 'All searches' })),

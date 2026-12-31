@@ -178,12 +178,12 @@ button.pick-pill:hover { background: var(--surface-3); }
 .rem-do .rem-pic { width: calc(var(--ctl-h) - 6px); padding: 0; }
 .rem-do .rem-del:hover:not(:disabled), .rem-do .rem-del:focus-visible { color: var(--stop); border-color: var(--stop); background: var(--stop-wash); }
 .rem-form .rem-either { display: flex; }
-.rem-form .rem-either .seg-btn { flex: 1; min-width: 0; padding-inline: 6px; }
+.rem-form .rem-either .seg-btn { flex: 1; min-width: 0; padding-inline: 6px; white-space: normal; line-height: 1.25; }
 .rem-form .field { margin: 14px 0; }
 .rem-form .field > textarea { min-height: 84px; }
-.rem-form .rem-when { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.rem-form .rem-when { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0 12px; }
 .rem-form .rem-when .field { margin-top: 12px; }
-.rem-form .rem-when input { width: 100%; }
+.rem-form .rem-when input { width: 100%; min-width: 0; }
 #rem-add .row.end .btn { width: 100%; }
 #rem-add .rem-form > .row.end { margin-top: 18px; }
 #rem-calendar .home-sub { padding-top: 14px; border-top: 1px solid var(--line); }

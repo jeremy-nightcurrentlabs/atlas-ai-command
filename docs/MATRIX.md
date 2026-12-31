@@ -151,7 +151,7 @@ For the owner only:
 | `.pause` | Stops work now and keeps its place, and frees the graphics card |
 | `.resume` | Carries on |
 | `.yes` / `.no` | Answers when Atlas asks before doing something (see below) |
-| `.room` | How this room is set up. `.room answers everything`, `.room when called`, `.room games off`, `.room voice dry humour`. Only in an encrypted room |
+| `.room` | How this room is set up. `.room answers everything`, `.room when called`, `.room games off`, `.room voice dry humor`. Only in an encrypted room |
 | `.calendar`, `.calendar week`, `.calendar dentist` | What is on your calendar. Read only. Only in an encrypted room with nobody else |
 | `.packages` | What is on its way, read from your email. Only in an encrypted room with nobody else |
 | `.check`, `.check now`, `.check fine`, `.check here` | What changed in Atlas itself since you last said that it was fine. `here`: tell me in this room. Only in an encrypted room with nobody else |

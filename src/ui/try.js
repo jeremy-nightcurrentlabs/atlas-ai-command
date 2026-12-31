@@ -19,7 +19,7 @@ let root, live;
 let useTools = window.atlasKeep.get('atlas.tools.try') === '1';
 const CHAT_BRAIN = 'atlas.try.brain', PIC_BRAIN = 'atlas.try.picbrain';     // the brains last picked here
 const MODE = 'atlas.try.mode', MODES = [['answer', 'Answer', 'try'], ['picture', 'Picture', 'picture'], ['video', 'Video', 'video']];
-const EXAMPLES = ['What can you do?', 'Explain in simple words how a heat pump works', 'Write a short note to thank a neighbour'];
+const EXAMPLES = ['What can you do?', 'Explain in simple words how a heat pump works', 'Write a short note to thank a neighbor'];
 
 // ---- chat state ----
 const chat = {

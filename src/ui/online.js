@@ -108,7 +108,7 @@ export function onlineForm({ live, run, redraw }) {
   if (!v) return h('p', { class: 'muted', text: 'Looking...' });
   if (!v.allowed) return h('div', { class: 'stack' }, h('div', { class: 'note warn', role: 'status' }, icon('safety', 20), h('div', {},
     h('div', { text: 'These models work on the internet, and your safety setting does not allow that yet.' }),
-    h('a', { class: 'btn small', href: '#/safety/choices' }, icon('safety', 15), h('span', { text: 'Open Safety' })))), h('div', {}, again));
+    h('a', { class: 'btn small', href: '#/safety/choices' }, icon('settings', 15), h('span', { text: 'Open Settings' })))), h('div', {}, again));
   const p = v.providers.find(x => x.id === mem.on) || v.providers[0];
   const who = h('select', { id: 'online-who' }, v.providers.map(x => h('option', { value: x.id, selected: x.id === p.id, text: `${x.company}: ${x.name}${x.hasKey ? ' (key saved)' : ''}` })));
   who.addEventListener('change', () => { Object.assign(mem, { on: who.value, name: '', find: '', yes: false }); redraw(); document.getElementById('online-who')?.focus(); });

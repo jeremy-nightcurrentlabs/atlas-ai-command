@@ -149,7 +149,7 @@ function renderRooms() {
   const rooms = view.roomList || [], kinds = view.kinds || [];
   els.rooms.hidden = false;
   if (open && !rooms.some(r => r.space === open)) { open = ''; roomDraft = null; }
-  const MOST = 300, example = 'For example: dry humour, teases us a little';
+  const MOST = 300, example = 'For example: dry humor, teases us a little';
   const box = (id, value, draft) => { const t = h('textarea', { id, rows: 2, maxlength: MOST, 'data-key': id, placeholder: example }); t.value = value; t.addEventListener('input', () => draft(t.value)); return t; };
   const voice = box('chat-voice', voiceDraft ?? view.voice ?? '', v => { voiceDraft = v; });
   const saveVoice = h('button', { type: 'button', class: 'btn', 'data-key': 'chat-voice-save' }, h('span', { text: 'Save the voice' }));
@@ -184,5 +184,5 @@ function renderRooms() {
     rooms.length ? rooms.map((r, i) => h('div', { class: 'chat-room' },
       h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', { text: r.name }), h('p', { class: 'row-sub', text: said(r) })),
         h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'room-open-' + i, 'aria-expanded': String(open === r.space), 'aria-label': `Settings of ${r.name}`, onclick: () => { open = open === r.space ? '' : r.space; roomDraft = null; roomError = ''; render(); } }, h('span', { text: open === r.space ? 'Close' : 'Change' }))),
-      open === r.space ? form(r) : null)) : h('p', { class: 'row-sub', text: 'The rooms Atlas is in are listed here once a chat app is on.' }));
+      open === r.space ? form(r) : null)) : h('p', { class: 'row-sub', text: 'The rooms Atlas is in are listed here.' }));
 }

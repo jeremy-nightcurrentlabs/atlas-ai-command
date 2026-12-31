@@ -39,6 +39,7 @@
 
 /* No first. The two answers for now have the same weight, and none is the filled main button. What allows more is quieter. */
 .approval-buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 14px; }
+.approval-buttons + .row-sub { margin-top: 12px; }
 .approval-buttons .btn { min-height: 44px; font-weight: 600; line-height: 1.15; padding: 8px 12px; border-color: var(--text-2); }
 .approval-buttons .btn.outline-run { border-color: var(--stop); color: var(--stop); }
 .approval-buttons .btn.outline-outside { border-color: var(--pause); color: var(--pause); }

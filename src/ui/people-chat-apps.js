@@ -76,7 +76,7 @@ function onOff(a, app) {
   if (!a.key && !a.on) ask.querySelector(`[data-key="ca-on-${a.id}"]`).disabled = true;
   return h('div', {}, ask,
     a.on || a.state === 'problem' ? h('div', { class: 'chat-state', role: 'status' }, h('p', { class: 'chat-detail', text: a.detail })) : null,
-    a.key && !view.internet ? h('p', { class: 'note' }, icon('info', 18), h('span', {}, 'Your safety setting does not allow the internet, which this needs. ', h('a', { href: '#/safety', 'data-key': `ca-safety-${a.id}`, text: 'Open Safety' }))) : null,
+    a.key && !view.internet ? h('p', { class: 'note' }, icon('info', 18), h('span', {}, 'Your safety setting does not allow the internet, which this needs. ', h('a', { href: '#/safety/choices', 'data-key': `ca-safety-${a.id}`, text: 'Open Settings' }))) : null,
     a.on && a.invite ? h('p', { class: 'chat-app-go' }, h('a', { class: 'btn', href: a.invite, target: '_blank', rel: 'noopener noreferrer', 'data-key': `ca-invite-${a.id}`, text: 'Add it to a server' })) : null);
 }
 

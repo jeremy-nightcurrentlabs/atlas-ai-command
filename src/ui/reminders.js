@@ -127,6 +127,9 @@ function calendarBox() {
 // ---------------- the fields, shared by "add" and "change" ----------------
 
 /** A choice of one of two, as one bar: [value, words, key]. */
+/** A routine at set times waits as ".run its name". People see the name. */
+export const isRoutine = text => /^\.run\s+\S/.test(text);
+export const plainText = text => isRoutine(text) ? text.replace(/^\.run\s+/, '') : text;
 const either = (label, now, list, pick) => h('div', { class: 'seg-buttons rem-either', role: 'radiogroup', 'aria-label': label }, list.map(([v, words, key]) => {
   const b = h('button', { type: 'button', class: `seg-btn${v === now ? ' on' : ''}`, role: 'radio', 'aria-checked': v === now ? 'true' : 'false', 'data-key': key, text: words });
   b.addEventListener('click', () => { if (v !== now) pick(v); });
@@ -256,9 +259,10 @@ function row(r, now) {
       r.repeat !== 'none' ? h('div', { class: 'rem-repeat' }, icon('refresh', 14), h('span', { text: repeatWord(r.repeat) + (r.until ? ` until ${new Date(r.until).toLocaleDateString(locale(), { day: 'numeric', month: 'long', ...(new Date(r.until).getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) })}` : '') + (r.times ? `, ${plural(r.times, 'time')} to go` : '') })) : null,
       r.ahead ? h('div', { class: 'rem-repeat' }, icon('bell', 14), h('span', { text: aheadWord(r.ahead) })) : null),
     h('div', { class: 'rem-what' },
-      h('div', { class: 'rem-text', text: r.text }),
+      h('div', { class: 'rem-text', text: plainText(r.text) }),
       h('div', { class: 'tool-tags' },
-        r.kind === 'ask' ? h('span', { class: 'tag' }, icon('try', 14), h('span', { text: 'Atlas answers this' })) : null,
+        isRoutine(r.text) ? h('span', { class: 'tag' }, icon('refresh', 14), h('span', { text: 'Routine' })) : null,
+        r.kind === 'ask' && !isRoutine(r.text) ? h('span', { class: 'tag' }, icon('try', 14), h('span', { text: 'Atlas answers this' })) : null,
         r.paused ? h('span', { class: 'tag' }, icon('paused', 14), h('span', { text: 'Paused' })) : null,
         told ? h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: told })) : null,
         mine ? null : h('span', { class: 'tag people-tag' }, icon('people', 14), h('span', { text: told ? `From ${personName(r.userId)}` : `For ${personName(r.userId)}` })))),

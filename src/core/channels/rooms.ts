@@ -24,7 +24,7 @@ const bad = (m: string) => Object.assign(new Error(m), { status: 400 });
 
 /** The owner's words about how Atlas should sound, on one line and with no quotation mark that could end them early. */
 export function readVoice(v: unknown): string {
-  if (typeof v !== 'string') throw bad('Describe the voice in a few words, for example: dry humour, teases us a little.');
+  if (typeof v !== 'string') throw bad('Describe the voice in a few words, for example: dry humor, teases us a little.');
   const s = v.slice(0, 5000).replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/["\u201c\u201d\u00ab\u00bb]/g, "'").replace(/\s+/g, ' ').trim();
   if (s.length > MOST_VOICE) throw bad(`That is too long. Describe the voice in up to ${MOST_VOICE} letters.`);
   return s;
@@ -84,7 +84,7 @@ export class Rooms {
     if (/^(?:help|\?)$/i.test(s)) return ROOM_HELP;
     if ((m = /^voice(?: (?:in |for )?((?:all|every) rooms?|everywhere))?(?: ?: ?| |$)(.*)$/i.exec(s))) {
       const words = /^(?:off|none|normal|no)$/i.test(m[2]) ? '' : readVoice(m[2]), where = m[1] ? 'in every room that has no voice of its own' : 'in this room';
-      if (!m[2]) return this.voice(space) ? `How I sound here: ${this.voice(space)}` : 'I have no special voice. For example: .room voice dry humour, teases us a little';
+      if (!m[2]) return this.voice(space) ? `How I sound here: ${this.voice(space)}` : 'I have no special voice. For example: .room voice dry humor, teases us a little';
       if (m[1]) this.setGeneral(words); else this.set(space, { voice: words });
       return words ? `From now on I sound like this ${where}: ${words}. Serious questions still get a serious answer.` : m[1] || !this.general ? `I sound like myself again ${where}.` : `This room has no voice of its own any more. Here I now sound as in every room: ${this.general}`;
     }
@@ -108,4 +108,4 @@ export class Rooms {
   }
 }
 
-export const ROOM_HELP = ['This room (for the owner, in an encrypted room)', '.room - how it is set up now', '.room answers everything - I answer all that is written here', '.room when called - only when somebody calls my name or sends a command', `.room games off, .room games, polls off, .room games on - what I do here: ${Object.keys(KINDS).join(', ')}`, '.room voice dry humour, teases us a little - how I sound here', '.room voice in all rooms cheerful and short - the same for every room', '.room voice off - like myself again', 'The same settings stand on the People screen of Atlas, under Chat.'].join('\n');
+export const ROOM_HELP = ['This room (for the owner, in an encrypted room)', '.room - how it is set up now', '.room answers everything - I answer all that is written here', '.room when called - only when somebody calls my name or sends a command', `.room games off, .room games, polls off, .room games on - what I do here: ${Object.keys(KINDS).join(', ')}`, '.room voice dry humor, teases us a little - how I sound here', '.room voice in all rooms cheerful and short - the same for every room', '.room voice off - like myself again', 'The same settings stand on the People screen of Atlas, under Chat.'].join('\n');
