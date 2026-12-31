@@ -211,6 +211,16 @@ function progressOf(j, st) {
   return h('span', { class: 'doing live', title: TOKENS_HINT }, j.thinking ? 'Thinking' : 'Writing', j.tokensOut ? h('span', { class: 'fig detail-only', text: ` · ${j.tokensOut} tokens so far` }) : '');
 }
 
+/** Stops one piece of work, running or waiting. */
+function stopButton(j) {
+  const btn = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'stopjob-' + j.id }, icon('stop', 14), h('span', { text: 'Stop this' }));
+  btn.addEventListener('click', async () => {
+    if (!(await confirmBox('Stop this one?', `${(j.userName || who(j.userId))}'s ${kindWord(j.kind).toLowerCase()} will end now. What was done so far is kept.`, 'Stop it'))) return;
+    act(btn, () => api(`/api/jobs/${encodeURIComponent(j.id)}/stop`, { method: 'POST' }));
+  });
+  return btn;
+}
+
 function renderWorking(st) {
   const el = root.querySelector('#dash-working');
   if (!st) return;
@@ -221,11 +231,7 @@ function renderWorking(st) {
     h('p', { class: 'busy-sub', text: busySub(jobs, st) }),
     jobs.length === 0 ? null :
       h('ul', { class: 'rows' }, jobs.map(j => {
-        const btn = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'stopjob-' + j.id }, icon('stop', 14), h('span', { text: 'Stop this' }));
-        btn.addEventListener('click', async () => {
-          if (!(await confirmBox('Stop this one?', `${(j.userName || who(j.userId))}'s ${kindWord(j.kind).toLowerCase()} will end now. What was done so far is kept.`, 'Stop it'))) return;
-          act(btn, () => api(`/api/jobs/${encodeURIComponent(j.id)}/stop`, { method: 'POST' }));
-        });
+        const btn = stopButton(j);
         return h('li', { class: 'row-item job' },
           h('span', { class: 'kind-ico', 'aria-hidden': 'true' }, icon(j.kind === 'image' ? 'picture' : j.kind === 'video' ? 'video' : 'try', 16)),
           h('div', { class: 'grow' },
@@ -267,7 +273,9 @@ function renderWaiting(st) {
         h('div', { class: 'grow' },
           h('div', { class: 'strong' }, `${(item.userName || who(item.userId))} · ${kindWord(item.kind)} · `, nameNode(item.brainName)),
           h('div', { class: 'row-sub', text: plainReason(item.reason) })),
-        h('span', { class: 'fig nowrap wait-time', text: `waiting ${dur(item.waitingMs)}` }))))]);
+        h('span', { class: 'fig nowrap wait-time', text: `waiting ${dur(item.waitingMs)}` }),
+        // Not for a test of a model or a loan: those have no request behind them.
+        item.kind ? stopButton(item) : null)))]);
 }
 
 
