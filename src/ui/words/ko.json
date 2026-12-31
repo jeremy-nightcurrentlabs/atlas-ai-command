@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "소유자가 이 프로젝트를 위해 고른 더 강력한 모델에 어려운 질문 하나를 묻고 그 답을 알려 줘요.",
   "Run a command": "명령 실행",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "이 PC의 워크스페이스 폴더에서 명령 한 줄을 실행하고, 끝날 때까지 기다린 뒤 종료 코드와 출력의 마지막 부분을 돌려줘요.",
+  "Try a program or a server": "프로그램이나 서버 시험하기",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "명령줄 프로그램이나 서버를 워크스페이스의 새 복사본에서 시험하고 실제로 무엇이 나왔는지 알려 줍니다. 복사본은 나중에 삭제됩니다.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "8 GB 카드에서 약 25초 만에 1024 x 1024 그림을 만들어요. 파일 세 개를 함께 다운로드해요.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "가장 많이 쓰는 그림 모델 중 하나예요. 빠른 8단계로 작동해요. 파일 세 개를 함께 다운로드해요.",
   "Licence: for research and trying out only, not for business.": "라이선스: 연구와 시험용만이며 사업용은 안 돼요.",

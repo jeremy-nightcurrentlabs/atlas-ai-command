@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "يطرح على نموذج أقوى، اختاره المالك لهذا المشروع، سؤالًا صعبًا واحدًا ويعطيك إجابته.",
   "Run a command": "تشغيل أمر",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "يشغّل سطر أوامر واحدًا في مجلد مساحة عمل على هذا الحاسوب، وينتظر حتى ينتهي، ويعيد رمز الخروج والجزء الأخير مما طبعه.",
+  "Try a program or a server": "تجربة برنامج أو خادم",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "يجرّب برنامج سطر أوامر أو خادمًا في نسخة جديدة من مساحة العمل تُحذف بعد ذلك، ويخبرك بما نتج فعلًا.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "يصنع صورة 1024 في 1024 في نحو 25 ثانية على بطاقة 8 GB. تُنزَّل ثلاثة ملفات معًا.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "من أكثر نماذج الصور استخدامًا. يعمل في 8 خطوات سريعة. تُنزَّل ثلاثة ملفات معًا.",
   "Licence: for research and trying out only, not for business.": "الرخصة: للبحث والتجربة فقط، لا للأعمال التجارية.",

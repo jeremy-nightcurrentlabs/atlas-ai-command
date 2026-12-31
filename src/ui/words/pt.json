@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "Faz uma pergunta difícil a um modelo mais forte, que o dono escolheu para este projeto, e entrega a resposta a você.",
   "Run a command": "Executar um comando",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "Executa uma linha de comando em uma pasta de um espaço de trabalho neste PC, espera terminar e devolve o código de saída e a última parte do que foi mostrado.",
+  "Try a program or a server": "Experimentar um programa ou um servidor",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Experimenta um programa de linha de comando ou um servidor numa cópia nova do espaço de trabalho, que depois é apagada, e diz o que realmente saiu.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "Cria uma imagem de 1024 por 1024 em cerca de 25 segundos em uma placa de 8 GB. Três arquivos são baixados juntos.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "Um dos modelos de imagens mais usados. Funciona em 8 passos rápidos. Três arquivos são baixados juntos.",
   "Licence: for research and trying out only, not for business.": "Licença: só para pesquisa e experimentação, não para negócios.",

@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "שואל מודל חזק יותר, שהבעלים בחר לפרויקט הזה, שאלה קשה אחת ומעביר את התשובה שלו.",
   "Run a command": "להריץ פקודה",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "מריץ שורת פקודה אחת בתיקיית סביבת עבודה במחשב הזה, מחכה שתסתיים, ומחזיר את קוד היציאה ואת החלק האחרון של מה שהדפיסה.",
+  "Try a program or a server": "ניסוי תוכנית או שרת",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "מנסה תוכנית שורת פקודה או שרת בעותק חדש של סביבת העבודה, שנמחק לאחר מכן, ואומר לך מה באמת יצא.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "יוצר תמונה בגודל 1024 על 1024 תוך בערך 25 שניות על כרטיס של 8 GB. שלושה קבצים יורדים יחד.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "אחד ממודלי התמונות הנפוצים ביותר. עובד ב-8 צעדים מהירים. שלושה קבצים יורדים יחד.",
   "Licence: for research and trying out only, not for business.": "רישיון: למחקר ולניסוי בלבד, לא לעסקים.",
