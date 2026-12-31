@@ -17,6 +17,7 @@ import { LEFT } from '../toolbox.ts';
 import { Workspaces, type Hit } from '../workspace.ts';
 import { isTest } from '../codemap.ts';
 import { mereTry } from '../test-trail.ts';
+import { askedToDelete } from '../deletes.ts';
 
 type Args = Record<string, any>;
 
@@ -208,6 +209,15 @@ function tools(core: Core): ToolDef[] {
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */
   const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId;
+  /** May this go without a question where Atlas works freely? Only what this answer made itself, or what the person named for it. A command that deletes goes by the same (parts/terminal.ts). */
+  const mayGo = core.parts.mayGo = (w: { id: string; path: string }, p: string, ctx: ToolCtx, /** also when nothing is there */ gone = false): boolean => {
+    try {
+      const full = nameOf(w.id, p); if (!fs.existsSync(full)) return gone;
+      if (about(ctx).made.has(full) && !isFolder(w, p)) return true;
+      const said = core.jobs.live.get(answerOf(ctx) ?? '')?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
+      return askedToDelete(said, path.relative(w.path, full).replace(/\\/g, '/'));
+    } catch { return false; }
+  };
   /** What was checked before this change is out of date, for the report at the end of the answer. */
   const old = (w: { id: string }, ctx: ToolCtx, ...files: string[]) => { if (w.id === ctx.workspaceId) for (const f of files) core.jobs.outdate(answerOf(ctx), f); };
   /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
@@ -502,6 +512,8 @@ function tools(core: Core): ToolDef[] {
 
     change({
       name: 'delete_file', title: 'Delete a file',
+      // Working freely is no yes to losing a file that was there before the request.
+      free(args, ctx) { const w = find(args.workspace, ctx); return !!w.free && mayGo(w, String(args.path), ctx); },
       noAsk(args, ctx) { const w = find(args.workspace, ctx); return !!ctx.jobId && about(ctx).made.has(nameOf(w.id, args.path)) && !isFolder(w, args.path); },
       description: 'Deletes a file, or a folder with everything in it, from a workspace. Use it only when the person asked for something to be removed. A copy is kept by Atlas, so the owner can put it back.',
       parameters: { type: 'object', required: ['path'], properties: { workspace: WORKSPACE, path: { type: 'string', description: 'The file or folder to delete.' } } },
