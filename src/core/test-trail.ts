@@ -72,6 +72,13 @@ export class Trail {
   /** The tests in this file that failed when they last ran. */
   failing(file: string): string[] { return [...this.red].filter(([, r]) => r.file === file && !mereTry(file)).map(([name]) => name); }
 
+  /** For the person: the test that failed most often in a row, and which files were changed in between. null: none failed twice. */
+  worst(): { name: string; times: number; files: { file: string; times: number }[] } | null {
+    const [name, r] = [...this.red].filter(([, x]) => x.n > 1 && !mereTry(x.file)).sort((a, b) => b[1].n - a[1].n)[0] ?? []; if (!name || !r) return null;
+    const by = new Map<string, number>(); for (const t of r.tries) { const file = t.split('|')[0]; by.set(file, (by.get(file) ?? 0) + 1); }
+    return { name: name.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').slice(0, 120), times: r.n, files: [...by].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([file, times]) => ({ file, times })) };
+  }
+
   private has(look: Look, file: string, name: string): boolean { return testsIn(look.text(file)).includes(bare(name)); }
   /** A test that got a new name, or went to another file, is still the same test. */
   private follow(look: Look) {

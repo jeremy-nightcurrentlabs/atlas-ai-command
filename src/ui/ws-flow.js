@@ -102,8 +102,11 @@ const SIGN = { waiting: 'hand', held: 'clock', done: 'check', failed: 'cross', s
 /** Once it is all done: does the step itself say all there is to say about this helper? What went out by another model, and what was found wrong, stays. */
 const toldAlready = (p, step) => p.state === 'done' && p.found !== 'problems' && (!p.online || p.model === step.model);
 
-/** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. */
-export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {} } = {}) {
+/** A checker that found nothing wrong: the report under the answer says so. One on the internet stays named. */
+export const checkTold = p => p.role === 'checker' && toldAlready(p, {});
+
+/** The steps with their state, their model and who helps. companyOf(name): the company behind an online model. planOpen: { open }. reported: the report under the answer says how the check stands. */
+export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {}, reported = false } = {}) {
   const steps = (flow.steps || []).filter(s => s.state !== 'skipped' || s.note);
   // The core skips what was stopped too, and says why in its note. A plan that was not needed comes before it.
   const last = flow.state === 'stopped' ? steps.findLast(s => s.state === 'skipped') : null;
@@ -147,7 +150,7 @@ export function stepsView(flow, helpers, { companyOf = () => '', planOpen = {} }
                 s.online ? onlineMark(companyOf(s.model)) : null,
               )
             : null,
-          s.note && !told && s.note !== 'Stopped.' ? h('p', { class: 'ws-step-note', text: s.note.replace(/^Stopped\. /, '') }) : null,
+          s.note && !told && !(reported && s.id === 'check') && s.note !== 'Stopped.' ? h('p', { class: 'ws-step-note', text: s.note.replace(/^Stopped\. /, '') }) : null,
           helperLines(team, companyOf),
           plan,
         ),
@@ -456,12 +459,12 @@ export function flowDesk(o) {
       const { flow } = turn;
       const ui = uiOf(turn);
       if (!flow) return;
-      const steps = JSON.stringify([flow, turn.helpers || []]);
+      const steps = JSON.stringify([flow, turn.helpers || [], !!turn.report]);
       if (ui.stepsKey !== steps) {
         ui.stepsKey = steps;
         ui.steps ||= h('div');
         ui.planOpen ||= {};
-        swap(ui.steps, stepsView(flow, turn.helpers, { companyOf, planOpen: ui.planOpen }));
+        swap(ui.steps, stepsView(flow, turn.helpers, { companyOf, planOpen: ui.planOpen, reported: !!turn.report && isEnded(flow) }));
       }
       const plan = JSON.stringify([flow.state, flow.plan, !!ui.edit, ui.busy || '']);
       if (ui.planKey !== plan) {

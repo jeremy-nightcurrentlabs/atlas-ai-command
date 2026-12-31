@@ -4,6 +4,8 @@
 //
 // Small models follow these words. So each one says one thing, in short sentences, and gives the form of what is to be written.
 import type { HelperView, Job } from './jobs.ts';
+import type { Reviewed } from './answers.ts';
+import { reportOf } from './report.ts';
 
 export type FlowKind = 'build' | 'fix' | 'improve' | 'tests' | 'review' | 'explain';
 export type StepId = 'plan' | 'build' | 'check' | 'look';
@@ -105,7 +107,6 @@ export function lookOrder(kind: FlowKind, workspace: string, changed: string[] =
 // ---------- how the check stands
 
 const isCheck = (h: HelperView) => h.role === 'checker' || h.role === 'tester';
-const FAIL = /tests of the project still fail/, PASS = /all tests of the project passed/, UNFINISHED = /check of the work did not finish/;
 type Stand = Pick<FlowStep, 'state' | 'note'>;
 
 /** While the work goes on: is somebody checking right now? */
@@ -115,12 +116,11 @@ export function checkNow(job: Pick<Job, 'helpers' | 'tool'>): Stand {
   if (job.tool?.name === 'check_project') return { state: 'running', note: 'The tests of the project are run' };
   return { state: 'todo', ...(last?.found === 'problems' ? { note: 'The check found problems. They are being repaired.' } : {}) };
 }
-/** At the end of the work. Only what was really seen counts as checked. */
-export function checkAtEnd(job: Pick<Job, 'touchedAny' | 'notes' | 'verdict' | 'byTrying' | 'plan'>): Stand {
-  if (!job.touchedAny?.length) return { state: 'skipped', note: 'No file was changed with the file tools, so there was nothing to check.' };
-  const notes = job.notes ?? [], fail = notes.some(n => FAIL.test(n)), open = job.plan?.filter(l => !l.done).length ?? 0, mine = job.plan?.filter(l => l.done && l.by === 'atlas').length ?? 0;
-  const bad = [fail && 'Some tests of the project still fail.', job.verdict === 'problems' && 'The last check found problems that may still be there.', open && `${open} of ${job.plan!.length} things on the list ${open === 1 ? 'was' : 'were'} not confirmed.`].filter((x): x is string => !!x);
-  if (bad.length) return { state: 'failed', note: bad.join(' ') };
-  const good = [notes.some(n => PASS.test(n)) && 'All tests of the project passed.', job.verdict === 'good' && (job.byTrying ? 'A helper tried the work and found nothing wrong.' : 'A helper read the work and found nothing wrong.'), mine && `Atlas tried ${mine} ${mine === 1 ? 'thing' : 'things'} on the list itself.`].filter((x): x is string => !!x);
-  return good.length ? { state: 'done', note: good.join(' ') } : { state: 'skipped', note: `${notes.some(n => UNFINISHED.test(n)) ? 'The check did not finish.' : 'Nobody checked this.'} Try it yourself before you rely on it.` };
+/** At the end of the work. The report of the answer says it (report.ts), so that the step and the report never contradict each other. */
+export function checkAtEnd(job: Pick<Job, 'ran' | 'commandAt' | 'touchedAny' | 'notes' | 'verdict' | 'byTrying' | 'plan' | 'result'>, files: readonly Reviewed[] = (job.touchedAny ?? []).map(path => ({ path, change: 'changed', state: 'here' }))): Stand {
+  const r = files.length ? reportOf(job, files) : null;
+  if (!r) return { state: 'skipped', note: 'No file was changed with the file tools, so there was nothing to check.' };
+  if (r.result === 'failed' || r.result === 'open') return { state: 'failed', note: r.head };
+  // Reading the work is a check, though a weak one. A few of the tests, or a part of the list, is not the check of the work.
+  return r.result === 'checked' || (r.result === 'partly' && job.verdict === 'good') ? { state: 'done', note: r.head } : { state: 'skipped', note: r.result === 'none' ? r.head : `${r.head} Try it yourself before you rely on it.` };
 }

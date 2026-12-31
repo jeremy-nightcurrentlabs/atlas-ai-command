@@ -171,6 +171,8 @@ function tools(core: Core): ToolDef[] {
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */
   const answerOf = (ctx: ToolCtx) => ctx.root ?? ctx.jobId;
+  /** What was checked before this change is out of date, for the report at the end of the answer. */
+  const old = (w: { id: string }, ctx: ToolCtx, ...files: string[]) => { if (w.id === ctx.workspaceId) for (const f of files) core.jobs.outdate(answerOf(ctx), f); };
   /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
   const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx, whole = false) => {
     const fault = await faultIn(p, now);
@@ -325,7 +327,7 @@ function tools(core: Core): ToolDef[] {
         if (gap) throw Object.assign(new Error(`Nothing was written, because the text has a line that stands for code you left out, and the file would have lost that code. Use edit_file to change only a part, or write the whole file.`), { forModel: `The line: ${gap}` });
         if (had?.kind === 'text' && args.content.replace(/\r\n/g, '\n') === had.text.replace(/\r\n/g, '\n')) throw new Error('That is word for word what is in this file already, so nothing was written and nothing is different now. If something does not work, the reason is still there: change something, or look somewhere else.');
         if (had?.kind === 'text') keepsTests(w, p, had.text, args.content, ctx);
-        const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r);
+        const r = ws.write(w.id, p, args.content); wrote(w, r.path, ctx, r.created); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
         return `${r.created ? 'Created' : 'Replaced'} the file ${r.path} in "${w.name}" (${count(lines(args.content), 'line')}).${r.kept ? ' A copy of the earlier version is kept.' : ''}${await after(w, r.path, args.content, ctx, true)}${had?.kind === 'text' ? others(w, r.path, had.text, args.content, ctx) : ''}${took(w, ctx)}`;
       },
     }),
@@ -380,7 +382,7 @@ function tools(core: Core): ToolDef[] {
         }
         if (now === raw) throw new Error('That is how the file is already, so nothing would change.');
         keepsTests(w, p, raw, now, ctx);
-        const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx, false, line); core.answers.wrote(answerOf(ctx), w.id, r);
+        const r = ws.write(w.id, p, now, { expectChangedAt: f.changedAt }); wrote(w, r.path, ctx, false, line); core.answers.wrote(answerOf(ctx), w.id, r); old(w, ctx, r.path);
         return `Changed ${r.path} in "${w.name}"${how} at line ${line}. A copy of the earlier version is kept.${await after(w, r.path, now, ctx)}${others(w, r.path, raw, now, ctx)}${took(w, ctx)}`;
       },
     }),
@@ -408,7 +410,7 @@ function tools(core: Core): ToolDef[] {
         // Under another name a private file would no longer be recognised as private.
         if (isPrivate(w.id, from, ctx)) throw new Error('That file usually holds passwords or keys. Files like that are not renamed by a brain.');
         const was = path.relative(w.path, nameOf(w.id, from)).replace(/\\/g, '/'), dir = isFolder(w, from);
-        const r = ws.rename(w.id, from, to); core.answers.moved(answerOf(ctx), w.id, was, r.path, dir, r.folders);
+        const r = ws.rename(w.id, from, to); core.answers.moved(answerOf(ctx), w.id, was, r.path, dir, r.folders); old(w, ctx, was, r.path);
         return `Renamed ${shown(from)} to ${r.path} in "${w.name}".`;
       },
     }),
@@ -433,7 +435,7 @@ function tools(core: Core): ToolDef[] {
           (m.kept ??= new Set()).add(key); const red: string[] = core.parts.checks?.failing(ctx, rel) ?? [];
           throw new Error(`${shown(p)} was not deleted. It is a test in a project that keeps tests, and it guards what works: leave it there. ${red.length ? `${red.length === 1 ? 'One test in it' : `${red.length} tests in it`} failed when last run, and that would be forgotten. ` : ''}If it fails, repair the code. Only if the person does not want this test, or it was a mere try of your own, call delete_file once more.`);
         }
-        const { kept } = ws.delete(w.id, p); core.answers.deleted(answerOf(ctx), w.id, rel, kept, dir); m.made.delete(full);
+        const { kept } = ws.delete(w.id, p); core.answers.deleted(answerOf(ctx), w.id, rel, kept, dir); old(w, ctx, rel); m.made.delete(full);
         return `Deleted ${shown(p)} from "${w.name}". A copy is kept, so the owner can put it back.${took(w, ctx)}`;
       },
     }),

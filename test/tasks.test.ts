@@ -46,7 +46,7 @@ test('closed in the middle of a command: it waits, the command is not repeated, 
     fs.writeFileSync(b.file('a.txt'), 'first, not saved anywhere'); fs.writeFileSync(b.file('other.txt'), 'other'); fs.writeFileSync(b.file('.env'), 'KEY=1');
     const j = b.send(`Change it all then ${write('a.txt', 'by Atlas')} then ${write('b.txt', 'new')} then ${slow()} then report`);
     await until(() => fs.existsSync(b.file('made.txt')), 10_000, 'the command');
-    j.ran = [{ what: 'tests', command: 'npm test', scope: 'all', state: 'passed', at: 1 }];
+    j.ran = [{ what: 'tests', command: 'npm test', scope: 'all', state: 'passed', at: 1 }]; j.commandAt = 7;
     let rig = await b.restart(() => { b.put('b.txt', 'mine'); b.put('other.txt', 'mine too'); });
     await sleep(300); assert.equal(rig.core.jobs.live.size, 0, 'nothing goes on by itself');
     rig = await b.restart(); // and it still waits after one more restart
@@ -60,7 +60,7 @@ test('closed in the middle of a command: it waits, the command is not repeated, 
     const done = await finished(rig.core, j.id); assert.equal(done.result, 'ok', done.detail);
     assert.equal(b.read('ran.txt'), 'ran\n', 'the command ran once'); assert.equal(b.read('b.txt'), 'mine'); assert.equal(b.read('a.txt'), 'by Atlas');
     const note = done.messages.find((m: any) => m.own && /Atlas was closed while/.test(m.content)).content; assert.match(note, /cut off/); assert.match(note, /- b\.txt \(changed\)/); assert.match(note, /- other\.txt/); assert.doesNotMatch(note, /\.env/);
-    assert.equal(done.ran[0].stale, true); assert.deepEqual(await b.tasks(), []); assert.equal((await call(rig, `/api/tasks/${j.id}/resume`, {})).status, 404);
+    assert.equal(done.ran[0].stale, true); assert.ok(done.commandAt >= 7, 'the report still knows that a command ran'); assert.deepEqual(await b.tasks(), []); assert.equal((await call(rig, `/api/tasks/${j.id}/resume`, {})).status, 404);
     assert.equal(rig.core.store.all('SELECT * FROM jobs').length, 0, 'its words are gone from the disk');
     // It can be restored now that it has ended, over another restart, and the edit made by hand stays.
     rig = await b.restart(); const list = (await call(rig, `/api/tasks/finished?workspaceId=${b.ws}`)).b.tasks; assert.deepEqual(list.map((x: any) => [x.id, x.result]), [[j.id, 'ok']]);
