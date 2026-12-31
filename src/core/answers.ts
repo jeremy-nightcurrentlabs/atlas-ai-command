@@ -424,7 +424,7 @@ export class Answers {
       const a = this.all.get(`${id} ${ws}`);
       if (!a || a.user !== user) continue;
       // A line that a newer list names too is told with that one.
-      const open = (a.plan ?? []).filter(l => !l.done && !named.has(l.what.toLowerCase())).map(l => `"${flat(l.what)}"`);
+      const open = (a.plan ?? []).filter(l => !l.done && !l.skip && !named.has(l.what.toLowerCase())).map(l => `"${flat(l.what)}"`);
       for (const l of a.plan ?? []) named.add(l.what.toLowerCase());
       const now = (p: string) => { let there = true; try { there = fs.existsSync(this.full(ws, p)); } catch { /* said as it was */ } return flat(p) + (there ? '' : ' (not there now)'); };
       const files = [...a.files].filter(([p, w]) => plain(p) && plain(w.orig ?? p)), undone = (a.undone ?? []).filter(plain), still = files.filter(([, w]) => w.after !== null);

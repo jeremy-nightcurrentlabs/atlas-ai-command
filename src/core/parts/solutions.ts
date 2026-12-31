@@ -12,6 +12,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { runsOnInternet } from '../brains/types.ts';
 import { Solutions, isTest, tell, type By, type Text } from '../solutions.ts';
+import { wishes } from '../gate.ts';
 import { asked } from './first-look.ts';
 
 const CODE = /\.(html?|css|m?[jt]sx?|cjs|py|java|kt|cs|c|cc|cpp|h|hpp|go|rs|rb|php|swift|lua|sh|ps1|bat|sql|vue|svelte|json|ya?ml|toml|xml|svg)$/i;
@@ -99,7 +100,7 @@ function install(d: PartDeps) {
     /** How an answer stood at its end. `tests`: of the project's tests, when they ran after the last change (see check-project.ts). */
     ends(job: Job, tests: { passed: boolean; failed?: string } | null) {
       if (job.helperOf || job.userId !== 'owner') return;
-      const list = job.plan ?? [], own = list.filter(l => l.done && l.by === 'atlas').length;
+      const list = wishes(job.plan ?? []), own = list.filter(l => l.done && l.by === 'atlas').length;
       const bad = (tests && !tests.passed) || core.parts.blind?.doubt(job) || job.verdict === 'problems';
       let by: By | null = null;
       if (bad) by = null;
