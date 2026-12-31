@@ -27,6 +27,10 @@ on private network addresses, and only once the owner opened it for people, link
 - **Governor** (`governor.ts`): the single authority over the graphics card. It measures memory,
   decides what may load, unloads the least recently used model when room is needed, and never
   promises memory twice.
+- **Models that stay loaded** (`parts/together.ts`): the owner can choose several. The Governor loads them when nothing else needs
+  the card, never unloads them for being idle, and lets them make way last. `parts/tuning.ts` gives each an equal part of what is
+  left after their smallest needs, so that one does not take the room of the others for a longer memory. Where memory is not
+  measured exactly, they stand side by side only if their estimates leave a wide margin.
 - **Models of experts** (`experts.ts`): a mixture-of-experts model uses a small part of itself for each word, so one
   bigger than the card can still be quick. Atlas reads from the model file how much of it is experts. When it does not
   fit and the owner allows "graphics card and memory together", the Governor first unloads idle models, then the engine

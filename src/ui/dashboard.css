@@ -48,6 +48,13 @@
 .mem-bar span { min-width: 3px; transition: width .6s var(--ease); }
 .mem-bar .atlas { background: var(--brass-fill); }
 .mem-bar .other { background: var(--data-3); }
+.mem-bar .over { background: var(--stop); }
+.together-room { margin: 16px 0 6px; }
+dialog.confirm .together-room .mem-words { margin-top: 10px; }
+dialog.confirm .together-list + .hint { margin-top: 14px; }
+.together-list { max-height: 46vh; overflow-y: auto; }
+.together-list label { display: grid; gap: 3px; cursor: pointer; }
+.together-list .row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-variant-numeric: tabular-nums; }
 .mem-words { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 10px 0 0; font-size: 14.5px; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .mem-words strong { font-weight: 600; color: var(--text); }
 .legend { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 15px; }

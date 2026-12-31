@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { linkButton } from './link.js';
 import { verdictWords } from './safety.js';
 import { renderPanel as renderHeat } from './heat.js';
+import { keepLoaded } from './together.js';
 
 const POSITIONS = {
   open: { label: 'Open', tone: 'go', text: 'Atlas is working normally.' },
@@ -166,7 +167,8 @@ function renderGpu(st) {
   const system = g.kind === 'system';
 
   swap(gpuEls.head,
-    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }));
+    h('h2', { text: 'Room for brains' }), h('span', { class: 'panel-meta', text: system ? '' : g.name || 'Unknown card' }),
+    h('button', { type: 'button', class: 'btn small', 'data-key': 'keep-loaded', onclick: () => keepLoaded() }, icon('models', 14), h('span', { text: 'Keep models loaded' })));
   swap(gpuEls.note, system ? h('p', { class: 'note warn' }, icon('warn', 16), h('span', { text: 'No graphics card was found. Models run on the processor, slowly.' })) : null);
   drawBar(loaded, other, free, total, `${system ? 'Memory of this computer' : 'Graphics memory'}: ${mem(atlas)} Atlas models, ${mem(other)} other programs, ${mem(free)} free, of ${mem(total)}`);
   swap(gpuEls.legend,
@@ -181,7 +183,7 @@ function renderGpu(st) {
       ? h('p', { class: 'row-sub', text: 'No model is loaded. The room is free for other programs.' })
       : h('ul', { class: 'rows' }, loaded.map(l => {
           const stateWord = l.state === 'busy' ? 'Working' : l.state === 'loading' ? 'Loading' : `Idle for ${dur(Date.now() - (l.lastUsed || l.loadedAt))}`;
-          const btn = h('button', { type: 'button', class: 'btn small', title: 'Unload: frees the room a model takes. Atlas loads it again when it is needed.', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
+          const btn = h('button', { type: 'button', class: 'btn small', title: l.kept ? 'Unload: frees the room a model takes. It is then no longer kept loaded.' : 'Unload: frees the room a model takes. Atlas loads it again when it is needed.', 'data-key': 'unload-' + l.brainId }, icon('unload', 14), h('span', { text: 'Unload' }));
           btn.addEventListener('click', () => act(btn, async () => {
             await api(`/api/brains/${encodeURIComponent(l.brainId)}/unload`, { method: 'POST' });
             toast(`Unloaded ${l.name}.`);
@@ -191,7 +193,7 @@ function renderGpu(st) {
             h('div', { class: 'grow' },
               h('div', { class: 'strong' }, nameNode(l.name)),
               h('div', { class: 'row-sub' }, h('span', { class: 'detail-only' }, h('span', { class: 'fig', text: mb(l.vramMb) }), system ? ' of memory' : ' of graphics memory'),
-                h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }))),
+                h('span', { class: `pill ${l.state === 'busy' ? 'go' : l.state === 'loading' ? 'finish' : 'grey'}`, text: stateWord }), l.kept ? h('span', { class: 'pill grey', text: 'Kept loaded' }) : null)),
             btn);
         })));
 }
