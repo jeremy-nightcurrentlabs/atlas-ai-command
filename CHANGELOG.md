@@ -14,6 +14,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Several models on one graphics card:** on the Dashboard and on Brains, "Keep models loaded" lets you choose models that stay on the card side by side and work at the same time. Atlas shows whether they fit, divides the memory between them, and loads them again after something else needed the room.
 - **Small repairs in the screens:** the form for a reminder fits in a smaller window, a routine at set times shows its name in the list of reminders, and the button beside a model from the internet names the page it opens.
 - **Read on while Atlas downloads:** in the window of a new version, the list of what changed no longer jumps back to the top with every percent.
+- **No more loading without end:** when other programs hold the graphics card and a big model is waiting for room, a smaller model that fits is no longer loaded and thrown out over and over. And when a model's engine stops right after starting, Atlas tries it three times, then stops and says why.
+- **Stop a waiting request:** every request under "Waiting in line" on the Dashboard has its own button to stop it. A request for a model that needs nearly the whole graphics card, and finds no room for ten minutes, ends by itself and says that the model is too large.
 
 ## 0.1.0-beta.9 (2026-12-31)
 
