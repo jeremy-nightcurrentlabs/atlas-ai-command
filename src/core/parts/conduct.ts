@@ -16,7 +16,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { leaves, ownSignIn, type Brain } from '../brains/types.ts';
 import { aiLog } from '../log.ts';
 import { faultIn } from '../codecheck.ts';
-import { skipDir } from '../codemap.ts';
+import { skipDir } from '../codemap.ts'; import { ASKS, served as fromServer, siteOf } from '../served.ts';
 import { judge, ready } from '../proof.ts';
 import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
@@ -29,8 +29,6 @@ const LIMITS = { rounds: 500, ms: 4 * 3_600_000, build: 26, repair: 14, tries: 3
 const TOOLS = ['read_file', 'write_file', 'edit_file', 'run_command', 'check_project', 'try_page'], LOOK = ['search_files', 'code_find'];
 const TEXT = /\.(?:html?|css|m?[jt]sx?|cjs|cts|mts|py|java|kts?|cs|c|cc|cpp|h|hpp|go|rs|rb|php|swift|lua|sh|ps1|bat|sql|vue|svelte|json|ya?ml|toml|ini|xml|svg|md|txt|csv)$|^(?:Dockerfile|Makefile)$/i, NOT = /^(?:package-lock\.json|.*\.min\.\w+|.*\.lock)$/i;
 const MOST_FILES = 200, MOST_FAULTS = 8, MOST_WEIGHED = 8, ONE = 60_000, ALL = 240_000;
-/** A page that asks its own server for things shows nothing of use when it is opened as a file. */
-const ASKS = /\b(?:fetch|axios(?:\.\w+)?|EventSource|WebSocket)\s*\(\s*["'`](?!https?:|wss?:|data:|blob:)|\.open\s*\(\s*["'](?:GET|POST|PUT|PATCH|DELETE)["']/;
 class Limit extends Error {}
 type Fault = { key: string; say: string; weight: number };
 /** What was measured in one go. good: what was seen to work. broke: what worked in the look before. blocked: the code cannot be read, so nothing else was tried. */
@@ -117,19 +115,23 @@ function install({ core }: PartDeps) {
       const ran = job.ran?.findLast(x => x.what === 'tests' && x.scope === 'all' && x.at >= began); if (!ran) return null;
       return { passed: ran.passed ?? 0, failed: ran.state === 'passed' ? 0 : ran.failed || 1, text: r.text };
     };
+    /** The pages of the project's own server, where Atlas may start it. null: there is none, and pages are files. */
+    const site = () => (pages && trials && core.parts.served?.may(ctx) ? siteOf(files, c.start, c.changed) : null);
+    /** A page that asks its own server for things shows nothing of use when it is opened as a file. */
     const served = () => !!c.start && !/\.html?$/i.test(c.start) && files.some(f => /\.(?:html?|m?[jt]sx?|vue|svelte)$/i.test(f.path) && ASKS.test(f.text));
-    const openable = () => (!pages || served() ? [] : files.filter(f => /\.html?$/i.test(f.path) && c.changed.includes(f.path)).slice(0, 4));
+    const openable = () => (!pages || served() || site() ? [] : files.filter(f => /\.html?$/i.test(f.path) && c.changed.includes(f.path)).slice(0, 4));
     const prove = async (k: WishCheck, until: number): Promise<Outcome> => {
       const what = c.wishes.find(x => x.n === k.wish)!.what, time = Math.min(ONE, until - Date.now()); if (time < 3000) return { ok: false, cannot: true, facts: 'there was no time left' };
       try {
         if (!k.page) return core.parts.trials ? await core.parts.trials.run({ program: k.program! }, ctx, { until: Date.now() + time }) : { ok: false, cannot: true, facts: 'programs cannot be tried here' };
+        if (fromServer(k.page)) return await core.parts.served.prove(what, k.page, ctx, Date.now() + time);
         const r = ready(what, k.page); return judge(r, (await core.parts.pages.trial(w, k.page.page, r.steps, ctx, false, time, true, r.wants.some(x => x.kind === 'looks' || x.kind === 'each'))).trial);
       } catch (e) { stopped(); return { ok: false, hint: true, facts: flat((e as Error).message, 300) }; }
     };
-    /** Pages beside each other, programs one after the other: two servers of the same project would get in each other's way. */
+    /** Pages beside each other, programs and what comes from a server one after the other: two servers of the same project would get in each other's way. */
     const proveAll = (all: WishCheck[]) => doing('try_page', async () => {
       const until = Date.now() + ALL, found = new Map<WishCheck, Outcome>();
-      await Promise.all([...all.filter(k => k.page).map(async k => { found.set(k, await prove(k, until)); }), (async () => { for (const k of all) if (!k.page) { stopped(); found.set(k, await prove(k, until)); } })()]);
+      await Promise.all([...all.filter(k => k.page && !fromServer(k.page)).map(async k => { found.set(k, await prove(k, until)); }), (async () => { for (const k of all) if (!k.page || fromServer(k.page)) { stopped(); found.set(k, await prove(k, until)); } })()]);
       stopped(); return found;
     });
     /** Does what came out go against the words of the request? Without a clear yes, the check goes and not the program. */
@@ -151,6 +153,15 @@ function install({ core }: PartDeps) {
           const why = t.dead || (t.stuck !== undefined ? 'it stopped answering while it was opening' : f ? flat(f.text, 300) : t.missing.length ? `it did not get ${t.missing.slice(0, 3).join(', ')}` : '');
           if (why) { broken.add(p.path); bad(`page ${p.path}`, `${p.path} has a fault as soon as it is opened: ${why}`, 100); } else l.good.add(`page ${p.path}`);
         } catch { stopped(); /* no page can be opened here after all */ }
+      }
+      const from = site();
+      if (from) {
+        // An earlier part may have made the page as a file, and a later one the server for it.
+        for (const k of c.checks) if (k.page) k.page = core.parts.served.of(k.page, ctx, [from.start]) ?? k.page;
+        for (const p of from.pages) {
+          const o = await doing('try_page', () => core.parts.served.look(p.path, from.start, ctx, Date.now() + ONE)); stopped(); if (o.unknown) continue;
+          if (o.why) { broken.add(p.path); bad(`page ${p.path}`, `The page ${p.path} of the server (${from.start})${p.file ? `, which is ${p.file},` : ''} has a fault as soon as it is opened: ${flat(o.why, 500)}`, 100); } else l.good.add(`page ${p.path}`);
+        }
       }
       const t = await tests();
       if (t) { l.tests = { passed: t.passed, failed: t.failed }; if (t.failed > c.base) bad('tests', `Tests of the project fail${c.base ? ` (${c.base} failed before this work began)` : ''}:\n${t.text.slice(0, 3000)}`, t.failed - c.base); else l.good.add('tests'); if (was?.tests && t.passed < was.tests.passed) l.broke.push(`${was.tests.passed} tests of the project passed before, and now ${t.passed}`); }
@@ -207,6 +218,7 @@ function install({ core }: PartDeps) {
     const writeChecks = async (at: number) => {
       const part = job.parts![at], ways: Ways = { program: trials, pages: [] }; if (!part.wishes.length) return;
       for (const p of openable()) { let says = ''; try { says = (await core.parts.pages.trial(w, p.path, [], ctx, false, ONE, 'glance')).trial.seen[0]?.text ?? ''; } catch { stopped(); } ways.pages.push({ path: p.path, names: namesOn(p.text), says }); }
+      const from = site(); if (from) { for (const p of from.pages) { const o = await doing('try_page', () => core.parts.served.look(p.path, from.start, ctx, Date.now() + ONE)); stopped(); if (!o.unknown) ways.pages.push({ path: p.path, names: o.names.length || !p.file ? o.names : namesOn(files.find(f => f.path === p.file)!.text), says: o.says }); } if (ways.pages.length) ways.start = from.start; }
       if (!ways.program && !ways.pages.length) return;
       let wrong: string[] = [];
       for (let n = 0; n < 2; n++) {

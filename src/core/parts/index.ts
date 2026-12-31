@@ -25,6 +25,7 @@ import { part as knowHow } from './know-how.ts';
 import { part as solutions } from './solutions.ts';
 import { part as blind } from './blind.ts';
 import { part as trials } from './trials.ts';
+import { part as served } from './served.ts';
 import { part as adapters } from './adapters.ts';
 import { part as checkProject } from './check-project.ts';
 import { part as firstLook } from './first-look.ts';
@@ -54,4 +55,4 @@ import { part as ide } from './ide.ts';
 import { part as tasks } from './tasks.ts';
 import { part as small } from './small.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, conduct, team, plan, preview, knowHow, solutions, checkProject, trials, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, small, devices, checkins, memory, homeBrowser, voice, chatApps];
+export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, conduct, team, plan, preview, knowHow, solutions, checkProject, trials, served, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, small, devices, checkins, memory, homeBrowser, voice, chatApps];

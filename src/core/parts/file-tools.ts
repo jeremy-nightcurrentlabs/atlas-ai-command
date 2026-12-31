@@ -8,7 +8,7 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx, ToolDef } from '../tools/types.ts';
-import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Step, type Trial } from '../try-page.ts';
+import { MOST_STEPS, of, parseSteps, report, roomCommand, tryPage, type Site, type Step, type Trial } from '../try-page.ts';
 import { CHECKED_AGAIN, scratch } from './plan.ts';
 import { aiLog } from '../log.ts';
 import { locate, named, placeholder, unnumbered } from '../patch.ts';
@@ -98,6 +98,7 @@ function tools(core: Core): ToolDef[] {
   const room = roomCommand(); let trying: Promise<unknown> = Promise.resolve();
   // The checks of a list are many and short: some of them run side by side.
   const SIDE = 3; let beside = 0; const waiting: (() => void)[] = [];
+  const aside = async <T>(go: () => Promise<T>): Promise<T> => { while (beside >= SIDE) await new Promise<void>(r => waiting.push(r)); beside++; try { return await go(); } finally { beside--; waiting.shift()?.(); } };
   /** One trial of a page of a workspace, under the rules of the file tools. Also used by the checks of the list (parts/plan.ts). */
   const pages = core.parts.pages = { room, find, async trial(w: { id: string; path: string }, p: string, steps: Step[], ctx: ToolCtx, pictures = false, longest?: number, /** a check of Atlas itself: beside others, and ended when the page breaks while it opens. 'whole': not ended. 'glance': without comparing pictures */ side: boolean | 'whole' | 'glance' = false, looks?: boolean): Promise<{ start: string; trial: Trial }> {
     const read = (f: string) => {
@@ -110,14 +111,13 @@ function tools(core: Core): ToolDef[] {
     const start = path.relative(w.path, ws.resolve(ws.get(w.id), meant(ws.get(w.id), p, true))).replace(/\\/g, '/');
     read(start);
     const go = () => tryPage({ start, steps, read, signal: ctx.signal, command: pages.room, pictures, longest, halt: side === true || side === 'glance', glance: side === 'glance', ...(looks === undefined ? {} : { looks }) });
-    if (side) {
-      while (beside >= SIDE) await new Promise<void>(r => waiting.push(r));
-      beside++; try { return { start, trial: await go() }; } finally { beside--; waiting.shift()?.(); }
-    }
+    if (side) return { start, trial: await aside(go) };
     const turn = trying.then(go);
     trying = turn.catch(() => {});
     return { start, trial: await turn };
   },
+  /** The same browser for a page of a server that parts/trials.ts has just started. It reaches the ports of that server and nothing else. */
+  site: (site: Site, steps: Step[], signal: AbortSignal, o: { longest?: number; halt?: boolean; glance?: boolean; looks?: boolean } = {}): Promise<Trial> => aside(() => tryPage({ start: '', site, steps, signal, command: pages.room, ...o })),
   /** Said before a round in which a file that is there would not fit into the answer: a model wrote one anew for two minutes, ran out of room, and nothing was kept. */
   long(job: { workspaceId?: string; touchedAny?: string[] }, room: number): string {
     let most = 0, name = '';

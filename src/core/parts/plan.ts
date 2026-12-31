@@ -12,6 +12,7 @@ import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { FORMS, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
 import { PAGE_FORM, PROGRAM_FORM, alike, flat, formOf, given, openIn, openWords, planText, rowsFrom, same, setAside, wishes, type Forms, type Row } from '../gate.ts';
+import { ASKS, HTML, addressOf, served } from '../served.ts';
 import { MOST_WISHES, kindOf, lineOf, oneChange, wishesOf } from '../wishes.ts';
 import { asked as wordsOf } from './first-look.ts';
 
@@ -58,16 +59,23 @@ function install(d: PartDeps) {
   const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0;
   const mayRun = (ctx: ToolCtx) => { try { return !!core.parts.trials?.may(ctx); } catch { return false; } };
   const able = (check: Check, ctx: ToolCtx) => (check.program ? mayRun(ctx) : canProve(ctx));
+  const maySite = (ctx: ToolCtx) => !!core.parts.served?.may(ctx);
+  /** What starts the server of this work, as far as the list knows. */
+  const startsOf = (job: Job): string[] => (job.plan ?? []).flatMap(l => [l.check?.start ?? '', ...(l.check?.program ?? []).map(p => /^start\s+(?!again\b)(.+)/i.exec(p)?.[1] ?? '')]).filter(Boolean);
+  /** A check whose page comes from a server of the project gets its address and the command that starts it. Others stay as they are. */
+  const placed = <T extends Check | null | undefined>(check: T, job: Job, ctx: ToolCtx, more: string[] = []): T => (check ? (core.parts.served?.of(check, ctx, [...more, ...startsOf(job)]) as T | null) ?? check : check);
+  /** Some lines say themselves how they are checked. The page stays the one it was, with its server. */
+  const own = (what: string, check: Check | null | undefined, page?: string): Check | null => { const c = ownCheck(what, check?.page || page); return c && check && served(check) ? { ...c, ...(check.start ? { start: check.start } : {}), ...(check.before ? { before: check.before } : {}) } : c; };
   let running = 0; const line: (() => void)[] = [];
-  /** Runs the check of a program or server. The same answers as for a page. */
-  async function tryProgram(job: Job, ctx: ToolCtx, check: Check, until: number, again: boolean): Promise<Verdict & { cannot?: boolean; late?: boolean }> {
+  /** Runs the check of a program or server, or of a page that comes from one. The same answers as for a page. */
+  async function tryProgram(job: Job, ctx: ToolCtx, what: string, check: Check, until: number, again: boolean): Promise<Verdict & { cannot?: boolean; late?: boolean }> {
     while (running >= AT_ONCE) await new Promise<void>(r => { line.push(r); });
     running++;
     try {
       if (ctx.signal.aborted) throw ctx.signal.reason ?? new Error('aborted');
       if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
-      const v = await core.parts.trials.run({ program: check.program }, ctx, { until: Math.min(until, Date.now() + ONE_CHECK) });
-      aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: check.program!.length, again, program: true });
+      const end = Math.min(until, Date.now() + ONE_CHECK), v = check.program ? await core.parts.trials.run({ program: check.program }, ctx, { until: end }) : await core.parts.served.prove(what, check, ctx, end);
+      aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: (check.program ?? check.steps).length, again, program: true });
       return v;
     } catch (e) {
       if (ctx.signal.aborted) throw e;
@@ -76,7 +84,8 @@ function install(d: PartDeps) {
   }
   /** Runs one check on a freshly opened page. hint: the check itself was not good enough. cannot: no page can be opened here after all. */
   async function prove(job: Job, ctx: ToolCtx, what: string, check: Check, until: number, again: boolean): Promise<Verdict & { hint?: boolean; cannot?: boolean; late?: boolean }> {
-    if (check.program) return tryProgram(job, ctx, check, until, again);
+    if (check.program) return tryProgram(job, ctx, what, check, until, again);
+    if (served(check)) return maySite(ctx) ? tryProgram(job, ctx, what, check, until, again) : { ok: false, hint: true, facts: 'give "page", the page to open, for example "index.html"' };
     if (!isThere(check.page, ctx) && /\.html?$/i.test(check.page)) return { ok: false, late: true, facts: `${check.page} could not be tried: there is no such file yet. Write it first, then send this line again` };
     let r; try { r = ready(what, check); } catch (e) { return { ok: false, hint: true, facts: String((e as Error).message) }; }
     if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
@@ -91,7 +100,7 @@ function install(d: PartDeps) {
       return { ok: false, cannot: /closed room/.test(why), facts: `${check.page} could not be tried: ${why}` };
     }
   }
-  const isThere = (page: string, ctx: ToolCtx) => { try { return fs.existsSync(core.workspaces.resolve(core.parts.pages.find(undefined, ctx), page)); } catch { return false; } };
+  const isThere = (page: string, ctx: ToolCtx) => { if (addressOf(page) !== null) return true; try { return fs.existsSync(core.workspaces.resolve(core.parts.pages.find(undefined, ctx), page)); } catch { return false; } };
   const canTry = (ctx: ToolCtx) => tools.offer(ctx, [...TRIES]).length > 0;
   const fields = (c: Check) => (c.program ? '"try"' : PAGE_FORM);
   const tell = (job: Job) => d.send('plan', { jobId: job.id, plan: job.plan });
@@ -126,7 +135,7 @@ function install(d: PartDeps) {
     description: 'Keeps the list of what the person asked for, so that nothing is forgotten. The person sees it. When Atlas made the list already, use the number of a line in "n" and leave "what" out. Else, for more than two wishes, begin with one line for each single thing asked for, in the person\'s words. Send only the lines that are new or finished or have another check; the others stay as they are. For each finished line set "done" and say in "seen" what you saw that proves it, such as "added two tasks and ticked one: the page says 1 open". Reading the code is not seeing. For a line about a program or server, give "try" instead of "seen": Atlas runs it and ticks the line itself, or tells you what came out. Example: {"n": 3, "done": true, "try": ["run node tool.mjs add 2 3", "says 5", "exit 0"]}.' + (core.parts.pages?.room ? ' For a line about a web page, give "page", "steps" and "expect" with it instead of "seen": Atlas then opens the page anew, does the steps and ticks the line itself, or tells you what it measured. Example: {"what": "a ticked task counts as done", "done": true, "page": "index.html", "steps": ["type Milk in #new", "press Enter", "click #list input"], "expect": "text: 0 open"}.' : ''),
     parameters: { type: 'object', required: ['lines'], properties: { lines: { type: 'array', description: `The lines of the list, up to ${MOST_LINES}. Later only those that change.`, items: { type: 'object', properties: {
       n: { type: 'number', description: 'The number of a line that is on the list.' }, what: { type: 'string', description: 'For a new line: one thing the person asked for.' }, done: { type: 'boolean', description: 'true when it is finished and was seen to work.' }, seen: { type: 'string', description: 'For a finished line: what you did and what you saw.' },
-      page: { type: 'string', description: 'For a line about a web page: the page Atlas opens to check it, for example "index.html".' }, steps: { type: 'array', items: { type: 'string' }, description: 'What Atlas does on the freshly opened page, as in try_page, for example ["press Space", "click Stop"] or ["drag Milk to #done", "press Ctrl+Z"]. Only what this line needs.' },
+      page: { type: 'string', description: 'For a line about a web page: the page Atlas opens to check it, for example "index.html", or "/" when it comes from a server of the project.' }, start: { type: 'string', description: 'For a page that comes from a server: the command that starts it, for example "node server.mjs". Leave out when package.json says it.' }, before: { type: 'array', items: { type: 'string' }, description: 'For a page that comes from a server: what is done first, such as ["POST /api/items {"name":"Milk"}"].' }, steps: { type: 'array', items: { type: 'string' }, description: 'What Atlas does on the freshly opened page, as in try_page, for example ["press Space", "click Stop"] or ["drag Milk to #done", "press Ctrl+Z"]. Only what this line needs.' },
       expect: { type: 'string', description: `What must be true after the steps: ${FORMS}. Several: separate them with commas.` },
       try: { type: 'array', items: { type: 'string' }, description: 'For a line about a program or server: what Atlas does and what must come out, in order. "file NAME: content", "run COMMAND", "start COMMAND" for a server, "GET /path", "POST /path {json}", then "says TEXT", "exit 0", "status 200", "json a.b = VALUE".' },
       skip: { type: 'string', description: 'Only for a line Atlas made that asks for nothing: why it is mere background. The person sees it.' } } } } } },
@@ -143,6 +152,7 @@ function install(d: PartDeps) {
       const ask = forms.page || forms.program, was1 = asked.get(job.id) ?? new Set<string>(), word: string[] = []; asked.set(job.id, was1);
       const tries = vain.get(job.id) ?? new Map<string, number>(); vain.set(job.id, tries);
       for (const l of rows) if (l.check && !l.check.program && !l.check.page && page) l.check.page = page;      // left out: the page that is being made is meant
+      const starts = rows.flatMap(l => (l.check?.program ?? []).map(p => /^start\s+(?!again\b)(.+)/i.exec(p)?.[1] ?? '')).filter(Boolean); for (const l of rows) l.check = placed(l.check, job, ctx, starts);
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const failed = (key: string) => tries.get('failed ' + key) ?? 0;
       // A model sent its first list with every line ticked, and told what it had seen, before it had done anything at all.
@@ -153,21 +163,21 @@ function install(d: PartDeps) {
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
       const checkFor = (l: Row, was?: PlanLine) => {
         const key = l.what.toLowerCase(); if ((tries.get(key) ?? 0) >= MOST_VAIN || (!l.check && l.done && l.seen && failed(key) >= 3)) return undefined;
-        const c = l.check?.program ? l.check : ownCheck(l.what, l.check?.page || page) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
+        const c = l.check?.program ? l.check : placed(own(l.what, l.check ?? (served(was?.check) ? was!.check : null), page), job, ctx) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
         return c && able(c, ctx) ? c : undefined;
       };
       const holds = (was: PlanLine | undefined, check: Check) => !!was?.done && was.by === 'atlas' && was.rev === now && sameCheck(check, was.check);
       // A line Atlas confirmed that comes back open, without a word why, is looked at again: one that worked was left open to the end.
       for (const l of rows) { const { was } = l; if (!l.done && !l.check && !l.seen && was?.done && was.by === 'atlas' && was.check) l.done = true; }
       const idle = !job.touchedAny?.length && job.commandAt === undefined;      // a check of a program that is still to be written waits until it is
-      const results: (Awaited<ReturnType<typeof prove>> | undefined)[] = await Promise.all(rows.map(l => { const { was } = l, check = checkFor(l, was); return check?.program && idle && !l.done ? { ok: false, late: true, facts: 'nothing is written yet' } : check && (l.done || l.check) && !holds(was, check) ? prove(job, ctx, l.what, check, until, false) : undefined; }));
+      const results: (Awaited<ReturnType<typeof prove>> | undefined)[] = await Promise.all(rows.map(l => { const { was } = l, check = checkFor(l, was); return (check?.program || served(check)) && idle && !l.done ? { ok: false, late: true, facts: 'nothing is written yet' } : check && (l.done || l.check) && !holds(was, check) ? prove(job, ctx, l.what, check, until, false) : undefined; }));
       for (const [i, l] of rows.entries()) {
         const { was } = l, open: PlanLine = { what: l.what, done: false, ...(was?.check ? { check: was.check } : {}), ...(was?.failed ? { failed: was.failed } : {}) };
         // A line that once had a check keeps it: only Atlas's result confirms such a line, also when the model leaves the check out later.
         const key = l.what.toLowerCase(), check = checkFor(l, was);
         // A check that comes without "done" is run all the same: 24 of them were passed over in silence, and the model got no further. One for a page that is not there yet is kept for later.
         if (l.check && results[i]?.late && usable(l.what, l.check)) open.check = l.check;
-        if (!l.done && (!l.check || !check || (results[i]?.late && (check.program ? idle : !isThere(check.page, ctx))))) { add(was?.done && was.by === 'atlas' && was.rev === now ? was : open, was); if (l.check && !check && able(l.check, ctx)) says.push(`"${l.what}" was not checked: Atlas does not check this line any more. If you tried it and it works, tick it without ${fields(l.check)}, and say in "seen" what you did and what you saw.`); continue; }
+        if (!l.done && (!l.check || !check || (results[i]?.late && (check.program || served(check) ? idle : !isThere(check.page, ctx))))) { add(was?.done && was.by === 'atlas' && was.rev === now ? was : open, was); if (l.check && !check && able(l.check, ctx)) says.push(`"${l.what}" was not checked: Atlas does not check this line any more. If you tried it and it works, tick it without ${fields(l.check)}, and say in "seen" what you did and what you saw.`); continue; }
         if (check) {
           if (holds(was, check)) { next.push(was!); continue; }
           const v = results[i]!;
@@ -179,7 +189,7 @@ function install(d: PartDeps) {
             const n = tries.get(key) ?? 0;
             if (v.hint && n > 1) { says.push(`"${l.what}" was not checked: ${v.facts}. ${n >= MOST_VAIN ? 'Atlas does not check this line any more. If' : 'Repair the check, or, if'} you tried it and it works, send the line without ${fields(check)}, and say in "seen" what you did and what you saw.`); add(open, was); }
             else if (v.hint || v.late) { says.push(`"${l.what}" was not checked: ${v.facts}`); add(open, was); }
-            else { says.push(`"${l.what}" does NOT work yet. ${check.program ? 'Atlas ran the check in a copy of the folder, and this came out' : `Atlas opened ${check.page} anew, did the steps and measured`}: ${v.facts}. ${times(key) >= 3 ? `That was the third time. If the check is wrong and you saw it done right, send the line without ${fields(check)}, and say in "seen" what you did and what you saw. If ${check.program ? 'the program' : 'the page'} is wrong, leave the line open, go on with the others, and say so in your answer.` : `Repair ${check.program ? 'the program' : 'the page'}, or the check if that asks for the wrong thing, then tick it again.`}`); add({ what: l.what, done: false, check, failed: v.facts }, was); }
+            else { says.push(`"${l.what}" does NOT work yet. ${check.program ? 'Atlas ran the check in a copy of the folder, and this came out' : `Atlas ${served(check) ? 'started the server and ' : ''}opened ${check.page} anew, did the steps and measured`}: ${v.facts}. ${times(key) >= 3 ? `That was the third time. If the check is wrong and you saw it done right, send the line without ${fields(check)}, and say in "seen" what you did and what you saw. If ${check.program ? 'the program' : 'the page'} is wrong, leave the line open, go on with the others, and say so in your answer.` : `Repair ${check.program ? 'the program' : 'the page'}, or the check if that asks for the wrong thing, then tick it again.`}`); add({ what: l.what, done: false, check, failed: v.facts }, was); }
             continue;
           }
         }
@@ -235,9 +245,9 @@ function install(d: PartDeps) {
   }
   /** The page was changed: the checks the model gave earlier are run by Atlas itself, so that the list need not be sent again for it. A model that repaired everything wrote its own tries for minutes instead, and ran out of time with one line ticked. '' : nothing to say. */
   async function again(job: Job, ctx: ToolCtx, page?: string): Promise<string> {
-    // After a page was written its checks run, and after a program was written those of programs.
-    const checks = new Map(wishes(job.plan ?? []).flatMap(l => { if (!page || l.check?.program) return !page && l.check?.program ? [[l, l.check] as const] : []; const c = l.done && l.by !== 'atlas' ? null : ownCheck(l.what, l.check?.page || page) ?? l.check; return c ? [[l, c] as const] : []; }));
-    const now = (rev.get(job.id) ?? 0) + 1, due = [...checks.keys()], n = redone.get(job.id) ?? 0;
+    // After a page was written its checks run, and after a program was written those of programs. A page that comes from a server is both.
+    const checks = new Map(wishes(job.plan ?? []).flatMap(l => { const was = placed(l.check, job, ctx), site = served(was); if (!page && !was?.program && !site) return []; if (page && was?.program) return []; if (was?.program) return [[l, was] as const]; const c = l.done && l.by !== 'atlas' ? null : placed(own(l.what, was, page), job, ctx) ?? was; return c ? [[l, c] as const] : []; }));
+    const now = (rev.get(job.id) ?? 0) + 1, due = [...checks.keys()].filter(l => able(checks.get(l)!, ctx)), n = redone.get(job.id) ?? 0;
     if (due.length < (page ? 2 : 1) || n >= MOST_LATER || job.helperOf || ctx.remote || !(page ? canProve(ctx) : mayRun(ctx))) return '';
     redone.set(job.id, n + 1); if (n >= MOST_AGAIN && (n - MOST_AGAIN) % 3) return '';
     const until = Date.now() + ALL_CHECKS, bad: string[] = [], good: string[] = [];
@@ -318,13 +328,15 @@ function install(d: PartDeps) {
   const formsFor = (job: Job, ctx: ToolCtx): Forms => {
     const page = !!pageOf(job), full = (f: string) => core.workspaces.resolve(core.workspaces.get(job.workspaceId!), f);
     const program = mayRun(ctx) && !!job.touchedAny?.some(f => { try { return CODE.test(f) && !/\.(?:html?|css|vue|svelte)$/i.test(f) && !scratch(f, job) && fs.existsSync(full(f)) && (!page || !/\.[cm]?[jt]sx?$/i.test(f) || NODE.test(fs.readFileSync(full(f), 'utf8').slice(0, 200_000))); } catch { return false; } });
-    return { page: page && canProve(ctx), program };
+    // A server that has a page: also one that writes it itself, with no file for it.
+    const site = maySite(ctx) && !!core.parts.served.of({ page: '/', steps: [], expect: [] }, ctx, startsOf(job))?.start && !!job.touchedAny?.some(f => { try { const t = CODE.test(f) && !scratch(f, job) ? fs.readFileSync(full(f), 'utf8').slice(0, 400_000) : ''; return /\.html?$/i.test(f) ? ASKS.test(t) : program && HTML.test(t); } catch { return false; } });
+    return { page: (page && canProve(ctx)) || site, program, ...(site ? { served: true } : {}) };
   };
   /** Everything is ticked, and most of it by Atlas's own checks of the code as it is now: a checker would only try the same things once more, for minutes. */
   const settled = (job: Job): boolean => { const p = wishes(job.plan ?? []), now = rev.get(job.id) ?? 0, mine = p.filter(l => l.by === 'atlas' && l.rev === now).length; return p.every(l => l.done && (l.by !== 'atlas' || l.rev === now)) && mine >= 3 && mine * 2 >= p.length; };
   /** The web page this answer made or changed last, and which is still there. */
   const pageOf = (job: Job): string | undefined => job.touchedAny?.findLast(f => { try { return /\.html?$/i.test(f) && !scratch(f, job) && fs.existsSync(core.workspaces.resolve(core.workspaces.get(job.workspaceId!), f)); } catch { return false; } });
-  const page = (job: Job): string | undefined => pageOf(job) ?? job.plan?.find(l => l.check?.page)?.check!.page;
+  const page = (job: Job): string | undefined => pageOf(job) ?? job.plan?.find(l => l.check?.page && !served(l.check))?.check!.page;
   core.parts.plan = { nudge, late, begin, put, written, settled, page, again, text: planText, /** for conduct.ts, which ticks lines itself */ rev: (job: Job) => rev.get(job.id) ?? 0, told: (job: Job) => { tell(job); note(job, !!job.plan?.some(l => l.check?.page)); }, stale: (job: Job) => !!job.plan?.some(l => l.done) && untried.has(job.id) && !current(job) };
 }
 

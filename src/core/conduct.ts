@@ -4,6 +4,7 @@
 // Who does it, and when, is in parts/conduct.ts.
 import { extract, isTest, langOf } from './codemap.ts';
 import { FORMS, checkOf, type Check } from './proof.ts';
+import { addressOf, served } from './served.ts';
 import { HOW } from './trials.ts'; import { asksFirst, kindOf, type Wish } from './wishes.ts'; import type { Strength } from './strength.ts';
 
 export type Part = { title: string; wishes: number[]; files: string[]; state: 'open' | 'working' | 'done' | 'faults' };
@@ -198,9 +199,9 @@ export function repairTask(c: Conduct, faults: string[], s: Shown, undone = ''):
 // ---------- the checks of the wishes
 
 export const TEST_ORDER = 'You write checks for a program you have not seen. Atlas carries them out itself. You get what was asked for, sentence by sentence. Work out from the sentence alone what must come out, with exact values. Check only what the sentence says: where it leaves something open (the words of a message, an order, a format), do not check that. Answer with JSON and nothing else.';
-export type Ways = { /** pages that can be opened, with the names on them */ pages: { path: string; names: string[]; says: string }[]; program: boolean };
+export type Ways = { /** pages that can be opened, with the names on them */ pages: { path: string; names: string[]; says: string }[]; program: boolean; /** the pages come from a server that is started with this */ start?: string };
 export function testTask(c: Conduct, part: Part, ways: Ways, wrong: string[] = []): string {
-  const page = ways.pages.length ? `On a page: {"wish": 1, "page": "${ways.pages[0].path}", "steps": ["type Milk in #new", "press Enter"], "expect": ["text: Milk"]}. Steps are press, click, double click, type ... in ..., drag ... to ..., reload, wait. Each check begins on a freshly opened page. "expect" is one or more of: ${FORMS}.\n${ways.pages.map(p => `${p.path} has: ${p.names.join(', ').slice(0, 1500)}${p.says ? `\nand shows when it opens: ${flat(p.says, 600)}` : ''}`).join('\n')}` : '';
+  const page = ways.pages.length ? `On a page: {"wish": 1, "page": "${ways.pages[0].path}", "steps": ["type Milk in #new", "press Enter"], "expect": ["text: Milk"]}. Steps are press, click, double click, type ... in ..., drag ... to ..., reload, wait. Each check begins on a freshly opened page.${ways.start ? ' Atlas starts the server for it in a fresh copy of the project. What the page needs to show can be sent to the server first: "before": ["POST /path {json}"].' : ''} "expect" is one or more of: ${FORMS}.\n${ways.pages.map(p => `${p.path} has: ${p.names.join(', ').slice(0, 1500)}${p.says ? `\nand shows when it opens: ${flat(p.says, 600)}` : ''}`).join('\n')}` : '';
   const program = ways.program ? `Of a program or server: {"wish": 2, "program": ["run node app.mjs add 5", "exit 0", "says 5"]}. Each check begins with a fresh copy of the project. ${HOW}` : '';
   return `This is what the program is about:\n${inTag('request', shorter(c.asked, 5000))}\n\n${c.design ? `Its design:\n${inTag('design', c.design)}\n\n` : ''}${c.start ? `It is started with: ${c.start}\n\n` : ''}Check these sentences:\n${list(c, part.wishes)}\n\nA check has one of these forms.\n${[page, program].filter(Boolean).join('\n')}\n\n`
     + `Write one short check for each sentence that can be checked like this, and leave out the others. Take the usual case, or a hard one the sentence itself names.${wrong.length ? `\nThese checks could not be carried out. Write only them again, in another way, or leave them out:\n${wrong.join('\n')}` : ''}\n{"checks": [...]}`;
@@ -212,11 +213,14 @@ export function checksFrom(text: string, part: Part, at: number, ways: Ways): Wi
     const wish = numbers(l?.wish ?? l?.n ?? l?.wishes)[0]; if (!part.wishes.includes(wish) || out.filter(x => x.wish === wish).length >= 2) continue;
     const lines = [l.program ?? []].flat().flatMap((x: unknown) => (typeof x === 'string' ? x.split('\n') : [])).map((x: string) => x.trim()).filter(Boolean).slice(0, 30);
     if (lines.length) { if (ways.program) out.push({ wish, part: at, program: lines }); continue; }
-    const page = checkOf(l); if (page && ways.pages.length) out.push({ wish, part: at, page: { ...page, page: ways.pages.some(p => p.path === page.page) ? page.page : ways.pages[0].path } });
+    const page = checkOf(l); if (!page || !ways.pages.length) continue;
+    // A server may have more pages than those Atlas knows of. Only Atlas says how it is started.
+    const { start: _, before, ...rest } = page, own = ways.start ? addressOf(page.page) : null;
+    out.push({ wish, part: at, page: { ...rest, page: own ?? (ways.pages.some(p => p.path === page.page) ? page.page : ways.pages[0].path), ...(ways.start ? { start: ways.start, ...(before ? { before } : {}) } : {}) } });
   }
   return out;
 }
-export const doneBy = (k: WishCheck) => (k.page ? `On ${k.page.page}: ${k.page.steps.join('; ') || 'it was only opened'}. Expected: ${k.page.expect.join(', ')}` : (k.program ?? []).join('; '));
+export const doneBy = (k: WishCheck) => (k.page ? `On ${k.page.page}${served(k.page) ? ` of the server (${k.page.start})` : ''}: ${k.page.before?.length ? `first ${k.page.before.join('; ')}; then ` : ''}${k.page.steps.join('; ') || 'it was only opened'}. Expected: ${k.page.expect.join(', ')}` : (k.program ?? []).join('; '));
 export const WEIGH_ORDER = 'You compare what a program did with one sentence of a request. You do not judge the program, only whether what came out goes against the words of the sentence. The check may ask for something the sentence does not say: then it is not against it.';
 export const weighTask = (w: Wish, k: WishCheck) => `The sentence${w.under ? ` (under "${flat(w.under, 80)}")` : ''}:\n${inTag('sentence', w.from.length > w.what.length ? w.from : w.what)}\nWhat was done:\n${doneBy(k).slice(0, 2000)}\nWhat came out:\n${(k.facts ?? '').slice(0, 1200)}\n\nDoes what came out contradict the sentence? Answer with one line, either\nNO\nor\nYES: "the exact words of the sentence it goes against"`;
 /** Only a yes that names words which really stand in the sentence counts. */

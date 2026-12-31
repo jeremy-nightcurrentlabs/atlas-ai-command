@@ -5,6 +5,7 @@
 // model says so (done without by), open, or no wish at all (skip, with a reason the person sees).
 import type { PlanLine } from './jobs.ts';
 import { checkOf, type Check } from './proof.ts';
+import { addressOf } from './served.ts';
 
 export const LONG = 220, MOST_ROWS = 40;
 export const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -34,6 +35,8 @@ export function checkFrom(l: any): Check | null {
   // A small model puts the lines of a program where the steps of a page belong.
   if (!program.length && !page) { const s = texts(l?.steps ?? c.steps, cut); if (/^(?:run|start|file) \S|^(?:GET|POST|PUT|PATCH|DELETE) \//.test(s[0] ?? '')) program = s; }
   if (!program.length) return checkOf(l);
+  // Lines of a program beside a page of a server: they prepare what the page shows.
+  if (typeof page === 'string' && addressOf(page) !== null && (l?.steps ?? c.steps ?? l?.expect ?? c.expect)) return checkOf({ ...c, ...l, before: [...texts(l?.before ?? c.before, cut), ...program] });
   const expect = texts(l?.expect ?? c.expect, cut).map(e => e.replace(/^text\s*:\s*/i, 'says '));
   return { page: '', steps: [], expect: [], program: [...program, ...expect.filter(e => !program.includes(e))].slice(0, 40) };
 }
@@ -78,8 +81,8 @@ const count = (s: string) => s.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
 
 const MOST_NAMED = 8;
 /** Which kinds of checks Atlas can run for this work. */
-export type Forms = { page: boolean; program: boolean };
-export const formOf = (f: Forms) => [f.page ? `for the page ${PAGE_FORM}` : '', f.program ? `for a program or server ${PROGRAM_FORM}` : ''].filter(Boolean).join(', ');
+export type Forms = { page: boolean; program: boolean; /** pages come from a server of the project */ served?: boolean };
+export const formOf = (f: Forms) => [f.page ? `for the page ${PAGE_FORM}${f.served ? ' (with "page": "/" or another address, because it comes from the server)' : ''}` : '', f.program ? `for a program or server ${PROGRAM_FORM}` : ''].filter(Boolean).join(', ');
 /** The list Atlas made, as it is given to the model. most: about how many letters there is room for. */
 export function given(p: readonly PlanLine[], most = 6000): string {
   const each = Math.max(50, Math.floor(most / Math.max(1, p.length)));
