@@ -4,7 +4,7 @@
 
 export const BACKENDS = ['cuda', 'vulkan', 'metal', 'cpu'] as const;
 export type Backend = (typeof BACKENDS)[number];
-export type EngineName = 'llama' | 'sd';
+export type EngineName = 'llama' | 'sd' | 'speech';
 
 export type EngineFile = { url: string; sha256: string };
 export type EngineBuild = {
@@ -19,6 +19,7 @@ const S = 'https://github.com/leejet/stable-diffusion.cpp/releases/download/mast
 const OWN = 'https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/engines-1/';
 export const LLAMA_BUILD = 'b13528';
 export const SD_BUILD = 'master-1266-da36a8e';
+export const SPEECH_BUILD = '2.0.4';
 
 const CUDART_WIN: EngineFile = { url: L + 'cudart-llama-bin-win-cuda-12.4-x64.zip', sha256: '8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6' };
 
@@ -81,6 +82,21 @@ export const BUILDS: EngineBuild[] = [
     { url: OWN + 'sd-master-da36a8e-bin-win-vulkan-arm64.zip', sha256: '3dd0927c1df1e2499f7c06d9efc106a7572290daff5959fa5a53ccdc2143992a' } ] },
   { engine: 'sd', build: SD_BUILD, backend: 'cpu', platform: 'win32-arm64', exe: 'sd-server.exe', files: [
     { url: OWN + 'sd-master-da36a8e-bin-win-cpu-arm64.zip', sha256: '1fea184d6b055dac89f9da3590152c024c4c28827bd1cc698b3836fa10cd9e69' } ] },
+
+  // ---- what writes down speech (sherpa-onnx), on the processor alone. A library and not a program: src/core/speech/worker.ts opens it.
+  // Published by its makers on npm. Fingerprints taken on 2026-12-31, after a check against the ones npm gives.
+  { engine: 'speech', build: SPEECH_BUILD, backend: 'cpu', platform: 'win32-x64', exe: 'sherpa-onnx.node', files: [
+    { url: 'https://registry.npmjs.org/sherpa-onnx-win-x64/-/sherpa-onnx-win-x64-2.0.4.tgz', sha256: 'c06fd841b2b3c62b2c4f31b47a5262c4924d30872c2f4b6ba415f8cc40e44cee' } ] },
+  { engine: 'speech', build: SPEECH_BUILD, backend: 'cpu', platform: 'win32-arm64', exe: 'sherpa-onnx.node', files: [
+    { url: 'https://registry.npmjs.org/sherpa-onnx-win-arm64/-/sherpa-onnx-win-arm64-2.0.4.tgz', sha256: '726746f2ffb97df9586a8be2ef2f188d387ab33476486e5585fb612e6077bd19' } ] },
+  { engine: 'speech', build: SPEECH_BUILD, backend: 'cpu', platform: 'linux-x64', exe: 'sherpa-onnx.node', files: [
+    { url: 'https://registry.npmjs.org/sherpa-onnx-linux-x64/-/sherpa-onnx-linux-x64-2.0.4.tgz', sha256: '12ea991d3532b9f0780071e52d706ff744b3badacd54600652ea667e9a98c7ab' } ] },
+  { engine: 'speech', build: SPEECH_BUILD, backend: 'cpu', platform: 'linux-arm64', exe: 'sherpa-onnx.node', files: [
+    { url: 'https://registry.npmjs.org/sherpa-onnx-linux-arm64/-/sherpa-onnx-linux-arm64-2.0.4.tgz', sha256: 'ac29f524c3746ad7f3ec97c5a6ee90fdae5b4bcf74c08aae558f8f89f3d26a19' } ] },
+  { engine: 'speech', build: SPEECH_BUILD, backend: 'cpu', platform: 'darwin-arm64', exe: 'sherpa-onnx.node', files: [
+    { url: 'https://registry.npmjs.org/sherpa-onnx-darwin-arm64/-/sherpa-onnx-darwin-arm64-2.0.4.tgz', sha256: 'a282cf279c5e437dc66646508952131da7f98c791bdd7c73f7031dcc406c1be0' } ] },
+  { engine: 'speech', build: SPEECH_BUILD, backend: 'cpu', platform: 'darwin-x64', exe: 'sherpa-onnx.node', files: [
+    { url: 'https://registry.npmjs.org/sherpa-onnx-darwin-x64/-/sherpa-onnx-darwin-x64-2.0.4.tgz', sha256: '59357df99ecbb1ce6a665fd6e848ef8c73336e7c934e8b0078b64dbe2f5df05f' } ] },
 ];
 
 export function platformKey(): string { return `${process.platform}-${process.arch}`; }

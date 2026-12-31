@@ -20,7 +20,8 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Workspace with files, version history and a live preview | Working |
 | Home assistant: reminders in plain words, searches for things and cars, games | New; tested with stand-ins for the search services and the shops, not yet with real keys |
 | Home assistant: using your browser, remembering, routines, a summary of the day, photos and documents | New; tested with pretend pages and stand-in models, not yet in daily use |
-| Home assistant: smart home through Home Assistant, and voice | New; tested with stand-ins, not yet with real lights or a real microphone |
+| Home assistant: smart home through Home Assistant | New; tested with stand-ins, not yet with real lights |
+| Speech to text in the Home chat and in the Workspace | The real model was downloaded and used on Linux x64, with sentences spoken by a computer in place of a microphone. Not yet with a person and a real microphone, and not yet on Windows or a Mac |
 | Chat with Telegram and Discord | New; tested against stand-ins, not yet with a real bot |
 | Models on the internet with your own key | New; tested against stand-ins, not yet with a real key |
 | Email: finding, reading and drafting, and sending after your yes | New; tested with a pretend mail server, not yet with a real mailbox |

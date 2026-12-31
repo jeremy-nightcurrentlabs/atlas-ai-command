@@ -27,6 +27,7 @@ import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
+import { talkBox } from './home-voice.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
@@ -73,6 +74,7 @@ const size = n => (n < 1024 ? plural(n, 'byte') : bytes(n));
 
 export function init(rootEl, liveBus) {
   root = rootEl; live = liveBus;
+  askVoice = talkBox({ key: 'ask', input: () => els.askForm?.querySelector('textarea'), here: () => location.hash.startsWith('#/workspace'), place: () => st.id }, live);
   els.body = h('div', { class: 'ws-body' });
   swap(root,
     h('div', { class: 'page-head ws-top' }, h('h1', { text: 'Workspace' }),
@@ -239,12 +241,12 @@ async function openWorkspace(id, force) {
   if (!force && id === st.id) return;
   if (st.tabs.some(t => t.dirty) && !(await confirmBox('Leave unsaved changes?', 'Some open files have changes you have not saved. They will be lost.', 'Leave without saving'))) { renderPicker(); return; }
   if (showing !== id) {
-    if (showing) talks.set(showing, { turns: st.ask.turns, jobId: st.ask.jobId, stopSince: st.ask.stopSince, typed: els.askForm?.querySelector('textarea')?.value || '' });
+    if (showing) talks.set(showing, { turns: st.ask.turns, jobId: st.ask.jobId, stopSince: st.ask.stopSince, typed: els.askForm?.querySelector('textarea')?.value || '', heard: askVoice.heard() });
     const was = talks.get(id); talks.delete(id);
-    Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || '';
+    Object.assign(st.ask, was || { turns: [], jobId: null }); typedBefore = was?.typed || ''; askVoice.mark(was?.heard);
   }
   if (showing !== id) pointClear();      // what was pointed at belongs to the workspace it was seen in
-  st.id = id; showing = id;
+  st.id = id; showing = id; askVoice.moved();
   window.atlasKeep.set(REMEMBER, id);
   st.tree = new Map(); st.open = new Set(['']); st.sel = null; st.search = null; st.tabs = []; st.cur = '';
   st.status = null; st.log = []; st.branches = []; st.statusError = '';
@@ -347,7 +349,7 @@ function applyCols() {
 
 function setCols(change) {
   Object.assign(cols, change);
-  if (change.askShut) cols.askWide = false;
+  if (change.askShut) { cols.askWide = false; askVoice.moved(); }      // nobody is listened to where that is not seen
   window.atlasKeep.set('atlas.ws.cols', JSON.stringify(cols));
   applyCols();
   renderAskHead();
@@ -1544,6 +1546,8 @@ function formLine(ctx, plan) {
   return { line: tab?.dirty ? `"${tab.title}" has changes that are not saved. Atlas works with the saved file.` : '' };
 }
 
+/** The microphone (home-voice.js). It only puts words in the box: the person reads them and presses Send. */
+let askVoice = null;
 function renderAskForm() {
   if (!els.askForm) return;
   const ctx = askContext();
@@ -1572,12 +1576,17 @@ function renderAskForm() {
   swap(els.askForm, ways, say.line ? h('p', { class: `ws-ask-ctx${say.private ? ' private' : ''}`, role: 'note' }, icon(say.private ? 'lock' : 'file', 15), h('span', { text: say.line })) : null,
     // The choices are for the next question, so while an answer is written the room goes to the answer.
     quick, pointChips(), part, askPics.strip(), st.ask.jobId ? null : askPics.word(live.state?.brains || [], st.ask.brainId, AUTO.id, id => { st.ask.brainId = id; window.atlasKeep.set(ASK_BRAIN, id); renderAskHead(); renderAskForm(); }),
-    input, idle && optionsOpen ? askOptions() : null, h('div', { class: 'ws-ask-go' }, pics, idle ? optionsButton() : null, h('span', { class: 'grow' }), add, stop || send));
+    askVoice.bar, input, idle && optionsOpen ? askOptions() : null, h('div', { class: 'ws-ask-go' }, pics, idle ? optionsButton() : null, h('span', { class: 'ws-ask-end' }, askVoice.button, add, stop || send)));
   if (had) { input.focus({ preventScroll: true }); try { input.setSelectionRange(had[0], had[1]); } catch { /* the caret goes to the end */ } }
   else if (inside && !els.askForm.contains(document.activeElement)) input.focus({ preventScroll: true });      // the button that was pressed is not there any more
-  els.askForm.onsubmit = e => { e.preventDefault(); ask(input.value); };
+  els.askForm.onsubmit = e => { e.preventDefault(); sendAsk(input); };
   askPics.bind(els.askForm, input);
-  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); ask(input.value); } });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendAsk(input); } });
+}
+/** Words a microphone wrote down are a request like any other, but never the yes to a plan: they may have been misheard. */
+async function sendAsk(input) {
+  if (askVoice.heard() && flows.waiting(st.ask) && saysGo(input.value)) { toast('A spoken yes does not start a plan. Press "Go ahead" under the plan.'); return; }
+  await ask(input.value); if (!els.askForm.querySelector('textarea')?.value.trim()) askVoice.sent();
 }
 
 const optionsButton = () => h('button', { type: 'button', class: 'btn small ghost', 'data-key': 'ws-options', 'aria-expanded': String(optionsOpen), onclick: () => { optionsOpen = !optionsOpen; renderAskForm(); } },

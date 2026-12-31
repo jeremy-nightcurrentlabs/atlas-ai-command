@@ -48,9 +48,9 @@ try {
   const paths = { ...makePaths(defaultDataDir()) };
   const gpu = await new SystemGpu().measure().catch(() => null), kind = gpu?.kind ?? 'system';
   console.log(!gpu || kind === 'system' ? 'Atlas: no graphics card was recognized. Atlas gets the engines that work with most cards, and with the processor alone.' : `Atlas: found ${gpu.name}.`);
-  for (const engine of ['llama', 'sd'] as const) {
-    const label = engine === 'llama' ? 'text engine' : 'picture engine';
-    const list = wanted.length ? wanted : [backendOrder(kind, engine)[0]];
+  for (const engine of ['llama', 'sd', 'speech'] as const) {
+    const label = engine === 'llama' ? 'text engine' : engine === 'sd' ? 'picture engine' : 'speech engine';
+    const list: Backend[] = engine === 'speech' ? ['cpu'] : wanted.length ? wanted : [backendOrder(kind, engine)[0]];
     for (const backend of list) {
       const b = findBuild(engine, backend);
       if (!b) { console.log(`Atlas: no ${label} ${MADE_FOR[backend] ?? backend} is published for this kind of computer.`); continue; }
