@@ -87,7 +87,7 @@ export class Talker extends Helper {
     }
     this.talking = true;
     const late = setTimeout(() => { this.drop(); }, STUCK_MS);
-    try { const { wav } = await this.work({ say: what }, signal, () => { /* it is finished */ }); return Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength); }
+    try { const { wav } = await this.work({ say: what }, signal); return Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength); }
     finally { clearTimeout(late); const next = this.line.shift(); if (next) next(); else this.talking = false; }
   }
 }

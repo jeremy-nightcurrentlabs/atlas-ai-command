@@ -307,6 +307,11 @@ export class Conversations {
     return pick(chosen) ?? pick(this.core.store.getSetting<string>('channels.defaultBrain', '')) ?? auto();
   }
 
+  /** Who gets the owner's words in this room, when that is not a model on this PC. null: they stay here, or Atlas chooses, and it never takes a brain on the internet by itself. */
+  writer(space: string): { name: string; away: 'web' | 'pc' } | null {
+    const b = this.brainFor(this.core.people.get('owner')!, space), web = b && (ownSignIn(b) || leaves(b)); return !b || (!web && !b.pool && b.place !== 'network') ? null : { name: b.row.name, away: web ? 'web' : 'pc' };
+  }
+
   private mineHere(person: Person, space: string): Pending[] {
     return [...this.pending.values()].filter(p => p.job.userId === person.id && p.job.space === space && !p.job.result);
   }

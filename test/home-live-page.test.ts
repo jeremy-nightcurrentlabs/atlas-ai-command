@@ -97,6 +97,20 @@ test('an echo, a cough and a "mhm" do not take the word from Atlas', () => {
   assert.equal(make().all('Yes.').last('send').words, 'Yes.');
 });
 
+test('a short answer at the end of a question counts, also over the last word of it', () => {
+  const ASK = 'Would you like tea or coffee?', m = make(); let seq = m.answer('t1', ASK); m.talk.event({ turn: 't1', done: true }); m.at.share = 0.7; m.speak(400).quiet(600).words('Coffee.').quiet(300); assert.equal(m.last('send').words, 'Coffee.'); m.talk.sent('t2');
+  m.talk.event({ turn: 't2', text: 'Shall I order it?' }); m.talk.event({ turn: 't2', done: true }); seq = m.last('say').seq; m.talk.begins(seq); m.at.seq = seq; m.speak(400).quiet(600).words('Yes.').quiet(300); assert.equal(m.last('send').words, 'Yes.');
+  // More of the answer is to come: then it is only a nod. And its own last words are still an echo.
+  const o = make(); o.answer('t1', ASK); o.speak(400).quiet(600).words('Yes.').quiet(300); assert.equal(o.of('send').length, 1); const e = make(); e.answer('t1', ASK); e.talk.event({ turn: 't1', done: true }); e.at.share = 1; e.speak(400).quiet(600).words('tea or coffee').quiet(1000); assert.equal(e.of('send').length, 1);
+});
+
+test('an answer that somebody else stopped is quiet at once, and what is kept of a new start is said', () => {
+  const m = make(); m.answer('t1', DENTIST, 'More.', 'And more.'); m.talk.event({ turn: 't1', done: true, stopped: true }); assert.equal(m.of('quiet').length > 0, true); assert.equal(m.talk.busy, false); assert.equal(m.last('stop').turn, 't1');
+  const o = make().all('Hello?'); o.talk.sent('t1'); for (const [n, text] of ['One.', 'Two.', 'Three.'].entries()) o.talk.event({ turn: 't1', n, text }); const seqs = o.of('say').map(x => x.seq); o.talk.begins(seqs[0]); o.talk.event({ turn: 't1', reset: true, from: 2 }); assert.deepEqual(o.last('forget').seqs, [seqs[2]]);
+  // "Never mind" also takes back what waited to be sent.
+  const w = make().all('What is the weather?').all('No, tomorrow.').all('Never mind.'); w.talk.sent('t1'); assert.equal(w.of('send').length, 1);
+});
+
 test('"stop", "be quiet" and "never mind" only stop it', () => {
   for (const words of ['Stop.', 'Stop, stop!', 'Be quiet.', 'Okay, never mind.', 'Sei still!', 'Ça suffit.', 'Хватит.', 'やめて。']) { const m = make(); m.answer('t1', DENTIST); m.at.share = 1; m.speak(400).quiet(500).words(words); assert.equal(m.of('stop').length, 1, words); assert.equal(m.of('send').length, 1, words); assert.equal(m.talk.phase, 'listen'); m.quiet(300).all('Hello again.'); assert.equal(m.of('send').length, 2); }
   // While it thinks, too. "Never mind" as the answer to a question of Atlas is an answer.

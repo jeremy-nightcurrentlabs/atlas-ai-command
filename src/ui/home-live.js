@@ -39,9 +39,9 @@ export function liveTalk({ here, say, asks, keep, cover }, live) {
   const btn = (key, words, fn, { ico, cls = '' } = {}) => h('button', { type: 'button', class: `btn ${cls}`, 'data-key': key, onclick: fn }, ico ? icon(ico, 16) : null, h('span', { text: words }));
 
   const button = h('button', { type: 'button', class: 'pick-pill live-go', 'data-key': 'home-live', title: 'Talk with Atlas, and it talks back', onclick: () => press() }, icon('live', 18), h('span', { text: 'Live conversation' }));
-  const pic = shape(), title = h('p', { class: 'live-title', role: 'status' }), says = h('p', { class: 'live-says' }), onAir = h('p', { class: 'live-air' }, h('i', { 'aria-hidden': 'true' }), h('span')), note = h('p', { class: 'live-note', role: 'alert' });
-  const mute = btn('live-mute', '', () => { talk?.mute(!talk.muted); mic?.quiet(!!talk?.muted); draw(); }), cut = btn('live-cut', 'Interrupt', () => { talk?.interrupt(); draw(); }, { ico: 'stop' }), end = btn('live-end', 'End', () => finish(), { ico: 'cross', cls: 'danger-outline' });
-  const stage = h('div', { class: 'live-stage' }, pic.el, h('div', { class: 'live-words' }, h('div', { class: 'live-head' }, title, onAir), says, note), h('div', { class: 'live-acts' }, mute, cut, end));
+  const pic = shape(), title = h('p', { class: 'live-title', role: 'status' }), says = h('p', { class: 'live-says' }), onAir = h('p', { class: 'live-air' }, h('i', { 'aria-hidden': 'true' }), h('span')), note = h('p', { class: 'live-note', role: 'alert' }), where = h('p', { class: 'live-where' });
+  const mute = btn('live-mute', '', () => { talk?.mute(!talk.muted); draw(); }), cut = btn('live-cut', 'Interrupt', () => { talk?.interrupt(); draw(); }, { ico: 'stop' }), end = btn('live-end', 'End', () => finish(), { ico: 'cross', cls: 'danger-outline' });
+  const stage = h('div', { class: 'live-stage' }, pic.el, h('div', { class: 'live-words' }, h('div', { class: 'live-head' }, title, onAir), says, note, where), h('div', { class: 'live-acts' }, mute, cut, end));
   const panel = h('section', { class: 'live-talk', hidden: true, 'aria-label': 'Live conversation' });
 
   // ---------------- beginning and ending
@@ -53,14 +53,14 @@ export function liveTalk({ here, say, asks, keep, cover }, live) {
     if (held()) { over(HOLD); return; } begin(computer);
   }
   async function begin(computer) {
-    leave(); hush(); own = !computer; mode = 'live'; hint = ''; skip = false; loud = shown = 0; const mine = run = {};
+    leave(); hush(); load(); own = !computer; mode = 'live'; hint = ''; skip = false; loud = shown = 0; const mine = run = {};
     mouth = new Mouth({ own: () => own && ownVoice(), voice, rate: () => voiceView()?.settings?.speed, lang: locale, begins: n => { talk?.begins(n); draw(); }, ends: n => { talk?.ends(n); draw(); }, mute: () => { hint = 'There is no voice for this language here, so read it in the chat.'; } });
     mouth.wake(); talk = new Talk(out, () => mouth?.where()); cover(true); draw(); end.focus({ preventScroll: true });
     // What listens and what speaks are loaded while the person takes a breath.
     api('/api/home-voice/warm', { method: 'POST', body: { live: true }, noPin: true }).catch(() => { /* said when it is needed */ });
     try {
       const m = await openMic({ ms: 50, gone: () => { if (run === mine) over(MIC.none); }, sound: (c, rate) => { if (run === mine) sound(c, rate); } });
-      if (run !== mine) { m.shut(); return; } mic = m; mic.quiet(talk.muted); if (asks()) talk.asks(true); draw(); if (!calm.matches) move();
+      if (run !== mine) { m.shut(); return; } mic = m; if (asks()) talk.asks(true); draw(); if (!calm.matches) move();
     } catch (e) { if (run === mine) over(micTrouble(e)); }
   }
   /** Closes the microphone and the voice. With words, they stay in sight until the person closes them. */
@@ -99,19 +99,24 @@ export function liveTalk({ here, say, asks, keep, cover }, live) {
     const level = Math.min(1, talk?.phase === 'talk' ? (mouth?.level() ?? 0) * 6 : ['listen', 'hear'].includes(talk?.phase) ? loud * 7 : 0); shown += (level - shown) * 0.3; pic.el.style.setProperty('--level', shown.toFixed(3)); if (mode === 'live') frame = requestAnimationFrame(move);
   }
   function draw() {
-    const w = mode === 'setup' ? wants() : null, v = voiceView(), key = JSON.stringify([mode, trouble, talk && [talk.phase, talk.you, talk.atlas, talk.trouble, talk.muted, talk.busy, !!talk.turn?.working, hint, !!mic], w && [w, v?.own, v?.talker, v?.mayGet]]); if (key === drawn) return; drawn = key;
+    const w = mode === 'setup' ? wants() : null, v = voiceView(), key = JSON.stringify([mode, trouble, talk && [talk.phase, talk.you, talk.atlas, talk.trouble, talk.muted, talk.busy, !!talk.turn?.working, hint, !!mic], v?.answers, w && [w, v?.own, v?.talker, v?.mayGet]]); if (key === drawn) return; drawn = key;
     panel.hidden = !mode; panel.classList.toggle('on', mode === 'live'); if (!mode) { swap(panel); return; }
     if (mode === 'live') { if (stage.parentNode !== panel) swap(panel, stage); drawTalk(); return; }
     const close = h('button', { type: 'button', class: 'home-file-off', 'aria-label': 'Close', title: 'Close', 'data-key': 'live-close', onclick: finish }, icon('cross', 14));
     if (mode === 'over') { swap(panel, h('div', { class: 'live-bar' }, icon('info', 18), h('p', { role: 'alert', text: trouble }), btn('live-again', 'Talk again', () => press(), { cls: 'small' }), close)); return; }
     drawSetup(w, v, close);
   }
+  /** Where the words go, when that is not a model on this PC. */
+  function goesTo() { const a = voiceView()?.answers; return !a ? '' : a.away === 'web' ? `Your words go to ${a.name} on the internet, which writes the answers. The sound stays here.` : `Your words go to ${a.name} on another PC, which writes the answers. The sound stays here.`; }
   function drawTalk() {
+    // The sign tells the truth: when it says off, the microphone lets nothing in.
+    mic?.quiet(talk.muted || talk.phase === 'asks');
     const p = mic || talk.phase === 'asks' ? talk.phase : 'wait', [ico, words, help] = SAYS[p] ?? ['clock', 'One moment, then talk...', ''], calling = p === 'think' && talk.turn?.working;
     panel.dataset.now = p; swap(pic.sign, icon(ico, 34)); title.textContent = calling ? 'Atlas is working on it' : words;
     // While Atlas speaks, its words. Else what it heard last.
     const mine = p !== 'talk' && !talk.held && talk.you && (p !== 'listen' || !talk.atlas), text = p === 'asks' || p === 'mute' || p === 'wait' ? '' : mine ? talk.you : talk.atlas;
     swap(says, text ? [h('span', { class: 'live-who', text: mine ? 'You' : 'Atlas' }), h('span', { dir: 'auto', translate: 'no', text })] : h('span', { class: 'live-help', text: help })); says.classList.toggle('mine', !!mine);
+    const a = goesTo(); where.textContent = a; where.hidden = !a;
     note.textContent = talk.trouble || hint; note.hidden = !note.textContent;
     const off = talk.muted || p === 'asks' || !mic; onAir.classList.toggle('off', off); onAir.lastChild.textContent = off ? 'Microphone off' : 'Microphone on';
     swap(mute, icon('mic', 16), h('span', { text: talk.muted ? 'Turn microphone on' : 'Mute microphone' })); mute.setAttribute('aria-pressed', String(talk.muted)); cut.disabled = !talk.busy;
@@ -123,14 +128,14 @@ export function liveTalk({ here, say, asks, keep, cover }, live) {
     else if (!w.any) { words = 'Everything is here. Press the button, then just talk.'; acts = [btn('live-start', 'Start talking', () => press(), { ico: 'live' })]; }
     else if (rows.length) { words = 'Atlas is getting ready to talk with you. You can go on using it meanwhile.'; acts = [btn('live-get-stop', 'Stop', e => act(e.currentTarget, async () => { if (w.hear && o.doing) await stopEars(); if (w.speak && t.doing) await stopVoice(); }))]; }
     else {
-      words = w.hear && w.speak ? `Atlas needs two downloads for this: ${size} for listening and ${bytes(w.speak)} for speaking. Both work on the processor of this PC, and nothing you say leaves it.`
-        : w.hear ? `Atlas needs one download for this: ${size} for listening. It works on the processor of this PC, and nothing you say leaves it.` : `Atlas needs one download for this: ${bytes(w.speak)} for speaking. It works on the processor of this PC, and nothing you say leaves it.`;
+      words = w.hear && w.speak ? `Atlas needs two downloads for this: ${size} for listening and ${bytes(w.speak)} for speaking. Both work on the processor of this PC, and the sound of your voice never leaves it.`
+        : w.hear ? `Atlas needs one download for this: ${size} for listening. It works on the processor of this PC, and the sound of your voice never leaves it.` : `Atlas needs one download for this: ${bytes(w.speak)} for speaking. It works on the processor of this PC, and the sound of your voice never leaves it.`;
       acts = v.mayGet ? [btn('live-get', w.hear && w.speak ? 'Download both' : 'Download', e => act(e.currentTarget, async () => { if (w.hear) await getEars(); if (w.speak) await getVoice(); }), { ico: 'download' })] : [h('span', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'live-net', text: 'See the setting' }))];
       if (!w.hear && voice()) acts.push(btn('live-computer', 'Use a voice of this computer', () => press({ computer: true }), { cls: 'ghost' }));
     }
     swap(panel, h('div', { class: 'live-setup' }, h('div', { class: 'live-setup-top' }, h('h2', { text: 'Live conversation' }), close), w.problem && !w.doing ? h('p', { class: 'note bad', role: 'alert', text: w.problem }) : null, h('p', { class: 'home-p', role: 'status', text: words }),
       rows.map(([text, percent]) => h('div', { class: 'live-row' }, h('p', { text }), h('div', { class: 'bar', 'aria-hidden': 'true' }, h('span', { style: `width:${percent ?? 100}%` })))),
-      w.any && w.speak && !w.knows ? h('p', { class: 'hint', text: 'This voice does not speak your language. It speaks 31 others, such as English.' }) : null, h('div', { class: 'row wrap' }, acts)));
+      goesTo() ? h('p', { class: 'hint', text: goesTo() }) : null, w.any && w.speak && !w.knows ? h('p', { class: 'hint', text: 'This voice does not speak your language. It speaks 31 others, such as English.' }) : null, h('div', { class: 'row wrap' }, acts)));
   }
 
   // ---------------- what comes in by itself
@@ -140,14 +145,14 @@ export function liveTalk({ here, say, asks, keep, cover }, live) {
   live.on('connection', on => { if (!on && talk) { talk.lost(); draw(); } });
   // Whoever leaves the screen is no longer listened to.
   document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'live') over('The conversation ended, because Atlas was no longer in sight.'); });
-  window.addEventListener('hashchange', () => { if (!here()) finish(); });
+  window.addEventListener('hashchange', () => { if (!here()) finish(); else if (voiceView() && mayBegin()) press(); });
   window.addEventListener('pagehide', finish);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && mode === 'live' && !e.defaultPrevented && !document.querySelector('dialog[open]')) { e.preventDefault(); over(); } });
   watch(() => { if (here() && voiceView() && mayBegin()) press(); draw(); });
   joinTalk({
     /** Does the conversation go on? answer: a line of the chat asks, whether it is said by the conversation or was cut off with it. */
     on: answer => { if (answer && skip && !talk) { skip = false; return true; } return !!talk; },
-    note: text => { talk?.say(text, true); }, sees: () => mode === 'setup',
+    note: parts => { for (const x of parts) talk?.say(x, true); }, sees: () => mode === 'setup',
   });
   return { button, panel };
 }

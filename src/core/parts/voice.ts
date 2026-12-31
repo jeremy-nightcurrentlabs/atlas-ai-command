@@ -41,7 +41,7 @@ function install(d: PartDeps) {
   };
   const say = (b: Brain | typeof OWN) => (b === OWN ? { id: OWN, name: speech.view().name, processor: true, only: true, resting: false } : { id: b.row.id, name: b.row.name, processor: !b.usesLocalGpu, only: !b.caps.text, resting: governor.snapshotLease(b.row.id) === null });
   const view = async () => {
-    const l = listener(), v = { settings: settings(), speeds: SPEEDS, models: able().map(say), listener: l && say(l), own: speech.view(), talker: talkerView(), mayGet: core.safety.modelDownloads(), offers: [] as unknown[], canFetch: false, small: false };
+    const l = listener(), v = { settings: settings(), speeds: SPEEDS, models: able().map(say), listener: l && say(l), own: speech.view(), talker: talkerView(), mayGet: core.safety.modelDownloads(), answers: core.parts.channels?.writer?.(HERE) ?? null, offers: [] as unknown[], canFetch: false, small: false };
     if (l) return v;
     const c = await core.catalog.list(), under = new Set(c.downloads.map((x: any) => x.id));
     v.canFetch = c.canFetch; v.small = c.models.some(m => m.hears && m.tasks.includes('listening'));
@@ -65,13 +65,13 @@ function install(d: PartDeps) {
     const b = listener(); if (!b) throw d.fail(409, NOBODY);
     if (!governor.isOpen()) throw d.fail(409, 'Atlas is on hold. Press Open at the top first, then talk again.');
     if (b === OWN) {
-      const late = AbortSignal.timeout(WAIT_MS);
+      const late = AbortSignal.timeout(WAIT_MS), stuck = () => { speech.drop(); }; late.addEventListener('abort', stuck);
       try { return heardWords(await speech.write(sound, AbortSignal.any([gone, late]))); }
       catch (e) {
-        if ((e as any).plain) throw d.fail(503, (e as Error).message); if (late.aborted) speech.drop(); if (late.aborted) throw d.fail(504, 'This took too long. Try a shorter sentence.');
+        if ((e as any).plain) throw d.fail(503, (e as Error).message); if (late.aborted) throw d.fail(504, 'This took too long. Try a shorter sentence.');
         if (!gone.aborted) log('voice', 'speech could not be written down: ' + (e as Error).message);
         throw governor.isOpen() ? d.fail(502, 'Speech to text stopped before it was done. Try again.') : d.fail(409, 'Atlas was put on hold.');
-      }
+      } finally { late.removeEventListener('abort', stuck); }
     }
     const id = 'voice-' + crypto.randomBytes(6).toString('hex'), late = AbortSignal.timeout(WAIT_MS), over = AbortSignal.any([gone, late]);
     const drop = () => { governor.cancel(id, 'no longer needed'); }; over.addEventListener('abort', drop, { once: true });

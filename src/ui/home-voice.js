@@ -163,7 +163,7 @@ export function talkBox(box, l) {
     document.addEventListener('input', e => { for (const b of boxes) if (e.target === b.input() && !e.target.value.trim()) b.byVoice = false; });
     // Whoever leaves the screen is no longer listened to.
     document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
-    window.addEventListener('hashchange', () => { if (!c.here()) leave(); });
+    window.addEventListener('hashchange', () => { if (!c.here()) leave(); if (location.hash !== HERE) begin = false; });
     window.addEventListener('pagehide', () => { leave(); hush(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && state && !document.querySelector('dialog[open]')) { e.preventDefault(); cancel(); } });
   }
@@ -256,12 +256,14 @@ function wire(l) {
   live.on('speech', o => { if (!view) return; const was = view.own?.doing; view = { ...view, own: o }; news(); if (was && !o.doing) { load(); if (o.installed && !(talk?.sees?.())) toast('Speech to text is ready.'); } });
   live.on('talker', o => { if (!view) return; const was = view.talker?.doing; view = { ...view, talker: o }; news(); if (was && !o.doing) { load(); if (o.installed && !talk?.sees?.()) toast('The voice of Atlas is ready.'); } });
   live.on('connection', on => { if (on) load(); else leave(); });
-  live.on('home', e => { const t = e.line; if (t?.from === 'atlas' && t.text && set().aloud && !talk?.on(true)) byItself('line-' + t.id, t.text); });
+  live.on('home', e => { const t = e.line; if (t?.from === 'atlas' && t.text && set().aloud && !t.live && !talk?.on(true)) byItself('line-' + t.id, t.text); });
   live.on('reminder', r => {
     // One that was made in the Home chat is said there too, as a line of the chat.
     if (!set().reminders || (set().aloud && r.space === HOME) || !(r.forId ? r.forId === 'room' || r.forId === 'owner' : !r.userId || r.userId === 'owner')) return;
-    if (talk?.on() && r.kind !== 'ask') { talk.note(`Reminder: ${r.text}`); return; }
-    byItself(`rem-${r.id}:${r.dueAt}:${r.early ? 1 : 0}`, `${r.kind === 'ask' ? '' : 'Reminder: '}${r.text}\n${r.answer ?? ''}`);
+    const key = `rem-${r.id}:${r.dueAt}:${r.early ? 1 : 0}`, text = `${r.kind === 'ask' ? '' : 'Reminder: '}${r.text}\n${r.answer ?? ''}`;
+    // The conversation says it itself, and takes it before another window does.
+    if (talk?.on()) { api('/api/home-voice/turn', { method: 'POST', body: { id: key }, noPin: true }).catch(() => {}); talk.note(pieces(speakable(text))); return; }
+    setTimeout(() => byItself(key, text), 400);
   });
   synth?.addEventListener?.('voiceschanged', news); offered();
 }

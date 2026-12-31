@@ -15,8 +15,9 @@ const CODE = 'There is code here. It is on the screen.', LONG_LINE = 240, OPEN_M
 
 /** One finished part of an answer without web addresses, marks of formatting and small pictures. begins: it begins a line. ends: it ends one, and the end of a line is a pause. */
 function plainly(t: string, begins: boolean, ends: boolean): string {
-  let s = t.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').replace(/<?\b(?:https?:\/\/|www\.)[^\s<>"']+>?/g, ' ').replace(/`+([^`\n]*)`+/g, '$1');
-  if (begins) s = s.replace(/^ {0,3}(?:#{1,6}|>+|[-*+•])\s+/, '').replace(/^\s*(?:[-*_=]\s*){3,}$/, '').replace(/^[\s|:-]*\|[\s|:-]*$/, '').replace(/^\s*\|(.*)\|\s*$/, '$1');
+  // A longer line than this, such as a huge row of a table, is not said to its end.
+  let s = t.slice(0, 4000).replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1').replace(/<?\b(?:https?:\/\/|www\.)[^\s<>"']+>?/g, ' ').replace(/`+([^`\n]*)`+/g, '$1');
+  if (begins) s = s.replace(/^ {0,3}(?:#{1,6}|>+|[-*+•])\s+/, '').replace(/^\s*(?:[-*_=]\s*){3,}$/, '').replace(/^[\s|:-]*$/, '').replace(/^\s*\|(.*)\|\s*$/, '$1');
   s = s.replace(/(\*\*|__|~~)(\S(?:.*?\S)?)\1/g, '$2').replace(/(^|[^\p{L}\p{N}*_])([*_])(\S(?:[^*_]*\S)?)\2(?![\p{L}\p{N}])/gu, '$1$3')
     // Bold words that go on over more than one sentence: here only one of the marks is in sight.
     .replace(/(^|[\s("'“‘])(?:[*_]{1,3}|~~|`+)(?=[\p{L}\p{N}"“(])/gu, '$1').replace(/(?<=[\p{L}\p{N}.!?…,:;)"”])(?:[*_]{1,3}|~~|`+)(?=$|[\s.,:;!?)"”])/gu, '')
@@ -117,7 +118,7 @@ function parts(s: string): string[] {
 
 // ---------- one turn of the conversation
 
-export type LiveEvent = { turn: string; n?: number; text?: string; reset?: true; working?: true; asks?: true; done?: true; stopped?: true; bad?: true };
+export type LiveEvent = { turn: string; n?: number; text?: string; reset?: true; from?: number; working?: true; asks?: true; done?: true; stopped?: true; bad?: true };
 /** Letters and numbers alone: two texts are compared without marks and spaces. */
 const bare = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** The beginning of a text that holds so many letters and numbers, or what comes after that. */
@@ -162,7 +163,7 @@ export class LiveTurn {
     let at = 0; const now = this.now();
     for (const p of this.sent) if (p.round === this.round) { at = Math.max(at, p.at + BEGIN_MS); if (at >= now) p.gone = true; at += p.text.length * LETTER_MS; }
     this.round++; const said = this.here(); this.old = { all: said.map(p => p.key).join(''), at: 0 }; this.had = new Set(said.map(p => p.key));
-    if (!this.quiet) this.send({ turn: this.id, reset: true });
+    if (!this.quiet) { const from = this.sent.findIndex(p => p.gone && p.round === this.round - 1); this.send({ turn: this.id, reset: true, from: from < 0 ? this.n : from }); }
   }
   /** The answer is complete. more: what Atlas itself adds to it. After this the same words are only written in the chat. */
   answered(text: string, more = '') {
@@ -293,6 +294,6 @@ export class Lives {
     if (heard !== undefined) this.d.shorten(t.id, t.kept(heard));
   }
   /** The conversation was cleared: what was said in it is not kept here either. */
-  forget() { this.past = []; }
+  async forget() { if (this.now) await this.stop(this.now.id); this.past = []; }
   close() { for (const u of this.undo.splice(0)) u(); this.now?.end({ stopped: true }); this.past = []; }
 }

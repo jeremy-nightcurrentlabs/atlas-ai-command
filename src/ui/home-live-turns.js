@@ -80,8 +80,8 @@ export class Talk {
   constructor(out, where = () => null) {
     this.out = what => { if (!this.over || what.do === 'end') out(what); }; this.where = where;
     this.over = false; this.muted = false; this.held = false; this.asked = null;
-    this.floor = 0.01; this.echo = 0; this.tail = 0; this.still = 0; this.alone = 0; this.t = 0; this.retryAt = 0; this.ids = 0; this.seqs = 0;
-    this.ring = []; this.seg = null; this.cuts = []; this.ask = null; this.kept = ''; this.near = '';
+    this.floor = 0.01; this.echo = 0; this.person = 0; this.tail = 0; this.still = 0; this.alone = 0; this.t = 0; this.retryAt = 0; this.ids = 0; this.seqs = 0;
+    this.ring = []; this.seg = null; this.cuts = []; this.ask = null; this.kept = ''; this.near = this.behind = '';
     this.turn = null; this.sending = null; this.early = []; this.line = []; this.now = null;
     this.you = ''; this.atlas = ''; this.trouble = ''; this.question = false;
   }
@@ -120,7 +120,7 @@ export class Talk {
   /** More was said after a pause: what was written down of it is only a half. */
   goesOn(s) { s.quiet = 0; s.words = null; s.tries = 0; if (this.ask?.seg === s) { const { id } = this.ask; this.ask = null; this.out({ do: 'drop', id }); } }
   /** Somebody talks while Atlas has the word. It is quiet at once, and whether it was meant so is seen from the words. */
-  takesWord() { if (!this.busy || this.held) return; this.near = this.around(); this.held = true; this.out({ do: 'hold' }); }
+  takesWord() { if (!this.busy || this.held) return; [this.behind, this.near] = this.around(); this.held = true; this.out({ do: 'hold' }); }
   trim() { let n = this.ring.reduce((sum, x) => sum + x.ms, 0); while (this.ring.length && n - this.ring[0].ms >= EARLIER) n -= this.ring.shift().ms; }
   dropSeg() { const s = this.seg; this.seg = null; if (!s) return; if (this.ask?.seg === s) { const { id } = this.ask; this.ask = null; this.out({ do: 'drop', id }); } this.ring = s.sound; this.trim(); }
   /** One recording at a time is written down, the oldest first. */
@@ -147,11 +147,15 @@ export class Talk {
     const s = this.seg; if (!s?.real || s.words === null || this.cuts.length || this.ask) return; const words = both(this.kept, s.words);
     if (!words) { this.dropSeg(); this.carry(); return; }
     if (this.held) {
-      if (isEcho(words, this.near)) { this.echo = Math.min(0.2, Math.max(this.echo, s.sum / s.spoke * 1.5)); this.dropSeg(); this.kept = ''; this.carry(); return; }
-      if (isNod(words)) { this.dropSeg(); this.kept = ''; this.carry(); return; }
+      // At the end of a question a short answer such as "yes" is meant, and so is a word that Atlas was only about to say.
+      const asks = this.asking();
+      if (isEcho(words, asks ? this.behind : this.near)) { this.echo = Math.min(0.2, Math.max(this.echo, s.sum / s.spoke * 1.5), this.person ? this.person * 0.7 : 1); this.dropSeg(); this.kept = ''; this.carry(); return; }
+      if (!asks && isNod(words)) { this.dropSeg(); this.kept = ''; this.carry(); return; }
     }
-    if (isHalt(words) || s.quiet >= (isWhole(words) ? ENDS : PAUSE)) this.whole(words);
+    if (isHalt(words) || s.quiet >= (isWhole(words) ? ENDS : PAUSE)) { this.person = s.sum / s.spoke; this.whole(words); }
   }
+  /** Is Atlas at the last sentence of its answer, and is that a question? */
+  asking() { return !!this.now && !this.now.note && this.turn?.done === true && this.line.length === 1 && /[?？؟]["'”’)\]]*$/.test(this.now.text); }
   /** One thing was said to its end. */
   whole(words) {
     this.seg = null; this.ring = []; this.kept = ''; if (!words) { this.carry(); return; } this.you = words;
@@ -161,7 +165,7 @@ export class Talk {
     if (this.sending) { this.sending.next = both(this.sending.next, words); this.sending.cut = true; this.quiet(); return; }
     this.send(words);
   }
-  send(words) { this.sending = { words, next: '', cut: false }; this.early = []; this.atlas = ''; this.question = false; this.out({ do: 'send', words }); }
+  send(words) { this.echo *= 0.7; this.sending = { words, next: '', cut: false }; this.early = []; this.atlas = ''; this.question = false; this.out({ do: 'send', words }); }
   sent(turn) {
     const s = this.sending; if (this.over || !s) return; this.sending = null;
     if (s.cut) { if (turn) this.out({ do: 'stop', turn, heard: '' }); if (s.next) this.send(s.next); return; }
@@ -181,11 +185,14 @@ export class Talk {
   event(e) {
     if (this.over || !e) return; if (this.sending) { if (this.early.length < 500) this.early.push(e); return; }
     const t = this.turn; if (!t || e.turn !== t.id || t.done) return;
-    if (typeof e.text === 'string' && e.text.trim()) { const x = this.say(e.text.trim()); t.all.push(x); t.working = false; }
-    if (e.reset) { const seqs = this.line.filter(x => !x.begun && !x.note).map(x => x.seq); this.line = this.line.filter(x => !seqs.includes(x.seq)); t.all = t.all.filter(x => !seqs.includes(x.seq)); if (seqs.length) this.out({ do: 'forget', seqs }); }
+    if (typeof e.text === 'string' && e.text.trim()) { const x = this.say(e.text.trim()); x.n = e.n; t.all.push(x); t.working = false; }
+    // from: what comes before that counts as said already, and is not sent once more.
+    if (e.reset) { const seqs = this.line.filter(x => !x.begun && !x.note && !(x.n < e.from)).map(x => x.seq); this.line = this.line.filter(x => !seqs.includes(x.seq)); t.all = t.all.filter(x => !seqs.includes(x.seq)); if (seqs.length) this.out({ do: 'forget', seqs }); }
     if (e.working) { t.working = true; if (!t.all.length && !this.line.length) this.say('One moment.', true); }
     if (e.asks) this.ownerAsked();
-    if (e.done) { t.done = true; if (!t.all.length && !e.stopped && !this.trouble) this.trouble = e.bad ? 'That did not work. You can read why in the chat.' : 'The answer is on the screen.'; this.settle(); }
+    // Stopped by somebody else, such as with a button in the chat: then it is quiet too.
+    if (e.done && e.stopped) { t.done = true; this.stopTurn(); return; }
+    if (e.done) { t.done = true; if (!t.all.length && !this.trouble) this.trouble = e.bad ? 'That did not work. You can read why in the chat.' : 'The answer is on the screen.'; this.settle(); }
   }
   /** Something for the person that is no part of an answer, such as a reminder. */
   say(text, note = false) { const x = { seq: ++this.seqs, text, note, begun: false, over: false }; this.line.push(x); this.out({ do: 'say', seq: x.seq, text, note }); return x; }
@@ -199,16 +206,16 @@ export class Talk {
   carry() { if (!this.held) return; this.held = false; this.out({ do: 'carry' }); }
   /** What of the answer was said aloud up to now. */
   aloud() { const w = this.where(); return (this.turn?.all ?? []).filter(x => x.begun).map(x => (x.over ? x.text : upTo(x.text, w?.seq === x.seq ? w.share : 0))).filter(Boolean).join(' ').slice(0, 4000); }
-  /** The words that could come back as an echo: the last ones before this moment, and the next few. */
+  /** The words that could come back as an echo: the last ones before this moment; and these with the next few. */
   around() {
-    if (!this.now && this.tail <= 0) return ''; const all = [...(this.turn?.all ?? []).filter(x => x.begun && x !== this.now), ...(this.now ? [this.now] : [])], w = this.where(), last = all.at(-1); if (!last) return '';
+    if (!this.now && this.tail <= 0) return ['', '']; const all = [...(this.turn?.all ?? []).filter(x => x.begun && x !== this.now), ...(this.now ? [this.now] : [])], w = this.where(), last = all.at(-1); if (!last) return ['', ''];
     const said = both(all.slice(0, -1).map(x => x.text).join(' '), last === this.now ? upTo(last.text, w?.seq === last.seq ? w.share : 0) : last.text), rest = last === this.now ? last.text.slice(upTo(last.text, w?.seq === last.seq ? w.share : 0).length) : '';
     const near = (t, n, end) => { const l = t.split(/(?<=\s)/); return l.length > 1 ? (end ? l.slice(-n) : l.slice(0, n)).join('') : end ? t.slice(-n * 3) : t.slice(0, n * 3); };
-    return near(said, 10, true) + ' ' + near(rest.trim(), 3, false);
+    const behind = near(said, 10, true); return [behind, behind + ' ' + near(rest.trim(), 3, false)];
   }
   quiet() { this.line = []; this.now = null; this.held = false; this.out({ do: 'quiet' }); }
   stopTurn() {
-    const t = this.turn, heard = this.aloud(); if (this.sending) this.sending.cut = true;
+    const t = this.turn, heard = this.aloud(); if (this.sending) { this.sending.cut = true; this.sending.next = ''; }
     this.quiet(); this.turn = null; this.still = 0; if (t?.id) this.out({ do: 'stop', turn: t.id, heard });
   }
   /** The button "Interrupt". */

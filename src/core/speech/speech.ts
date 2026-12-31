@@ -178,18 +178,15 @@ export class Helper {
   /** The same, and waits until it has let go of its files. */
   private async end() { const c = this.child, over = c && c.exitCode === null && c.signalCode === null ? new Promise(r => { c.once('exit', r); setTimeout(r, 5000).unref(); }) : null; this.drop(); await over; }
   stop() { this.closed = true; this.cancel(); this.drop(); }
-  /** One piece of work for the loaded model. leave: what happens when the person goes away while it works. */
-  protected async work(ask: object, signal: AbortSignal, leave: (c: ChildProcess) => void): Promise<any> {
+  /** One piece of work for the loaded model. It is finished also when nobody waits for it any more: that is quicker than loading the model again. */
+  protected async work(ask: object, signal: AbortSignal): Promise<any> {
     signal.throwIfAborted(); this.working++;
     try {
       // Whoever leaves while it loads does not wait for that. It may finish, for the next time.
       const c = await Promise.race([this.warm(), new Promise<never>((_, bad) => { signal.addEventListener('abort', () => { bad(signal.reason); }, { once: true }); })]); signal.throwIfAborted();
-      const left = () => { leave(c); }; signal.addEventListener('abort', left, { once: true }); const id = ++this.n;
-      try { return await this.answer(c, { id, ...ask }, id); } finally { signal.removeEventListener('abort', left); }
+      const id = ++this.n; return await this.answer(c, { id, ...ask }, id);
     } finally { this.working--; this.used = Date.now(); }
   }
-  /** Ends the program, if it is still this one. */
-  protected dropThis(c: ChildProcess) { if (this.child === c) this.drop(); }
 }
 
 /** Listening: what was said, in words. */
@@ -200,6 +197,6 @@ export class Speech extends Helper {
       refused: code => `Speech to text could not be downloaded (GitHub answered ${code}).`, full: (need, free) => `Writing down speech needs ${need} GB of ordinary memory, and ${free} GB is free. Close a program, or let a model rest, and try again.`,
     }, MODEL);
   }
-  /** The sound is a WAV file that was checked before. Nothing can be taken back once it works, so a person who leaves ends the program. */
-  async write(sound: Buffer, signal: AbortSignal): Promise<string> { return String((await this.work({ sound }, signal, c => { this.dropThis(c); })).text ?? ''); }
+  /** The sound is a WAV file that was checked before. Whoever goes on talking after a pause leaves often, so that does not end the program. */
+  async write(sound: Buffer, signal: AbortSignal): Promise<string> { return String((await this.work({ sound }, signal)).text ?? ''); }
 }

@@ -25,7 +25,8 @@ function write(sound: Uint8Array): string {
   const b = Buffer.from(sound.buffer, sound.byteOffset, sound.byteLength), n = (b.length - 44) >> 1, samples = new Float32Array(n);
   for (let i = 0; i < n; i++) samples[i] = b.readInt16LE(44 + i * 2) / 32_768;
   const s = lib.createOfflineStream(model); lib.acceptWaveformOffline(s, { sampleRate: 16_000, samples }); lib.decodeOfflineStream(model, s);
-  return String(JSON.parse(lib.getOfflineStreamResultAsJson(s)).text ?? '');
+  // What a fault says about its text may hold the words, and those are told to nobody.
+  try { return String(JSON.parse(lib.getOfflineStreamResultAsJson(s)).text ?? ''); } catch { throw new Error('the words could not be read'); }
 }
 function say({ text, lang, speaker, speed }: Say): Buffer {
   let s: any; try {

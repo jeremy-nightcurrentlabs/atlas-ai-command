@@ -56,7 +56,7 @@ test('pieces come early, in order, not too long, and the end comes once', () => 
 
 test('what was said before the model started over is not said again, and what was not said yet is', () => {
   // It said the first sentence for certain. The second had not begun.
-  let { t, sent, clock, texts } = turn(); t.delta('Let me look that up for you now. And then I tell you all about the opening hours of it. X'); assert.equal(texts().length, 2); clock.now = 1500; t.reset(); assert.deepEqual(sent.at(-1), { turn: t.id, reset: true });
+  let { t, sent, clock, texts } = turn(); t.delta('Let me look that up for you now. And then I tell you all about the opening hours of it. X'); assert.equal(texts().length, 2); clock.now = 1500; t.reset(); assert.deepEqual(sent.at(-1), { turn: t.id, reset: true, from: 1 });
   t.reset(); assert.equal(sent.filter(e => e.reset).length, 1, 'nothing new to forget');
   t.delta('Let me look that up for you now. And then I tell you all about the opening hours of it. It is open. '); t.answered(''); t.leave(); assert.deepEqual(texts().slice(2), ['And then I tell you all about the opening hours of it.', 'It is open.']); assert.deepEqual(sent.filter(e => e.text).map(e => e.n), [0, 1, 2, 3]);
   // Only the beginning of the first sentence was sent: the rest of it follows.
@@ -123,6 +123,8 @@ test('an answer is said while it is still being written, and the model is told t
     ai.script.splice(0, 9, [{ fail: 400 }]); const bad = await ear.done((await call('/api/home/say', live('And now?'))).body.turn); assert.match(bad[0].text, /did not work/); assert.deepEqual(bad.at(-1), { done: true, bad: true });
     ai.script.splice(0, 9, [{ text: ' ' }]); assert.deepEqual((await ear.done((await call('/api/home/say', live('Hello?'))).body.turn)).at(-1), { done: true, bad: true });
     assert.equal((await call('/api/home/say', { text: 'x', live: true })).status, 400, 'only for spoken words');
+    // The page can say where the words go.
+    const goes = async () => (await call('/api/home-voice')).body.answers; assert.equal(await goes(), null); const far = rig.core.brains.add({ name: 'Far', kind: 'openai', config: { url: 'https://ai.example/v1', model: 'x' } } as any).row.id; rig.core.store.setSetting('channels.defaultBrain', far); assert.deepEqual(await goes(), { name: 'Far', away: 'web' });
   } finally { ear.close(); ai.close(); await rig.close(); }
 });
 
@@ -159,6 +161,9 @@ test('talking over it stops the work at once, and only what was heard is remembe
     ai.script.splice(0, 9, [{ wait: 15_000, text: 'x' }]); ({ turn } = (await call('/api/home/say', live('One thing'))).body); await until(() => ai.asked.length === 5); await call('/api/home-live/stop', { turn, heard: '' }); assert.deepEqual(await ear.done(turn), [{ done: true, stopped: true }]); assert.ok(!(await chat(call)).includes('atlas: Stopped.'));
     ai.script.splice(0, 9, [{ text: 'Fine.' }]); await ear.done((await call('/api/home/say', live('and another'))).body.turn); assert.equal(said(5).at(-2), NOTHING); assert.match(said(5).at(-1), /before you said anything/);
     await call('/api/home/clear', {}); await ear.done((await call('/api/home/say', live('Fresh?'))).body.turn); assert.deepEqual(said(6), ['Fresh?']);
+    // Cleared while it is still being written: nothing of it comes back.
+    ai.script.splice(0, 9, slow); ({ turn } = (await call('/api/home/say', live('A secret?'))).body); await until(() => ear.of(turn).length === 2); await call('/api/home/clear', {}); assert.deepEqual((await ear.done(turn)).at(-1), { done: true, stopped: true }); assert.deepEqual(await chat(call), []);
+    ai.script.splice(0, 9, [{ text: 'Fine.' }]); await ear.done((await call('/api/home/say', live('Again?'))).body.turn); assert.deepEqual(said(8), ['Again?']); assert.equal((await call('/api/home')).body.talk.at(-1).live, true, 'no window reads it a second time');
   } finally { ear.close(); ai.close(); await rig.close(); }
 });
 
@@ -168,7 +173,7 @@ test('a tool in the middle: words that were taken back are not repeated, and a q
   try {
     ai.script.push([{ text: 'I buy it for you now. One' }, { wait: 1200 }, { call: { name: 'pretend_buy', args: {} } }], [{ text: 'I buy it for you now. It is bought, and it comes tomorrow.' }]);
     const { turn } = (await call('/api/home/say', live('Buy the blue lamp'))).body; await until(() => T.approvals().length === 1); await until(() => ear.of(turn).some((e: any) => e.asks));
-    assert.deepEqual(ear.of(turn), [{ n: 0, text: 'I buy it for you now.' }, { reset: true }, { working: true }, { asks: true }]);
+    assert.deepEqual(ear.of(turn), [{ n: 0, text: 'I buy it for you now.' }, { reset: true, from: 1 }, { working: true }, { asks: true }]);
     // No spoken word answers it, and none ends it by the way.
     for (const w of ['yes', '.yes', 'Yes, do it']) { const r = await call('/api/home/say', live(w)); assert.equal(r.status, 409); assert.match(r.body.error, /buttons/); } assert.equal(ran, 0); assert.equal(T.approvals().length, 1);
     T.answer(T.approvals()[0].id, true); const l = await ear.done(turn); assert.equal(ran, 1); assert.deepEqual(l.slice(4), [{ n: 1, text: 'It is bought, and it comes tomorrow.' }, { done: true }]);
