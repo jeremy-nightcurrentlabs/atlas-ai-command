@@ -214,7 +214,7 @@ you choose to share with. This is what it does and does not defend against today
 - **Your smart home.** The key for it goes only to the address you gave, and no redirect is followed. Locks, alarms, garage doors and gates are hidden at first. When you allow them they ask every time, and only on this PC's screens.
   Scenes and groups that contain one count as one, where the other program says what is in them. **Atlas can only go by what that program tells it.**
 - **Files and photos** you hand over are kept in memory only. What stands in them counts as the words of a stranger: for the rest of that conversation, whatever goes out, runs or lasts is asked about.
-- **Voice.** Only Atlas's own page may use the microphone, and your browser asks you first. Sound stays in memory, 60 seconds at most, and goes to a model on this PC. Spoken words are never a command and never a yes.
+- **Voice.** Only Atlas's own page may use the microphone, and your browser asks you first. Sound stays in memory, 60 seconds at most, and goes to a model on this PC. Spoken words are never a command and never a yes, not to a question and not to a plan in the Workspace. Atlas's own speech to text is downloaded once, only when you press the button, and only the exact file named in `src/core/speech/speech.ts` is used. It runs in a program of its own that opens no door and is told nothing else about Atlas.
 
 ## Telegram and Discord
 

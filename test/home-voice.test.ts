@@ -67,7 +67,7 @@ test('spoken words are written down by a model on this PC, and nothing of the so
   try {
     // Nothing that can hear yet: said plainly, with what to look for.
     let v = (await call('/api/home-voice')).body; assert.equal(v.listener, null); assert.deepEqual(v.settings, START); assert.ok(v.offers.length && v.offers.every((o: any) => o.name && o.licence && o.bytes > 1e8)); assert.equal(v.small, false);
-    let r = await call('/api/home-voice/hear', sound()); assert.equal(r.status, 409); assert.match(r.body.error, /No model on this PC can write down/);
+    let r = await call('/api/home-voice/hear', sound()); assert.equal(r.status, 409); assert.match(r.body.error, /Nothing on this PC can write down/);
     const id = ears(rig, 'Which day do the bins go out?|.yes', ['--hear-ms', '300']); v = (await call('/api/home-voice')).body; assert.equal(v.listener.id, id); assert.equal(v.listener.processor, false);
     // A model that is shared out over several PCs would send the sound to them.
     const { people } = rig.core, far = people.far; people.far = b => b.row.id === id; const shared = (await call('/api/home-voice')).body; assert.equal(shared.listener, null); assert.deepEqual(shared.models, []); people.far = far;

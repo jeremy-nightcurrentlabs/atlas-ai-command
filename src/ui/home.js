@@ -103,7 +103,7 @@ export const assistant = {
     a.pick = h('input', { type: 'file', multiple: true, hidden: true, accept: ACCEPT, 'aria-hidden': 'true', tabindex: -1, onchange: e => { attach([...e.target.files]); e.target.value = ''; } });
     a.add = h('button', { type: 'button', class: 'pick-pill home-add', 'data-key': 'home-attach', title: 'Attach a picture or a document. You can also paste one, or drop it here.', onclick: () => a.pick.click() }, icon('plus', 17), h('span', { text: 'Attach' }));
     a.files = h('div', { class: 'home-files', hidden: true });
-    a.voice = talkBox({ input: a.input, send: () => send(a.input.value), busy: () => !!view?.typing || working().length > 0, asks: () => working().some(j => (live.state?.approvals || []).some(q => q.jobId === j.id || q.root === j.id)) }, l);
+    a.voice = talkBox({ key: 'home', input: () => a.input, here: () => location.hash === '#/home', send: () => send(a.input.value), busy: () => !!view?.typing || working().length > 0, asks: () => working().some(j => (live.state?.approvals || []).some(q => q.jobId === j.id || q.root === j.id)) }, l);
     a.form = h('form', { class: 'home-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } }, h('div', { class: 'composer' },
       h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.files, a.input, a.pick,
       h('div', { class: 'composer-row' }, a.add, a.more, h('span', { class: 'grow' }), a.voice.button, a.send)));

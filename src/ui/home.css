@@ -401,6 +401,10 @@ button.voice-mic.on { color: var(--on-state); background: var(--stop); }
 .voice-got { margin: 12px 0 0; font-size: 15px; overflow-wrap: anywhere; }
 #home-voice .ck-two .row { gap: 8px; margin-top: 10px; }
 #home-voice .note[role="status"] { margin: 12px 0 0; }
+.voice-own { margin: 0 0 12px; }
+.voice-own .bar { margin: 0 0 10px; }
+.ws-ask-form .voice-bar { flex-wrap: wrap; margin: 0; }
+.ws-ask-form .voice-words { min-width: 140px; }
 .voice-offers li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .voice-offers .row-sub { grid-column: 1; }
 .voice-offers .btn { grid-column: 2; grid-row: 1 / span 2; }

@@ -19,6 +19,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Close Atlas in the middle of a coding task and pick it up again:** at the next start the Workspace shows the task and waits. Resume it, review its changes, restore the files to how they were before it, or leave it as it is. A command that was cut off is not repeated by itself, and Atlas asks for permission anew.
 - **Your own edits stay:** when you changed a file after a task did, restoring leaves your version alone unless you choose otherwise, and then a copy of it is kept.
 - **Undo works after a restart, and for commands too:** Atlas now remembers what an answer changed after it was closed, and also undoes files of the project that a command changed. It names what it cannot restore.
+- **Talk to Atlas in the Workspace too:** press the microphone beside Send, say what you want, check the words and send them. A spoken yes never starts a plan.
+- **Speech to text of its own:** press Download once (about 490 MB) and Atlas writes down what you say in 25 languages of Europe. It works on the processor, so the model you work with stays loaded. No sound leaves your PC.
 
 ## 0.1.0-beta.9 (2026-12-31)
 

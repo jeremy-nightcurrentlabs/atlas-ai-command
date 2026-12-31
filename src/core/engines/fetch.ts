@@ -22,7 +22,8 @@ export const engineFolder = (b: EngineBuild) => `${b.engine}-${b.build}-${b.back
 export function sha256File(file: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const h = crypto.createHash('sha256');
-    fs.createReadStream(file).on('data', d => h.update(d)).on('end', () => resolve(h.digest('hex'))).on('error', reject);
+    // Only when the file is closed again: Windows does not move a folder with an open file in it.
+    fs.createReadStream(file).on('data', d => h.update(d)).on('close', () => resolve(h.digest('hex'))).on('error', reject);
   });
 }
 
@@ -72,7 +73,7 @@ export function installedExe(paths: Paths, b: EngineBuild): string | null {
 }
 
 /** into: the folder to install under (the application's own `engines` folder when shipping; the data folder otherwise). */
-export async function installBuild(paths: Paths, b: EngineBuild, onProgress: (msg: string) => void = () => {}, into?: string): Promise<string> {
+export async function installBuild(paths: Paths, b: EngineBuild, onProgress: (msg: string) => void = () => {}, into?: string, signal?: AbortSignal): Promise<string> {
   const dir = into ? path.join(into, engineFolder(b)) : engineDir(paths, b);
   const have = into ? (fs.existsSync(path.join(dir, '.installed')) ? findFile(dir, b.exe) : null) : installedExe(paths, b);
   if (have) return have;
@@ -81,9 +82,9 @@ export async function installBuild(paths: Paths, b: EngineBuild, onProgress: (ms
     const cached = path.join(paths.engineCache, name);
     if (!fs.existsSync(cached) || (await sha256File(cached)) !== f.sha256) {
       onProgress(`downloading ${name}`);
-      const res = await fetch(f.url, { headers: { 'User-Agent': 'atlas-ai-command' }, redirect: 'follow' });
+      const res = await fetch(f.url, { headers: { 'User-Agent': 'atlas-ai-command' }, redirect: 'follow', signal });
       if (!res.ok || !res.body) throw new Error(`download failed (${res.status}) for ${name}`);
-      await pipeline(Readable.fromWeb(res.body as any), fs.createWriteStream(cached + '.part'));
+      await pipeline(Readable.fromWeb(res.body as any), fs.createWriteStream(cached + '.part'), { signal });
       fs.renameSync(cached + '.part', cached);
       const got = await sha256File(cached);
       if (got !== f.sha256) { fs.rmSync(cached); throw new Error(`fingerprint mismatch for ${name}: refused`); }
