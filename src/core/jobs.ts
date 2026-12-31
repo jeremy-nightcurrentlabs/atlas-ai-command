@@ -17,6 +17,7 @@ import { Pace, type PaceView } from './pace.ts';
 import type { Guards } from './guards.ts';
 import { lighten } from './hands.ts';
 import { isTest } from './codemap.ts';
+import { counts } from './report.ts';
 import { Papers } from './home/papers.ts';
 import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
@@ -31,6 +32,11 @@ export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester';
 export type PlanLine = { what: string; done: boolean; seen?: string;
   /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
   by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[] } };
+/** One check that was run in an answer, for the report at its end (report.ts). Plain values only, so that it can be kept as it is. */
+export type Ran = { what: 'tests' | 'types' | 'lint' | 'build' | 'page'; command: string; scope: 'all' | 'some' | 'failed before'; state: 'passed' | 'failed' | 'never ended';
+  passed?: number; failed?: number; skipped?: number; names?: string[];      // names: some of those that failed, shortened
+  at: number; stale?: boolean;                                              // stale: files changed after it
+  stuck?: { name: string; times: number; files: { file: string; times: number }[] } };      // the test that failed most often in a row, and what was changed in between
 export type HelperView = { id: string; role: HelperRole; state: JobState; where?: string; doing?: string; found?: 'good' | 'problems'; model?: string; online?: boolean };
 export type JobKind = 'text' | 'image' | 'video';
 
@@ -87,6 +93,8 @@ export type Job = {
   changedAt?: number;              // the round in which it last changed a file
   touchedAny?: string[];           // every file it or a helper changed, looked at or not
   plan?: PlanLine[];               // what was asked for, line by line
+  ran?: Ran[];                     // the checks that were run in this answer and by its helpers, the newest last
+  commandAt?: number;              // when a command last ran that may have changed files: which ones is not known
   after?: string[];                // the earlier answers of the same conversation, the newest last (see answers.ts); not kept on disk
   noEyes?: boolean;                // the model could not take the person's pictures: it goes on with the words alone
   remarks?: string[]; added?: number; // what the person added while it works and the model has not read yet, and how many it has read
@@ -108,7 +116,7 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'after' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'after' | 'ran' | 'commandAt' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
 type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; check?: boolean; after?: unknown;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
@@ -154,6 +162,10 @@ type Deps = {
   mesh?: () => Mesh | null;
 };
 
+/** How many checks of one answer are remembered, and how many names of what failed. */
+const MOST_RAN = 12, MOST_NAMES = 5;
+/** Commands that change nothing. */
+const LOOKS = /^(?:ls|dir|cat|type|pwd|head|tail|wc|grep|rg|findstr|which|where|get-content|get-childitem|select-string|git (?:status|log|diff|show|blame))(?:\s|$)/i;
 const PACE_MS = 500;             // how often the screens hear how fast an answer is being written
 /** The longest video that can be asked for. */
 export const MOST_SECONDS = 10;
@@ -1047,6 +1059,28 @@ export class Jobs extends EventEmitter {
     job.notes = job.notes?.filter(n => n !== CHECKED && n !== TRIED);
   }
 
+  /** A check was run for an answer, by itself or by a helper. The same command again takes the place of the earlier run. */
+  saw(id: string | undefined, r: Omit<Ran, 'at'> & { at?: number }) {
+    const job = id ? this.live.get(id) : undefined; if (!job) return;
+    const short = (s: string, n: number) => { const t = s.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').trim(); return t.length > n ? `${t.slice(0, n)}...` : t; };
+    const names = r.names?.slice(0, MOST_NAMES).map(n => short(n, 100)), command = short(r.command, 160);
+    const all = [...(job.ran ?? []).filter(x => x.what !== r.what || (r.what !== 'page' && x.command !== command)), { ...r, command, names: names?.length ? names : undefined, at: r.at ?? Date.now() }];
+    // Too many: what is out of date goes first.
+    while (all.length > MOST_RAN) all.splice(Math.max(0, all.findIndex(x => x.stale)), 1);
+    job.ran = all;
+  }
+  /** A command ran for an answer. What it changed is not known, unless it is one that only looks, or a check that is remembered already. */
+  commanded(id: string | undefined, command: string) {
+    const job = id ? this.live.get(id) : undefined, bare = command.trim().replace(/\s+2>&1$/, '');
+    if (!job || (!/[;&|<>`$(\n]/.test(bare) && (LOOKS.test(bare) || job.ran?.some(r => !r.stale && r.command === command.trim())))) return;
+    job.commandAt = Date.now();
+  }
+  /** A file tool changed files for an answer: what was checked before says nothing about them any more. */
+  outdate(id: string | undefined, file: string) {
+    const job = id ? this.live.get(id) : undefined;
+    if (job?.ran?.length && counts(file, job)) job.ran = job.ran.map(r => ({ ...r, stale: true }));
+  }
+
   private story(job: Job): string {
     const bits: string[] = [];
     if (job.ranOn) bits.push('ran on ' + job.ranOn);
@@ -1163,7 +1197,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
+    const { messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, ran, commandAt, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial, ...(plan ? { plan } : {}) } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.finished.find(j => j.id === id); }

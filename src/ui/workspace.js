@@ -14,7 +14,7 @@ import { label, learned, widen } from './ws-learned.js';
 import { chatPicture } from './picture-keep.js';
 import { earlier, openOf, finishWords } from './ask-talk.js';
 import { askPictures, thumbs, withShots } from './ask-pictures.js';
-import { flowDesk, waysList, waysRow, wayChosen, wayOf, saysGo } from './ws-flow.js';
+import { flowDesk, waysList, waysRow, wayChosen, wayOf, saysGo, checkTold } from './ws-flow.js';
 import { teamDesk, noOnline } from './ws-team.js';
 import { splitter } from './splitter.js';
 import { need } from './page-settings.js';
@@ -27,6 +27,7 @@ import { tooSoon, EARLY_WORDS } from './stop-guard.js';
 import { openList, isOpen as listOpen } from './ws-palette.js';
 import { makeTests } from './ws-tests.js';
 import { makeReview } from './ws-review.js';
+import { reportCard } from './ws-report.js';
 import { pointChips, pointTake, pointClear } from './ws-point.js';
 
 let live = null, root = null, loaded = false, showing = null;   // showing: the workspace on screen ('' is the welcome)
@@ -1252,11 +1253,11 @@ async function showTests(run) {
 }
 
 /** What one answer changed, file by file, with "Put this file back". The Ask Atlas column opens it under an answer. */
-export function openReview(answer) {
+export function openReview(answer, path) {
   const key = `review:${answer}`, had = st.tabs.find(t => t.key === key);
   const review = had?.review || makeReview({ answer, ws: st.id, narrow: narrowReview, openFile, unsaved: p => st.tabs.some(t => t.dirty && t.path === p), changed: () => { lookAtDisk(0); loadGit().then(() => renderSide()); } });
   special({ key, type: 'review', title: 'Review', review });
-  return review.load();
+  return review.load(path);
 }
 const narrowReview = () => (els.view?.clientWidth || 0) < 1180;
 
@@ -1735,7 +1736,7 @@ function onAnswer(j) {
   turn.text = j.text ?? turn.text;
   turn.done = true; turn.tool = null; turn.toolKey = '';
   turn.ranOn = j.ranOn || '';
-  turn.notes = j.notes || [];
+  turn.notes = j.notes || []; turn.report = j.report || null;
   if (j.plan) turn.plan = j.plan;
   // The core knows every file it changed, also in folders that are not open here. What a command changed was found by looking.
   if (j.changes) { turn.canUndo = j.changes.length > 0; const known = new Set(j.changes.map(f => f.path)); turn.files = [...j.changes, ...(turn.files || []).filter(f => !known.has(f.path) && !f.path.endsWith('/'))]; }
@@ -1874,19 +1875,23 @@ function renderAskLog() {
     }
     // what stands under the words
     const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open]);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open, t.report || null]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
+      const rep = t.done ? t.report : null, pageOf = rep && !t.undone ? rep.changed.find(f => f.change !== 'deleted' && isPage(f.path))?.path : '';
+      const finish = open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open), true) }, label('check', 'Finish these', 15)) : null;
       swap(t.extraEl,
-        planLines(t.plan, t.done, open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open), true) }, label('check', 'Finish these', 15)) : null), t.done || (t.flow && t.helpers?.length && t.tool?.name === 'use_helpers' && t.tool.state !== 'asking') ? null : toolLine(t.tool), t.flow ? null : helperLines(t.helpers, companyOf), usedLine(t.used),
-        t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
+        rep ? null : planLines(t.plan, t.done, finish), t.done || (t.flow && t.helpers?.length && t.tool?.name === 'use_helpers' && t.tool.state !== 'asking') ? null : toolLine(t.tool), t.flow ? null : helperLines(rep ? t.helpers?.filter(p => !checkTold(p)) : t.helpers, companyOf), usedLine(t.used),
+        // Files, checks and the list stand together in the report. Without one, each stands for itself.
+        rep ? reportCard(rep, { ui: (t.repUi ||= {}), list: planLines(t.plan, true), finish, extra: (t.files || []).map(f => f.path).filter(p => !rep.changed.some(f => f.path === p || p === f.path + '/')), review: t.canUndo && (!t.undone || t.undone.again) ? p => openReview(t.jobId, p) : null }) : null,
+        !rep && t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),
           h('span', {}, f.change === 'made' ? 'Made ' : f.change === 'deleted' ? 'Deleted ' : 'Changed ', h('strong', { text: f.path })),
           f.change === 'deleted' || t.undone || f.path.endsWith('/') ? null : h('button', { type: 'button', class: 'linkish', 'data-key': 'made-open', onclick: () => openFile(f.path) }, 'Open'),
           isPage(f.path) && f.change !== 'deleted' && !t.undone ? h('button', { type: 'button', class: 'linkish', 'data-key': 'made-preview', onclick: () => openPreview(f.path) }, 'Preview') : null))) : null,
-        t.done && t.canUndo && (!t.undone || t.undone.again) && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'review-answer', onclick: () => openReview(t.jobId) }, label('eye', 'Review changes', 15)), h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', t.undone ? 'Try to undo the rest' : 'Undo these changes', 15))) : null,
+        t.done && t.canUndo && (!t.undone || t.undone.again) && canWrite() ? h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'btn small', 'data-key': 'review-answer', onclick: () => openReview(t.jobId) }, label('eye', 'Review changes', 15)), pageOf ? h('button', { type: 'button', class: 'btn small', 'data-key': 'made-preview', title: pageOf, onclick: () => openPreview(pageOf) }, label('window', 'Preview', 15)) : null, h('button', { type: 'button', class: 'btn small', 'data-key': 'undo-answer', onclick: e => undoAnswer(t, e.currentTarget) }, label('history', t.undone ? 'Try to undo the rest' : 'Undo these changes', 15))) : null,
         t.undone ? h('p', { class: 'hint', role: 'status', text: [t.undone.undone.length ? `Undone: ${t.undone.undone.join(', ')}.` : '', ...t.undone.left.map(l => `Left as it is: ${l.path}, because ${l.why}.`)].filter(Boolean).join(' ') }) : null,
         (t.pics || []).map(p => p.el),
-        t.done ? notesLines(t.notes) : null,
+        t.done ? notesLines(t.notes, !!rep) : null,
         t.note ? h('p', { class: 'hint', text: t.note }) : null,
         t.done ? routeLine(t.route) : null,
         t.done && !t.error && t.text ? h('div', { class: 'answer-foot' }, copyAnswer(t.text), t.jobId ? voteButtons(t.jobId, t.vote, v => { t.vote = v; }) : null) : null,

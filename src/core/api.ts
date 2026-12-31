@@ -2,6 +2,7 @@ import { PARTS } from './parts/index.ts';
 import { LOAN } from './split.ts';
 import { keptScript } from './parts/screens.ts';
 import type { Job } from './jobs.ts';
+import { reportOf } from './report.ts';
 // The local web address the window and the browser talk to. This machine only (127.0.0.1),
 // and every request needs the sign-in token.
 import http from 'node:http';
@@ -126,7 +127,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
   };
 
   /** A job as the screens see it, with the files its brain made for the owner. Files made for somebody else are theirs. */
-  const seen = (j: Job, withText = false) => ({ ...jobs.view(j, withText), files: core.handed.list(j.id, 'owner'), ...(withText && j.workspaceId ? { changes: core.answers.changes(j.id, j.workspaceId) } : {}) });
+  const seen = (j: Job, withText = false) => ({ ...jobs.view(j, withText), files: core.handed.list(j.id, 'owner'), ...(withText && j.workspaceId ? { changes: core.answers.changes(j.id, j.workspaceId), ...(j.result && !j.helperOf ? { report: reportOf(j, core.answers.review(j.id, j.workspaceId)) ?? undefined } : {}) } : {}) });
   const remembered = (id: string) => store.get<{ vram_mb: number }>('SELECT vram_mb FROM measured WHERE brain_id = ?', id)?.vram_mb;
   const state = () => {
     const g = governor.snapshot();

@@ -111,13 +111,17 @@ export async function filesNote(jobId, files) {
 /** In Try it there is no folder, so code is saved through the window's own save box. */
 export const saveCopy = { words: 'Save a copy as...', run(block, _btn, said) { const name = suggestName(block.language, block.before); downloadText(name, block.text); said.textContent = `Saved as a download named ${name}.`; } };
 
+/** Notes about how the work was checked. The report says all of them (src/core/report.ts). */
+const CHECKS = /^(?:a checker (?:tried|read) the work|the last check found problems|the check of the work did not finish|(?:some|all) tests of the project|it also passed tests written from your request)/i;
 /**
  * What the core noted about an answer, in plain words. "Left out some tools" gets a "Why?".
  * Notes that only say where the work ran are shown elsewhere and are passed over here.
+ * reported: a report stands above that says how the work was checked, so it is not said twice.
  */
-export function notesLines(notes) {
+export function notesLines(notes, reported = false) {
   const out = [];
   for (const n of notes || []) {
+    if (reported && CHECKS.test(n)) continue;
     const left = /^left out some tools to fit this model's memory:\s*(.+)$/i.exec(n);
     if (left) {
       const why = h('p', { class: 'answer-note-why', hidden: true, text: 'A model can only keep so much in mind at once, and describing each tool takes some of that room. To leave more room, switch off connectors you do not need on the Tools screen, or use a brain with more memory.' });

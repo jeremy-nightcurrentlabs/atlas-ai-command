@@ -22,7 +22,7 @@ export type Dict = Record<string, Said>;
 // both only the titles are taken.
 const CORE = ['adapters', 'parts/adapters', 'amd', 'api', 'catalog', 'chromium', 'connector-signin', 'connectors', 'content', 'core', 'door', 'email', 'github', 'governor', 'gpu', 'guards', 'heat', 'jobs', 'link', 'own-tools', 'people', 'phones', 'pool', 'reminders', 'safety', 'sealed',
   'split', 'startup', 'switch', 'tools/covers', 'tools/session', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'parts/self-check', 'parts/tuning', 'home/finds', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
-  'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'proof/strength'];
+  'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'proof/strength', 'report'];
 // These tell people things on the screens, and also hold what a model is told or what Atlas writes in a chat. NOT_SHOWN takes that out.
 const MIXED = ['channels/apps', 'channels/discord', 'channels/telegram', 'brains/online', 'brains/online-shared', 'flows', 'home/checkins', 'home/devices', 'home/memory', 'home/papers', 'home/pdf', 'home/routines', 'home/voice',
   ...['chat-apps', 'checkins', 'devices', 'files', 'flows', 'ide', 'memory', 'online', 'routines', 'team', 'voice'].map(f => 'parts/' + f)];

@@ -49,7 +49,7 @@ test('a plan, a yes, the work and its check: the work is the request the Workspa
     const r = await b.go(f.id, { plan: `My own plan ${write('steps.js', 'let n = 1;')} then say so` });
     assert.equal(r.status, 200, r.b.error); assert.equal(r.b.steps[0].state, 'done');
     const done = await b.at(f.id, 'done');
-    assert.equal(states(done), 'plan done, build done, check done'); assert.equal(done.steps[2].note, 'A helper read the work and found nothing wrong.'); assert.equal(done.steps[2].model, 'Coder');
+    assert.equal(states(done), 'plan done, build done, check done'); assert.equal(done.steps[2].note, 'A helper read the work and found nothing wrong, but did not try it.'); assert.equal(done.steps[2].model, 'Coder');
     assert.match(done.answer!, /^done: /); assert.ok(b.has('steps.js')); assert.match(done.plan!, /^My own plan/);
     const work = sent[1];
     assert.deepEqual([work.tools, work.check, work.space, work.workspaceId], [true, true, 'workspace', b.ws]);
@@ -102,7 +102,7 @@ test('a small wish is done at once, without a plan', async () => {
   try {
     const r = await b.start('build', `Change the title ${write('title.txt')}`);
     assert.equal(r.status, 200, r.b.error); assert.equal(r.b.steps[0].state, 'skipped'); assert.equal(r.b.steps[1].state, 'running');
-    const f = await b.at(r.b.id, 'done'); assert.ok(b.has('title.txt')); assert.equal(f.plan, undefined); assert.equal(f.steps[2].state, 'skipped'); assert.match(f.steps[2].note!, /Nobody checked this/);
+    const f = await b.at(r.b.id, 'done'); assert.ok(b.has('title.txt')); assert.equal(f.plan, undefined); assert.equal(f.steps[2].state, 'skipped'); assert.match(f.steps[2].note!, /No code changed, so there was nothing to check/);
   } finally { await b.close(); }
 });
 
@@ -281,5 +281,5 @@ test('how the check stands: only what was really seen counts', () => {
   const t = { touchedAny: ['a.js'] };
   assert.equal(checkAtEnd({}).state, 'skipped'); assert.match(checkAtEnd(t).note!, /Nobody checked/); assert.match(checkAtEnd({ ...t, notes: ['the check of the work did not finish'] }).note!, /^The check did not finish/); assert.equal(checkAtEnd({ ...t, verdict: 'good' }).state, 'done');
   assert.equal(checkAtEnd({ ...t, verdict: 'good', notes: ['some tests of the project still fail'] }).state, 'failed'); assert.equal(checkAtEnd({ ...t, notes: ['all tests of the project passed after the last change'] }).state, 'done');
-  assert.match(checkAtEnd({ ...t, verdict: 'good', plan: [{ what: 'a', done: false }] }).note!, /1 of 1 things on the list was not/); assert.equal(checkAtEnd({ ...t, verdict: 'problems' }).state, 'failed');
+  assert.match(checkAtEnd({ ...t, verdict: 'good', plan: [{ what: 'a', done: false }] }).note!, /Not confirmed: 1 of 1 thing on the list/); assert.equal(checkAtEnd({ ...t, verdict: 'problems' }).state, 'failed');
 });

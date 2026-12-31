@@ -124,3 +124,34 @@ dialog.confirm.ws-team-box { --box-w: 620px; }
   .ws-ways:not(.open) .is-more { display: inline-flex; }
   .ws-ways-more { display: none; }
 }
+
+/* the report under a finished answer (ws-report.js) */
+.ws-report { margin-top: 10px; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: var(--surface); font-size: 15px; line-height: 1.45; }
+.ws-report summary { display: flex; align-items: flex-start; gap: 9px; min-height: 44px; padding: 10px 12px; border-radius: var(--r-ctl); list-style: none; cursor: pointer; }
+.ws-report summary::-webkit-details-marker { display: none; }
+/* inside the frame, where nothing cuts it off */
+.ws-report summary:focus-visible { outline-offset: -3px; }
+.ws-report summary:hover { background: var(--surface-2); }
+.ws-rep-sign, .ws-rep-turn { flex: none; display: grid; place-items: center; height: 22px; color: var(--text-3); }
+.ws-report.good .ws-rep-sign { color: var(--go); }
+.ws-report.warn .ws-rep-sign { color: var(--pause); }
+.ws-report.bad .ws-rep-sign { color: var(--stop); }
+.ws-rep-head { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; overflow-wrap: anywhere; }
+.ws-rep-head strong { font-weight: 650; }
+.ws-rep-count, .ws-rep-how { color: var(--text-2); font-size: 14px; }
+.ws-report details[open] .ws-rep-turn .ico { transform: rotate(180deg); }
+.ws-rep-why { margin: -4px 0 0; padding: 0 12px 11px 38px; padding-inline: 38px 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.ws-report details[open] + .ws-rep-why { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.ws-rep-go { padding: 0 12px 12px 38px; padding-inline: 38px 12px; }
+.ws-rep-go .plan-finish { margin: 0; }
+.ws-rep-all { display: grid; gap: 12px; padding: 2px 12px 12px 38px; padding-inline: 38px 12px; }
+.ws-rep-part h4 { margin: 0 0 3px; font: 650 14px/1.4 var(--font-body); color: var(--text-2); }
+.ws-rep-part ul { margin: 0; padding: 0; list-style: none; }
+.ws-rep-part p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; }
+.ws-rep-part li { padding: 2px 0; overflow-wrap: anywhere; }
+.ws-rep-part li.ws-rep-file { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
+.ws-rep-file .linkish { text-align: start; overflow-wrap: anywhere; white-space: normal; }
+.ws-rep-part ul.ws-rep-names { margin-block: 2px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line-2); color: var(--text-2); font-size: 14px; }
+.ws-rep-cmd { display: block; color: var(--text-2); font-size: 13px; overflow-wrap: anywhere; }
+.ws-rep-all .plan { margin: 0; font-size: 15px; padding: 0; border: 0; background: none; }
+.ws-report + .row { margin-top: 10px; }
