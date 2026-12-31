@@ -248,8 +248,8 @@ be lent for 1 hour, for 8 hours, or until the owner turns it off. You see the an
 
 - Nothing is shared before the owner there says yes, and they can take it back at any moment.
 - A request waits for a day. You can take it back in the same box.
-- After a No, the same thing can't be asked again for an hour, and after three for a day.
-- A yes to "take my requests" opens that PC for everyone its owner lets in, not only for you. Atlas says so before the yes.
+- After a No, the same thing can't be asked again for an hour, and after three for a day. New requests for the same thing are taken three times an hour.
+- If that PC is paused or takes no requests from others, a yes opens it for everyone its owner lets in, not only for you. Atlas says so before the yes.
 - Both PCs must be linked already and need the version of Atlas that has this button.
 
 ### What is shared

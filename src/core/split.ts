@@ -160,7 +160,8 @@ export class Split extends EventEmitter {
     }
     return this.view();
   }
-  /** Its owner said yes to this PC asking for its card (asks.ts): it takes part from now on, and no PC that was not chosen does. */
+  /** Its owner said yes to this PC asking for its card (asks.ts): it takes part from now on, and no other PC
+   *  that was not chosen. With every PC of the pool ticked, PCs that are linked later take part too, as on the screen. */
   include(id: string) {
     const all = this.d.pool.ids(), now = !this.uses() ? [id] : this.picks()?.filter(x => all.includes(x)).concat(id) ?? null;
     this.set({ use: true, pcs: now && all.every(x => now.includes(x)) ? null : now });

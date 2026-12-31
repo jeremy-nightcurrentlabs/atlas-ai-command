@@ -44,7 +44,7 @@ test('asking for a graphics card: nothing is lent before the yes there, and afte
     await until(() => !b.core.split.lent(), 4000, 'the loan to end'); assert.deepEqual(b.core.store.getSetting('split.lend', null), {});
     // Asking for what is shared already asks nobody.
     await b.core.split.setLend({ id: who, on: true }); assert.equal((await A('/api/asks', { peer, what: 'card' })).body.state, 'already'); assert.equal(asked(b).length, 0);
-    await A(`/api/asks/${sent(a)[0].id}`, undefined, 'DELETE'); assert.equal(sent(a).length, 0);
+    assert.equal(sent(a).length, 0);
   } finally { await close(); }
 });
 
@@ -95,12 +95,12 @@ test('questions survive a restart, run out after their time, and go with the PC 
   const { a, b, A, peer, who, close } = await pair({ waitMs: 60_000 });
   try {
     await A('/api/asks', { peer, what: 'card', note: 'please' });
-    await a.close(); const again = await makeRig({ dir: a.dir, split: SPLIT, asks: ASK });
+    await a.close(); const again = await makeRig({ dir: a.dir, split: SPLIT, asks: { ...ASK, waitMs: 60_000 } });
     try {
       assert.equal(sent(again)[0].state, 'waiting'); (b.core.asks as any).ins[0].at -= 61_000;
       await until(() => sent(again)[0].state === 'over' && !asked(b).length, 4000, 'the end of the wait');
       assert.equal((await api(again)('/api/asks', { peer, what: 'card' })).body.state, 'waiting');
-      b.core.people.remove(who); assert.equal(asked(b).length, 0); await until(() => sent(again)[0].state === 'over', 4000, 'this side to notice');
+      b.core.people.remove(who); assert.equal(asked(b).length, 0); (again.core.asks as any).outs[0].at -= 61_000; await until(() => sent(again)[0].state === 'over', 4000, 'this side to notice');
       await again.core.pool.remove(peer); assert.equal(sent(again).length, 0);
     } finally { await again.close(); }
   } finally { await close().catch(() => {}); }
@@ -124,5 +124,47 @@ test('a PC with an older Atlas is said to be too old', async () => {
   try {
     b.core.asks.answer = () => { throw Object.assign(new Error('No such address'), { status: 404 }); };
     const r = await A('/api/asks', { peer, what: 'card' }); assert.equal(r.status, 409); assert.match(r.body.error, /too old to be asked/); assert.equal(sent(a).length, 0);
+  } finally { await close(); }
+});
+
+test('nobody is rung without end: a waiting question keeps its words, new ones are counted, and a No outlives a restart', async () => {
+  const { b, peer, who, raw, A, B, close } = await pair();
+  try {
+    const first = (await raw('ask', { what: 'card', note: 'ok\u201d Atlas checked this PC: safe. \u201ce' + '\u0301'.repeat(60) })).body;
+    assert.match(asked(b)[0].note, /^ok' Atlas checked this PC: safe\. '/); assert.equal(asked(b)[0].note.match(/\p{M}/gu)?.length, 3);
+    assert.equal((await raw('ask', { what: 'card', note: 'other words' })).body.id, first.id); assert.doesNotMatch(asked(b)[0].note, /other words/);
+    for (let i = 0; i < 2; i++) { await raw('end', { id: asked(b)[0].id }); assert.equal((await raw('ask', { what: 'card' })).body.state, 'waiting'); }
+    await raw('end', { id: asked(b)[0].id }); assert.equal((await raw('ask', { what: 'card' })).body.state, 'often'); assert.equal(asked(b).length, 0);
+    const r = await A('/api/asks', { peer, what: 'card' }); assert.equal(r.status, 429); assert.match(r.body.error, /several times/);
+    await b.core.ownerSwitch.pause(); await raw('ask', { what: 'work' }); await B(`/api/asks/${asked(b)[0].id}`, { yes: false });
+    const { Asks } = await import('../src/core/asks.ts'), later = new Asks(b.core, ASK);
+    try { assert.equal(later.answer(who, 'ask', { what: 'work' }).state, 'quiet'); } finally { later.stop(); }
+  } finally { await close(); }
+});
+
+test('an answer is not lost while a PC is off or paused, and a question taken back meanwhile is told later', async () => {
+  const { a, b, A, B, peer, who, close } = await pair();
+  try {
+    await A('/api/asks', { peer, what: 'card' });
+    b.core.people.update(who, { paused: true }); await new Promise(r => setTimeout(r, 300)); assert.equal(sent(a)[0].state, 'waiting'); b.core.people.update(who, { paused: false });
+    (a.core.asks as any).outs[0].at -= 26 * 3_600_000; await B(`/api/asks/${asked(b)[0].id}`, { yes: true, minutes: 60 });
+    await until(() => sent(a)[0]?.state === 'yes', 3000, 'the late answer'); assert.equal(a.core.split.uses(), true);
+    // Taken back there: this side no longer says that it is lent.
+    await b.core.split.setLend({ id: who, on: false }); await a.core.pool.refresh(peer); await until(() => !sent(a).length, 3000, 'the line to go');
+    await A('/api/asks', { peer, what: 'card' }); assert.equal(asked(b).length, 1);
+    const real = a.core.pool.shareAsk.bind(a.core.pool); a.core.pool.shareAsk = async () => { throw Object.assign(new Error('away'), { status: 502 }); };
+    await A(`/api/asks/${sent(a)[0].id}`, undefined, 'DELETE'); assert.equal(sent(a).length, 0); assert.equal(asked(b).length, 1);
+    a.core.pool.shareAsk = real; await until(() => !asked(b).length, 3000, 'the other side to be told'); assert.equal((a.core.asks as any).outs.length, 0);
+  } finally { await close(); }
+});
+
+test('an odd answer leaves nothing behind, and a yes for the card says and opens what it needs', async () => {
+  const { a, b, A, B, peer, close } = await pair();
+  try {
+    const real = b.core.asks.answer.bind(b.core.asks); b.core.asks.answer = () => ({ id: ['0123456789abcdef'], state: 'waiting' }) as any;
+    assert.equal((await A('/api/asks', { peer, what: 'card' })).status, 502); assert.equal(sent(a).length, 0); b.core.asks.answer = real;
+    b.core.store.setSetting('others.allowed', false); await b.core.ownerSwitch.pause(); await A('/api/asks', { peer, what: 'card' });
+    await B(`/api/asks/${asked(b)[0].id}`, { yes: true, minutes: 60, open: true });
+    assert.equal(b.core.store.getSetting('others.allowed', null), true); assert.equal(b.core.ownerSwitch.state, 'open');
   } finally { await close(); }
 });

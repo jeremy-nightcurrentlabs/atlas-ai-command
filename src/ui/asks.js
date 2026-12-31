@@ -65,24 +65,25 @@ async function say(q, body, buttons) {
 async function allow(q) {
   const pinFor = q.what === 'card' ? `lend this graphics card to ${q.name}` : `take requests from ${q.name}`;
   const post = async body => { try { await send(q, body, pinFor); } catch (e) { if (e.status === 404) { gone.add(q.id); draw(); } throw e; } };
+  // Neither the card nor an answer goes out while this PC is held or takes nothing from others, so a yes turns that on, and says so.
+  const words = [];
+  if (live.state?.switch?.state !== 'open') words.push('Atlas on this PC is paused or held. A yes opens it again, and work that waits here starts.');
+  if (live.state?.othersAllowed === false) words.push('This PC takes no requests from others now. A yes turns that on for every person and PC you let in, not only for this one.');
   if (q.what === 'card') {
-    const ok = await timeBox({
+    const open = words.length > 0, ok = await timeBox({
       kicker: 'Another PC asks to share', title: `Lend this graphics card to ${q.name}?`,
-      words: [`A part of a big model from ${q.name} then runs on this PC, while Atlas here is open.`, 'Your own work comes first: when it needs the card, Atlas takes it back.',
+      words: [...words, `A part of a big model from ${q.name} then runs on this PC, while Atlas here is open.`, 'Your own work comes first: when it needs the card, Atlas takes it back.',
         'Parts of their models are kept on this disk, up to 40 GB, so that they load faster the next time. They are deleted when you lend to nobody any more.'],
       riskTitle: 'Only for a PC you trust fully',
       risk: 'The program that does this was not made to stand up to a hostile owner: someone who controls that PC and means harm could use it to break into this one. Say yes only for your own PCs, or for someone you trust fully.',
       times: [{ minutes: 60, name: '1 hour', tag: 'Safest' }, { minutes: 480, name: '8 hours' }, { minutes: null, name: 'Always, until I turn it off' }], first: 60,
       after: 'You can stop lending at any moment on the Brains screen, under Across PCs.',
       okLabel: m => (m === null ? 'Yes, always' : m === 60 ? 'Yes, for 1 hour' : 'Yes, for 8 hours'),
-      send: minutes => post({ yes: true, minutes }),
+      send: minutes => post({ yes: true, minutes, open }),
     });
     if (ok) done(q, `Saved: ${q.name} may use this graphics card.`);
     return;
   }
-  const words = [];
-  if (live.state?.switch?.state !== 'open') words.push('Atlas on this PC is paused or held. A yes opens it again, and work that waits here starts.');
-  if (live.state?.othersAllowed === false) words.push('This PC takes no requests from others now. A yes turns that on for every person and PC you let in, not only for this one.');
   words.push(`You could see what ${q.name} sends, and its requests wait in line behind yours.`);
   if (!(await confirmBox(`Take requests from ${q.name}?`, words, 'Yes, take them', false))) return;
   try { await post({ yes: true }); done(q, `Saved: this PC takes requests from ${q.name}.`); }
@@ -130,11 +131,11 @@ export async function askBox({ peer = '', what = 'card' } = {}) {
       const go = h('button', { type: 'submit', class: 'btn primary', 'data-key': 'ask-go', disabled: !free(what), text: 'Send the request' });
       const form = h('form', { novalidate: '' },
         h('div', { class: 'field' }, h('label', { for: 'ask-pc', text: 'Which PC?' }), pc, p.reachable ? null : h('span', { class: 'hint', text: `${p.name} does not answer right now, so it cannot be asked.` })),
-        h('fieldset', { class: 'lift-times ask-what' }, h('legend', { text: 'What do you ask for?' }), CHOICES.map(([id, name, sub, has]) => {
+        h('fieldset', { class: 'lift-times share-what' }, h('legend', { text: 'What do you ask for?' }), CHOICES.map(([id, name, sub, has]) => {
           const w = waits(id), input = h('input', { type: 'radio', name: 'ask-what', value: id, checked: id === what && free(id), disabled: !free(id), 'data-key': 'ask-what-' + id });
           input.addEventListener('change', () => { what = id; });
           const back = w ? button('ask-back-' + id, 'small', 'Take it back', async b => { b.disabled = true; try { view = await api(`/api/asks/${w.id}`, { method: 'DELETE' }); } catch (e) { toast(e.message, true); } paint(); }) : null;
-          return h('div', { class: 'ask-row' }, h('label', { class: 'lift-time' }, input, h('span', {}, h('span', { text: name }), h('span', { class: 'check-sub', text: p.has[id] ? has : w ? 'You asked. It is waiting for an answer there.' : sub }))), back);
+          return h('div', { class: 'share-row' }, h('label', { class: 'lift-time' }, input, h('span', {}, h('span', { text: name }), h('span', { class: 'check-sub', text: p.has[id] ? has : w ? 'You asked. It is waiting for an answer there.' : sub }))), back);
         })),
         h('div', { class: 'field' }, h('label', { for: 'ask-note', text: 'A note for its owner (if you like)' }), words),
         what === 'card' && free('card') ? h('p', { class: 'row-sub', text: 'After a yes, big models here use that card by themselves. That PC is sent numbers and not your words, but a skilled owner there could work some of them out.' }) : null,
