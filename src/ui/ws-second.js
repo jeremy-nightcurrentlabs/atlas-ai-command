@@ -18,6 +18,8 @@ const REPAIR = [
   { id: 'ask', name: 'I choose what is repaired', sub: 'You tick the faults and press Repair.' },
   { id: 'self', name: 'Atlas repairs what was found', sub: 'Once for each piece of work. You can undo it.' },
 ];
+/** What the model wrote stays as it wrote it, in its own direction. */
+const SAID = { translate: 'no', dir: 'auto' };
 const WEIGHT = { breaks: ['Does not work', 'bad'], wrong: ['Wrong result', 'warn'], risk: ['Risky', 'warn'] };
 const STAND = { open: 'Not chosen', repairing: 'Being repaired', made: 'Changed as suggested', changed: 'The code there was changed', same: 'The code there is as it was', unknown: 'Look at this one yourself' };
 
@@ -158,7 +160,7 @@ export function secondDesk(o) {
                         { class: 'field' },
                         h('label', { for: 'second-budget', text: 'At most, in dollars a month' }),
                         h('input', { id: 'second-budget', type: 'number', min: 0, max: 10_000, step: 1, value: budget, 'data-key': 'second-budget', oninput: e => (budget = e.target.value) }),
-                        h('span', { class: 'hint', text: `For all projects together, for what Atlas sends by itself. So far this month: ${now.spent ? money(now.spent) : 'nothing'}. Where a company tells no price, Atlas sends at most 30 a day.` }),
+                        h('span', { class: 'hint', text: `For all projects together, for what Atlas sends by itself. So far this month: $${now.spent.toFixed(2)}. Where a company tells no price, Atlas sends at most 30 a day.` }),
                       )
                     : null,
                   pick('Afterwards', 'repair', REPAIR),
@@ -283,7 +285,7 @@ export function secondDesk(o) {
       return files(r);
     };
     return [
-      head('upload', '', r.online ? `Ready to send to ${r.model}` : `Ready for ${r.model}`, r),
+      head('upload', '', `Ready to send to ${r.model}`, r),
       h('p', { class: 'ws-second-line', text: r.online ? `Nothing has been sent yet. Your request, these files and the names of the other files of code would go to ${r.company}. ${costWords(r)}` : costWords(r) }),
       r.note ? h('p', { class: 'note warn', text: r.note }) : null,
       h(
@@ -309,7 +311,7 @@ export function secondDesk(o) {
     const [weight, tone] = WEIGHT[f.weight];
     const open = !r.repair && o.write();
     const body = [
-      h('span', { class: 'ws-second-title', text: f.title }),
+      h('span', { class: 'ws-second-title', ...SAID, text: f.title }),
       h('span', { class: `ws-second-tag ${tone}`, text: weight }),
       f.state !== 'open' || r.repair ? h('span', { class: 'ws-second-tag', text: STAND[f.state] }) : null,
       !f.placed ? h('span', { class: 'check-sub', text: 'Atlas could not find this place in your files, so it may be a mistake of the reviewer.' }) : null,
@@ -325,8 +327,8 @@ export function secondDesk(o) {
         { open: !!u[`open:${f.id}`], ontoggle: e => (u[`open:${f.id}`] = e.currentTarget.open) },
         h('summary', { 'data-key': `second-more:${f.id}` }, 'Where and why'),
         f.file ? h('p', {}, h('button', { type: 'button', class: 'linkish', 'data-key': `second-open:${f.id}`, translate: 'no', onclick: () => o.open(f.file, f.line), text: f.line ? `${f.file}:${f.line}` : f.file })) : null,
-        f.why ? h('p', { class: 'ws-second-text', text: f.why }) : null,
-        f.how ? h('p', { class: 'ws-second-text', text: f.how }) : null,
+        f.why ? h('p', { class: 'ws-second-text', ...SAID, text: f.why }) : null,
+        f.how ? h('p', { class: 'ws-second-text', ...SAID, text: f.how }) : null,
         f.exact ? f.edits.map(e => h('pre', { class: 'ws-second-edit', translate: 'no' }, e.old ? h('del', { text: e.old }) : null, e.new ? h('ins', { text: e.new }) : null)) : null,
       ),
     );
@@ -340,18 +342,18 @@ export function secondDesk(o) {
     const exact = r.findings.filter(f => f.exact).length;
     return [
       head(sign, tone, text, r),
-      opinion.summary ? h('p', { class: 'ws-second-text', text: opinion.summary }) : null,
+      opinion.summary ? h('p', { class: 'ws-second-text', ...SAID, text: opinion.summary }) : null,
       opinion.cut ? h('p', { class: 'note warn', text: 'The answer ended in the middle, so there may be more.' }) : null,
-      missing.length && !r.findings.length ? h('ul', { class: 'ws-second-missing' }, missing.map(w => h('li', { text: w.why ? `${w.what}: ${w.why}` : w.what }))) : null,
+      missing.length && !r.findings.length ? h('ul', { class: 'ws-second-missing' }, missing.map(w => h('li', { ...SAID, text: w.why ? `${w.what}: ${w.why}` : w.what }))) : null,
       r.findings.length ? h('ul', { class: 'ws-second-found', 'aria-label': 'What was found' }, r.findings.map(f => findingRow(r, f))) : null,
       opinion.missing.length ? h('p', { class: 'hint' }, 'To be sure, it would also need to see: ', h('span', { translate: 'no', text: opinion.missing.join(', ') })) : null,
       r.note ? h('p', { class: 'note warn', text: r.note }) : null,
       r.repair
         ? h('p', { class: 'hint', role: 'status', text: r.repair.state === 'running' ? 'The repair is under way below.' : r.repair.state === 'done' ? 'The repair has ended. See below how it stands.' : 'The repair ended early. See below how far it came.' })
         : r.findings.length && o.write()
-          ? h('div', { class: 'row wrap' }, button('', 'second-repair', n === 1 ? 'Repair this one' : `Repair these ${n}`, b => repair(r, b), { disabled: !n }), exact ? h('span', { class: 'hint', text: `Atlas makes ${plural(exact, 'change')} itself, word for word. Your model checks them and does the rest.` }) : null)
+          ? h('div', { class: 'row wrap' }, button('', 'second-repair', 'Repair the chosen faults', b => repair(r, b), { disabled: !n }), exact ? h('span', { class: 'hint', text: `Atlas makes ${plural(exact, 'change')} itself, word for word. Your model checks them and does the rest.` }) : null)
           : null,
-      h('p', { class: 'hint' }, r.online && r.cost !== undefined ? `It cost ${money(r.cost)}. ` : '', 'This is the opinion of a model, not a proof. ', link('second-words', r.online ? 'What was sent' : 'What it was shown', b => words(r, b))),
+      h('p', { class: 'hint' }, r.online && r.cost !== undefined ? `It cost ${money(r.cost)}. ` : '', 'This is the opinion of a model, not a proof. ', link('second-words', 'What was sent', b => words(r, b))),
     ];
   }
 

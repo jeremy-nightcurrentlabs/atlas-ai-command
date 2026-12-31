@@ -37,6 +37,6 @@ dialog.confirm.ws-second-box { --box-w: 640px; }
 .ws-second-rest h3, .ws-second-words h3 { margin: 10px 0 0; font: 650 16px/1.35 var(--font-body); }
 .ws-second-rest .option { min-height: 0; padding: 11px 10px 11px 38px; padding-inline: 38px 10px; }
 .ws-second-rest .option::before { inset-inline-start: 11px; top: 13px; }
-.ws-second-rest .option-name { font-size: 15px; }
+.ws-second-rest .option-name { font-size: 15px; overflow-wrap: anywhere; hyphens: auto; }
 .ws-second-rest .option-sub { display: block; color: var(--text-2); font-size: 14px; }
 .ws-second-words pre { max-height: 28vh; margin: 8px 0 0; padding: 10px 12px; overflow: auto; border-radius: var(--r-ctl); background: var(--inset); font: 500 13px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }

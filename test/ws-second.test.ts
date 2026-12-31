@@ -37,5 +37,7 @@ test('the live news reaches the screen, and nothing a model said is written into
   const app = read('app.js');
   assert.match(app, /'second-look': \[\]/);
   assert.match(app, /for \(const ev of \[[^\]]*'second-look'/);
+  // Words of a model are not put through the translator of the screens.
+  for (const said of ['f.title', 'f.why', 'f.how', 'opinion.summary', 'w.why']) assert.match(read('ws-second.js'), new RegExp(String.raw`\.\.\.SAID, text: ${said.replace('.', '\\.')}\b`));
   assert.doesNotMatch(read('ws-second.js'), /innerHTML|insertAdjacentHTML|outerHTML/);
 });

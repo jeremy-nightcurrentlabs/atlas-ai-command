@@ -111,7 +111,7 @@ function install(d: PartDeps) {
   const reason = (r: Review, no: string) => `"${r.model}" cannot be asked, because ${no}.`;
 
   const prepare = async (answer: string, ws: string, by: 'you' | 'atlas', goal = ''): Promise<Review> => {
-    const s = get(ws), b = s.brain ? brains.get(s.brain) : undefined; if (!b) throw fail(409, 'Choose first who gives the second opinion.');
+    const s = get(ws), b = s.brain ? brains.get(s.brain) : undefined; if (!b) throw fail(409, 'Choose who gives the second opinion');
     const was = did.get(answer); if (was && was.ws !== ws) throw fail(404, 'That answer is not from this workspace');
     if (jobs.live.has(answer) || jobs.held.has(answer)) throw fail(409, 'Atlas is still at work on this. Wait until it is finished.');
     const words = was?.goal || goal; if (!words) throw fail(409, 'Atlas does not know any more what was asked for here, so nobody can judge it.');
@@ -139,11 +139,12 @@ function install(d: PartDeps) {
     const back = (status: number, why: string) => { r.state = 'ready'; tell(r); return fail(status, why); };
     try { await build(r); } catch (e) { throw back((e as { status?: number }).status ?? 500, (e as Error).message); }
     if (r.print !== shown) throw back(409, 'Files changed since this was put together, so nothing was sent. Look at it once more, then send it.');
+    const { text } = r.pack;       // exactly what the mark stands for, whatever happens while the switches are looked at
     if (!r.files.some(f => f.why === 'changed' && f.send !== 'no')) throw back(409, 'No changed file is left in it, so there is nothing to look at.');
     const no = await core.parts.team.blocked(r.workspaceId, r.brainId, ownCtx(r)); if (no) throw back(409, reason(r, no));
     if ((r.state as string) !== 'sending') return;      // stopped meanwhile
     let job: Job;
-    try { job = jobs.submitText({ brainId: r.brainId, space: 'workspace', here: true, messages: [{ role: 'system', content: ORDER }, { role: 'user', content: r.pack.text }] }); } catch (e) { throw back(409, (e as Error).message); }
+    try { job = jobs.submitText({ brainId: r.brainId, space: 'workspace', here: true, messages: [{ role: 'system', content: ORDER }, { role: 'user', content: text }] }); } catch (e) { throw back(409, (e as Error).message); }
     r.jobId = job.id;
     if (r.online) {
       const s = spent(); store.setSetting(SPENT, { ...s, n: s.n + 1 });
@@ -262,23 +263,23 @@ function install(d: PartDeps) {
       const b = await readJson(req), w = place(m[1]), was = get(w.id), next = { ...was };
       if (!b || typeof b !== 'object' || Array.isArray(b)) throw fail(400, 'Choose who gives the second opinion');
       if (b.brain !== undefined) { if (b.brain !== '' && !(await core.parts.team.choices()).some((c: { id: string }) => c.id === b.brain)) throw fail(400, 'Choose one of the models in the list'); next.brain = b.brain; }
-      if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose when the second opinion is asked for'); next.when = b.when; }
-      if (b.send !== undefined) { if (!SEND.includes(b.send)) throw fail(400, 'Choose whether Atlas asks before it sends'); next.send = b.send; }
-      if (b.repair !== undefined) { if (!REPAIR.includes(b.repair)) throw fail(400, 'Choose who picks what is repaired'); next.repair = b.repair; }
+      if (b.when !== undefined) { if (!WHEN.includes(b.when)) throw fail(400, 'Choose who gives the second opinion'); next.when = b.when; }
+      if (b.send !== undefined) { if (!SEND.includes(b.send)) throw fail(400, 'Choose who gives the second opinion'); next.send = b.send; }
+      if (b.repair !== undefined) { if (!REPAIR.includes(b.repair)) throw fail(400, 'Choose who gives the second opinion'); next.repair = b.repair; }
       if (b.never !== undefined) next.never = names(b.never);
       const most = b.budget; if (most !== undefined && !(typeof most === 'number' && most >= 0 && most <= 10_000)) throw fail(400, 'Type an amount in dollars, from 0 to 10,000');
       // "Always" lets code leave this PC without a question, so it needs the PIN, and so does every choice made while it holds. So does more money.
       if (next.send === 'always' || (most !== undefined && most > budget())) pin(req);
       if (most !== undefined && most !== budget()) { store.setSetting(BUDGET, most); store.logChange('owner', `Second opinions that Atlas sends by itself: at most $${most} a month`, null, null); }
       put(w.id, next);
-      if (was.brain !== next.brain || was.send !== next.send || was.when !== next.when) store.logChange('owner', `Second opinion in the project "${w.name}": ${next.brain ? `by "${brains.get(next.brain)?.row.name}", ${{ button: 'when you press the button', unsure: 'after work Atlas could not confirm itself', after: 'after every coding task' }[next.when]}, ${next.send === 'always' ? 'sent without asking' : 'Atlas asks before it sends'}` : 'nobody'}`, null, null);
+      if (was.brain !== next.brain || was.send !== next.send || was.when !== next.when) store.logChange('owner', `Second opinion in the project "${w.name}": ${next.brain ? `by "${brains.get(next.brain)?.row.name}", ${next.send === 'always' ? 'sent without asking' : 'Atlas asks before it sends'}` : 'nobody'}`, null, null);
       // A package that waits was made for the model that was chosen then.
       if (was.brain !== next.brain) for (const r of [...all.values()]) if (r.workspaceId === w.id && r.state === 'ready') stop(r);
       d.changed(); return page(w.id);
     },
     // { answer, goal? } goal: only used when Atlas does not know any more what was asked for.
     [`POST /api/second-look/${W}`]: async (req, _r, _u, m) => {
-      const b = await readJson(req), w = place(m[1]); if (typeof b?.answer !== 'string' || !/^[\w-]{1,64}$/.test(b.answer)) throw fail(400, 'Choose the answer to look at');
+      const b = await readJson(req), w = place(m[1]); if (typeof b?.answer !== 'string' || !/^[\w-]{1,64}$/.test(b.answer)) throw fail(400, 'That answer is not from this workspace');
       return view(await prepare(b.answer, w.id, 'you', typeof b.goal === 'string' ? b.goal.trim().slice(0, 20_000) : ''));
     },
     /** Word for word what is sent. */
@@ -291,7 +292,7 @@ function install(d: PartDeps) {
       await build(r); r.note = undefined; tell(r); return view(r);
     },
     // { print } the mark of the package that was on the screen: only that one is sent.
-    [`POST ${R}/send`]: async (req, _r, _u, m) => { const b = await readJson(req), r = one(m[1]); if (typeof b?.print !== 'string') throw fail(400, 'Look at what is sent first'); r.by = 'you'; r.ctx = {}; await send(r, b.print); return view(r); },
+    [`POST ${R}/send`]: async (req, _r, _u, m) => { const b = await readJson(req), r = one(m[1]); if (typeof b?.print !== 'string') throw fail(400, 'What would be sent is different from what you saw. Look at it once more.'); r.by = 'you'; r.ctx = {}; await send(r, b.print); return view(r); },
     [`POST ${R}/stop`]: (_q, _r, _u, m) => { const r = one(m[1]); stop(r); return view(r); },
     // { findings: ids, brainId? }
     [`POST ${R}/repair`]: async (req, _r, _u, m) => { const b = await readJson(req), r = one(m[1]), job = repair(r, names(b?.findings ?? []), typeof b?.brainId === 'string' && b.brainId ? b.brainId : undefined); return { jobId: job.id, model: job.brainName, review: view(r) }; },

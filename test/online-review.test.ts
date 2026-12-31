@@ -87,7 +87,9 @@ async function bench() {
   const call = async (method: string, at: string, body?: object, ticket?: string) => { const r = await fetch(`${core.url}/api/second-look/${at}`, { method, headers: { Authorization: 'Bearer ' + core.token, 'Content-Type': 'application/json', ...(ticket ? { 'X-Atlas-Unlock': ticket } : {}) }, body: body && JSON.stringify(body) }); return { status: r.status, body: await r.json() as any }; };
   const ok = async (method: string, at: string, body?: object) => { const r = await call(method, at, body); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
   const write = (name: string, content: string) => `use write_file ${JSON.stringify({ path: name, content })}`;
-  const work = async (content = write('a.js', A)) => { const j = await finished(core, core.jobs.submitText({ brainId: main, messages: [{ role: 'user', content }], tools: true, workspaceId: ws, space: 'workspace' }).id); assert.equal(j.result, 'ok', j.detail); assert.ok(j.touchedAny?.length, 'it wrote no file: ' + j.partial); return j; };
+  const once = (content: string) => finished(core, core.jobs.submitText({ brainId: main, messages: [{ role: 'user', content }], tools: true, workspaceId: ws, space: 'workspace' }).id);
+  // Between choosing a free port and the engine taking it, another program can take it (seen about once in 700 starts with ten tests side by side). Then no work was done, so it is started again.
+  const work = async (content = write('a.js', A)) => { let j = await once(content); if (/stopped while starting/.test(j.detail ?? '')) j = await once(content); assert.equal(j.result, 'ok', j.detail); assert.ok(j.touchedAny?.length, 'it wrote no file: ' + j.partial); return j; };
   const reviews = async () => (await ok('GET', ws)).reviews as any[], state = async (id: string) => (await reviews()).find(r => r.id === id);
   const done = async (id: string) => { await until(async () => (await state(id))?.state !== 'sending', 8000, 'the opinion'); return state(id); };
   return { far, core, dir, ws, main, big, call, ok, work, write, reviews, state, done, close: async () => { await rig.close(); far.close(); } };
@@ -134,6 +136,21 @@ test('private files never go, a file taken out stays here, and a change after th
     const all = b.far.got[0].messages[1].content.split('# The files')[1]; assert.equal(b.far.got.length, 1); assert.match(all, /\/\/ mine/); for (const no of ['other-secret', 'very-secret', 'let plan', 'Ada,12', 'Adding is done']) assert.ok(!all.includes(no), no);
     assert.deepEqual((await b.ok('GET', b.ws)).settings.never, ['README.md']);
     const only = await b.ok('POST', b.ws, { answer: job.id }), none = await b.ok('POST', `of/${only.id}/files`, { off: ['a.js', 'b.js'] }); assert.equal((await b.call('POST', `of/${only.id}/send`, { print: none.print })).status, 409);
+  } finally { await b.close(); }
+});
+
+test('files that change all the time while it is sent: what goes out is always, letter for letter, what was shown under that mark', async () => {
+  const b = await bench();
+  try {
+    await b.ok('PUT', b.ws, { brain: b.big }); const job = await b.work(); let n = 0, on = true;
+    const storm = (async () => { while (on) { fs.writeFileSync(path.join(b.dir, 'a.js'), `${A}// ${++n}\n`); await sleep(n * 7 % 60); } })(), shown: string[] = []; let refused = 0;
+    try {
+      for (let i = 0; i < 25; i++) {
+        const r = await b.ok('POST', b.ws, { answer: job.id }), { text } = await b.ok('GET', `of/${r.id}/text`), sent = await b.call('POST', `of/${r.id}/send`, { print: r.print });
+        if (sent.status === 200) { shown.push(text); assert.equal((await b.done(r.id)).state, 'done'); } else { assert.equal(sent.status, 409); assert.match(sent.body.error, /nothing was sent|different from what you saw/); refused++; }
+      }
+    } finally { on = false; await storm; }
+    assert.ok(shown.length && refused, `${shown.length} sent, ${refused} refused`); assert.deepEqual(b.far.got.map(g => g.messages[1].content), shown);
   } finally { await b.close(); }
 });
 
