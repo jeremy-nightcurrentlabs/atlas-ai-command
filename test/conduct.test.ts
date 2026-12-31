@@ -97,7 +97,7 @@ async function bench(o: { dir?: string; project?: string; strength?: string } = 
 const partOf = (t: string) => Number(/YOUR PART, (\d)/.exec(t)![1]);
 /** The file each part writes, and a check for every sentence of it. The first sentence of the request is a wish too. */
 const FILE: Record<string, string> = { 1: 'a.txt', 2: 'b.txt', 3: 'c.txt' }, TEXT: Record<string, string> = { 1: 'small one two', 2: 'three four', 3: 'five six' };
-const checks = (t: string) => JSON.stringify({ checks: [...t.slice(t.indexOf('Check these sentences')).matchAll(/^(\d+)\. /gm)].map(m => { const n = Number(m[1]); return { wish: n, program: [`run cat ${n <= 3 ? 'a.txt' : n <= 5 ? 'b.txt' : 'c.txt'}`, `says ${NAMES[n]}`] }; }) });
+const checks = (t: string) => JSON.stringify({ checks: [...t.slice(t.indexOf('Check these sentences'), t.indexOf('A check has one of')).matchAll(/^(\d+)\. /gm)].map(m => { const n = Number(m[1]); return { wish: n, program: [`run cat ${n <= 3 ? 'a.txt' : n <= 5 ? 'b.txt' : 'c.txt'}`, `says ${NAMES[n]}`] }; }) });
 const usual = (kind: string, t: string): Say => (kind === 'plan' ? PLAN.replace('[6]', '[6, 7]') : kind === 'check' ? checks(t) : kind === 'build' ? [[FILE[partOf(t)], TEXT[partOf(t)]]] : kind === 'weigh' ? 'NO' : 'There it is.');
 
 test('a large request is planned, built part by part with fresh memories, tried by Atlas, and answered once', async () => {
