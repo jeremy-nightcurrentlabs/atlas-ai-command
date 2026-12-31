@@ -129,8 +129,8 @@ function install(d: PartDeps) {
         const text = await write(sound, gone.signal); return { text, silent: !text };
       } catch (e) { if (e instanceof VoiceError) throw d.fail(e.status, e.message); throw e; } finally { busy = false; }
     },
-    'POST /api/home-voice/talker/get': (req: any) => {
-      d.pin(req); if (!talker.view().possible) throw d.fail(400, 'There is no voice for this kind of PC.'); if (!core.safety.modelDownloads()) throw d.fail(409, 'Downloads are turned off. You can turn them on in the settings.');
+    'POST /api/home-voice/talker/get': async (req: any) => {
+      d.pin(req); if ((await d.readJson(req))?.agreed !== true) throw d.fail(400, 'Agree to the rules of this voice first.'); if (!talker.view().possible) throw d.fail(400, 'There is no voice for this kind of PC.'); if (!core.safety.modelDownloads()) throw d.fail(409, 'Downloads are turned off. You can turn them on in the settings.');
       void talker.install().then(() => { core.store.logChange('owner', 'Voice installed', null, null); d.changed(); }, () => { /* said in the view */ }); return view();
     },
     'POST /api/home-voice/talker/stop': () => { talker.cancel(); return view(); },

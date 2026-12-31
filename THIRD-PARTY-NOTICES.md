@@ -59,12 +59,13 @@ One is offered by a button of its own, for talking to Atlas: Parakeet TDT 0.6B v
 Source: <https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3>. NVIDIA does not endorse Atlas or that form.
 
 Another one is offered in the same way, as the voice Atlas answers with: Supertonic 3, made by Supertone Inc. The model is
-under the OpenRAIL-M licence, which stands on the page named below and has rules about what
-it may not be used for, for example to deceive or to harm people. They hold for everybody who uses the voice, so read them
-first. The code that came with the model is under the MIT licence (Copyright (c) 2025 Supertone Inc.), and its text is kept
-beside the model. It is downloaded in the form the sherpa-onnx project made of it (ONNX, 8 bits).
-Source: <https://huggingface.co/Supertone/supertonic-3>. Its makers have since closed the project and name
-<https://huggingface.co/supertone-oss-archive/supertonic-3> as the place of the licence. Supertone does not endorse Atlas or that form.
+under the BigScience Open RAIL-M licence of August 18, 2022 (OpenRAIL-M). It allows use in a business and in products that are sold, and has
+rules about what the voice may not be used for (its paragraph 5 and Attachment A). They hold for everybody who uses the voice
+or passes it on, so Atlas asks you to agree to them before the download. The whole text comes with Atlas:
+[src/ui/licences/supertonic-3.txt](src/ui/licences/supertonic-3.txt). The code that came with the model is under the MIT
+licence (Copyright (c) 2025 Supertone Inc.), and its text is kept beside the model. The files are downloaded in the form the
+sherpa-onnx project made of them (ONNX, 8 bits). Supertone has ended its work on the model and keeps it in an archive.
+Source: <https://huggingface.co/supertone-oss-archive/supertonic-3>. Supertone does not endorse Atlas or that form.
 
 ## Names
 

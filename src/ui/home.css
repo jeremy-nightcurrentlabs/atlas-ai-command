@@ -440,6 +440,7 @@ button.live-go { white-space: nowrap; }
 .live-says.mine { color: var(--text-2); }
 .live-who { margin-inline-end: 8px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
 .live-help { color: var(--text-2); }
+.voice-licence { max-height: 38vh; margin-top: 8px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.5; user-select: text; }
 .live-where { margin-top: 6px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
 .live-note { margin-top: 4px; font-size: 14px; line-height: 1.45; color: var(--pause); }
 .live-acts { display: flex; flex-wrap: wrap; gap: 8px; }

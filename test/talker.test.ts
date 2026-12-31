@@ -106,9 +106,10 @@ test('the page gets it, hears it while Atlas listens, and is told plainly what i
     let r = await say({ text: 'Hello.' }); assert.equal(r.status, 409); assert.equal(r.body.code, 'none'); assert.equal(r.body.error, 'The voice of Atlas is not on this PC yet.');
     let v = (await call('/api/home-voice')).body; assert.deepEqual(v.settings, START); assert.equal(v.settings.speaker, 0); const { speakers, languages, ...t } = v.talker; assert.deepEqual(speakers, SPEAKERS); assert.deepEqual(languages, LANGUAGES);
     assert.deepEqual(t, { possible: true, installed: false, loaded: false, name: 'Tiny', licence: 'none', bytes: PACKED.length, doing: '', percent: null, problem: '' });
-    rig.core.store.setSetting('safety.modelDownloads', false); r = await call('/api/home-voice/talker/get', {}); assert.equal(r.status, 409); assert.match(r.body.error, /turned off/); assert.deepEqual(m.seen, []); rig.core.store.setSetting('safety.modelDownloads', true);
-    assert.equal((await call('/api/home-voice/talker/get', {})).status, 200); assert.equal((await call('/api/home-voice/talker/stop', {})).status, 200); await until(async () => !(await call('/api/home-voice')).body.talker.doing); assert.match((await call('/api/home-voice')).body.talker.problem, /was stopped/);
-    await call('/api/home-voice/talker/get', {}); await call('/api/home-voice/get', {}); await until(async () => { v = (await call('/api/home-voice')).body; return v.talker.installed && v.own.installed && !v.talker.doing && !v.own.doing; }); assert.equal(v.talker.problem, '');
+    rig.core.store.setSetting('safety.modelDownloads', false); r = await call('/api/home-voice/talker/get', { agreed: true }); assert.equal(r.status, 409); assert.match(r.body.error, /turned off/); assert.deepEqual(m.seen, []); rig.core.store.setSetting('safety.modelDownloads', true);
+    assert.equal((await call('/api/home-voice/talker/get', {})).status, 400, 'the rules of its licence come first'); const l = await (await raw('/licences/supertonic-3.txt')).text(); assert.match(l, /Use Restrictions/); assert.match(l, /irrevocable/);
+    assert.equal((await call('/api/home-voice/talker/get', { agreed: true })).status, 200); assert.equal((await call('/api/home-voice/talker/stop', {})).status, 200); await until(async () => !(await call('/api/home-voice')).body.talker.doing); assert.match((await call('/api/home-voice')).body.talker.problem, /was stopped/);
+    await call('/api/home-voice/talker/get', { agreed: true }); await call('/api/home-voice/get', {}); await until(async () => { v = (await call('/api/home-voice')).body; return v.talker.installed && v.own.installed && !v.talker.doing && !v.own.doing; }); assert.equal(v.talker.problem, '');
     await until(() => events.some(e => e.installed && !e.doing), 3000, 'the screens to be told'); assert.deepEqual(events.at(-1).speakers, SPEAKERS);
     // Loaded together only when a live conversation begins.
     await call('/api/home-voice/warm', {}); v = (await call('/api/home-voice')).body; assert.equal(v.talker.loaded, false); assert.equal(v.own.loaded, true); v = (await call('/api/home-voice/warm', { live: true })).body; assert.equal(v.talker.loaded, true);
@@ -139,6 +140,6 @@ test('the page gets it, hears it while Atlas listens, and is told plainly what i
 test('the real one is pinned file by file, and named with its maker and its rules', () => {
   assert.ok(TALKER.url.startsWith('https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/')); for (const x of [TALKER, ...Object.values(TALKER.files)]) { assert.match(x.sha256, /^[0-9a-f]{64}$/); assert.ok(x.bytes > 0); }
   assert.equal(Object.keys(TALKER.files).length, 8); assert.ok(TALKER.files.LICENSE, 'the licence of the code stays beside it');
-  const n = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8'); for (const w of ['Supertonic 3', 'Supertone Inc.', 'OpenRAIL-M', 'huggingface.co/Supertone/supertonic-3', 'may not be used for']) assert.ok(n.includes(w), w);
+  const n = fs.readFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8'); for (const w of ['Supertonic 3', 'Supertone Inc.', 'OpenRAIL-M', 'huggingface.co/supertone-oss-archive/supertonic-3', 'may not be used for']) assert.ok(n.includes(w), w);
   const app = fs.readFileSync(path.join(ROOT, 'src/ui/app.js'), 'utf8'); assert.match(app, /talker: \[\]/); assert.match(app, /'talker'/);
 });

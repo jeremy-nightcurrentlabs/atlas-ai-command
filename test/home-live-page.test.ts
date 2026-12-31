@@ -178,6 +178,6 @@ test('what is offered when something is missing', () => {
 });
 
 test('the page asks for nothing outside, and never uses the speech recognition of the browser', () => {
-  for (const f of ['home-live.js', 'home-live-turns.js', 'home-live-voice.js', 'home-voice.js']) { const t = fs.readFileSync(path.join(ROOT, 'src/ui', f), 'utf8'); assert.ok(!/https?:|SpeechRecognition\b|innerHTML|insertAdjacentHTML/.test(t), f); for (const [, p] of t.matchAll(/(?:fetch|api)\('([^']+)'/g)) assert.match(p, /^\/api\//); }
+  for (const f of ['home-live.js', 'home-live-turns.js', 'home-live-voice.js', 'home-voice.js']) { const t = fs.readFileSync(path.join(ROOT, 'src/ui', f), 'utf8'); assert.ok(!/https?:|SpeechRecognition\b|innerHTML|insertAdjacentHTML/.test(t), f); for (const [, p] of t.matchAll(/(?:fetch|api)\('([^']+)'/g)) assert.match(p, /^\/(?:api\/|licences\/supertonic-3\.txt$)/); }
   assert.match(fs.readFileSync(path.join(ROOT, 'src/ui/home-voice.js'), 'utf8'), /echoCancellation: true, noiseSuppression: true, autoGainControl: true/);
 });

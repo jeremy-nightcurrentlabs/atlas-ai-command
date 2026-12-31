@@ -217,7 +217,19 @@ function startTalk() { begin = true; if (location.hash === HERE) news(); else lo
 
 /** The two helpers of Atlas on the processor: one that writes down speech, and one that speaks. */
 const change = async (path, opts) => { const v = await api('/api/home-voice/' + path, { method: 'POST', body: {}, ...opts }); asked++; view = v; news(); };
-export const getEars = () => change('get', { pinFor: 'download speech to text' }), getVoice = () => change('talker/get', { pinFor: 'download the voice of Atlas' });
+export const getEars = () => change('get', { pinFor: 'download speech to text' });
+/** Shown here and not in a window of its own: the app would hand that to a browser, which is not signed in. */
+function wholeLicence() {
+  const text = h('pre', { class: 'voice-licence', translate: 'no', tabindex: '0' }), box = h('details', {}, h('summary', { 'data-key': 'voice-licence', text: 'Read the whole licence' }), text);
+  box.addEventListener('toggle', async () => { if (!box.open || text.textContent) return; try { const r = await fetch('/licences/supertonic-3.txt', { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); text.textContent = await r.text(); } catch { box.open = false; toast('Atlas is not answering. Is it still running?', true); } });
+  return box;
+}
+/** The licence of the voice asks that everybody who uses it agrees to its rules, and is given the whole text. */
+export const agreeToVoice = () => confirmBox('The rules of this voice', [
+  'This voice is Supertonic 3 by Supertone Inc. It is free, also for a business, under the OpenRAIL-M licence. Everybody who uses it has to keep to the rules of that licence.',
+  'For example, do not use it to break the law, to deceive or harass people, to pass it off as a real person who did not agree, for medical advice, or for decisions about the rights of somebody. When others hear it, tell them that a computer speaks.',
+  wholeLicence()], 'Agree and download', false);
+export const getVoice = async (agreed = false) => { if (agreed || await agreeToVoice()) await change('talker/get', { body: { agreed: true }, pinFor: 'download the voice of Atlas' }); };
 export const stopEars = () => change('get/stop', { noPin: true }), stopVoice = () => change('talker/stop', { noPin: true });
 const getOwn = btn => act(btn, getEars), stopOwn = btn => act(btn, stopEars);
 export const far = o => (o.doing === 'download' ? `Downloading speech to text: ${o.percent ?? 0}% of ${bytes(o.bytes)}` : o.doing === 'unpack' ? `Unpacking speech to text: ${o.percent ?? 0}%. This takes a minute or two.` : 'Checking the download...');
@@ -320,7 +332,7 @@ function ownSpeech() {
   if (o.installed) return h('p', { class: 'hint voice-own' }, `The voice of Atlas (${o.name}, ${o.licence}) speaks ${o.languages?.length ?? 31} languages, on the processor of this PC. `, h('button', { type: 'button', class: 'linkish', 'data-key': 'voice-talker-off', onclick: async e => { const b = e.currentTarget; if (await confirmBox('Remove the voice of Atlas?', ['A live conversation then needs a voice of this computer, or you download this one again.'], 'Remove it', false)) await act(b, () => change('talker/remove', { pinFor: 'remove the voice of Atlas' })); } }, 'Remove it'));
   return h('div', { class: 'voice-own' }, h('p', { class: 'home-p', text: 'Atlas can answer you with a voice of its own. It works on the processor of this PC, and your answers stay here.' }),
     o.problem ? h('p', { class: 'note bad', role: 'alert', text: o.problem }) : null,
-    view.mayGet ? btn('voice-talker-get', 'download', `Download the voice (${bytes(o.bytes)})`, getVoice) : h('p', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'voice-net-2', text: 'See the setting' })),
+    view.mayGet ? btn('voice-talker-get', 'download', `Download the voice (${bytes(o.bytes)})`, () => getVoice()) : h('p', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'voice-net-2', text: 'See the setting' })),
     h('p', { class: 'hint', text: `Once, from GitHub. It is ${o.name} (${o.licence}) and speaks ${o.languages?.length ?? 31} languages.` }));
 }
 /** Atlas's own speech to text in the panel: getting it, how far that is, and taking it away again. */

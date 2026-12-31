@@ -10,7 +10,7 @@ import { inWords, locale } from './words.js';
 import { loudness, wav } from './home-voice-say.js';
 import { needs, Talk } from './home-live-turns.js';
 import { Mouth } from './home-live-voice.js';
-import { canRecord, far, farVoice, getEars, getVoice, hush, joinTalk, leave, load, mayBegin, MIC, micTrouble, openMic, ownVoice, stopEars, stopVoice, voice, voiceTrouble, voiceView, voices, watch, written } from './home-voice.js';
+import { agreeToVoice, canRecord, far, farVoice, getEars, getVoice, hush, joinTalk, leave, load, mayBegin, MIC, micTrouble, openMic, ownVoice, stopEars, stopVoice, voice, voiceTrouble, voiceView, voices, watch, written } from './home-voice.js';
 
 const SETUP = '#/home/abilities', HOLD = 'Atlas is on hold. Press Open at the top first, then talk again.', LOST = 'Atlas is not answering. Is it still running?';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -130,7 +130,7 @@ export function liveTalk({ here, say, asks, keep, cover }, live) {
     else {
       words = w.hear && w.speak ? `Atlas needs two downloads for this: ${size} for listening and ${bytes(w.speak)} for speaking. Both work on the processor of this PC, and the sound of your voice never leaves it.`
         : w.hear ? `Atlas needs one download for this: ${size} for listening. It works on the processor of this PC, and the sound of your voice never leaves it.` : `Atlas needs one download for this: ${bytes(w.speak)} for speaking. It works on the processor of this PC, and the sound of your voice never leaves it.`;
-      acts = v.mayGet ? [btn('live-get', w.hear && w.speak ? 'Download both' : 'Download', e => act(e.currentTarget, async () => { if (w.hear) await getEars(); if (w.speak) await getVoice(); }), { ico: 'download' })] : [h('span', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'live-net', text: 'See the setting' }))];
+      acts = v.mayGet ? [btn('live-get', w.hear && w.speak ? 'Download both' : 'Download', e => act(e.currentTarget, async () => { if (w.speak && !await agreeToVoice()) return; if (w.hear) await getEars(); if (w.speak) await getVoice(true); }), { ico: 'download' })] : [h('span', { class: 'hint' }, 'Downloads are turned off. ', h('a', { href: '#/settings/downloads', 'data-key': 'live-net', text: 'See the setting' }))];
       if (!w.hear && voice()) acts.push(btn('live-computer', 'Use a voice of this computer', () => press({ computer: true }), { cls: 'ghost' }));
     }
     swap(panel, h('div', { class: 'live-setup' }, h('div', { class: 'live-setup-top' }, h('h2', { text: 'Live conversation' }), close), w.problem && !w.doing ? h('p', { class: 'note bad', role: 'alert', text: w.problem }) : null, h('p', { class: 'home-p', role: 'status', text: words }),
