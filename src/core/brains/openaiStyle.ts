@@ -50,7 +50,9 @@ export async function openAiChat(o: OpenAiOpts, req: ChatRequest, ctx: RunCtx): 
     // A reply that is being continued must not start a new hidden thinking phase.
     const plain = continuing || o.thinking === false || req.think === false;
     const level = plain ? undefined : toldAs(req.effort, o.levels ?? []);
-    if (plain) body.chat_template_kwargs = { enable_thinking: false }; else if (level) body.chat_template_kwargs = { reasoning_effort: level };
+    // One that cannot do without thinking, but knows levels of it, is told the least.
+    const least = req.think === false && !continuing && (o.levels?.length ?? 0) > 1 ? o.levels!.find(l => l === 'minimal' || l === 'low') : undefined;
+    if (plain) body.chat_template_kwargs = { enable_thinking: false, ...(least ? { reasoning_effort: least } : {}) }; else if (level) body.chat_template_kwargs = { reasoning_effort: level };
     // Someone who asks for a temperature of their own gets that one, and the engine's other values with it.
     if (o.made && req.temperature === undefined) Object.assign(body, plain ? o.made.plain : o.made.thinking);
   }

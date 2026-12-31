@@ -160,6 +160,8 @@ export function locale() {
 /** What was chosen: 'auto', or the code of a language. */
 export const langChoice = () => page.choice;
 export const langNow = () => page.lang;
+/** A text of Atlas in the language of the page, for where it is not seen but heard. */
+export const inWords = en => page.say?.(en) ?? en;
 
 function onText(node) {
   const was = page.seen.get(node), en = was && was.out === node.data ? was.en : node.data;

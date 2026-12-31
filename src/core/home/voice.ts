@@ -33,9 +33,11 @@ export function heardWords(v: unknown): string {
 }
 export const noCommand = (t: string) => t.replace(/^[\p{C}\s.…·]+/u, '');
 
-export type VoiceSettings = { aloud: boolean; reminders: boolean; alone: boolean; voice: string; speed: number; brain: string };
-export const START: VoiceSettings = { aloud: false, reminders: false, alone: false, voice: '', speed: 1, brain: '' };
+export type VoiceSettings = { aloud: boolean; reminders: boolean; alone: boolean; voice: string; speed: number; brain: string; speaker: number };
+export const START: VoiceSettings = { aloud: false, reminders: false, alone: false, voice: '', speed: 1, brain: '', speaker: 0 };
 export const SPEEDS = [0.8, 1, 1.2, 1.5];
+/** Which of the ten voices of Atlas. */
+export const isSpeaker = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 9;
 /** What is kept, whatever stands there. */
 export function settingsFrom(v: any): VoiceSettings {
   const out = { ...START }; if (!v || typeof v !== 'object') return out;
@@ -43,5 +45,6 @@ export function settingsFrom(v: any): VoiceSettings {
   if (typeof v.voice === 'string' && v.voice.length <= 300) out.voice = v.voice;
   if (typeof v.brain === 'string' && v.brain.length <= 40) out.brain = v.brain;
   if (SPEEDS.includes(v.speed)) out.speed = v.speed;
+  if (isSpeaker(v.speaker)) out.speaker = v.speaker;
   return out;
 }

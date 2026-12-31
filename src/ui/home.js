@@ -9,6 +9,7 @@ import { downloadText } from './answer-tools.js';
 import { drawn } from './ask-pictures.js';
 import { place, sync as showQuestion, toolLine, toolNow } from './approvals.js';
 import { readButton, talkBox } from './home-voice.js';
+import { liveTalk } from './home-live.js';
 import { plainText } from './reminders.js';
 
 let live = null;
@@ -103,10 +104,16 @@ export const assistant = {
     a.pick = h('input', { type: 'file', multiple: true, hidden: true, accept: ACCEPT, 'aria-hidden': 'true', tabindex: -1, onchange: e => { attach([...e.target.files]); e.target.value = ''; } });
     a.add = h('button', { type: 'button', class: 'pick-pill home-add', 'data-key': 'home-attach', title: 'Attach a picture or a document. You can also paste one, or drop it here.', onclick: () => a.pick.click() }, icon('plus', 17), h('span', { text: 'Attach' }));
     a.files = h('div', { class: 'home-files', hidden: true });
-    a.voice = talkBox({ key: 'home', input: () => a.input, here: () => location.hash === '#/home', send: () => send(a.input.value), busy: () => !!view?.typing || working().length > 0, asks: () => working().some(j => (live.state?.approvals || []).some(q => q.jobId === j.id || q.root === j.id)) }, l);
+    a.voice = talkBox({ key: 'home', input: () => a.input, here: () => location.hash === '#/home', send: () => send(a.input.value) }, l);
+    a.live = liveTalk({
+      here: () => location.hash === '#/home', cover: on => { a.form.hidden = on; a.follow.wrote(); },
+      say: text => { a.trouble.hidden = true; a.follow.start(); return api('/api/home/say', { method: 'POST', body: { text, voice: true, live: true } }); },
+      asks: () => working().some(j => (live.state?.approvals || []).some(q => q.jobId === j.id || q.root === j.id)),
+      keep: text => { if (!a.input.value.trim()) a.input.value = text; },
+    }, l);
     a.form = h('form', { class: 'home-form', onsubmit: e => { e.preventDefault(); send(a.input.value); } }, h('div', { class: 'composer' },
       h('label', { for: 'home-say', class: 'sr-only', text: 'Your message' }), a.files, a.input, a.pick,
-      h('div', { class: 'composer-row' }, a.add, a.more, h('span', { class: 'grow' }), a.voice.button, a.send)));
+      h('div', { class: 'composer-row' }, a.add, a.more, h('span', { class: 'grow' }), a.live.button, a.voice.button, a.send)));
     takesFiles();
     // A press anywhere in the box that is not a control goes to the words.
     a.form.firstElementChild.addEventListener('click', e => { if (!e.target.closest('button, label, textarea')) a.input.focus(); });
@@ -117,7 +124,7 @@ export const assistant = {
     el.append(
       h('div', { class: 'page-head' }, h('h1', { text: 'Home assistant' }), a.clear),
       h('div', { class: 'home-ask' },
-        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.voice.bar, a.form)),
+        h('div', { class: 'home-talk' }, a.log, h('div', { class: 'home-foot' }, a.trouble, a.now, a.live.panel, a.voice.bar, a.form)),
         h('div', { class: 'home-side' }, a.soon, a.watch, a.phone)));
     screen(el, drawAssistant);
     // A question Atlas has about a request from here stands here, with its buttons.

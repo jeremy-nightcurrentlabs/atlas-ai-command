@@ -386,6 +386,11 @@ export class Mesh extends EventEmitter {
     if ((w.stay || w.hands) && this.d.people.isOwner(w.userId)) throw new MeshError(409, 'There is no brain on this PC that Atlas may choose for work with tools or in a workspace, and you have not let models on other PCs do such work here. Add a brain on the Models screen, pick one by name, or allow it for a PC you trust on the People screen.');
     throw new MeshError(409, w.kind === 'image' ? 'There is no brain here that can make pictures and that Atlas may choose by itself.' : 'There is no brain here that Atlas may choose by itself. Add one on the Models screen, or pick a brain by name.');
   }
+  /** The best of the models that are on this PC's graphics card at this moment. null: none that Atlas may choose and that can hold this conversation. */
+  placeLoaded(w: { kind: 'text'; userId: string; sized: Sized; convo?: string }): Placed | null {
+    const c = choose(this.atHome(w).filter(o => { const b = this.d.brains.get(o.brainId); return !o.loadMs && this.here(b) && b.usesLocalGpu && o.ctx! >= w.sized.tokensIn + 400; }), w.sized, this.mode());
+    return c && { brain: this.d.brains.get(c.best.brainId)!, route: this.routeView(c, w.sized) };
+  }
   /**
    * Where should this job run, now that it waits for its turn? Gives the brain on another PC, or null for here.
    * inLine: it already has a place in line here, which is only given up for a clear gain.

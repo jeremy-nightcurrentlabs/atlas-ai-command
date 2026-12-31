@@ -58,6 +58,7 @@ export type Job = {
   touchedBy?: string;              // a model on this PC in the pool decided some of the steps: stricter rules hold to the end of the job (see guards.ts)
   later?: boolean;                 // planned for later by the owner: nothing that is lifted counts for it
   heard?: boolean;                 // words of strangers came with the request itself, or a tool brought some: what goes out, runs or lasts is asked about, also after a restart
+  think?: false;                   // it answers at once, without hidden thinking, because somebody waits to hear it (see home/live.ts)
   chain?: string;                  // work in rounds with a model on another PC: the thread that keeps the rounds together there
   // this PC lends its model for work whose tools are on the PC that asked (see hands.ts): what the model may ask for, and what it asked for
   theirTools?: ToolSpec[]; handBack?: ToolCall[]; handWhy?: 'tooLong' | 'noTools';
@@ -127,9 +128,9 @@ export type Job = {
   ac?: AbortController; waitingSince?: number; runningSince?: number; resume?: () => void; ticketLive?: boolean;
 };
 
-export type JobView = Omit<Job, 'after' | 'goal' | 'flowId' | 'under' | 'back' | 'heldSince' | 'putBack' | 'ran' | 'commandAt' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
+export type JobView = Omit<Job, 'after' | 'goal' | 'flowId' | 'under' | 'back' | 'heldSince' | 'putBack' | 'ran' | 'commandAt' | 'touchedAny' | 'changedAt' | 'remarks' | 'added' | 'byTrying' | 'nudged' | 'mayChange' | 'changed' | 'verdict' | 'firstAnswer' | 'room' | 'check' | 'checks' | 'messages' | 'ac' | 'resume' | 'image' | 'video' | 'sized' | 'ask' | 'convo' | 'tried' | 'theirTools' | 'handBack' | 'chain' | 'opened' | 'squeeze' | 'unclear' | 'meter' | 'waitLogged' | 'cuts' | 'wordless' | 'effort' | 'think'> & { text?: string; seed?: number; seconds?: number; pace?: PaceView };
 
-type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; check?: boolean; after?: unknown; flowId?: string;
+type TextAsk = { userId?: string; space?: string; brainId: string; messages: ChatMessage[]; maxTokens?: number; temperature?: number; priority?: number; seed?: number; tools?: boolean | string[]; workspaceId?: string; theirTools?: ToolSpec[]; step?: boolean; here?: boolean; later?: boolean; heard?: boolean | 'earlier'; think?: false; loaded?: boolean; check?: boolean; after?: unknown; flowId?: string;
   helper?: { of: Job; role: HelperRole; mayChange?: string[]; stay?: boolean } };
 
 type ImageAsk = { userId?: string; space?: string; brainId: string; prompt: string; negative?: string; width?: number; height?: number; steps?: number; cfg?: number; seed?: number; priority?: number };
@@ -292,12 +293,14 @@ export class Jobs extends EventEmitter {
     if (!papers) for (const m of a.messages) delete m.papers;
     // Atlas chooses: with pictures it takes a model on this PC that can see, a loaded one first. Without one, the usual choice.
     const eye = pics && a.brainId === AUTO ? this.eye() : undefined;
-    const placed = !eye && a.brainId === AUTO && mesh ? mesh.place({ kind: 'text', userId: who, sized: sized!, convo,
-      hands: !!a.workspaceId || !!a.tools, stay: a.messages.some(m => m.role === 'tool' || !!m.toolCalls?.length) }) : null;
+    // loaded: for a conversation that is spoken, one that is on the graphics card already is taken, so that nobody waits for another to load.
+    const near = !eye && a.loaded && a.brainId === AUTO && mesh ? mesh.placeLoaded({ kind: 'text', userId: who, sized: sized!, convo }) : null;
+    const placed = near ?? (!eye && a.brainId === AUTO && mesh ? mesh.place({ kind: 'text', userId: who, sized: sized!, convo,
+      hands: !!a.workspaceId || !!a.tools, stay: a.messages.some(m => m.role === 'tool' || !!m.toolCalls?.length) }) : null);
     const brain = eye ?? placed?.brain ?? this.need(a.brainId, 'text');
     if (papers && brain.pool) throw Object.assign(new Error('Your file stays on this PC, and there is no brain here that can read it. Add one on the Models screen.'), { status: 409 });
     const job = this.blank('text', { ...a, brainId: brain.row.id }, brain);
-    if (placed) { job.auto = true; job.route = placed.route; job.ask = placed.ask; }
+    if (placed) { job.auto = !near || undefined; job.route = placed.route; job.ask = placed.ask; }
     // A helper reads files and works in several rounds: its first words say little about how long it takes or how much it must keep in mind.
     job.sized = sized && a.helper ? { ...sized, task: 'coding', hard: Math.max(0.5, sized.hard), tokensIn: Math.max(12_000, sized.tokensIn), tokensOut: Math.max(3000, sized.tokensOut) } : sized;
     job.task = job.sized?.task; job.convo = convo;
@@ -308,6 +311,7 @@ export class Jobs extends EventEmitter {
     job.temperature = typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2 ? a.temperature : undefined;
     if (Number.isInteger(a.seed)) job.seed = a.seed;
     if (a.later) job.later = true;
+    if (a.think === false) job.think = false;
     if (a.heard) { job.heard = true; this.d.tools?.heard(job.id, a.heard !== 'earlier'); }
     if (a.check === true) job.check = true;
     if (a.flowId) job.flowId = a.flowId;
@@ -463,7 +467,7 @@ export class Jobs extends EventEmitter {
         tokensIn: cp.tokensIn ?? 0, tokensOut: cp.tokensOut ?? 0, pictures: 0, waitMs: cp.waitMs ?? 0, runMs: cp.runMs ?? 0,
         pauses: cp.pauses ?? 0, restarts: cp.restarts ?? 0, retries: 0, detail: '',
         messages: cp.messages, maxTokens: cp.maxTokens, temperature: cp.temperature, image: cp.image, video: cp.video,
-        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, heard: cp.heard === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, room: cp.room, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
+        useTools: cp.useTools ?? false, theirTools: Array.isArray(cp.theirTools) ? cp.theirTools : undefined, later: cp.later === true || undefined, think: cp.think === false ? false : undefined, heard: cp.heard === true || undefined, check: cp.check === true || undefined, checks: cp.checks, plan: Array.isArray(cp.plan) ? cp.plan : undefined, remarks: Array.isArray(cp.remarks) ? cp.remarks : undefined, added: cp.added, touchedAny: Array.isArray(cp.touchedAny) ? cp.touchedAny : undefined, changed: Array.isArray(cp.changed) ? cp.changed : undefined, verdict: cp.verdict, byTrying: cp.byTrying === true, firstAnswer: typeof cp.firstAnswer === 'string' ? cp.firstAnswer : undefined, room: cp.room, touchedBy: typeof cp.touchedBy === 'string' ? cp.touchedBy : undefined, opened: Array.isArray(cp.opened) ? cp.opened : undefined, workspaceId: cp.workspaceId, toolSteps: cp.toolSteps ?? 0, awayTried: cp.awayTried === true, auto: cp.auto === true || undefined, hops: cp.hops, sized: cp.sized ?? (r.kind === 'image' ? pictureSize() : undefined), task: cp.sized?.task, ranOn: cp.away ? undefined : cp.ranOn };
       // It was on another PC when Atlas closed: it starts again here, and nothing that PC wrote is kept.
       if (cp.away) { job.partial = ''; job.restarts++; job.notes = ['started again on this PC']; }
       // Words of a model on another PC are carried over: the stricter rules hold from here.
@@ -534,7 +538,7 @@ export class Jobs extends EventEmitter {
   }
 
   private checkpoint(job: Job): string {
-    return JSON.stringify({ goal: job.goal, flowId: job.flowId, brainName: job.brainName, heldSince: job.heldSince, putBack: job.putBack, under: job.under, ran: job.ran, commandAt: job.commandAt, messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, room: job.room, touchedBy: job.touchedBy, later: job.later, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
+    return JSON.stringify({ goal: job.goal, flowId: job.flowId, brainName: job.brainName, heldSince: job.heldSince, putBack: job.putBack, under: job.under, ran: job.ran, commandAt: job.commandAt, messages: job.messages, maxTokens: job.maxTokens, temperature: job.temperature, image: job.image, video: job.video, useTools: job.useTools, theirTools: job.theirTools, helperOf: job.helperOf, check: job.check, checks: job.checks, plan: job.plan, remarks: job.remarks, added: job.added, touchedAny: job.touchedAny, changed: job.changed, verdict: job.verdict, byTrying: job.byTrying, firstAnswer: job.firstAnswer, room: job.room, touchedBy: job.touchedBy, later: job.later, think: job.think, heard: job.heard, opened: job.opened, workspaceId: job.workspaceId, toolSteps: job.toolSteps,
       awayTried: job.awayTried, auto: job.auto, hops: job.hops, sized: job.sized, away: !!job.awayId, ranOn: job.ranOn, partial: job.partial, tokensIn: job.tokensIn + (job.segIn ?? 0), tokensOut: job.tokensOut + (job.segOut ?? 0), waitMs: job.waitMs, runMs: job.runMs, pauses: job.pauses, restarts: job.restarts });
   }
   private save(job: Job) {
@@ -803,7 +807,9 @@ export class Jobs extends EventEmitter {
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
             try {
-              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, effort: job.effort, maxTokens: job.maxTokens, temperature: job.temperature, seed: job.seed,
+              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : job.think, effort: job.effort,
+                // An answer that is kept short gets more room when a model thinks all the same, or wrote a tool request that did not fit.
+                maxTokens: job.maxTokens && job.think === false && (ran || job.cuts) ? job.maxTokens * 6 : job.maxTokens, temperature: job.temperature, seed: job.seed,
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
@@ -1324,7 +1330,7 @@ export class Jobs extends EventEmitter {
   // ---------- views
 
   view(job: Job, withText = false): JobView {
-    const { goal, flowId, under, back, heldSince, putBack, ran, commandAt, messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, ...rest } = job;
+    const { goal, flowId, under, back, heldSince, putBack, ran, commandAt, messages, ac, resume, image, video, partial, sized, ask, convo, tried, after, touchedAny, changedAt, remarks, added, plan, byTrying, nudged, mayChange, changed, verdict, firstAnswer, room, check, checks, theirTools, handBack, chain, opened, squeeze, unclear, meter, waitLogged, cuts, wordless, effort, think, ...rest } = job;
     return { ...rest, partial: '', ...(withText ? { text: partial, ...(plan ? { plan } : {}) } : {}), seed: (image ?? video)?.seed, ...(video ? { seconds: Math.round(video.frames / video.fps * 10) / 10 } : {}), pace: meter?.view() } as JobView;
   }
   get(id: string): Job | undefined { return this.live.get(id) ?? this.held.get(id) ?? this.finished.find(j => j.id === id); }
