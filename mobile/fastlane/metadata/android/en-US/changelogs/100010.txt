@@ -1,0 +1,12 @@
+- Bug fix, models that loaded over and over.
+- Bug fix, changes to files that kept failing.
+- Bug fix, files that a model deleted.
+- Bug fix, the update window.
+- Bug fixes in the screens.
+- Stop a waiting request, or clear the queue.
+- Every coding task ends with a short report.
+- Project notes in the Workspace.
+- One model on several PCs, easy to find.
+- Ask another PC to share.
+
+Everything that changed: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.10

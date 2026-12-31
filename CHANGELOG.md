@@ -9,6 +9,8 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+## 0.1.0-beta.10 (2026-12-31)
+
 - **Bug fix, models that loaded over and over:** when other programs hold the graphics card and a big model is waiting for room, a smaller model that fits is no longer loaded and thrown out over and over. And when a model's engine stops right after starting, Atlas tries it three times, then stops and says why.
 - **Bug fix, changes to files that kept failing:** when a model gives the whole path on the PC or a web address for a file of the project, Atlas takes the file it means, and otherwise tells it which files there are. After a second change that did not work, the model may name the lines by number instead of copying them.
 - **Bug fix, files that a model deleted:** also where Atlas may work freely, it now asks you before a file or folder that was there before your request is deleted, unless you named it for deleting. That counts for commands such as `rm`, `del` and `git clean` too, but Atlas cannot see what a script does inside. While an answer is still going on, the list of files says "Deleted" instead of "Changed" when a file is gone.
