@@ -9,7 +9,7 @@ import { ONE_ENDED, OVER_MS, QUIET_MS, TESTS, allTests, cutsTests } from '../che
 import { isTest } from '../codemap.ts';
 import { takesAway } from '../deletes.ts';
 import { BeforeCommand } from '../before-command.ts';
-import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
+import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo, type Trial } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
 import { TOO_OLD, WATCH_SAYS, beside, parseWatch, tellSeen, type Watch } from '../watching.ts';
 import { PREPARING_NOTE, WAITING_NOTE, cutsNetwork } from '../confine.ts';
@@ -127,6 +127,8 @@ export const part: Part = {
       usable: (ctx: ToolCtx) => term.where().some(w => w.allowed),
       allow: (workspaceId: string) => term.setAllowed(workspaceId, true),
       rights: (workspaceId: string, ctx: ToolCtx) => term.rightsNow(workspaceId, how(ctx)),
+      /** A new folder for a copy of the workspace, where a command of this request may work. */
+      trialFolder: (workspaceId: string, ctx: ToolCtx) => term.trialFolder(workspaceId, how(ctx)),
       find: (value: unknown, ctx: ToolCtx) => findWorkspace(core, value, ctx),
       /** The rules a command for this request runs under, for parts that start one themselves (browser.ts). */
       rules: (ctx: ToolCtx) => ({ forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx) }),
@@ -171,7 +173,7 @@ export const part: Part = {
       /** All of a long command, for below the question. '' : the question itself says it. */
       below(workspace: unknown, command: unknown, ctx: ToolCtx, more = ''): string { try { const { name, id } = findWorkspace(core, workspace, ctx); return askText(term.rightsNow(id, how(ctx)), name, String(command) + more).length > ASK_LIMIT ? `The whole command:\n\n${String(command)}${more}` : ''; } catch { return ''; } },
       /** Runs it and waits. Answers how it ended and a way to read the end of what it printed. */
-      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT, watch?: Watch[], also?: { files: Record<string, string>; env: (dir: string, env: Record<string, string>) => Record<string, string> }): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string; seen: string }> {
+      async run(args: object, workspace: unknown, command: unknown, seconds: unknown, ctx: ToolCtx, more = '', most = ASK_LIMIT, watch?: Watch[], also?: { files?: Record<string, string>; env?: (dir: string, env: Record<string, string>) => Record<string, string>; /** it runs in a copy of the project */ trial?: Trial }): Promise<{ ended: RunInfo; seconds: number; tail: (chars: number) => string; seen: string }> {
         const w = findWorkspace(core, workspace, ctx);
         if (typeof command !== 'string' || !command.trim()) throw new Error('A command is needed.');
         // What the owner said yes to is what runs: when the rights changed while the question waited, it is asked again.
@@ -180,17 +182,18 @@ export const part: Part = {
         if (!Number.isInteger(seconds) || (seconds as number) < 1 || (seconds as number) > 600) throw new Error('The time limit must be a whole number of seconds, from 1 to 600.');
         if (ctx.signal.aborted) throw new Error('Stopped.');
         // Files beside the command: the helper that looks inside, and whatever the part that asked has laid there.
-        const lay = (watched: boolean) => { const eyes = watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined; return also ? { files: { ...eyes?.files, ...also.files }, read: eyes?.read ?? '', env: (dir: string, env: Record<string, string>) => also.env(dir, eyes ? eyes.env(dir, env) : env) } : eyes; };
-        const testing = TESTS.test(command), go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: testing ? { ms: allTests(command) ? QUIET_MS : (seconds as number) * 1000, after: ONE_ENDED, soon: OVER_MS, over: (printed: string) => core.parts.checks?.over(w.id, command, printed) === true } : undefined, beside: lay(watched) });
+        const lay = (watched: boolean) => { const eyes = watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined; return also?.files ? { files: { ...eyes?.files, ...also.files }, read: eyes?.read ?? '', env: (dir: string, env: Record<string, string>) => { const mine = eyes ? eyes.env(dir, env) : env; return also.env?.(dir, mine) ?? mine; } } : eyes; };
+        const testing = !also?.trial && TESTS.test(command), go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: testing ? { ms: allTests(command) ? QUIET_MS : (seconds as number) * 1000, after: ONE_ENDED, soon: OVER_MS, over: (printed: string) => core.parts.checks?.over(w.id, command, printed) === true } : undefined, beside: lay(watched), trial: also?.trial });
         let run: RunInfo | undefined, blind = '';
         const onAbort = () => { if (run) void term.stop(run.id).catch(() => { /* already gone */ }); };
-        const was = await past.before(ctx, w.id);
+        // A trial works in a copy. Where the box lets it only look at the project, nothing there can change.
+        const was = also?.trial && term.rightsNow(w.id, how(ctx)) === 'reduced' && cutsNetwork() ? null : await past.before(ctx, w.id);
         ctx.signal.addEventListener('abort', onAbort);
         try {
           if (ctx.signal.aborted) throw new Error('Stopped.');
           // The look took a moment: the rights are still those the owner said yes to.
           if (shown.has(args) && shown.get(args) !== term.rightsNow(w.id, how(ctx))) throw new Error('The rights this command would get changed just before it began, so it was not run. Ask again.');
-          run = go(!!watch);
+          run = go(!!watch); also?.trial?.started?.(run.id);
           let ended = await term.wait(run.id);
           if (watch && ended.exitCode && TOO_OLD.test(term.tail(run.id, 3000)) && !ctx.signal.aborted) { run = go(false); ended = await term.wait(run.id); blind = watch.length ? 'Nothing could be watched: this project is run by a version of Node older than 18.18.' : ''; }
           const id = run.id;

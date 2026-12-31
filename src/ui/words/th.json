@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "ถามคำถามยากหนึ่งข้อกับโมเดลที่เก่งกว่า ซึ่งเจ้าของเลือกไว้สำหรับโปรเจกต์นี้ แล้วส่งคำตอบให้คุณ",
   "Run a command": "รันคำสั่ง",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "รันคำสั่งหนึ่งบรรทัดในโฟลเดอร์พื้นที่ทำงานบนพีซีเครื่องนี้ รอให้จบ และส่ง exit code กับส่วนท้ายของสิ่งที่พิมพ์ออกมากลับมา",
+  "Try a program or a server": "ลองใช้โปรแกรมหรือเซิร์ฟเวอร์",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "ลองใช้โปรแกรมบรรทัดคำสั่งหรือเซิร์ฟเวอร์ในสำเนาใหม่ของพื้นที่ทำงาน ซึ่งจะถูกลบทิ้งภายหลัง แล้วบอกคุณว่าได้ผลลัพธ์จริงอย่างไร",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "สร้างรูปขนาด 1024 คูณ 1024 ในประมาณ 25 วินาทีบนการ์ด 8 GB ดาวน์โหลดสามไฟล์พร้อมกัน",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "หนึ่งในโมเดลรูปภาพที่ใช้มากที่สุด ทำงานใน 8 ขั้นสั้นๆ ดาวน์โหลดสามไฟล์พร้อมกัน",
   "Licence: for research and trying out only, not for business.": "สัญญาอนุญาต: สำหรับการวิจัยและทดลองเท่านั้น ไม่ใช่สำหรับธุรกิจ",

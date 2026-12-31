@@ -7530,6 +7530,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "向主人为此项目选择的更强模型提出一个难题，并把答案告诉你。",
   "Run a command": "运行命令",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "在本机的某个工作区文件夹中运行一行命令，等待结束，并返回退出代码和输出的最后部分。",
+  "Try a program or a server": "试用程序或服务器",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "在工作区的全新副本中试用命令行程序或服务器，并告诉你实际得到的结果。副本随后会被删除。",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "在 8 GB 显卡上约 25 秒生成一张 1024 × 1024 图片。三个文件一起下载。",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "最常用的图片模型之一。8 个快速步骤。三个文件一起下载。",
   "Licence: for research and trying out only, not for business.": "许可证：仅供研究和试用，不可商用。",

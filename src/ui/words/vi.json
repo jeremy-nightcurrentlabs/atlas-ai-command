@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "Hỏi một câu khó với một mô hình mạnh hơn, do chủ máy chọn cho dự án này, và đưa câu trả lời cho bạn.",
   "Run a command": "Chạy một lệnh",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "Chạy một dòng lệnh trong thư mục làm việc trên máy này, chờ nó xong, và trả về mã thoát cùng phần cuối của những gì nó in ra.",
+  "Try a program or a server": "Thử một chương trình hoặc máy chủ",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Thử một chương trình dòng lệnh hoặc máy chủ trong một bản sao mới của không gian làm việc, bản sao này sẽ bị xóa sau đó, và cho bạn biết kết quả thực sự là gì.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "Tạo ảnh 1024 x 1024 trong khoảng 25 giây trên card 8 GB. Ba tệp được tải cùng nhau.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "Một trong những mô hình ảnh được dùng nhiều nhất. Làm trong 8 bước nhanh. Ba tệp được tải cùng nhau.",
   "Licence: for research and trying out only, not for business.": "Giấy phép: chỉ để nghiên cứu và dùng thử, không dùng cho kinh doanh.",

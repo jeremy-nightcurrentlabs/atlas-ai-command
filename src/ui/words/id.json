@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "Mengajukan satu pertanyaan sulit kepada model yang lebih kuat, yang dipilih pemilik untuk proyek ini, dan memberikan jawabannya kepada Anda.",
   "Run a command": "Jalankan perintah",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "Menjalankan satu baris perintah di folder ruang kerja di PC ini, menunggu sampai selesai, dan mengembalikan kode keluar serta bagian terakhir dari yang dicetaknya.",
+  "Try a program or a server": "Mencoba program atau server",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Mencoba program baris perintah atau server di salinan baru ruang kerja, yang dihapus setelahnya, dan memberi tahu Anda apa yang benar-benar keluar.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "Membuat gambar 1024 kali 1024 dalam sekitar 25 detik di kartu 8 GB. Tiga file diunduh sekaligus.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "Salah satu model gambar yang paling banyak dipakai. Bekerja dalam 8 langkah cepat. Tiga file diunduh sekaligus.",
   "Licence: for research and trying out only, not for business.": "Lisensi: hanya untuk riset dan coba-coba, bukan untuk usaha.",

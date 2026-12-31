@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "Задаёт более сильной модели, которую владелец выбрал для этого проекта, один трудный вопрос и передаёт вам её ответ.",
   "Run a command": "Выполнить команду",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "Выполняет одну командную строку в папке рабочей области на этом ПК, дожидается окончания и возвращает код выхода и последнюю часть выведенного.",
+  "Try a program or a server": "Опробовать программу или сервер",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Пробует программу командной строки или сервер в свежей копии рабочей области, которая потом удаляется, и говорит, что получилось на самом деле.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "Делает картинку 1024 на 1024 примерно за 25 секунд на карте с 8 ГБ. Три файла скачиваются вместе.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "Одна из самых популярных моделей для картинок. Работает за 8 быстрых шагов. Три файла скачиваются вместе.",
   "Licence: for research and trying out only, not for business.": "Лицензия: только для исследований и пробы, не для бизнеса.",

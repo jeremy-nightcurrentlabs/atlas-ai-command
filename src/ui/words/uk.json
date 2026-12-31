@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "Ставить сильнішій моделі, яку власник вибрав для цього проєкту, одне складне запитання й передає вам її відповідь.",
   "Run a command": "Виконати команду",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "Виконує один командний рядок у робочій папці на цьому ПК, чекає його завершення та повертає код виходу й останню частину виведеного.",
+  "Try a program or a server": "Випробувати програму або сервер",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "Пробує програму командного рядка або сервер у свіжій копії робочої області, яку потім буде видалено, і каже, що вийшло насправді.",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "Створює картинку 1024 на 1024 приблизно за 25 секунд на карті з 8 ГБ. Три файли завантажуються разом.",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "Одна з найуживаніших моделей для картинок. Працює за 8 швидких кроків. Три файли завантажуються разом.",
   "Licence: for research and trying out only, not for business.": "Ліцензія: лише для досліджень і проб, не для бізнесу.",

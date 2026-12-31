@@ -7531,6 +7531,8 @@
   "Asks a stronger model, which the owner chose for this project, one hard question and gives you its answer.": "持ち主がこのプロジェクト用に選んだ、より強力なモデルに難しい質問を1つ聞き、その答えを伝えます。",
   "Run a command": "コマンドを実行",
   "Runs one command line in a workspace folder on this PC, waits for it to end, and returns its exit code and the last part of what it printed.": "このPCのワークスペースのフォルダーでコマンドを1行実行し、終了を待って、終了コードと出力の最後の部分を返します。",
+  "Try a program or a server": "プログラムやサーバーを試す",
+  "Tries a command line program or a server in a fresh copy of the workspace, which is thrown away afterwards, and tells you what really came out.": "コマンドラインのプログラムやサーバーを、ワークスペースの新しいコピーで試し、実際に何が出たかを伝えます。コピーは後で削除されます。",
   "Makes a 1024 by 1024 picture in about 25 seconds on an 8 GB card. Three files are downloaded together.": "8 GBのカードで、1024×1024の画像を約25秒で作ります。3つのファイルをまとめてダウンロードします。",
   "One of the most used picture models. Works in 8 quick steps. Three files are downloaded together.": "特によく使われている画像モデルの1つです。8ステップで手早く作ります。3つのファイルをまとめてダウンロードします。",
   "Licence: for research and trying out only, not for business.": "ライセンス: 研究とお試し専用で、商用には使えません。",
