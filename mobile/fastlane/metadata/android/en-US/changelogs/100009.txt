@@ -1,0 +1,12 @@
+- Every page is in the menu.
+- The home assistant can do much more.
+- Photos and documents in the Home chat.
+- Telegram and Discord, beside Matrix.
+- Work in steps in the Workspace.
+- Stronger models from the internet, only if you allow it.
+- Tests in the Workspace.
+- Review what Atlas changed.
+- Find your way in the code.
+- Tests written from your request alone are now off.
+
+Everything that changed: https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.9
