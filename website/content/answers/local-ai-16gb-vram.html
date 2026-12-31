@@ -26,7 +26,7 @@
 
 <h2 id="larger-files">Is a larger file of the same model worth it?</h2>
 <p>A larger file keeps more of the original model and writes more slowly. The llama.cpp project measured <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">one 8B model in many sizes</a> on one computer: about 72 tokens a second as Q4_K_M with 4.58 GB, and 51 as Q8 with 7.95 GB. It says that compression may cost some accuracy. How much you would notice in your own work is something to try, not something a table can tell.</p>
-<p>There is a third use for the room: a longer conversation. When a model leaves space, Atlas gives it a longer memory, up to 32,768 tokens instead of 8,192. So a model that fits easily can be the more useful one for work on files.</p>
+<p>There is a third use for the room: a longer conversation. When a model leaves space, Atlas gives it a longer memory, up to 65,536 tokens instead of 8,192. So a model that fits easily can be the more useful one for work on files.</p>
 
 <h2 id="big-ones">Can 16 GB run a 27B, 30B or 35B model?</h2>
 <p>That depends on how the model is built. Names with an "A" part, such as 35B A3B, are made of experts: 35 billion parameters in all, about 3 billion in use for each word. Those share the work between card and ordinary memory well.</p>

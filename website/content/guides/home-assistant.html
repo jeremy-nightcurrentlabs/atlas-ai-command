@@ -1,7 +1,9 @@
-<!--{"title":"The home assistant","nav":"Home assistant","head":"AI home assistant on your PC: reminders, searches, games","description":"Set reminders in plain words, let Atlas look for things and used cars at your price, and play trivia with the household, all from your own PC.","lead":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","words":"reminder, alarm, timer, shopping, price alert, used car, Brave Search, MarketCheck, API key, trivia, quiz, guess the price, family, assistant","group":"make","order":6}-->
+<!--{"title":"The home assistant","nav":"Home assistant","head":"AI home assistant on your PC: reminders, searches, games","description":"Set reminders in plain words, let Atlas look for things and used cars at your price, and play trivia with the household, all from your own PC.","lead":"Reminders in plain words, looking for things and used cars at your price, and games for the household.","words":"reminder, alarm, timer, shopping, price alert, used car, Brave Search, MarketCheck, API key, trivia, quiz, guess the price, family, assistant, photo, PDF, document, weather, calendar, events, research, poll, paper trading, stocks","group":"make","order":6}-->
 <p>After this guide you can set a reminder, have Atlas look for something at your price, and start a game. Reminders need only Atlas. Trivia needs a text <a href="/guides/models.html">model</a>, and searches that run by themselves need your own keys for two outside services.</p>
-<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. It does not switch lights or other devices in the house. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
-{{shot:home|The Home screen: a chat with buttons for a reminder, a search, a car and trivia, and lists of what is coming up|The buttons under the chat put an example in the box.}}
+<p>The <b class="ui">Home</b> screen is one place for small household things. You write to it as you would to a person. The menu on the left lists its pages: <b class="ui">Assistant</b>, <b class="ui">Abilities</b>, <b class="ui">Reminders</b>, <b class="ui">Searches</b>, <b class="ui">Games</b> and <b class="ui">Paper trading</b>. The searches have been tested with stand-ins only, not with real keys. {{since:0.1.0-beta.4}} {{state:standin}}</p>
+{{shot:home|The home assistant: a chat with a reminder, kitchen lights turned off and an idea for dinner, and beside it coming reminders and watched things with prices|Press Examples under the chat to put an example in the box.}}
+<p>The assistant can also remember things, use a browser, send you a summary of the day, switch lights and listen to your voice. Each of these is set up on its own: see <a href="/guides/abilities.html">what the home assistant can do by itself</a>.</p>
+<div class="note"><strong>Not the program named Home Assistant</strong><p>Home Assistant, from home-assistant.io, is another program that connects the lights and devices of a house. The assistant on this page is a part of Atlas. The two <a href="/guides/abilities.html#smart-home">can work together</a>.</p></div>
 
 <h2 id="reminders">Set a reminder</h2>
 <p>Write it as a sentence that starts with "remind me".</p>
@@ -17,9 +19,21 @@ remind me every monday 9am bins</code></pre>
 <p>On the <b class="ui">Reminders</b> tab you can add, change and delete them with a form. A reminder there can also be a question that a brain answers at that time. In versions before beta 4, this tab is under <b class="ui">Tools</b>.</p>
 <div class="note"><strong>Atlas has to be running</strong><p>A reminder comes from your PC. If the PC is off or asleep at that moment, it comes late and says so. Do not use it for medicine or anything else that cannot wait.</p></div>
 
+{{shot:home-reminders|The Reminders page: nine coming reminders, some of them repeating and one for Maya, and at the right a form to add a reminder}}
+
+<h2 id="files">Ask about a photo or a document {{since:0.1.0-beta.9}}</h2>
+<p>Atlas can read a picture, a PDF or a text file and answer questions about it.</p>
+<ol class="steps">
+<li><p>On <b class="ui">Home</b>, press <b class="ui">Attach</b> and choose up to four files. You can also paste a picture or drop a file on the conversation.</p></li>
+<li><p>Read the line under the file. It says whether the file stays on this PC, or which computer or company it is sent to with your question.</p></li>
+<li><p>Type your question, for example <em>which dates in this letter matter?</em> Press <b class="ui">Send</b>.</p></li>
+</ol>
+<p>PNG, JPEG and WebP pictures work, PDFs of up to 25 MB, and text files such as .txt, .md, .csv and .html. Word files do not: save them as a PDF first. Pictures need a model that says <b class="ui">Reads pictures</b> on the Models screen. A page of a PDF that is only a scan cannot be read, so send a photo of it.</p>
+<p>When Atlas makes reminders from a document, it shows you the list first and sets nothing until you say yes. Files are kept in memory only and are gone when Atlas closes. {{state:standin}}</p>
+
 <h2 id="searches">Look for things and used cars at your price</h2>
 <p>Name the thing and the most it may cost, and Atlas searches or gives you links with the search filled in.</p>
-{{shot:home-searches|The Searches tab: things or used cars, a box for what you are looking for, and the two search services without a key|Without a key you still get links with the search filled in.}}
+{{shot:home-searches|The Searches page: a box for what you are looking for, a kept search for a standing desk with three results and prices, and a box to watch one page|Without a key for a search service you still get links with the search filled in.}}
 <ol class="steps">
 <li><p>Open the <b class="ui">Searches</b> tab and choose <b class="ui">Things</b> or <b class="ui">Used cars</b>.</p></li>
 <li><p>Say what it is and what it may cost: <em>standing desk under 300</em>, or <em>2015-2020 honda civic under 15000 under 80000 miles</em>.</p></li>
@@ -28,29 +42,47 @@ remind me every monday 9am bins</code></pre>
 <p>Without a key, Atlas shows buttons that open other websites in your browser with your search filled in. Nothing is sent until you press one.</p>
 
 <h3 id="keys">Let Atlas look by itself</h3>
-<p>With a key of your own, Atlas does the searching for you. It uses two outside services: <b>Brave Search</b> for things and <b>MarketCheck</b> for cars. You need an account and a key of your own with each one you want. Read their prices and terms when you sign up.</p>
+<p>With a key of your own, Atlas does the searching for you. To begin, <b>Brave Search</b> is enough for things and <b>MarketCheck</b> for cars. You need an account and a key of your own with each service you want. Read their prices and terms when you sign up.</p>
 <ol class="steps">
-<li><p>Open <b class="ui">Safety</b>, then <b class="ui">Your choices</b>. Under <b class="ui">Where may Atlas send your work?</b> choose <b class="ui">Internet services too</b>. This also lets brains and tools use the internet: see <a href="/guides/privacy-settings.html">where your work may go</a>.</p></li>
-<li><p>Back on <b class="ui">Searches</b>, press <b class="ui">Get a key</b> beside the service. Make an account and a key there.</p></li>
+<li><p>If <b class="ui">Searches</b> says that your safety setting keeps work off the internet, press <b class="ui">Allow internet services</b>. This also lets brains and tools use the internet: see <a href="/guides/privacy-settings.html">where your work may go</a>.</p></li>
+<li><p>Open <b class="ui">Search services</b> and press <b class="ui">Get a key</b> beside the service. Make an account and a key there.</p></li>
 <li><p>Press <b class="ui">Add a key</b>, paste it, and press <b class="ui">Save the key</b>. The service now says <b class="ui">Ready</b>.</p></li>
 </ol>
-<p>Atlas then lists what it found, with prices. For things it counts a price only when it is written on the shop's own page, so some results are missing. Cars are those of dealers in the United States, not private sellers.</p>
+<p>Atlas then lists what it found, with prices. For things it counts a price only when it is written on the shop's own page, so some results are missing. MarketCheck knows the cars of dealers in the United States, not private sellers.</p>
+<p>Three more services are there if you want them. <b>eBay</b> adds things and cars from sellers. <b>Firecrawl</b> opens a shop page that does not answer Atlas. <b>ScrapeCreators</b> adds Facebook Marketplace. The rules of Facebook do not allow programs to collect its pages, so think before you add that one.</p>
 
 <h3 id="keep-looking">Keep looking</h3>
 <p>Press <b class="ui">Keep looking</b> and choose how often: every 4, 8 or 12 hours, or once a day. Atlas tells you when something new turns up or a price drops. Below, you can <b class="ui">Pause</b>, <b class="ui">Change</b> or <b class="ui">Remove</b> each search.</p>
-<p>Every look counts toward the searches of the month. Atlas stops at 900 a month for things and 450 for cars. You can change these numbers in the <b class="ui">Detailed</b> view.</p>
-<div class="note warn"><strong>What leaves your PC</strong><p>The words, the price and, for cars, the ZIP code go to the search service. Atlas then opens the pages of up to eight shops, and they see the internet address of your home, as with any browser. Your keys are kept in a file on your PC that is not encrypted.</p></div>
+<p>To watch one product, paste its address under <b class="ui">Watch the price of one page</b> and press <b class="ui">Watch</b>. Atlas tells you when the price changes, and when it is sold out or there again. That needs no key.</p>
+<p>Every look counts toward the searches of the month. Atlas stops at 900 a month for things and 450 for cars. You can change these numbers: press <b class="ui">Display</b> at the bottom of the menu and choose <b class="ui">Detailed</b>.</p>
+<div class="note warn"><strong>What leaves your PC</strong><p>The words, the price and, for cars, the ZIP code go to the search service. Atlas then opens the pages of up to eight shops, and they see the internet address of your home, as with any browser. For a car that is new to a search, its VIN, or its make, model and year, goes to the road safety office of the United States. With an eBay or ScrapeCreators key, the words, the price and your area go there too. Firecrawl gets the address of the page it opens, and the search words when Brave Search has no key or does not answer. Your keys are kept in a file on your PC that is not encrypted.</p></div>
+
+<h2 id="day">Weather, calendar, events and research</h2>
+<p>These answer in the chat, and all of them need the internet to be allowed. {{state:standin}}</p>
+<ul>
+<li><strong>Weather:</strong> write <code>.weather Austin tomorrow</code>. The name of the place goes to Open-Meteo, and for places in the United States its position goes to the National Weather Service.</li>
+<li><strong>Calendar:</strong> on <b class="ui">Reminders</b>, press <b class="ui">Add a calendar</b> and paste the private address that Google, Outlook, iCloud or another service gives you. Then write <code>.calendar week</code>. Atlas only reads it. Whoever has that address can read your calendar, so treat it like a password. Atlas keeps it in a file on this PC that is not encrypted.</li>
+<li><strong>Events:</strong> write <code>.events in Austin this weekend</code>. Dates and places come from the pages of the events, never from a model. Without a search key you get a link instead.</li>
+<li><strong>Research:</strong> write <code>.research which robot vacuum is best for dog hair</code>. Atlas searches, reads up to six pages and answers with its sources. It takes a few minutes and needs the Brave Search or Firecrawl key.</li>
+</ul>
+<p>Atlas uses a fact in its research only when the words it stands on are on that page. That shows the page says it, not that it is true. The search words come from your question and go to the search service, so leave private things out.</p>
+<p>Any of these can repeat. Write <em>every weekday at 6:30am give me the weather for Austin</em>, and it stands with your reminders.</p>
 
 <h2 id="games">Play a game</h2>
 <p>There are two games, trivia and guess the price, for you alone or for everybody you added.</p>
-{{shot:home-games|The Games tab: a choice between trivia and guess the price, a topic, the number of questions, how hard, and who plays}}
+{{shot:home-games|The Games page: a trivia game about animals of the sea is being set up, beside a poll about Friday's food and the points of four people}}
 <ol class="steps">
 <li><p>Open the <b class="ui">Games</b> tab and choose <b class="ui">Trivia</b> or <b class="ui">Guess the price</b>.</p></li>
 <li><p>Type a topic, or leave it empty for a surprise. For trivia, choose how many questions and how hard.</p></li>
 <li><p>If you have added people, choose <b class="ui">Just me</b> or <b class="ui">Together</b>. Press <b class="ui">Start</b>.</p></li>
 </ol>
-<p>A model on your PC writes the trivia questions, so a wrong one slips in now and then. <b class="ui">Show the answer</b> skips it. Points are counted by Atlas and not by the model.</p>
-<p><b class="ui">Guess the price</b> needs the Brave Search key, or paste the https address of one product and let the others guess. Together, the closest guess without going over wins.</p>
+<p>A model on your PC writes the trivia questions, so a wrong one slips in now and then. With a search key, they come from web pages that Atlas names after each answer. <b class="ui">Show the answer</b> skips it. Points are counted by Atlas and not by the model.</p>
+<p><b class="ui">Guess the price</b> needs a search key for things, or paste the https address of one product and let the others guess. Together, the closest guess without going over wins.</p>
+<h3 id="polls">Ask everyone with a poll</h3>
+<p>On the same tab, type a question and the choices, one on each line, and press <b class="ui">Start the poll</b>. Everybody votes once and can change the vote. <b class="ui">End the poll</b> counts the votes.</p>
+
+<h2 id="paper">Trade stocks with pretend money</h2>
+<p><b class="ui">Paper trading</b> gives you $100,000 of pretend money and real stock prices. Nothing is ever really bought, and nothing there is advice. The prices need a free key from Alpaca, which gets the short names of the stocks and nothing about you. Use a key for paper trading, never one of an account with real money.</p>
 
 <h2 id="chat">Write anything else</h2>
 <p>What is not a reminder, a search or a game goes to a model, as on <a href="/guides/ask-and-pictures.html">Try it</a>. Short commands start with a dot. <code>.help</code> lists them all.</p>
@@ -60,7 +92,8 @@ remind me every monday 9am bins</code></pre>
 <tr><th scope="row"><code>.find standing desk under 300</code></th><td>Looks for a thing</td></tr>
 <tr><th scope="row"><code>.car honda civic near 19103</code></th><td>Looks for a used car</td></tr>
 <tr><th scope="row"><code>.watch last</code></th><td>Keeps looking for what you just searched</td></tr>
+<tr><th scope="row"><code>.poll pizza or tacos</code></th><td>Starts a poll. <code>.vote 1</code> votes for the first choice</td></tr>
 <tr><th scope="row"><code>.trivia space 5 easy</code></th><td>Five easy questions about space</td></tr>
 </tbody></table></div>
-<p>The same words work in a chat room on your phone, once you have <a href="/guides/chat-rooms.html">set up Matrix</a>. That has not been tried in a real room yet.</p>
-<p>The conversation on this screen is forgotten when Atlas closes. Reminders, kept searches and points stay.</p>
+<p>The same words work in a chat room on your phone, once you have <a href="/guides/chat-rooms.html">set up a chat app</a>. Some private things work only in an encrypted room. That has not been tried in a real room yet.</p>
+<p>The conversation on this screen is forgotten when Atlas closes. Reminders, kept searches, points and what you asked Atlas to remember stay.</p>

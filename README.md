@@ -135,7 +135,7 @@ Open a folder and say what you want. For larger work Atlas makes a plan first, a
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="website/assets/shots/workspace-day.webp">
-  <img src="website/assets/shots/workspace-night.webp" alt="The Workspace: files on the left, a garden planner page in the middle, and the finished list of requests on the right" width="100%">
+  <img src="website/assets/shots/workspace-night.webp" alt="The Workspace: files on the left, a garden planner page in the middle, and on the right a finished job with its three steps" width="100%">
 </picture>
 
 ### Let your PCs share the work
@@ -179,7 +179,7 @@ Link the PCs you trust. Atlas picks a model for each request across all of them,
     <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="website/assets/shots/people-day.webp">
-        <img src="website/assets/shots/people-night.webp" alt="The People screen with the choice of who may use Atlas" width="100%">
+        <img src="website/assets/shots/people-night.webp" alt="The People screen: who may use Atlas, and how they reach this computer" width="100%">
       </picture>
       <br><b>Share with people you trust</b><br>Invite someone with a one-time code. They never see your files.
     </td>

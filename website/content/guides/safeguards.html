@@ -9,6 +9,7 @@
 <li><p>Press <b class="ui">Yes, once</b> or <b class="ui">No</b>. The buttons wake up after a moment, so that a key you pressed for something else cannot answer. If you have set a PIN, a yes asks for it.</p></li>
 <li><p>Not sure? Press <b class="ui">Decide later</b>. A line at the top of the screen keeps the question, with <b class="ui">Answer now</b> beside it.</p></li>
 </ol>
+{{shot:make-approval|A question in the conversation about writing the file visit.html, with the start of its text and the answers No, Yes, once, Yes, for this session, and Always}}
 <p>No answer within five minutes counts as no. The model is told, and goes on without it.</p>
 
 <h2 id="less">Fewer questions, without turning anything off</h2>
@@ -17,12 +18,13 @@
 <li><b class="ui">Yes, for this session</b> covers this kind of thing in this workspace, until Atlas closes or for 12 hours at most. For files that means new files, changes in files and new folders. Deleting still asks. After Atlas has read a web page or a GitHub issue, it asks about each command again for the rest of that answer.</li>
 <li><b class="ui">Always</b> sets that one tool to Allow. For a command it counts letter for letter, in that workspace only: one that differs by one character asks again. You can take both back on the <a href="/guides/tools.html">Tools screen</a>.</li>
 </ul>
+<p>For a command or something that goes out to the internet, you press a longer yes a second time, so that a slip does not count. Some questions offer no longer yes: sending an email, planning a request for later, and everything that a model on another PC wants to do here.</p>
 <p>For a project folder you can also choose <b class="ui">Atlas may work freely in this folder</b>. Then a model changes files and runs commands there with reduced rights and no questions. The <a href="/guides/workspace.html">workspace guide</a> covers that choice.</p>
 
 <h2 id="turn-off">Turning a safeguard off</h2>
 <p>You can turn off each one for 15 minutes, 1 hour, 8 hours, or until you put it back.</p>
 <ol class="steps">
-<li><p>Open <b class="ui">Safety</b>, then the <b class="ui">Safeguards</b> tab. Press <b class="ui">Show more</b> to read what a safeguard does.</p></li>
+<li><p>Press <b class="ui">Settings</b> in the menu, then <b class="ui">Safeguards</b> under it. Press <b class="ui">Show more</b> to read what a safeguard does.</p></li>
 <li><p>Press <b class="ui">Turn off...</b> beside it. A box explains the safeguard and <b class="ui">What could go wrong without it</b>.</p></li>
 <li><p>Choose how long: <b class="ui">15 minutes</b>, <b class="ui">1 hour</b>, <b class="ui">8 hours</b> or <b class="ui">Until I turn it back on</b>. The shortest is chosen for you.</p></li>
 <li><p>Press the button that names your choice, for example <b class="ui">Turn it off for 15 minutes</b>. If you have set a PIN, Atlas asks for it.</p></li>
@@ -50,7 +52,7 @@
 <div class="note warn"><strong>The first three together</strong><p>With both kinds of asking and reduced rights turned off, a model that makes a mistake, or is misled by a web page, can do anything on this PC that you can do. Choose a short time.</p></div>
 
 <h2 id="who">Who it counts for</h2>
-<p>Turning a safeguard off counts for what you ask on the screens of this PC. It does not count for people you invited, for chat rooms, or for a request you planned for later. A model on another PC stays under its stricter rules unless you turn those off too.</p>
+<p>Turning a safeguard off counts for what you ask on this PC, on Try it and in the Workspace. It does not count for the Home assistant, your phone, people you invited, for chat rooms, or for a request you planned for later. A model on another PC stays under its stricter rules unless you turn those off too.</p>
 <p>There is one exception. <b class="ui">Refusing harmful requests from other people</b> is about what others ask, so turning it off counts for them.</p>
 <p>Only the screens of Atlas can turn a safeguard off. Nothing a model, a guest, a chat room or another PC says can do it.</p>
 
@@ -64,8 +66,8 @@
 </ul>
 
 <h2 id="others">What other people may ask {{state:standin}}</h2>
-<p>Your PC refuses six kinds of request from people you invited, other PCs and chat rooms, and it checks each one before it starts. The <b class="ui">Other people</b> tab on the Safety screen shows them.</p>
-{{shot:care-others|The Other people tab, with six kinds of refused requests on the left and stricter choices on the right|What is refused, and how to make it stricter.}}
+<p>Your PC refuses six kinds of request from people you invited, other PCs and chat rooms, and it checks each one before it starts. They are under <b class="ui">People</b>, <b class="ui">Limits</b>. In the menu, People is under <b class="ui">More</b>.</p>
+{{shot:care-others|The page Limits under People: six kinds of refused requests, each with the button Allow, and below them stricter choices and a box for your own words|What is refused, and how to make it stricter.}}
 <ul>
 <li>To permit a kind, press <b class="ui">Allow...</b> beside it, read the risk and press <b class="ui">Yes, allow it</b>. <b class="ui">Refuse</b> takes that back.</li>
 <li>To refuse more, write words or phrases under <b class="ui">Your own words to refuse</b>, one on each line, up to 200, and press <b class="ui">Save the list</b>.</li>
@@ -75,7 +77,13 @@
 <p>Plain cases are refused by a list of words. When the words only give a reason to look, a text model on your PC decides, and no clear answer means no. The person reads that this PC does not permit it. Your records hold who asked and the kind that was refused, never the words. For self-harm and your own words, the kind is left out too.</p>
 <p>The check reads requests and not results, and its words are mostly English. Something will get past it one day. Share your PC only with people you trust.</p>
 
+<h2 id="nightly">Atlas checks itself at night</h2>
+<p>Once a night Atlas looks for changes in itself that you did not make. {{state:standin}} It compares its own files, the settings that matter for safety, the people and the keys with how they were before. It also looks at its database, the free disk space, and searches or reminders that do not work.</p>
+<p>In the morning it tells you, and only you, if something is different. The list is under <b class="ui">Settings</b>, <b class="ui">Safety</b>, at <b class="ui">Atlas checks itself</b>. Press <b class="ui">That was me</b> beside a change you made. If it was not you, change your keys and look through your settings.</p>
+<p><b class="ui">Check now</b> looks at once, and <b class="ui">Stop checking at night</b> turns it off. Nothing of this leaves your PC. Atlas checks itself only: it does not replace a virus scanner.</p>
+
 <h2 id="trouble">When something is in the way</h2>
+<details id="asks-again"><summary>Atlas asks about a command, although I said yes for this session</summary><p>In this answer Atlas has read something from outside, such as a web page, a GitHub issue or a connector. Such a text could try to talk a model into a harmful command, so your yes for the session does not count for commands until the answer ends. The question says so. Read the command before you say yes.</p></details>
 <details id="download-fails"><summary>A download inside a command fails on Windows</summary><p>Keeping workspaces apart stops some programs, such as curl, from making a secure connection. Turn <b class="ui">Keeping workspaces apart</b> off for 15 minutes and run the command again. npm and git are not affected.</p></details>
 <details id="may-not-read"><summary>A model says it may not read a file</summary><p>Its name looks like one that holds passwords or keys. If you are sure there is nothing private in it, giving the file another name is safer than turning the safeguard off.</p></details>
 <details id="folder-refused"><summary>A folder is refused as a workspace</summary><p>Whole drives, your whole user folder and system folders are refused. Choose the project's own folder inside them.</p></details>

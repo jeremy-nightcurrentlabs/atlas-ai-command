@@ -1,146 +1,178 @@
 {
  "dashboard": [
   1360,
-  850
+  852
  ],
  "dashboard-busy": [
   1360,
-  850
- ],
- "setup": [
-  1360,
-  850
+  852
  ],
  "try": [
   1360,
-  850
- ],
- "proof": [
-  1360,
-  850
+  1000
  ],
  "brains": [
   1360,
-  850
+  852
  ],
  "models": [
   1360,
-  850
+  852
  ],
  "people": [
   1360,
-  850
+  1008
  ],
  "tools": [
   1360,
-  850
+  852
  ],
  "connectors": [
   1360,
-  850
+  852
  ],
  "usage": [
   1360,
-  850
+  852
  ],
  "safety": [
   1360,
-  850
+  852
  ],
  "safeguards": [
   1360,
-  850
+  852
  ],
  "home": [
   1360,
-  850
+  900
  ],
  "home-searches": [
   1360,
-  850
+  852
  ],
  "home-games": [
   1360,
-  850
+  852
  ],
  "mesh": [
   1360,
-  900
+  684
  ],
  "pool": [
   1360,
-  850
+  868
  ],
  "workspace": [
   1360,
-  1000
+  1052
  ],
  "make-proof-plan": [
   1360,
-  1180
+  976
  ],
  "make-proof-card": [
   1360,
-  1100
+  1044
  ],
  "care-lift": [
   1360,
-  850
- ],
- "care-choices": [
-  1360,
-  850
+  852
  ],
  "care-others": [
   1360,
-  850
+  1000
  ],
  "make-approval": [
   1360,
-  980
+  1088
  ],
  "make-point": [
-  1362,
-  1004
+  1360,
+  960
  ],
  "start-setup": [
   1360,
-  850
+  900
  ],
  "start-update": [
   1360,
-  850
+  852
  ],
  "start-paused": [
   1360,
-  850
+  852
  ],
  "start-heat": [
   1360,
-  850
+  852
  ],
  "share-link": [
-  672,
-  548
+  480,
+  436
  ],
  "share-member": [
   820,
-  700
+  560
  ],
  "share-split": [
   1360,
-  760
+  768
  ],
  "share-chat": [
   1360,
-  760
+  1076
  ],
  "share-rankings": [
   1360,
-  700
+  668
  ],
  "share-plan": [
   1360,
-  850
+  852
+ ],
+ "workspace-plan": [
+  1360,
+  1052
+ ],
+ "workspace-team": [
+  1360,
+  960
+ ],
+ "home-abilities": [
+  1360,
+  1000
+ ],
+ "workspace-tests": [
+  1360,
+  960
+ ],
+ "settings": [
+  1360,
+  852
+ ],
+ "brains-online": [
+  1360,
+  852
+ ],
+ "home-routines": [
+  1360,
+  852
+ ],
+ "home-devices": [
+  1360,
+  852
+ ],
+ "home-reminders": [
+  1360,
+  852
+ ],
+ "phone-owner": [
+  390,
+  760
+ ],
+ "phone-ask": [
+  390,
+  760
  ]
 }

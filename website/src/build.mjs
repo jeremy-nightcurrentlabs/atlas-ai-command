@@ -13,7 +13,7 @@ import { models } from './models.mjs';
 import { badgeRow } from './badges.mjs';
 import { FILES, MAYBE } from './files.mjs';
 import { rating, RATING } from './rating.mjs';
-import { LANGS, pageIn, number, wrong, load, save } from './i18n.mjs';
+import { LANGS, pageIn, number, wrong, load, save, screenWords } from './i18n.mjs';
 
 const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.resolve(arg('--out') ?? path.join(root, 'dist'));
@@ -37,6 +37,8 @@ const STATE = {
   planned: ['planned', 'Planned', 'Not built yet.'],
 };
 const GROUPS = [['start', 'Getting started'], ['make', 'Making things'], ['share', 'Sharing'], ['care', 'Staying in charge']];
+// The name of a button or a screen as Atlas shows it in the language of the page.
+const own = {}, labelIn = l => name => (l.up ? (own[l.code] ??= screenWords(l.code))[name] : null);
 
 const files = [];
 (function walk(d) { for (const f of fs.readdirSync(at('content', d), { withFileTypes: true })) f.isDirectory() ? walk(path.posix.join(d, f.name)) : f.name.endsWith('.html') && files.push(path.posix.join(d, f.name)); })('');
@@ -87,12 +89,12 @@ function fill(p) {
   let first = true, s = p.body
     .replace(/\{\{state:(\w+)\}\}/g, (_, k) => { const x = STATE[k]; if (!x) { problems.push(`${p.url}: unknown state ${k}`); return ''; } return `<span class="state ${x[0]}" title="${x[2]}">${x[1]}</span>`; })
     .replace(/\{\{since:([\w.-]+)\}\}/g, (_, v) => `<span class="since" data-since="${v}"${newer(v, release.tag) ? '' : ' hidden'}>Comes with <bdi data-n>${v.replace('0.1.0-beta.', 'beta ')}</bdi></span>`)
-    .replace(/\{\{shot:([\w-]+)\|([^|}]+)(?:\|([^}]+))?\}\}/g, (_, n, alt, cap) => {
+    .replace(/\{\{shot:([\w-]+)(!?)\|([^|}]+)(?:\|([^}]+))?\}\}/g, (_, n, big, alt, cap) => {
       for (const t of ['night', 'day']) if (!fs.existsSync(at(`assets/shots/${n}-${t}.webp`))) problems.push(`${p.url}: no picture ${n}-${t}.webp`);
       const size = SIZES[n] ?? [1360, 850];
       // The files are a quarter larger than the size they were made for. A very sharp phone gets two dots for each point and not three:
       // nobody sees the difference, and the file has a third of the weight.
-      const set = t => fs.existsSync(at(`assets/shots/${n}-${t}-720.webp`)) ? `/assets/shots/${n}-${t}-720.webp 720w, /assets/shots/${n}-${t}.webp ${Math.round(size[0] * 1.25)}w` : `/assets/shots/${n}-${t}.webp`, sizes = `sizes="(max-width: 56em) and (min-resolution: 2.5dppx) 54vw, (max-width: 56em) 94vw, ${p.layout === 'wide' ? '(max-width: 96em) 720px, 850px' : '720px'}"`;
+      const set = t => fs.existsSync(at(`assets/shots/${n}-${t}-720.webp`)) ? `/assets/shots/${n}-${t}-720.webp 720w, /assets/shots/${n}-${t}.webp ${Math.round(size[0] * 1.25)}w` : `/assets/shots/${n}-${t}.webp`, sizes = `sizes="(max-width: 56em) and (min-resolution: 2.5dppx) 54vw, (max-width: 56em) 94vw, ${big ? '1160px' : p.layout === 'wide' ? '(max-width: 96em) 720px, 850px' : '720px'}"`;
       const load = first ? 'fetchpriority="high"' : 'loading="lazy"'; first = false;
       return `<figure class="shot"><a href="/assets/shots/${n}-night.webp"><picture><source srcset="${set('day')}" ${sizes} media="(prefers-color-scheme: light)" data-day><img src="/assets/shots/${n}-night.webp" srcset="${set('night')}" ${sizes} alt="${esc(alt)}" width="${size[0]}" height="${size[1]}" ${load} decoding="async"></picture></a>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
     })
@@ -184,7 +186,7 @@ function render(p, l = tongues[0]) {
     body = `<div class="wrap"><article class="prose page"><h1>${esc(p.title)}</h1><p class="lead">${esc(p.lead ?? p.description)}</p>${toc.length > 2 ? onPage(toc, only) : ''}${body}</article></div>`;
   }
   const lost = p.url === '/404.html', hidden = lost || p.noindex, guide = guides.includes(p) || answers.includes(p), own = l.up + p.url, canon = SITE + own.replace(/index\.html$/, '');
-  if (!l.up) { pieces = new Set(); p.pieces = pieces; } body = pageIn(body, l.t, l.tag); pieces = null; if (l.up) body = linksIn(body, l);
+  if (!l.up) { pieces = new Set(); p.pieces = pieces; } body = pageIn(body, l.t, l.tag, labelIn(l)); pieces = null; if (l.up) body = linksIn(body, l);
   const about = t(p.description), langs = !ENGLISH.has(p.url) ? offered().filter(x => inLang(p, x)).map(x => ({ code: x.tag, name: x.name, dir: x.dir, href: x.up + p.url })) : [];
   const name = t(p.head ?? p.title), title = name.includes('Atlas AI Command') || `${name} | Atlas AI Command`.length > 60 ? name : `${name} | Atlas AI Command`; if (!l.up) p.title_ = title;
   const card = p.og ?? (guide || p.url === '/guides/index.html' ? 'guides' : null), picture = card ? `/assets/og/${card}.png` : '/assets/og.png';
@@ -228,7 +230,7 @@ ${lost ? '' : shareEnd()}
 </html>`;
   // Every address is made relative, so that the site works at the top of a domain, in a folder, and in a preview. The 404 page can be shown anywhere, so it keeps full addresses.
   const up = '../'.repeat(own.split('/').length - 2), cut = html.indexOf('<body');
-  const all = (html.slice(0, cut) + linksIn(pageIn(html.slice(cut), l.t, l.tag), l).replace('\0', () => body)).replace(/<(code|b class="ui")/g, '<$1 translate="no"');
+  const all = (html.slice(0, cut) + linksIn(pageIn(html.slice(cut), l.t, l.tag, labelIn(l)), l).replace('\0', () => body)).replace(/<(code|b class="ui")/g, '<$1 translate="no"');
   return lost ? all : all.replace(/(\s(?:href|src))="\/(?!\/)/g, `$1="${up}`).replace(/\ssrcset="([^"]+)"/g, (_, l) => ` srcset="${l.replace(/(^|,\s*)\//g, `$1${up}`)}"`);
 }
 

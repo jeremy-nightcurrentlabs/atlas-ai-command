@@ -24,8 +24,9 @@ const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&
 const unesc = s => s.replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 const tidy = s => s.replace(/&nbsp;| /g, ' ').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ');
 
-/** translate: (English text) => text in the other language, or null. lang: the language tag for dates and sizes. */
-export function pageIn(html, translate, lang) {
+/** translate: (English text) => text in the other language, or null. lang: the language tag for dates and sizes.
+ * label: (name of a button or screen) => what Atlas itself calls it in that language, or nothing. */
+export function pageIn(html, translate, lang, label = () => null) {
   const ask = translate; translate = s => (s ? ask(s) : null);
   const day = d => new Date(d).toLocaleDateString(lang, { dateStyle: 'long', timeZone: 'UTC' }), attrs = tag => tag.replace(ATTRS, (m, a, v, z) => { const t = /\p{L}/u.test(v) && !/https:/.test(v) && translate(unesc(v).replace(/\s+/g, ' ').trim()); return t ? a + esc(t) + z : m; });
   const parts = [...html.matchAll(/<!--[\s\S]*?-->|<(script|style|svg|pre|noscript)\b[\s\S]*?<\/\1>|<(\/?)([a-z][a-z0-9]*)((?:"[^"]*"|[^>"])*)>|[^<]+/gi)].map(m => ({ s: m[0], tag: m[3]?.toLowerCase(), end: !!m[2], whole: !!m[1], at: m[4] ?? '' }));
@@ -67,10 +68,12 @@ export function pageIn(html, translate, lang) {
     }
     const raw = l.map(p => p.s).join(''), key = tidy(text).trim();
     if (!/\p{L}/u.test(key.replace(/\[\[.*?\]\]|<\/?\d+>/g, ''))) return l.length === 1 ? raw : key.startsWith('[[') || n ? fill(tidy(text)) : raw;
-    const t = translate(key), lead = /^\s*/.exec(text)[0], tail = /\s*$/.exec(text)[0];
+    const t = plain(translate(key), key), lead = /^\s*/.exec(text)[0], tail = /\s*$/.exec(text)[0];
     return t ? lead + fill(tie(t)) + tail : fill(text);
     function fill(s) { return s.replace(/\[\[(.*?)\]\]/g, (m, k) => hold.get(k) ?? m).replace(/<(\/?)(\d+)>/g, (m, z, i) => { const x = tags[i - 1]; return x ? (z ? x.z : x.a) : m; }); }
   }
+  // "[[Delete]] (löschen)": the meaning behind a name is not needed any more once the name itself is shown in that language.
+  function plain(t, en) { return t?.replace(/(\[\[([^\]#][^\]]*)\]\])\s?[(（][^()（）[\]]{1,60}[)）]/g, (m, name, k) => (label(k) && !en.includes(name + ' (') ? name : m)); }
   function kept(l, i, e) {
     const p = l[i], all = () => l.slice(i, e + 1).map(x => x.s).join(''), inside = () => l.slice(i + 1, e).map(x => x.s).join('');
     const swap = s => () => p.s + esc(s) + l[e].s;
@@ -81,7 +84,8 @@ export function pageIn(html, translate, lang) {
     if (p.tag === 'time') return ['#date', swap(day(/datetime="([^"]+)"/.exec(p.at)[1]))];
     if (/\sclass="(?:state|since)\b/.test(p.at)) return ['#label', () => attrs(p.s) + piece(l.slice(i + 1, e)) + l[e].s];
     if (/\saria-hidden="true"/.test(p.at)) return ['#sign', all];
-    if (p.tag === 'code' || p.tag === 'kbd' || /\sclass="ui"/.test(p.at)) return [tidy(inside()).trim(), all];
+    if (p.tag === 'code' || p.tag === 'kbd') return [tidy(inside()).trim(), all];
+    if (/\sclass="ui"/.test(p.at)) { const name = tidy(inside()).trim(), own = label(unesc(name)); return [name, own ? swap(own) : all]; }
   }
 }
 const sizeIn = (s, lang) => { const m = /^([\d.]+) GB$/.exec(s.trim()); return m ? new Intl.NumberFormat(lang, { style: 'unit', unit: 'gigabyte', minimumFractionDigits: 1 }).format(+m[1]).replace(/^GB\u200F(.+)$/, '$1 GB') : s; };
@@ -100,6 +104,9 @@ export function wrong(en, t) {
   if (en.length > 60 && t === en) return 'is still English';
   if (t.length > en.length * 4 + 60 || t.length * 7 < en.length) return 'has a strange length';
 }
+
+/** The words that Atlas's own screens use in a language: { English: translation }. A guide then names a button as the person sees it. */
+export const screenWords = c => ['src/ui/member/words-', 'src/ui/words/'].map(f => path.join(root, '..', f + c + '.json')).reduce((o, f) => (fs.existsSync(f) ? Object.assign(o, JSON.parse(fs.readFileSync(f, 'utf8'))) : o), Object.create(null));
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), at = c => path.join(root, 'i18n', c + '.json');
 export const load = c => (fs.existsSync(at(c)) ? JSON.parse(fs.readFileSync(at(c), 'utf8')) : null);

@@ -6,7 +6,7 @@
 <h2 id="internet">Allow the internet first</h2>
 <p>Atlas starts with online services blocked, so you allow them once.</p>
 <ol class="steps">
-<li><p>Open <b class="ui">Safety</b>, <b class="ui">Your choices</b>.</p></li>
+<li><p>Open <b class="ui">Settings</b>.</p></li>
 <li><p>Under <b class="ui">Where may Atlas send your work?</b>, choose <b class="ui">Internet services too</b> and press <b class="ui">Yes, allow internet services</b>.</p></li>
 </ol>
 <p>You can change this back at any time. The brain then stops working until you allow it again.</p>
@@ -14,21 +14,24 @@
 <h2 id="chatgpt">Add your ChatGPT plan</h2>
 <p>You sign in on OpenAI's own page, and then choose a model.</p>
 <ol class="steps">
-<li><p>Open <b class="ui">Brains</b>. Under <b class="ui">Add a brain</b>, choose <b class="ui">Your ChatGPT plan</b>.</p></li>
+<li><p>Open <b class="ui">Brains</b>, press <b class="ui">Add a brain</b> and choose <b class="ui">Your ChatGPT plan</b>.</p></li>
 <li><p>Press <b class="ui">Continue with ChatGPT</b>. OpenAI's own page opens in your browser. Sign in there within ten minutes. Atlas never sees your password.</p></li>
 <li><p>Come back to Atlas. It shows <b class="ui">Signed in</b> and the models of your plan. Choose one, and a name if you like.</p></li>
 <li><p>Read what is sent. Tick <b class="ui">Yes, my work may be sent to OpenAI when I choose this brain</b> and press <b class="ui">Add this brain</b>.</p></li>
 </ol>
-{{shot:share-plan|Add a brain on the Brains screen: Your ChatGPT plan is chosen, with the button Continue with ChatGPT}}
+{{shot:share-plan|Add a brain on the Brains page: Your ChatGPT plan is chosen, with the button Continue with ChatGPT, and the brains of this PC below}}
 
 <h2 id="grok">Add your Grok plan</h2>
 <p>xAI lets other programs use a SuperGrok or X Premium subscription through its own program, Grok Build. You install that first.</p>
 <ol class="steps">
-<li><p>On Windows, open PowerShell and paste this line:</p><pre><code>irm https://x.ai/cli/install.ps1 | iex</code></pre><p>On Linux, paste this one in a terminal:</p><pre><code>curl -fsSL https://x.ai/cli/install.sh | bash</code></pre><p>Both run a program from xAI. You do not need to sign in there.</p></li>
-<li><p>In Atlas, open <b class="ui">Brains</b> and choose <b class="ui">Your Grok plan</b>. If Atlas has not noticed Grok Build yet, press <b class="ui">Look again</b>.</p></li>
+<li><p>On Windows, open PowerShell and paste this line:</p><pre><code>irm https://x.ai/cli/install.ps1 | iex</code></pre><p>On Linux or a Mac, paste this one in a terminal:</p><pre><code>curl -fsSL https://x.ai/cli/install.sh | bash</code></pre><p>Both run a program from xAI. You do not need to sign in there.</p></li>
+<li><p>In Atlas, open <b class="ui">Brains</b>, press <b class="ui">Add a brain</b> and choose <b class="ui">Your Grok plan</b>. If Atlas has not noticed Grok Build yet, press <b class="ui">Look again</b>.</p></li>
 <li><p>Press <b class="ui">Sign in with Grok</b> and sign in on xAI's page. If the page asks for a code, Atlas shows it.</p></li>
 <li><p>Choose a model, tick <b class="ui">Yes, my work may be sent to xAI when I choose this brain</b>, and press <b class="ui">Add this brain</b>.</p></li>
 </ol>
+
+<h2 id="key">Use an API key instead {{since:0.1.0-beta.9}}</h2>
+<p>Without such a plan, you can add Claude, GPT, Gemini, Grok or a model from OpenRouter with a key of your own. Press <b class="ui">Add a brain</b> and choose <b class="ui">A model on the internet</b>. The company bills you for what you use, apart from any plan. What you ask that brain is sent to the company. {{state:standin}}</p>
 
 <h2 id="use">Use it</h2>
 <p>Pick the brain on <b class="ui">Try it</b> or <b class="ui">Workspace</b>. Atlas never picks it by itself, and it does not use your graphics card. When it works on your files, Atlas asks you before changes and commands, as with any other brain.</p>
@@ -39,12 +42,12 @@
 </ul>
 
 <h2 id="signout">Sign out</h2>
-<p>Open the same place under <b class="ui">Add a brain</b> and press <b class="ui">Sign out</b>. For ChatGPT, Atlas deletes the sign-in it kept and asks OpenAI to end it. If OpenAI does not confirm, Atlas tells you to disconnect it in your ChatGPT settings.</p>
+<p>On <b class="ui">Brains</b>, press <b class="ui">Add a brain</b>, choose your plan again and press <b class="ui">Sign out</b>. For ChatGPT, Atlas deletes the sign-in it kept and asks OpenAI to end it. If OpenAI does not confirm, Atlas tells you to disconnect it in your ChatGPT settings.</p>
 <p>The ChatGPT sign-in is kept in a file only your account on this PC can read. It is not encrypted there. For Grok, xAI's program keeps the sign-in, and Atlas does not read it.</p>
 
 <h2 id="wrong">If something goes wrong</h2>
 <details id="no-page"><summary>No sign-in page opened</summary><p>Press <b class="ui">Open the sign-in page</b> in Atlas. To start over, press <b class="ui">Cancel</b> and try again.</p></details>
-<details id="not-allowed"><summary>"Your safety setting does not allow that yet"</summary><p>Follow <a href="#internet">Allow the internet first</a>, then press <b class="ui">Look again</b>.</p></details>
+<details id="not-allowed"><summary>"Your safety setting does not allow that yet"</summary><p>Press <b class="ui">Allow internet services</b> beside the message, or follow <a href="#internet">Allow the internet first</a> and then press <b class="ui">Look again</b>.</p></details>
 <details id="plan-refused"><summary>"OpenAI does not allow the use of this plan here."</summary><p>Sign in again and allow it on OpenAI's page. If it still says no, ask OpenAI: it depends on your plan, your workspace and your country.</p></details>
 <details id="limit"><summary>"Usage limit reached" or "The limit of your Grok plan is reached"</summary><p>You have used up what your plan allows for now. Look at your use on the page of the service, or pick a model on your own PC.</p></details>
 <details id="ended"><summary>"Your ChatGPT sign-in has ended."</summary><p>Sign in again on the <b class="ui">Brains</b> screen. The brain you added stays in your list.</p></details>

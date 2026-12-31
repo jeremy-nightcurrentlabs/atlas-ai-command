@@ -31,11 +31,11 @@
 
 <h2 id="smaller-file">Why does the same model come in several sizes?</h2>
 <p>Model files are compressed, which is called quantizing. Names such as Q8, Q4 and Q3 say roughly how many bits are kept for each number. The makers of llama.cpp, the engine that Atlas uses for text, list <a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md">one 8B model at 7.95 GB as Q8 and 4.58 GB as Q4_K_M</a>. They add that compressing may cost some accuracy.</p>
-<p>On 8 GB this is a real choice. For <code class="plain">Qwen3.5 9B</code>, Atlas suggests a Q3 file of 5.2 GB because it leaves room to spare. The Q4_K_M file of 6.1 GB fits only just. In the <b class="ui">Detailed</b> view, each model on the <b class="ui">Models</b> tab has a list of all its files with a verdict for each.</p>
+<p>On 8 GB this is a real choice. For <code class="plain">Qwen3.5 9B</code>, Atlas suggests a Q3 file of 5.2 GB because it leaves room to spare. The Q4_K_M file of 6.1 GB fits only just. In the <b class="ui">Detailed</b> view, each model on the <b class="ui">Models</b> page has a list of all its files with a verdict for each.</p>
 
 <h2 id="try">How do I try one?</h2>
 <ol class="steps">
-<li><p><a href="/guides/install.html">Install Atlas</a>, press <b class="ui">Brains</b>, then the tab <b class="ui">Models</b>.</p></li>
+<li><p><a href="/guides/install.html">Install Atlas</a>, press <b class="ui">Brains</b> in the menu, then <b class="ui">Models</b>.</p></li>
 <li><p>Under <b class="ui">Good choices for this computer</b>, press <b class="ui">Download</b> beside a model marked <b class="ui">Runs well</b>.</p></li>
 <li><p>When it says "Ready. It is in your brains.", press <b class="ui">Try it</b>.</p></li>
 </ol>

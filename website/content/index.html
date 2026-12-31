@@ -22,29 +22,41 @@
 <p class="more"><a href="/privacy-rating.html">What the rating says, question by question</a></p></div>
 <div class="rating-side">{{rating.card}}<p class="fine">As of {{rating.day}}</p></div></div></section>
 
-<section class="band alt"><div class="wrap"><h2>What can I do with it?</h2>
+<section class="band alt"><div class="wrap"><h2>Everything in one window</h2>
+<p class="lead">The menu at the left leads to every part of Atlas. The Dashboard says in plain words what your PC is doing, and has the switch that stops it. {{since:0.1.0-beta.9}}</p>
+<div class="mt-l">{{shot:dashboard-busy!|The Dashboard at work: two answers and a picture for Owner, Maya and Leo are running, two requests wait in line, and the graphics card is nearly full}}</div>
+<p class="more mt-l"><a href="/guides/dashboard.html">A tour of the Dashboard</a></p></div></section>
+
+<section class="band"><div class="wrap"><h2>What can I do with it?</h2>
 <p class="lead">With a model on your own PC, Atlas answers questions, draws pictures and works on files. With tools off, what you ask stays on that PC.</p>
 <div class="cols">
 <div><h3>Ask questions</h3><p>Type a question and read the answer as it is written. Leave the choice of a model to Atlas, or pick one. <a href="/guides/ask-and-pictures.html#question">Asking a question</a></p></div>
 <div><h3>Make pictures and short videos</h3><p>Describe what you want to see. Pictures have been made on a real card. Videos have not been tried with a real model yet. <a href="/guides/ask-and-pictures.html#picture">Making a picture</a></p></div>
 <div><h3>Find a model that fits your PC</h3><p>Atlas looks at your computer, says how well each model fits, and downloads the one you pick. The list it comes with has 66 models: 53 for text, 9 for pictures and 4 for videos. <a href="/guides/models.html">Choosing models</a></p></div>
 <div><h3>Share with family and friends</h3><p>Invite someone with a one-time code that works for 1 to 30 days, as you choose. They wait their turn behind your own work and never see your files. <a href="/guides/people.html">Inviting people</a></p></div>
-<div><h3>Plan your day at home</h3><p>Write reminders in plain words, look for things at your price, and play games with the family. <a href="/guides/home-assistant.html">Using Home</a></p></div>
+<div><h3>Look after it from your phone</h3><p>See what your PC is working on, say yes or no when Atlas asks, and pause or stop it. It was tried on simulated phones only. <a href="/guides/phone.html">Atlas on your phone</a></p></div>
 <div><h3>Stay in charge</h3><p>Nine safeguards hold a model back. You can lift one for a while, after Atlas tells you the risk. <a href="/guides/safeguards.html">Safeguards</a></p></div>
 </div><p class="more mt-l"><a href="/features.html">See every feature</a></p></div></section>
 
-<section class="band"><div class="wrap split"><div><h2>Hand a model a whole project</h2>
+<section class="band alt"><div class="wrap split"><div><h2>Hand a model a whole project</h2>
 <p class="lead">In the Workspace you open a folder and say what you want, and a model on your PC changes the files.</p>
-<ul><li>The model keeps a list of what you asked for, and ticks a line only after saying what it saw.</li><li>It opens the page it made and uses it like a person would. A second helper checks the work.</li><li>You watch the result in a live preview. One button takes back the changes an answer made with Atlas's file tools.</li></ul>
+<ul><li>For a bigger job Atlas makes a plan first. You change it or say go, and then you see each step. {{since:0.1.0-beta.9}}</li><li>It opens the page it made and uses it like a person would. A second helper checks the work.</li><li>You watch the result in a live preview. One button takes back the changes an answer made with Atlas's file tools.</li></ul>
 <p class="more"><a href="/guides/workspace.html">Working on a project</a></p></div>
-{{shot:workspace|The Workspace: files on the left, a garden planner page in the middle, two finished requests on the right}}</div></section>
+{{shot:workspace|The Workspace: files on the left, a garden planner page in the middle, and on the right a finished job with three steps and a list, 3 of 3 confirmed}}</div></section>
 
-<section class="band alt"><div class="wrap split flip"><div><h2>Let your PCs share the work</h2>
+<section class="band"><div class="wrap split flip"><div><h2>An assistant for your home</h2>
+<p class="lead">On the Home screen you write, talk or attach a photo or a PDF, and a model on your own PC answers.</p>
+<ul><li>It sets reminders from plain words, remembers what you tell it, and sums up your day at the time you choose.</li><li>If you set it up, it looks things up in a browser window you can watch, and switches lights and plugs.</li><li>As it comes, it asks before it sends, buys, posts or deletes anything on a website. An email always waits for your yes.</li></ul>
+<p>{{state:standin}} {{since:0.1.0-beta.9}}</p>
+<p class="more"><a href="/guides/abilities.html">What the assistant can do</a></p></div>
+{{shot:home|The home assistant: a chat with a reminder, kitchen lights turned off and an idea for dinner, and beside it coming reminders and watched things with prices}}</div></section>
+
+<section class="band alt"><div class="wrap split"><div><h2>Let your PCs share the work</h2>
 <p class="lead">Two or more PCs with Atlas can use each other's models. Link the ones you trust and leave the choice to Atlas.</p>
 <ul><li>It picks a model for each request across all of them, spreads the load, and says why.</li><li>The PCs talk straight to each other over an encrypted line. There is no server in the middle.</li><li>A live map shows every PC and its queue.</li></ul>
 <p>{{state:standin}}</p>
 <p class="more"><a href="/guides/link-pcs.html">Linking your PCs</a></p></div>
-{{shot:mesh|The Mesh screen: a map of four linked PCs, how busy each one is and how many requests wait}}</div></section>
+{{shot:mesh|The Mesh screen: a map of four linked PCs, with how busy each one is and what is waiting}}</div></section>
 
 <section class="band"><div class="wrap"><h2>Work that has to pass an exam first</h2>
 <p class="lead">Atlas Proof hands over a piece of work only after it passed an exam that was sealed before the work began. It is for small things that can be tried out, such as a game, a calculator or a set of functions.</p>
@@ -55,7 +67,7 @@
 <section class="band alt"><div class="wrap"><h2>What has been tried, and what has not</h2>
 <p class="lead">Atlas has run with real models on two Windows 11 PCs with NVIDIA cards. Several other parts have only met stand-ins, which are pretend models, cards or services.</p>
 <div class="cols"><div><h3>Used with real models</h3><ul><li>Text, pictures and the coding workspace on Windows 11 with two NVIDIA cards, an RTX 4060 laptop and an RTX 4080</li><li>A 37 GB model on the 16 GB RTX 4080, at 88 tokens a second. <a href="/tested.html#real">How it was measured</a></li><li>Pausing a real answer and carrying on</li></ul></div>
-<div><h3>Not tried for real yet</h3><p>Atlas has never run on a real AMD or Intel graphics card, and real models have run on only two NVIDIA cards, with 8 and 16 GB. Also untried:</p><ul><li>Sharing between two real PCs, one model split across two cards, and guests on a second device</li><li>Making videos, with any of the four video models in the list</li><li>Signing in with a real ChatGPT or Grok account</li></ul></div></div>
+<div><h3>Not tried for real yet</h3><p>Atlas has never run on a real AMD or Intel graphics card, and real models have run on only two NVIDIA cards, with 8 and 16 GB. Also untried:</p><ul><li>Sharing between two real PCs, one model split across two cards, and guests on a second device</li><li>Making videos, with any of the four video models in the list</li><li>Signing in with a real ChatGPT or Grok account</li><li>The home assistant with real websites, lights, chat apps and voices</li></ul></div></div>
 <p class="more mt-l"><a href="/tested.html">The full list</a></p></div></section>
 
 <section class="band"><div class="wrap split start"><div><h2>Questions people ask first</h2><p class="lead">Short answers here, and longer ones on their own page.</p><p class="more"><a href="/faq.html">All questions</a></p></div>

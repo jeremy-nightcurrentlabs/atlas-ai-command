@@ -18,22 +18,24 @@
 <li><p>Copy the project to another disk or a USB stick first.</p></li>
 <li><p>Open <b class="ui">Workspace</b> and press <b class="ui">Add a folder</b>. Choose the project's own folder. Atlas refuses whole drives and system folders.</p></li>
 <li><p>Choose <b class="ui">Atlas may make changes, and asks first</b>. For questions about files only, <b class="ui">Atlas may look only</b> is safer still.</p></li>
-<li><p>Practice once: put a file you do not need in the folder, tick <b class="ui">Let Atlas use tools</b>, and ask the model to delete it.</p></li>
+<li><p>Practice once: put a file you do not need in the folder, and ask the model to delete it. <b class="ui">Let Atlas use tools</b>, under <b class="ui">Options</b>, must be ticked, and it is from the start.</p></li>
 <li><p>Atlas asks you with a card <b class="ui">Delete a file</b>, with the name of the file. Press <b class="ui">No</b>, and see that the file is still there.</p></li>
 </ol>
 <p>No answer within five minutes counts as no. If you say no, the same question does not come back during that answer.</p>
 
 <h2 id="without">When does it delete without asking?</h2>
-<p>There are three cases, and two of them are your choice.</p>
+<p>There are four cases, and all but the first are your choice.</p>
 <ul>
 <li><strong>A file it made itself in the same answer.</strong> A model may remove its own fresh file without a question, for example after a test.</li>
 <li><strong>You chose <b class="ui">Atlas may work freely in this folder</b>.</strong> Then files are changed and deleted, and commands run, with no question each time.</li>
 <li><strong>You set <b class="ui">Delete a file</b> to <b class="ui">Allow</b>, or turned off the safeguard that asks.</strong> The answer <b class="ui">Yes, for this session</b> to writing a file does not go that far: deleting still asks.</li>
+<li><strong>You gave a longer yes to deleting itself, or to commands.</strong> With <b class="ui">Yes, for this session</b>, that kind of thing is not asked about again in this folder until Atlas closes, or for 12 hours at most. The card says what it covers, and you can <a href="/guides/tools.html#take-back">take it back</a>.</li>
 </ul>
 
 <h2 id="back">How do I get a deleted file back?</h2>
-<p>If a file tool of Atlas deleted it, there are two ways:</p>
+<p>If a file tool of Atlas deleted it, you have these ways back:</p>
 <ul>
+<li><b class="ui">Review changes</b>, under the answer, shows each file. <b class="ui">Put this file back</b> brings back a single one. It works until you close Atlas. {{since:0.1.0-beta.9}}</li>
 <li><b class="ui">Undo these changes</b>, under the answer, puts back every file that answer touched. It works until you close Atlas.</li>
 <li><b class="ui">Kept versions</b>, under the file list, still has the copy later. Press <b class="ui">Put back</b>.</li>
 </ul>

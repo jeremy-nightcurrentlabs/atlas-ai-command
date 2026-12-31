@@ -22,12 +22,12 @@
 <p>{{state:standin}} Atlas has a small page for guests, with a chat box and nothing of yours on it. It was tested on one computer, and nobody has opened it from a real phone yet. In short:</p>
 <ol class="steps">
 <li><p>Install Tailscale on your PC and share that PC with each person.</p></li>
-<li><p>In Atlas, open <b class="ui">People</b>. Choose <b class="ui">Through Tailscale</b>, then <b class="ui">Yes, open it through Tailscale</b>.</p></li>
-<li><p>Under <b class="ui">Invite someone</b>, type a name and press <b class="ui">Make the invitation</b>. Send the link and the code.</p></li>
+<li><p>In Atlas, open <b class="ui">People</b>, which is in the menu under <b class="ui">More</b>. Choose <b class="ui">Through Tailscale</b>, then <b class="ui">Yes, open it through Tailscale</b>.</p></li>
+<li><p>Press <b class="ui">Invite someone</b>, type a name and press <b class="ui">Make the invitation</b>. Send the link and the code.</p></li>
 <li><p>They open the link, type the code once and press <b class="ui">Join</b>. A code is good for one device, so a phone and a laptop need two.</p></li>
 </ol>
 <p>The <a href="/guides/people.html">guide to inviting people</a> has every step, and help when the link does not open.</p>
-{{shot:people|The People screen in Atlas, where you choose how other people reach this computer}}
+{{shot:people|The People screen: the owner, Leo, Maya and three linked PCs, and below them how people reach this computer, with Through Tailscale chosen}}
 
 <h2 id="many">What happens when several people ask at once?</h2>
 <p>One graphics card has to serve everyone, so requests wait in a line. In Atlas your own work goes first, and guests come after it. Each person starts with up to 100 requests a day, and you can change that number for a group.</p>
@@ -40,9 +40,9 @@
 </ul>
 
 <h2 id="children">Is it fit for children?</h2>
-<p>Do not count on it. No model is safe for children just because it runs at home. Atlas checks what guests ask and refuses several kinds of requests, but it has no mode for children and does not catch everything. So far that check was only tested with stand-in models. <a href="/guides/safeguards.html#others">What other people may ask</a></p>
+<p>Do not count on it. No model is safe for children just because it runs at home. Atlas checks what guests ask and refuses several kinds of requests, but it has no mode for children and does not catch everything. So far that check was only tested with stand-in models. You set what is refused under <b class="ui">People</b>, <b class="ui">Limits</b>. <a href="/guides/safeguards.html#others">What other people may ask</a></p>
 
 <h2 id="more-questions">More questions</h2>
 <details><summary>Can they use it when they are not at home?</summary><p>Yes, with a private network such as Tailscale switched on at both ends, and your PC on. With home Wi-Fi alone it stops working once they leave the house.</p></details>
-<details><summary>Can I stop one person without stopping the others?</summary><p>Yes. In Atlas, press <b class="ui">Pause</b> or <b class="ui">Remove</b> beside their name under <b class="ui">People</b>. It works at once. You can also end the share in Tailscale, which cuts off that person's way to your PC.</p></details>
-<details><summary>Could they write from a chat app instead?</summary><p>Yes, through Matrix. That needs more setting up, and has not been tried with a real server. See <a href="/answers/local-ai-matrix-bot.html">your own AI in a chat app</a>.</p></details>
+<details><summary>Can I stop one person without stopping the others?</summary><p>Yes. In Atlas, press <b class="ui">Pause</b> beside their name under <b class="ui">People</b>, or <b class="ui">Settings</b> and then <b class="ui">Remove</b>. It works at once. You can also end the share in Tailscale, which cuts off that person's way to your PC.</p></details>
+<details><summary>Could they write from a chat app instead?</summary><p>Yes, through Matrix, Telegram or Discord. That needs more setting up, and has not been tried with the real services. Telegram and Discord can read what is written there. See <a href="/answers/local-ai-matrix-bot.html">your own AI in a chat app</a>.</p></details>

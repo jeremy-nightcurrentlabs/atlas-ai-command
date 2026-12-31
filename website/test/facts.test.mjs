@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), atlas = path.join(root, '..');
 const under = (dir, ends) => fs.readdirSync(dir, { recursive: true }).map(String).filter(f => ends.test(f)).map(f => ({ f: f.replace(/\\/g, '/'), s: fs.readFileSync(path.join(dir, f), 'utf8') }));
 const decode = s => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
-const pages = under(path.join(root, 'content'), /\.html$/), code = decode(under(path.join(atlas, 'src'), /\.(?:js|ts|mjs|cjs|html)$/).map(x => x.s).join('\n')).replace(/\\'/g, "'");
+const pages = under(path.join(root, 'content'), /\.html$/), code = decode(under(path.join(atlas, 'src'), /\.(?:js|ts|mjs|cjs|html)$/).map(x => x.s).join('\n') + fs.readFileSync(path.join(atlas, 'mobile/src-tauri/src/on-pc.js'), 'utf8')).replace(/\\'/g, "'");
 
 // Labels that are not in Atlas's source word for word. A pattern is the piece of Atlas's code that puts the text together, so it is noticed when that changes.
 const ELSEWHERE = new Set([

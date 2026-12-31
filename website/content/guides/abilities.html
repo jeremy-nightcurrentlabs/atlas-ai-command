@@ -1,0 +1,88 @@
+<!--{"title":"What the home assistant can do by itself","nav":"Assistant abilities","head":"AI assistant with memory, browser, smart home and voice","description":"Set up what the Atlas home assistant remembers and does by itself: a daily summary, routines, your browser, your smart home and voice. What leaves your PC.","lead":"Let the assistant remember things, sum up your day, run routines, use a browser, switch lights and listen to you.","words":"memory, daily summary, morning briefing, watch, routine, automation, browser agent, smart home, home-assistant.io, lights, heating, lock, voice, microphone, speech, read aloud, hands free","group":"make","order":8}-->
+<p>After this guide your <a href="/guides/home-assistant.html">home assistant</a> knows what you told it and does small jobs without being asked each time. Each ability is set up on its own, and you can turn it off or delete it again.</p>
+<p>{{since:0.1.0-beta.9}} {{state:standin}} Open <b class="ui">Home</b>, then <b class="ui">Abilities</b>. All of them were tested with stand-ins only: not with real shops and accounts in the browser, a real smart home or real voices.</p>
+{{shot:home-abilities|The Abilities page: three things the assistant remembers, a summary of the day at 7:30 on weekdays, and two things it keeps an eye on}}
+<div class="table"><table class="stack"><thead><tr><th scope="col">Ability</th><th scope="col">What it asks you</th><th scope="col">What leaves your PC</th></tr></thead><tbody>
+<tr><th scope="row"><a href="#memory">Memory</a></th><td>Before a model keeps something on its own idea</td><td>Nothing, unless the model that answers you runs somewhere else</td></tr>
+<tr><th scope="row"><a href="#by-itself">Summary and watching</a></th><td>Before a model outside this PC does the watching</td><td>The requests for weather, calendar, email and searches you set up</td></tr>
+<tr><th scope="row"><a href="#routines">Routines</a></th><td>Whatever the steps would ask at other times</td><td>What the steps look up or send</td></tr>
+<tr><th scope="row"><a href="#browser">Browser</a></th><td>Before each new site and each important step</td><td>What is opened, typed and pressed on the sites</td></tr>
+<tr><th scope="row"><a href="#smart-home">Smart home</a></th><td>Every time, for locks, gates, garage doors and alarms</td><td>Commands, only to the address you typed</td></tr>
+<tr><th scope="row"><a href="#voice">Voice</a></th><td>Your browser asks for the microphone</td><td>No sound. The written words go to the model that answers</td></tr>
+</tbody></table></div>
+<p>If the model that answers you is one <a href="/guides/your-plans.html">on the internet</a> or on another PC, it gets what it needs for the answer. That includes memories that fit, and pages it reads in the browser.</p>
+
+<h2 id="memory">Let it remember things</h2>
+<p>Tell the assistant a fact once, and later answers take it into account until you delete it.</p>
+<ol class="steps">
+<li><p>In the chat on <b class="ui">Home</b>, write <em>remember that the bins go out on Tuesday</em>. Or type the fact on <b class="ui">Abilities</b> under <b class="ui">What it remembers</b> and press <b class="ui">Remember</b>.</p></li>
+<li><p>Tick <b class="ui">For everyone</b> beside a fact that the whole household may use. Atlas may then say it in any chat room it is in.</p></li>
+<li><p>To delete one, press <b class="ui">Delete</b> beside it, or write <em>forget that the bins go out on Tuesday</em>.</p></li>
+</ol>
+<p>Everything is kept on this PC. A model can keep something only after you have read the exact words and said yes. Other people have a memory of their own. You see how many things are in it, but not what they say.</p>
+<p>Do not store passwords here. Atlas refuses what looks like a password, a PIN or a card number, but it can miss one.</p>
+
+<h2 id="by-itself">Get a daily summary, and have things watched</h2>
+<p>Under <b class="ui">By itself</b>, Atlas can send you one message about your day, and speak up when something you wait for turns up.</p>
+<h3 id="summary">The summary of the day</h3>
+<p>Tick <b class="ui">Send it by itself</b>, and choose the time and the days. Then tick what belongs in it: the weather, your calendar, reminders, parcels, unread email and news of your searches. What is not set up yet has a link to the right place. <b class="ui">Make one now</b> shows how it looks. Atlas puts the summary together without a model.</p>
+<h3 id="watching">Keep an eye on</h3>
+<ol class="steps">
+<li><p>Under <b class="ui">Keep an eye on</b>, write what you want to hear about, such as <em>Tell me if rain is coming</em>. Press <b class="ui">Add</b>.</p></li>
+<li><p>Tick <b class="ui">Look by itself</b>. Choose how often, from every 30 minutes to every 4 hours, and between which hours.</p></li>
+</ol>
+<p>A model on this PC then compares your list with the weather, your calendar, reminders, parcels, your searches, and the senders and subjects of unread email. It can only tell you something and cannot do anything. If you choose a model on the internet or on another PC, Atlas first says that all of this is sent there each time it looks.</p>
+<p>The news comes on <b class="ui">Home</b>, and if you like also in an encrypted chat with nobody in it but you and Atlas.</p>
+
+<h2 id="routines">Teach it a routine</h2>
+<p>A routine is a job you describe once in your own words and then run by its name.</p>
+{{shot:home-routines|Three routines named morning start, trip packing and weekly shop, two with set times, each with buttons to run, schedule and edit it}}
+<ol class="steps">
+<li><p>Under <b class="ui">Routines</b>, press <b class="ui">Add</b> beside one of the six ready-made ones, such as a weekly meal plan. Or press <b class="ui">New routine</b>, give it a name and write one short step on each line.</p></li>
+<li><p>Press <b class="ui">Run</b>. If the steps hold a word in braces, such as <code>{town}</code>, Atlas asks you to fill it in. The result comes in the chat.</p></li>
+<li><p>For set times, press <b class="ui">Schedule</b>, choose the day, the time and how often, and press <b class="ui">Set the time</b>.</p></li>
+</ol>
+<p>Atlas still asks before a step sends, buys or deletes something. When nobody is there to say yes, that step can be left out. Under <b class="ui">Who may run it</b> you can let the people you added run a routine in a chat, with their own rights and never with yours.</p>
+<p>A routine can be saved as a file and given to somebody. One that comes from a file stays off until you press <b class="ui">Read and turn on</b>. Read every step first, because Atlas takes them as your own words.</p>
+
+<h2 id="browser">Let it use a browser</h2>
+<p>Atlas can look something up on a website or do a small job there, in a window you can watch. It needs Brave, Chrome, Edge, Vivaldi or Chromium on this PC, and a model that can use tools.</p>
+<ol class="steps">
+<li><p>Under <b class="ui">Your browser</b>, press <b class="ui">Turn it on</b>, then <b class="ui">Yes, turn it on</b>.</p></li>
+<li><p>If a site needs you to sign in, press <b class="ui">Open the window to sign in to sites</b> and sign in there yourself.</p></li>
+<li><p>On <b class="ui">Home</b>, write what you want, with the site: <em>Go to library.example and check when my books are due.</em></p></li>
+<li><p>Read each question before you say yes. <b class="ui">Let me use it</b> stops Atlas while you use the window, and <b class="ui">Let Atlas go on</b> hands it back.</p></li>
+</ol>
+<p>This window is apart from your own browser. Atlas sees none of your tabs, passwords or sign-ins there. What you sign in to in its window, it can use as you.</p>
+<p>Atlas asks before each new site, once in each answer, and before it sends, buys, posts or deletes something. It types nothing into fields for passwords, codes and card numbers: you do that. Under <b class="ui">Sites Atlas may use without asking</b> you can list sites you trust.</p>
+<p>A request set for a time may look at websites only if you allow that under <b class="ui">Scheduled requests may look at the websites you always allow</b>. It opens only sites on your list and neither clicks nor types.</p>
+<div class="note warn"><strong>A website can mislead a model</strong><p>Atlas goes by the names of buttons and the kind of form to know what is important. A site that names its buttons falsely can get around that. Allow only sites you trust, and look at the window before you say yes.</p></div>
+
+<h2 id="smart-home">Connect your smart home</h2>
+<p>Atlas can switch lights, plugs, heating and scenes through the Home Assistant app from <a href="https://www.home-assistant.io">home-assistant.io</a>. That is a separate, free program that connects the devices of a house. It has to run in your home already.</p>
+{{shot:home-devices|Your smart home: heating, lamps, blinds and scenes by room, with buttons and sliders, and below them a list of what Atlas may use}}
+<ol class="steps">
+<li><p>In the Home Assistant app, open your profile, then Security, and make a long-lived access token. That is the key.</p></li>
+<li><p>In Atlas, under <b class="ui">Your smart home</b>, press <b class="ui">Connect it</b>. Check the address, paste the key, and press <b class="ui">Connect</b>. If your safety setting does not allow your home network yet, press <b class="ui">Allow my home network</b>.</p></li>
+<li><p>Open <b class="ui">What Atlas may use</b> and look through the list. Each device is set to <b class="ui">May use</b>, <b class="ui">Look only</b> or <b class="ui">Hidden</b>.</p></li>
+</ol>
+<p>Then use the buttons, or write <em>turn off the kitchen lights</em> or <em>every day at 10pm turn off the lights</em>. At first Atlas may use lights, plugs and scenes, and only look at heating and blinds. Set the plug of a freezer to <b class="ui">Look only</b>, so that <em>turn everything off</em> leaves it alone.</p>
+<p>Locks, garage doors, gates and alarms are hidden at first. If you allow one, Atlas asks every single time, and only on the screens of this PC. It can only go by what the other program says a device is, so check the list yourself.</p>
+<div class="note warn"><strong>The key opens your whole home</strong><p>Atlas keeps it in a file on this PC that is not encrypted, and sends it only to the address you typed. <b class="ui">Disconnect</b> makes Atlas forget it. To make the key useless everywhere, delete it in the Home Assistant app too.</p></div>
+
+<h2 id="voice">Talk to it, and hear the answers</h2>
+<p>Atlas can write down what you say into the microphone and read its answers aloud. A model on this PC does the listening.</p>
+<ol class="steps">
+<li><p>Under <b class="ui">Voice</b>, press <b class="ui">Download</b> beside a model that hears speech, if you have none yet.</p></li>
+<li><p>Press <b class="ui">Try the microphone</b> and say something. Atlas shows what it heard.</p></li>
+<li><p>On <b class="ui">Home</b>, press the microphone in the message box, talk, and press it again. Your words wait in the box until you send them.</p></li>
+</ol>
+<p>Tick <b class="ui">Read answers aloud</b> to hear them. <b class="ui">Talk without hands</b> listens, sends, reads the answer and listens again, until you stop it or say nothing for a minute.</p>
+<p>The sound is not saved and is sent nowhere. Atlas uses only voices of your computer, because others would send your answers over the internet. If there is none, the panel says how to add one. A spoken yes never answers a question from Atlas: use the buttons.</p>
+
+<h2 id="wrong">If something goes wrong</h2>
+<details id="no-browser"><summary>"No Brave, Chrome, Edge, Vivaldi or Chromium was found on this PC."</summary><p>Install one of them, then open <b class="ui">Abilities</b> again. Firefox and Safari do not work for this.</p></details>
+<details id="key-refused"><summary>"Your smart home does not accept this key."</summary><p>Make a new long-lived access token in the Home Assistant app, then press <b class="ui">Change the key</b> in Atlas.</p></details>
+<details id="microphone"><summary>The microphone is blocked or not found</summary><p>In a browser, press the sign at the start of the address bar and allow the microphone. In the Atlas window, allow it in the privacy settings of your computer. Then open Atlas again.</p></details>
+<details id="nothing-came"><summary>The summary or a routine did not come</summary><p>Atlas has to be running at that time. A summary that is more than three hours late is left out for that day.</p></details>
+<p>To use the assistant away from the PC, <a href="/guides/chat-rooms.html">set up a chat app</a>. Your memories, calendar and summary work there only in an encrypted room with nobody but you.</p>

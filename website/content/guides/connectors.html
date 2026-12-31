@@ -1,15 +1,15 @@
 <!--{"title":"Connectors and GitHub","nav":"Connectors and GitHub","head":"Connect a local AI to GitHub, Notion and other services","description":"Let an AI model on your PC use Notion, Linear, Jira, Hugging Face and other services, one by one, and put a project on GitHub from the Workspace.","lead":"Link Atlas to other services one by one, and put a project on GitHub from the Workspace.","words":"MCP, Model Context Protocol, integration, Notion, GitHub, Linear, Jira, Confluence, Asana, Sentry, Stripe, Hugging Face, Context7, pull request, issue, repository, branch, push, access key, uv, Node.js","group":"make","order":5}-->
 <p>At the end a model can use a service you chose, or your project is on GitHub. You need a <a href="/guides/models.html">model</a> that can use tools and, for most services, an account or a key there.</p>
 <p>A <a href="/guides/words.html#connector">connector</a> lets a model use another service, such as Notion or the documentation of a programming library. None is connected until you add it. Connectors work, but signing in with an account and the GitHub screens have been tested with stand-ins only. {{state:partly}}</p>
-{{shot:connectors|The Connectors tab in Atlas with cards for Hugging Face, Microsoft Learn and other services, each marked Not added|Each card says what the service does and where your words go.}}
+{{shot:connectors|The Connectors page: a search box, filters by topic, and services such as Hugging Face, Microsoft Learn and GitHub, each with an Add button|Each line says what the service does and where your words go.}}
 
 <h2 id="add">Add a connector</h2>
-<p>You add one with a press on its card, after reading what it sends out.</p>
+<p>You add one with one press, after reading what it sends out.</p>
 <ol class="steps">
-<li><p>Open <b class="ui">Tools</b>, then <b class="ui">Connectors</b>. Press <b class="ui">Add</b> on a card.</p></li>
+<li><p>Open <b class="ui">Tools</b>, then <b class="ui">Connectors</b>. Find the service in the list, or type its name in <b class="ui">Search</b>, and press <b class="ui">Add</b>.</p></li>
 <li><p>Read <b class="ui">What leaves this computer</b>. If you agree, press <b class="ui">Add it</b>.</p></li>
 <li><p>If the service wants a key, paste it. If it wants your account, press <b class="ui">Open the sign-in page</b>. Your own browser opens and you type your password there, so Atlas never sees it.</p></li>
-<li><p>Press <b class="ui">Check it works</b>. Then <b class="ui">What it can do</b> lists what a model can use.</p></li>
+<li><p>The connector now stands at the top, folded open. Press <b class="ui">Check it works</b>. Then <b class="ui">What it can do</b> lists what a model can use.</p></li>
 </ol>
 <p>Now ask for something with <b class="ui">Let Atlas use tools</b> ticked. <b class="ui">Ask me each time before it is used</b> starts ticked, so you see what would be sent. The <a href="/guides/tools.html#asks">question</a> is the same as for other tools.</p>
 
@@ -26,10 +26,10 @@
 <div class="note"><strong>Add only what you use</strong><p>Every connector that is on takes some of a model's memory. With a small model, switch off the ones you do not need with <b class="ui">Off</b>.</p></div>
 
 <h3>One that is not on the list</h3>
-<p>Change <b class="ui">View</b> to <b class="ui">Detailed</b> and use <b class="ui">Add your own</b> at the bottom. It needs an https address that speaks the Model Context Protocol, a common way to connect tools to models. First choose <b class="ui">Internet services too</b> under <b class="ui">Safety</b>, <b class="ui">Your choices</b>. Atlas has not looked at such a service, so add only one whose owner you trust.</p>
+<p>Under <b class="ui">Display</b> in the menu, change <b class="ui">View</b> to <b class="ui">Detailed</b>. Then use <b class="ui">Add your own</b> below the list. It needs an https address that speaks the Model Context Protocol, a common way to connect tools to models. First open <b class="ui">Settings</b> and choose <b class="ui">Internet services too</b> under <b class="ui">Where may Atlas send your work?</b> Atlas has not looked at such a service, so add only one whose owner you trust.</p>
 
 <h3>Turning them off</h3>
-<p><b class="ui">Remove</b> deletes a connector together with its key or sign-in. To stop all of them at once, open <b class="ui">Safety</b>, <b class="ui">Your choices</b>, and answer no to <b class="ui">May Atlas use connectors?</b></p>
+<p><b class="ui">Remove</b> deletes a connector together with its key or sign-in. To stop all of them at once, open <b class="ui">Settings</b> and choose <b class="ui">No, none</b> under <b class="ui">May Atlas use connectors?</b></p>
 
 <h2 id="programs">Use Atlas in other programs {{state:standin}}</h2>
 <p>A mail program or another program on your PC can use your Atlas models for its AI help. It must accept an "OpenAI-compatible" address, which many programs do. What it sends stays on your PC.</p>
@@ -62,7 +62,7 @@
 <p>A branch is a separate line of versions, for trying something without touching the main one. In the <b class="ui">Detailed</b> view, <b class="ui">New branch</b> makes one.</p>
 
 <h2 id="wrong">When something goes wrong</h2>
-<details id="needs-node"><summary>A card says it needs Node.js or uv</summary><p>That connector is a program that runs with one of these. Install it from <a href="https://nodejs.org">nodejs.org</a> or <a href="https://docs.astral.sh/uv">docs.astral.sh/uv</a>, then open the Connectors tab again.</p></details>
+<details id="needs-node"><summary>The list says it needs Node.js or uv</summary><p>That connector is a program that runs with one of these. Install it from <a href="https://nodejs.org">nodejs.org</a> or <a href="https://docs.astral.sh/uv">docs.astral.sh/uv</a>, then open the Connectors page again.</p></details>
 <details><summary>The model does not use the connector</summary><p>Check that it is <b class="ui">On</b>, that <b class="ui">Let Atlas use tools</b> is ticked, and name the service in your question. A line under the answer says so when tools were left out to fit the model.</p></details>
 <details id="git-needed"><summary>"Git is needed for this"</summary><p>Install git from <a href="https://git-scm.com">git-scm.com</a> and start Atlas again. If saving a version is refused, git may not know your name yet. In a terminal, set it once:</p><pre><code>git config --global user.name "Your name"
 git config --global user.email "you@example.com"</code></pre></details>

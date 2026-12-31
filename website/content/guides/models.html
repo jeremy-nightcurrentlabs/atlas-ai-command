@@ -1,19 +1,19 @@
-<!--{"title":"Choosing and adding models","nav":"Choose models","head":"Which AI model fits my PC? Choosing models in Atlas","description":"See which AI models fit your graphics card, download one, use a GGUF file you already have, and run models that are bigger than your card.","lead":"Atlas lists models with a note on how well each fits your computer. You pick one and press Download.","words":"own model, best model, recommended model, delete, disk space, GGUF, Hugging Face, VRAM, GPU memory, video card, 6 GB, 8 GB, 16 GB, LLM, download model, Ollama, abliterated, uncensored, quantized, Z-Image, FLUX, Wan, Qwen, gemma, Llama, delete model, MoE, mixture of experts","group":"start","order":3}-->
+<!--{"title":"Choosing and adding models","nav":"Choose models","head":"Which AI model fits my PC? Choosing models in Atlas","description":"See which AI models fit your graphics card, download one, use a GGUF file you already have, and run models that are bigger than your card.","lead":"Atlas lists models with a note on how well each fits your computer. You pick one and press Download.","words":"API key, own key, Claude, GPT, Gemini, Grok, OpenRouter, online model, adapter, LoRA, context size, own model, best model, recommended model, delete, disk space, GGUF, Hugging Face, VRAM, GPU memory, video card, 6 GB, 8 GB, 16 GB, LLM, download model, Ollama, abliterated, uncensored, quantized, Z-Image, FLUX, Wan, Qwen, gemma, Llama, delete model, MoE, mixture of experts","group":"start","order":3}-->
 <p>At the end you have a model that suits your PC, and you know what the notes beside the others mean. You need Atlas <a href="/guides/install.html">installed</a>, an internet connection, and free disk space: text models in the list are from about 0.5 to 50 GB, and picture models from about 5 to 16 GB.</p>
 <p>{{state:partly}} Text models and one picture model, Z-Image Turbo, ran on real NVIDIA cards. The other picture models and all video models have not been tried on a real card by this project.</p>
 <p>A <a href="/guides/words.html#model">model</a> is a large file that has learned to answer, draw or make videos. Once Atlas can use it, Atlas calls it a <a href="/guides/words.html#brain">brain</a>. You can have as many as your disk holds. Atlas loads the one it needs.</p>
 
 <h2 id="download">Download a model</h2>
-<p>Models are on the <b class="ui">Models</b> tab, and one press downloads, checks and adds one.</p>
+<p>Models have a page of their own under <b class="ui">Brains</b>, and one press downloads, checks and adds one.</p>
 <ol class="steps">
-<li><p>Press <b class="ui">Brains</b> in the menu, then the tab <b class="ui">Models</b>.</p></li>
+<li><p>Press <b class="ui">Brains</b> in the menu, then <b class="ui">Models</b> under it.</p></li>
 <li><p>Look at <b class="ui">Good choices for this computer</b>. The models are grouped by what you want to do: <b class="ui">Everyday chat</b>, <b class="ui">Writing code</b>, <b class="ui">Small and quick</b>, <b class="ui">Making pictures</b> and more.</p></li>
 <li><p>Press <b class="ui">Download</b> under the one you want. You can keep using Atlas while it arrives.</p></li>
 <li><p>Atlas checks the finished file against the <a href="/guides/words.html#fingerprint">fingerprint</a> its publisher lists. Then it says "Ready. It is in your brains." and you can press <b class="ui">Try it</b>.</p></li>
 </ol>
 <p>If you stop a download, or the connection breaks, the part you have is kept. Press <b class="ui">Carry on</b> under <b class="ui">Downloads</b>. Atlas starts a download only if about 2 GB of the disk stay free besides the model.</p>
-{{shot:models|The Models screen: facts about the computer, how models should run, and suggested models with a note on how each fits}}
-<p>Models come from Hugging Face, a public website for AI models. Each has a license of its own, and some do not allow use for business. The card says so where Atlas knows it. The switch to <b class="ui">Detailed</b> view, at the top, shows the license and a link to the model's page.</p>
+{{shot:models|The Models page: what this computer has, how models should run, and suggested models for chat and code, each marked Runs well with a Download button}}
+<p>Models come from Hugging Face, a public website for AI models. Each has a license of its own, and some do not allow use for business. The card says so where Atlas knows it. The <b class="ui">Detailed</b> view, which you choose under <b class="ui">Display</b> in the menu, shows the license and a link to the model's page.</p>
 
 <h2 id="fit">What the fit notes mean</h2>
 <p>The note says whether the model fits in the memory of your graphics card, because that decides most of the speed. Each model has one of these:</p>
@@ -47,17 +47,39 @@
 <p>There are four video models, of about 7 to 28 GB each. {{state:standin}} Videos are short and have no sound, need a graphics card and a good deal of ordinary memory, and take many minutes each. They are made on this PC, for the owner only.</p>
 
 <h2 id="own">Use a model you already have</h2>
-<p>You can add a model file that is already on your PC, or a model server you run. Press <b class="ui">Brains</b> and look under <b class="ui">Add a brain</b>. Nothing is copied or changed by adding one.</p>
+<p>You can add a model file that is already on your PC, or a model server you run. Press <b class="ui">Brains</b>, then <b class="ui">Add a brain</b> at the top right. Nothing is copied or changed by adding one.</p>
 <ul>
 <li><b class="ui">Models already on this PC</b> finds models that another program, Ollama, downloaded earlier. Atlas runs them itself, so that program can stay closed. Pick one, give it a name and press <b class="ui">Add this brain</b>.</li>
 <li><b class="ui">A model file on this PC</b> is for a file you downloaded yourself. A text model is one file that ends in <code>.gguf</code>. Type its full path, for example <code>C:\Models\my-model.gguf</code>. A picture model needs three paths: the model, its text encoder, and its finisher, called a VAE.</li>
 <li><b class="ui">A model server on this PC or your network</b> and <b class="ui">Another model server</b> are for a server you already run. Type its address, press <b class="ui">Find models</b> and pick one.</li>
 </ul>
-<p>With <b class="ui">This PC only</b> chosen on the Safety screen, Atlas accepts a server on this computer only. The guide on <a href="/guides/privacy-settings.html">where your work may go</a> explains how to allow more.</p>
+<p>With <b class="ui">This PC only</b> chosen in Settings, Atlas accepts a server on this computer only. The guide on <a href="/guides/privacy-settings.html">where your work may go</a> explains how to allow more.</p>
 <p>To use your own ChatGPT or Grok subscription as a brain, see <a href="/guides/your-plans.html">using your own plans</a>.</p>
 
+<h2 id="online">Add an online model with your own key {{since:0.1.0-beta.9}}</h2>
+<p>You can add a stronger model from the internet as a brain: Claude from Anthropic, GPT from OpenAI, Gemini from Google, Grok from xAI, or one of many through OpenRouter. {{state:standin}} You need a key, a secret code that you make on the website of that company. The company bills you for each answer. A subscription to its chat app does not cover it.</p>
+<ol class="steps">
+<li><p>In <b class="ui">Settings</b>, under <b class="ui">Where may Atlas send your work?</b>, choose <b class="ui">Internet services too</b>. Atlas says what that means and asks once more.</p></li>
+<li><p>Press <b class="ui">Brains</b>, <b class="ui">Add a brain</b>, and choose <b class="ui">A model on the internet</b>. Pick the company.</p></li>
+<li><p>Paste the key and press <b class="ui">Save the key</b>. Atlas tries it at the company first. It stays in a file on this PC that only your account can read, and it is not encrypted there.</p></li>
+<li><p>Pick a model. Atlas shows its price where it knows it.</p></li>
+<li><p>Read what is sent, tick the box that says yes, and press <b class="ui">Add this brain</b>.</p></li>
+</ol>
+{{shot:brains-online|Add a brain with A model on the internet chosen: a list of companies, an empty box for your own key, and the button Save the key|Atlas tries the key before it keeps it.}}
+<p><strong>What leaves your PC.</strong> When this brain answers, your question, the conversation so far, the pictures you add and the parts of your files, emails or web pages it reads go to that company. On the Home screen, things you asked Atlas to remember go with a question they fit. OpenRouter passes all of it on to the company that runs the model you chose, and free models there often keep what they are sent.</p>
+<p><strong>When it is used.</strong> Only when you choose it. <b class="ui">Automatic</b> never picks it, and people you invite and other PCs cannot use it. If you choose it yourself in the Workspace, it gets your request and the files it reads without another question.</p>
+<p><strong>When it does a part of a job.</strong> Under <b class="ui">Who does what</b> in the Workspace you can give it only the planning, the checking or another part. Then Atlas names the model and the company, and asks before anything of the project goes out. One yes counts until that piece of work is finished. <b class="ui">Always in this project</b> turns that question off for one project. The <a href="/guides/workspace.html">workspace guide</a> has more.</p>
+<div class="note warn"><strong>Set a limit at the company</strong><p>Atlas does not limit what you spend. Long work with many steps can cost several dollars. Most companies let you set a limit for each month on their website.</p></div>
+<p><b class="ui">Remove the key</b>, in the same form, deletes it from this PC. To make it useless everywhere, delete it at the company too.</p>
+
+<h2 id="fitted">How Atlas fits a brain to your PC</h2>
+<p>Atlas works out how much a brain can keep in mind on your PC, and leaves room for your other programs. The more it keeps in mind, the longer the conversations and the bigger the projects it can work on. It also takes more memory.</p>
+{{shot:brains|The Brains page with four brains. Two have their settings open, with how much they keep in mind and how fast they wrote when tested|An example with a pretend graphics card. The figures on your PC will differ.}}
+<p>When nobody is using a new brain on your graphics card, Atlas tests it once: how fast it writes, whether it still remembers when it is nearly full, how much memory stays free, and whether it can use tools. If a size is too much, Atlas takes a smaller one. The box <b class="ui">Test each new brain once by itself, when nobody is using it</b>, below the list of brains, turns that off.</p>
+<p>To see the result, press <b class="ui">Settings</b> beside a brain. <b class="ui">Test on this PC</b> tests it again, and <b class="ui">I choose</b> lets you set the size yourself. <b class="ui">Automatic</b> gives it back to Atlas. A brain marked <b class="ui">Cannot use tools</b> can answer but cannot work on your files.</p>
+
 <h2 id="bigger">Models bigger than your card</h2>
-<p>A model that does not fit on the card can use ordinary memory as well, if you allow it. The choice is under <b class="ui">How should models run?</b> on the Models tab:</p>
+<p>A model that does not fit on the card can use ordinary memory as well, if you allow it. The choice is under <b class="ui">How should models run?</b> on the Models page:</p>
 <ul>
 <li><b class="ui">Graphics card only</b> is the start setting. A model must fit on the card, and answers quickly.</li>
 <li><b class="ui">Graphics card and memory together</b> lets a bigger model use ordinary memory as well.</li>
@@ -71,6 +93,10 @@
 <ol class="steps">
 <li><p>On the <b class="ui">Brains</b> screen, press <b class="ui">Remove</b> beside it. Atlas forgets the brain. The file stays on the disk.</p></li>
 <li><p>Choose <b class="ui">Quit Atlas AI Command</b> from the icon near the clock, and start Atlas again. It then looks for model files that no brain uses.</p></li>
-<li><p>Go to the <b class="ui">Models</b> tab. Under <b class="ui">Downloads</b>, a model that Atlas downloaded now has two buttons: <b class="ui">Add to brains</b> brings it back, and <b class="ui">Delete</b> removes the file.</p></li>
+<li><p>Go to <b class="ui">Models</b>, under Brains. Under <b class="ui">Downloads</b>, a model that Atlas downloaded now has two buttons: <b class="ui">Add to brains</b> brings it back, and <b class="ui">Delete</b> removes the file.</p></li>
 </ol>
 <p>Files you added yourself are never deleted by Atlas.</p>
+
+<h2 id="adapters">Adapters, for those who have one</h2>
+<p>An adapter is a small file that changes how a model answers. Most people need none. {{state:standin}} Atlas does not make adapters and does not test whether one makes a model better, so try it on your own work.</p>
+<p>In the Detailed view, open <b class="ui">Advanced: adapters</b> at the end of the Brains screen. Press <b class="ui">Add an adapter file</b> and pick a LoRA adapter that ends in <code>.gguf</code>. It is off until you press <b class="ui">Turn on</b> and say yes. A brain uses one adapter at a time, from its next start. The file of the model stays as it is, and <b class="ui">Turn off</b> takes the adapter away again.</p>

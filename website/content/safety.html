@@ -1,20 +1,22 @@
 <!--{"title":"Safety and privacy","head":"Is Atlas AI Command safe? Security and privacy","description":"What Atlas protects you from and what it does not, what can leave your PC and who receives it, and how to report a security problem in private.","og":"safety","words":"security, secure, malware, virus, data, sandbox, vulnerability, risk"}-->
 <p>Atlas runs on your own computer and is made for a home: you, your family, and later the friends you choose. It starts careful. Sharing is off, your work stays on your PC, and a model has to ask before it changes a file or runs a program.</p>
 <p>No program protects you from everything, so this page gives the gaps as much room as the protections.</p>
-{{shot:safety|The Safety screen in Atlas, with the words Atlas is protected, how things stand, and what Atlas checks|The Safety screen says how things stand on your PC right now.}}
+{{shot:safety|The Safety page with the words Atlas is protected, a list of how things stand at a glance, and what Atlas checks|The Safety screen says how things stand on your PC right now.}}
 
 <h2 id="protects">What does Atlas protect me from?</h2>
 <p>Atlas starts closed: it answers on your own computer only, and your work may go to <b class="ui">This PC only</b> until you allow more. <a href="/guides/safeguards.html#nine">Nine safeguards</a> hold models back.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Danger</th><th scope="col">What Atlas does</th></tr></thead><tbody>
-<tr><th scope="row">Strangers on your network or the internet</th><td>Atlas answers on your own computer only. Nothing outside can connect until you open it for people, link a PC, or press <b class="ui">Link another PC</b>.</td></tr>
+<tr><th scope="row">Strangers on your network or the internet</th><td>Atlas answers on your own computer only. Nothing outside can connect until you open it for people or your own phone, link a PC, or press <b class="ui">Link another PC</b>.</td></tr>
 <tr><th scope="row">Other websites in your browser</th><td>Every request needs a sign-in, and requests that come from another site are refused.</td></tr>
 <tr><th scope="row">Work leaving without you knowing</th><td>Models on other PCs and online services stay blocked until you allow them. Atlas checks this each time one is used.</td></tr>
-<tr><th scope="row">A model doing something by itself</th><td>At the start, changing a file, running a command and opening a web page wait for your yes. You can allow more. Once you sign in to GitHub, a model may read the issues and pull requests of the open project without asking. A question nobody answers within five minutes counts as no.</td></tr>
+<tr><th scope="row">A model doing something by itself</th><td>At the start, changing a file, running a command and opening a web page wait for your yes. You can allow more, for the session or always. Once you sign in to GitHub, a model may read the issues and pull requests of the open project without asking. A question nobody answers within five minutes counts as no.</td></tr>
 <tr><th scope="row">A command that does damage</th><td>A command from a model gets reduced rights. Where your system allows it, the command cannot change your Documents or other folders. <a href="#commands">See what holds where</a>.</td></tr>
 <tr><th scope="row">Passwords ending up with a model</th><td>Files that usually hold passwords or keys, such as <code>.env</code>, are kept from its file tools unless you turn that safeguard off. A command may still be able to read them. Atlas goes by the name of the file.</td></tr>
 <tr><th scope="row">A changed file</th><td>Atlas keeps a copy of every file it changes or deletes with its own file tools, so you can put it back.</td></tr>
 <tr><th scope="row">A damaged or swapped download</th><td>Engines, models and new versions of Atlas are compared with a published fingerprint, a short code worked out from the file. One that differs is refused or deleted.</td></tr>
-<tr><th scope="row">Your words being kept</th><td>Atlas records counts, times and names, and wipes a question once it has been answered. Proof, reminders and searches you keep are the exceptions. <a href="/guides/privacy-settings.html#kept">What is kept</a>.</td></tr>
+<tr><th scope="row">Your words being kept</th><td>Atlas records counts, times and names, and wipes a question once it has been answered. Proof, reminders, searches you keep and what you ask it to remember are the exceptions. <a href="/guides/privacy-settings.html#kept">What is kept</a>.</td></tr>
+<tr><th scope="row">A website used in your name</th><td>Atlas can use a browser only after you turn that on. At the start it asks before each new site and before it sends, buys, posts, deletes or agrees to something. It types no passwords, codes or card numbers.</td></tr>
+<tr><th scope="row">Doors and locks at home</th><td>In a smart home, locks, alarms, garage doors and gates are hidden from Atlas at first. If you allow one, Atlas asks every time.</td></tr>
 <tr><th scope="row">Harmful requests from people you share with</th><td>Your PC refuses nude pictures, help with weapons and other harmful requests from others. This has been tested with stand-ins only.</td></tr>
 </tbody></table></div>
 <p>Without asking, a model may also delete a file that it made itself in the same answer.</p>
@@ -26,6 +28,8 @@
 <tr><th scope="row">Someone at your keyboard</th><td>The PIN stops accidents and casual changes. It is not a strong lock.</td></tr>
 <tr><th scope="row">A model that is wrong</th><td>Models make mistakes, and a web page or a file they read can mislead them. Read what you say yes to. When a checker finds nothing wrong, that is still only the opinion of a model.</td></tr>
 <tr><th scope="row">Commands that read and send</th><td>On Windows, a command with reduced rights can still read most of your files and use the internet. Your yes to each command is the main protection there.</td></tr>
+<tr><th scope="row">A website that misleads</th><td>Atlas knows an important step by the names of buttons and the kind of form. A site that names its buttons falsely can get around the question. What you signed in to in the window of Atlas, Atlas can use as you.</td></tr>
+<tr><th scope="row">Telegram and Discord</th><td>Neither is encrypted from end to end for bots. The company behind it can read what is said there, and could write in your name.</td></tr>
 <tr><th scope="row">What a command deletes</th><td>The kept copies cover Atlas's own file tools. What a command changed cannot be put back that way.</td></tr>
 <tr><th scope="row">A stolen project account</th><td>The downloads are not signed yet. If someone got into the project's GitHub account, the fingerprints there would not help you.</td></tr>
 <tr><th scope="row">The owner of another PC</th><td>Whoever owns the PC that runs your request could read it. You also trust what that PC says about its load and its models.</td></tr>
@@ -36,19 +40,32 @@
 <div class="note warn"><strong>Share only with people you trust</strong><p>The checks for other people are a fence. They lower the risk and do not remove it.</p></div>
 
 <h2 id="leaves">What can leave my PC?</h2>
-<p>With a model on your own PC and tools off, what you ask Atlas stays on that PC. These are the ways out, and each has a choice of its own.</p>
+<p>With a model on your own PC and tools off, what you ask Atlas stays on that PC. These are the ways out, and none of them is open before you choose it.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Who receives what</th></tr></thead><tbody>
 <tr><th scope="row">You download a model or press <b class="ui">Look for new models</b></th><td>Hugging Face, the site the models come from, sees your internet address and which files you fetch. Nothing you asked is sent.</td></tr>
 <tr><th scope="row">You press <b class="ui">Look for a new version</b>, or allow it once a day</th><td>GitHub sees your internet address.</td></tr>
 <tr><th scope="row">You use a model on another PC</th><td>That PC gets the request. If you let its models work on your files, it also gets the parts of the project it reads.</td></tr>
 <tr><th scope="row">You use an online AI service, or your ChatGPT or Grok plan</th><td>That company gets what you ask, and what the model reads for it. What it does with that follows from your agreement with it.</td></tr>
+<tr><th scope="row">You add an online model with your own key {{since:0.1.0-beta.9}}</th><td>Anthropic, OpenAI, Google, xAI or OpenRouter, whichever you chose, gets what you ask that model, the pictures you add and the parts of your files it reads. It also gets what Atlas remembers that fits your question. OpenRouter passes all this on to the company that runs the model. When such a model only helps with a part of the work in the Workspace, Atlas asks before code goes out, unless you chose <b class="ui">Always in this project</b>.</td></tr>
 <tr><th scope="row">A model reads a web page or opens a website</th><td>That site gets the address, your internet address, and anything the model types there. Atlas asks you first.</td></tr>
-<tr><th scope="row">A model runs a command</th><td>A command can use the internet and send what it can read. Atlas shows you each one first, unless you let it work freely in that folder.</td></tr>
+<tr><th scope="row">Atlas uses your browser</th><td>The site gets the visit, your sign-ins there and what Atlas types. If the model runs on the internet, its company gets every page it reads. If you allow it, scheduled requests open sites on your list without asking, and only look.</td></tr>
+<tr><th scope="row">A model runs a command</th><td>A command can use the internet and send what it can read. Atlas shows you each one first, unless you allowed it for the session or always, or let Atlas work freely in that folder.</td></tr>
 <tr><th scope="row">You install the browser for tests</th><td>Google, whose store it comes from, sees your internet address.</td></tr>
 <tr><th scope="row">You connect a mailbox</th><td>Your email service gets the searches in it and the emails that you send. A model that runs on the internet sees every email it reads. <a href="/guides/email.html#private">Email</a></td></tr>
 <tr><th scope="row">You use GitHub or a connector</th><td>That service gets what you send, under your account. Each connector says what leaves before you add it.</td></tr>
-<tr><th scope="row">You search from Home</th><td>Brave or MarketCheck gets the words and limits of the search, and for cars your ZIP code. For things, Atlas also opens up to eight shop pages.</td></tr>
-<tr><th scope="row">You turn on chat rooms</th><td>Your chat server passes the messages on. In an encrypted room it cannot read them, unless someone controls that server or your chat account and adds a device.</td></tr>
+<tr><th scope="row">You search from Home</th><td>Each service works only with a key of your own. Brave Search gets the words and limits of a search, and Atlas then opens up to eight shop pages. MarketCheck gets the kind of car, your limits and your ZIP code. eBay gets the words, the price limits and the ZIP code. For a new car, NHTSA, the road safety office of the United States, gets its VIN or its make, model and year.</td></tr>
+<tr><th scope="row">A page cannot be read, and you added Firecrawl</th><td>Firecrawl gets the address of that page. When Brave Search has no key or does not answer, it gets the words of the search too.</td></tr>
+<tr><th scope="row">You look on Facebook Marketplace, with a key for ScrapeCreators</th><td>ScrapeCreators gets the words, the price limits and roughly where you are. To find that place it gets your ZIP code or town. The rules of Facebook do not allow programs to collect its pages, so this is off until you add a key.</td></tr>
+<tr><th scope="row">You ask for research or events</th><td>Brave Search or Firecrawl gets the search words, which a model makes from your question. Atlas opens the pages that were found.</td></tr>
+<tr><th scope="row">You ask for the weather</th><td>Open-Meteo gets the name of the place. For places in the United States, the National Weather Service gets its position.</td></tr>
+<tr><th scope="row">You add your calendar</th><td>The service behind it sees that Atlas reads it. Nothing in it is changed.</td></tr>
+<tr><th scope="row">You use paper trading</th><td>Alpaca gets the short names of the stocks, and nothing about who asks. No real order can be sent.</td></tr>
+<tr><th scope="row">You turn on the summary of your day {{since:0.1.0-beta.9}}</th><td>Nobody gets the summary. To make it, Atlas asks the services above for the weather, your calendar and your email, as far as you set them up. No model takes part.</td></tr>
+<tr><th scope="row">You turn on <b class="ui">Keep an eye on</b> {{since:0.1.0-beta.9}}</th><td>A model on this PC gets your list and short facts, such as the subjects of unread email. If you choose a model elsewhere, they are sent to it each time Atlas looks.</td></tr>
+<tr><th scope="row">You connect your smart home {{since:0.1.0-beta.9}}</th><td>The Home Assistant app, at the address you typed, gets your key and what to switch. That is usually a computer on your home network. An address on the internet has to be encrypted.</td></tr>
+<tr><th scope="row">You talk to Atlas {{since:0.1.0-beta.9}}</th><td>Nobody. A model on this PC writes down what you say, and the sound is not saved. The words then go to the model that answers, like words you type.</td></tr>
+<tr><th scope="row">You turn on Telegram or Discord {{since:0.1.0-beta.9}}</th><td>That company gets everything said in the chat, also the answers of Atlas. Your calendar, email and memories stay out of it, except what you marked for the whole household.</td></tr>
+<tr><th scope="row">You turn on chat rooms on Matrix</th><td>Your chat server passes the messages on. In an encrypted room it cannot read them, unless someone controls that server or your chat account and adds a device.</td></tr>
 </tbody></table></div>
 <p>Atlas sends no statistics about you to its makers. What this website does is on the page about <a href="/privacy.html">privacy</a>. The <a href="/guides/privacy-settings.html">privacy settings guide</a> shows where to change each of these.</p>
 
