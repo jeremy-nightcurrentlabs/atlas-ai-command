@@ -54,7 +54,7 @@ export const part: Part = {
     core.jobs.on('touched', (job: Job, files: string[]) => { if (files.some(f => CODE.test(f))) { const t = of(job.helperOf ?? job.id); t.dirty = true; t.moved = true; } });
     core.tools.on('job ended', (id: string) => { tests.delete(id); });
     /** What the model is told when the same tests fail again and again. Runs of a few chosen tests count too: a model that repairs runs little else. */
-    const follow = (ctx: ToolCtx, w: Workspace, run: { failures: Failure[]; failed?: number; out: string; all: boolean }): string => { const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return ''; const t = of(id); t.ws = w.id; return t.trail.ran(run, lookAt(w.id)); };
+    const follow = (ctx: ToolCtx, w: Workspace, run: { failures: Failure[]; failed?: number; out: string; all: boolean }): string => { const id = ctx.root ?? ctx.jobId; if (!id || ctx.workspaceId !== w.id) return ''; const t = of(id); t.ws = w.id; const said = t.trail.ran(run, lookAt(w.id)); return ctx.small ? said.replace('with "watch" in check_project', 'with "failed": true in check_project') : said; };
     /** The tests that had ended in a run that did not: they are named with a mark for passed or failed, and no reason. */
     const partly = (out: string) => ({ failures: ended(out).filter(x => !x.ok).map(x => ({ name: x.name, message: '' })), out, all: false });
     /** The tests that failed in this answer and were taken away without having passed. */
@@ -272,7 +272,7 @@ export const part: Part = {
         const same = t.sent && !t.dirty && old?.key === red.key; t.sent++; t.moved = false;
         aiLog(job.id, 'tests still fail, so it is sent back', { failed: red.n, time: t.sent });
         return `[Atlas] ${t.dirty ? 'Tests of this project failed when they last ran, and you changed code since. Run all of them again with check_project. If one still fails, go on as follows. This is what failed:' : `The work is not finished: ${may ? 'Atlas ran all tests of the project, and' : 'when all tests of the project last ran,'} ${red.n === 1 ? 'one failed' : `${red.n} failed`}${same ? ', the same as before, so your last change did not reach the cause' : ''}.`}\n${red.text}${core.parts.solutions?.met(job, ctx, red.text) ?? ''}\n`
-          + 'Find the cause, not only the line that shows it. If it is not plain, look at the real values: check_project with "failed": true shows the variables where it failed, and with "watch" the values at any line. Read the whole request once more, repair the code, and then write your answer. Do not make a test pass by changing what it expects, unless it contradicts the request. If a test has nothing to do with the request or with what you changed, leave it, and say plainly in your answer that it fails.';
+          + 'Find the cause, not only the line that shows it. If it is not plain, look at the real values: check_project with "failed": true shows the variables where it failed' + (ctx.small ? '' : ', and with "watch" the values at any line') + '. Read the whole request once more, repair the code, and then write your answer. Do not make a test pass by changing what it expects, unless it contradicts the request. If a test has nothing to do with the request or with what you changed, leave it, and say plainly in your answer that it fails.';
       },
       /** For the room to think: tests of this work failed at its end, and again after a repair. */
       trouble(id: string): boolean { const t = tests.get(id); return !!t?.red && t.sent >= 2; },

@@ -83,10 +83,16 @@ export function findSheet(sheets: Sheet[], asked: unknown): Sheet | null {
 
 const COMMON = new Set(['with', 'that', 'this', 'from', 'like', 'such', 'page', 'file', 'work', 'once', 'every', 'make', 'thing', 'corre', 'notes']);
 const stems = (s: string) => new Set((s.toLowerCase().match(/[a-z]{4,}/g) ?? []).map(w => w.replace(/s$/, '').slice(0, 5)).filter(w => !COMMON.has(w)));
-/** The sheets that fit a request: they share two words with it, or it names the tune. A model with the whole list read five sheets and never the one for its house and its tree. */
+/** Languages as a request or a sheet names them. The last ones have no sheet of their own. */
+const TONGUES: [string, RegExp][] = [['python', /\bpython ?\d?\b|\.py\b/i], ['node', /\bnode(?:\.?js)?\b|\b(?:java|type)script\b|\bnpm\b|\.[mc]?[jt]s\b/i], ['other', /\b(?:golang|rust|php|ruby|java|kotlin|bash|powershell|perl|lua|swift)\b|\bc(?:#|\+\+)|\bin go\b/i]];
+const tonguesIn = (s: string) => TONGUES.filter(([, re]) => re.test(s)).map(([t]) => t);
+/** The language a sheet is for, if it is for one. */
+export const tongueOf = (s: Sheet): string | undefined => tonguesIn(`${s.name.replace(/-/g, ' ')} ${s.about}`)[0];
+/** The sheets that fit a request: they share two words with it, or it names the tune. A model with the whole list read five sheets and never the one for its house and its tree.
+ *  A request that names its language gets no sheet for another one: "in Node without packages" brought up two for Python, because they too were about a command line and files. */
 export function fitting(sheets: Sheet[], request: string): string[] {
-  const words = stems(request), all = request.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  return sheets.map(s => ({ s, n: s.name.startsWith('tune-') ? (all.includes(s.name.slice(5)) ? 9 : 0) : [...stems(`${s.name} ${s.about}`)].filter(w => words.has(w)).length })).filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5).map(x => x.s.name);
+  const words = stems(request), named = tonguesIn(request), all = request.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return sheets.filter(s => { const t = tongueOf(s); return !t || !named.length || named.includes(t); }).map(s => ({ s, n: s.name.startsWith('tune-') ? (all.includes(s.name.slice(5)) ? 9 : 0) : [...stems(`${s.name} ${s.about}`)].filter(w => words.has(w)).length })).filter(x => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 5).map(x => x.s.name);
 }
 
 /** The "Rules that are often broken" of the first sheets named that have some. Qwen4 was told to read the sheet for its house and its tree, and went on without opening it: the rules now come to the model by themselves. Not those of a project's own sheets, which are read on purpose. */

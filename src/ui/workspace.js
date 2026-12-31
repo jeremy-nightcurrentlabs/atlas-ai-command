@@ -8,7 +8,7 @@ import { renderMarkdown } from './ws-markdown.js';
 import { makeTerminal } from './ws-terminal.js';
 import { rowsFromUnified, rowsFromTexts, countChanges, diffTable } from './ws-diff.js';
 import { follow, keepNodes } from './follow.js';
-import { codeBar, copyAnswer, suggestName, notesLines, helperLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
+import { codeBar, copyAnswer, suggestName, notesLines, helperLines, partLines, planLines, AUTO, routeLine, voteButtons } from './answer-tools.js';
 import { paceLine } from './pace.js';
 import { label, learned, widen } from './ws-learned.js';
 import { chatPicture } from './picture-keep.js';
@@ -111,6 +111,8 @@ export function init(rootEl, liveBus) {
     const key = now ? `${now.state}:${now.title || now.name}` : '';
     const team = JSON.stringify(j?.helpers || []);
     if (j?.helpers && t.teamKey !== team) { t.teamKey = team; t.helpers = j.helpers; renderAskLog(); }
+    const parts = JSON.stringify(j?.parts || []);
+    if (j && (t.partsKey || '[]') !== parts) { t.partsKey = parts; t.parts = j.parts; renderAskLog(); }
     if ((t.toolKey || '') !== key) { t.toolKey = key; t.tool = now; renderAskLog(); }
   });
   live.on('tool', u => {
@@ -1915,13 +1917,13 @@ function renderAskLog() {
     }
     // what stands under the words
     const prop = proposalOf(t), open = t.done && !t.undone && !st.ask.jobId && canWrite() ? openOf(st.ask.turns, t) : [];
-    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.plan || [], t.undoneKey || '', open, t.report || null]);
+    const extraKey = JSON.stringify([t.done, t.jobId, t.toolKey || '', (t.used || []).length, t.files || [], t.note || '', prop !== null, canWrite(), t.notes || [], (t.pics || []).length, t.route?.why || '', t.teamKey || '', t.done || t.partsKey || '', t.plan || [], t.undoneKey || '', open, t.report || null]);
     if (t.extraKey !== extraKey) {
       t.extraKey = extraKey;
       const rep = t.done ? t.report : null, pageOf = rep && !t.undone ? rep.changed.find(f => f.change !== 'deleted' && isPage(f.path))?.path : '';
       const finish = open.length ? h('button', { type: 'button', class: 'btn small plan-finish', 'data-key': 'ask-finish', onclick: () => ask(finishWords(open), true) }, label('check', 'Finish these', 15)) : null;
       swap(t.extraEl,
-        rep ? null : planLines(t.plan, t.done, finish), t.done || (t.flow && t.helpers?.length && t.tool?.name === 'use_helpers' && t.tool.state !== 'asking') ? null : toolLine(t.tool), t.flow ? null : helperLines(rep ? t.helpers?.filter(p => !checkTold(p)) : t.helpers, companyOf), usedLine(t.used),
+        rep ? null : planLines(t.plan, t.done, finish), t.done || (t.flow && t.helpers?.length && t.tool?.name === 'use_helpers' && t.tool.state !== 'asking') ? null : toolLine(t.tool), t.done ? null : partLines(t.parts), t.flow ? null : helperLines(rep ? t.helpers?.filter(p => !checkTold(p)) : t.parts && !t.done ? t.helpers?.filter(p => p.state !== 'done') : t.helpers, companyOf), usedLine(t.used),
         // Files, checks and the list stand together in the report. Without one, each stands for itself.
         rep ? reportCard(rep, { ui: (t.repUi ||= {}), list: planLines(t.plan, true), finish, extra: (t.files || []).map(f => f.path).filter(p => !rep.changed.some(f => f.path === p || p === f.path + '/')), review: t.canUndo && (!t.undone || t.undone.again) ? p => openReview(t.jobId, p) : null }) : null,
         !rep && t.files?.length ? h('ul', { class: 'ws-made', 'aria-label': 'Files this answer made or changed' }, t.files.map(f => h('li', {}, icon(f.change === 'deleted' ? 'remove' : f.change === 'made' ? 'plus' : 'pencil', 15),

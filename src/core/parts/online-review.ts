@@ -186,6 +186,8 @@ function install(d: PartDeps) {
     for (const f of chosen) { const t = f.edits.length ? tryEdits(f.edits, text, seen, texts) : { no: '' }; if ('texts' in t) { texts = t.texts; made.push(f); } else open.push(f); }
     const messages = [{ role: 'user' as const, content: repairAsk(r.goal, made, open) }], after = r.answers;
     const job = jobs.submitText({ brainId: coder, space: 'workspace', workspaceId: w.id, tools: true, check: true, after, messages: [workWords(core, { workspaceId: w.id, space: 'workspace', messages }), ...messages] });
+    // The list of this work is what was chosen, and not what Atlas would read out of a text it wrote itself. Up to two things need none, as elsewhere (parts/plan.ts).
+    if (chosen.length > 2) job.plan = chosen.map(f => ({ what: f.title, done: false, own: true as const }));
     // Before the model's first step: that waits for its turn, and this does not. All of it is a part of that answer, so it can be reviewed and undone with it.
     const failed: string[] = [];
     for (const [file, now] of texts) {
@@ -203,7 +205,7 @@ function install(d: PartDeps) {
 
   const remember = (job: Job): Did => {
     const files = answers.review(job.id, job.workspaceId!), rep = reportOf(job, files), fix = fixes.get(job.id), was = fix && did.get(fix.r.answer), added = job.added ? (job.messages ?? []).filter(m => m.role === 'user' && !m.own).slice(-job.added).map(m => m.content.slice(0, 4000)) : [];
-    const now: Did = { ws: job.workspaceId!, goal: fix ? fix.r.goal : [job.goal ?? '', ...added].filter(Boolean).join('\n\nAdded later:\n'), coder: job.auto ? 'auto' : job.brainId, answers: fix ? [...fix.r.answers, job.id] : [job.id], list: fix ? was?.list : job.plan?.map(l => ({ ...l })), sure: rep?.result === 'checked',
+    const now: Did = { ws: job.workspaceId!, goal: fix ? fix.r.goal : [job.goal ?? '', ...added].filter(Boolean).join('\n\nAdded later:\n'), coder: job.auto ? 'auto' : job.brainId, answers: fix ? [...fix.r.answers, job.id] : [job.id], list: fix ? was?.list : job.plan?.filter(l => !l.skip).map(l => ({ ...l })), sure: rep?.result === 'checked',
       checks: rep ? [...rep.failed, ...rep.unchecked, ...rep.passed].filter(l => !l.list).map(l => l.text + (l.names?.length ? ` ${l.names.join('; ')}` : '')) : [], round: fix ? fix.r.round + 1 : 1, ...(fix ? { earlier: fix.chosen } : {}), ctx: { space: job.space, remote: job.touchedBy ?? job.ranOn, later: job.later } };
     did.delete(job.id); did.set(job.id, now); while (did.size > MOST_DID) did.delete(did.keys().next().value!);
     return now;

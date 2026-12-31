@@ -189,6 +189,7 @@ export function repairAsk(goal: string, made: Finding[], open: Finding[]): strin
   const parts = [goal, '[Atlas] The work above was done already. A second model looked at it and found faults, and the person wants them repaired.'];
   if (made.length) parts.push(`Atlas has already made these changes in the files, exactly as the second model wrote them. Do not make them again. Read each place once, and see that it fits the rest of the code:\n\n${made.map(told).join('\n\n')}`);
   if (open.length) parts.push(`Repair these yourself, one after the other. Read the file first. The second model can be wrong: if the code is right after all, leave it as it is and say why.\n\n${open.map(told).join('\n\n')}`);
+  // "Change nothing else" also keeps it whole: wishes.ts reads it as no new work, so it is never planned and built in parts (parts/conduct.ts).
   parts.push('Change nothing else. If the project has tests, run all of them at the end and repair what fails. Then say in one short sentence for each point how it stands.');
   return parts.join('\n\n');
 }
