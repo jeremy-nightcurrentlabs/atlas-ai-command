@@ -116,7 +116,8 @@ function limitMs(v: unknown, fallback: number): number {
 /** Files put beside a command in a folder of its own, the environment that points there, and which one to read afterwards. */
 export type Beside = { files: Record<string, string>; env: (dir: string, env: Record<string, string>) => Record<string, string>; read: string };
 /** Stop a command that has printed something like `after` and then nothing at all for `ms`: a test in it never ends. */
-export type Quiet = { ms: number; after: RegExp };
+/** over: asked after `soon` of silence, with what was printed. true: nothing more can come, so it is stopped then. */
+export type Quiet = { ms: number; after: RegExp; soon?: number; over?: (printed: string) => boolean };
 
 type Live = RunInfo & {
   beside?: Beside; laid?: string; left?: string;
@@ -512,7 +513,9 @@ export class Terminal extends EventEmitter {
     // Each new piece of output starts the wait for silence again. Only what came last is looked at, so that long output costs nothing.
     if (run.quiet && run.child && (run.silence || run.quiet.after.test(run.buf.slice(-text.length - 400)))) {
       clearTimeout(run.silence);
-      run.silence = setTimeout(() => { run.timedOut = true; killTree(run.child!, () => run.state === 'running'); }, run.quiet.ms);
+      const { ms, soon = ms, over } = run.quiet, end = () => { run.timedOut = true; killTree(run.child!, () => run.state === 'running'); };
+      const isOver = () => { try { return over!(run.buf); } catch { return false; } };
+      run.silence = !over || soon >= ms ? setTimeout(end, ms) : setTimeout(() => { if (isOver()) end(); else run.silence = setTimeout(end, ms - soon); }, soon);
     }
     if (run.buf.length > MAX_OUTPUT) { const cut = run.buf.length - Math.floor(MAX_OUTPUT * 0.9); run.buf = run.buf.slice(cut); run.base += cut; }
   }

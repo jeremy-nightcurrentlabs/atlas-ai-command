@@ -389,7 +389,7 @@ export function noneTried(command: string, res: Result, outIn: string, look: Loo
 const ENDED = /^[ \t]*(?:([✔✓✖✗×]) (.+?)(?: \(?[\d.]+ ?m?s\)?)?|(not ok|ok) \d+ - (.+?)|(\S+::\S+) (PASSED|FAILED|ERROR)\b.*)[ \t]*$/gm;
 export const ONE_ENDED = new RegExp(ENDED.source, 'm');
 /** A command that runs all tests, not a chosen one: for one alone the time that was asked for counts, however silent it is. */
-export const allTests = (command: string) => /\b(tests?|vitest|jest|mocha|pytest|unittest)\b/i.test(command) && !/name-pattern|--grep|--filter| -(k|t|g|run) /.test(command);
+export const allTests = (command: string) => TESTS.test(command) && !/name-pattern|--grep|--filter| -(k|t|g|run) /.test(command);
 /** Tests whose output is cut down or put away before anybody has read it, so that the reasons of the failures are lost. */
 export const cutsTests = (command: string) => /\b(node --test|(npm|pnpm|yarn)(\.cmd)? (run )?test|vitest|jest|mocha|pytest|unittest)\b[^;&\n]*(&1)?[^;&\n]*\| *(select(-object|-string)?|out-file|out-null|findstr|grep|head|tail|more)\b/i.test(command) && !/(^|[;&] *)(cd|pushd|set-location) /i.test(command);
 export const QUIET_MS = 30_000;
@@ -398,6 +398,31 @@ const DEFINED = /(?:^|[^\w.])(?:test|it)(?:\.\w+)?\(\s*(?:'((?:[^'\\]|\\.)+)'|"(
 /** The names of the tests a file defines. Those that are skipped, or stand in a comment, are not run, so they are left out. */
 export const testsIn = (text: string): string[] => [...text.matchAll(DEFINED)].filter(m => !/\.(?:skip|todo)\(/.test(m[0]) && !/^\s*(?:\/\/|\*|#)/.test(text.slice(text.lastIndexOf('\n', m.index! + (m[0][0] === '\n' ? 1 : 0)) + 1, m.index! + m[0].length)))
   .filter(m => !m[4] || !/@(?:[\w.]+\.)?skip\w*(?:\([^\n]*\))?\s*$/.test(text.slice(0, m.index))).map(m => (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\\(.)/g, '$1'));
+
+/** A command that runs tests, all or some. */
+export const TESTS = /\b(tests?|vitest|jest|mocha|pytest|unittest)\b/i;
+/** Which of the tests in the files a command runs, as far as its words say. */
+function chosen(command: string, look: Look): { file: string; tests: string[] }[] {
+  const said = command.replace(/\\/g, '/'), files = testFiles(look), named = files.filter(f => said.includes(f)), m = ASKED.exec(command), asked = m?.[1] ?? m?.[2] ?? m?.[3];
+  let re: RegExp | undefined; try { if (asked) re = new RegExp(asked, /--test-name-pattern|--grep/.test(command) ? '' : 'i'); } catch { /* not a pattern: its letters count */ }
+  return (named.length ? named : files).map(file => ({ file, tests: testsIn(look.text(file)).filter(n => !asked || (re ? re.test(n) : n.includes(asked))) }));
+}
+/**
+ * Has every test this command runs ended, by what was printed? Then a program that goes on has something left open, and waiting longer
+ * shows nothing new. false when in doubt: a name put together by the program cannot be told, nor a file in which no test was found.
+ * Two tests of one name must both have ended.
+ */
+export function allOver(command: string, outIn: string, look: Look): boolean {
+  if (!TESTS.test(command)) return false;
+  const run = chosen(command, look), left = new Map<string, number>(); for (const e of ended(outIn)) left.set(e.name, (left.get(e.name) ?? 0) + 1);
+  if (run.some(f => MADE.test(look.text(f.file)) || !f.tests.length && !ASKED.test(command))) return false;
+  const all = run.flatMap(f => f.tests);
+  return all.length > 0 && all.every(n => { const c = left.get(n) ?? 0; left.set(n, c - 1); return c > 0; });
+}
+/** A test whose name is not written out: test(name, ...), test.each(...), or a text with ${...} in it. */
+const MADE = /(?:^|[^\w.])(?:test|it)(?:\.(?:each|for)\b|(?:\.\w+)?\(\s*(?:[^\s'"`)]|`[^`]*\$\{))/m;
+/** How long to wait then: a server that is closed at the very end, or a last line, still gets its time. */
+export const OVER_MS = 5000;
 
 /** The project's test files, as far as they are where tests usually are. */
 export function testFiles(look: Look): string[] {
@@ -421,25 +446,27 @@ export const ended = (outIn: string) => [...clean(outIn).split(/^\W*(?:Interrupt
  * What is known of a test run that was stopped because it did not end: what had passed and failed until then, and which test
  * it hangs in, which is the one that stands after the last one that ended. Null when no test had ended yet.
  */
-export function unfinished(outIn: string, look: Look): string | null {
+export function unfinished(outIn: string, look: Look, command = ''): string | null {
   const done = ended(outIn);
   if (!done.length) return null;
   const names = new Set(done.map(e => e.name)), bad = [...new Set(done.filter(e => !e.ok).map(e => e.name))], good = done.filter(e => e.ok).length;
   const said = [`RESULT: IT NEVER CAME TO ITS END. Until then ${plural(good, 'test')} passed and ${bad.length} failed.`];
   let hangs: Failure | undefined, home = '';
+  // Of a few chosen tests, the next one in the file was not run at all. It was named all the same, and a model went looking there.
+  const runs = ASKED.test(command) ? new Set(chosen(command, look).flatMap(f => f.tests)) : null;
   for (const e of [...done].reverse()) {
     for (const file of testFiles(look)) {
       const text = look.text(file), all = [...text.matchAll(DEFINED)].map(m => ({ name: (m[1] ?? m[2] ?? m[3] ?? m[4]).replace(/\\(.)/g, '$1'), line: text.slice(0, m.index! + m[0].length).split('\n').length }));
       const i = all.findIndex(t => t.name === e.name);
       if (i < 0) continue;
-      const next = all.slice(i + 1).find(t => !names.has(t.name));
+      const next = all.slice(i + 1).find(t => !names.has(t.name) && (!runs || runs.has(t.name)));
       home = file; if (next) hangs = { name: next.name, file, line: next.line, message: '' };
       break;
     }
     if (home) break;
   }
   if (hangs) said.push(`The test that did not end is most likely "${cut(hangs.name, 120)}" (${hangs.file}:${hangs.line}), because it is the next one in the file:`, near(look, hangs), 'Something it waits for never happens. Find out what, in the code first and then in the test, before you run all tests again.');
-  else said.push(`${home ? `All tests of ${home} ended, but the program did not` : 'Atlas could not see which test it hangs in'}: something may still be running, such as a timer, a server or an open connection that is never closed.`);
+  else said.push(`${home ? `${runs ? 'All tests that were chosen' : `All tests of ${home}`} ended, but the program did not` : 'Atlas could not see which test it hangs in'}: something may still be running, such as a timer, a server or an open connection that is never closed.`);
   if (bad.length) said.push(`These failed before that:\n${bad.slice(0, MOST_SHOWN).map(n => `- ${cut(n, 120)}`).join('\n')}`);
   const one = hangs?.name ?? bad[0];
   if (one) said.push(`To see why one of them goes wrong, run it alone: check_project with "only" set to words from its name.`);

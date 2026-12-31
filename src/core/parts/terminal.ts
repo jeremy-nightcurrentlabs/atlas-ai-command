@@ -5,7 +5,7 @@ import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
-import { ONE_ENDED, QUIET_MS, allTests, cutsTests } from '../checks.ts';
+import { ONE_ENDED, OVER_MS, QUIET_MS, TESTS, allTests, cutsTests } from '../checks.ts';
 import { isTest } from '../codemap.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
@@ -38,8 +38,8 @@ function findWorkspace(core: Core, value: unknown, ctx: ToolCtx) {
 const RIGHTS = { reduced: 'Run with reduced rights in', full: 'Run with FULL rights in', refused: 'Will NOT run (reduced rights are not possible here) in' } as const;
 const askText = (rights: keyof typeof RIGHTS, name: string, command: string) => `${RIGHTS[rights]} "${name}": ${visible(command)}`;
 
-function said(r: RunInfo, seconds: number, output: string): string {
-  const how = r.state === 'timed-out' ? timeUp('command', r, seconds)
+function said(r: RunInfo, seconds: number, output: string, over = false): string {
+  const how = r.state === 'timed-out' ? timeUp('command', r, seconds, over)
     : r.state === 'stopped' ? 'The command was stopped before it ended.'
     : r.state === 'done' ? 'The command ended with exit code 0, which means it worked.'
     : r.exitCode === null ? 'The command could not be run.'
@@ -60,9 +60,9 @@ export function forThisPc(command: string, windows = process.platform === 'win32
   });
 }
 
-/** Why it was stopped: its time was up, or its tests had fallen silent long before that. */
-export const timeUp = (what: string, r: RunInfo, seconds: number) => (r.endedAt ?? 0) - r.startedAt < seconds * 1000 - 500
-  ? `The ${what} was stopped because it printed nothing more for ${QUIET_MS / 1000} seconds after a test had ended.` : `The ${what} was stopped because it took longer than ${seconds} seconds.`;
+/** Why it was stopped: its time was up, or its tests had ended or fallen silent long before that. */
+export const timeUp = (what: string, r: RunInfo, seconds: number, over = false) => (r.endedAt ?? 0) - r.startedAt >= seconds * 1000 - 500 ? `The ${what} was stopped because it took longer than ${seconds} seconds.`
+  : over ? `The ${what} was stopped because all its tests had ended, but the program went on without printing anything.` : `The ${what} was stopped because it printed nothing more for ${QUIET_MS / 1000} seconds after a test had ended.`;
 
 export const part: Part = {
   name: 'terminal',
@@ -174,7 +174,7 @@ export const part: Part = {
         if (ctx.signal.aborted) throw new Error('Stopped.');
         // Files beside the command: the helper that looks inside, and whatever the part that asked has laid there.
         const lay = (watched: boolean) => { const eyes = watched ? beside(fs.realpathSync.native(w.path), watch!) : undefined; return also ? { files: { ...eyes?.files, ...also.files }, read: eyes?.read ?? '', env: (dir: string, env: Record<string, string>) => also.env(dir, eyes ? eyes.env(dir, env) : env) } : eyes; };
-        const go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: allTests(command) ? { ms: QUIET_MS, after: ONE_ENDED } : undefined, beside: lay(watched) });
+        const testing = TESTS.test(command), go = (watched: boolean) => term.start(w.id, command, { userId: ctx.userId, timeoutMs: (seconds as number) * 1000, forBrain: true, strict: how(ctx), apartLifted: core.guards.lifted('apart', ctx), quiet: testing ? { ms: allTests(command) ? QUIET_MS : (seconds as number) * 1000, after: ONE_ENDED, soon: OVER_MS, over: (printed: string) => core.parts.checks?.over(w.id, command, printed) === true } : undefined, beside: lay(watched) });
         let run = go(!!watch), blind = '';
         const onAbort = () => { void term.stop(run.id).catch(() => { /* already gone */ }); };
         ctx.signal.addEventListener('abort', onAbort);
@@ -230,7 +230,7 @@ export const part: Part = {
         // Tests that failed: what failed where comes first, and of what was printed only the beginning, where a test's own lines stand.
         const failed = r.ended.state === 'failed' && r.ended.exitCode ? core.parts.checks?.failures(r.ended.workspaceId, typed(args), r.tail(FULL), r.ended.exitCode) : null;
         if (failed) { const all = r.tail(FULL).trim(); return `${said(r.ended, r.seconds, all.length > HEAD ? `${all.slice(0, HEAD)}\n[The rest is left out. What failed is listed below.]` : all)}\n\n${failed}${r.seen && `\n\n${r.seen}`}`; }
-        const text = said(r.ended, r.seconds, r.tail(TAIL)), stuck = r.ended.state === 'timed-out' && allTests(args.command) ? core.parts.checks?.unfinished(r.ended.workspaceId, r.tail(TAIL)) : null;
+        const over = r.ended.state === 'timed-out' && core.parts.checks?.over(r.ended.workspaceId, typed(args), r.tail(FULL)) === true, text = said(r.ended, r.seconds, r.tail(TAIL), over), stuck = r.ended.state === 'timed-out' && TESTS.test(args.command) ? core.parts.checks?.unfinished(r.ended.workspaceId, r.tail(TAIL), typed(args)) : null;
         const none = r.ended.exitCode === 0 ? core.parts.checks?.none(r.ended.workspaceId, typed(args), r.tail(FULL)) : null;
         return [text, none ?? stuck, r.seen].filter(Boolean).join('\n\n');
       },
