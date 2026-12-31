@@ -19,10 +19,12 @@ export function makeReview(o) {
   const at = () => files?.find(f => f.path === cur);
   const open = f => !f.dir && f.state === 'here' && !looked.has(f.path);
 
-  async function load() {
+  /** path: the file to show, when it is one of them. */
+  async function load(path) {
     try {
       const got = await api(`${base}?answer=${encodeURIComponent(o.answer)}`);
       files = got.files; write = got.write; error = ''; texts.clear();
+      if (path && files.some(f => f.path === path)) cur = path;
       if (!at()) cur = (files.find(open) || files.find(f => !f.dir))?.path || '';
     } catch (e) { if (!e.cancelled) error = e.message; }
     draw();

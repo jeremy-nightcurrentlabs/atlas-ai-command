@@ -73,6 +73,14 @@ function install(d: PartDeps) {
   const isThere = (page: string, ctx: ToolCtx) => { try { return fs.existsSync(core.workspaces.resolve(core.parts.pages.find(undefined, ctx), page)); } catch { return false; } };
   const canTry = (ctx: ToolCtx) => tools.offer(ctx, [...TRIES]).length > 0;
   const tell = (job: Job) => d.send('plan', { jobId: job.id, plan: job.plan });
+  /** For the report at the end of the answer (report.ts): how the lines stand that Atlas tried on a page, all in one. proved: something was measured just now. */
+  const note = (job: Job, proved: boolean) => {
+    if (!proved) return;
+    const l = job.plan ?? [], now = rev.get(job.id) ?? 0, good = l.filter(x => x.done && x.by === 'atlas' && x.rev === now), bad = l.filter(x => !x.done && x.failed);
+    if (!good.length && !bad.length) return;
+    jobs.saw(job.id, { what: 'page', command: [...new Set([...good, ...bad].map(x => x.check?.page).filter(Boolean))].join(', '), scope: good.length + bad.length === l.length ? 'all' : 'some', state: bad.length ? 'failed' : 'passed', passed: good.length, failed: bad.length, names: bad.map(x => x.what) });
+  };
+  const measured = (v?: { hint?: boolean; cannot?: boolean; late?: boolean }) => !!v && !v.hint && !v.cannot && !v.late;
   tools.on('used', (u: { tool: string; ok: boolean; jobId?: string; root?: string }) => {
     const id = u.root ?? u.jobId; if (!id || !u.ok) return;
     if (TRIES.has(u.tool)) untried.delete(id);
@@ -164,7 +172,7 @@ function install(d: PartDeps) {
       next.sort((a, b) => place(a) - place(b));
       const doubt = next.some(l => l.done && l.by !== 'atlas' && !old.some(o => o.done && same(o.what, l.what))) ? still(job, next) : [];
       if (doubt.length) says.push(`In your last try these steps changed nothing on the page that one can see: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send that line again, open, and repair it.`);
-      job.plan = next; tell(job);
+      job.plan = next; tell(job); note(job, results.some(measured));
       const open = next.filter(l => !l.done).length;
       return `The list now, ${open ? `${open} open` : 'all done'}:\n${planText(next)}${says.length ? '\n\n' + says.join('\n') : ''}${!open && next.some(l => l.by === 'atlas') ? '\n\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}${old.length ? '' : '\n\n' + HOW(can, next)}`;
     },
@@ -183,7 +191,7 @@ function install(d: PartDeps) {
       else if (v.cannot || v.late || v.hint) { if (!/^before the last change: /.test(l.seen ?? '')) l.seen = `before the last change: ${l.seen ?? ''}`.slice(0, 600); }
       else { l.done = false; l.failed = v.facts; delete l.seen; delete l.by; delete l.rev; broke.push(`"${l.what}": ${v.facts}`); }
     }
-    tell(job);
+    tell(job); note(job, all.some(measured));
     return broke;
   }
   /** The page was changed: the checks the model gave earlier are run by Atlas itself, so that the list need not be sent again for it. A model that repaired everything wrote its own tries for minutes instead, and ran out of time with one line ticked. '' : nothing to say. */
@@ -202,7 +210,7 @@ function install(d: PartDeps) {
       else { l.done = false; l.failed = v.facts; delete l.seen; delete l.by; delete l.rev; bad.push(`- "${l.what}": ${v.facts}`); }
     }
     if (!good.length && !bad.length) return '';
-    tell(job);
+    tell(job); note(job, true);
     const open = job.plan!.filter(l => !l.done && !bad.some(b => b.startsWith(`- "${l.what}"`)));
     untried.delete(job.id);
     return `${CHECKED_AGAIN}, each on a freshly opened page.${good.length ? ` These work, and are ticked: ${good.join(', ')}.` : ''}${bad.length ? `\nThese do NOT work yet:\n${bad.join('\n')}` : ''}${open.length ? `\nStill open, send a check for them with keep_plan: ${open.map(l => `"${l.what}"`).join(', ')}.` : ''}${!bad.length && !open.length ? '\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}`;

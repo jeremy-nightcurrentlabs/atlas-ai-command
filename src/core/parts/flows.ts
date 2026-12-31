@@ -174,7 +174,7 @@ function install(d: PartDeps) {
     if (job.result !== 'ok') { failed(f, step, job.detail || 'The model gave no answer.'); return; }
     if (step.id !== 'plan') {
       step.state = 'done';
-      const check = stepOf(f, 'check'); if (check) { delete check.note; Object.assign(check, checkAtEnd(job)); }
+      const check = stepOf(f, 'check'); if (check) { delete check.note; Object.assign(check, checkAtEnd(job, core.answers.review(job.id, f.workspaceId))); }
       end(f, 'done'); return;
     }
     const { plan, cut } = planFrom(said);
