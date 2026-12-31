@@ -17,6 +17,16 @@
 .wi-keys { display: grid; justify-items: center; gap: 6px; padding-top: 10px; font-size: 15px; }
 .wi-keys kbd, .wi-pal kbd { padding: 3px 7px; border: 1px solid var(--line-2); border-radius: 4px; color: var(--text-2); background: var(--surface-2); font: 500 12.5px/1.2 var(--font-mono); white-space: nowrap; }
 
+/* ---- what Atlas makes of the project's notes, over the open file ---- */
+.ws-notes { display: grid; flex: none; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface-2); color: var(--text-2); font-size: 14.5px; line-height: 1.45; }
+.ws-notes[hidden] { display: none; }
+.ws-notes p { display: flex; gap: 8px; align-items: flex-start; margin: 0; }
+.ws-notes .ico { flex: none; margin-top: 2px; }
+.ws-notes-long { color: var(--pause); }
+.ws-notes-eg { margin: 0; padding-inline-start: 20px; color: var(--text-2); }
+.ws-notes > .ws-notes-eg { padding-inline-start: 43px; }
+.ws-notes-eg + .hint { margin-top: 12px; }
+
 /* ---- a list over the screen ---- */
 .wi-pal { flex-direction: column; width: min(720px, calc(100vw - 32px)); max-width: none; max-height: min(600px, 76vh); margin: 9vh auto auto; padding: 0; overflow: hidden; border: 1px solid var(--line-2); border-radius: 10px; color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
 .wi-pal[open] { display: flex; }
