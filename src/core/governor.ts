@@ -281,7 +281,7 @@ export class Governor extends EventEmitter {
         if (room.ok) { this.beginLoad(t, brain, room.reading, room.shareMb, room.wideMb, room.apart); continue; }
         if (room.never) { this.take(t); t.reject(new Error(room.reason)); continue; }
         if (!room.tooLarge) t.tightSince = undefined;
-        else if (this.now() - (t.tightSince ??= this.now()) >= TIGHT_MS) { this.take(t); this.note(`${brain.row.name} was not loaded: ${room.tooLarge}`); t.reject(new Error(room.tooLarge)); continue; }
+        else if (this.now() - (t.tightSince ??= this.now()) >= TIGHT_MS) { this.take(t); this.note(`${brain.row.name} could not be loaded: ${room.tooLarge}`); t.reject(new Error(room.tooLarge)); continue; }
         if (room.holdsLine) blocked = true;
         this.setReason(t, room.reason);
         continue;
@@ -542,7 +542,7 @@ export class Governor extends EventEmitter {
     this.falls.set(id, n);
     if (n < MOST_FALLS) return;
     this.falls.delete(id);
-    const why = this.why(id), msg = `Could not load ${brain.row.name}: its engine stopped ${n} times right after starting${why ? '. ' + why : ''}`;
+    const why = this.why(id), what = 'its engine stopped several times right after starting', all = why ? what + '. ' + why : what, msg = `Could not load ${brain.row.name}: ${all}`;
     this.note(msg);
     for (const t of this.queue.filter(q => q.brainId === id)) { this.take(t); t.reject(new Error(msg)); }
   }

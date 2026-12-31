@@ -284,7 +284,7 @@ test('an engine that stops right after starting is tried three times, and then t
   const s = setup(8000); s.add('a', 2000); s.add('b', 1000);
   const start = s.sup.start.bind(s.sup);
   s.sup.start = async (spec, signal) => { const p = await start(spec, signal); if (spec.label === 'a') (p as any).crash(); return p; };
-  await assert.rejects(s.ask('a'), /Could not load a: its engine stopped 3 times right after starting/);
+  await assert.rejects(s.ask('a'), /Could not load a: its engine stopped several times right after starting/);
   assert.equal(s.sup.started.length, 3);
   (await s.ask('b')).release();
 });
