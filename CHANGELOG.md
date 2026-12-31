@@ -34,6 +34,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Asked again after reading from outside:** when Atlas has read a web page, a GitHub issue or anything else from outside, "Yes, for this session" no longer counts for commands in that answer. Atlas asks about each one and says why, because such a text could try to talk a model into something.
 - **Atlas is simpler: CodeForge and the Training Academy are gone.** Pick a model, open a project and start: there are no training screens and no repair switches any more. Atlas still runs your project's tests itself and has the model repair what fails. The coding comparisons that stood under CodeForge are gone with it. Nothing on your PC was deleted: trained adapters, results and downloads stay in Atlas's data folder.
 - **Adapters moved:** an adapter that was in use stays in use. Adding one, or turning one on or off, is now under **Brains**, folded shut at the end of the screen. Atlas no longer tests whether an adapter helps, so your own yes is enough to turn one on.
+- **Not tried for real yet:** voice with a real microphone, a real smart home, real Telegram and Discord bots, and models on the internet with a real key. They were tested with stand-ins only.
 
 ## 0.1.0-beta.8 (2026-12-30)
 

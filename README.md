@@ -131,7 +131,7 @@ The [install guide](https://atlasaicommand.com/guides/install.html) goes through
 
 ### Hand a model a whole project
 
-Open a folder and say what you want. The model keeps a list of what you asked for, changes the files, and opens the page it made to use it like a person would. A second helper checks the work. You watch the result in a live preview, and one button takes back the changes an answer made with Atlas's file tools.
+Open a folder and say what you want. For larger work Atlas makes a plan first, and you change it or say go. The model keeps a list of what you asked for, changes the files, and opens the page it made to use it like a person would. A second helper checks the work. You watch the result in a live preview, and one button takes back the changes an answer made with Atlas's file tools. A model on your PC does the work. With your own key you can also give parts of it to a model on the internet, and Atlas asks before anything of a project goes out.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="website/assets/shots/workspace-day.webp">
@@ -165,7 +165,7 @@ Link the PCs you trust. Atlas picks a model for each request across all of them,
         <source media="(prefers-color-scheme: light)" srcset="website/assets/shots/home-day.webp">
         <img src="website/assets/shots/home-night.webp" alt="The Home screen with a chat, reminders and searches" width="100%">
       </picture>
-      <br><b>Plan the day at home</b><br>Reminders in plain words, searches at your price, and games for the family.
+      <br><b>Plan the day at home</b><br>An assistant for reminders, searches and games. If you turn them on, it also remembers things, uses a browser while you watch, runs routines, switches lights and listens to your voice.
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -193,7 +193,7 @@ Link the PCs you trust. Atlas picks a model for each request across all of them,
   </tr>
 </table>
 
-Also in Atlas: models bigger than your graphics card, tools that ask first, email drafts that wait for your approval, GitHub, connectors, encrypted Matrix chat rooms, temperature limits, Night and Day themes and five text sizes. The [features page](https://atlasaicommand.com/features.html) lists everything and says how far each part has been tried.
+Also in Atlas: models bigger than your graphics card, tools that ask first, email drafts that wait for your approval, GitHub, connectors, encrypted Matrix chat rooms, bots for Telegram and Discord, temperature limits, Night and Day themes and five text sizes. The [features page](https://atlasaicommand.com/features.html) lists everything and says how far each part has been tried.
 
 <sub>The screens are real, with made-up people, PCs and projects, and pretend models.</sub>
 
@@ -211,6 +211,7 @@ Also in Atlas: models bigger than your graphics card, tools that ask first, emai
 ## Privacy and security
 
 - With a model on your own PC and tools off, what you ask stays on that PC.
+- Models on the internet are off until you allow them and add your own key. What you give them goes to the company that runs them.
 - Atlas's own screens answer on your computer only. Sharing with people or other PCs is off until you turn it on.
 - Atlas counts who asked and how long it took. It does not keep what was asked or answered, except on the Proof screen, until you delete it there.
 - A command that a model asks to run gets reduced rights. What that stops differs between Windows, macOS and Linux.
@@ -223,7 +224,7 @@ Also in Atlas: models bigger than your graphics card, tools that ask first, emai
 | --- | --- | --- |
 | Text, pictures, pausing and the workspace, on an RTX 4060 (8 GB) and an RTX 4080 (16 GB) with Windows 11 | Sharing between PCs, guests on a second device, one model split across several cards | A real AMD or Intel card |
 | Proof, with real models on small jobs | Videos, Matrix rooms, GitHub, connectors that need an account | Full-size models on Linux |
-| The installers, on clean Windows, Ubuntu and macOS computers at GitHub, Intel and arm64, without a graphics card | ChatGPT and Grok sign-in, searches on the Home screen, email, the phone apps | A Mac at home, and full-size models on one |
+| The installers, on clean Windows, Ubuntu and macOS computers at GitHub, Intel and arm64, without a graphics card | ChatGPT and Grok sign-in, searches on the Home screen, email, the phone apps, other models on the internet, smart home, voice, Telegram and Discord | A Mac at home, and full-size models on one |
 
 A stand-in is a pretend model, card or service that behaves like the real one. The full list, part by part, is in [docs/TESTED.md](docs/TESTED.md).
 

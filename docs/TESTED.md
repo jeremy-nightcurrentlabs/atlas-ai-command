@@ -1,6 +1,6 @@
 # What has been tried
 
-How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.6. A stand-in is a pretend model, graphics card or service
+How far each part of Atlas AI Command has been tested, as of version 0.1.0-beta.9. A stand-in is a pretend model, graphics card or service
 that behaves like the real one, so that a test can run anywhere. It finds many mistakes, and it cannot show that the real thing works.
 
 The website has [a shorter version](https://atlasaicommand.com/tested.html).
@@ -19,6 +19,10 @@ The website has [a shorter version](https://atlasaicommand.com/tested.html).
 | Tools with approvals, your own tools, reminders, commands in a workspace | Working |
 | Workspace with files, version history and a live preview | Working |
 | Home assistant: reminders in plain words, searches for things and cars, games | New; tested with stand-ins for the search services and the shops, not yet with real keys |
+| Home assistant: using your browser, remembering, routines, a summary of the day, photos and documents | New; tested with pretend pages and stand-in models, not yet in daily use |
+| Home assistant: smart home through Home Assistant, and voice | New; tested with stand-ins, not yet with real lights or a real microphone |
+| Chat with Telegram and Discord | New; tested against stand-ins, not yet with a real bot |
+| Models on the internet with your own key | New; tested against stand-ins, not yet with a real key |
 | Email: finding, reading and drafting, and sending after your yes | New; tested with a pretend mail server, not yet with a real mailbox |
 | Connectors | Working; signing in with an account is new and tested with a stand-in service only |
 | People, groups, invitations, the sharing door | Working; not yet tried from a second device |
