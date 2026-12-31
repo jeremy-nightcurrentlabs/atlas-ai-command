@@ -154,7 +154,7 @@ test('an answer is not lost while a PC is off or paused, and a question taken ba
     await A('/api/asks', { peer, what: 'card' }); assert.equal(asked(b).length, 1);
     const real = a.core.pool.shareAsk.bind(a.core.pool); a.core.pool.shareAsk = async () => { throw Object.assign(new Error('away'), { status: 502 }); };
     await A(`/api/asks/${sent(a)[0].id}`, undefined, 'DELETE'); assert.equal(sent(a).length, 0); assert.equal(asked(b).length, 1);
-    a.core.pool.shareAsk = real; await until(() => !asked(b).length, 3000, 'the other side to be told'); assert.equal((a.core.asks as any).outs.length, 0);
+    a.core.pool.shareAsk = real; await until(() => !asked(b).length, 3000, 'the other side to be told'); await until(() => !(a.core.asks as any).outs.length, 3000, 'its answer to come back');
   } finally { await close(); }
 });
 
