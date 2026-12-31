@@ -252,6 +252,15 @@ test('no question is ever brought up, and nothing runs where one would be needed
   await no({ ...b.ctx, remote: 'other-pc' }); await no({ ...b.ctx, later: true }); await no({ ...b.ctx, workspaceId: undefined }); b.core.parts.terminal.term.setAllowed(b.w.id, false); await no();
 });
 
+test('a command that takes files away outside the copy asks first, also where commands run freely', async () => {
+  const b = await bench({ 'x.mjs': '' }, false), out = path.join(b.dir, 'x.mjs').replaceAll('\\', '/'), asks = (...program: string[]): boolean => b.core.tools.wouldAskFor('try_program', { program }, b.ctx);
+  b.core.parts.terminal.door.free = () => true;      // as in a folder where Atlas works freely, in a box
+  for (const l of ['node x.mjs', 'rm x.mjs', 'rm ./data/a.json']) assert.equal(asks(`run ${l}`, 'exit 0'), false, l);
+  for (const l of [`rm ${out}`, 'rm ../x.mjs', 'rm data/../../x.mjs', `cd ${path.dirname(out)} && rm x.mjs`, 'del C:\\Users\\you\\x.mjs', 'rm ~/x.mjs']) assert.equal(asks(`run ${l}`, 'exit 0'), true, l);
+  assert.equal(asks(`start rm ${out} && node x.mjs`, 'GET /', 'status 200'), true);
+  assert.equal((await b.run([`run rm ${out}`, 'exit 0'])).cannot, true); assert.equal(b.asked(), 0); assert.deepEqual(b.names(), ['x.mjs']);
+});
+
 test('a model can use it itself: asked with every line, and told what came out', async () => {
   const b = await bench({ 'x.mjs': 'console.log("hi");' }, false), call = (program: any, answer?: boolean) => { const p = b.core.tools.call({ id: 'c', name: 'try_program', args: { program } }, b.ctx); if (answer !== undefined) void until(() => b.core.tools.approvals().length > 0).then(() => { seen = b.core.tools.approvals()[0]; b.core.tools.answer(seen.id, answer); }); return p; }; let seen: any;
   let r = await call(['run node x.mjs', 'says hi'], true); assert.equal(r.ok, true, r.text); assert.match(r.text, /^All of it came out as the check says\.\nrun node x\.mjs\nexit code 0\nprinted: hi/); assert.match(seen.summary, /in "things": run node x\.mjs.*says hi/); assert.equal(b.asked(), 1);
