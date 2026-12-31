@@ -148,5 +148,16 @@
   "without a proper name",
   "called \"{1}\"",
   "{1} could not be sent, so nothing was asked. {2}",
-  "{1}: [left out, there was no room for it]"
+  "{1}: [left out, there was no room for it]",
+  "What your earlier answers in this conversation did, as Atlas remembers it. It is background: what the person asks for now counts. A command may have changed more.",
+  "(not there now)",
+  "{1}/ to {2}/",
+  "Not confirmed on its list: {1}",
+  "not a file that can be copied",
+  "the copy is damaged",
+  "link {1}",
+  "This was cut off, and it is not known how far it came: {1}, {2}. Atlas did not do it again. See how things stand before you ask for it anew.",
+  "This was cut off, and it is not known how far it came: {1}. Atlas did not do it again. See how things stand before you ask for it anew.",
+  "Atlas could not look at everything in the project, so other files may be different too.",
+  "Read a file again before you change it. What you tested before may not hold any more, so test again at the end."
 ]

@@ -111,7 +111,7 @@ export function taskCard(t, on, { write = true } = {}) {
     h(
       'div',
       { class: 'ws-task-go' },
-      ways.includes('same') ? button('primary', 'resume', 'right', 'Resume', b => on.resume(b, false)) : null,
+      ways.includes('same') ? button('primary', 'resume', 'right', 'Resume this task', b => on.resume(b, false)) : null,
       ways.includes('other') ? button(ways.length > 1 ? '' : 'primary', 'other', 'right', 'Resume with the model chosen above', b => on.resume(b, true)) : null,
       files.length ? button('', 'review', 'eye', 'Review changes', on.review) : null,
       files.length && write ? button('', 'restore', 'history', 'Restore before this task', on.restore) : null,
