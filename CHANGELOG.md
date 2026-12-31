@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Live conversation:** press the new button on Home and talk with Atlas, and it talks back. It answers when you pause, begins to speak while the model is still writing, and is quiet as soon as you talk over it. Listening and speaking work on the processor, so the graphics card is free for the model that answers. It needs one more download of about 130 MB, a voice that speaks 31 languages. Questions that need a yes are still answered with the buttons.
 - **Second opinion on coding work:** if you set it up for a project, a stronger model, for example one on the internet, looks at finished work once more and names what is wrong. Before anything is sent you see which files go, to which company and about what it costs, and you can take files out. You choose what is repaired, and the model on your PC repairs and checks it. You can also let Atlas send and repair by itself, with a limit in dollars a month. Without this setting, nothing is sent for a second opinion.
 
 ## 0.1.0-beta.10 (2026-12-31)
