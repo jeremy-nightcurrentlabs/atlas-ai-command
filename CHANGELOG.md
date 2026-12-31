@@ -13,6 +13,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 - **Atlas tries programs and servers itself:** it runs them in a copy of your project, with made-up data, and compares what comes out with your words. Web pages that come from a project's own server are opened and used too.
 - **Large coding requests are built in parts:** each part is done with a fresh memory, tried by Atlas and repaired before the next one begins. A repair that breaks something else is taken back. You see which part is at work.
 - **Coding with small models:** models of up to about 12 billion parameters get fewer tools, the files of your request at once, shorter instructions and an easier way to change files. They begin with about a fifth of what they had to read before.
+- **Second opinion on coding work:** if you set it up for a project, a stronger model, for example one on the internet, looks at finished work once more and names what is wrong. Before anything is sent you see which files go, to which company and about what it costs, and you can take files out. You choose what is repaired, and the model on your PC repairs and checks it. You can also let Atlas send and repair by itself, with a limit in dollars a month. Without this setting, nothing is sent for a second opinion.
 
 ## 0.1.0-beta.10 (2026-12-31)
 

@@ -372,6 +372,17 @@ share your PC only with people you trust.
   You can also allow it always in one workspace (this needs your PIN, if you set one) or never. No lifted safeguard counts as such a yes,
   and models cannot give it. For requests planned for later, chat rooms, people you invited and answers a model on another PC had a hand
   in, no online model is used for these parts. Files that usually hold passwords are never sent with a question to the expert.
+- A second opinion on finished coding work is off until you choose, for one project, which model gives it. If that model is on the
+  internet, your request, the files that were changed, the files that belong to them, the README, what was checked, and the names of the
+  other files of code go to its company. You see that list, and the exact text, before you press Send, and you can take out any file, also
+  for good. What is sent is what you saw: if a file changed in between, nothing is sent and you see it anew. Files that usually hold
+  passwords never go along. Keys and passwords that Atlas recognizes in the text are blacked out, but it cannot recognize all of them.
+  Files that look like data stay on your PC unless you tick them.
+- You can let Atlas send without asking, for one project. This needs your PIN, if you set one, and so does a higher limit. Atlas then
+  sends at most 30 a day, and stops at your limit in dollars a month where it knows the price. The "never" for online models in a
+  project, the switch on the Tools screen and a safety setting that keeps work at home all count here too. The record of changes says how
+  many files went to which company. The second opinion can only name faults: it has no tools, and repairs are made on your PC as an
+  ordinary answer that you can review and undo.
 - A helper goes to another PC only under the rules for work with tools there. After that, the rest of the answer is held to the stricter
   rules for models on other PCs, because what the other PC wrote helps decide it.
 - What a checker says is the opinion of a model. "Found nothing wrong" is not a proof that there is nothing wrong.

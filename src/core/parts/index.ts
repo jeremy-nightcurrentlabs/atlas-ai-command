@@ -53,6 +53,7 @@ import { part as voice } from './voice.ts';
 import { part as flows } from './flows.ts';
 import { part as ide } from './ide.ts';
 import { part as tasks } from './tasks.ts';
+import { part as onlineReview } from './online-review.ts';
 import { part as small } from './small.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, conduct, team, plan, preview, knowHow, solutions, checkProject, trials, served, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, small, devices, checkins, memory, homeBrowser, voice, chatApps];
+export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, conduct, team, plan, preview, knowHow, solutions, checkProject, trials, served, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, onlineReview, small, devices, checkins, memory, homeBrowser, voice, chatApps];

@@ -1,6 +1,8 @@
 // The code map part: three tools a brain uses to ask about the code in a workspace (where is this
 // defined and used, what would a change affect, what is in this file or folder) instead of reading
 // files one by one, and two routes for the screens. The map itself is built in ../codemap.ts.
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Core } from '../core.ts';
 import type { Job } from '../jobs.ts';
 import type { Part } from '../parts.ts';
@@ -9,7 +11,7 @@ import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
 import { aiLog } from '../log.ts';
 import { changedFor, relevant } from '../relevant.ts';
-import { CodeMaps, answerFind, answerImpact, answerOutline, countNames, languages } from '../codemap.ts';
+import { CodeMaps, answerFind, answerImpact, answerOutline, countNames, languages, viewOf } from '../codemap.ts';
 
 // One per running core. (The real program has one core; the tests may have two at once.)
 const live = new Map<Core, CodeMaps>();
@@ -146,6 +148,16 @@ export const part: Part = {
       async map(workspaceId: string, signal: AbortSignal) {
         const w = core.workspaces.list().find(x => x.id === workspaceId && x.exists); if (!w) return null; let late: NodeJS.Timeout | undefined;
         return Promise.race([maps.get(w, { signal }), new Promise<null>(r => { late = setTimeout(() => r(null), 8000); })]).catch(() => null).finally(() => clearTimeout(late));
+      },
+      /** For a second opinion: the files that these import, then those that import them, and the names of all files of code. A map that takes long is not waited for. */
+      async around(workspaceId: string, files: string[]): Promise<{ near: string[]; names: string[] }> {
+        const w = core.workspaces.list().find(x => x.id === workspaceId && x.exists), none = { near: [], names: [] }; if (!w || w.wide) return none;
+        // A file system may date a file some milliseconds too early.
+        const since = 100 + Math.max(0, ...files.map(f => fs.statSync(path.join(w.path, f), { throwIfNoEntry: false })?.mtimeMs ?? 0));
+        let late: NodeJS.Timeout | undefined;
+        const m = await Promise.race([maps.get(w, { since }), new Promise<null>(r => { late = setTimeout(() => r(null), 8000); })]).catch(() => null).finally(() => clearTimeout(late)); if (!m) return none;
+        const v = viewOf(m), own = new Set(files), used = files.flatMap(f => m.files[f]?.imps.flatMap(i => (i.to && !i.to.endsWith('/') ? [i.to] : [])) ?? []), by = files.flatMap(f => (m.files[f] ? v.importersOf(f).map(x => x.f) : []));
+        return { near: [...new Set([...used, ...by])].filter(f => !own.has(f)), names: Object.keys(m.files) };
       },
       /** For the start of a job: the code that fits the request. A map that takes long is not waited for: the next request has it. */
       async told(job: Job, ctx: ToolCtx, share: number): Promise<string> {
