@@ -18,6 +18,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog, log } from '../log.ts';
 import { GIT_PART, Workspaces, type Workspace } from '../workspace.ts';
+import { takesAway } from '../deletes.ts';
 import { EMPTY, proves, HOW, at, fill, jsonOf, judge, parseBefore, parseProgram, plain, tell, type Came, type Outcome, type ProgramCheck, type Step } from '../trials.ts';
 import type { Site } from '../try-page.ts'; import { forThisPc } from './terminal.ts';
 
@@ -314,6 +315,11 @@ function install(d: PartDeps) {
   }
 
   const textOf = (args: Record<string, any>) => (Array.isArray(args.program) ? args.program.map(String).join('\n') : String(args.program ?? ''));
+  /** Does a command take files away outside the copy? On Windows the box may write in the project, so this asks first, as run_command does. */
+  const reachesOut = (args: Record<string, any>): boolean => {
+    let steps: Step[]; try { steps = parseProgram(args.program); } catch { return false; }      // what cannot be read is not run
+    return steps.some(s => (s.do === 'run' || s.do === 'start') && takesAway(s.command, f => !/^(?:\/|~|[a-z]:)|(?:^|\/)\.\.(?:\/|$)/i.test(f)));
+  };
   /** Would this be carried out without a question? Without a check: would any? */
   const may = (ctx: ToolCtx, check?: ProgramCheck): boolean => { try { return !!ctx.workspaceId && !ctx.remote && !core.guards.strict(ctx) && terminal.allowed(ctx.workspaceId) && terminal.rights(ctx.workspaceId, ctx) !== 'refused' && textOf(check ?? {}).length <= MOST_LETTERS && !core.tools.wouldAskFor('try_program', { program: check?.program ?? [] }, ctx); } catch { return false; } };
   core.parts.trials = {
@@ -336,7 +342,7 @@ function install(d: PartDeps) {
     // What cannot be read is not run, so there is nothing to ask about.
     noAsk: args => !!wrong(args) || textOf(args).length > MOST_LETTERS,
     trustKey: (args, ctx) => door.key(args.workspace, textOf(args), ctx),
-    free: (args, ctx) => door.free(args.workspace, textOf(args), ctx, '', MOST_LETTERS + 500),
+    free: (args, ctx) => !reachesOut(args) && door.free(args.workspace, textOf(args), ctx, '', MOST_LETTERS + 500),
     warn: (_args, ctx) => door.warn(ctx),
     summary: (args, ctx) => (wrong(args) ? 'Read a check that cannot be carried out (nothing will be run)' : door.summary(args, args.workspace, textOf(args), ctx, '', MOST_LETTERS + 500)),
     detail: (args, ctx) => door.below(args.workspace, textOf(args), ctx),
