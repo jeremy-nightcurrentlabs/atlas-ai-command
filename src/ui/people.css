@@ -193,6 +193,7 @@ dialog.confirm .people-group-form .people-form-q { margin: 16px 0 8px; }
 /* Shared Model Split */
 .split-lent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .across-pc.asks .check-sub, .across-pc.older .check-sub, .across-pc.away .check-sub { max-width: 74ch; }
+.across-pc > button { margin-inline-start: 32px; }
 .across-know { margin: 14px 0; max-width: 90ch; }
 .across-list { list-style: none; margin: 6px 0 14px; padding: 0; }
 .across-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
