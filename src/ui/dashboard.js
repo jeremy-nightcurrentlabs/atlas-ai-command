@@ -265,12 +265,30 @@ function countText(jobs) {
 
 // ---------------- waiting ----------------
 
+/** Takes every waiting request out of the line. What runs goes on. */
+function clearButton(waits) {
+  if (!waits.length) return null;
+  const btn = h('button', { type: 'button', class: 'btn small danger-outline queue-clear', 'data-key': 'queue-clear' }, icon('remove', 14), h('span', { text: 'Clear queue' }));
+  btn.addEventListener('click', async () => {
+    const n = waits.length, others = waits.filter(x => x.userId !== 'owner').length;
+    const words = [n === 1 ? '1 waiting request will be removed.' : `${n} waiting requests will be removed.`,
+      others === 0 ? '' : others === 1 ? '1 of them is from another person or PC.' : `${others} of them are from other people or PCs.`,
+      'This cannot be undone. Running work goes on.'].filter(Boolean);
+    if (!(await confirmBox('Clear the queue?', words, 'Clear queue'))) return;
+    act(btn, async () => {
+      const { removed } = await api('/api/queue/clear', { method: 'POST', body: { ids: waits.map(x => x.id) } });
+      toast(removed === 1 ? 'Removed 1 waiting request.' : `Removed ${removed} waiting requests.`);
+    });
+  });
+  return btn;
+}
+
 function renderWaiting(st) {
   const el = root.querySelector('#dash-waiting');
   if (!st) return;
   const q = st.queue || [];
   el.hidden = q.length === 0;      // "Nobody else is waiting" stands above already
-  swap(el, q.length === 0 ? null : [h('h3', { class: 'sub-head' }, h('span', { text: 'Waiting in line' }), h('span', { class: 'count', text: String(q.length) })),
+  swap(el, q.length === 0 ? null : [h('h3', { class: 'sub-head' }, h('span', { text: 'Waiting in line' }), h('span', { class: 'count', text: String(q.length) }), clearButton(q.filter(x => x.waits))),
       h('ol', { class: 'rows numbered' }, q.map(item => h('li', { class: 'row-item' },
         h('div', { class: 'grow' },
           h('div', { class: 'strong' }, `${(item.userName || who(item.userId))} · ${kindWord(item.kind)} · `, nameNode(item.brainName)),

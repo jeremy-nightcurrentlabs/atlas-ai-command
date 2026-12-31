@@ -394,3 +394,21 @@ test('stopping one job works while it is being paused and while it waits to retr
     assert.equal(rig.core.store.get('SELECT COUNT(*) AS n FROM usage WHERE job_id = ?', b.id).n, 1);
   } finally { await rig.close(); }
 });
+
+test('the queue can be cleared, and one waiting request stopped, also while Atlas is on hold; running work and newer requests stay', async () => {
+  const r = await makeRig({ words: 400 });
+  const post = async (p: string, body: any = {}) => (await fetch(r.core.url + p, { method: 'POST', headers: { Authorization: `Bearer ${r.core.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<any>;
+  const add = (brainId: string) => r.core.jobs.submitText({ brainId, messages: ask('go') }).id;
+  const inLine = () => r.core.governor.snapshot().queue.map(q => q.id);
+  try {
+    const runs = add(r.text); await until(() => r.core.jobs.get(runs)?.state === 'running');
+    const a = add(r.text), b = add(r.text), seen = [runs, a, b], later = add(r.text);
+    assert.deepEqual(await post('/api/queue/clear', { ids: seen }), { removed: 2 });
+    assert.deepEqual(inLine(), [later]); assert.equal(r.core.jobs.get(runs)?.state, 'running');
+    await post('/api/switch', { action: 'stop' }); assert.equal(r.core.ownerSwitch.state, 'held');
+    const c = add(r.text2); assert.equal(inLine().length, 2);
+    assert.deepEqual(await post(`/api/jobs/${later}/stop`), { stopped: true }); assert.deepEqual(inLine(), [c]);
+    assert.deepEqual(await post('/api/queue/clear', { ids: [c] }), { removed: 1 }); assert.deepEqual(inLine(), []);
+    assert.equal(r.core.store.all('SELECT id FROM jobs').length, 0, 'nothing comes back after a restart');
+  } finally { await r.close(); }
+});

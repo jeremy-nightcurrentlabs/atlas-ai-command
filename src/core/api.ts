@@ -137,7 +137,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       app: { name: APP_NAME, version: APP_VERSION, build, rig: core.rigName, listening: core.url },
       switch: { state: ownerSwitch.state, report: ownerSwitch.lastReport },
       gpu: g.gpu, loaded: g.loaded, events: g.events, heat: core.heat.view(),
-      queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? (q.brainId === LOAN ? core.split.brain.row.name : '?'), kind: jobs.live.get(q.id)?.kind })),
+      queue: g.queue.map(q => ({ ...q, userName: person(q.userId), brainName: names.get(q.brainId) ?? (q.brainId === LOAN ? core.split.brain.row.name : '?'), kind: jobs.live.get(q.id)?.kind, waits: jobs.onlyWaits(q.id) })),
       jobs: [...jobs.live.values()].map(j => ({ ...seen(j), userName: person(j.userId) })),
       brains: brains.list().map(b => ({ ...brains.view(b, remembered(b.row.id)), ...(b.pool ? { hands: core.pool.handsOf(b) } : {}) })),
       settings: { idleUnloadMs: governor.opts.idleUnloadMs, marginMb: governor.opts.marginMb },
@@ -285,6 +285,12 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     },
     'GET /api/jobs/([\\w-]+)': (_req, _res, _u, m) => { const j = jobs.get(m[1]); if (!j) throw new HttpError(404, 'No such job'); return seen(j, true); },
     'POST /api/jobs/([\\w-]+)/remark': async (req, _res, _u, m) => { const b = await readJson(req, WITH_PICTURES); return jobs.remark(m[1], b.text, b.images); },
+    // Only what the owner saw in the line when they were asked: what came in since then stays.
+    'POST /api/queue/clear': async req => {
+      const b = await readJson(req);
+      if (!Array.isArray(b?.ids) || b.ids.length > 10_000 || !b.ids.every((x: unknown) => typeof x === 'string')) throw new HttpError(400, 'Say what to change');
+      return { removed: await jobs.clearWaiting(b.ids) };
+    },
     'POST /api/jobs/([\\w-]+)/stop': async (_req, _res, _u, m) => ({ stopped: await jobs.stopJob(m[1]) }),
     // A player asks for a video in pieces, so that it can jump to any moment.
     'GET /api/videos/([\\w-]+)\\.webm': (req, res, u, m) => {

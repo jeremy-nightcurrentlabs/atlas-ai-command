@@ -1142,6 +1142,14 @@ export class Jobs extends EventEmitter {
     return { waiting: j.remarks.length };
   }
 
+  /** Is this a request of its own that has not begun? Not a part of work that is running: a helper, or an answer that waits to go on. */
+  onlyWaits(id: string): boolean { const j = this.live.get(id); return !!j && j.state === 'queued' && !j.helperOf; }
+  /** Takes these requests out of the line. One that has begun meanwhile goes on. Returns how many went. */
+  async clearWaiting(ids: string[]): Promise<number> {
+    let n = 0;
+    for (const id of new Set(ids)) if (this.onlyWaits(id) && await this.stopJob(id)) n++;
+    return n;
+  }
   /** Stop one job, running or waiting. */
   async stopJob(id: string): Promise<boolean> {
     const j = this.live.get(id);
