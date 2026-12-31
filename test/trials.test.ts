@@ -304,7 +304,7 @@ test('a copy that lies inside the project is not copied into itself', async () =
   await copyProject(from, path.join(base, 'p'), new AbortController().signal); assert.deepEqual(fs.readdirSync(path.join(base, 'p')), ['a.js']);
 });
 
-test('a good end without a word proves nothing', async () => {
+test('a good end without a word proves nothing', () => {
   const run = (out: string, err = '') => [{ came: { of: 'run' as const, out, err, code: 0 } }], s = (...l: string[]) => parseProgram(l);
   assert.equal(proves(s('run node a.mjs low 4', 'exit 0'), run('')), false); assert.equal(proves(s('run node a.mjs low 4', 'exit 0'), run('Nail: 3')), true); assert.equal(proves(s('run node a.mjs low 4', 'says nothing'), run('')), true); assert.equal(proves(s('run node a.mjs x', 'exit 1'), run('')), true);
 });

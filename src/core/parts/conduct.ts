@@ -20,7 +20,7 @@ import { skipDir } from '../codemap.ts'; import { ASKS, served as fromServer, si
 import { judge, ready } from '../proof.ts';
 import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
-import { scratch } from './plan.ts';
+import { scratch } from './plan.ts'; import { briefOf, readmeFor } from '../brief.ts';
 import { TEST_ORDER, WEIGH_ORDER, PLAN_ORDER, against, buildOrder, buildTask, byHeadings, checksFrom, doneBy, factsOf, isLarge, mostOf, namesOn, onlyPage, planFrom, planTask, repairTask, roomIn, testTask, weighTask, type Conduct, type Source, type Ways, type WishCheck } from '../conduct.ts';
 import { parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts';
 
@@ -106,6 +106,13 @@ function install({ core }: PartDeps) {
     let files: Source[] = [];
     const renew = () => { c.changed = core.answers.changes(job.id, id).filter(f => f.change !== 'deleted' && !f.path.endsWith('/') && !scratch(f.path, job)).map(f => f.path); files = sources(id, c.changed); };
     renew();
+    /** What every answer in this workspace is told, and so every builder: the project's own notes, what its README says about how it must behave, and the sheet of facts that fits this work. */
+    const about = (words: string, sheet = true): string => {
+      const most = Math.floor(room * 0.12), readme = files.find(f => /^readme\.\w+$/i.test(f.path)); if (tools.wouldAsk('read_file', ctx)) return '';
+      try { return [briefOf(core.workspaces, id, most, false, files.map(f => f.path)), readme && !c.changed.includes(readme.path) ? readmeFor(w.path, { request: words, most: Math.min(3000, most) }) : '', sheet ? core.parts.knowHow?.told(id, { ...ctx, small: true }, most * 2, words) ?? '' : ''].filter(Boolean).join('\n\n'); } catch { return ''; }
+    };
+    /** The order and the room that is left for the task. */
+    const told = (words: string) => { const text = about(words); return { how: text ? `${order}\n\n${text}` : order, room: room - text.length }; };
 
     // ---- what Atlas tries itself
 
@@ -192,7 +199,7 @@ function install({ core }: PartDeps) {
     const makePlan = async () => {
       if (!job.plan) c.listed = true; job.plan ??= c.wishes.map(x => ({ what: lineOf(x), done: false, own: true }) as PlanLine); core.parts.plan?.told(job);
       c.base = (await tests())?.failed ?? 0;
-      let plan = null; try { const said = await quietly(planTask(c, files, room, most), PLAN_ORDER, 'looker'); plan = planFrom(said, c.wishes, most); aiLog(job.id, 'the plan for the parts', { letters: said.length, readable: !!plan }); } catch (e) { if (!(e instanceof Limit)) throw e; }
+      let plan = null; try { const said = await quietly(planTask(c, files, room, most), `${PLAN_ORDER}\n\n${about(c.asked, false)}`.trim(), 'looker'); plan = planFrom(said, c.wishes, most); aiLog(job.id, 'the plan for the parts', { letters: said.length, readable: !!plan }); } catch (e) { if (!(e instanceof Limit)) throw e; }
       c.design = plan?.design ?? ''; c.start = plan?.start ?? ''; job.parts = plan?.parts ?? byHeadings(c.wishes, most); c.background = plan?.background;
       for (const l of job.plan) if (c.wishes.some(w => c.background?.includes(w.n) && lineOf(w).toLowerCase() === l.what.toLowerCase())) l.skip = 'it tells what this is about'; core.parts.plan?.told(job); keep();
     };
@@ -209,8 +216,9 @@ function install({ core }: PartDeps) {
     };
     const build = async (at: number, cut: boolean) => {
       const p = job.parts![at], at0 = core.answers.mark(job.id, id), first = () => [...p.files, ...c.changed]; let again = cut ? 'Somebody began this part and was cut off, so some of it may be there already. Go on from what is there.' : '';
+      const { how, room: left } = told(p.wishes.map(n => c.wishes.find(x => x.n === n)!.what).join('\n') + `\n${c.asked.slice(0, 600)}`);
       for (let n = 0; n < 2; n++) {
-        const j = await ask('builder', buildTask(c, job.parts!, at, { files, first: first(), room }, again), order, limits.build, true);
+        const j = await ask('builder', buildTask(c, job.parts!, at, { files, first: first(), room: left }, again), how, limits.build, true);
         // Nothing was written, and it did not say why in words of its own: one more try with a fresh memory. A part others did already needs none.
         if (core.answers.acted(job.id, id, at0) || (c.changed.length && j.result === 'ok')) return;
         again = 'Somebody tried this part before you and changed no file at all. Begin with write_file now.';
@@ -247,7 +255,8 @@ function install({ core }: PartDeps) {
         const back = () => { const { undone: l } = core.answers.backTo(job.id, id, mark); if (l.length) { jobs.touched(job, l); for (const f of l) jobs.outdate(job.id, f); } renew(); adopt(best); seen = undefined; };
         let after: Look;
         try {
-          await ask('builder', repairTask(c, all, { files, first: [...named, ...first, ...c.changed], room }, undone), order, limits.repair);
+          const { how, room: left } = told(all.join('\n').slice(0, 2000));
+          await ask('builder', repairTask(c, all, { files, first: [...named, ...first, ...c.changed], room: left }, undone), how, limits.repair);
           if (!core.answers.acted(job.id, id, mark)) break;
           after = await look(best);
         } catch (e) { if (e instanceof Limit) back(); throw e; }      // nobody tried what is there now

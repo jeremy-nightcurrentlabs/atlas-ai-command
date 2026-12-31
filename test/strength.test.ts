@@ -49,6 +49,7 @@ async function bench(name: string, o: { ctx?: number; run?: boolean } = {}) {
   const rig = await makeRig(), { core } = rig, id = core.brains.add({ name, kind: 'builtin-text', config: { ...textCfg(1000), ctx: o.ctx ?? 32_768 } }).row.id, dir = tmpDir('small'), w = core.workspaces.add(dir, true, 'Shop');
   for (const t of ['write_file', 'edit_file', 'delete_file', 'rename_file']) core.tools.setPolicy(t, 'allow');
   if (core.parts.pages) core.parts.pages.room ??= ['pretend'];
+  core.store.setSetting('conduct', false);      // what is measured here is the usual way
   if (o.run !== false) core.parts.terminal.allow(w.id);
   const sent: { messages: ChatMessage[]; tools: ToolSpec[]; careful?: boolean; think?: boolean }[] = []; let turns: ((ctx: any, req: any) => unknown)[] = [];
   core.brains.get(id)!.chat = async (req: any, ctx: any) => { sent.push(structuredClone(req)); const t = turns.shift(); if (t) await t(ctx, req); else ctx.onDelta('Done.'); if (ctx.signal.aborted) throw new Error('stopped'); };

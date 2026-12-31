@@ -282,3 +282,12 @@ test('tests of the project that a repair would break count too, and those that f
     assert.equal(b.count('repair'), 1); assert.match(b.calls.find(c => c.kind === 'repair')!.text, /Tests of the project fail \(1 failed before this work began\)[\s\S]*adds/); assert.match(b.read('sum.js'), /a \+ b/); assert.deepEqual([j.conduct.tests.passed, j.conduct.tests.failed], [1, 1]); assert.ok(j.parts.every((p: any) => p.state === 'done'));
   } finally { await b.close(); }
 });
+
+test('builders are told the notes of the project and what its README demands', async () => {
+  const b = await bench(); b.play = usual; fs.writeFileSync(path.join(b.dir, 'AGENTS.md'), 'Write every file in small letters.'); fs.writeFileSync(path.join(b.dir, 'README.md'), '# Notes\n\n## Rules\n\nA word must never stand in a file twice.\n');
+  const systems: string[] = [], chat = (b.core.brains.get(b.brain) as any).chat; (b.core.brains.get(b.brain) as any).chat = (req: any, ctx: any) => { systems.push(req.messages[0].content); return chat(req, ctx); };
+  try {
+    await b.run(); const of = (r: RegExp) => systems.filter(s => r.test(s)); assert.ok(of(/^You are a builder/).length >= 3);
+    for (const s of of(/^You are a builder/)) { assert.match(s, /every file in small letters/); assert.match(s, /never stand in a file twice/); } assert.match(of(/^You plan work/)[0], /every file in small letters/); assert.doesNotMatch(of(/^You write checks/)[0], /small letters/);
+  } finally { await b.close(); }
+});
