@@ -1819,9 +1819,11 @@ async function filesAfterTool(turn, u) {
     if (!before.has(e.path)) found.push({ path: e.path, change: 'made' });
     else if (before.get(e.path) !== e.changedAt) found.push({ path: e.path, change: 'changed' });
   }
+  // What was there and is not any more. Only where the folder could be read again: otherwise nothing is known.
+  if (!u.path) for (const p of before.keys()) { const out = st.tree.get(dirOf(p)); if (out?.entries && !out.error && !out.entries.some(e => e.path === p)) found.push({ path: p, change: 'deleted' }); }
   if (!found.length) return;
   turn.files ||= [];
-  for (const f of found) { const old = turn.files.find(x => x.path === f.path); if (old) { if (old.change !== 'made') old.change = f.change; } else turn.files.push(f); }
+  for (const f of found) { const old = turn.files.find(x => x.path === f.path); if (old) { if (old.change !== 'made' || f.change === 'deleted') old.change = f.change === 'made' && old.change === 'deleted' ? 'changed' : f.change; } else turn.files.push(f); }
   // A file that is open and has no unsaved changes shows the new text at once.
   for (const f of found) { const tab = st.tabs.find(x => x.key === 'file:' + f.path); if (tab && !tab.dirty && f.change !== 'deleted') reloadTab(tab).catch(() => {}); }
   renderAskLog();

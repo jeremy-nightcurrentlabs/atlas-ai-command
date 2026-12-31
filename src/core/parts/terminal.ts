@@ -7,6 +7,7 @@ import type { Part } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { ONE_ENDED, OVER_MS, QUIET_MS, TESTS, allTests, cutsTests } from '../checks.ts';
 import { isTest } from '../codemap.ts';
+import { takesAway } from '../deletes.ts';
 import { BeforeCommand } from '../before-command.ts';
 import { Terminal, TERMINAL_NOTE, type Rules, type RunInfo } from '../terminal.ts';
 import { visible } from '../tools/registry.ts';
@@ -231,7 +232,8 @@ export const part: Part = {
       // The owner may stop being asked about one exact command in one workspace. A different command, or the same one elsewhere, asks.
       noAsk: (args, ctx) => !!better(args, ctx),
       trustKey: (args, ctx) => door.key(args.workspace, typed(args), ctx, eyes(args)),
-      free: (args, ctx) => door.free(args.workspace, typed(args), ctx, eyes(args), BELOW_LIMIT),
+      // Deleting files that were there before is asked about, as it is in delete_file.
+      free(args, ctx) { const w = findWorkspace(core, args.workspace, ctx); return !takesAway(String(args.command), f => !!core.parts.mayGo?.(w, f, ctx, true)) && door.free(args.workspace, typed(args), ctx, eyes(args), BELOW_LIMIT); },
       warn: (_args, ctx) => door.warn(ctx),
       summary: (args, ctx) => door.summary(args, args.workspace, typed(args), ctx, eyes(args), BELOW_LIMIT),
       detail: (args, ctx) => door.below(args.workspace, typed(args), ctx, eyes(args)),
