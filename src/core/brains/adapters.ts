@@ -6,7 +6,7 @@ import type { Brain, BrainRow, ChatRequest, EngineEnv, ImageRequest, Place, RunC
 import { ctxMb, fileMb, KEPT_STATES, MANY } from '../context.ts';
 import { readGguf } from '../engines/gguf.ts';
 import { httpError, streamLines } from './types.ts';
-import { madeFor, openAiChat } from './openaiStyle.ts';
+import { CAREFUL, madeFor, openAiChat } from './openaiStyle.ts';
 import { ChatGptBrain } from './chatgpt.ts';
 import { GrokBrain } from './grok.ts';
 import { OnlineBrain } from './online.ts';
@@ -99,7 +99,7 @@ export class BuiltinTextBrain implements Brain {
   }
   private known?: { file: string; made: ReturnType<typeof madeFor>; levels: string[] };
   chat(req: ChatRequest, ctx: RunCtx) {
-    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), levels: this.about()?.levels, ...(addOn(this.row.config) && this.row.config.lora?.strength ? { lora: this.row.config.lora.strength } : {}) }, req, ctx);
+    return openAiChat({ baseUrl: ctx.engineUrl + '/v1', apiKey: engineAuth().Authorization?.slice(7), llamaExtras: !this.row.config.engineCmd || this.row.config.llamaExtras !== false, thinking: this.row.config.thinking, made: this.made(), ownValues: Array.isArray(this.row.config.extraArgs), levels: this.about()?.levels, ...(addOn(this.row.config) && this.row.config.lora?.strength ? { lora: this.row.config.lora.strength } : {}) }, req, ctx);
   }
 }
 
@@ -241,7 +241,7 @@ export class OllamaBrain implements Brain {
     if (continuing || c.think === false || req.think === false) body.think = false;
     const options: Record<string, unknown> = {};
     if (req.maxTokens) options.num_predict = req.maxTokens;
-    if (req.temperature !== undefined) options.temperature = req.temperature;
+    if (req.temperature !== undefined) options.temperature = req.temperature; else if (req.careful) Object.assign(options, body.think === false ? CAREFUL.plain : CAREFUL.thinking);
     if (c.numCtx) options.num_ctx = c.numCtx;
     if (Object.keys(options).length) body.options = options;
     if (c.keepAlive !== undefined) body.keep_alive = c.keepAlive;

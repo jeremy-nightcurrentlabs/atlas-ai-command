@@ -11,7 +11,7 @@ import { ownSignIn, placeLabel, refusalsRemoved } from './brains/types.ts';
 import { aiLog, log } from './log.ts';
 import { asked } from './parts/first-look.ts';
 import type { Tools } from './tools/registry.ts';
-import type { ToolCall, ToolCtx } from './tools/types.ts';
+import type { ToolCall, ToolCtx, ToolDef } from './tools/types.ts';
 import { Compactor, weight, type Teller } from './compact.ts';
 import { MORE, answerRoom, choose, open, slim, steadyRoom, tokens, weightAll, type Kept } from './toolbox.ts';
 import { Pace, type PaceView } from './pace.ts';
@@ -25,7 +25,9 @@ import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
-import { levelOf, thinkShare, type Effort } from './effort.ts';
+import { levelOf, thinkShare, SMALL_THINKS, type Effort } from './effort.ts';
+import { strengthOf } from './strength.ts';
+import { OPENS, inShort } from './small.ts';
 import { RefusedError, refusalRecord, refusalWords, type Content, type Look, type Refusal } from './content.ts';
 
 /** held: work in a workspace that was cut off when Atlas closed. It waits for the person to say how it goes on (see parts/tasks.ts). */
@@ -159,6 +161,8 @@ type Deps = {
   /** How the project's own tests stood when they last ran, for the person. */
   stand?: (job: Job) => string[];
   /** What a model is told about the workspace, in at most about so many letters. It may take a while (parts/first-look.ts): doing tells the person what goes on, and nothing ends it. */
+  /** The few tools a small model is told about, in short words (parts/small.ts). about: what it is told of the workspace. */
+  pick?: (job: Job, ctx: ToolCtx, all: ToolDef[], memory: number, about: string) => { tools: ToolDef[]; left: string[] };
   /** Said when a file of the workspace is too long to be written anew in the room that is left. */
   long?: (job: Job, room: number) => string;
   brief?: (job: Job, ctx: ToolCtx, share: number, doing: (title?: string) => void) => string | Promise<string>;
@@ -242,7 +246,7 @@ export class Jobs extends EventEmitter {
   /** Work in a workspace: this many tokens of hidden thinking in one round, and it is stopped and asked again without. Rounds that thought longer wrote 10,000 tokens and more for nothing. Shorter in the tests. */
   thinkMost = 4000;
   /** With a large memory there is room to think a hard thing through. */
-  private thinkRoom(memory: number) { return this.thinkMost * (memory >= 60_000 ? 2 : 1); }
+  private thinkRoom(memory: number, small?: boolean) { return this.thinkMost * (small ? SMALL_THINKS : memory >= 60_000 ? 2 : 1); }
   closing = false;                     // the core is shutting down: leave unfinished jobs saved for next start
   private compactor = new Compactor();
   private finished: Job[] = [];        // recent, in memory only, for the dashboard
@@ -556,8 +560,8 @@ export class Jobs extends EventEmitter {
   private repeats = new Map<string, Map<string, { says: string; n: number; at?: number }>>();      // what each running job asked its tools, and how often in vain
   private sights = new Map<string, { of: string; data: string }[]>();
   private ctx(job: Job, signal: AbortSignal, brain?: Brain): ToolCtx {
-    const sees = !job.touchedBy && canSee(brain);
-    return { ...(sees ? { show: p => { this.sights.set(job.id, [...(this.sights.get(job.id) ?? []), ...p].slice(-MOST_SIGHTS)); } } : {}), userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, root: job.helperOf, mayChange: job.mayChange, remote: brain?.pool?.peerName ?? job.touchedBy };
+    const sees = !job.touchedBy && canSee(brain), small = !!brain && !!job.workspaceId && !!job.useTools && !job.theirTools && !job.touchedBy && strengthOf(brain) === 'small';
+    return { ...(small ? { small } : {}), ...(sees ? { show: p => { this.sights.set(job.id, [...(this.sights.get(job.id) ?? []), ...p].slice(-MOST_SIGHTS)); } } : {}), userId: job.userId, isOwner: job.userId === 'owner', jobId: job.id, space: job.space, signal, workspaceId: job.workspaceId, later: job.later, root: job.helperOf, mayChange: job.mayChange, remote: brain?.pool?.peerName ?? job.touchedBy };
   }
   private rounds(job: Job, ctx: ToolCtx): number { return this.d.guards?.lifted('rounds', ctx) ? ROUNDS_LIFTED : job.role && job.role !== 'builder' ? ROUNDS_LOOK : job.workspaceId && ctx.isOwner ? ROUNDS_WORK : ROUNDS; }
   /** Asks the pool, once per job and only before any of it has run, whether it should go to another PC. */
@@ -707,7 +711,10 @@ export class Jobs extends EventEmitter {
             const doing = (title?: string) => { job.tool = title ? { name: 'atlas', title, state: 'working', own: true } : undefined; this.emit('job', job); };
             try { about = await this.d.brief?.(job, toolCtx, Math.floor(memory * 0.25), doing) ?? ''; } catch { /* it works without */ } finally { if (job.tool) doing(); }
           }
-          const withAbout = (l: ChatMessage[]) => (!about ? l : l[0]?.role === 'system' ? [{ ...l[0], content: l[0].content + '\n\n' + about }, ...l.slice(1)] : [{ role: 'system' as const, own: true, content: about }, ...l]);
+          // A small model reads the short words where there are some. spared: the room that gives.
+          const { small } = toolCtx, spared = () => { const first = job.messages![0]; return small && first?.short ? Math.max(0, tokens(first.content) - tokens(first.short)) : 0; };
+          const inFew = (l: ChatMessage[]) => { if (!l[0]?.short) return l; const { short, ...rest } = l[0]; return [small ? { ...rest, content: short } : rest, ...l.slice(1)]; };
+          const withAbout = (all: ChatMessage[], l = inFew(all)) => (!about ? l : l[0]?.role === 'system' ? [{ ...l[0], content: l[0].content + '\n\n' + about }, ...l.slice(1)] : [{ role: 'system' as const, own: true, content: about }, ...l]);
           /** What the person added meanwhile. True when there was something. */
           const hear = () => {
             if (!job.remarks?.length || job.partial) return false;
@@ -761,19 +768,19 @@ export class Jobs extends EventEmitter {
             const all = job.useTools && !job.wordless && this.d.tools && brain.row.config.tools !== false && job.toolSteps < most
               ? this.d.tools.offer(toolCtx, Array.isArray(job.useTools) ? job.useTools : undefined) : [];
             // Describing tools takes room in a model's memory. The ones this request seems to need are described; the brain can fetch the others.
-            const { tools: offered, left } = choose(all, job, memory);
+            const { tools: offered, left } = small && this.d.pick && job.useTools === true ? this.d.pick(job, toolCtx, all, memory, about) : choose(all, job, memory);
             // One line about it, the newest: not one for every round.
             job.notes = job.notes?.filter(n => !n.startsWith(LEFT_OUT));
             if (left.length) note(LEFT_OUT + left.join(', '));
             if (job.useTools && job.toolSteps >= most) note(usedUp(most));
-            const specs = job.theirTools ?? offered.map(t => slim(this.d.tools!.describe(t, toolCtx)));
+            const specs = job.theirTools ?? offered.map(t => (small ? inShort : slim)(this.d.tools!.describe(t, toolCtx)));
             let calls: ToolCall[] = [], full = false;
             // Long answers of tools are shortened for the model, so that there is always room for its own answer.
             const last = !!job.useTools && !job.theirTools && !brain.pool && job.toolSteps >= most, few = specs.length && !job.theirTools && !job.partial && most > FEW_LEFT * 2 && most - job.toolSteps <= FEW_LEFT;
             const sight = job.partial ? undefined : this.sights.get(job.id);
             // Pictures the person sent: the newest ones this model has room for go along in every round, with the turn they belong to.
             const eyes = canSee(brain) && !job.theirTools && !job.noEyes, mostMine = roomFor(memory), mine = eyes ? this.shown.count(job.messages!, mostMine) : 0;
-            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about) - this.papers.into(job.messages!, memory).size) : job.messages!;
+            const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about) + spared() - this.papers.into(job.messages!, memory).size) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
             const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];
@@ -803,11 +810,11 @@ export class Jobs extends EventEmitter {
             pace.begin();
             const news = setInterval(() => this.emit('pace', job), PACE_MS);
             try {
-              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, effort: job.effort, maxTokens: job.maxTokens, temperature: job.temperature, seed: job.seed,
+              await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : undefined, effort: job.effort, careful: small, maxTokens: job.maxTokens, temperature: job.temperature, seed: job.seed,
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
-                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkRoom(memory) * (job.effort ? thinkShare(job.effort) : 1) * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
+                onThinking: n => { thought += n ?? 0; if (mayCut && thought > this.thinkRoom(memory, small) * (job.effort ? thinkShare(job.effort) : 1) * (ran ? 0.6 : 1) && !job.partial && !calls.length) enough.abort(); if (!job.thinking) { job.thinking = true; this.emit('job', job); } },
                 onThought: t => { mind += t; },
                 onUsage: (i, o) => { job.segIn = i; job.segOut = o; },
                 onPace: (n, roughly) => pace.tick(n, roughly),
@@ -827,7 +834,7 @@ export class Jobs extends EventEmitter {
             } catch (e) {
               if (enough.signal.aborted && !ac.signal.aborted) {
                 aiLog(job.id, 'its thinking was stopped, and it is asked again without', { tokens: thought, ms: Date.now() - began });
-                job.tokensOut += Math.max(job.segOut ?? 0, thought); job.segIn = 0; job.segOut = 0; job.partial = ''; job.thinking = false; ran++; plain = true; cutShort = mind.slice(-6000);
+                job.tokensOut += Math.max(job.segOut ?? 0, thought); job.segIn = 0; job.segOut = 0; job.partial = ''; job.thinking = false; ran++; plain = true; cutShort = mind.slice(small ? -1800 : -6000);
                 note('stopped a round of hidden thinking that went on and on, and asked again without it');
                 continue;
               }
@@ -1094,7 +1101,7 @@ export class Jobs extends EventEmitter {
         // The brain fetches tools it was not told about. Only tools it may use anyway can be fetched, and nothing is run.
         if (call.name === MORE && !this.d.tools?.get(MORE)) {
           const may = this.d.tools && job.useTools === true ? this.d.tools.offer(ctx) : [];
-          const got = open(may, call.args?.need, job.opened ?? [], memory);
+          const got = open(may, call.args?.need, job.opened ?? [], ctx.small ? Math.min(memory, OPENS) : memory);
           job.opened = got.opened;
           msgs.push({ role: 'tool', toolCallId: call.id, name: call.name, content: got.text });
           this.save(job);

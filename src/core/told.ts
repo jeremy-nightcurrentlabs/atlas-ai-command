@@ -3,6 +3,7 @@
 import type { Core } from './core.ts';
 import type { ChatMessage } from './brains/types.ts';
 import type { Under } from './jobs.ts';
+import { WHOLE_LINES } from './small.ts';
 
 export function workWords(core: Core, a: { workspaceId?: unknown; userId?: unknown; space?: unknown; messages: ChatMessage[] }): ChatMessage {
   const w = typeof a.workspaceId === 'string' ? core.workspaces.list().find(x => x.id === a.workspaceId) : undefined;
@@ -11,7 +12,8 @@ export function workWords(core: Core, a: { workspaceId?: unknown; userId?: unkno
   const canRun = !!w && !!core.parts.terminal?.allowed?.(w.id);
   // "Work freely here" counts for the PC's own screens only, so a model at work for the phone is not told that nobody will be asked.
   const free = !!w?.free && (!phone || core.guards.mayBeFree({ isOwner, space, workspaceId: w.id }));
-  return { role: 'system', own: true, content: [
+  const email = isOwner ? core.parts.emailWords?.told(space, a.messages) ?? '' : '';
+  return { role: 'system', own: true, ...(w?.write ? { short: shortWords(w.name, { canTry, canRun, free, email }) } : {}), content: [
     `You are Atlas, an assistant running on the owner's own computer. It is ${new Date().toLocaleString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}.`,
     'You have tools. Use a tool when it does the job better than words; do not describe what a tool would do, use it.',
     w ? (w.write
@@ -20,9 +22,25 @@ export function workWords(core: Core, a: { workspaceId?: unknown; userId?: unkno
       : 'No workspace is open, so you cannot see or change files on this computer. When the person asks for a file, code, a web page, a script or a document and you have the tool give_file, use it: one call for each file, with the whole content. They then get a Download button, so do not repeat the content in your answer. Without that tool, give the content in your answer. They can open a folder on the Workspace screen to have you work on files there.',
     w && w.write ? (canRun && free ? 'You may change files and run commands in this workspace without asking: the owner chose that. Use it to finish the job: install what the project needs, run its tests and its build, read what goes wrong, repair it and run them again. When it needs a server, try it with try_site. Stay inside this folder, and start nothing that has to keep running after your answer.' : canRun ? 'You may also ask to run a command in this workspace; the owner is shown it first.' : 'You cannot run commands in this workspace.') : '',
     w && w.write ? 'When the person asks for more than two things, first make a list with keep_plan: one line for each thing asked for. Do small jobs yourself. For a job with several separate parts, or to have finished work tested by someone who did not write it, use use_helpers.' : '',
-    isOwner ? core.parts.emailWords?.told(space, a.messages) ?? '' : '',
+    email,
     free && w?.write ? 'The owner is still asked before anything is sent outside this PC or a website is opened. If they say no, do not try again; tell them what you would have done.' : 'The owner is asked before anything is changed, sent or run. If they say no, do not try again; tell them what you would have done.',
   ].filter(Boolean).join(' ') };
+}
+
+/** The same for a small model (strength.ts): only what it must do, one thing in a line. Long instructions are what it forgets first. */
+function shortWords(name: string, o: { canTry: boolean; canRun: boolean; free: boolean; email: string }): string {
+  const tries = [...(o.canRun ? ['run the tests or the program'] : []), ...(o.canTry ? ['open the page and use it'] : [])].join(', or ');
+  return [
+    `You are Atlas, a coding assistant on the owner's computer. Today is ${new Date().toLocaleDateString('en-GB', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}. You work in the workspace "${name}", a folder on this computer.`,
+    '- Do the work with your tools, step by step. Do not paste files into your answer.',
+    '- Paths begin inside the folder, such as "index.html" or "src/app.js".',
+    `- A new file, or a file of up to ${WHOLE_LINES} lines: write_file with the whole text. A small change in a longer file: edit_file.`,
+    '- Read a file before you change it, unless its text is here already.',
+    tries ? `- After a change, try it with your tools: ${tries}. Repair what goes wrong and try again.` : '- You cannot run or try anything here, so read your change once more and say that it was not tried.',
+    '- When all that was asked for is done, say in one or two sentences what you made, in which file, and what you could not try.',
+    o.free ? '- You may change files without asking.' : '- The owner is asked before anything is changed or run. After a no, do not try the same again.',
+    o.email,
+  ].filter(Boolean).join('\n');
 }
 
 /** What stands in place of the answer of a tool that was cut off when Atlas closed. theirs: what its helpers were doing. */
