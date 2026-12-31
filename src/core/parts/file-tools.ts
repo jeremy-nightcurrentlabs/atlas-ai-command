@@ -202,9 +202,6 @@ function tools(core: Core): ToolDef[] {
     const pages = (dir: string) => { try { return fs.readdirSync(ws.resolve(ws.get(w.id), dir)).some(f => /\.html?$/i.test(f)); } catch { return false; } };
     if (!/\.html?$/i.test(p) && !pages(path.posix.dirname(p)) && !pages('.')) return '';
     if (!ctx.root && !scratch(p, core.jobs.live.get(ctx.jobId ?? '')) && core.jobs.live.get(ctx.jobId ?? '')?.plan?.length) return ' This has not been tried yet. Send the lines this is about with keep_plan now, each with its check: Atlas tries them all at once and tells you what does not work.';
-    const job = ctx.root ? undefined : core.jobs.live.get(ctx.jobId ?? ''), asked = job?.messages?.findLast(m => m.role === 'user' && !m.own)?.content ?? '';
-    // Asked for many things, a model that made no list worked 37 rounds without one check.
-    if (job && !job.plan && !scratch(p, job) && asked.length >= 250 && !/\n```/.test(asked) && core.tools.offer(ctx, ['keep_plan']).length) return ' This has not been tried yet. Make your list with keep_plan now: one line for each single thing that was asked for, each with "page", "steps" and "expect". Atlas tries them all at once and tells you what does not work, now and after each later change.';
     return ` This has not been tried yet. ${/\.html?$/i.test(p) ? 'Open it with try_page now' : 'Open the page that uses it with try_page now'}, use it the way a person would, and repair what is wrong before you say it is finished.`;
   };
   /** What changed belongs to the answer the person sees, also when a helper did it. */
@@ -223,7 +220,7 @@ function tools(core: Core): ToolDef[] {
   /** After a change: code that cannot even be read is said at once. Otherwise the model is told to try its page. */
   const after = async (w: { id: string }, p: string, now: string, ctx: ToolCtx, whole = false) => {
     const fault = await faultIn(p, now);
-    if (!fault) { const seen = await core.parts.firstLook?.after(ctx, p, whole); return (seen?.includes(CHECKED_AGAIN) ? '' : nowTry(w, p, ctx)) + (seen ? `\n\n${seen}` : ''); }
+    if (!fault) { const list = await core.parts.plan?.written?.(ctx, p) ?? '', seen = [await core.parts.firstLook?.after(ctx, p, whole) ?? '', list].filter(Boolean).join('\n\n'); return (seen?.includes(CHECKED_AGAIN) ? '' : nowTry(w, p, ctx)) + (seen ? `\n\n${seen}` : ''); }
     aiLog(ctx.jobId ?? '--------', 'wrote code that cannot be read', { kind: path.extname(p).slice(0, 8) });
     // The reason can name something in the file. A model on another PC may not have been allowed to read it.
     return ` BUT the file is broken as it is now, at ${ctx.remote ? /^line \d+/.exec(fault)?.[0] ?? 'a place that was not found' : fault}. Repair that first: read the lines around it, then use edit_file.`;

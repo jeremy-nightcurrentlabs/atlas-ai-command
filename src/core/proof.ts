@@ -6,7 +6,8 @@ import { Script } from 'node:vm';
 import { TUNES, compareTune, tuneSays } from './tunes.ts';
 import { BUSY, atPlace, parseSteps, tiny, type Step, type Trial, stepWords } from './try-page.ts';
 
-export type Check = { page: string; steps: string[]; expect: string[] };
+/** program: the check of a program or server instead (trials.ts); page is empty then. */
+export type Check = { page: string; steps: string[]; expect: string[]; program?: string[] };
 type Want = { kind: 'each' } | { kind: 'looks' | 'sound' | 'ended' | 'clean' } | { kind: 'text'; words: string; /** at some moment, not only at the end */ once?: boolean } | { kind: 'changed' | 'stays' | 'true' | 'rate'; js: string; /** what stands before === in it, read on its own, so that the facts can say what it really was */ left?: number; /** a rate that has to fall */ slower?: boolean; at?: number[]; /** what the last script among the steps has to answer */ is?: string };
 /** last: the last thing the person does. mark: the one that must change what one sees; a "Stop" at the end only tidies up. */
 export type Ready = { /** the line itself */ what: string; check: Check; steps: Step[]; wants: Want[]; last: number; mark: number; /** the line is about lights and the like: a button that looks pressed does not prove it */ strict: boolean; /** the tune the line names: its notes are compared */ tune?: string; /** "clicking a card changes its color": the change has to be where it was clicked */ there?: boolean; /** a picture that goes with music: that it stands still now is the opposite */ along?: boolean };

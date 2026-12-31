@@ -23,6 +23,7 @@ import { Papers } from './home/papers.ts';
 import { cutWords } from './told.ts';
 import { Shown, canSee, roomFor, takePictures, SHOWN_TOKENS } from './shown.ts';
 export { fitTools } from './toolbox.ts';
+import { openIn, planText, wishes } from './gate.ts';
 import type { Ask, Mesh, RouteView } from './mesh/mesh.ts';
 import { pictureSize, type Sized } from './mesh/tasks.ts';
 import { levelOf, thinkShare, type Effort } from './effort.ts';
@@ -36,7 +37,9 @@ export type HelperRole = 'builder' | 'looker' | 'checker' | 'tester';
 /** One line of the list an answer works through (see parts/plan.ts). seen: what the model says it saw. */
 export type PlanLine = { what: string; done: boolean; seen?: string;
   /** by: Atlas ran the check itself (proof.ts), and seen is what it measured. failed: what it measured when the check did not hold. rev: which state of the code was checked. */
-  by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[] } };
+  by?: 'atlas'; failed?: string; rev?: number; check?: { page: string; steps: string[]; expect: string[]; program?: string[] };      // program: what Atlas runs for a program or server (trials.ts); page is empty then
+  /** own: Atlas made this line from the request (wishes.ts). part: the part of a large job it belongs to. skip: why it asks for nothing, so that it is neither done nor open. */
+  own?: true; part?: number; skip?: string };
 /** One check that was run in an answer, for the report at its end (report.ts). Plain values only, so that it can be kept as it is. */
 export type Ran = { what: 'tests' | 'types' | 'lint' | 'build' | 'page'; command: string; scope: 'all' | 'some' | 'failed before'; state: 'passed' | 'failed' | 'never ended';
   passed?: number; failed?: number; skipped?: number; names?: string[];      // names: some of those that failed, shortened
@@ -776,7 +779,7 @@ export class Jobs extends EventEmitter {
             const fit = known && !job.theirTools ? steady(job.messages!, Math.floor((known - answerRoom(known, job.maxTokens, conf.answerRoom)) * (job.squeeze ?? 1) * spare) - (sight?.length ?? 0) * SIGHT_TOKENS - mine * SHOWN_TOKENS - (specs.length ? tokens(JSON.stringify(specs)) : 0) - tokens(about) - this.papers.into(job.messages!, memory).size) : job.messages!;
             // Said for this round only, and not kept in the conversation.
             // Long work: the steps in which the list was written are shortened, so it is said again.
-            const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${job.plan.map(l => `- [${l.done ? 'x' : ' '}] ${l.what}${!l.done && l.failed ? ` (Atlas tried it: ${l.failed.slice(0, 240)})` : ''}`).join('\n')}\nGo on with the work.` }] : [];
+            const list = job.plan?.length && fit !== job.messages && !job.partial ? [{ role: 'user' as const, own: true, content: `[Atlas] Your list, as it stands:\n${planText(job.plan, undefined, true)}\nGo on with the work.` }] : [];
             const base = [...withAbout(fit), ...list];
             const seeing = sight ? [...base, { role: 'user' as const, own: true, content: LOOK_AT(sight.map(p => p.of)), images: sight.map(p => 'data:image/jpeg;base64,' + p.data) }] : base;
             const told = this.shown.into(this.papers.into(seeing, memory).messages, eyes, mostMine);
@@ -1162,9 +1165,9 @@ export class Jobs extends EventEmitter {
   }
 
   private openLines(job: Job): string | null {
-    const open = job.plan?.filter(l => !l.done).length ?? 0;
+    const list = wishes(job.plan ?? []), open = openIn(list).length;
     const late = this.d.stale?.(job) ? 'it changed code after it last tried it' : '';
-    return [open ? `${open} of the ${job.plan!.length} things on its list ${open === 1 ? 'was' : 'were'} not confirmed` : '', late].filter(Boolean).join('; ') || null;
+    return [open ? `${open} of the ${list.length} things on its list ${open === 1 ? 'was' : 'were'} not confirmed` : '', late].filter(Boolean).join('; ') || null;
   }
   /** Files this job changed, itself or through a helper: what an earlier check said does not count for them. */
   touched(job: Job, files: string[]) {

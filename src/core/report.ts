@@ -6,6 +6,7 @@
 import type { Job, Ran } from './jobs.ts';
 import type { Reviewed } from './answers.ts';
 import { mereTry } from './test-trail.ts';
+import { wishes } from './gate.ts';
 import { scratch } from './parts/plan.ts';
 
 /** One thing in the report. names: which ones. command: how it was checked. list: the list of what was asked for says it line by line. */
@@ -23,7 +24,7 @@ const NOTES = /\.(?:md|markdown|rst|adoc|log)$|(?:^|\/)(?:license|licence|notice
 /** Does a change to this file make an earlier check out of date? Notes do not, and neither does a file made only to try something. */
 export const counts = (file: string, job?: Of): boolean => { const f = file.replace(/\\/g, '/'); return !NOTES.test(f) && !mereTry(f) && !scratch(f, job); };
 
-const MOST_FILES = 60, ALL_WORK = 'Everything on the list works on the page. Atlas tried it.', LATER = 'Files changed after the last check.';
+const MOST_FILES = 60, ALL_WORK = 'Everything on the list works on the page. Atlas tried it.', ALL_RUN = 'Everything on the list works. Atlas tried it.', LATER = 'Files changed after the last check.';
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const NAME = { types: 'Type check', lint: 'Lint check', build: 'The build' };
 
@@ -43,7 +44,7 @@ const before = (what: string, state: Ran['state']) => `${what}: ${state === 'pas
 export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null {
   // What a command changed and nobody can restore may be a whole folder or the version history. The line about commands stands for it.
   const files = everyFile.filter(f => !f.lost);
-  const ran = [...(job.ran ?? [])].sort((a, b) => a.at - b.at), plan = job.plan ?? [], notes = job.notes ?? [], said = (re: RegExp) => notes.some(n => re.test(n));
+  const ran = [...(job.ran ?? [])].sort((a, b) => a.at - b.at), plan = wishes(job.plan ?? []), notes = job.notes ?? [], said = (re: RegExp) => notes.some(n => re.test(n));
   if (!files.length && !ran.length && !job.commandAt && !plan.length) return null;
   const passed: ReportLine[] = [], failed: ReportLine[] = [], unchecked: ReportLine[] = [], strong: string[] = [];
   // A .txt file makes an earlier check out of date, but alone it is no code that somebody has to try.
@@ -82,7 +83,8 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
   const page = ran.findLast(r => r.what === 'page'), all = plan.length, mine = plan.filter(l => l.done && l.by === 'atlas'), bad = plan.filter(l => !l.done && l.failed), open = plan.filter(l => !l.done && !l.failed).length;
   const good = page ? (page.stale ? 0 : Math.min(page.passed ?? 0, mine.length)) : mine.filter(l => !/^before the last change: /.test(l.seen ?? '')).length, was = mine.length - good, word = plan.filter(l => l.done && l.by !== 'atlas').length;
   const list = (what: string, n: number) => `${what}: ${n} of ${all} on the list.`, tell = (to: ReportLine[], what: string, n: number) => { to.push({ text: list(what, n), list: true }); };
-  if (good === all && good) { passed.push({ text: ALL_WORK, list: true }); strong.push(ALL_WORK); }
+  const works = mine.some(l => l.check?.program) ? ALL_RUN : ALL_WORK;
+  if (good === all && good) { passed.push({ text: works, list: true }); strong.push(works); }
   else if (good) { tell(passed, 'Atlas tried it and it works', good); part ||= list('Atlas tried it and it works', good); }
   if (bad.length && !page?.stale) tell(failed, 'Does not work', bad.length);
   else if (bad.length) { stale = true; unchecked.push({ text: list('Did not work before the last change, and not tried again since', bad.length) }); }

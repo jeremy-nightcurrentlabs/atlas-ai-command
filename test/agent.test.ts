@@ -252,7 +252,7 @@ test('the list: no tick without having seen it, none over an untried change, and
     const s = b.said(j);
     assert.match(s[2], /"red bulbs" was not ticked: you changed files/); assert.match(s[2], /"a song" was not ticked: say in "seen"/);
     assert.match(s[4], /1\. \[x\] red bulbs \(seen: they are red\)\n2\. \[ \] a song/); assert.match(s[4], /"a song" is still open/);
-    assert.equal(j.messages.filter((m: any) => m.own && /^\[Atlas\] Your list still has open lines:\n1\. \[ \] a song/.test(m.content)).length, 2, 'sent back, but not for ever');
+    assert.equal(j.messages.filter((m: any) => m.own && /^\[Atlas\] Your list still has open lines:\n2\. \[ \] a song/.test(m.content)).length, 2, 'sent back, but not for ever');
     assert.match(j.detail, /1 of the 2 things on its list was not confirmed/); assert.doesNotMatch(j.detail, /song/);
     assert.equal(b.core.jobs.view(j, true).plan!.length, 2); assert.equal(b.core.jobs.view(j).plan, undefined);
     // ticked, then changed once more: sent back, and said when it is not tried again
@@ -272,9 +272,9 @@ test('the list: no tick without having seen it, none over an untried change, and
     // notes need no trial, and a line does not vanish in silence
     j = await b.ask([plan({ what: 'notes' }, { what: 'song' }), b.use('write_file', { path: 'n.md', content: 'x' }), plan({ what: 'notes', done: true, seen: 'read it again' }, { what: 'other', done: true, seen: 'yes' }), 'report'].join(' then '));
     assert.match(b.said(j)[0], /Check the result itself, not a message/); assert.match(b.said(j)[2], /1\. \[x\] notes/); assert.match(b.said(j)[2], /"song" is still open, so it stays/);
-    // a long request whose code was changed without a list
+    // a request with more than two wishes whose code was changed: Atlas put the list there itself (see wishes.test.ts), and nobody is asked to make one
     j = await b.ask(`${b.use('write_file', { path: 'l.js', content: 'let a;' })} then ${'please do all of this carefully. '.repeat(10)}`);
-    assert.equal(j.messages.filter((m: any) => /^\[Atlas\] Before you finish/.test(m.content)).length, 1);
+    assert.equal(j.plan, undefined, 'one wish, said ten times'); assert.equal(j.messages.filter((m: any) => m.own && /^\[Atlas\]/.test(m.content)).length, 0);
     assert.equal((await b.ask(`${b.use('write_file', { path: 's.js', content: 'let a;' })} then report`)).messages.some((m: any) => /^\[Atlas\]/.test(m.content)), false);
   } finally { await b.rig.close(); }
 });
