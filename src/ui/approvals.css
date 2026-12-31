@@ -134,15 +134,17 @@ dialog .approval-buttons .btn { min-height: 44px; }
 .notice-card .row { margin-top: 8px; }
 
 /* ---- tabs inside a menu item ---- */
-.subnav { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 20px; }
-.subnav[hidden] { display: none; }
+/* The parts of a screen stand in the menu, under its name. This strip takes their place when the menu is folded or at the bottom. */
+.subnav { display: none; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%; margin: -6px 0 20px; padding: 5px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--surface); }
+:root:is(.rail, .le720) .subnav:not([hidden]) { display: flex; }
 .subnav a {
-  display: inline-flex; align-items: center; min-height: 34px; padding: 0 13px; border-radius: 99px; text-decoration: none; white-space: nowrap;
-  font: 550 14px/1.2 var(--font-body); color: var(--text-2); transition: color .12s, background-color .12s;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px; border-radius: 10px; text-decoration: none; white-space: nowrap;
+  font: 600 15px/1.2 var(--font-body); color: var(--text); transition: color .12s, background-color .12s;
 }
-.subnav a .ico { display: none; }
-.subnav a:hover { color: var(--text); background: var(--surface-2); }
-.subnav a[aria-current="page"] { color: var(--text); background: var(--surface-3); }
+.subnav a .ico { color: var(--text-3); }
+.subnav a:hover { background: var(--surface-2); }
+.subnav a[aria-current="page"] { background: var(--brass-wash); box-shadow: inset 0 0 0 1.5px var(--brass); }
+.subnav a[aria-current="page"] .ico { color: var(--brass); }
 .subscreen[hidden] { display: none; }
 
 :root.le720 {
@@ -152,9 +154,10 @@ dialog .approval-buttons .btn { min-height: 44px; }
   &.asking .notices { bottom: auto; top: calc(var(--bar-h) + 8px); }
   &.asking .toast { bottom: calc(var(--dock-h, 0px) + 122px + env(safe-area-inset-bottom)); }
   .notices { inset-inline-end: 12px; bottom: calc(122px + env(safe-area-inset-bottom)); }
-  /* every tab stays in sight on a phone: two to a row, none hidden off the edge */
-  .subnav { flex-wrap: nowrap; gap: 4px; margin: -4px -14px 12px; padding: 4px 14px; overflow-x: auto; scrollbar-width: none; }
-  .subnav a { flex: none; min-height: 44px; white-space: nowrap; }
+  /* every part stays in sight in a narrow window: in more rows when it must, none hidden off the edge */
+  .subnav { width: auto; gap: 2px; margin: -4px 0 14px; }
+  .subnav a { flex: 1 0 auto; justify-content: center; min-height: 44px; padding-inline: 8px; font-size: 14px; }
+  .subnav a .ico { display: none; }
   .approval-banner .btn { width: 100%; }
 }
 .use-tools.is-off { color: var(--text-2); cursor: default; }

@@ -69,6 +69,14 @@ a { color: var(--brass); }
 .nav a[aria-current="page"] .ico { color: var(--brass); }
 .nav a:focus-visible { outline-offset: -2px; }
 .nav .short { display: none; }
+/* the parts of the screen that is open, under its name; an arrow shows which names have parts */
+.nav .nav-has { margin-inline-start: auto; opacity: .75; transition: rotate .15s var(--ease); }
+.nav a[aria-current="page"] .nav-has { rotate: 90deg; color: var(--text-3); }
+.nav-sub { display: none; list-style: none; margin: 2px 0 8px; margin-inline-start: 18px; padding: 0; padding-inline-start: 10px; border-inline-start: 1px solid var(--line-2); gap: 1px; }
+.nav a[aria-current="page"] + .nav-sub { display: grid; }
+.nav a[aria-current="page"]:has(+ .nav-sub) { background: none; }
+.nav a[aria-current="page"]:has(+ .nav-sub):hover { background: var(--surface-2); }
+.nav-sub a { min-height: 32px; font-size: 14px; }
 
 .topbar-end { flex: none; display: grid; gap: 6px; padding-top: 10px; }
 .side-btn {
@@ -86,6 +94,8 @@ a { color: var(--brass); }
   .nav-group { height: 1px; margin: 8px 8px; padding: 0; overflow: hidden; color: transparent; background: var(--line-2); }
   .nav a, .side-btn, .topsign, .lamp { justify-content: center; padding: 0; }
   .nav a { min-height: 38px; }
+  .nav a[aria-current="page"] { background: var(--surface-3); }
+  .nav a[aria-current="page"] + .nav-sub, .nav .nav-has { display: none; }
   :is(.brand-words, .nav a > span, .side-btn > span, .topsign > span, .lamp-label, .lamp-word) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
@@ -511,6 +521,8 @@ body.offline .bar > span { transition: none; }
   .nav { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; }
   .nav li { min-width: 0; height: 54px; }
   .nav li.nav-group { display: none; }
+  .nav a[aria-current="page"] { background: var(--surface-3); }
+  .nav a[aria-current="page"] + .nav-sub, .nav .nav-has { display: none; }
   .nav a { height: 100%; flex-direction: column; justify-content: center; gap: 3px; padding: 0; font-size: min(12px, calc(var(--vw) * .0295)); min-width: 0; }
   .nav a .ico { width: 22px; height: 22px; }
   &:not([lang="en"]) .nav a > span { max-width: 100%; padding: 0 1px; font-size: .92em; line-height: 1.12; text-align: center; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }

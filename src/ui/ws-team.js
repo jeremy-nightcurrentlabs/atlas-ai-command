@@ -14,7 +14,7 @@ export const PARTS = [
 const PERMIT = [
   { id: 'ask', name: 'Ask me each time', sub: 'Atlas asks before code goes out. One yes counts until that work is finished.' },
   { id: 'always', name: 'Always in this project', sub: 'Atlas does not ask again. If you have a PIN, it is needed for this.' },
-  { id: 'never', name: 'Never', sub: 'No part goes to an online model by itself. If you choose one in the box yourself, it is still used.' },
+  { id: 'never', name: 'Not in this project', sub: 'No part goes to an online model by itself. If you choose one in the box yourself, it is still used.' },
 ];
 
 /** The mark on whatever runs on the internet, with the company behind it. short: the company is only said when one points at it. */

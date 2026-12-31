@@ -43,7 +43,7 @@ function drawBrief() {
     onclick: () => { const days = on ? b.days.filter(x => x !== d) : [...b.days, d]; if (days.length) save('/brief', { days }); else toast('Leave at least one day. To stop it, turn it off above.'); } }); }));
   swap(el.briefMore, h('h4', { class: 'home-sub', text: 'What belongs in it' }),
     h('div', { class: 'ck-parts' }, b.parts.filter(p => p.ready).map(p => tick('ck-part-' + p.id, p.on, p.name, on => save('/brief', { off: b.parts.filter(x => (x.id === p.id ? !on : !x.on)).map(x => x.id) })))),
-    places.length ? h('p', { class: 'home-p ck-missing' }, 'More can go in: ', places.map((p, i) => [i ? ', ' : '', h('a', { href: p.link, 'data-key': 'ck-set-' + p.id, text: p.missing.toLowerCase() })]), '.') : null,
+    places.length ? h('p', { class: 'home-p ck-missing' }, 'More can go in: ', places.map((p, i) => [i ? ', ' : '', h('a', { href: p.link, 'data-key': 'ck-set-' + p.id, text: p.missing })]), '.') : null,
     h('div', { class: 'row wrap ck-do' }, button('ck-brief-now', 'refresh', b.busy ? 'Putting it together...' : 'Make one now', btn => act(btn, async () => { view = await api(`${URL}/brief/now`, { method: 'POST', body: {} }); open = true; draw(); }), b.busy),
       h('span', { class: 'row-sub', role: 'status', text: b.last ? `The last one was made ${when(b.last)}${b.came ? `, ${b.came}` : ''}.` : b.came ? `${b.came[0].toUpperCase()}${b.came.slice(1)}.` : 'There has been none yet.' })),
     b.text ? h('details', { class: 'ck-last', open, ontoggle: e => { open = e.target.open; } }, h('summary', { 'data-key': 'ck-last', text: 'Read the last one' }), h('div', { class: 'ck-text', translate: 'no', text: b.text })) : null);

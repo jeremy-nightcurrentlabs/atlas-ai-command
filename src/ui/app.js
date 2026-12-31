@@ -72,23 +72,23 @@ const SCREENS = {
   mesh: { title: 'Mesh', mod: mesh },
   workspace: { title: 'Workspace', mod: workspace },
   people: { title: 'People', tabs: [
-    { id: '', key: 'people', label: 'People', title: 'People', mod: people },
+    { id: '', key: 'people', label: 'Everyone', title: 'People', mod: people },
     { id: 'chat', key: 'people-chat', ico: 'try', label: 'Chat', title: 'Chat', mod: peopleChat },
     { id: 'pool', key: 'people-pool', ico: 'server', label: 'Pool', title: 'Pool', mod: peoplePool },
     { id: 'limits', key: 'safety-others', ico: 'lock', label: 'Limits', title: 'Requests from other people', mod: safety.others },
   ] },
   tools: { title: 'Tools', tabs: [
-    { id: '', key: 'tools', label: 'Tools', title: 'Tools', mod: tools },
+    { id: '', key: 'tools', label: 'All tools', title: 'Tools', mod: tools },
     { id: 'own', key: 'own-tools', ico: 'pencil', label: 'Your own tools', title: 'Your own tools', mod: ownTools },
     { id: 'connectors', key: 'connectors', label: 'Connectors', title: 'Connectors', mod: connectors },
     { id: 'email', key: 'email', ico: 'mail', label: 'Email', title: 'Email', mod: email },
   ] },
   activity: { title: 'Activity', tabs: [
-    { id: '', key: 'activity', label: 'Activity', title: 'Activity', mod: activity },
+    { id: '', key: 'activity', label: 'History', title: 'Activity', mod: activity },
     { id: 'usage', key: 'usage', label: 'Usage', title: 'Usage', mod: usage },
   ] },
   settings: { title: 'Settings', tabs: [
-    { id: '', key: 'settings', ico: 'sliders', label: 'Settings', title: 'Settings', mod: settings },
+    { id: '', key: 'settings', ico: 'sliders', label: 'All settings', title: 'Settings', mod: settings },
     { id: 'safety', key: 'safety', label: 'Safety', title: 'Safety', mod: safety.overview },
     { id: 'safeguards', key: 'safety-safeguards', ico: 'lock', label: 'Safeguards', title: 'Safeguards', mod: safety.safeguards },
     { id: 'cleanup', key: 'safety-cleanup', ico: 'remove', label: 'Clean up', title: 'Clean up', mod: safety.cleanup },
@@ -114,7 +114,7 @@ function where() {
 
 function route() {
   const { key, sc, tab } = where();
-  for (const a of document.querySelectorAll('.nav a')) {
+  for (const a of document.querySelectorAll('.nav a[data-screen]')) {
     if (a.dataset.screen === key) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
   for (const sec of document.querySelectorAll('main > section')) sec.hidden = sec.id !== 'screen-' + key;
@@ -122,8 +122,10 @@ function route() {
   for (const [k, s] of Object.entries(SCREENS)) for (const t of s.tabs || []) {
     const on = k === key && t === tab;
     document.getElementById('part-' + t.key).hidden = !on;
-    const link = document.getElementById('tab-' + t.key);
-    if (on) { link.setAttribute('aria-current', 'page'); link.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else link.removeAttribute('aria-current');
+    for (const id of ['tab-', 'sub-']) {
+      const link = document.getElementById(id + t.key);
+      if (on) { link.setAttribute('aria-current', 'page'); link.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } else link.removeAttribute('aria-current');
+    }
   }
   document.title = `${tab ? tab.title : sc.title} - Atlas AI Command`;
   const now = key + '/' + (tab ? tab.id : '');
@@ -141,11 +143,18 @@ function route() {
 /** Is this screen (a menu item, or one of its tabs, by key) the one in front right now? */
 export const isShowing = key => showing.has(key);
 
-/** Draws the tab strip of a menu item and a root for each of its tabs. */
+/**
+ * Draws a root for each tab of a menu item, and the ways to them: in the menu, under the item that is open, and as a strip above the
+ * screen for when the menu is folded or at the bottom of a narrow window (approvals.css shows one of the two).
+ */
 function buildTabs(key, sc) {
   const sec = document.getElementById('screen-' + key);
+  const links = (id, size) => sc.tabs.map(t => h('a', { id: id + t.key, href: `#/${key}${t.id ? '/' + t.id : ''}`, 'data-key': id + t.key }, size ? icon(t.ico || t.key, size) : null, h('span', { text: t.label })));
   const strip = h('nav', { class: 'subnav', 'aria-label': `Parts of ${sc.title}`, hidden: sc.tabs.length < 2 },
-    sc.tabs.map(t => h('a', { id: 'tab-' + t.key, href: `#/${key}${t.id ? '/' + t.id : ''}`, 'data-key': 'tab-' + t.key }, icon(t.ico || t.key, 17), h('span', { text: t.label }))));
+    links('tab-', 17));
+  const item = document.querySelector(`.nav a[data-screen="${key}"]`);
+  item.append(icon('right', 14, 'nav-has'));
+  item.after(h('ul', { class: 'nav-sub', 'aria-label': `Parts of ${sc.title}` }, links('sub-').map(a => h('li', {}, a))));
   sec.append(strip, ...sc.tabs.map(t => h('div', { id: 'part-' + t.key, class: 'subscreen', hidden: true })));
 }
 

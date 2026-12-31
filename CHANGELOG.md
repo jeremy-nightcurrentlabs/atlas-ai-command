@@ -9,6 +9,7 @@ Finished changes are written under "Next" when they reach `main`, in one plain l
 
 ## Next
 
+- **Every page is in the menu:** open Home, Tools, Settings or another screen, and its pages stand under its name at the left. With the menu folded they are a clear bar above the title.
 - **The home assistant can do much more.** Home has a new tab, Abilities, where each of these is set up and turned off again:
   - **Your browser:** ask it to look something up or do a small job on a website, in a window you can watch. It asks before each new site and before it sends, buys, posts or deletes. You type passwords and card numbers yourself. If you allow it, scheduled requests may look at sites on your list.
   - **It remembers:** write "remember that the bins go out on Tuesday", and later answers take it into account until you delete it. A fact can be for you or for the whole household.

@@ -235,7 +235,7 @@ function install(d: PartDeps) {
       if (b[p] !== '' && !fits(b[p])) throw fail(400, 'Choose one of the models in the list');
       next[p] = b[p];
     }
-    if (b.online !== undefined) { if (!MODES.includes(b.online)) throw fail(400, 'Choose ask me each time, always in this project, or never'); next.online = b.online; }
+    if (b.online !== undefined) { if (!MODES.includes(b.online)) throw fail(400, 'Choose ask me each time, always in this project, or not in this project'); next.online = b.online; }
     // "Always" lets code leave this PC without a question, so it needs the PIN, and so does every choice made while it holds.
     if (next.online === 'always') pin(req);
     const all = saved(), here = new Set(core.workspaces.list().map(x => x.id)), was = get(w.id);

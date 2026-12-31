@@ -23,6 +23,19 @@ export type Dict = Record<string, Said>;
 const CORE = ['adapters', 'parts/adapters', 'amd', 'api', 'catalog', 'chromium', 'connector-signin', 'connectors', 'content', 'core', 'door', 'email', 'github', 'governor', 'gpu', 'guards', 'heat', 'jobs', 'link', 'own-tools', 'people', 'phones', 'pool', 'reminders', 'safety', 'sealed',
   'split', 'startup', 'switch', 'tools/covers', 'tools/session', 'terminal', 'updates', 'workspace', 'brains/adapters', 'brains/chatgpt', 'brains/grok', 'brains/registry', 'brains/types', 'engines/fetch', 'engines/watch', 'parts/self-check', 'parts/tuning', 'home/finds', 'home/page', 'home/when', 'mail/check', 'mesh/mesh', 'mesh/router',
   'mesh/scores', 'mesh/tasks', 'proof/card', 'proof/marker', 'proof/proof', 'proof/run', 'proof/strength'];
+// These tell people things on the screens, and also hold what a model is told or what Atlas writes in a chat. NOT_SHOWN takes that out.
+const MIXED = ['channels/apps', 'channels/discord', 'channels/telegram', 'brains/online', 'brains/online-shared', 'flows', 'home/checkins', 'home/devices', 'home/memory', 'home/papers', 'home/pdf', 'home/routines', 'home/voice',
+  ...['chat-apps', 'checkins', 'devices', 'files', 'flows', 'ide', 'memory', 'online', 'routines', 'team', 'voice'].map(f => 'parts/' + f)];
+const NOT_SHOWN = new RegExp([String.raw`(?:^|\s)\.(?!\.)[a-z]+\b`, String.raw`^(?:\[|- |\{%|\{1\}\(|\{1\} In this step|\{1\} Tell me|\{1\}: \{2\} \(switched)`, String.raw`\b(?:list_routines|home_devices|home_device_set|show_changes|read_file)\b`,
+  '^(?:You are |You see |You keep |You can see and use |What files and pages |First look |Find the cause first|Look for what |Find out how |Read only what |The person |Repair the cause|Change how |Write tests, in |Explain this project to |Explain a hard |Nothing has changed since |'
+  + 'Look over this |Go through |Think through |Name (?:only|at most) |End with |Use plain |Your answer was cut |Asks a stronger |The expert |There is no expert |Write the question |Up to \\{1\\} files|The whole question|Files cannot be read here|A scheduled request may |When something has to |'
+  + 'What of this does |It is \\{1\\}\\.$|You asked me to |Your summary (?:for|comes) |I (?:will remember|remember|keep an eye|look|say it|do not (?:remember|look|keep)|know|see no|only turn|did not do)\\b|What I remember|For the whole household|Only the owner can (?:choose|delete|make)|'
+  + 'Lists |Reads the |Saves a |Searches what |Keeps one |Sets several |Changes a device |A few words, |The fact in |The name of the |A short name, |The steps, one |Give the |Only devices |For dim|Local date |All day: |Until \\{|Today \\{|Tomorrow \\{|Weather in |Shall I |Which (?:one|light|device)|'
+  + 'Run the routine|Atlas routine$|Coldest|Warmest|Strongest|Official|No rain|And \\{1\\} more|A carrier|Somebody: |Deleted: |Done\\.|This deletes all|Hello \\{|Bot \\{|internet \\{|network \\{|heating \\{|device \\{|server \\{|Lights on|All lights|Plugs on|Every door|Temperatures|Everyone here may|Only for you again|'
+  + 'light lamp|plug outlet|heating heat|blind curtain|the a an|morning start|weekly meal|trip packing|weekend ideas|house tidy|big purchase|user_id|too (?:many|deep|much)|nested|unpacks|drawn too|out of time|nothing (?:on your|new in|wrong)|no (?:reminders|parcels|unread|word yet|news)|thing(?:s)? ha|'
+  + 'a (?:message|group) could|listening failed|the line was|the rooms could|left a group|Discord named|Discord lets a bot)'].join('|'));
+/** Pieces of the same files that only stand in a chat, or are too general to be a text of their own ("{1} to {2}" would change what somebody wrote). */
+const NOT_THESE = new Set(JSON.parse(fs.readFileSync(at('tools/words-left-out.json'), 'utf8')) as string[]);
 const TITLES = ['own-tools', 'tools/registry', ...fs.readdirSync(at('src/core/parts')).map(f => 'parts/' + f.replace(/\.ts$/, ''))];
 
 // Attributes and settings that hold names for the program, not words for people.
@@ -154,6 +167,7 @@ export function pieces(): Map<string, string> {
   for (const f of fs.readdirSync(at('src/ui')).filter(x => x.endsWith('.js') && x !== 'words.js').sort()) add(read('src/ui/' + f));
   add(read('src/desktop/main.cjs'));
   for (const f of CORE) add(read(`src/core/${f}.ts`));
+  for (const f of MIXED) add(read(`src/core/${f}.ts`).filter(p => !NOT_SHOWN.test(p.text) && !NOT_THESE.has(p.text)));
   for (const f of TITLES) add(read(`src/core/${f}.ts`, true));
   const seed = JSON.parse(fs.readFileSync(at('src/core/catalog/seed.json'), 'utf8')) as { entries: Record<string, unknown>[] };
   for (const e of seed.entries) for (const k of ['note', 'terms']) if (typeof e[k] === 'string') add([{ text: e[k], from: 'src/core/catalog/seed.json' }]);
