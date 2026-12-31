@@ -263,6 +263,22 @@ function tellLink(asks) {
   }
 }
 
+// A linked PC asks this one to share, or has answered. Said once each; the line in the window has the buttons.
+const askTold = new Set();
+function tellAsks(v) {
+  const wants = { card: n => `${n} asks to use this graphics card`, work: n => `${n} asks this PC to take its requests` }, said = { yes: n => `${n} said yes to your request`, no: n => `${n} said no to your request` };
+  const list = [...(v?.asks ?? []).map(q => ({ id: q.id, title: wants[q.what](q.name), body: 'Open Atlas to allow or decline.' })), ...(v?.sent ?? []).filter(q => said[q.state]).map(q => ({ id: q.id, title: said[q.state](q.name), body: 'Open Atlas to see it.' }))];
+  for (const q of list) {
+    if (askTold.has(q.id)) continue;
+    askTold.add(q.id);
+    if (win && !win.isDestroyed() && !win.isFocused()) { win.flashFrame(true); win.once('focus', () => win.flashFrame(false)); }
+    if (!Notification.isSupported()) continue;
+    const n = notification({ title: q.title, body: q.body });
+    n.on('click', showWindow);
+    n.show();
+  }
+}
+
 async function refreshState() {
   await speak();
   try {
@@ -270,6 +286,7 @@ async function refreshState() {
     const state = s.switch.state;
     tellHeat(s.heat);
     tellLink(s.link && s.link.asks);
+    tellAsks(s.asks);
     const summary = `${s.jobs.filter(j => j.state === 'running').length} running, ${s.queue.length} waiting, ${s.loaded.length} model${s.loaded.length === 1 ? '' : 's'} loaded`;
     if (state !== lastState || summary !== refreshState.summary) { lastState = state; refreshState.summary = summary; refreshTray(); }
   } catch { if (lastState !== 'off') { lastState = 'off'; refreshTray(); } }

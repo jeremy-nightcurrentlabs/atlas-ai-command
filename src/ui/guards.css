@@ -3,7 +3,7 @@
 /* ---- the lines at the top of every screen, one under the other: a waiting question always comes first ---- */
 .top-lines { position: sticky; top: calc(var(--bar-h) + 8px); z-index: 16; display: grid; gap: 8px; }
 .top-lines > :last-child { margin-bottom: 0; }
-.top-lines:has(> .approval-banner:not([hidden]), > .guards-line:not([hidden])) { margin-bottom: 14px; }
+.top-lines:has(> .approval-banner:not([hidden]), > .guards-line:not([hidden]), > .asks-lines:not([hidden])) { margin-bottom: 14px; }
 
 .guards-line {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 8px; padding-inline: 14px 8px; font-size: 14.5px; color: var(--text);

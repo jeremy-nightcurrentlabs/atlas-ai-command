@@ -101,6 +101,8 @@ on private network addresses, and only once the owner opened it for people, link
 - **Shared Model Split** (`split.ts`, `parts/split.ts`, `src/ui/people-split.js`): one model on the cards of several PCs. The engine speaks to a port on 127.0.0.1, Atlas carries that
   over a sealed line (`sealedLine` in `sealed.ts`) to the other PC's door, and there to `ggml-rpc-server`, which comes with the engine. Lending is a lease of the Governor under the name
   `=loan`, so it is measured, waits its turn and ends with Pause. Borrowing happens in `beginLoad`: `plan` says whether it could work, `shareOut` who holds how much, `wideArgs` what the engine is told.
+- **Asking to share** (`asks.ts`, `parts/asks.ts`, `src/ui/asks.js`): a linked PC asks this one for its card or to take requests (`/api/share/ask`, `see` and `end` at the door, sealed lines
+  only). The owner's yes turns the same switch as by hand. The PC that asked looks for the answer every few seconds, so it works when only one of the two can reach the other.
 - **Hands at home** (`hands.ts`): a model on another PC working with this PC's tools. The PC that asks sends the conversation and a
   description of its tools; the PC that lends the model hands back what the model wants to use; the asking PC uses it under its own
   safeguards and sends the next round. Rounds are kept together by a thread the door hands out, so a piece of work counts once.

@@ -144,8 +144,11 @@ export class Split extends EventEmitter {
   /** The PCs the owner picked to run big models with. Null: every PC in the pool that lends its card, also one that is linked later. */
   private picks(): string[] | null { const v = this.d.store.getSetting<any>('split.pcs', null); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : null; }
   private picked(id: string): boolean { return this.uses() && (this.picks()?.includes(id) ?? true); }
-  private lendTo(): Record<string, true> { const v = this.d.store.getSetting<any>('split.lend', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
-  lends(who: string): boolean { return this.d.people.get(who)?.pc === true && Object.hasOwn(this.lendTo(), who); }
+  /** For each PC: true, or until when. */
+  private lendTo(): Record<string, true | number> { const v = this.d.store.getSetting<any>('split.lend', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
+  lends(who: string): boolean { const to = this.lendTo(), v = Object.hasOwn(to, who) ? to[who] : 0; return this.d.people.get(who)?.pc === true && (v === true || v > Date.now()); }
+  /** Until when, if it is not for always. */
+  lendsUntil(who: string): number | null { const v = this.lends(who) ? this.lendTo()[who] : true; return v === true ? null : v; }
   set(b: any) {
     if (typeof b?.use !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
     if (b.pcs !== undefined) this.pick(b.pcs);
@@ -156,6 +159,11 @@ export class Split extends EventEmitter {
       this.emit('change'); void this.d.pool.checkAll();
     }
     return this.view();
+  }
+  /** Its owner said yes to this PC asking for its card (asks.ts): it takes part from now on, and no PC that was not chosen does. */
+  include(id: string) {
+    const all = this.d.pool.ids(), now = !this.uses() ? [id] : this.picks()?.filter(x => all.includes(x)).concat(id) ?? null;
+    this.set({ use: true, pcs: now && all.every(x => now.includes(x)) ? null : now });
   }
   private pick(pcs: unknown) {
     const { store, pool } = this.d, names = new Map(pool.view().peers.map(p => [p.id, p.name]));
@@ -169,13 +177,14 @@ export class Split extends EventEmitter {
   }
   async setLend(b: any) {
     if (typeof b?.on !== 'boolean') throw new SplitError(400, 'Yes or no is needed');
+    if (b.minutes !== undefined && b.minutes !== null && ![60, 480].includes(b.minutes)) throw new SplitError(400, 'Choose 1 hour, 8 hours, or always');
     const p = typeof b.id === 'string' ? this.d.people.get(b.id) : null;
     if (!p?.pc) throw new SplitError(404, 'That PC is not a guest of this one');
     const now = { ...this.lendTo() };
-    if (b.on) now[p.id] = true; else delete now[p.id];
+    if (b.on) now[p.id] = b.minutes ? Date.now() + b.minutes * 60_000 : true; else delete now[p.id];
     for (const id of Object.keys(now)) if (!this.d.people.get(id)) delete now[id];
     this.d.store.setSetting('split.lend', now);
-    this.d.store.logChange('owner', `Lending this graphics card was turned ${b.on ? 'on' : 'off'} for a PC: ${p.name}`, null, null);
+    this.d.store.logChange('owner', `Lending this graphics card was turned ${b.on ? 'on' : 'off'} for a PC: ${p.name}${b.on && b.minutes ? ` (${b.minutes / 60} h)` : ''}`, null, null);
     if (!b.on && this.loan?.who === p.id) await this.endLoan('the owner stopped lending');
     if (!Object.keys(now).length) this.tidyCache(0);
     this.emit('change'); return this.view();
@@ -189,7 +198,7 @@ export class Split extends EventEmitter {
     const here = this.canLend() && r ? { totalMb: r.totalMb, freeMb: this.roomHere() } : null;
     return { use: this.uses(), poolOn: pool.on(), here, others, togetherMb: (here?.freeMb ?? 0) + others.reduce((n, o) => n + (o.on && o.state === 'ready' ? o.offer!.freeMb : 0), 0),
       models: (this.d.brains?.() ?? []).flatMap(b => { const w = this.wideNeed(b); return w ? [{ id: b.row.id, name: b.row.name, needMb: w }] : []; }),
-      guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id) })),
+      guests: people.list().filter(p => p.pc).map(p => ({ id: p.id, name: p.name, on: this.lends(p.id), until: this.lendsUntil(p.id) })),
       lent: l && !l.ended ? { name: l.name, mb: l.mb, since: l.since } : null,
       using: [...this.out].flatMap(b => b.names), said: this.said };
   }
@@ -205,7 +214,7 @@ export class Split extends EventEmitter {
 
   // ---------- lending this PC's card
 
-  private canLend(): boolean { const r = this.d.governor.lastReading; return !!r?.exact && !r.builtIn && r.kind !== 'system' && r.kind !== 'apple'; }
+  canLend(): boolean { const r = this.d.governor.lastReading; return !!r?.exact && !r.builtIn && r.kind !== 'system' && r.kind !== 'apple'; }
   /** What the card would hold if Atlas's own models made way. */
   private roomHere(): number {
     const g = this.d.governor, r = g.lastReading; if (!r) return 0;
@@ -291,7 +300,19 @@ export class Split extends EventEmitter {
     } catch (e) { log('split', 'the kept parts could not be tidied: ' + (e as Error).message); }
   }
 
+  /** What was lent for a while is over: the switch goes back by itself, and the kept parts go when nobody may borrow any more. */
+  private expire() {
+    const to = this.lendTo(), now = Date.now(), over = Object.keys(to).filter(id => to[id] !== true && (to[id] as number) <= now); if (!over.length) return;
+    for (const id of over) delete to[id];
+    this.d.store.setSetting('split.lend', to);
+    for (const id of over) this.d.store.logChange('Atlas', `Lending this graphics card ended for a PC, because the time was up: ${this.d.people.get(id)?.name ?? ''}`, null, null);
+    const last = !Object.keys(to).length, tidy = () => { if (last) this.tidyCache(0); };
+    if (this.loan && over.includes(this.loan.who)) void this.endLoan('the time was up').then(tidy); else tidy();
+    this.emit('change');
+  }
+
   private tick() {
+    this.expire();
     const l = this.loan; if (!l || l.ended) return;
     const now = Date.now(), g = this.d.governor;
     if (!g.isRunning(LOAN)) return void this.endLoan('the program that lends it stopped');           // Pause, Stop, heat, or it failed

@@ -218,6 +218,8 @@ models that need about 20 GB.
 3. On the PC that has the model: open the same page, and under **"Which PCs run it?"** tick one PC or several. Beside each stands how much it has free, or why it cannot help now.
 4. The same page lists what these PCs can run together. **"Show all ... and download"** opens the Models screen with only those. Download one and use it like any other. The model file is only needed on this PC.
 
+Instead of step 2 you can ask from your own PC: see "Asking another PC to share" below.
+
 What to expect:
 
 - Atlas uses as few of the ticked PCs as the model needs, the one with the most room first, because every PC more makes it slower. A PC that is not ticked is never used. When all are ticked, a PC that you link later joins in as well, once its owner lends its card.
@@ -231,6 +233,24 @@ What to expect:
 - NVIDIA cards, and other cards whose memory Atlas can measure exactly, can take part. A processor, graphics built into it, and Macs cannot lend yet.
 
 Lend your card only to a PC you trust fully: see "Shared Model Split" in [SECURITY.md](../SECURITY.md).
+
+### Asking another PC to share
+
+You don't have to walk over to the other PC, or explain to its owner where the switch is. On Brains, Across PCs, or on the
+People screen, Pool tab, press **"Ask to share"** beside a linked PC and choose what you ask for:
+
+- **Its graphics card**, for models that are too big for your PC alone (Shared Model Split). After a yes, that PC is ticked for you, so step 3 above is done.
+- **To take your requests**, when that PC is paused or takes no requests from others.
+
+You can add a short note. The owner there sees a line at the top of every screen, such as "Sam's laptop asks to use this graphics
+card", with **Decline** and **Allow**. The desktop app also shows a message of the system. Allow first says what it means. The card can
+be lent for 1 hour, for 8 hours, or until the owner turns it off. You see the answer at the top of your own Atlas.
+
+- Nothing is shared before the owner there says yes, and they can take it back at any moment.
+- A request waits for a day. You can take it back in the same box.
+- After a No, the same thing can't be asked again for an hour, and after three for a day.
+- A yes to "take my requests" opens that PC for everyone its owner lets in, not only for you. Atlas says so before the yes.
+- Both PCs must be linked already and need the version of Atlas that has this button.
 
 ### What is shared
 

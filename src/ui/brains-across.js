@@ -4,6 +4,8 @@ import { h, swap, api, act, toast, confirmBox, bytes, plural } from './util.js';
 import { icon } from './icons.js';
 import { linkButton } from './link.js';
 import { showAcross } from './models.js';
+import { askButton } from './asks.js';
+import { locale } from './words.js';
 
 let root, view = null, cat = null, seen = '', timer = 0;
 const els = {};
@@ -56,7 +58,7 @@ function check(id, on, words, sub, change, off = false) {
 const SAYS = {
   ready: o => `${gb(o.offer.freeMb)} of its graphics card is free for you`,
   busy: () => 'Its graphics card is in use just now',
-  asks: () => 'It does not lend you its graphics card yet. On that PC, open Brains, Across PCs, and tick this PC under "Lend this graphics card".',
+  asks: () => 'It does not lend you its graphics card yet. Ask its owner here.',
   older: () => 'It has another version of Atlas. Both PCs need the same one for this.',
   away: () => 'It is not answering. Is it on, and is Atlas open there?',
 };
@@ -81,7 +83,7 @@ function renderPcs() {
     h('p', { class: 'question-sub', text: 'Tick one PC or several. Atlas uses as few of them as a model needs, because every PC more makes it slower.' }),
     here ? check('across-me', true, 'This PC', `${gb(here.freeMb)} to use. It always takes part.`, () => {}, true)
       : h('p', { class: 'note warn' }, icon('warn', 18), h('span', { text: 'This PC has no graphics card that Atlas can measure, so it cannot take part.' })),
-    others.map(o => h('div', { class: `across-pc ${o.state}` }, check('across-' + o.id, o.on, o.name, SAYS[o.state](o), to => pickPc(o, to)))),
+    others.map(o => h('div', { class: `across-pc ${o.state}` }, check('across-' + o.id, o.on, o.name, SAYS[o.state](o), to => pickPc(o, to)), o.state === 'asks' ? askButton('across-ask-' + o.id, { peer: o.id, cls: 'small' }) : null)),
     h('p', { class: 'row-sub across-know', text: 'The other PCs are sent numbers and not your words, but a skilled owner there could work some of them out. Use a network cable, not Wi-Fi.' }),
     h('div', { class: 'row wrap' }, linkButton('across-link', 'small')));
 }
@@ -112,7 +114,7 @@ function renderModels() {
 // ---------------- lending this card ----------------
 
 function lendLine(g) {
-  return check('split-lend-' + g.id, g.on, g.name, 'May use this graphics card. Your own work comes first.',
+  return check('split-lend-' + g.id, g.on, g.name, g.until ? `May use this graphics card until ${new Date(g.until).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })}. Your own work comes first.` : 'May use this graphics card. Your own work comes first.',
     async (to, undo) => {
       if (to && !(await confirmBox(`Lend this graphics card to ${g.name}?`, [
         `A part of a big model from ${g.name} then runs on this PC, while Atlas here is open.`,

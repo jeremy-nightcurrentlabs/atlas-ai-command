@@ -7,6 +7,7 @@ import { yesNo, rowFold, factsLine } from './people.js';
 import { option } from './safety.js';
 import * as linking from './link.js';
 import { acrossLink } from './brains-across.js';
+import { askButton } from './asks.js';
 import { timeBox, leftNode, isLifted } from './guards.js';
 
 let root, live;
@@ -144,7 +145,7 @@ function peerRow(p) {
         factsLine(facts),
         // What was allowed stays in sight, also while the settings are folded.
         p.hands?.on ? h('div', { class: 'who-allowed' }, icon('unlock', 14), h('span', { text: `Models on ${p.name} may work on your files` })) : null),
-      h('div', { class: 'who-acts' }, set)),
+      h('div', { class: 'who-acts' }, askButton('pool-ask-' + p.id, { peer: p.id, cls: 'small' }), set)),
     fold);
 }
 

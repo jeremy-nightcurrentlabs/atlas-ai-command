@@ -31,6 +31,7 @@ import { settings } from './settings.js';
 import * as guards from './guards.js';
 import * as heat from './heat.js';
 import * as link from './link.js';
+import * as asks from './asks.js';
 import * as updates from './updates.js';
 import { addSettingsButtons } from './page-settings.js';
 
@@ -361,6 +362,7 @@ async function start() {
   guards.init(live, document.getElementById('approval-banner'));
   heat.init(live);
   link.init(live);
+  asks.init(live);
   updates.init(live);
   live.on('reminder', onReminder);
   window.addEventListener('hashchange', route);

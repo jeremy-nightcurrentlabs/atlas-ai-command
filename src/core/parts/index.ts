@@ -30,6 +30,7 @@ import { part as tuning } from './tuning.ts';
 import { part as plans } from './plans.ts';
 import { part as online } from './online.ts';
 import { part as split } from './split.ts';
+import { part as asks } from './asks.ts';
 import { part as updates } from './updates.ts';
 import { part as home } from './home.ts';
 import { part as routines } from './routines.ts';
@@ -48,4 +49,4 @@ import { part as voice } from './voice.ts';
 import { part as flows } from './flows.ts';
 import { part as ide } from './ide.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, updates, home, files, routines, apps, email, selfCheck, phone, flows, devices, checkins, memory, homeBrowser, voice, chatApps];
+export const PARTS: Part[] = [fileTools, tuning, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, devices, checkins, memory, homeBrowser, voice, chatApps];

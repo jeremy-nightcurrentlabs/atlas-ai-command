@@ -145,7 +145,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       auto: { text: core.mesh.can('owner'), image: core.mesh.can('owner', 'image') },
       approvals: tools.approvals(), toolsOn: tools.enabled(), guards: { lifted: core.guards.now() },
       parts: Object.fromEntries(core.installed.filter(p => p.state).map(p => { try { return [p.name, p.state!()]; } catch { return [p.name, null]; } })),
-      downloads: catalog.downloads(), runMode: catalog.runMode(), setupDone: store.getSetting('setup.done', false) === true, othersAllowed: store.getSetting('others.allowed', true) === true, connectors: connectors.count(), door: (({ mode, open, link, problem, pcs, asking, encrypted }) => ({ mode, open, link, problem, pcs, asking, encrypted }))(core.door.status()), pool: core.pool.brief(), link: core.linking.brief(),
+      downloads: catalog.downloads(), runMode: catalog.runMode(), setupDone: store.getSetting('setup.done', false) === true, othersAllowed: store.getSetting('others.allowed', true) === true, connectors: connectors.count(), door: (({ mode, open, link, problem, pcs, asking, encrypted }) => ({ mode, open, link, problem, pcs, asking, encrypted }))(core.door.status()), pool: core.pool.brief(), link: core.linking.brief(), asks: core.asks.brief(),
     };
   };
 
