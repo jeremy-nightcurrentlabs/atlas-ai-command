@@ -63,7 +63,8 @@ under the OpenRAIL-M licence, which stands on the page named below and has rules
 it may not be used for, for example to deceive or to harm people. They hold for everybody who uses the voice, so read them
 first. The code that came with the model is under the MIT licence (Copyright (c) 2025 Supertone Inc.), and its text is kept
 beside the model. It is downloaded in the form the sherpa-onnx project made of it (ONNX, 8 bits).
-Source: <https://huggingface.co/Supertone/supertonic-3>. Supertone does not endorse Atlas or that form.
+Source: <https://huggingface.co/Supertone/supertonic-3>. Its makers have since closed the project and name
+<https://huggingface.co/supertone-oss-archive/supertonic-3> as the place of the licence. Supertone does not endorse Atlas or that form.
 
 ## Names
 
