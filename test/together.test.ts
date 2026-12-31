@@ -197,6 +197,6 @@ test('a chosen model whose engine keeps stopping is left alone, and a request fo
   s.gov.keep(['a']); await until(() => !!s.gov.keptReason('a'));
   for (let i = 0; i < 10; i++) { await s.tick(); await sleep(5); }
   assert.equal(s.sup.started.length, 1);
-  await assert.rejects(s.ask('a'), /its engine stopped 3 times right after starting/);
+  await assert.rejects(s.ask('a'), /its engine stopped several times right after starting/);
   assert.equal(s.sup.started.length, 4);
 });
