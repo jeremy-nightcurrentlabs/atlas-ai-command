@@ -225,7 +225,7 @@ test('the room ends at once when the job is stopped, and when a trial takes too 
 });
 
 test('the tool: only pages, only the owner\'s own models, and never a private file, by whatever name', async () => {
-  const rig = await makeRig(); const dir = tmpDir('try');
+  const rig = await makeRig(); const up = tmpDir('try'), dir = path.join(up, 'site'); fs.mkdirSync(dir); fs.writeFileSync(path.join(up, 'outside.html'), '<p>out there');
   fs.writeFileSync(path.join(dir, 'a.html'), '<!doctype html><p id=o>?</p><script>fetch(".env").then(r => r.text()).then(t => o.textContent = "got:" + t)</script>');
   fs.writeFileSync(path.join(dir, '.env'), 'PASSWORD=tulip-secret'); fs.writeFileSync(path.join(dir, 'b.js'), 'x');
   try {
@@ -243,7 +243,7 @@ test('the tool: only pages, only the owner\'s own models, and never a private fi
     assert.doesNotMatch((await use('write_file', { path: 'e.js', content: 'x' }, ctx({ workspaceId: other.id }))).text, /try_page/);
     if (!room) return;
     assert.match((await use('try_page', { path: 'b.js' })).text, /Only a web page/);
-    for (const p of ['../a.html', 'none.html']) assert.equal((await use('try_page', { path: p })).ok, false);
+    for (const p of ['../outside.html', path.join(up, 'outside.html'), 'none.html', '../.env', path.join(dir, '.env')]) assert.equal((await use('try_page', { path: p })).ok, false, p);
     if (!canTry || process.getuid?.() === 0) return;           // the tool itself never starts the browser without its sandbox
     const r = await use('try_page', { path: 'a.html', steps: ['wait 300'] });
     assert.ok(r.ok, r.text); assert.doesNotMatch(r.text, /tulip/); assert.match(r.text, /\.env \(That file usually holds passwords/);
