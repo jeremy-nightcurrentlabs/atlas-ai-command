@@ -218,3 +218,9 @@ test('one small change told in three sentences gets no list', async () => {
     assert.equal(list('Fix the typo in the header. It says Helo. It should be Hello.'), undefined); assert.equal(list('Build a page. It is blue. It has a clock.'), 3);
   } finally { await b.rig.close(); }
 });
+
+test('a sentence that only says that wishes follow is none itself', () => {
+  assert.deepEqual(wishesOf('In this project, please add three things. The command "low N" lists what is nearly gone. Names are found in large and small letters.').map(w => w.what), ['The command "low N" lists what is nearly gone', 'Names are found in large and small letters']);
+  for (const t of ['Please make these changes.', 'I need a few improvements to the page.', 'Do the following three things.']) assert.equal(wishesOf(`${t} The title is green.`).length, 1, t);
+  for (const t of ['Add three things to the menu.', 'Add three buttons.', 'Change some features so that they are quicker.']) assert.equal(wishesOf(`${t} The title is green.`).length, 2, t);
+});

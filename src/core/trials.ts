@@ -375,6 +375,10 @@ function nearest(all: string, t: string): string {
   return most * 2 >= mine.size ? best : '';
 }
 
+/** The check asked for no more than a good end, and not a word came out: a command that does nothing at all would pass it. */
+export const proves = (steps: Step[], done: { came: Came }[]) => steps.some(s => s.do === 'want' && !(s.want.kind === 'exit' && !s.want.not && s.want.codes.every(c => c === 0))) || done.some(d => d.came.of !== 'run' || d.came.out.trim() || d.came.err.trim());
+export const EMPTY = 'It ended well, but nothing came out, so this proves nothing. First make what the sentence speaks of, and then write what must come out, such as "says ..." or "file NAME says ...".';
+
 /** null: it is as it must be. Otherwise a sentence that says what was wanted and what came. */
 export function judge(w: Want, c: Came): string | null {
   const it = c.of === 'ask' ? 'the answer' : 'it';

@@ -22,14 +22,14 @@ export type Conduct = {
 
 // ---------- when
 
-const LONG = 2500, MANY = { usual: 14, small: 5 }, MOST = { usual: 10, small: 5 }, MOST_PARTS = 12, LETTERS = 3.2;
+const LONG = 2500, MANY = { usual: 14, small: 3 }, MOST = { usual: 10, small: 5 }, MOST_PARTS = 12, LETTERS = 3.2;
 /** How many wishes one part may have. */
 export const mostOf = (s: Strength) => MOST[s];
 const bare = (words: string) => words.replace(/^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|$(?![\s\S]))/gm, '').trim();
 /** Is this work, and large? A pasted file or log makes a small wish long, so what stands in a block of code is not counted. */
 export function isLarge(words: string, wishes: Wish[], strength: Strength): boolean {
   const said = bare(words); if (kindOf(said) === 'talk' || asksFirst(said)) return false;
-  return wishes.length >= MANY[strength] || (said.length > LONG && wishes.length >= MANY.small);
+  return wishes.length >= MANY[strength] || (said.length > LONG && wishes.length >= 5);
 }
 /** Work that is only seen in a browser: it can be built and tried without any command. */
 export const onlyPage = (words: string) => /\b(?:web ?(?:page|site)s?|html|browser)\b/i.test(words) && !/\b(?:server|api|endpoints?|command line|cli|script|python|node)\b/i.test(words);
@@ -176,7 +176,7 @@ export const PLAN_ORDER = 'You plan work for builders with small memories. They 
 export function planTask(c: Conduct, files: Source[], room: number, most: number): string {
   const outline = files.length ? `These files are there already:\n${outlineOf(files, Math.floor(room * 0.2))}` : 'The project is empty.';
   return `${c.before ? `Earlier in the same conversation:\n${inTag('earlier', c.before)}\n\n` : ''}This is asked for:\n${inTag('request', shorter(c.asked, Math.floor(room * 0.4)))}\n\nThe single wishes in it:\n${list(c, c.wishes.map(w => w.n))}\n\n${outline}\n\n`
-    + `Plan it in ${Math.max(2, Math.ceil(c.wishes.length / most))} to 8 parts, each with at most ${most} wishes. The first part gives something small that already runs, and each later one adds to it. Every wish number stands in exactly one part. A sentence that only tells what it is about, and asks for nothing that could be built or tried, goes into "background" instead.\n`
+    + `Plan it in ${c.wishes.length <= most ? '1 or 2' : `${Math.max(2, Math.ceil(c.wishes.length / most))} to 8`} parts, each with at most ${most} wishes. The first part gives something small that already runs, and each later one adds to it. Every wish number stands in exactly one part. A sentence that only tells what it is about, and asks for nothing that could be built or tried, goes into "background" instead.\n`
     + 'In "design", say in at most 20 short lines what all parts must agree on: the files, the names of the main functions, endpoints, commands or parts of the page, and the shape of the data that is kept.\n'
     + '{"design": "...", "start": "the command that starts it, or the page to open", "parts": [{"title": "a few words", "wishes": [1, 2], "files": ["name of a file it makes or changes"]}], "background": []}';
 }

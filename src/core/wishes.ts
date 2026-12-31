@@ -23,6 +23,8 @@ const PLEASANT = new RegExp(`^(?:${[
   'ありがとう(?:ございます)?|よろしく(?:お願いします|お願いいたします)?|谢谢(?:你|您)?|謝謝(?:你|您)?|你好|您好|こんにちは|감사합니다|안녕하세요',
   '(?:this was|these were) not confirmed yet', '(?:i need your help|(?:please |can you |could you )?help me|ich brauche (?:deine|ihre) hilfe)', 'you are an? (?:(?:expert|senior|experienced|skilled|professional|great|full.?stack|web|software) ?)+(?:developer|engineer|programmer|coder|assistant)?', '(?:good luck|have fun|take your time|viel (?:erfolg|spaß)|mit freundlichen grüßen|viele grüße|liebe grüße|best regards|kind regards|greetings|cordialement|saludos)(?:,? \\p{L}+)?',
 ].join('|')})$`, 'iu');
+/** It only says that wishes follow: "Please add three things." What they are stands in the other sentences. */
+const FOLLOWS = /^(?:(?:in|for|on|to) (?:this|the|my|our) (?:project|page|program|app|site|script|game),? )?(?:(?:please|now|can you|could you|i want you to|i need you to|i would like you to|i['’]d like you to) )*(?:add|make|do|fix|repair|change|build|implement|improve|i (?:want|need|have)) (?:(?:the following|these|those|two|three|four|five|six|seven|eight|nine|ten|\d{1,2}|a few|a couple of|some|several) ){1,2}(?:(?:small|little|new|more|other) )?(?:things?|changes?|improvements?|features?|repairs?|fixes|wishes|requests?|tasks?|points?)(?: (?:in|for|to) (?:this|the|my|our) (?:project|page|program|app|site|script|game))?(?: please)?$/i;
 const BACKGROUND = new RegExp(`^(?:${[
   '(?:I|we) (?:run|own|have) an? (?:(?:very |small|little|tiny|local|family|online|own) ?)*(?:\\p{L}+ )?(?:shop|store|bakery|business|company|café|cafe|restaurant|club|studio|farm|hotel|salon)(?: (?:in|near) \\p{Lu}[\\p{L} ]{1,30})?',
   '(?:ich|wir) (?:habe|haben|betreibe|betreiben|führe|führen) (?:einen|eine|ein) (?:(?:kleinen?|kleines|eigenen?|eigenes) )*(?:laden|geschäft|shop|bäckerei|café|firma|restaurant|betrieb|verein|hotel)(?: in \\p{Lu}[\\p{L} ]{1,30})?',
@@ -30,7 +32,7 @@ const BACKGROUND = new RegExp(`^(?:${[
   '(?:tengo|tenemos) una? (?:pequeñ[oa] )?(?:tienda|panadería|negocio|empresa|cafetería|restaurante|hotel)(?: en \\p{Lu}[\\p{L} ]{1,30})?',
 ].join('|')})$`, 'iu');
 const bare = (s: string) => tidy(s).replace(/[\s.!,;:。！，…]+$/u, '');
-const noWish = (s: string) => { const t = bare(s).replace(/^(?:and|und|et|y)\s/i, ''); return !count(t) || PLEASANT.test(t) || BACKGROUND.test(t); };
+const noWish = (s: string) => { const t = bare(s).replace(/^(?:and|und|et|y)\s/i, ''); return !count(t) || PLEASANT.test(t) || FOLLOWS.test(t) || BACKGROUND.test(t); };
 
 // ---------- one text into sentences
 

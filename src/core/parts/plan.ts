@@ -56,7 +56,9 @@ function install(d: PartDeps) {
   const vain = new Map<string, Map<string, number>>();
   /** What the model was told about once: how lines are checked, and that some stand on its word alone. moved: how things stood when it was sent back last. */
   const taught = new Set<string>(), doubted = new Set<string>(), moved = new Map<string, string>(), heard = new Map<string, number>();
-  const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0;
+  /** How often in a row no page could be opened at all, in each answer. After the third time nobody is asked for checks of pages any more. */
+  const shut = new Map<string, number>();
+  const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && (shut.get(ctx.jobId ?? '') ?? 0) < 3 && tools.offer(ctx, ['try_page']).length > 0;
   const mayRun = (ctx: ToolCtx) => { try { return !!core.parts.trials?.may(ctx); } catch { return false; } };
   const able = (check: Check, ctx: ToolCtx) => (check.program ? mayRun(ctx) : canProve(ctx));
   const maySite = (ctx: ToolCtx) => !!core.parts.served?.may(ctx);
@@ -93,10 +95,11 @@ function install(d: PartDeps) {
       const w = core.parts.pages.find(undefined, ctx);
       const v = judge(r, (await core.parts.pages.trial(w, check.page, r.steps, ctx, false, Math.min(ONE_CHECK, until - Date.now()), true, r.wants.some(x => x.kind === 'looks' || x.kind === 'each'))).trial);
       aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: r.steps.length, again });
-      return v;
+      shut.delete(job.id); return v;
     } catch (e) {
       if (ctx.signal.aborted) throw e;
       const why = String((e as Error).message ?? '').slice(0, 200);
+      if (/closed room/.test(why)) shut.set(job.id, (shut.get(job.id) ?? 0) + 1);
       return { ok: false, cannot: /closed room/.test(why), facts: `${check.page} could not be tried: ${why}` };
     }
   }
@@ -125,7 +128,7 @@ function install(d: PartDeps) {
     const text = said(job).slice(-n).join('\n\n'), more = kindOf(text) === 'talk' ? [] : wishesOf(text).map(lineOf).filter(w => !job.plan!.some(l => same(l.what, w)));
     if (more.length) { job.plan = [...job.plan, ...more.map(ownLine)]; tell(job); }
   });
-  tools.on('job ended', (id: string) => { untried.delete(id); hard.delete(id); tested.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); taught.delete(id); doubted.delete(id); moved.delete(id); heard.delete(id); });
+  tools.on('job ended', (id: string) => { untried.delete(id); hard.delete(id); tested.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); taught.delete(id); doubted.delete(id); moved.delete(id); heard.delete(id); shut.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
   const LET = 'You need not try each line yourself first: send all lines in one go, each with its check, and Atlas tries them all at once. ';

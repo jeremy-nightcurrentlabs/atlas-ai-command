@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { makeRig, sleep, tmpDir, until, type Rig } from './helpers.ts';
-import { at, fill, jsonOf, judge, parseProgram, tell, type Came, type Outcome, type Want } from '../src/core/trials.ts';
+import { at, fill, jsonOf, judge, parseProgram, proves, tell, type Came, type Outcome, type Want } from '../src/core/trials.ts';
 import { LIMITS, copyProject, throwAway } from '../src/core/parts/trials.ts';
 import { bwrapArgs, confineTest, flatpakArgs, macProfile } from '../src/core/confine.ts';
 
@@ -302,4 +302,9 @@ test('a program that keeps its data where the system says gets a place of the tr
 test('a copy that lies inside the project is not copied into itself', async () => {
   const from = tmpDir('copy inside'), base = fs.mkdtempSync(path.join(from, 'atlas-trial-12345678-')), other = fs.mkdtempSync(path.join(from, 'atlas-trial-12345678-')); fs.writeFileSync(path.join(from, 'a.js'), 'x'); fs.writeFileSync(path.join(other, 'b.js'), 'x');
   await copyProject(from, path.join(base, 'p'), new AbortController().signal); assert.deepEqual(fs.readdirSync(path.join(base, 'p')), ['a.js']);
+});
+
+test('a good end without a word proves nothing', async () => {
+  const run = (out: string, err = '') => [{ came: { of: 'run' as const, out, err, code: 0 } }], s = (...l: string[]) => parseProgram(l);
+  assert.equal(proves(s('run node a.mjs low 4', 'exit 0'), run('')), false); assert.equal(proves(s('run node a.mjs low 4', 'exit 0'), run('Nail: 3')), true); assert.equal(proves(s('run node a.mjs low 4', 'says nothing'), run('')), true); assert.equal(proves(s('run node a.mjs x', 'exit 1'), run('')), true);
 });

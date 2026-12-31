@@ -18,7 +18,7 @@ import type { Part, PartDeps } from '../parts.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog, log } from '../log.ts';
 import { GIT_PART, Workspaces, type Workspace } from '../workspace.ts';
-import { HOW, at, fill, jsonOf, judge, parseBefore, parseProgram, plain, tell, type Came, type Outcome, type ProgramCheck, type Step } from '../trials.ts';
+import { EMPTY, proves, HOW, at, fill, jsonOf, judge, parseBefore, parseProgram, plain, tell, type Came, type Outcome, type ProgramCheck, type Step } from '../trials.ts';
 import type { Site } from '../try-page.ts'; import { forThisPc } from './terminal.ts';
 
 const WIN = process.platform === 'win32';
@@ -291,6 +291,7 @@ function install(d: PartDeps) {
         // What the server itself complained about says where to look.
         const err = printed(s.id).err.slice(was.err.length).trim(); return !r.ok && !r.hint && !r.cannot && err ? { ...r, facts: `${r.facts}. The server printed: ${plain(err).replace(/\s+/g, ' ').slice(0, 300)}` } : r;
       }
+      if (!proves(steps, done)) return { ok: false, hint: true, facts: tell([EMPTY], done) };
       return { ok: true, facts: tell([], done) };
     } finally {
       const s = server as Server | null; if (s) { if (!s.ended) void term.stop(s.id).catch(() => { /* already gone */ }); await Promise.race([s.over, sleep(8000)]); }

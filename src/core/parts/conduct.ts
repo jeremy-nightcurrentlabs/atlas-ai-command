@@ -126,7 +126,7 @@ function install({ core }: PartDeps) {
         if (!k.page) return core.parts.trials ? await core.parts.trials.run({ program: k.program! }, ctx, { until: Date.now() + time }) : { ok: false, cannot: true, facts: 'programs cannot be tried here' };
         if (fromServer(k.page)) return await core.parts.served.prove(what, k.page, ctx, Date.now() + time);
         const r = ready(what, k.page); return judge(r, (await core.parts.pages.trial(w, k.page.page, r.steps, ctx, false, time, true, r.wants.some(x => x.kind === 'looks' || x.kind === 'each'))).trial);
-      } catch (e) { stopped(); return { ok: false, hint: true, facts: flat((e as Error).message, 300) }; }
+      } catch (e) { stopped(); const facts = flat((e as Error).message, 300); return /closed room/.test(facts) ? { ok: false, cannot: true, facts } : { ok: false, hint: true, facts }; }
     };
     /** Pages beside each other, programs and what comes from a server one after the other: two servers of the same project would get in each other's way. */
     const proveAll = (all: WishCheck[]) => doing('try_page', async () => {
