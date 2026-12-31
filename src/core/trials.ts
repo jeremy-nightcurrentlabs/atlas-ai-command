@@ -29,7 +29,7 @@ export type Came = { of: 'run' | 'start' | 'ask' | 'stop'; out: string; err: str
 
 export const MOST_LINES = 60;
 export const HOW = 'Write one thing on each line, in order: "file NAME: its text" (\\n is a line break), "run COMMAND" (and "with input: ..." for what is typed), "start COMMAND" for a server, "GET /path", "POST /path {json}", "stop". '
-  + 'After it, what must come out: "says TEXT", "says not TEXT", "exit 0", "error says TEXT", "status 201", "json path.to[0].name = VALUE", "json list length 3". "keep json token as T" keeps a value, and {T} puts it into a later line.';
+  + 'After it, what must come out: "says TEXT", "says not TEXT", "exit 0", "error says TEXT", "status 201", "json path.to[0].name = VALUE", "json length 3" (how many things are in the list). "keep json token as T" keeps a value, and {T} puts it into a later line.';
 const no = (why: string): never => { throw new Error(`${why} ${HOW}`); };
 
 // ---------- small helpers
@@ -354,7 +354,8 @@ export function at(v: unknown, path: string): unknown {
     // "length" of an object is how many things are in it. "body.name": the whole was named first.
     if (k === 'length' && typeof x === 'object' && !Object.hasOwn(x, k)) x = Array.isArray(x) ? x.length : Object.keys(x).length;
     else if (Array.isArray(x) && /^-\d+$/.test(k)) x = x.at(Number(k)); else if (typeof x === 'string' && k === 'length') x = x.length;
-    else if (typeof x === 'object' && Object.hasOwn(x, k)) x = x[k]; else if (!i && /^(?:body|response|json|output|root)$/.test(k)) continue; else return undefined;
+    else if (typeof x === 'object' && Object.hasOwn(x, k)) x = x[k]; // The answer is a list itself, and "list" or "items" was written before what is meant.
+    else if (!i && (/^(?:body|response|json|output|root)$/.test(k) || (Array.isArray(x) && !/^\d+$/.test(k) && /^[a-z]+$/i.test(k) && !x.some(y => y && typeof y === 'object' && Object.hasOwn(y, k)) && (keys[1] === 'length' || /^\d+$/.test(keys[1] ?? ''))))) continue; else return undefined;
   }
   return x;
 }

@@ -178,6 +178,7 @@ function install({ core }: PartDeps) {
       for (const k of c.checks) { const o = l.found.get(k); k.ok = o?.ok; k.facts = o ? flat(o.facts, 600) : undefined; }
       c.tests = l.tests; const rev = core.parts.plan?.rev(job); job.plan ??= [];
       for (const x of c.wishes) {
+        if (c.background?.includes(x.n)) continue;
         let line = job.plan.find(p => p.what.toLowerCase() === lineOf(x).toLowerCase()); if (!line) job.plan.push(line = { what: lineOf(x), done: false, own: true } as PlanLine);
         const all = c.checks.filter(k => k.wish === x.n && k.ok !== undefined), no = all.find(k => !k.ok), k = no ?? all[0]; if (!no && !all.length && line.by !== 'atlas' && !line.failed) continue;
         line.done = !!all.length && !no; delete line.by; delete line.failed; delete line.seen; delete line.rev;
@@ -192,7 +193,8 @@ function install({ core }: PartDeps) {
       if (!job.plan) c.listed = true; job.plan ??= c.wishes.map(x => ({ what: lineOf(x), done: false, own: true }) as PlanLine); core.parts.plan?.told(job);
       c.base = (await tests())?.failed ?? 0;
       let plan = null; try { const said = await quietly(planTask(c, files, room, most), PLAN_ORDER, 'looker'); plan = planFrom(said, c.wishes, most); aiLog(job.id, 'the plan for the parts', { letters: said.length, readable: !!plan }); } catch (e) { if (!(e instanceof Limit)) throw e; }
-      c.design = plan?.design ?? ''; c.start = plan?.start ?? ''; job.parts = plan?.parts ?? byHeadings(c.wishes, most); keep();
+      c.design = plan?.design ?? ''; c.start = plan?.start ?? ''; job.parts = plan?.parts ?? byHeadings(c.wishes, most); c.background = plan?.background;
+      for (const l of job.plan) if (c.wishes.some(w => c.background?.includes(w.n) && lineOf(w).toLowerCase() === l.what.toLowerCase())) l.skip = 'it tells what this is about'; core.parts.plan?.told(job); keep();
     };
     /** What the person added goes to the part that is next. A question is answered at the end. */
     const added = () => {
@@ -215,19 +217,27 @@ function install({ core }: PartDeps) {
       }
     };
     /** The checks of a part, by a helper that sees the wishes and not the code. Those that cannot be carried out are asked for once more. */
-    const writeChecks = async (at: number) => {
-      const part = job.parts![at], ways: Ways = { program: trials, pages: [] }; if (!part.wishes.length) return;
+    const writeChecks = async (at: number, part = job.parts![at], before: string[] = []) => {
+      const ways: Ways = { program: trials, pages: [] }; if (!part.wishes.length) return;
       for (const p of openable()) { let says = ''; try { says = (await core.parts.pages.trial(w, p.path, [], ctx, false, ONE, 'glance')).trial.seen[0]?.text ?? ''; } catch { stopped(); } ways.pages.push({ path: p.path, names: namesOn(p.text), says }); }
       const from = site(); if (from) { for (const p of from.pages) { const o = await doing('try_page', () => core.parts.served.look(p.path, from.start, ctx, Date.now() + ONE)); stopped(); if (!o.unknown) ways.pages.push({ path: p.path, names: o.names.length || !p.file ? o.names : namesOn(files.find(f => f.path === p.file)!.text), says: o.says }); } if (ways.pages.length) ways.start = from.start; }
       if (!ways.program && !ways.pages.length) return;
-      let wrong: string[] = [];
+      let wrong = before;
       for (let n = 0; n < 2; n++) {
-        const made = checksFrom(await quietly(testTask(c, part, ways, wrong), TEST_ORDER), part, at, ways), good: WishCheck[] = []; wrong = [];
+        const made = checksFrom(await quietly(testTask(c, part, ways, wrong, !n && wrong.length > 0), TEST_ORDER), part, at, ways), good: WishCheck[] = []; wrong = [];
         for (const k of made) { try { if (k.program) parseProgram(k.program); else ready(c.wishes.find(x => x.n === k.wish)!.what, k.page!); good.push(k); } catch (e) { wrong.push(`${k.wish}. ${doneBy(k)}: ${flat((e as Error).message, 300)}`); } }
         const found = good.length ? await proveAll(good) : new Map<WishCheck, Outcome>();
         for (const k of good) { const o = found.get(k)!; if (o.hint) wrong.push(`${k.wish}. ${doneBy(k)}: ${flat(o.facts, 300)}`); else if (!o.cannot) c.checks.push(k); }
         aiLog(job.id, 'checks for a part', { part: at + 1, usable: good.length, notUsable: wrong.length }); if (!wrong.length) return;
       }
+    };
+    /** Wishes no check has said anything about, when everything is built: a check that needed a later part may hold by now, and the others get one more. */
+    const goOver = async () => {
+      const spoke = (n: number) => c.checks.some(k => k.wish === n && !k.out && k.ok !== undefined), silent = () => c.wishes.map(w => w.n).filter(n => !spoke(n) && !c.background?.includes(n));
+      const old = c.checks.filter(k => k.out && !spoke(k.wish)), found = old.length ? await proveAll(old) : new Map<WishCheck, Outcome>();
+      for (const k of old) { const o = found.get(k)!; k.facts = flat(o.facts, 600); if (o.ok) { k.out = undefined; k.ok = true; } }
+      const rest = silent().slice(0, 12); if (!rest.length) return;
+      await writeChecks(job.parts!.length - 1, { title: '', wishes: rest, files: [], state: 'done' }, old.filter(k => k.out && rest.includes(k.wish)).map(k => `${k.wish}. ${doneBy(k)}: ${flat(k.facts, 300)}`));
     };
     /** Repairs what fails, as long as fewer things fail each time. What made it worse is taken back. */
     const settle = async (begin: Look, tries: number, first: string[]): Promise<Look> => {
@@ -263,11 +273,12 @@ function install({ core }: PartDeps) {
       }
     } catch (e) { if (!(e instanceof Limit)) throw e; c.ended = 'limit'; aiLog(job.id, 'the limit for building in parts was reached', { rounds: c.rounds, ms: c.ms }); }
     if (!c.changed.length) { c.ended = 'nothing'; job.parts = undefined; job.helpers = undefined; if (c.listed) { job.plan = undefined; core.parts.plan?.told(job); } aiLog(job.id, 'building in parts led to nothing, so the answer goes its usual way'); keep(); return null; }
+    if (!c.ended && !c.again) { try { const n = c.checks.filter(k => !k.out).length; await goOver(); c.again = true; if (c.checks.filter(k => !k.out).length > n) seen = undefined; } catch (e) { if (!(e instanceof Limit)) throw e; } }
     let last = seen ?? await look(); adopt(last);
     if (last.faults.length && !c.ended) { c.tries = 0; c.kept = []; seen = last; try { last = await settle(last, 1, []); } catch (e) { if (!(e instanceof Limit)) throw e; } if (!seen) { last = await look(); adopt(last); } }
     for (const [i, p] of job.parts!.entries()) if (p.state === 'done' || p.state === 'faults') p.state = c.checks.some(k => k.part === i && k.ok === false) || (last.blocked && last.faults.some(f => p.files.some(x => f.key.endsWith(` ${x}`)))) ? 'faults' : 'done';
     c.ended ??= 'done'; const known = new Set(c.checks.filter(k => k.ok !== undefined).map(k => k.wish)).size;
-    if (known * 3 >= c.wishes.length || c.ended === 'limit') { c.tried = true; job.changed = []; }
+    if (known * 3 >= c.wishes.length - (c.background?.length ?? 0) || c.ended === 'limit') { c.tried = true; job.changed = []; }
     if (c.ended === 'limit') (job.notes ??= []).push(LONG_ENOUGH);
     aiLog(job.id, 'all parts had their turn', { parts: job.parts!.length, rounds: c.rounds, ms: c.ms, works: c.checks.filter(k => k.ok).length, fails: last.faults.length }); keep();
     return tell(job, c, last.faults.filter(f => !f.key.startsWith('check ')).map(f => f.say), !!c.tried);

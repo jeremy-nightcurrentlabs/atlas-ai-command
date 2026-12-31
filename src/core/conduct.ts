@@ -16,6 +16,7 @@ export type Conduct = {
   /** the rounds of all models and the time so far, against the limits */ rounds: number; ms: number;
   /** of the part at hand: it was built, its checks were written, and how often it was repaired */ built?: true; tested?: true; tries: number; /** what earlier parts left broken: it waits for the end */ kept: string[]; /** the list of what was asked is of the conductor's making */ listed?: true;
   /** how many tests failed before anything was done */ base: number; changed: string[]; tests?: { passed: number; failed: number };
+  /** wishes that only tell what it is about: numbers */ background?: number[]; /** wishes no check had said anything about were gone over once more at the end */ again?: true;
   /** what the person added, and which part has it */ added: { text: string; part?: number }[];
   /** done: all parts had their turn. limit: rounds or time were used up. left: it could not go on. nothing: no model wrote anything. */ ended?: 'done' | 'limit' | 'left' | 'nothing'; tried?: true };
 
@@ -83,14 +84,17 @@ const isPath = (f: unknown): f is string => typeof f === 'string' && f.length <=
 const wordsOf = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(w => !/^(?:the|and|for|with|that|this|are|can|has|have|must|should|when|from|each|every|all|not|one|its|into|also|out|will|was|you)$/.test(w)));
 const likeness = (a: Set<string>, b: Set<string>) => { let n = 0; for (const w of a) if (b.has(w) || (w.length > 4 && [...b].some(x => x.length > 4 && (x.startsWith(w.slice(0, 5)) || w.startsWith(x.slice(0, 5)))))) n++; return n; };
 
-export type Plan = { design: string; start: string; parts: Part[] };
+export type Plan = { design: string; start: string; parts: Part[]; background: number[] };
+/** Sentences the planner says ask for nothing. Never one that names a value, a file or a rule, and only a few: a wish that is dropped here is lost. */
+const aside = (said: number[], wishes: Wish[]) => said.filter((n, i) => { const w = wishes.find(x => x.n === n); return !!w && said.indexOf(n) === i && !w.under && !/[\d`"“„«{}[\]/]|\w\.\w|\b(?:must|never|always|only|not|no|every|each|all|should|when|if)\b/i.test(w.from); }).slice(0, Math.floor(wishes.length / 4));
 /** The plan a model wrote, repaired: every wish is in exactly one part. null: nothing of it can be used. */
 export function planFrom(text: string, wishes: Wish[], most: number): Plan | null {
   const v = readJson(text), list = Array.isArray(v) ? v : v?.parts ?? v?.steps ?? v?.plan; if (!Array.isArray(list)) return null;
   const parts = list.filter(p => p && typeof p === 'object').slice(0, 20).map((p: any): Part => ({ title: flat(p.title ?? p.name ?? p.what, 80), wishes: numbers(p.wishes ?? p.wish ?? p.numbers), files: [p.files ?? p.file ?? []].flat().map((f: unknown) => (typeof f === 'string' ? f.replace(/^\.\//, '').trim() : f)).filter(isPath).slice(0, 20), state: 'open' }));
   if (!parts.some(p => p.title || p.wishes.length)) return null;
   const tell = (d: unknown): string => (typeof d === 'string' ? d.trim() : d && typeof d === 'object' ? Object.entries(d).map(([k, x]) => `${Array.isArray(d) ? '-' : `${k}:`} ${typeof x === 'string' ? x : JSON.stringify(x)}`).join('\n') : '');
-  return { design: tell(v.design ?? v.shared).slice(0, 6000), start: flat(v.start ?? v.run, 200), parts: mended(parts, wishes, most) };
+  const background = Array.isArray(v) ? [] : aside(numbers(v.background), wishes);
+  return { design: tell(v.design ?? v.shared).slice(0, 6000), start: flat(v.start ?? v.run, 200), parts: mended(parts, wishes.filter(w => !background.includes(w.n)), most), background };
 }
 /** Unknown and double numbers go, forgotten wishes come in, parts that are too large are split, and there are not too many. */
 export function mended(from: Part[], wishes: Wish[], most: number): Part[] {
@@ -172,9 +176,9 @@ export const PLAN_ORDER = 'You plan work for builders with small memories. They 
 export function planTask(c: Conduct, files: Source[], room: number, most: number): string {
   const outline = files.length ? `These files are there already:\n${outlineOf(files, Math.floor(room * 0.2))}` : 'The project is empty.';
   return `${c.before ? `Earlier in the same conversation:\n${inTag('earlier', c.before)}\n\n` : ''}This is asked for:\n${inTag('request', shorter(c.asked, Math.floor(room * 0.4)))}\n\nThe single wishes in it:\n${list(c, c.wishes.map(w => w.n))}\n\n${outline}\n\n`
-    + `Plan it in ${Math.max(2, Math.ceil(c.wishes.length / most))} to 8 parts, each with at most ${most} wishes. The first part gives something small that already runs, and each later one adds to it. Every wish number stands in exactly one part.\n`
+    + `Plan it in ${Math.max(2, Math.ceil(c.wishes.length / most))} to 8 parts, each with at most ${most} wishes. The first part gives something small that already runs, and each later one adds to it. Every wish number stands in exactly one part. A sentence that only tells what it is about, and asks for nothing that could be built or tried, goes into "background" instead.\n`
     + 'In "design", say in at most 20 short lines what all parts must agree on: the files, the names of the main functions, endpoints, commands or parts of the page, and the shape of the data that is kept.\n'
-    + '{"design": "...", "start": "the command that starts it, or the page to open", "parts": [{"title": "a few words", "wishes": [1, 2], "files": ["name of a file it makes or changes"]}]}';
+    + '{"design": "...", "start": "the command that starts it, or the page to open", "parts": [{"title": "a few words", "wishes": [1, 2], "files": ["name of a file it makes or changes"]}], "background": []}';
 }
 
 export const buildOrder = (name: string) => `You are a builder of Atlas, an assistant on the owner's own computer. You work in the workspace "${name}", a folder whose files you reach with your tools. A large request is built in parts, and you do one part of it. Do exactly the wishes of your part, completely, keep to the design, and keep what is there already working. Then try your work once the way the person would, and repair what is wrong. End with at most three sentences: what you made, and what is not finished. `
@@ -200,11 +204,11 @@ export function repairTask(c: Conduct, faults: string[], s: Shown, undone = ''):
 
 export const TEST_ORDER = 'You write checks for a program you have not seen. Atlas carries them out itself. You get what was asked for, sentence by sentence. Work out from the sentence alone what must come out, with exact values. Check only what the sentence says: where it leaves something open (the words of a message, an order, a format), do not check that. Answer with JSON and nothing else.';
 export type Ways = { /** pages that can be opened, with the names on them */ pages: { path: string; names: string[]; says: string }[]; program: boolean; /** the pages come from a server that is started with this */ start?: string };
-export function testTask(c: Conduct, part: Part, ways: Ways, wrong: string[] = []): string {
+export function testTask(c: Conduct, part: Part, ways: Ways, wrong: string[] = [], late = false): string {
   const page = ways.pages.length ? `On a page: {"wish": 1, "page": "${ways.pages[0].path}", "steps": ["type Milk in #new", "press Enter"], "expect": ["text: Milk"]}. Steps are press, click, double click, type ... in ..., drag ... to ..., reload, wait. Each check begins on a freshly opened page.${ways.start ? ' Atlas starts the server for it in a fresh copy of the project. What the page needs to show can be sent to the server first: "before": ["POST /path {json}"].' : ''} "expect" is one or more of: ${FORMS}.\n${ways.pages.map(p => `${p.path} has: ${p.names.join(', ').slice(0, 1500)}${p.says ? `\nand shows when it opens: ${flat(p.says, 600)}` : ''}`).join('\n')}` : '';
   const program = ways.program ? `Of a program or server: {"wish": 2, "program": ["run node app.mjs add 5", "exit 0", "says 5"]}. Each check begins with a fresh copy of the project. ${HOW}` : '';
   return `This is what the program is about:\n${inTag('request', shorter(c.asked, 5000))}\n\n${c.design ? `Its design:\n${inTag('design', c.design)}\n\n` : ''}${c.start ? `It is started with: ${c.start}\n\n` : ''}Check these sentences:\n${list(c, part.wishes)}\n\nA check has one of these forms.\n${[page, program].filter(Boolean).join('\n')}\n\n`
-    + `Write one short check for each sentence that can be checked like this, and leave out the others. Take the usual case, or a hard one the sentence itself names.${wrong.length ? `\nThese checks could not be carried out. Write only them again, in another way, or leave them out:\n${wrong.join('\n')}` : ''}\n{"checks": [...]}`;
+    + `Write one short check for each sentence that can be checked like this, and leave out the others. Take the usual case, or a hard one the sentence itself names.${late && wrong.length ? `\nThese checks were made before, and said nothing about their sentence. Try the sentence in another way:\n${wrong.join('\n')}` : wrong.length ? `\nThese checks could not be carried out. Write only them again, in another way, or leave them out:\n${wrong.join('\n')}` : ''}\n{"checks": [...]}`;
 }
 /** The checks in an answer. Those for wishes of another part, or in no known form, are left out. */
 export function checksFrom(text: string, part: Part, at: number, ways: Ways): WishCheck[] {
@@ -236,7 +240,7 @@ const some = (l: string[], n: number) => l.slice(0, n).join('\n') + (l.length > 
 /** The facts for the model that writes the answer. */
 export function factsOf(c: Conduct, parts: Part[], other: string[] = []): string {
   const state = (w: Wish) => { const k = c.checks.filter(x => x.wish === w.n && !x.out && x.ok !== undefined); return k.some(x => !x.ok) ? 'bad' : k.length ? 'good' : 'open'; }, open = new Set(parts.filter(p => p.state === 'open' || p.state === 'working').flatMap(p => p.wishes));
-  const good = c.wishes.filter(w => state(w) === 'good'), bad = c.wishes.filter(w => state(w) === 'bad'), rest = c.wishes.filter(w => state(w) === 'open' && !open.has(w.n)), not = c.wishes.filter(w => open.has(w.n)), row = (w: Wish) => `- ${flat(w.what, 160)}`;
+  const good = c.wishes.filter(w => state(w) === 'good'), bad = c.wishes.filter(w => state(w) === 'bad'), rest = c.wishes.filter(w => state(w) === 'open' && !open.has(w.n) && !c.background?.includes(w.n)), not = c.wishes.filter(w => open.has(w.n)), row = (w: Wish) => `- ${flat(w.what, 160)}`;
   return ['[Atlas] This request was large, so Atlas had it built in parts by helpers with fresh memories, and tried the result itself. These are the facts.', `The parts:\n${parts.map((p, i) => `${i + 1}. ${p.title}: ${p.state === 'done' ? 'built' : p.state === 'faults' ? 'built, with faults that are left' : 'not finished'}`).join('\n')}`,
     c.changed.length ? `Files made or changed: ${c.changed.slice(0, 40).join(', ')}` : '', c.start ? `Started with: ${c.start}` : '', good.length ? `Atlas tried these, and they work:\n${some(good.map(row), 40)}` : '',
     bad.length ? `Atlas tried these, and they do NOT work:\n${some(bad.map(w => `${row(w)} (${flat(c.checks.find(k => k.wish === w.n && !k.out && k.ok === false)?.facts, 200)})`), 20)}` : '', other.length ? `Also wrong:\n${some(other.map(o => `- ${flat(o, 300)}`), 6)}` : '',

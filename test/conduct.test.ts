@@ -147,11 +147,27 @@ test('a part that breaks an earlier one is repaired, with the facts', async () =
 });
 
 test('a check that asks for something else than the request is weighed away, and the right program stays', async () => {
-  const b = await bench(); b.play = (k, t) => (k === 'check' ? checks(t).replace('says one', 'says ONE in bold') : k === 'weigh' ? 'NO' : usual(k, t));
+  const b = await bench(); b.play = (k, t) => (k === 'check' ? checks(t).replaceAll('says one', 'says ONE in bold') : k === 'weigh' ? 'NO' : usual(k, t));
   try {
-    const j = await b.run(); assert.equal(b.count('weigh'), 1, 'once, and not in each later look'); assert.equal(b.count('repair'), 0); const l = j.plan.find((x: any) => x.what === 'one is kept'); assert.deepEqual([l.done, l.failed], [false, undefined]); assert.equal(j.plan.filter((x: any) => x.done).length, 6);
+    const j = await b.run(); assert.equal(b.count('weigh'), 2, 'once for each check: the wish gets one more at the end, and no later look weighs again'); assert.equal(b.count('repair'), 0); const l = j.plan.find((x: any) => x.what === 'one is kept'); assert.deepEqual([l.done, l.failed], [false, undefined]); assert.equal(j.plan.filter((x: any) => x.done).length, 6);
     assert.match(b.calls.at(-1)!.text, /nobody tried these:\n- one is kept/); assert.match(b.calls.find(c => c.kind === 'weigh')!.text, /<sentence>\none is kept\n/);
   } finally { await b.close(); }
+});
+
+test('a wish whose first check said nothing is tried once more at the end, and what only tells the background is no wish', async () => {
+  const b = await bench(); let late = '';
+  b.play = (k, t, n) => {
+    if (k === 'plan') return PLAN.replace('[6]', '[6, 7]').replace('"parts"', '"background": [7, 5, 6], "parts"');
+    if (k === 'check' && n === 1) return checks(t).replace('says one', 'says ONE in bold'); if (k === 'check' && /made before, and said nothing/.test(t)) late = t; return k === 'weigh' ? 'NO' : usual(k, t);
+  };
+  try {
+    const j = await b.run(), l = (w: string) => j.plan.find((x: any) => x.what === w); assert.match(late, /ONE in bold/); assert.match(late, /it printed/); assert.equal(l('one is kept').by, 'atlas'); assert.equal(j.plan.filter((x: any) => x.skip).length, 1, 'a quarter at most'); assert.equal(j.plan.filter((x: any) => x.done).length, 6);
+  } finally { await b.close(); }
+});
+
+test('a check that needed a later part holds at the end, without a word of a model', async () => {
+  const b = await bench(); b.play = (k, t) => (k === 'check' ? checks(t).replace('run cat a.txt","says one', 'run cat c.txt","says five') : k === 'weigh' ? 'NO' : usual(k, t));
+  try { const j = await b.run(); assert.equal(b.count('check'), 3); assert.ok(j.plan.every((x: any) => x.done), JSON.stringify(j.plan)); } finally { await b.close(); }
 });
 
 test('a repair that breaks something else is taken back, and what still fails is said', async () => {

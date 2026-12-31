@@ -36,6 +36,10 @@ test('the forms a small model writes for a command are read', () => {
   assert.equal(steps('run node x.mjs "it goes', 'on"', 'exit 0')[0].command, 'node x.mjs "it goes\non"');
 });
 
+test('"list length" of an answer that is a list itself, and names that really stand in it', () => {
+  const l = [{ id: 1, items: [5] }, { id: 2, items: [] }]; assert.equal(at(l, 'list.length'), 2); assert.equal(at(l, 'items[1].id'), undefined, 'it has items of its own'); assert.equal(at([{ id: 1 }], 'tools[0].id'), 1); assert.equal(at([{ id: 1 }], 'name'), undefined); assert.equal(at({ list: [1] }, 'list.length'), 1);
+});
+
 test('files are read in one line, over many lines and in quotes', () => {
   const text = (...l: string[]) => steps(...l, 'run node x.mjs', 'exit 0')[0];
   assert.deepEqual(text('file bank.csv: date,amount\\n2026-03-01,5'), { do: 'file', path: 'bank.csv', text: 'date,amount\n2026-03-01,5' });
