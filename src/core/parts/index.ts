@@ -47,9 +47,10 @@ import { part as checkins } from './checkins.ts';
 import { part as devices } from './devices.ts';
 import { part as chatApps } from './chat-apps.ts';
 import { part as voice } from './voice.ts';
+import { part as homeSetup } from './home-setup.ts';
 import { part as flows } from './flows.ts';
 import { part as ide } from './ide.ts';
 import { part as tasks } from './tasks.ts';
 import { part as onlineReview } from './online-review.ts';
 
-export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, onlineReview, devices, checkins, memory, homeBrowser, voice, chatApps];
+export const PARTS: Part[] = [fileTools, tuning, together, terminal, browser, browserControl, reminders, ownTools, handyTools, channels, startup, codeMap, mesh, link, handed, github, screens, heat, helpers, team, plan, preview, knowHow, solutions, checkProject, ide, adapters, blind, firstLook, proof, plans, online, split, asks, updates, home, files, routines, apps, email, selfCheck, phone, flows, tasks, onlineReview, devices, checkins, memory, homeBrowser, voice, homeSetup, chatApps];

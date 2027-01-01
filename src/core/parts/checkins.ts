@@ -115,7 +115,7 @@ export class Checkins {
       }
       case 'finds': { const l = this.home.finds.changes('owner', 60).filter((c: any) => c.at > since); out.lines = [...l.slice(0, 6).map((c: any) => `${line(c.title, 120)}: ${c.said}\n${c.url}`), ...(l.length > 6 ? [`And ${l.length - 6} more. .watchlist changes shows them.`] : [])]; if (!l.length) out.quiet = 'nothing new in your searches'; return out; }
       case 'self': {
-        const r = this.core.parts.selfCheck.view().report; if (!r) { out.quiet = 'no word yet from my nightly check'; return out; }
+        const r = this.core.parts.selfCheck.view().report; if (!r) return out;      // nothing to say before the first night
         if (!r.changed.length && !r.trouble.length) { out.quiet = 'nothing wrong with Atlas itself'; return out; }
         out.lines = [...(r.changed.length ? [`${many(r.changed.length, 'thing has', 'things have')} changed since you last said it was fine. .check shows ${r.changed.length === 1 ? 'it' : 'them'}.`] : []), ...r.trouble.slice(0, 3).map((t: string) => line(t, 300)), ...(r.trouble.length > 3 ? [`And ${r.trouble.length - 3} more.`] : [])]; return out;
       }

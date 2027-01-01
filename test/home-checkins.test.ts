@@ -71,7 +71,7 @@ test('a snapshot fences the words of strangers, and only news of the right form 
 test('the summary: by code, each part by itself, on time once, late once, and only in private', async () => {
   const dir = tmpDir('checkins'); let rig = await makeRig({ dir }), { C, w, call, cmd, model } = await world(rig); model();
   try {
-    let t = await cmd('brief'); assert.match(t, /^Your summary for Thursday 24 December\.\n\nNo reminders for the rest of today and no word yet from my nightly check\.$/); assert.ok(!/calendar|Weather/i.test(t), 'what is not set up is left out');
+    let t = await cmd('brief'); assert.match(t, /^Your summary for Thursday 24 December\.\n\nNo reminders for the rest of today\.$/); assert.ok(!/calendar|Weather/i.test(t), 'what is not set up is left out');
     const v = await call('GET', '/api/home-checkins'); assert.deepEqual(v.data.brief.parts.filter((p: any) => !p.ready).map((p: any) => p.id), ['weather', 'calendar', 'parcels', 'mail', 'finds']);
     rig.core.store.setSetting('home.place', { town: 'Austin' }); await rig.core.parts.home.calendars.add('Family', FEED); rig.core.parts.reminders.create('owner', { text: 'Call the vet', dueAt: NOW + 2 * H }); rig.core.parts.reminders.create('owner', { text: 'Not today', dueAt: NOW + 30 * H });
     t = await cmd('brief'); assert.match(t, /Weather for Austin, Texas:\nNow: partly cloudy[^]*On your calendar:\n9:00 AM to 10:00 AM: Dentist \[Family\]\n\nReminders:\n9:00 AM: Call the vet\n/); assert.ok(!t.includes('Not today')); assert.match(t, /Open-Meteo\.com/);

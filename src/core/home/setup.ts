@@ -146,7 +146,7 @@ export type Deed =
   | { do: 'own'; text: string }
   | { do: 'eye'; text: string } | { do: 'voice'; aloud: boolean; reminders: boolean } | { do: 'memory'; text: string } | { do: 'link' };
 /** from: the question it comes from. at and days: when, where that can be changed. off: the person took it out. needs: cannot work yet because of this. */
-export type Item = { id: string; from: string; group: 'By itself' | 'Reminders' | 'Keeps an eye on' | 'Good to know'; title: string; at?: string; days?: number[]; on: boolean; needs?: Need; deed: Deed };
+export type Item = { id: string; from: string; group: 'By itself' | 'Reminders' | 'Keeps an eye on' | 'Good to know'; title: string; at?: string; days?: number[]; on: boolean; needs?: Need; deed: Deed; /** When it comes, for one that was written in the person's own words; or what is wrong with it. */ said?: string; trouble?: string };
 /** What the person changed in the plan itself. */
 export type Tweaks = Record<string, { on?: boolean; at?: string; days?: number[] }>;
 export type Ready = Record<Need, boolean>;
@@ -173,7 +173,7 @@ export function plan(answers: Answers, tweaks: Tweaks, ready: Ready): Item[] {
   }
   if (w && town && ['out', 'school'].includes(String(w.kind))) {
     const leave = String(w.leave), days = w.days as number[];
-    add({ id: 'leave', from: 'work', group: 'By itself', title: 'The weather, half an hour before you leave', at: asTime(minutes(leave) - 30), days, needs: 'internet', deed: { do: 'timed', text: `.weather ${town} today` } });
+    add({ id: 'leave', from: 'work', group: 'By itself', title: 'The weather, half an hour before you leave', at: asTime(Math.max(0, minutes(leave) - 30)), days, needs: 'internet', deed: { do: 'timed', text: `.weather ${town} today` } });
     if (w.how === 'bike' || w.how === 'walk') add({ id: 'eye-way', from: 'work', group: 'Keeps an eye on', title: w.how === 'bike' ? 'Rain or ice on your ride' : 'Rain or ice on your walk', needs: 'model', deed: { do: 'eye', text: `Tell me when rain, snow or ice is likely around ${spoken(leave)}, when I leave` } });
   }
   if (e?.want === 'yes') {
@@ -181,9 +181,9 @@ export function plan(answers: Answers, tweaks: Tweaks, ready: Ready): Item[] {
     if (ready.calendar) add({ id: 'evening-calendar', from: 'evening', group: 'By itself', title: 'Your calendar of tomorrow', at: String(e.at), days: EVERY_DAY, deed: { do: 'timed', text: '.calendar tomorrow' } });
   }
   const l = a('likes'), likes = list(l?.what);
-  if (likes.length && town) for (const k of likes.slice(0, 3)) add({ id: `likes-${k}`, from: 'likes', group: 'By itself', title: `What is new near you: ${LIKES[k].replace(/^for /, '')}`, at: '18:00', days: [4], needs: 'search', deed: { do: 'timed', text: `.events new ${LIKES[k]} in ${town} next 14 days` } });
+  if (likes.length && town) for (const k of likes.slice(0, 3)) add({ id: `likes-${k}`, from: 'likes', group: 'By itself', title: `What is new near you: ${LIKES[k].replace(/^for /, '')}`, at: '18:00', days: [4], needs: ready.internet ? 'search' : 'internet', deed: { do: 'timed', text: `.events new ${LIKES[k]} in ${town} next 14 days` } });
   if (o) {
-    const has = list(o.what), each = (id: string, title: string, text: string, at: string, days: number[], more: { monthday?: number; hours?: [number, number] } = {}) => { if (has.includes(id)) add({ id, from: 'often', group: 'Reminders', title, at, ...(more.monthday || more.hours ? {} : { days }), deed: { do: 'timed', text, ...more } }); };
+    const field = question('often').fields.find(f => f.id === 'what') as { options: Option[] }, has = list(o.what).filter(id => fits(field.options.find(x => x.id === id) ?? {}, 'often', o, answers)), each = (id: string, title: string, text: string, at: string, days: number[], more: { monthday?: number; hours?: [number, number] } = {}) => { if (has.includes(id)) add({ id, from: 'often', group: 'Reminders', title, at, ...(more.monthday || more.hours ? {} : { days }), deed: { do: 'timed', text, ...more } }); };
     each('bins', 'Put the bins out', 'Put the bins out', String(o.binsAt), o.binsDays as number[]);
     each('bills', 'Pay the rent or the bill', 'Pay the rent or the bill', '09:00', EVERY_DAY, { monthday: Number(o.billsDay) });
     each('plants', 'Water the plants', 'Water the plants', '10:00', o.plantsDays as number[]);

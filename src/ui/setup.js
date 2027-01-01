@@ -754,6 +754,8 @@ const PAGES = {
     first.addEventListener('click', () => leaveTo('#/try', 'This is Try it. With "Answer" chosen, type a question and press Enter.'));
     const build = h('button', { type: 'button', class: 'btn', 'data-key': 'setup-build' }, icon('workspace', 17), h('span', { text: 'Open your project' }));
     build.addEventListener('click', () => leaveTo('#/workspace', 'This is the Workspace. Say what you want built or changed.'));
+    const day = h('button', { type: 'button', class: 'btn', 'data-gold': '', 'data-key': 'setup-home' }, icon('home', 17), h('span', { text: 'Let Atlas set up your day' }));
+    day.addEventListener('click', () => leaveTo('#/home/setup', ''));
     const toModels = h('button', { type: 'button', class: 'btn', 'data-key': 'setup-models' }, icon('models', 17), h('span', { text: 'Open Models to choose a brain' }));
     toModels.addEventListener('click', () => leaveTo('#/models', 'This is the Models screen. Pick a model and press Download.'));
     return [
@@ -770,7 +772,7 @@ const PAGES = {
         row(ws && ws.length ? 'go' : 'info', 'Folders', ws ? (ws.length ? `${ws.map(w => w.name).join(', ')}.` : 'None chosen. A folder can be added on the Workspace screen.') : 'Looking...'),
         row(cnOn ? 'go' : 'info', 'Connectors', cnOn ? `${plural(cnOn, 'connector')} on.` : 'None added. The Connectors tab on the Tools screen has the list.')),
       startLine(),
-      h('div', { class: 'setup-finish-actions' }, ready && ws?.length ? build : null, ready ? first : null, !ready || wantModels ? toModels : null),
+      h('div', { class: 'setup-finish-actions' }, day, ready && ws?.length ? build : null, ready ? first : null, !ready || wantModels ? toModels : null),
       h('p', { class: 'setup-more', text: 'To go through this again later, press "Run setup again" at the bottom of any screen.' }),
     ];
   },

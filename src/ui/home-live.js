@@ -38,9 +38,11 @@ function shape() {
  * keep(words): puts words in the box; cover(on): the panel takes the place of the box, or gives it back; goes(): { name, away } of what answers when that is not on this PC.
  * tools: only where the person chooses whether Atlas may use tools: { on(), off(): is it off for all of Atlas?, set(yes) }.
  * work: only where answers are work that may take long, see Talk. { add(words): more for what is running; halt(): stops what runs there and says whether it did; runs(): does something run?; waits(): does a plan or a question wait for words?; place(): where the words belong, given back with each of them }
+ * leads: Atlas leads the conversation with questions of its own, as in the home assistant wizard. It speaks first: say('') asks for its first words. "Stop" and "enough" are then
+ * answers too while it is quiet, and nothing is looked through for web addresses. With `last` in what say() gives back, the conversation ends when those words were said.
  */
-export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, goes = () => voiceView()?.answers, tools = null, work = null }, live) {
-  let chooser = null, byItself = false, pickLink = false, dead = false, mode = '', trouble = '', talk = null, mouth = null, mic = null, run = null, hint = '', skip = false, drawn = '', line = Promise.resolve(), frame = 0, loud = 0, shown = 0, own = true;
+export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, goes = () => voiceView()?.answers, tools = null, work = null, leads = false }, live) {
+  let chooser = null, byItself = false, pickLink = false, dead = false, mode = '', trouble = '', talk = null, mouth = null, mic = null, run = null, hint = '', skip = false, drawn = '', line = Promise.resolve(), frame = 0, loud = 0, shown = 0, own = true, bye = false, anew = false;
   const hearing = new Map(), held = () => (live.state?.switch?.state ?? 'open') !== 'open', wants = () => needs(voiceView(), { ownVoice: !!voice() && voices().length > 0, lang: locale() ?? 'en' });
   const btn = (key, words, fn, { ico, cls = '' } = {}) => h('button', { type: 'button', class: `btn ${cls}`, 'data-key': key, onclick: fn }, ico ? icon(ico, 16) : null, h('span', { text: words }));
 
@@ -66,12 +68,12 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
     if (held()) { over(HOLD); return; } begin(computer);
   }
   async function begin(computer) {
-    onlyTalk(me); leave(); hush(); load(); own = !computer; mode = 'live'; hint = ''; skip = false; loud = shown = 0; const mine = run = { where: work?.place() };
+    onlyTalk(me); leave(); hush(); load(); own = !computer; mode = 'live'; hint = ''; skip = false; loud = shown = 0; bye = anew = false; const mine = run = { where: work?.place() };
     mouth = new Mouth({ own: () => own && ownVoice(), voice, rate: () => voiceView()?.settings?.speed, lang: locale, begins: n => { talk?.begins(n); draw(); }, ends: n => { talk?.ends(n); draw(); }, mute: () => { hint = 'There is no voice for this language here, so read it in the chat.'; } });
     mouth.wake(); talk = new Talk(out, () => mouth?.where(), { work: !!work, waits: () => !!work?.waits(), patience: () => voiceView()?.settings?.patience, hears, picks: () => !!asked }); cover(true); asked = null; draw(); end.focus({ preventScroll: true });
     // What listens and what speaks are loaded while the person takes a breath.
     api('/api/home-voice/warm', { method: 'POST', body: { live: true }, noPin: true }).catch(() => { /* said when it is needed */ });
-    await listen(mine); if (run === mine && mic) { if (asks()) talk.asks(true); draw(); move(); }
+    await listen(mine); if (run === mine && mic) { if (asks()) talk.asks(true); if (leads && !talk.over) talk.send(''); draw(); move(); }
   }
   async function listen(mine) {
     dead = false;
@@ -99,6 +101,7 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
   const took = host => { last = host.split('/')[0]; window.atlasKeep.set(SITES, JSON.stringify([last, ...sites().filter(x => x !== last)].slice(0, 30))); };
   /** What was said, with its web address put right. '' when the person has to say first which one is meant. */
   function hears(words) {
+    if (leads) { talk.question = true; return words; }
     const english = (locale() ?? 'en').startsWith('en'), found = addressIn(words, { known: sites(), last: asked ? asked.options[0] : last, english });
     if (asked) {
       const n = which(words, asked.options.length);
@@ -138,7 +141,7 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
       written(wav(raised(x.chunks), speed), stop.signal).then(words => { if (still()) t.heard(x.id, words); }, e => { if (still() && !stop.signal.aborted) t.hearFailed(x.id, { status: e.status, message: e.message }); }).finally(() => { hearing.delete(x.id); if (still()) draw(); });
     } else if (x.do === 'drop') { hearing.get(x.id)?.abort(); hearing.delete(x.id); }
     // One after another: what was heard of the last answer has to be known before the next words.
-    else if (x.do === 'send') { hint = ''; inLine(async () => { try { const r = await say(x.words, mine?.where); if (still()) { t.sent(r?.turn ?? ''); if (r?.note) for (const p of pieces(inWords(r.note))) t.say(p, true); } else if (r?.turn && where4 === 'home') skip = true; } catch (e) { if (still()) t.sendFailed({ status: e.status, message: e.message, asks: asks(), cancelled: e.cancelled }); else if (!e.cancelled) keep(x.words, mine?.where); } if (still()) draw(); }); }
+    else if (x.do === 'send') { hint = ''; bye = false; inLine(async () => { try { const r = await say(x.words, mine?.where); if (still()) { t.sent(r?.turn ?? ''); bye = !!r?.last && !t.sending; if (anew && !t.sending) again(); if (r?.note) for (const p of pieces(inWords(r.note))) t.say(p, true); } else if (r?.turn && where4 === 'home') skip = true; } catch (e) { if (still()) t.sendFailed({ status: e.status, message: e.message, asks: asks(), cancelled: e.cancelled }); else if (!e.cancelled) keep(x.words, mine?.where); } if (still()) draw(); }); }
     else if (x.do === 'stop') inLine(() => api('/api/home-live/stop', { method: 'POST', body: { turn: x.turn, heard: x.heard }, noPin: true }).then(() => { if (x.tell && still()) t.say('Stopped.', true); }, e => { if (x.tell && still()) t.trouble = e.message; }));
     else if (x.do === 'say') mouth?.say(x.seq, x.note ? inWords(x.text) : x.text); else if (x.do === 'forget') mouth?.forget(x.seqs); else if (x.do === 'hold') mouth?.hold(); else if (x.do === 'carry') mouth?.carry(); else if (x.do === 'quiet') mouth?.quiet();
     else if (x.do === 'halt') void halt();
@@ -147,12 +150,16 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
     else if (x.do === 'end' && x.why !== 'person') queueMicrotask(() => { if (still()) over(x.why === 'silence' ? 'I heard nothing for a while, so I stopped listening.' : x.why === 'lost' ? LOST : x.message || HOLD); });
   }
 
+  /** The screen has moved on: what is being said ends, and Atlas asks what is there now. */
+  function again() { const t = talk; anew = false; if (!t || t.over) return; t.forgetSound(); t.interrupt(); if (t.sending) anew = true; else t.send(''); draw(); }
+
   // ---------------- what is seen
 
   function move() {
     const level = Math.min(1, talk?.phase === 'talk' ? (mouth?.level() ?? 0) * 6 : ['listen', 'hear'].includes(talk?.phase) ? loud * 7 : 0); shown += (level - shown) * 0.3; if (!calm.matches) pic.el.style.setProperty('--level', shown.toFixed(3)); micBar.style.setProperty('--level', talk?.muted ? '0' : Math.min(1, loud * 9).toFixed(3)); if (mode === 'live') frame = requestAnimationFrame(move);
   }
   function draw() {
+    if (bye && talk && !talk.busy && !talk.seg) { bye = false; const t = talk; queueMicrotask(() => { if (talk === t) over(); }); }
     // A question takes the place of everything, and no microphone is open then.
     if (chooser && talk?.phase === 'asks') { pickDone(); return; }
     const w = mode === 'setup' ? wants() : null, v = voiceView(), key = JSON.stringify([mode, trouble, talk && [talk.phase, talk.you, talk.atlas, talk.trouble, talk.muted, talk.busy, !!talk.turn?.working, hint, !!mic, mic?.name, dead, !!chooser, !!chooser?.voices, asked?.options, voiceName(), runs(), tools?.on(), tools?.off()], goes(), w && [w, v?.own, v?.talker, v?.mayGet]]); if (key === drawn) return; drawn = key;
@@ -218,5 +225,5 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
     note: parts => { for (const x of parts) talk?.say(x, true); }, sees: () => mode === 'setup',
   };
   joinTalk(me);
-  return { button, panel, /** It belongs to something else now. */ moved: () => finish(), on: () => mode === 'live', /** Something for the person that is not in an answer: said aloud while the conversation goes on. */ tell: text => { if (talk) for (const p of pieces(inWords(text))) talk.say(p, true); } };
+  return { button, panel, /** It belongs to something else now. */ moved: () => finish(), on: () => mode === 'live', again, /** Something for the person that is not in an answer: said aloud while the conversation goes on. */ tell: text => { if (talk) for (const p of pieces(inWords(text))) talk.say(p, true); } };
 }
