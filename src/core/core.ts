@@ -1,4 +1,5 @@
 // Puts the parts together. Used by the real program (main.ts) and by the tests.
+import { access } from './access.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -230,7 +231,7 @@ export async function startCore(o: CoreOpts): Promise<Core> {
       job.after?.length ? core.answers.told(job.after, job.userId, job.workspaceId!, Math.max(600, Math.floor(share * 0.4))) : '',
       await core.parts.codeMap?.told(job, ctx, share) ?? '', core.parts.solutions?.told(job, ctx, share) ?? '',
       await core.parts.firstLook?.look(job, ctx, share, doing) ?? ''].filter(Boolean).join('\n\n')),
-    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list().filter(b => !ownSignIn(b)), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
+    check: (job, ctx) => core.parts.helpers?.check(job, ctx) ?? null, access: (job, ctx, call) => access(core, job, ctx, call), first: (job, ctx, can) => core.parts.home?.first?.(job, ctx, can) ?? null, mesh: () => mesh, store, governor, brain: brains.get, brains: () => brains.list().filter(b => !ownSignIn(b)), picturesDir, rig: rigName, tools, guards, content, judge, person: (userId, brain, step) => people.check(userId, brain, step), away: job => pool.route(job), stayed: id => pool.unsend(id), allow: async (b, userId) => { await safety.allowBrain(b); await safety.allowPerson(userId, b); catalog.allowBrain(b); } });
   const workspaces = new Workspaces({ store, paths, allowRemote: () => safety.gitRemote(), wide: () => guards.lifted('folders') });
   workspaces.onSaved = () => tools.workspacesChanged();
   const connectors = new Connectors({ store, paths, allowed: () => safety.connectors(), programs: o.connectorPrograms, seed: o.connectorSeed, signInPort: o.signInPort,

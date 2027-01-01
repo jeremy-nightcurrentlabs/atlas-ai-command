@@ -248,7 +248,7 @@ export async function startApi(core: Core, port: number): Promise<Api> {
       // Asked about Atlas itself, the model is told how things are done here. Of the Workspace it knows that already.
       const asks = messages.findLast((m: any) => m.role === 'user')?.content ?? '', add = (aloud?.words ?? '') + (mine && trying ? (aloud ? aboutAtlas(asks, true) : steps(asks) && aboutAtlas(asks, true)) : '');
       if (add) { const first = messages.find((m: any) => m.role === 'system'); if (first) first.content += add; else messages.unshift({ role: 'system', own: true, content: add.trim() }); }
-      const submit = () => jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after, ...(aloud ? { aloud: true, ...(aloud.maxTokens ? { maxTokens: aloud.maxTokens, think: false, loaded: true } : {}) } : {}) });
+      const submit = () => jobs.submitText({ brainId: String(b.brainId), messages, maxTokens: b.maxTokens, temperature: b.temperature, userId: b.userId, space: b.space, priority: b.priority, tools: b.tools, workspaceId: b.workspaceId, check: b.check === true, after: b.after, ...(mine && (aloud || b.mayAsk === true) && (trying || b.space === 'workspace') ? { mayAsk: true, needsTools: b.needsTools === true } : {}), ...(aloud ? { aloud: true, ...(aloud.maxTokens ? { maxTokens: aloud.maxTokens, think: false, loaded: true } : {}) } : {}) });
       if (aloud) { const { job, turn } = await aloud.lives.run(submit); return { ...jobs.view(job), turn }; }
       return jobs.view(submit());
     },

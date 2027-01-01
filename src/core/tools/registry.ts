@@ -317,6 +317,10 @@ export class Tools extends EventEmitter {
       if (known || !this.mustAsk(o.def, o.ctx, o.args)) o.done(true);
     }
   }
+  /** Something is off that a request needs (access.ts). There is no longer yes for it, because what is turned on stays on. */
+  askAccess(ctx: ToolCtx, q: { title: string; summary: string; risk: 'change' | 'outside' }): Promise<boolean | 'nobody'> {
+    return this.ask({ name: 'ask_for_tools', title: q.title, group: 'Access', risk: q.risk, alwaysAsk: true, neverFree: true, description: '', parameters: { type: 'object', properties: {} }, run: async () => '' } as ToolDef, {}, visible(q.summary).slice(0, 1200), ctx);
+  }
   private ask(def: ToolDef, args: Record<string, any>, summary: string, ctx: ToolCtx, trustKey: string | null = null, detail?: string, warn?: string, wait = 1): Promise<boolean | 'nobody'> {
     return new Promise(resolve => {
       const id = crypto.randomBytes(8).toString('hex');
