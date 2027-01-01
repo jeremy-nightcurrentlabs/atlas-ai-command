@@ -21,8 +21,8 @@ import { judge, ready } from '../proof.ts';
 import { Workspaces } from '../workspace.ts';
 import { asked } from './first-look.ts';
 import { scratch } from './plan.ts'; import { briefOf, readmeFor } from '../brief.ts';
-import { TEST_ORDER, WEIGH_ORDER, PLAN_ORDER, against, buildOrder, buildTask, byHeadings, checksFrom, doneBy, factsOf, isLarge, mostOf, namesOn, onlyPage, planFrom, planTask, repairTask, roomIn, testTask, weighTask, type Conduct, type Source, type Ways, type WishCheck } from '../conduct.ts';
-import { odd, parseProgram, type Outcome } from '../trials.ts'; import { kindOf, lineOf, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts'; import { aboutPage, aboutPictures } from '../small.ts';
+import { TEST_ORDER, WEIGH_ORDER, PLAN_ORDER, against, buildOrder, buildTask, byHeadings, checksFrom, doneBy, factsOf, isLarge, mostOf, namesOn, onlyPage, planFrom, planTask, repairTask, roomIn, stateOf, testTask, testsSay, weighTask, type Conduct, type Source, type Ways, type WishCheck } from '../conduct.ts';
+import { odd, parseProgram, type Outcome } from '../trials.ts'; import { asksTests, kindOf, lineOf, noTestRan, testRun, wishesOf } from '../wishes.ts'; import { strengthOf } from '../strength.ts'; import { aboutPage, aboutPictures } from '../small.ts';
 
 /** For one answer. Rounds are those of all its helpers together. */
 const LIMITS = { rounds: 500, ms: 4 * 3_600_000, build: 26, repair: 14, tries: 3 };
@@ -96,6 +96,9 @@ function install({ core }: PartDeps) {
     const id = job.workspaceId!, w = core.workspaces.get(id), conf = brain.row.config, memory = Number(conf.ctx ?? conf.numCtx) || (brain.managed ? 8192 : 32_000), room = roomIn(memory), most = mostOf(strengthOf(brain));
     const pictures = (aboutPage(c.asked) || aboutPictures(c.asked)) && tools.offer(ctx, ['make_pictures']).length > 0;
     const run = commands(job, ctx) === 'free', pages = !!core.parts.pages?.room && tools.offer(ctx, ['try_page']).length > 0, trials = run && core.parts.trials?.may(ctx) === true, order = buildOrder(w.name.replace(/["\n]/g, ' ')) + (pictures ? ' When your part should show photos or other pictures, ask for them with make_pictures, all in one call, before you write the page; draw only icons and simple shapes yourself, and never invent the face of a real person.' : '');
+    c.still = run ? undefined : true;
+    /** Is this a wish for tests? Then only a run of them counts. Where Atlas runs all tests of the project itself, no check is asked for. */
+    const forTests = (n: number) => asksTests(lineOf(c.wishes.find(x => x.n === n)!)), ownRun = () => run && !!core.parts.checks?.runs(id) && !tools.wouldAskFor('check_project', {}, ctx);
     let since = Date.now(); const keep = () => { const now = Date.now(); c.ms += now - since; since = now; jobs.keep(job); };
     const stopped = () => { if (ctx.signal.aborted) throw new Error('Stopped.'); };
     const doing = async <T>(name: string, what: () => Promise<T>): Promise<T> => { job.tool = { name, title: tools.get(name)?.title ?? name, state: 'working', own: true }; jobs.emit('job', job); try { return await what(); } finally { job.tool = undefined; jobs.emit('job', job); } };
@@ -139,7 +142,7 @@ function install({ core }: PartDeps) {
     const prove = async (k: WishCheck, until: number): Promise<Outcome> => {
       const what = c.wishes.find(x => x.n === k.wish)!.what, time = Math.min(ONE, until - Date.now()); if (time < 3000) return { ok: false, cannot: true, facts: 'there was no time left' };
       try {
-        if (!k.page) return core.parts.trials ? await core.parts.trials.run({ program: k.program! }, ctx, { until: Date.now() + time }) : { ok: false, cannot: true, facts: 'programs cannot be tried here' };
+        if (!k.page) { const o: Outcome = core.parts.trials ? await core.parts.trials.run({ program: k.program! }, ctx, { until: Date.now() + time }) : { ok: false, cannot: true, facts: 'programs cannot be tried here' }; return o.ok && forTests(k.wish) && noTestRan(o.facts) ? { ok: false, hint: true, facts: `there was not one test in that run. ${o.facts}` } : o; }
         if (fromServer(k.page)) return await core.parts.served.prove(what, k.page, ctx, Date.now() + time);
         const r = ready(what, k.page); return judge(r, (await core.parts.pages.trial(w, k.page.page, r.steps, ctx, false, time, true, r.wants.some(x => x.kind === 'looks' || x.kind === 'each'))).trial);
       } catch (e) { stopped(); const facts = flat((e as Error).message, 300); return /closed room/.test(facts) ? { ok: false, cannot: true, facts } : { ok: false, hint: true, facts }; }
@@ -199,7 +202,12 @@ function install({ core }: PartDeps) {
       for (const x of c.wishes) {
         if (c.background?.includes(x.n)) continue;
         let line = job.plan.find(p => p.what.toLowerCase() === lineOf(x).toLowerCase()); if (!line) job.plan.push(line = { what: lineOf(x), done: false, own: true } as PlanLine);
-        const all = c.checks.filter(k => k.wish === x.n && k.ok !== undefined), no = all.find(k => !k.ok), k = no ?? all[0]; if (!no && !all.length && line.by !== 'atlas' && !line.failed) continue;
+        const all = c.checks.filter(k => k.wish === x.n && k.ok !== undefined), no = all.find(k => !k.ok), k = no ?? all[0]; if (!(forTests(x.n) && l.tests) && !no && !all.length && line.by !== 'atlas' && !line.failed) continue;
+        if (forTests(x.n) && l.tests && l.tests.passed + l.tests.failed > 0) {
+          const state = stateOf(c, x), says = testsSay(l.tests); line.done = state === 'good'; for (const k of ['by', 'failed', 'seen', 'rev', 'check'] as const) delete line[k];
+          if (line.done) Object.assign(line, { by: 'atlas', seen: says, rev }); else if (state === 'bad') line.failed = says;
+          continue;
+        }
         line.done = !!all.length && !no; delete line.by; delete line.failed; delete line.seen; delete line.rev;
         if (k) line.check = (k.page ?? { page: '', steps: [], expect: [], program: k.program }) as PlanLine['check']; if (no) line.failed = no.facts; else if (k) Object.assign(line, { by: 'atlas', seen: k.facts, rev });
       }
@@ -238,13 +246,13 @@ function install({ core }: PartDeps) {
     };
     /** The checks of a part, by a helper that sees the wishes and not the code. Those that cannot be carried out are asked for once more. */
     const writeChecks = async (at: number, part = job.parts![at], before: string[] = []) => {
-      const ways: Ways = { program: trials, pages: [] }; if (!part.wishes.length) return;
+      const ways: Ways = { program: trials, pages: [] }; part = { ...part, wishes: part.wishes.filter(n => !forTests(n) || (trials && !ownRun())) }; if (!part.wishes.length) return;
       for (const p of openable()) { let says = ''; try { says = (await core.parts.pages.trial(w, p.path, [], ctx, false, ONE, 'glance')).trial.seen[0]?.text ?? ''; } catch { stopped(); } ways.pages.push({ path: p.path, names: namesOn(p.text), says }); }
       const from = site(); if (from) { for (const p of from.pages) { const o = await doing('try_page', () => core.parts.served.look(p.path, from.start, ctx, Date.now() + ONE)); stopped(); if (!o.unknown) ways.pages.push({ path: p.path, names: o.names.length || !p.file ? o.names : namesOn(files.find(f => f.path === p.file)!.text), says: o.says }); } if (ways.pages.length) ways.start = from.start; }
       if (!ways.program && !ways.pages.length) return;
       let wrong = before;
       for (let n = 0; n < 2; n++) {
-        const made = checksFrom(await quietly(testTask(c, part, ways, wrong, !n && wrong.length > 0), TEST_ORDER), part, at, ways), good: WishCheck[] = []; wrong = [];
+        const made = checksFrom(await quietly(testTask(c, part, ways, wrong, !n && wrong.length > 0), TEST_ORDER), part, at, ways).filter(k => !forTests(k.wish) || !!(k.program = testRun(k.program) ?? undefined)), good: WishCheck[] = []; wrong = [];
         for (const k of made) { try { if (k.program) parseProgram(k.program); else ready(c.wishes.find(x => x.n === k.wish)!.what, k.page!); good.push(k); } catch (e) { wrong.push(`${k.wish}. ${doneBy(k)}: ${flat((e as Error).message, 300)}`); } }
         const found = good.length ? await proveAll(good) : new Map<WishCheck, Outcome>();
         for (const k of good) { const o = found.get(k)!; if (o.hint) wrong.push(`${k.wish}. ${doneBy(k)}: ${flat(o.facts, 300)}`); else if (!o.cannot) c.checks.push(k); }
@@ -253,7 +261,7 @@ function install({ core }: PartDeps) {
     };
     /** Wishes no check has said anything about, when everything is built: a check that needed a later part may hold by now, and the others get one more. */
     const goOver = async () => {
-      const spoke = (n: number) => c.checks.some(k => k.wish === n && !k.out && k.ok !== undefined), silent = () => c.wishes.map(w => w.n).filter(n => !spoke(n) && !c.background?.includes(n));
+      const spoke = (n: number) => stateOf(c, c.wishes.find(x => x.n === n)!) !== 'open', silent = () => c.wishes.map(w => w.n).filter(n => !spoke(n) && !c.background?.includes(n));
       const old = c.checks.filter(k => k.out && !spoke(k.wish)), found = old.length ? await proveAll(old) : new Map<WishCheck, Outcome>();
       for (const k of old) { const o = found.get(k)!; k.facts = flat(o.facts, 600); if (o.ok) { k.out = undefined; k.ok = true; } }
       const rest = silent().slice(0, 12); if (!rest.length) return;
@@ -298,7 +306,7 @@ function install({ core }: PartDeps) {
     let last = seen ?? await look(); adopt(last);
     if (last.faults.length && !c.ended) { c.tries = 0; c.kept = []; seen = last; try { last = await settle(last, 1, []); } catch (e) { if (!(e instanceof Limit)) throw e; } if (!seen) { last = await look(); adopt(last); } }
     for (const [i, p] of job.parts!.entries()) if (p.state === 'done' || p.state === 'faults') p.state = c.checks.some(k => k.part === i && k.ok === false) || (last.blocked && last.faults.some(f => p.files.some(x => f.key.endsWith(` ${x}`)))) ? 'faults' : 'done';
-    c.ended ??= 'done'; const known = new Set(c.checks.filter(k => k.ok !== undefined).map(k => k.wish)).size;
+    c.ended ??= 'done'; const known = c.wishes.filter(x => stateOf(c, x) !== 'open').length;
     if (known * 3 >= c.wishes.length - (c.background?.length ?? 0) || c.ended === 'limit') { c.tried = true; job.changed = []; }
     if (c.ended === 'limit') (job.notes ??= []).push(LONG_ENOUGH);
     aiLog(job.id, 'all parts had their turn', { parts: job.parts!.length, rounds: c.rounds, ms: c.ms, works: c.checks.filter(k => k.ok).length, fails: last.faults.length }); keep();

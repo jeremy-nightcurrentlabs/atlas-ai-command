@@ -6,7 +6,8 @@
 import type { Job, Ran } from './jobs.ts';
 import type { Reviewed } from './answers.ts';
 import { mereTry } from './test-trail.ts';
-import { wishes } from './gate.ts';
+import { byRun, wishes } from './gate.ts';
+import { isTest } from './codemap.ts';
 import { scratch } from './parts/plan.ts';
 
 /** One thing in the report. names: which ones. command: how it was checked. list: the list of what was asked for says it line by line. */
@@ -50,6 +51,8 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
   // A .txt file makes an earlier check out of date, but alone it is no code that somebody has to try.
   const code = files.filter(f => counts(f.path, job) && !/\.txt$/i.test(f.path)), line = (text: string, r?: Ran, names = r?.names): ReportLine => ({ text, ...(names?.length ? { names } : {}), ...(r?.command ? { command: r.command } : {}) });
   let part = '', stale = false;
+  // Tests were asked for or written. That nobody ran them belongs in the first line: in the folded list nobody saw it.
+  const wanted = plan.some(byRun) || files.some(f => f.change !== 'deleted' && isTest(f.path) && /\.[a-z]+$/i.test(f.path) && counts(f.path, job)); let unrun = '';
 
   // ---- the tests: the newest run of all of them counts, and runs of a few only beside it
   const tests = ran.filter(r => r.what === 'tests'), fresh = tests.filter(r => !r.stale), whole = fresh.findLast(r => r.scope === 'all'), old = tests.findLast(r => r.stale && r.scope === 'all');
@@ -65,7 +68,7 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
     else if (few.length) unchecked.push({ text: 'Not all tests of the project were run.' });
     else if (said(/some tests of the project still fail/)) failed.push({ text: 'Some tests of the project still fail.' });
     else if (said(/all tests of the project passed/)) { passed.push({ text: 'All tests of the project passed.' }); strong.push('All tests of the project passed.'); }
-    else if (code.length) unchecked.push({ text: 'No tests were run.' });
+    else if (code.length || wanted) { unchecked.push({ text: 'No tests were run.' }); if (wanted) unrun = ' No tests were run.'; }
     if (few.length && few.every(r => r.state === 'passed')) part = few.some(r => r.scope === 'some') ? 'Only some of the tests were run, and they passed.' : 'Only the tests that failed before were run again. They pass now.';
   }
   if (said(/a test that failed was taken out/)) failed.push({ text: 'A test that failed was taken out, and it has not passed since.' });
@@ -112,13 +115,14 @@ export function reportOf(job: Of, everyFile: readonly Reviewed[]): Report | null
   const cut = early ? ' The answer ended early.' : '';
   const [result, head]: [Report['result'], string] = failed.length ? ['failed', failed[0].text]
     : open || (bad.length && page?.stale) ? ['open', open ? list('Not confirmed', open) : 'Some things on the list did not work, and were not tried again.']
-      : strong.length ? [early || since ? 'partly' : 'checked', strong.slice(0, 2).join(' ') + (since ? ' A command ran after that.' : '') + cut]
+      : strong.length ? [early || since || unrun ? 'partly' : 'checked', strong.slice(0, 2).join(' ') + (since ? ' A command ran after that.' : '') + cut]
         : part ? ['partly', part + cut]
           : stale ? ['unchecked', LATER + cut]
             : code.length || (job.commandAt && !files.length) || word ? ['unchecked', (form ? form + ' Nobody tried the work yet.' : said(/check of the work did not finish/) ? 'The check did not finish.' : 'Nobody checked this yet.') + cut]
               : passed.length ? ['partly', passed[0].text + cut] : ['none', files.length ? 'No code changed, so there was nothing to check.' : 'Nothing was changed.'];
+  const top = head.includes('tests were run') ? head : head + unrun;
   const blocker = blockerOf(tests.filter(r => !(whole?.state === 'passed' && r.at < whole.at)), failed.length > 0 || stale, bad.length ? bad[0].what : '');
-  return { result, head, ...(blocker ? { blocker } : {}), changed: files.slice(0, MOST_FILES).map(({ path, change, was, dir }) => ({ path, change, ...(was ? { was } : {}), ...(dir ? { dir } : {}) })), ...(files.length > MOST_FILES ? { more: files.length - MOST_FILES } : {}), ...(job.commandAt ? { commands: true as const } : {}), passed, failed, unchecked };
+  return { result, head: top, ...(blocker ? { blocker } : {}), changed: files.slice(0, MOST_FILES).map(({ path, change, was, dir }) => ({ path, change, ...(was ? { was } : {}), ...(dir ? { dir } : {}) })), ...(files.length > MOST_FILES ? { more: files.length - MOST_FILES } : {}), ...(job.commandAt ? { commands: true as const } : {}), passed, failed, unchecked };
 }
 
 /** What stands in the way when a repair ended without success: which test, how often it was tried, and what was changed for it. */

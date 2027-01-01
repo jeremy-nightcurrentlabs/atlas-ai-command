@@ -11,9 +11,9 @@ import type { Job, PlanLine } from '../jobs.ts';
 import type { ToolCtx } from '../tools/types.ts';
 import { aiLog } from '../log.ts';
 import { FORMS, judge, ownCheck, ready, sameCheck, type Check, type Verdict } from '../proof.ts';
-import { PAGE_FORM, PROGRAM_FORM, alike, flat, formOf, given, openIn, openWords, planText, rowsFrom, same, setAside, wishes, type Forms, type Row } from '../gate.ts';
+import { PAGE_FORM, PROGRAM_FORM, alike, byRun, flat, formOf, given, NOT_RUN, openIn, openWords, planText, rowsFrom, same, setAside, testsRan, wishes, type Forms, type Row } from '../gate.ts';
 import { ASKS, HTML, addressOf, served } from '../served.ts';
-import { MOST_WISHES, kindOf, lineOf, oneChange, wishesOf } from '../wishes.ts';
+import { MOST_WISHES, asksTests, kindOf, lineOf, noTestRan, oneChange, testRun, wishesOf } from '../wishes.ts';
 import { odd } from '../trials.ts';
 import { asked as wordsOf } from './first-look.ts';
 
@@ -56,7 +56,7 @@ function install(d: PartDeps) {
   /** How often a check of a line could not be carried out. After MOST_VAIN times the line goes by the model's word, so that nobody is kept busy with a check that never works. */
   const vain = new Map<string, Map<string, number>>();
   /** What the model was told about once: how lines are checked, and that some stand on its word alone. moved: how things stood when it was sent back last. */
-  const taught = new Set<string>(), doubted = new Set<string>(), moved = new Map<string, string>(), heard = new Map<string, number>();
+  const taught = new Set<string>(), doubted = new Set<string>(), moved = new Map<string, string>(), heard = new Map<string, number>(), told = new Set<string>();
   /** How often in a row no page could be opened at all, in each answer. After the third time nobody is asked for checks of pages any more. */
   const shut = new Map<string, number>();
   const canProve = (ctx: ToolCtx) => !!core.parts.pages?.room && (shut.get(ctx.jobId ?? '') ?? 0) < 3 && tools.offer(ctx, ['try_page']).length > 0;
@@ -79,6 +79,7 @@ function install(d: PartDeps) {
       if (until - Date.now() < 3000) return { ok: false, late: true, facts: 'there was no time left to check this one. Send it again' };
       const end = Math.min(until, Date.now() + ONE_CHECK), v = check.program ? await core.parts.trials.run({ program: check.program }, ctx, { until: end }) : await core.parts.served.prove(what, check, ctx, end);
       aiLog(job.id, 'checked a line of the list', { holds: v.ok, steps: (check.program ?? check.steps).length, again, program: true });
+      if (v.ok && check.program && asksTests(what) && noTestRan(v.facts)) return { ok: false, facts: `there was not one test in that run. ${v.facts}` };
       const strange = v.ok && check.program ? odd(v.facts, `${what}\n${said(job).join('\n')}`) : ''; return strange ? { ok: false, facts: `${strange}. ${v.facts}` } : v;
     } catch (e) {
       if (ctx.signal.aborted) throw e;
@@ -104,6 +105,17 @@ function install(d: PartDeps) {
       return { ok: false, cannot: /closed room/.test(why), facts: `${check.page} could not be tried: ${why}` };
     }
   }
+  /** Can the tests be run in this answer at all? In a folder without the right to run commands they cannot. */
+  const runnable = (ctx: ToolCtx) => mayRun(ctx) || tools.offer(ctx, ['check_project', 'run_command']).length > 0;
+  /** Lines that ask for tests stand as the newest run of them does, whatever a model or a check of a page says. */
+  const byTests = (job: Job) => {
+    const t = testsRan(job.ran), now = rev.get(job.id) ?? 0;
+    for (const l of job.plan ?? []) {
+      if (!byRun(l) || (!t && !l.done && !l.failed)) continue;
+      l.done = !!t?.ok; delete l.by; delete l.seen; delete l.rev; delete l.failed; delete l.check;
+      if (t?.ok) Object.assign(l, { by: 'atlas', seen: t.says, rev: now }); else if (t) l.failed = t.says;
+    }
+  };
   const isThere = (page: string, ctx: ToolCtx) => { if (addressOf(page) !== null) return true; try { return fs.existsSync(core.workspaces.resolve(core.parts.pages.find(undefined, ctx), page)); } catch { return false; } };
   const canTry = (ctx: ToolCtx) => tools.offer(ctx, [...TRIES]).length > 0;
   const fields = (c: Check) => (c.program ? '"try"' : PAGE_FORM);
@@ -129,7 +141,7 @@ function install(d: PartDeps) {
     const text = said(job).slice(-n).join('\n\n'), more = kindOf(text) === 'talk' ? [] : wishesOf(text).map(lineOf).filter(w => !job.plan!.some(l => same(l.what, w)));
     if (more.length) { job.plan = [...job.plan, ...more.map(ownLine)]; tell(job); }
   });
-  tools.on('job ended', (id: string) => { untried.delete(id); hard.delete(id); tested.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); taught.delete(id); doubted.delete(id); moved.delete(id); heard.delete(id); shut.delete(id); });
+  tools.on('job ended', (id: string) => { untried.delete(id); hard.delete(id); tested.delete(id); back.delete(id); redone.delete(id); counted.delete(id); rev.delete(id); asked.delete(id); vain.delete(id); taught.delete(id); doubted.delete(id); moved.delete(id); heard.delete(id); told.delete(id); shut.delete(id); });
 
   /** How to find out whether a line is really finished. Said when the list is made, because that is when it is read. */
   const LET = 'You need not try each line yourself first: send all lines in one go, each with its check, and Atlas tries them all at once. ';
@@ -156,6 +168,8 @@ function install(d: PartDeps) {
       const ask = forms.page || forms.program, was1 = asked.get(job.id) ?? new Set<string>(), word: string[] = []; asked.set(job.id, was1);
       const tries = vain.get(job.id) ?? new Map<string, number>(); vain.set(job.id, tries);
       for (const l of rows) if (l.check && !l.check.program && !l.check.page && page) l.check.page = page;      // left out: the page that is being made is meant
+      // Only a run of the tests says something about tests. That a page opens does not.
+      for (const l of rows) if (asksTests(l.what)) { const program = testRun(l.check?.program); l.check = program ? { ...l.check!, program } : null; }
       const starts = rows.flatMap(l => (l.check?.program ?? []).map(p => /^start\s+(?!again\b)(.+)/i.exec(p)?.[1] ?? '')).filter(Boolean); for (const l of rows) l.check = placed(l.check, job, ctx, starts);
       const times = (key: string) => { const n = (tries.get('failed ' + key) ?? 0) + 1; tries.set('failed ' + key, n); return n; };
       const failed = (key: string) => tries.get('failed ' + key) ?? 0;
@@ -167,6 +181,7 @@ function install(d: PartDeps) {
       // All checks of this list start together, so that the model waits only as long as the slowest few take.
       const checkFor = (l: Row, was?: PlanLine) => {
         const key = l.what.toLowerCase(); if ((tries.get(key) ?? 0) >= MOST_VAIN || (!l.check && l.done && l.seen && failed(key) >= 3)) return undefined;
+        if (asksTests(l.what)) { const c = l.check ?? (was?.check?.program ? was.check : undefined); return c && able(c, ctx) ? c : undefined; }
         const c = l.check?.program ? l.check : placed(own(l.what, l.check ?? (served(was?.check) ? was!.check : null), page), job, ctx) ?? l.check ?? was?.check;      // some lines say themselves how they are checked, better than a model thinks of it
         return c && able(c, ctx) ? c : undefined;
       };
@@ -179,6 +194,11 @@ function install(d: PartDeps) {
         const { was } = l, open: PlanLine = { what: l.what, done: false, ...(was?.check ? { check: was.check } : {}), ...(was?.failed ? { failed: was.failed } : {}) };
         // A line that once had a check keeps it: only Atlas's result confirms such a line, also when the model leaves the check out later.
         const key = l.what.toLowerCase(), check = checkFor(l, was);
+        if (asksTests(l.what) && !check) {
+          add(was ?? open, was);
+          if (l.done && !testsRan(job.ran)) says.push(`"${l.what}" was not ticked: nobody has run the tests since the last change. ${runnable(ctx) ? 'Run all of them now with check_project: Atlas ticks the line itself when they pass.' : `They cannot be run in this folder, so leave the line open. ${NOT_RUN}`}`);
+          continue;
+        }
         // A check that comes without "done" is run all the same: 24 of them were passed over in silence, and the model got no further. One for a page that is not there yet is kept for later.
         if (l.check && results[i]?.late && usable(l.what, l.check)) open.check = l.check;
         if (!l.done && (!l.check || !check || (results[i]?.late && (check.program || served(check) ? idle : !isThere(check.page, ctx))))) { add(was?.done && was.by === 'atlas' && was.rev === now ? was : open, was); if (l.check && !check && able(l.check, ctx)) says.push(`"${l.what}" was not checked: Atlas does not check this line any more. If you tried it and it works, tick it without ${fields(l.check)}, and say in "seen" what you did and what you saw.`); continue; }
@@ -225,7 +245,7 @@ function install(d: PartDeps) {
       next.sort((a, b) => place(a) - place(b));
       const doubt = next.some(l => l.done && l.by !== 'atlas' && !old.some(o => o.done && same(o.what, l.what))) ? still(job, next) : [];
       if (doubt.length) says.push(`In your last try these steps changed nothing on the page that one can see: ${doubt.join('; ')}. If a line you ticked is about one of them, it does not work yet: send that line again, open, and repair it.`);
-      job.plan = next; tell(job); note(job, results.some(measured));
+      job.plan = next; byTests(job); tell(job); note(job, results.some(measured));
       const open = openIn(next).length, first = !taught.has(job.id) && !old.some(l => !l.own), long = next.length > MOST_LINES, sent = new Set(all.map(l => l.what)); taught.add(job.id);
       return `The list now, ${open ? `${open} open` : 'all done'}${long ? ', without the finished lines you did not send' : ''}:\n${planText(next, l => !long || (!l.done && !l.skip) || sent.has(l.what))}${says.length ? '\n\n' + says.join('\n') : ''}${!open && next.some(l => l.by === 'atlas') ? '\n\nEverything is ticked. If the request asks for nothing more, do not try or change anything else: write your answer now, in a few sentences.' : ''}${first ? '\n\n' + HOW(can, next, forms) : ''}`;
     },
@@ -234,6 +254,7 @@ function install(d: PartDeps) {
   /** The model wants to end its answer. What it still has to do, or null. */
   /** Code changed after lines were confirmed by Atlas: their checks are run again. Gives back what no longer holds, with what was measured. */
   async function recheck(job: Job, ctx: ToolCtx): Promise<string[]> {
+    byTests(job);
     const now = rev.get(job.id) ?? 0, due = (job.plan ?? []).filter(l => l.done && l.by === 'atlas' && l.check && l.rev !== now && able(l.check, ctx)), broke: string[] = [];
     if (!due.length) return broke;
     const until = Date.now() + ALL_CHECKS;
@@ -284,7 +305,10 @@ function install(d: PartDeps) {
     const touched = !!job.touchedAny?.length || job.commandAt !== undefined, forms = formsFor(job, ctx);
     // Nothing was done yet, and the answer asks the person something: that is for them to say.
     if (!touched && /[?？؟]["”»)*\s]*$/u.test(job.partial)) return null;
-    if (openIn(job.plan ?? []).length) return again(openWords(job.plan!, forms));
+    const mute = !runnable(ctx), left = openIn(job.plan ?? []), todo = mute ? left.filter(l => !byRun(l)) : left;
+    if (todo.length) { if (left.length > todo.length) told.add(job.id); return again(openWords(job.plan!, forms, left.length > todo.length)); }
+    // Nothing more can be done about the tests here. The person must read it in the answer, and not only in the list.
+    if (left.length && touched && !told.has(job.id)) { told.add(job.id); return again(`${NOT_RUN} They cannot be run in this folder, because the person has not allowed commands here. Everything else is done, so change nothing more: write your answer now.`); }
     // Ticked on the word of the model, where Atlas could have run it: asked for once.
     const word = forms.program && !doubted.has(job.id) ? (job.plan ?? []).filter(l => l.done && l.by !== 'atlas' && !asked.get(job.id)?.has(l.what.toLowerCase()) && !vain.get(job.id)?.has(l.what.toLowerCase()) && !vain.get(job.id)?.has('failed ' + l.what.toLowerCase())) : [];
     if (word.length) { doubted.add(job.id); return again(`Nobody but you has seen these lines work:\n${planText(job.plan!, l => word.includes(l))}\nSend each with a check, ${formOf(forms)}, and Atlas runs it. Leave out what cannot be checked like that. Then write your answer.`); }
@@ -337,7 +361,7 @@ function install(d: PartDeps) {
     return { page: (page && canProve(ctx)) || site, program, ...(site ? { served: true } : {}) };
   };
   /** Everything is ticked, and most of it by Atlas's own checks of the code as it is now: a checker would only try the same things once more, for minutes. */
-  const settled = (job: Job): boolean => { const p = wishes(job.plan ?? []), now = rev.get(job.id) ?? 0, mine = p.filter(l => l.by === 'atlas' && l.rev === now).length; return p.every(l => l.done && (l.by !== 'atlas' || l.rev === now)) && mine >= 3 && mine * 2 >= p.length; };
+  const settled = (job: Job): boolean => { const p = wishes(job.plan ?? []).filter(l => l.done || l.failed || !byRun(l)), now = rev.get(job.id) ?? 0, mine = p.filter(l => l.by === 'atlas' && l.rev === now).length; return p.every(l => l.done && (l.by !== 'atlas' || l.rev === now)) && mine >= 3 && mine * 2 >= p.length; };
   /** The web page this answer made or changed last, and which is still there. */
   const pageOf = (job: Job): string | undefined => job.touchedAny?.findLast(f => { try { return /\.html?$/i.test(f) && !scratch(f, job) && fs.existsSync(core.workspaces.resolve(core.workspaces.get(job.workspaceId!), f)); } catch { return false; } });
   const page = (job: Job): string | undefined => pageOf(job) ?? job.plan?.find(l => l.check?.page && !served(l.check))?.check!.page;

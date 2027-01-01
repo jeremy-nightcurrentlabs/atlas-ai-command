@@ -3,9 +3,10 @@
 //
 // At the end every line stands as one of five: Atlas tried it and it works (by), Atlas tried it and it does not (failed), only the
 // model says so (done without by), open, or no wish at all (skip, with a reason the person sees).
-import type { PlanLine } from './jobs.ts';
+import type { PlanLine, Ran } from './jobs.ts';
 import { checkOf, type Check } from './proof.ts';
 import { addressOf } from './served.ts';
+import { asksTests } from './wishes.ts';
 
 export const LONG = 220, MOST_ROWS = 40;
 export const flat = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -13,6 +14,18 @@ export const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase(
 /** The lines that ask for something: background does not count, neither as done nor as open. */
 export const wishes = (p: readonly PlanLine[]) => p.filter(l => !l.skip);
 export const openIn = (p: readonly PlanLine[]) => p.filter(l => !l.done && !l.skip);
+
+/** What the newest run of the tests says about the code as it is now. null: nobody ran them since the last change. */
+export function testsRan(ran: readonly Ran[] | undefined): { ok: boolean; says: string } | null {
+  const fresh = (ran ?? []).filter(r => r.what === 'tests' && !r.stale).sort((a, b) => a.at - b.at), r = fresh.findLast(x => x.scope === 'all') ?? fresh.at(-1);
+  if (!r || (r.state === 'passed' && r.passed === 0)) return null;      // all were skipped, or there was none
+  const n = (r.passed ?? 0) + (r.failed ?? 0);
+  return r.state === 'passed' ? { ok: true, says: `the tests were run, and ${r.passed === undefined ? 'they' : r.passed} passed` } : { ok: false, says: r.state === 'never ended' ? 'the tests never came to an end' : r.failed ? `${r.failed} of ${n} tests failed${r.names?.length ? `: ${r.names.slice(0, 3).join('; ')}` : ''}` : 'the tests failed' };
+}
+/** A wish for tests that no check by Atlas stands for: what counts for it is a run of the tests. */
+export const byRun = (l: Pick<PlanLine, 'what' | 'skip' | 'check'>) => !l.skip && !l.check?.program && asksTests(l.what);
+/** Said to a model that is about to write its answer. */
+export const NOT_RUN = 'Nobody has run the tests. Say so plainly in your answer, in a sentence of its own, and say how the person runs them. Do not say that they pass.';
 
 const wordsOf = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? []);
 const both = (a: Set<string>, b: Set<string>) => [...a].filter(w => b.has(w)).length;
@@ -88,8 +101,8 @@ export function given(p: readonly PlanLine[], most = 6000): string {
   const each = Math.max(50, Math.floor(most / Math.max(1, p.length)));
   return `Atlas made this list from the request, word for word, and the person sees it. Do not make another one. Work through it, and send finished lines with keep_plan by their number "n", each with its check:\n${p.map((l, i) => { const t = lineText(l, i, true); return t.length > each ? `${t.slice(0, each)}...` : t; }).join('\n')}`;
 }
-/** An answer wants to end with open lines: the next few of them, by number. */
-export function openWords(p: readonly PlanLine[], f: Forms): string {
-  const open = openIn(p), now = new Set(open.slice(0, MOST_NAMED)), form = formOf(f);
-  return `Your list still has open lines:\n${planText(p, l => now.has(l), true)}${open.length > now.size ? `\nand ${open.length - now.size} more after these.` : ''}\nFor each of them: finish it, try it, and tick it with keep_plan by its number${form ? `, with a check that Atlas runs (${form})` : ''}. If one cannot be done or tried, leave it open and say so plainly in your answer. Then write your answer.`;
+/** An answer wants to end with open lines: those to work on now, by number. mute: the tests cannot be run here, so their line stays open. */
+export function openWords(p: readonly PlanLine[], f: Forms, mute = false): string {
+  const open = openIn(p).filter(l => !(mute && byRun(l))), now = new Set(open.slice(0, MOST_NAMED)), form = formOf(f);
+  return `Your list still has open lines:\n${planText(p, l => now.has(l), true)}${open.length > now.size ? `\nand ${open.length - now.size} more after these.` : ''}\nFor each of them: finish it, try it, and tick it with keep_plan by its number${form ? `, with a check that Atlas runs (${form})` : ''}. If one cannot be done or tried, leave it open and say so plainly in your answer.${mute ? ` ${NOT_RUN}` : ''} Then write your answer.`;
 }

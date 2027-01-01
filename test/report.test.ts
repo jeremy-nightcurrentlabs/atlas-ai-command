@@ -149,3 +149,10 @@ test('what a command changed is listed like the rest, and what cannot be restore
   const r = reportOf({ commandAt: 5, result: 'ok' }, [{ path: 'made.js', change: 'made', state: 'here', by: 'command' }, { path: '.', change: 'changed', state: 'here', by: 'command', lost: 'too many files' }])!;
   assert.deepEqual([r.changed.map(f => f.path), r.commands], [['made.js'], true]);
 });
+
+test('tests that were asked for or written, and that nobody ran, are named in the first line', () => {
+  const mine = { what: 'a', done: true, by: 'atlas' as const, seen: 'x', check: { page: 'i.html', steps: [], expect: [] } }, page = ran({ what: 'page', command: 'i.html', passed: 1, failed: 0 }), wish = { what: 'tests that run with node --test', done: false };
+  let r = reportOf({ plan: [mine, wish], ran: [page] }, files('i.html', 'calc.test.js'))!; assert.deepEqual([r.result, r.head], ['open', 'Not confirmed: 1 of 2 on the list. No tests were run.']);
+  r = reportOf({ plan: [mine], ran: [page] }, files('i.html', 'calc.test.js'))!; assert.deepEqual([r.result, r.head], ['partly', 'Everything on the list works on the page. Atlas tried it. No tests were run.']);
+  r = reportOf({ plan: [mine, { ...wish, done: true, by: 'atlas', seen: 'the tests were run, and 13 passed' }], ran: [{ ...page, passed: 2 }, ran({ passed: 13, failed: 0 })] }, files('i.html', 'calc.test.js'))!; assert.doesNotMatch(r.head, /No tests/); assert.equal(r.result, 'checked');
+});
