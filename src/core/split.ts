@@ -354,11 +354,17 @@ export class Split extends EventEmitter {
   }
   private usable() { return this.d.pool.splits().filter(p => this.picked(p.id) && this.offerState(p) === 'ready').map(p => ({ id: p.id, name: p.name, freeMb: p.offer!.freeMb })); }
 
+  private cardFuller(here: number): boolean { const g = this.d.governor, r = g.lastReading; return !!r && here < r.totalMb - idleUseMb(r.totalMb) - g.opts.marginMb; }
   /** Asked by the Governor before it makes room. why: it needs other PCs and they cannot help now. */
   async plan(b: Brain): Promise<{ needMb: number } | { why: string } | null> {
     const w = this.bigger(b); if (!w) return null;
     await Promise.all([this.d.pool.splitLook(), this.d.governor.measure()]);
-    const here = this.roomHere();
+    let here = this.roomHere();
+    // A model that just stopped may still be giving its memory back: a card that is fuller than at idle is looked at again before Atlas says no.
+    for (let i = 0; i < 4 && !shareOut(w.needMb, here, this.usable()) && this.cardFuller(here); i++) {
+      await new Promise(ok => { setTimeout(ok, 300); });
+      await Promise.all([this.d.pool.splitLook(), this.d.governor.measure()]); here = this.roomHere();
+    }
     if (shareOut(w.needMb, here, this.usable())) return w;
     const words = this.d.pool.splits().map(p => (this.picked(p.id) ? this.offerWords(p) : `${p.name} is not picked for big models`));
     return { why: `This model needs about ${gb(w.needMb)} GB of graphics memory, more than this PC and the PCs that lend it their cards have free now (${gb(here)} GB here). ${words.length ? words.join('. ') : 'No other PC is in your pool'}` };
