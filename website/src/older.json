@@ -1,0 +1,580 @@
+[
+ {
+  "tag": "v0.1.0-beta.10",
+  "date": "2026-12-31",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.10",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-Setup-0.1.0-beta.10.exe",
+    "size": 943112581
+   },
+   "exearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-Setup-0.1.0-beta.10-arm64.exe",
+    "size": 631352573
+   },
+   "macarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-mac-arm64.dmg",
+    "size": 180803875
+   },
+   "macintel": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-mac-x64.dmg",
+    "size": 181372436
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-amd64.deb",
+    "size": 1132180750
+   },
+   "debarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-arm64.deb",
+    "size": 1050041926
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-x86_64.AppImage",
+    "size": 1043983748
+   },
+   "appimagearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-arm64.AppImage",
+    "size": 994985599
+   },
+   "snap": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-amd64.snap",
+    "size": 1198600192
+   },
+   "snaparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-arm64.snap",
+    "size": 1099010048
+   },
+   "rpm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-x86_64.rpm",
+    "size": 1132371715
+   },
+   "rpmarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-aarch64.rpm",
+    "size": 1050399636
+   },
+   "flatpak": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-x86_64.flatpak",
+    "size": 841798696
+   },
+   "flatpakarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-aarch64.flatpak",
+    "size": 898943368
+   },
+   "zip": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-windows-x64.zip",
+    "size": 1912988309
+   },
+   "ziparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-windows-arm64.zip",
+    "size": 758790891
+   },
+   "tar": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-linux-x64.tar.gz",
+    "size": 1134943711
+   },
+   "tararm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-linux-arm64.tar.gz",
+    "size": 1051936264
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/SHA256SUMS.txt",
+    "size": 1998
+   },
+   "apk": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.10/Atlas-0.1.0-beta.10-android.apk",
+    "size": 16701441
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.9",
+  "date": "2026-12-31",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.9",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-Setup-0.1.0-beta.9.exe",
+    "size": 937728362
+   },
+   "exearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-Setup-0.1.0-beta.9-arm64.exe",
+    "size": 625747274
+   },
+   "macarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-mac-arm64.dmg",
+    "size": 169958247
+   },
+   "macintel": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-mac-x64.dmg",
+    "size": 169021530
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-amd64.deb",
+    "size": 1120090170
+   },
+   "debarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-arm64.deb",
+    "size": 1035363578
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-x86_64.AppImage",
+    "size": 1032897588
+   },
+   "appimagearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-arm64.AppImage",
+    "size": 981630899
+   },
+   "snap": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-amd64.snap",
+    "size": 1185218560
+   },
+   "snaparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-arm64.snap",
+    "size": 1082589184
+   },
+   "rpm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-x86_64.rpm",
+    "size": 1120291904
+   },
+   "rpmarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-aarch64.rpm",
+    "size": 1035709254
+   },
+   "flatpak": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-x86_64.flatpak",
+    "size": 834283128
+   },
+   "flatpakarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-aarch64.flatpak",
+    "size": 888719720
+   },
+   "zip": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-windows-x64.zip",
+    "size": 1903720567
+   },
+   "ziparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-windows-arm64.zip",
+    "size": 750014195
+   },
+   "tar": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-linux-x64.tar.gz",
+    "size": 1122791449
+   },
+   "tararm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-linux-arm64.tar.gz",
+    "size": 1037168574
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/SHA256SUMS.txt",
+    "size": 1978
+   },
+   "apk": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.9/Atlas-0.1.0-beta.9-android.apk",
+    "size": 16701425
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.8",
+  "date": "2026-12-30",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.8",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-Setup-0.1.0-beta.8.exe",
+    "size": 937453029
+   },
+   "exearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-Setup-0.1.0-beta.8-arm64.exe",
+    "size": 625446888
+   },
+   "macarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-mac-arm64.dmg",
+    "size": 169245845
+   },
+   "macintel": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-mac-x64.dmg",
+    "size": 168341195
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-amd64.deb",
+    "size": 1119402526
+   },
+   "debarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-arm64.deb",
+    "size": 1034669386
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-x86_64.AppImage",
+    "size": 1032216703
+   },
+   "appimagearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-arm64.AppImage",
+    "size": 980950157
+   },
+   "snap": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-amd64.snap",
+    "size": 1184387072
+   },
+   "snaparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-arm64.snap",
+    "size": 1081757696
+   },
+   "rpm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-x86_64.rpm",
+    "size": 1119587813
+   },
+   "rpmarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-aarch64.rpm",
+    "size": 1035005583
+   },
+   "flatpak": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-x86_64.flatpak",
+    "size": 833712992
+   },
+   "flatpakarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-aarch64.flatpak",
+    "size": 888562992
+   },
+   "zip": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-windows-x64.zip",
+    "size": 1903070213
+   },
+   "ziparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-windows-arm64.zip",
+    "size": 749363839
+   },
+   "tar": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-linux-x64.tar.gz",
+    "size": 1122095068
+   },
+   "tararm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-linux-arm64.tar.gz",
+    "size": 1036465910
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/SHA256SUMS.txt",
+    "size": 1978
+   },
+   "apk": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.8/Atlas-0.1.0-beta.8-android.apk",
+    "size": 16701425
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.7",
+  "date": "2026-12-30",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.7",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-Setup-0.1.0-beta.7.exe",
+    "size": 937276992
+   },
+   "exearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-Setup-0.1.0-beta.7-arm64.exe",
+    "size": 625314013
+   },
+   "macarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-mac-arm64.dmg",
+    "size": 168874987
+   },
+   "macintel": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-mac-x64.dmg",
+    "size": 167970570
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-amd64.deb",
+    "size": 1119046630
+   },
+   "debarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-arm64.deb",
+    "size": 1034283956
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-x86_64.AppImage",
+    "size": 1031913687
+   },
+   "appimagearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-arm64.AppImage",
+    "size": 980647083
+   },
+   "snap": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-amd64.snap",
+    "size": 1184014336
+   },
+   "snaparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-arm64.snap",
+    "size": 1081384960
+   },
+   "rpm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-x86_64.rpm",
+    "size": 1119210134
+   },
+   "rpmarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-aarch64.rpm",
+    "size": 1034625956
+   },
+   "flatpak": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-x86_64.flatpak",
+    "size": 833910760
+   },
+   "flatpakarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-aarch64.flatpak",
+    "size": 888132120
+   },
+   "zip": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-windows-x64.zip",
+    "size": 1902759567
+   },
+   "ziparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-windows-arm64.zip",
+    "size": 749053198
+   },
+   "tar": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-linux-x64.tar.gz",
+    "size": 1121728015
+   },
+   "tararm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-linux-arm64.tar.gz",
+    "size": 1036102846
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/SHA256SUMS.txt",
+    "size": 1978
+   },
+   "apk": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.7/Atlas-0.1.0-beta.7-android.apk",
+    "size": 16631260
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.6",
+  "date": "2026-12-25",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.6",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-Setup-0.1.0-beta.6.exe",
+    "size": 934612163
+   },
+   "exearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-Setup-0.1.0-beta.6-arm64.exe",
+    "size": 622662762
+   },
+   "macarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-mac-arm64.dmg",
+    "size": 163550462
+   },
+   "macintel": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-mac-x64.dmg",
+    "size": 162630313
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-amd64.deb",
+    "size": 1113762536
+   },
+   "debarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-arm64.deb",
+    "size": 1029030316
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-x86_64.AppImage",
+    "size": 1026767369
+   },
+   "appimagearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-arm64.AppImage",
+    "size": 975500404
+   },
+   "snap": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-amd64.snap",
+    "size": 1177726976
+   },
+   "snaparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-arm64.snap",
+    "size": 1075093504
+   },
+   "rpm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-x86_64.rpm",
+    "size": 1113948252
+   },
+   "rpmarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-aarch64.rpm",
+    "size": 1029366780
+   },
+   "flatpak": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-x86_64.flatpak",
+    "size": 833095544
+   },
+   "flatpakarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-aarch64.flatpak",
+    "size": 884741064
+   },
+   "zip": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-windows-x64.zip",
+    "size": 1897545004
+   },
+   "ziparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-windows-arm64.zip",
+    "size": 743838631
+   },
+   "tar": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-linux-x64.tar.gz",
+    "size": 1116441049
+   },
+   "tararm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-linux-arm64.tar.gz",
+    "size": 1030796674
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/SHA256SUMS.txt",
+    "size": 1978
+   },
+   "apk": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.6/Atlas-0.1.0-beta.6-android.apk",
+    "size": 16532448
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.5",
+  "date": "2026-12-25",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.5",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-Setup-0.1.0-beta.5.exe",
+    "size": 934537495
+   },
+   "exearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-Setup-0.1.0-beta.5-arm64.exe",
+    "size": 622630850
+   },
+   "macarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-mac-arm64.dmg",
+    "size": 163504713
+   },
+   "macintel": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-mac-x64.dmg",
+    "size": 162612304
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-amd64.deb",
+    "size": 1113722152
+   },
+   "debarm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-arm64.deb",
+    "size": 1028979878
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-x86_64.AppImage",
+    "size": 1026718169
+   },
+   "appimagearm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-arm64.AppImage",
+    "size": 975451177
+   },
+   "snap": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-amd64.snap",
+    "size": 1177665536
+   },
+   "snaparm": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/Atlas-0.1.0-beta.5-arm64.snap",
+    "size": 1075036160
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.5/SHA256SUMS.txt",
+    "size": 975
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.4",
+  "date": "2026-12-24",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.4",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-Setup-0.1.0-beta.4.exe",
+    "size": 934678423
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-0.1.0-beta.4-amd64.deb",
+    "size": 1113675424
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/Atlas-0.1.0-beta.4-x86_64.AppImage",
+    "size": 1026673112
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.4/SHA256SUMS.txt",
+    "size": 291
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.3",
+  "date": "2026-12-24",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.3",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/Atlas-Setup-0.1.0-beta.3.exe",
+    "size": 934506173
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/Atlas-0.1.0-beta.3-amd64.deb",
+    "size": 1113615992
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/Atlas-0.1.0-beta.3-x86_64.AppImage",
+    "size": 1026615718
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.3/SHA256SUMS.txt",
+    "size": 291
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.2",
+  "date": "2026-12-24",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.2",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.2/Atlas-Setup-0.1.0-beta.2.exe",
+    "size": 934521961
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.2/Atlas-0.1.0-beta.2-amd64.deb",
+    "size": 1113546540
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.2/Atlas-0.1.0-beta.2-x86_64.AppImage",
+    "size": 1026541808
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.2/SHA256SUMS.txt",
+    "size": 291
+   }
+  }
+ },
+ {
+  "tag": "v0.1.0-beta.1",
+  "date": "2026-12-24",
+  "page": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/tag/v0.1.0-beta.1",
+  "files": {
+   "exe": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.1/Atlas-Setup-0.1.0-beta.1.exe",
+    "size": 934323353
+   },
+   "deb": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.1/Atlas-0.1.0-beta.1-amd64.deb",
+    "size": 1113373480
+   },
+   "appimage": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.1/Atlas-0.1.0-beta.1-x86_64.AppImage",
+    "size": 1026361375
+   },
+   "sums": {
+    "url": "https://github.com/jeremy-nightcurrentlabs/atlas-ai-command/releases/download/v0.1.0-beta.1/SHA256SUMS.txt",
+    "size": 291
+   }
+  }
+ }
+]

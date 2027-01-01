@@ -5,7 +5,7 @@
 <p>Text, pictures, pausing and the Workspace have run with real models, on an RTX 4060 with 8 GB and an RTX 4080 with 16 GB.</p>
 <div class="table"><table class="stack"><thead><tr><th scope="col">Computer</th><th scope="col">What was tried</th></tr></thead><tbody>
 <tr><th scope="row">Windows 11 laptop, NVIDIA RTX 4060 with 8 GB</th><td>Text answers and pictures. Several jobs taking turns without overfilling the card. Pausing a real answer in the middle of a sentence and carrying on. Recovering after an engine was killed. A model using tools: a sum, the time and a reminder.</td></tr>
-<tr><th scope="row">Windows 11 PC, NVIDIA RTX 4080 with 16 GB</th><td>A 37 GB model shared between the card and ordinary memory. That model building and trying out web pages in the Workspace, with helpers.</td></tr>
+<tr><th scope="row">Windows 11 PC, NVIDIA RTX 4080 with 16 GB</th><td>A 37 GB model shared between the card and ordinary memory. That model building and trying out web pages in the Workspace, with helpers. A website of five pages with seven pictures, for which a text model and a picture model took turns on the card: it took 43 minutes, and one picture did not show what was meant. A large request for a budget planner: Atlas had marked two faults as working. The checks are sharper since, and have not been tried again with that model. {{since:0.1.0-beta.12}}</td></tr>
 </tbody></table></div>
 <p>On the RTX 4080 the large model wrote 88 tokens a second. A token is a piece of a word. The run was 114,066 tokens long. It was one model on one PC, started by a test script with the settings Atlas works out. Nobody has timed it without the split there, so this is a working speed and says nothing about how much was gained. The <a href="/papers.html#papers">paper about splitting</a> has the details.</p>
 
@@ -19,7 +19,7 @@
 </tbody></table></div>
 
 <h2 id="standins">What has only met stand-ins?</h2>
-<p>These seventeen parts are built and pass their tests, but the other side was always a stand-in or a second copy of Atlas on the same computer.</p>
+<p>These parts are built and pass their tests, but the other side was always a stand-in or a second copy of Atlas on the same computer.</p>
 <ul>
 <li><strong>Sharing with people.</strong> Invitations, the page for guests and their limits were tested on one computer, not from a second device.</li>
 <li><strong>The app for Android.</strong> It was tried on simulated phones with Android 10, 13 and 16 against a pretend Atlas PC, not on a real phone.</li>
@@ -29,7 +29,6 @@
 <li><strong>Shared Model Split.</strong> The real engine ran on processors of one computer. No two real cards and no real network yet.</li>
 <li><strong>Chat rooms.</strong> No real Matrix server yet.</li>
 <li><strong>Telegram and Discord.</strong> {{since:0.1.0-beta.9}} Pretend services only, no real bot yet.</li>
-<li><strong>Pictures for a project.</strong> {{since:0.1.0-beta.12}} Stand-in models only. No two real models have taken turns on one card for this yet.</li>
 <li><strong>The questions that set up Home.</strong> {{since:0.1.0-beta.12}} Tried in a browser with stand-in models.</li>
 <li><strong>GitHub.</strong> Projects, issues and pull requests were tested against a pretend GitHub, not with a real account.</li>
 <li><strong>Connectors that need your account.</strong> Signing in was tested with a pretend service.</li>

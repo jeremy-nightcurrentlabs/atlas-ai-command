@@ -57,7 +57,7 @@
 <p>Each step shows how it stands and which model does it: the plan, the work, and the check. <b class="ui">Stop</b> ends the work at any time. What was changed so far stays, and you can undo it.</p>
 <p>The last step tells you what was really checked, for example that all tests of the project passed. If nobody checked the work, it says that too. Then try it yourself before you rely on it.</p>
 <p>Atlas cuts your request into its single wishes, so that none is forgotten. A large request is built in parts: each part is tried and repaired before the next one begins, and you see which part is at work. {{since:0.1.0-beta.12}}</p>
-<p>Atlas also runs programs and servers itself, in a copy of your project with made-up data, and compares what comes out with your words. At the end it says which wishes it tried and found working, which do not work, and which nobody tried. {{since:0.1.0-beta.12}} {{state:standin}}</p>
+<p>Atlas also runs programs and servers itself, in a copy of your project with made-up data, and compares what comes out with your words. At the end it says which wishes it tried and found working, which do not work, and which nobody tried. Such a check can be wrong too, so look at the result yourself. {{since:0.1.0-beta.12}} {{state:partly}}</p>
 <h3 id="report">The report at the end</h3>
 <p>Under an answer that changed code, Atlas itself writes a short report: what changed, what passed, what failed, and what nobody checked. It says whether all tests ran or only some. If a repair did not work out, it names the test that kept failing and what was tried. No model writes this report, so it does not repeat a claim that Atlas did not see for itself.</p>
 <h3>Say more while it works</h3>
@@ -133,10 +133,10 @@
 <p>You can also show a picture, such as a screenshot or a sketch: press <b class="ui">Add a picture</b>, paste it, or drop it on the box. Up to four go along. This needs a model that can see, and Atlas tells you if yours cannot.</p>
 
 <h2 id="pictures">Have pictures made for your project {{since:0.1.0-beta.12}}</h2>
-<p>When a page or an app needs pictures, the coding model says what each one shows, and a picture model on your PC makes them. {{state:standin}}</p>
+<p>When a page or an app needs pictures, the coding model says what each one shows, and a picture model on your PC makes them. {{state:partly}}</p>
 <ol class="steps">
 <li><p>Ask for your page as usual. If this PC has no picture model, Atlas asks whether to download a free and open one. Say no, and it draws simple pictures instead.</p></li>
-<li><p>All pictures are made in one go, because the two models take turns on the graphics card. You see which one is being made and about how long it takes, and can stop it.</p></li>
+<li><p>All pictures are made in one go, because the two models take turns on the graphics card. You see which one is being made and about how long it takes, and can stop it. What you stop stays stopped: plain grey pictures keep the places, and the answer names what is missing.</p></li>
 <li><p>Under <b class="ui">Pictures</b> you look at them. Change the words and press <b class="ui">Make a new one</b>, press <b class="ui">Put the earlier one back</b>, or choose <b class="ui">Use my own photo...</b>.</p></li>
 </ol>
 <p>Atlas never makes up the face of a real person. It leaves a grey place for your photo there. Other people in the pictures are made up, so do not present them as somebody real.</p>

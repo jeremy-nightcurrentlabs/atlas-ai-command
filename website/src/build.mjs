@@ -74,6 +74,16 @@ const changes = () => {
     (next || waiting.length) && `<h2 id="coming">Coming next</h2>${waiting.map(x => fold(x, `<p><span data-unreleased="${x.v}">Not on the releases page yet.</span></p>`)).join('')}${next ? `<details id="next"><summary>Finished, not in a download yet</summary>${next.list}</details>` : ''}`].filter(Boolean).join('\n');
 };
 
+// The page with older versions, from src/older.json. Only the files that a version has are listed: the first betas came for fewer systems.
+const SYSTEMS = [['Windows', 'exe', 'exearm'], ['Mac', 'macarm', 'macintel'], ['Ubuntu, Debian, Mint', 'deb', 'debarm'], ['Fedora, openSUSE', 'rpm', 'rpmarm'], ['Other Linux', 'appimage', 'appimagearm'], ['Flatpak', 'flatpak', 'flatpakarm'], ['Snap', 'snap', 'snaparm'],
+  ['Windows, without installing', 'zip', 'ziparm'], ['Linux, without installing', 'tar', 'tararm'], ['Android phone', 'apk']], KINDS = { macarm: 'Apple chips', macintel: 'Intel', apk: 'Android app' };
+const olderVersions = () => JSON.parse(read('src/older.json')).filter(x => newer(release.tag, x.tag)).map((x, i) => {
+  const v = x.tag.replace(/^v/, ''), id = `v${v.replace(/\W/g, '-')}`, size = n => (n < 5e7 ? '' : `, <span data-size="${v}">${(n / 1e9).toFixed(1)} GB</span>`);
+  const link = k => x.files[k] && `<li><a href="${esc(x.files[k].url)}">${KINDS[k] ?? (k.endsWith('arm') ? 'ARM' : 'Intel and AMD')}</a>${size(x.files[k].size)}</li>`;
+  const rows = SYSTEMS.map(([name, ...keys]) => [name, keys.map(link).filter(Boolean).join('')]).filter(r => r[1]).map(([name, links]) => `<tr><th scope="row">${name}</th><td><ul class="plain">${links}</ul></td></tr>`).join('');
+  return `<details id="${id}"${i ? '' : ' open'}><summary><bdi data-n>${v}</bdi>, <time datetime="${x.date}">${longDay(x.date)}</time></summary><p><a href="/changelog.html#${id}">What changed</a></p><div class="table"><table class="stack"><tbody>${rows}</tbody></table></div><p>${x.files.sums ? `<a href="${esc(x.files.sums.url)}">All fingerprints in one file</a> · ` : ''}<a href="${esc(x.page)}">This version on GitHub</a></p></details>`;
+}).join('\n');
+
 // When was each page last changed? Taken from git. The oldest commit of a shortened copy names every file, so it does not count.
 const changed = new Map();
 try {
@@ -81,7 +91,7 @@ try {
   let edge = ''; try { edge = fs.readFileSync(path.resolve(root, git('rev-parse', '--git-dir').trim(), 'shallow'), 'utf8'); } catch {}
   let day = ''; for (const l of git('log', '--format=@%H %cs', '--name-only', '--', 'content').split('\n')) { if (l.startsWith('@')) day = edge.includes(l.slice(1, 41)) ? '' : l.slice(42); else if (l && day) { const f = l.slice(top.length + 'content/'.length); if (!changed.has(f)) changed.set(f, day); } }
 } catch {}
-const dayOf = p => ['/download.html', '/changelog.html'].includes(p.url) ? [changed.get(p.file), release.date].filter(Boolean).sort().at(-1) : changed.get(p.file);
+const dayOf = p => ['/download.html', '/changelog.html', '/older-versions.html'].includes(p.url) ? [changed.get(p.file), release.date].filter(Boolean).sort().at(-1) : changed.get(p.file);
 const longDay = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' });
 
 const rated = rating({ day: longDay, problem: x => problems.push(x) });
@@ -99,7 +109,7 @@ function fill(p) {
       return `<figure class="shot"><a href="/assets/shots/${n}-night.webp"><picture><source srcset="${set('day')}" ${sizes} media="(prefers-color-scheme: light)" data-day><img src="/assets/shots/${n}-night.webp" srcset="${set('night')}" ${sizes} alt="${esc(alt)}" width="${size[0]}" height="${size[1]}" ${load} decoding="async"></picture></a>${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
     })
     .replace(/\{\{release\.(\w+)\}\}/g, (_, k) => esc(k === 'tag' ? release.tag.replace(/^v/, '') : k === 'date' ? longDay(release.date) : release[k]))
-    .replace('{{changelog}}', changes)
+    .replace('{{changelog}}', changes).replace('{{older}}', olderVersions)
     .replace(/\{\{rating\.answer:(\w+)\}\}/g, (_, k) => rated.answer(k)).replace(/\{\{rating\.(\w+)\}\}/g, (m, k) => rated[k] ?? m)
     .replace('{{badges}}', () => badgeRow({ day: longDay, problem: x => problems.push(x) }))
     .replace(/\{\{models\.(\w+)\}\}/g, (_, part) => models(part))
@@ -123,7 +133,7 @@ const logo = `<a class="logo" href="/index.html" aria-label="Atlas AI Command, f
 
 const GITHUB = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.18-.89-1.18-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.88.5-1.08-1.77-.2-3.64-.89-3.64-3.96 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.08-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>';
 const FOOT = [
-  ['Atlas', [['/download.html', 'Download'], ['/features.html', 'Features'], ['/right-for-me.html', 'Is it right for me?'], ['/changelog.html', 'What changed'], ['/papers.html', 'How it works']]],
+  ['Atlas', [['/download.html', 'Download'], ['/features.html', 'Features'], ['/right-for-me.html', 'Is it right for me?'], ['/changelog.html', 'What changed'], ['/older-versions.html', 'Older versions'], ['/papers.html', 'How it works']]],
   ['Help', [['/guides/index.html', 'All guides'], ['/guides/first-steps.html', 'First steps'], ['/guides/fix-problems.html', 'Fix problems'], ['/answers/index.html', 'Answers'], ['/guides/words.html', 'Words explained'], ['/faq.html', 'Questions']]],
   ['Trust', [['/about.html', 'Who makes Atlas'], ['/credits.html', 'Open source credits'], ['/safety.html', 'Safety'], ['/privacy.html', 'Privacy'], ['/privacy-rating.html', 'Privacy rating'], ['/tested.html', 'What is tested'], [REPO + '/blob/main/LICENSE', 'License and terms (MIT)']]],
   ['Project', [[REPO, 'Source code on GitHub'], [REPO + '/issues', 'Report a problem'], [REPO + '/security', 'Report a security problem'], ['/feed.xml', 'Feed of new versions']]],
