@@ -1,7 +1,7 @@
 // Choosing several files in the Workspace with Shift and Ctrl, and what is then deleted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy } from '../src/ui/ws-pick.js';
+import { rowsInSight, pick, outermost, goneWith, asksDelete, meantBy, shownOf, startPage } from '../src/ui/ws-pick.js';
 
 const f = (path: string, dir = false) => ({ path, dir });
 const tree = new Map([
@@ -51,4 +51,10 @@ test('the file that Ctrl took out of the choice is never the one that the Delete
   assert.deepEqual(meantBy([], list[1], 'four.txt'), [], 'and when nothing is left');
   // Gone to with Tab, or nothing chosen: the row with the keyboard.
   assert.deepEqual(names(meantBy([list[0]], list[1], null)), ['four.txt']); assert.deepEqual(names(meantBy([], list[1], undefined)), ['four.txt']);
+});
+
+test('git\'s own folder is not in the list, and of several new pages the start page is shown', () => {
+  assert.deepEqual(shownOf([{ name: '.git' }, { name: '.GIT' }, { name: '.github' }, { name: '.gitignore' }, { name: 'a.git' }]).map((e: { name: string }) => e.name), ['.github', '.gitignore', 'a.git']);
+  assert.equal(startPage(['about.html', 'old/index.html', 'index.html']), 'index.html');
+  assert.equal(startPage(['about.html', 'news.html']), 'about.html'); assert.equal(startPage([]), '');
 });

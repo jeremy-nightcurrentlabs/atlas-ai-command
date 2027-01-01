@@ -24,6 +24,7 @@ import { openAiListModels } from './brains/openaiStyle.ts';
 import { log } from './log.ts';
 import { DOOR_HELP } from './door.ts';
 import { takePictures } from './shown.ts';
+import { pageCommand, showCommand, startOutside } from './outside.ts';
 import { workWords } from './told.ts';
 
 export type Api = { port: number; url: string; close(): Promise<void> };
@@ -416,9 +417,13 @@ export async function startApi(core: Core, port: number): Promise<Api> {
     [`POST ${W}/delete`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.delete(m[1], (await readJson(req)).path); },
     [`POST ${W}/undo-answer`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const id = String((await readJson(req)).answer), r = core.answers.undo(id, m[1]); core.parts.solutions?.forget(id); return r; },
     [`POST ${W}/restore`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); return workspaces.restore(m[1], (await readJson(req)).kept); },
+    // The computer's own windows: the file manager at a file or at the workspace folder itself, and the browser for a web page. opened: false when none could be opened.
+    [`POST ${W}/show`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const t = workspaces.toShow(m[1], (await readJson(req)).path); return { path: t.path, opened: await startOutside(showCommand(t.path, t.folder)) }; },
+    [`POST ${W}/open`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const page = workspaces.toOpen(m[1], (await readJson(req)).path); return { path: page, opened: await startOutside(pageCommand(page)) }; },
     [`GET ${W}/git`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitStatus(m[1]),
     [`GET ${W}/git/diff`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.gitDiff(m[1], u.searchParams.get('path'), u.searchParams.get('staged') === '1'),
     [`GET ${W}/git/log`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitLog(m[1]),
+    [`GET ${W}/git/version`]: (_q: Rq, _r: unknown, u: URL, m: RegExpMatchArray) => workspaces.gitVersion(m[1], u.searchParams.get('version')),
     [`GET ${W}/git/branches`]: (_q: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => workspaces.gitBranches(m[1]),
     [`POST ${W}/git`]: async (req: Rq, _r: unknown, _u: URL, m: RegExpMatchArray) => { pin(req); const b = await readJson(req); return workspaces.gitDo(m[1], b); },
     // Where Send goes: { url } as https, ssh, git or user@host:path. Atlas remembers it (see workspace.ts).

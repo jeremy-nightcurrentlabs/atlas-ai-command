@@ -26,7 +26,8 @@ export type RunState = 'running' | 'done' | 'failed' | 'stopped' | 'timed-out';
  * `careful` says the command runs with reduced rights (see confine.ts), and `how`. `note` is a plain sentence for
  * the screen: while a workspace folder is made ready the first time, and when a careful command reported a problem.
  */
-export type RunInfo = { id: string; workspaceId: string; command: string; startedAt: number; endedAt: number | null; exitCode: number | null; state: RunState; userId: string; careful: boolean; how: How; note: string | null };
+export type RunInfo = { id: string; workspaceId: string; command: string; startedAt: number; endedAt: number | null; exitCode: number | null; state: RunState; userId: string; careful: boolean; how: How; note: string | null;
+  brain?: boolean };                // a model asked for it, and the person did not type it
 export type ProgramResult = { exitCode: number | null; output: string; state: Exclude<RunState, 'running'>; careful?: boolean; note?: string };
 
 class TermError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
@@ -125,7 +126,7 @@ type Live = RunInfo & {
   buf: string; base: number; ended: Promise<RunInfo>; done: (r: RunInfo) => void;
   stopAsked: boolean; timedOut: boolean; input: string[]; timer?: NodeJS.Timeout; late?: NodeJS.Timeout; quiet?: Quiet; silence?: NodeJS.Timeout;
 };
-const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId, careful: r.careful, how: r.how, note: r.note });
+const view = (r: Live): RunInfo => ({ id: r.id, workspaceId: r.workspaceId, command: r.command, startedAt: r.startedAt, endedAt: r.endedAt, exitCode: r.exitCode, state: r.state, userId: r.userId, careful: r.careful, how: r.how, note: r.note, ...(r.brain ? { brain: true } : {}) });
 const realOr = (p: string) => { try { return fs.realpathSync(p); } catch { return p; } };
 const samePath = (a: string, b: string) => (WIN || process.platform === 'darwin' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
@@ -443,7 +444,7 @@ export class Terminal extends EventEmitter {
     const careful = rights.rights === 'reduced';
 
     let done!: (r: RunInfo) => void;
-    const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80),
+    const run: Live = { id: crypto.randomBytes(6).toString('hex'), workspaceId: w.id, command: commandLine, startedAt: Date.now(), endedAt: null, exitCode: null, state: 'running', userId: String(o.userId).slice(0, 80), ...(o.forBrain ? { brain: true } : {}),
       careful, how: careful ? canConfine().how : 'none', note: null,
       child: null, buf: '', base: 0, beside: o.beside, ended: new Promise<RunInfo>(res => { done = res; }), done: r => done(r), stopAsked: false, timedOut: false, input: [], quiet: o.quiet };
 

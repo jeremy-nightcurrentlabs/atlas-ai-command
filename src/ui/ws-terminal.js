@@ -5,6 +5,7 @@ import { chromiumBlock } from './chromium.js';
 import { icon } from './icons.js';
 import { follow } from './follow.js';
 import { selectAll } from './ws-learned.js';
+import { withAddresses } from './ws-words.js';
 import { isLifted, liftButton, leftNode, putBack } from './guards.js';
 
 const KEEP = 200_000;            // characters of output kept on the page for one run
@@ -30,6 +31,7 @@ export function endWords(r) {
   if (r.exitCode === null || r.exitCode === undefined) return 'It could not be run.';
   return window.atlasLook?.view() === 'detailed' ? `Ended and reported a problem (exit code ${r.exitCode}).` : 'Ended and reported a problem.';
 }
+const FAILED = new Set(['failed', 'timed-out']), TO_ASK = 8000;      // letters of output that go along with a question
 const TONE = { running: 'star', done: 'go', failed: 'stop', stopped: 'grey', 'timed-out': 'pause' };
 
 // ---------------- careful commands: commands that run with reduced rights ----------------
@@ -77,14 +79,15 @@ function liftRow(x, redraw) {
 
 /**
  * Makes the panel. `get` answers { id, name, write } for the workspace on screen (or null).
- * `onOpen(open)` lets the screen give the panel room.
+ * `onOpen(open)` lets the screen give the panel room. `ask(part)` puts a request in the box of Ask Atlas, and sends nothing.
  */
-export function makeTerminal({ live, get, onOpen, allowChanges }) {
+export function makeTerminal({ live, get, onOpen, allowChanges, ask }) {
   const st = { open: false, over: null, error: '', cur: '', runs: new Map(), typed: '', back: -1, draft: '', answer: '', timer: 0, loading: false, wsId: '' };
   const head = h('button', { type: 'button', class: 'ws-term-head', 'aria-expanded': 'false', 'data-key': 'term-toggle' });
   const body = h('div', { class: 'ws-term-body', hidden: true });
   const el = h('div', { class: 'ws-term' }, head, body);
   let outEl = null, outFollow = null, outOf = '';
+  const printed = new WeakMap();
 
   const wsNow = () => get() || null;
   const mine = () => (st.over?.runs || []).filter(r => r.workspaceId === wsNow()?.id);
@@ -114,7 +117,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         if (out.missed) b.missed = true;
         if (out.text) b.text = (b.text + plainOutput(out.text)).slice(-KEEP);
         b.next = out.next;
-        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, careful: !!out.careful, how: out.how || null, note: out.note || null };
+        b.info = { id: out.id, workspaceId: out.workspaceId, command: out.command, startedAt: out.startedAt, endedAt: out.endedAt, exitCode: out.exitCode, state: out.state, userId: out.userId, brain: !!out.brain, careful: !!out.careful, how: out.how || null, note: out.note || null };
         if (out.next >= out.total) break;
       }
     } catch (e) { if (e.status === 404) b.gone = true; }
@@ -129,16 +132,43 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
     st.timer = setTimeout(async () => { await read(st.cur); tick(); }, POLL_MS);
   }
 
+  /** Puts the text in the black area. Whole lines stay as they are, so a selection and the place the person scrolled to are kept; only the last line, which may still grow, is made anew. */
+  function print(want) {
+    let p = printed.get(outEl);
+    if (p?.text === want) return;
+    if (!p || !want.startsWith(p.text)) { p?.done.remove(); p?.last.remove(); printed.set(outEl, p = { text: '', till: 0, done: h('span'), last: h('span') }); outEl.prepend(p.done, p.last); }
+    const put = (el, text) => {
+      for (const x of withAddresses(text)) {
+        if (x.href) el.append(h('a', { href: x.href, target: '_blank', rel: 'noopener noreferrer', title: 'Open in your browser', text: x.text }));
+        else if (el.lastChild?.nodeType === 3) el.lastChild.appendData(x.text); else el.append(x.text);
+      }
+    };
+    const till = want.lastIndexOf('\n') + 1;
+    if (till > p.till) { swap(p.last); put(p.done, want.slice(p.till, till)); p.till = till; }
+    const now = want.slice(till);
+    if (p.last.textContent !== now) { swap(p.last); put(p.last, now); }
+    p.text = want;
+    outFollow.wrote();
+  }
+
+  /** What to do when a command did not work. Only one the person typed is run again from here: one a model asked for had its own yes and its own rights. */
+  function failedPart(cur, runNow) {
+    if (!FAILED.has(cur.state)) return null;
+    const b = (key, ico, text, onclick) => h('button', { type: 'button', class: 'btn small', 'data-key': key, onclick }, icon(ico, 15), h('span', { text }));
+    const output = () => buf(cur.id).text.trim();
+    return h('div', { class: 'row wrap ws-term-again' },
+      cur.brain ? null : b('term-again', 'refresh', 'Run again', e => runNow(cur.command, e.currentTarget)),
+      b('term-copy', 'copy', 'Copy', async () => { try { await navigator.clipboard.writeText(`> ${cur.command}\n${output()}`); toast('Copied.'); } catch { toast('This could not be copied here. Select the text and press Ctrl+C.', true); } }),
+      ask ? b('term-ask', 'wand', 'Ask Atlas about this', () => ask({ text: output().slice(-TO_ASK) || endWords(cur), words: `I ran this command and it did not work: ${cur.command}\nWhat went wrong, and how do I put it right?` })) : null);
+  }
+
   function paintOutput() {
     if (!outEl) return;
     const b = buf(st.cur);
     const r = curInfo();
     const text = (b.missed ? '(The oldest lines are no longer kept.)\n' : '') + b.text;
     const want = text || (r && r.state === 'running' ? 'Nothing printed yet.' : r ? 'It printed nothing.' : '');
-    // New lines are added to what is there, so a selection and the place the person scrolled to are kept.
-    const node = outEl.firstChild && outEl.firstChild.nodeType === 3 ? outEl.firstChild : null;
-    if (node && want !== node.data && want.startsWith(node.data)) { node.appendData(want.slice(node.data.length)); outFollow.wrote(); }
-    else if (!node || want !== node.data) { const t = document.createTextNode(want); if (node) node.replaceWith(t); else outEl.prepend(t); outFollow.wrote(); }
+    print(want);
     const stateEl = body.querySelector('.ws-term-state');
     if (stateEl && r) { stateEl.className = `ws-term-state pill ${TONE[r.state] || 'grey'}`; stateEl.textContent = endWords(r) + (r.endedAt ? ` Took ${dur(r.endedAt - r.startedAt)}.` : ''); }
     const live2 = body.querySelector('.ws-term-live');
@@ -252,22 +282,26 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
       st.back = to; input.value = to === -1 ? st.draft : past[to];
       input.setSelectionRange(input.value.length, input.value.length);
     });
-    form.addEventListener('submit', async e => {
+    form.addEventListener('submit', e => {
       e.preventDefault();
       const command = input.value;
       if (!command.trim()) { problem.textContent = 'Type a command first.'; problem.hidden = false; input.focus(); return; }
+      runNow(command, run, true);
+    });
+    // typed: from the box, which is then emptied. What is typed there stays when an earlier command is run again.
+    const runNow = async (command, btn, typed) => {
       problem.hidden = true;
-      await act(run, async () => {
+      await act(btn, async () => {
         try {
           const r = await api('/api/terminal/run', { method: 'POST', body: { workspaceId: w.id, command }, pinFor: `run the command ${command.trim().slice(0, 80)}` });
-          st.typed = ''; st.back = -1; input.value = ''; st.cur = r.id; buf(r.id).info = r;
+          if (typed) { st.typed = ''; st.back = -1; input.value = ''; } st.cur = r.id; buf(r.id).info = r;
           await load(); draw(); read(r.id).then(tick);
         } catch (err) {
           // What was typed stays in the box, and the reason is said beside it.
-          problem.textContent = err.cancelled ? 'The command was not run, because the PIN was not entered. It is still typed above.' : err.message; problem.hidden = false; input.focus();
+          problem.textContent = !err.cancelled ? err.message : typed ? 'The command was not run, because the PIN was not entered. It is still typed above.' : 'The command was not run, because the PIN was not entered.'; problem.hidden = false; input.focus();
         }
       });
-    });
+    };
 
     // The same run keeps its element, and with it the place the person scrolled to.
     const keptAt = outEl && outOf === st.cur ? outEl.scrollTop : -1;
@@ -315,7 +349,7 @@ export function makeTerminal({ live, get, onOpen, allowChanges }) {
         h('p', { class: 'ws-term-note', role: 'status', hidden: !cur.note, text: noteWords(cur.note, cur.how) }),
         // Right where a brain's command met the reduced rights. For one the owner typed, the choice below decides.
         cur.careful && cur.note && st.over.careful?.mode !== 'all' && !isLifted('careful') ? liftButton('careful', 'Give full rights for a while...', draw) : null,
-        outEl, h('div', { class: 'ws-term-live', hidden: true }, answerForm))
+        outEl, failedPart(cur, runNow), h('div', { class: 'ws-term-live', hidden: true }, answerForm))
         : h('p', { class: 'empty', text: 'Nothing has been run here yet. Type a command above and press Run.' }),
       list,
       carefulPart(w),

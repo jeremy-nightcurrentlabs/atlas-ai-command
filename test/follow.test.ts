@@ -28,6 +28,22 @@ test('the way down is offered only when the newest words cannot be seen', async 
   } finally { g.document = was; }
 });
 
+test('of work that is done, its buttons are in sight, and stay there when the area gets smaller', async () => {
+  const g = globalThis as any, was = [g.document, g.ResizeObserver]; let resized = () => { /* set below */ };
+  g.document = { createElement: node, createElementNS: node, getSelection: () => null, addEventListener() { /* nobody selects */ } }; g.ResizeObserver = class { constructor(f: () => void) { resized = f; } observe() { /* called by hand */ } };
+  try {
+    const { el, f, write } = await area(); write(200);
+    el.scrollHeight = 1000;
+    const at = (top: number, bottom: number) => ({ offsetHeight: bottom - top, getBoundingClientRect: () => ({ top: top - el.top, bottom: bottom - el.top }) });
+    const part = at(100, 1000) as any, buttons = at(600, 700) as any;
+    f.show(part, () => buttons); assert.equal(el.scrollTop, 700 + 8 - 300);
+    el.clientHeight = 250; resized(); assert.equal(el.scrollTop, 700 + 8 - 250, 'the line with the speed came under it');
+    el.scrollTop = 300; resized(); assert.equal(el.scrollTop, 300, 'the person scrolled: it stays');
+    const near = await area(); near.write(200); near.el.scrollHeight = 1000; near.f.show({ offsetHeight: 900, getBoundingClientRect: () => ({ top: 100 - near.el.top }) } as any, () => ({ getBoundingClientRect: () => ({ bottom: 300 - near.el.top }) }) as any);
+    assert.equal(near.el.scrollTop, 92, 'where both fit, it is read from its beginning');
+  } finally { [g.document, g.ResizeObserver] = was; }
+});
+
 test('hidden names in a conversation do not make the page longer', () => {
   assert.match(fs.readFileSync(new URL('../src/ui/try.css', import.meta.url), 'utf8'), /^\.chat-log \{ position: relative;/m);
 });

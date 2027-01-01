@@ -16,7 +16,8 @@ const UNDER = 120;    // more than this under the edge is more than the buttons 
 /**
  * el: the scrolling area. Returns { wrote(), show(), jump(), start(), following() }.
  *   show(part): like wrote(), for a part that has to be seen as a whole. When it is taller than the area its start is shown,
- *   and the view then stays there for as long as the part does.
+ *   and the view then stays there for as long as the part does. end(): a place in it that must be in sight, such as its buttons, or
+ *   null. Where both do not fit, the view stands so that this is at the lower edge.
  *   wrote(): call after new words were put in. start(): a new question was sent, follow again.
  */
 export function follow(el, { words = 'New words below' } = {}) {
@@ -26,6 +27,7 @@ export function follow(el, { words = 'New words below' } = {}) {
   let was = 0;              // how tall the words were after the last ones arrived
   let goingUp = false;      // the person has just asked to go up, and the view has not moved yet
   let held = null;          // the part that is shown for now, see show()
+  let heldEnd = null;
 
   const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR;
 
@@ -55,6 +57,15 @@ export function follow(el, { words = 'New words below' } = {}) {
   };
   const holds = () => { if (held && !el.contains(held)) held = null; return !!held; };
   const down = () => { el.scrollTop = el.scrollHeight; mine = el.scrollTop; };
+  /** Shows the part that is held, from its start or so that its end can be seen. */
+  const hold = () => {
+    const box = el.getBoundingClientRect(), size = box.height / el.offsetHeight || 1;      // the text size makes the page larger as a whole
+    const top = (held.getBoundingClientRect().top - box.top) / size - 8, last = heldEnd?.();
+    const under = last ? (last.getBoundingClientRect().bottom - box.top) / size - el.clientHeight + 8 : top;
+    el.scrollTop += Math.max(top, under); mine = el.scrollTop;
+  };
+  /** Still where this code put it: what grew or came after that may move it. */
+  const again = () => { if (heldEnd && Math.abs(el.scrollTop - mine) <= 1) hold(); };
   const stop = () => { if (on) { on = false; paint(); } };
   const selecting = () => { const s = document.getSelection(); return !!s && !s.isCollapsed && !!s.anchorNode && el.contains(s.anchorNode); };
   const go = () => { held = null; on = true; unseen = false; goingUp = false; paint(); down(); was = el.scrollHeight; };
@@ -76,17 +87,15 @@ export function follow(el, { words = 'New words below' } = {}) {
   btn.addEventListener('click', go);
 
   // The area itself becomes larger or smaller, such as when the box under it opens.
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!el.clientHeight) return; if (on && !holds()) down(); else paint(); }).observe(el);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!el.clientHeight) return; if (on && !holds()) down(); else { if (on) again(); paint(); } }).observe(el);
 
   return {
-    show(part) {
+    show(part, end) {
       if (!on || part.offsetHeight + NEAR <= el.clientHeight) { this.wrote(); return; }
-      held = part;
-      const box = el.getBoundingClientRect(), size = box.height / el.offsetHeight || 1;      // the text size makes the page larger as a whole
-      el.scrollTop += (part.getBoundingClientRect().top - box.top) / size - 8; mine = el.scrollTop;
+      held = part; heldEnd = end; hold();
     },
     wrote() {
-      if (on && holds()) return;
+      if (on && holds()) { again(); return; }
       // The person came back to the end of what was there before these words: that is the bottom, so follow again.
       if (!on && !goingUp && !selecting() && was - el.scrollTop - el.clientHeight <= NEAR && el.clientHeight) { on = true; unseen = false; paint(); }
       if (on) down(); else { if (el.scrollHeight > was) unseen = true; paint(); }      // drawn again without a new line is nothing new

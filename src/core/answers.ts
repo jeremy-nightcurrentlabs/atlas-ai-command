@@ -32,8 +32,8 @@ type Answer = { ws: string; steps: Step[]; files: Map<string, Was>; folders: str
 /** One file that was put back alone. was: its name before the answer (null: the answer had made it). now: its name after it (null: deleted). kept: the copy of what the answer had made of it. */
 type Back = { change: Change; steps: Step[]; was: string | null; now: string | null; print: string | null; kept?: { id: string; path: string } };
 type Change = 'made' | 'changed' | 'deleted' | 'moved';
-/** state: here, as the answer left it; edited, changed after the answer; back, put back by the person. was: its earlier name, when it was moved. */
-export type Reviewed = { path: string; change: Change; was?: string; state: 'here' | 'edited' | 'back'; dir?: boolean; private?: boolean; by?: By; lost?: string };
+/** state: here, as the answer left it; edited, changed after the answer; back, put back by the person. later: what is there now is from a later answer, not from the person. was: its earlier name, when it was moved. */
+export type Reviewed = { path: string; change: Change; was?: string; state: 'here' | 'edited' | 'back'; later?: boolean; dir?: boolean; private?: boolean; by?: By; lost?: string };
 /** What restoring would do with one file now. ready: it is put back. edited: it is left, unless the person chooses it. lost: it cannot be put back. */
 export type Preview = { path: string; change: Change; was?: string; by?: By; state: 'ready' | 'edited' | 'lost' | 'back'; why?: string; private?: boolean; dir?: boolean };
 /** Where capitals make no difference in names, they make none here. */
@@ -275,13 +275,20 @@ export class Answers {
     return { ...(by ? { by } : {}), ...(lost ? { lost } : {}) };
   }
 
+  /** Is this file now as another answer left it that worked on it after these steps? */
+  private laterLeft(ws: string, path: string, steps: Step[]): boolean {
+    const since = Math.max(0, ...steps.map(s => s.at ?? 0)), is = this.print(ws, path);
+    return [...this.all.values()].some(a => a.ws === ws && a.steps.some(s => !steps.includes(s) && !s.lost && (s.at ?? 0) >= since
+      && ((s.do === 'write' || s.do === 'move') && key(s.path) === key(path) ? s.after === is : is === null && (s.do === 'delete' || s.do === 'move') && key(s.do === 'move' ? s.from : s.path) === key(path))));
+  }
+
   /** All an answer changed, for a look at it file by file. What was put back stays on the list. */
   review(answer: string, ws: string): Reviewed[] {
     const a = this.all.get(`${answer} ${ws}`); if (!a) return [];
     const secret = (...l: (string | null)[]) => (l.some(p => p && Workspaces.describe(p.split('/').pop()!, 0).sensitive) ? { private: true } : {});
     const now = [...a.files].map(([p, w]): Reviewed => {
-      const path = w.after === null ? w.orig ?? p : p, moved = w.after !== null && w.orig !== null && w.orig !== p;
-      return { path, change: w.after === null ? 'deleted' : w.orig === null ? 'made' : moved ? 'moved' : 'changed', ...(moved ? { was: w.orig! } : {}), state: this.asLeft(ws, path, w) ? 'here' : 'edited', ...this.whose(this.stepsOf(a, p).steps), ...(w.dir ? { dir: true } : {}), ...secret(path, w.orig) };
+      const path = w.after === null ? w.orig ?? p : p, moved = w.after !== null && w.orig !== null && w.orig !== p, steps = this.stepsOf(a, p).steps, here = this.asLeft(ws, path, w);
+      return { path, change: w.after === null ? 'deleted' : w.orig === null ? 'made' : moved ? 'moved' : 'changed', ...(moved ? { was: w.orig! } : {}), state: here ? 'here' : 'edited', ...(!here && this.laterLeft(ws, path, steps) ? { later: true } : {}), ...this.whose(steps), ...(w.dir ? { dir: true } : {}), ...secret(path, w.orig) };
     });
     const back = [...a.back ?? []].filter(([p]) => !now.some(f => f.path === p)).map(([path, b]): Reviewed => ({ path, change: b.change, ...(b.was && b.was !== path ? { was: b.was } : {}), state: 'back', ...this.whose(b.steps), ...secret(path, b.was) }));
     const by = (what: 'move' | 'folder', path: string) => this.whose(a.steps.filter(s => s.do === what && key(s.path) === key(path)));
@@ -293,7 +300,7 @@ export class Answers {
   preview(answer: string, ws: string): Preview[] {
     const a = this.all.get(`${answer} ${ws}`); if (!a) return [];
     const out = this.review(answer, ws).map((f): Preview & { whole?: string } => {
-      const { lost, state, ...rest } = f, had = this.entry(a, f.path), say = (st: Preview['state'], why?: string) => ({ ...rest, state: st, ...(why ? { why } : {}) });
+      const { lost, state, later: _later, ...rest } = f, had = this.entry(a, f.path), say = (st: Preview['state'], why?: string) => ({ ...rest, state: st, ...(why ? { why } : {}) });
       if (state === 'back') return say('back');
       if (lost) return say('lost', lost);
       if (!had) {        // a folder

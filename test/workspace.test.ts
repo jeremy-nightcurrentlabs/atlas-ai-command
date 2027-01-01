@@ -264,3 +264,61 @@ test('a new folder can be made in the folder chooser, only with a plain name and
     assert.equal(r.status, 200); assert.ok(fs.existsSync(path.join(base, 'Second')));
   } finally { await rig.close(); }
 });
+
+test('a file is shown in its folder and a web page is opened, only from inside the workspace and by what it really is', async () => {
+  const rig = await makeRig(); const call = api(rig); process.env.ATLAS_NO_OPEN = '1';
+  try {
+    const dir = fs.realpathSync(tmpDir('ws-outside')), out = tmpDir('ws-elsewhere');
+    fs.writeFileSync(path.join(out, 'page.html'), 'x'); fs.writeFileSync(path.join(dir, 'index.html'), 'x'); fs.writeFileSync(path.join(dir, 'run.bat'), 'x'); fs.mkdirSync(path.join(dir, 'folder.html'));
+    const w = (await call('/api/workspaces', { path: dir })).body, base = `/api/workspaces/${w.id}`;
+    assert.deepEqual((await call(base + '/show', {})).body, { path: dir, opened: false });
+    assert.equal((await call(base + '/show', { path: 'run.bat' })).body.path, path.join(dir, 'run.bat'));
+    assert.equal((await call(base + '/open', { path: 'index.html' })).body.path, path.join(dir, 'index.html'), 'also where Atlas may look only');
+    for (const p of ['run.bat', 'folder.html', '', '../page.html', path.join(out, 'page.html'), 'no.html', 7]) assert.ok((await call(base + '/open', { path: p })).status >= 400, String(p));
+    for (const p of ['..', '../page.html', 'no.html']) assert.ok((await call(base + '/show', { path: p })).status >= 400, p);
+    if (process.platform !== 'win32') {
+      fs.symlinkSync(path.join(out, 'page.html'), path.join(dir, 'away.html')); fs.symlinkSync(path.join(dir, 'run.bat'), path.join(dir, 'looks.html'));
+      assert.equal((await call(base + '/open', { path: 'away.html' })).status, 403); assert.equal((await call(base + '/show', { path: 'away.html' })).status, 403);
+      assert.equal((await call(base + '/open', { path: 'looks.html' })).status, 400, 'a link to a program is not a page');
+    }
+  } finally { delete process.env.ATLAS_NO_OPEN; await rig.close(); }
+});
+
+test('a saved version shows what it changed, and going back to one makes a new version and loses nothing', { skip: !hasGit && 'git is not installed here' }, async () => {
+  const rig = await makeRig(); const call = api(rig);
+  try {
+    const dir = fs.realpathSync(tmpDir('ws-versions')), put = (p: string, t: string) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), t); }, has = (p: string) => fs.existsSync(path.join(dir, p)) ? fs.readFileSync(path.join(dir, p), 'utf8') : null;
+    const w = (await call('/api/workspaces', { path: dir, write: true })).body, git = `/api/workspaces/${w.id}/git`, log = async () => (await call(git + '/log')).body;
+    const save = async (message: string) => { const r = await call(git, { action: 'save', message, all: true }); assert.equal(r.status, 200, JSON.stringify(r.body)); };
+    await call(git, { action: 'start' });
+    for (const bad of [{ name: '', email: 'a@b.c' }, { name: 'Anna\n[core]', email: 'a@b.c' }, { name: '--global', email: 'a@b.c' }, { name: 'Anna', email: 'anna' }]) assert.equal((await call(git, { action: 'who', ...bad })).status, 400, JSON.stringify(bad));
+    assert.deepEqual((await call(git, { action: 'who', name: ' Anna B ', email: 'anna@example.com' })).body.who, { name: 'Anna B', email: 'anna@example.com' });
+    assert.match(fs.readFileSync(path.join(dir, '.git', 'config'), 'utf8'), /name = Anna B/, 'in the settings of this project');
+
+    put('a b.txt', 'one\ntwo\n'); put('sub/settings.txt', 'old settings\n'); put('pic.bin', '\0\x01'); await save('First');
+    put('a b.txt', 'one\nTWO\n'); put('.gitignore', 'sub/\nleft-out.txt\n'); put('new.txt', 'new\n'); fs.rmSync(path.join(dir, 'pic.bin'));
+    execFileSync('git', ['rm', '-r', '-q', '--cached', 'sub'], { cwd: dir }); await save('Second');
+    const [second, first] = await log();
+    const v = (await call(`${git}/version?version=${second.hash}`)).body, of = (p: string) => v.files.find((f: any) => f.path === p);
+    assert.deepEqual(v.files.map((f: any) => [f.path, f.change]), [['.gitignore', 'made'], ['a b.txt', 'changed'], ['new.txt', 'made'], ['pic.bin', 'deleted'], ['sub/settings.txt', 'deleted']]);
+    assert.match(of('a b.txt').diff, /-two\n\+TWO/); assert.match(of('new.txt').diff, /\+new/); assert.doesNotMatch(of('new.txt').diff, /TWO/);
+    assert.equal((await call(`${git}/version?version=${first.hash}`)).body.files.length, 3, 'the first one has nothing before it');
+    for (const bad of ['HEAD', '--all', 'a'.repeat(39)]) assert.equal((await call(`${git}/version?version=${bad}`)).status, 400, bad);
+
+    // Not saved yet, and not in the history at all: both are still there to be had afterwards.
+    put('a b.txt', 'one\nTHREE\n'); put('sub/settings.txt', 'my own settings\n'); put('left-out.txt', 'mine\n');
+    assert.equal((await call(git, { action: 'back', hash: 'b'.repeat(40) })).status, 404);
+    const back = await call(git, { action: 'back', hash: first.hash });
+    assert.equal(back.status, 200, JSON.stringify(back.body)); assert.deepEqual(back.body.files.filter((f: any) => f.path !== 'left-out.txt'), []);
+    assert.deepEqual([has('a b.txt'), has('sub/settings.txt'), has('new.txt'), has('pic.bin'), has('left-out.txt')], ['one\ntwo\n', 'old settings\n', null, '\0\x01', 'mine\n']);
+    const now = await log();
+    assert.deepEqual(now.map((c: any) => c.subject), ['Back to: First', 'Before going back to: First', 'Second', 'First']);
+    assert.deepEqual(now.slice(2).map((c: any) => c.hash), [second.hash, first.hash], 'the history itself is as it was');
+    const kept = (await call(`/api/workspaces/${w.id}/kept`)).body;
+    assert.deepEqual(kept.map((k: any) => k.path), ['sub/settings.txt']); await call(`/api/workspaces/${w.id}/restore`, { kept: kept[0].id }); assert.equal(has('sub/settings.txt'), 'my own settings\n');
+    await call(git, { action: 'undo-file', files: ['sub/settings.txt'] });
+    assert.equal((await call(git, { action: 'back', hash: now[1].hash })).status, 200); assert.equal(has('a b.txt'), 'one\nTHREE\n', 'and forward again');
+    await call(`/api/workspaces/${w.id}`, { write: false }, 'PATCH');
+    for (const b of [{ action: 'back', hash: first.hash }, { action: 'who', name: 'A', email: 'a@b.c' }]) assert.equal((await call(git, b)).status, 403);
+  } finally { await rig.close(); }
+});
