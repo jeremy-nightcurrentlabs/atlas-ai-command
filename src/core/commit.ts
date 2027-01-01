@@ -1,6 +1,8 @@
 // How much memory Windows can still promise to programs: ordinary memory and its page file together, less what is promised already.
 // An engine that locks a big model in ordinary memory needs all of it promised at once. With nothing left, other programs fail, even while
 // plenty of ordinary memory shows as free. Linux and macOS do not keep this account so strictly, so it is not asked for there.
+// A page file that Windows manages can still grow, but that is not counted: it can be too slow, and programs that ask meanwhile get an error
+// (learn.microsoft.com, "Memory allocation errors can be caused by slow page file growth").
 import { execFile } from 'node:child_process';
 import { POWERSHELL } from './startup.ts';
 
