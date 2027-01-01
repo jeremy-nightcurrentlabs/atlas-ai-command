@@ -40,6 +40,8 @@ export class Growing {
   constructor(o: { early: () => boolean; code: () => boolean }) { this.o = o; }
   get all() { return this.raw; }
   add(text: string): string[] { this.raw += text.replace(/\r/g, ''); return this.take(); }
+  /** The text ends in another way than it was written: what was not said yet of the old end is dropped. */
+  become(text: string) { let p = 0; while (p < this.raw.length && this.raw[p] === text[p]) p++; this.raw = this.raw.slice(0, Math.max(p, this.at)) + text.slice(p); }
   /** Nothing more comes: the rest is said too. */
   end(): string[] { this.last = true; return this.take(); }
   /** Nothing has come for a moment: a sentence that looks finished is taken as finished. */
@@ -178,6 +180,7 @@ export class LiveTurn {
   /** The answer is complete. more: what Atlas itself adds to it. After this the same words are only written in the chat. */
   answered(text: string, more = '') {
     if (this.over || this.quiet) return;
+    if (text.endsWith(GO_ON) && this.stream.all) this.stream.become(text);
     // What the model wrote is known already. Else (it came in another way) all of it is new.
     const rest = text.startsWith(this.stream.all) ? text.slice(this.stream.all.length) : '';
     for (const s of [...this.stream.add(rest + more), ...this.stream.end()]) this.put(s, true);
@@ -252,10 +255,17 @@ export class LiveTurn {
 
 /** A model that was offered no tools said it had looked at a website and that the site was down. It had done nothing. */
 const PAGES = 'Never say that you looked something up, opened a page or tried to, unless a tool did it for this answer, and never guess that a site is down. When a tool says that a page could not be opened, say which address it was and the reason the tool gives. Ask the person to spell it only when there is no website with that name. When they correct an address, the new one takes the place of the old one.';
+const GO_ON = 'There is more to say about this. Shall I go on?';
+/** An answer that ran out of room ends with its last whole sentence, and the person is asked whether to go on. */
+export function endWell(text: string): string {
+  const open = (text.match(/^\s*```/gm) ?? []).length % 2 === 1, t = text.trimEnd(), at = open ? null : [...t.matchAll(/[.!?\u2026]["')\]*_\u201d\u2019]*(?=\s)|[\u3002\uff01\uff1f]|[.!?]["')\]*_\u201d\u2019]*$/g)].at(-1);
+  return `${open ? `${t}\n\`\`\`` : at ? t.slice(0, at.index + at[0].length) : t}\n\n${GO_ON}`;
+}
 /** What the conversation (channels/conversations.ts) does with a turn that is spoken. */
-export const LIVE = { maxTokens: 700,
+/** How long a spoken answer may get at the most, about twenty minutes of speech: only so that a model that runs away ends. What keeps answers short is the words below. */
+export const LIVE = { maxTokens: 4000,
   /** Instead of the words about how a chat looks. */
-  words: ' This is a live conversation: your answer is spoken aloud while you write it, and the person hears it and does not read it. Talk the way people talk: a few short sentences, the most important thing first, in the language the person speaks. No lists, no headings, no tables, no emoji, and no code or web addresses unless the person asks for them. You may ask a short question back. What the person said was written down by a machine, so a word may be wrong: go by what they most likely mean, and ask when it matters. A web address in their words is the one they chose on the screen, when it was not clear. ' + PAGES,
+  words: ' This is a live conversation: your answer is spoken aloud while you write it, and the person hears it and does not read it. Talk the way people talk: a few short sentences, the most important thing first, in the language the person speaks. Only when they ask for more, for details or for depth, say as much as that needs, and come to an end by yourself. No lists, no headings, no tables, no emoji, and no code or web addresses unless the person asks for them. You may ask a short question back. What the person said was written down by a machine, so a word may be wrong: go by what they most likely mean, and ask when it matters. A web address in their words is the one they chose on the screen, when it was not clear. ' + PAGES,
   web: ' When the answer may have changed lately or you are not certain, use the tool look_up first, if you have it. Say what the pages say, and name the site in a word or two instead of its address. Never say that you looked something up or checked it when you did not.' };
 /** The same for work in the Workspace, where a request can change files and run commands. */
 export const WORK_WORDS = ' This is a live conversation: the person talks to you, and what you write in your answer is spoken aloud to them. Talk the way people talk, in the language the person speaks. Before you change, make or run something, say in one short sentence what you are going to do, and then do it with your tools. Say nothing between the steps. When the work is finished, say in two or three short sentences what you did, what you tried and what is still open. No lists, no headings, no tables, no emoji, and no code, paths or web addresses in what you say: those stand on the screen. What the person said was written down by a machine, so a word may be wrong: go by what they most likely mean. When you cannot tell what is wanted and a wrong guess would change files for nothing, change nothing and ask one short question instead. A web address in their words is the one they chose on the screen, when it was not clear. ' + PAGES;

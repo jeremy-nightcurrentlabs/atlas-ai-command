@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
-import { Growing, LiveTurn, MOST_PIECE, NOTHING, type LiveEvent } from '../src/core/home/live.ts';
+import { endWell, Growing, LiveTurn, MOST_PIECE, NOTHING, type LiveEvent } from '../src/core/home/live.ts';
 import { openAiChat } from '../src/core/brains/openaiStyle.ts';
 import { makeRig, sleep, tmpDir, until, type Rig } from './helpers.ts';
 // @ts-expect-error a page of the screens, without types
@@ -88,7 +88,7 @@ async function listen(rig: Rig) {
   const of = (turn: string) => got.filter(e => e.turn === turn).map(({ at: _, turn: _t, ...e }) => e);
   return { got, of, close: () => stop.abort(), done: async (turn: string) => { await until(() => got.some(e => e.turn === turn && e.done), 10_000, 'the end of the turn'); return of(turn); } };
 }
-type Say = { text?: string; call?: { name: string; args: unknown }; wait?: number; fail?: number };
+type Say = { full?: boolean; text?: string; call?: { name: string; args: unknown }; wait?: number; fail?: number };
 /** A pretend Ollama that says what the test wrote down for it, one answer after the other. */
 async function talker(rig: Rig, name = 'Talker') {
   const asked: any[] = [], script: Say[][] = [], open = { n: 0 };
@@ -98,7 +98,7 @@ async function talker(rig: Rig, name = 'Talker') {
     if (steps[0].fail) { s.writeHead(steps[0].fail); return s.end('{}'); }
     s.writeHead(200, { 'Content-Type': 'application/x-ndjson' }); s.flushHeaders();
     for (const x of steps) { for (const end = Date.now() + (x.wait ?? 0); Date.now() < end && !gone;) await sleep(20); if (gone) return; if (x.text) for (const w of x.text.match(/\S+\s*|\s+/g) ?? []) { s.write(JSON.stringify({ message: { content: w } }) + '\n'); await sleep(2); if (gone) return; } if (x.call) s.write(JSON.stringify({ message: { content: '', tool_calls: [{ function: { name: x.call.name, arguments: x.call.args } }] } }) + '\n'); }
-    s.end(JSON.stringify({ message: { content: '' }, done: true, done_reason: 'stop', prompt_eval_count: 5, eval_count: 5 }) + '\n');
+    s.end(JSON.stringify({ message: { content: '' }, done: true, done_reason: steps.some(x => x.full) ? 'length' : 'stop', prompt_eval_count: 5, eval_count: 5 }) + '\n');
   });
   await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
   const id = rig.core.brains.add({ name, kind: 'ollama', config: { url: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, model: 'pretend', vramEstimateMb: 100 } }).row.id;
@@ -117,7 +117,7 @@ test('an answer is said while it is still being written, and the model is told t
     const mine = ear.got.filter(e => e.turn === r.body.turn); assert.ok(mine[0].at < mine.at(-1).at - 300, 'the first piece came long before the end'); assert.ok(mine[0].at - from < 1500);
     // The chat has it as it was written, once.
     assert.deepEqual(await chat(call), ['you: Is the shop open on Friday?', 'atlas: Yes, it is. The shop opens at **9 a.m.** on Friday. See [the page](https://a.example/x) for more. Shall I remind you?']);
-    const q = ai.asked[0]; assert.equal(q.think, false); assert.equal(q.options.num_predict, 700); assert.match(q.messages[0].content, /spoken aloud/); assert.ok(!/simple lists or code blocks|with the link/.test(q.messages[0].content));
+    const q = ai.asked[0]; assert.equal(q.think, false); assert.equal(q.options.num_predict, 4000); assert.match(q.messages[0].content, /spoken aloud/); assert.ok(!/simple lists or code blocks|with the link/.test(q.messages[0].content));
     // The next one knows the talk. A typed question is as before.
     ai.script.splice(0, 9, [{ text: 'All right.' }]); await ear.done((await call('/api/home/say', live('Please do.'))).body.turn); assert.deepEqual(ai.asked[1].messages.slice(1).map((m: any) => m.role), ['user', 'assistant', 'user']); assert.match(ai.asked[1].messages[2].content, /9 a\.m\./);
     const n = ear.got.length; await call('/api/home/say', { text: 'And typed?' }); await until(async () => (await chat(call)).length === 6); assert.equal(ai.asked[2].think, undefined); assert.equal(ai.asked[2].options?.num_predict, undefined); assert.match(ai.asked[2].messages[0].content, /This is a chat/); assert.equal(ear.got.length, n, 'nothing of it is spoken');
@@ -260,4 +260,17 @@ test('a model whose template refuses what it is told about thinking still answer
     no = k => !!k; assert.equal(await say(), 'Hello.'); assert.equal(asked.length, 3);
     no = () => true; await assert.rejects(say(), /code 500/); assert.equal(asked.length, 3, 'it ends'); other = true; await assert.rejects(say(), /code 500/); assert.equal(asked.length, 1, 'another fault is not asked about again');
   } finally { srv.close(); }
+});
+
+test('an answer that runs out of room ends with a whole sentence and asks whether to go on, on Try it and on Home', async () => {
+  const more = 'There is more to say about this. Shall I go on?';
+  assert.equal(endWell('It costs 3.5 dollars. It runs on a 37 GB model on a'), `It costs 3.5 dollars.\n\n${more}`); assert.equal(endWell('All of it. Is it "good?" Yes!'), `All of it. Is it "good?" Yes!\n\n${more}`); assert.equal(endWell('no end yet'), `no end yet\n\n${more}`); assert.equal(endWell('See:\n```\na. b'), `See:\n\`\`\`\na. b\n\`\`\`\n\n${more}`);
+  const rig = await makeRig(), call = api(rig), ear = await listen(rig), ai = await talker(rig), cut = { text: 'It runs on Windows. It is free. It was tried with a big model on a', full: true };
+  try {
+    ai.script.push([cut], [cut], [{ text: 'Short.' }]); const a = (await call('/api/chat', { brainId: ai.id, live: true, messages: [{ role: 'user', content: 'Tell me more.' }] })).body, b = (await call('/api/home/say', live('Tell me more.'))).body;
+    for (const turn of [a.turn, b.turn]) { const l = (await ear.done(turn)).filter((e: any) => e.text).map((e: any) => e.text).join(' '); assert.equal(l, `It runs on Windows. It is free. ${more}`, 'nothing twice, and no half sentence'); }
+    assert.equal(rig.core.jobs.get(a.id)?.partial, `It runs on Windows. It is free.\n\n${more}`);
+    // Typed, an answer stays as the model wrote it.
+    ai.script.splice(0, 9, [cut]); const c = (await call('/api/chat', { brainId: ai.id, messages: [{ role: 'user', content: 'Tell me more.' }] })).body; await until(() => !!rig.core.jobs.get(c.id)?.result); assert.equal(rig.core.jobs.get(c.id)?.partial, cut.text);
+  } finally { ear.close(); ai.close(); await rig.close(); }
 });

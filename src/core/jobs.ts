@@ -1,5 +1,6 @@
 // The life of each job: waiting, running, paused, finished. Writes the usage record.
 // A checkpoint (the request and the words so far) is kept only while a job is unfinished.
+import { endWell } from './home/live.ts';
 import { ACCESS, ACCESS_TOOL, mayAsk } from './access.ts';
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
@@ -828,7 +829,7 @@ export class Jobs extends EventEmitter {
             try {
               await brain.chat!({ messages: sent, partial: job.partial, think: plain ? false : job.think, effort: job.effort,
                 // An answer that is kept short gets more room when a model thinks all the same, or wrote a tool request that did not fit.
-                maxTokens: job.maxTokens && job.think === false && (ran || job.cuts) ? job.maxTokens * 6 : job.maxTokens, temperature: job.temperature, seed: job.seed,
+                maxTokens: job.maxTokens && job.think === false && (ran || job.cuts) ? Math.max(job.maxTokens, Math.min(job.maxTokens * 6, 6000)) : job.maxTokens, temperature: job.temperature, seed: job.seed,
                 tools: specs.length ? specs : undefined }, {
                 signal: AbortSignal.any([ac.signal, enough.signal]), engineUrl: grant.engineUrl, ...this.toOther(job, brain),
                 onWriting: () => { if (Date.now() - beat > 1000) { beat = Date.now(); job.wrote = (job.wrote ?? 0) + 1; this.emit('job', job); } },
@@ -923,6 +924,8 @@ export class Jobs extends EventEmitter {
               // Work that used up its steps is looked at too: it needs that most. Not once more after the steps for the repair.
               const look = job.partial && !full && (job.toolSteps < most || !job.room) ? this.d.check?.(job, toolCtx) : null;
               if (!look) {
+                // Spoken, and out of room in the middle of a sentence. The steps of a plan are read by Atlas, so nothing is added there.
+                if (full && job.partial && (job.aloud || (job.opens && job.think === false)) && !job.flowId) job.partial = endWell(job.partial);
                 if (job.verdict === 'problems') note(STILL);
                 stands();
                 const open = this.openLines(job); if (open) note(open);
