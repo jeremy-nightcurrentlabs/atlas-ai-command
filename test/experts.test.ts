@@ -2,11 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { FakeGpu, FAKE, finished, makeRig, PretendSupervisor, ROOT, sleep, tmpDir, until } from './helpers.ts';
 import { readGguf } from '../src/core/engines/gguf.ts';
 import { bareMb, expertsOf, fullMb, guessExperts, splitArgs, type Experts } from '../src/core/experts.ts';
 import { fitOf, needMb, type Hardware } from '../src/core/catalog.ts';
+import { readCommit } from '../src/core/commit.ts';
 import { makeBrain } from '../src/core/brains/adapters.ts';
 import { Governor } from '../src/core/governor.ts';
 import type { EngineSpec } from '../src/core/engines/supervisor.ts';
@@ -112,11 +114,11 @@ class Sharing extends PretendSupervisor {
   }
 }
 const small: Experts = { expertsMb: 9000, tableMb: 0, inputMb: 100, restMb: 900, share: 0.03 };
-function rig(o: { mayShare?: boolean; totalMb?: number; whyStopped?: () => 'card' | 'memory' | null } = {}) {
+function rig(o: { mayShare?: boolean; totalMb?: number; whyStopped?: () => 'card' | 'memory' | null; big?: Record<string, any>; commitFreeMb?: () => Promise<number | undefined> } = {}) {
   const gpu = new FakeGpu(o.totalMb ?? 8000), sup = new Sharing(gpu), memory = new Map<string, number>();
   const cfg = (vram: number, more = {}) => ({ engineCmd: ['x', '--vram', String(vram)], vramEstimateMb: vram, ...more });
-  const brains = new Map([['big', cfg(0, { experts: small, engineCmd: ['x'] })], ['plain', cfg(3000)], ['huge', cfg(9000)]].map(([id, config]) => [id, makeBrain({ id, name: id, kind: 'builtin-text', config } as any)]));
-  const gov = new Governor({ gpu, supervisor: sup, env: { resolveExe: async () => 'x', logDir: '.' }, brain: id => brains.get(id as any), mayShare: () => o.mayShare !== false, whyStopped: o.whyStopped,
+  const brains = new Map([['big', o.big ?? cfg(0, { experts: small, engineCmd: ['x'] })], ['plain', cfg(3000)], ['huge', cfg(9000)]].map(([id, config]) => [id, makeBrain({ id, name: id, kind: 'builtin-text', config } as any)]));
+  const gov = new Governor({ gpu, supervisor: sup, env: { resolveExe: async () => 'x', logDir: '.' }, brain: id => brains.get(id as any), mayShare: () => o.mayShare !== false, whyStopped: o.whyStopped, commitFreeMb: o.commitFreeMb,
     remembered: id => memory.get(id), remember: (id, mb) => { memory.set(id, mb); }, opts: { settleMs: 5, idleUnloadMs: 0, marginMb: 300 } });
   let n = 0; const get = (brainId: string) => gov.acquire({ id: 't' + n++, brainId, userId: 'owner', priority: 5 });
   return { gpu, sup, gov, memory, get };
@@ -213,4 +215,37 @@ test('unloading between two tries ends it, and nothing is left running when the 
   const go = f.sup.start.bind(f.sup); f.sup.start = async (s, sig) => { const p = await go(s, sig); broken = true; return p; };
   f.gpu.measure = async () => { if (broken) throw new Error('no reading'); return was(); };
   await assert.rejects(f.get('big')); assert.equal(f.sup.live.size, 0); broken = false; await f.gov.shutdown();
+});
+
+// Mistral 5 Nano on a 16 GB card: added with a size of its own, so nobody wrote down what its memory costs.
+test('a model added with a size of its own is placed by what its file says, not by a guess that is several times too high', async () => {
+  const dir = tmpDir('experts'), file = path.join(dir, 'm.gguf'), eyes = path.join(dir, 'eyes.gguf');
+  const say = (kvHeads: number) => [...moe(), kv('tiny.attention.head_count', 4, u32(8)), kv('tiny.attention.head_count_kv', 4, u32(kvHeads)), kv('tiny.attention.key_length', 4, u32(128)), kv('tiny.attention.value_length', 4, u32(128))];
+  const write = (kvHeads: number) => { const h = head([['token_embd.weight', 500 * M], ['blk.0.ffn_up_exps.weight', 45_696 * M], ['output.weight', 5203 * M]], say(kvHeads)); fs.writeFileSync(file, h.start); fs.truncateSync(file, h.whole); };
+  write(8); fs.writeFileSync(eyes, ''); fs.truncateSync(eyes, 878 * M);
+  assert.equal(readGguf(file).kvMb, 8);
+  const big = { modelPath: file, mmprojPath: eyes, ctx: 98_304, ctxAuto: false };
+  const start = async (freeMb: number, more = {}, refuse = 0) => {
+    const r = rig({ totalMb: 16_376, big: { ...big, ...more } }); r.gpu.externalMb = 16_376 - freeMb; r.sup.refuse = refuse;
+    try { (await r.get('big')).release(); return r.sup.specs; } finally { await r.gov.shutdown(); }
+  };
+  const first = await start(14_700); assert.match(first[0], /--fit-target 2048/, 'room stays for the part that reads pictures'); assert.deepEqual(first.map(way), ['cache']);
+  assert.match(first[0], /-c 98304 .*--ctx-checkpoints 4/, 'the size the owner chose stays');
+  assert.deepEqual((await start(14_700, {}, 1)).map(way), ['cache', 'layers'], 'a start that fails still falls back');
+  assert.deepEqual((await start(14_700, {}, 2)).map(way), ['cache', 'layers', 'memory']);
+  assert.deepEqual((await start(10_000, { kvMb: 8 })).map(way), ['memory'], 'little room: the careful way, as before');
+  // Whether it runs at all is not judged more boldly than before, and a figure in the settings counts.
+  const split = (c: object) => makeBrain({ id: 'x', name: 'x', kind: 'builtin-text', config: { ...big, ...c } } as any).split!()!;
+  assert.equal(split({}).leastMb, split({ kvMb: 45 }).leastMb); assert.equal(split({}).goodMb, split({ kvMb: 12 }).goodMb);
+  write(0); assert.equal(readGguf(file).kvMb, undefined); assert.equal(split({}).goodMb, split({ kvMb: 45 }).goodMb, 'a file that says nothing');
+});
+
+test('experts are not locked in ordinary memory when Windows could then promise nothing more to other programs', async () => {
+  const MISTRAL: Experts = { expertsMb: 45_696, tableMb: 0, inputMb: 500, restMb: 5203, share: 0.03 };
+  const locks = (ramFreeMb: number, commitFreeMb?: number) => !splitArgs(MISTRAL, { step: 0, keepFreeMb: 1024, ramFreeMb, commitFreeMb }).includes('mmap');
+  assert.equal(locks(56_200), true, 'Linux and macOS: as before'); assert.equal(locks(56_200, 51_700), false, '5 GB free, and 0.4 left to promise'); assert.equal(locks(56_200, 70_000), true); assert.equal(locks(50_000, 90_000), false);
+  assert.equal(readCommit('67993600\r\n'), 66_400); assert.equal(readCommit(''), 0); assert.equal(readCommit('Access denied'), 0);
+  // The Governor asks before it loads, and what goes on the card counts too. No answer means the careful way.
+  const way = async (mb: number | undefined) => { const r = rig({ commitFreeMb: async () => mb }); const was = os.freemem; os.freemem = () => 60_000 * M; try { (await r.get('big')).release(); return r.sup.specs[0]; } finally { os.freemem = was; await r.gov.shutdown(); } };
+  assert.match(await way(0), /--load-mode mmap/); assert.match(await way(34_000), /--load-mode mmap/, 'enough only when the card is not counted'); assert.doesNotMatch(await way(60_000), /mmap/); assert.doesNotMatch(await way(undefined), /mmap/);
 });

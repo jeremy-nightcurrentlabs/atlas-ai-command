@@ -64,6 +64,8 @@ export type GovernorDeps = {
   askOthersToUnload?: (busyBrainIds: string[]) => Promise<number>;
   /** The owner's choice: may a model use ordinary memory next to the graphics card? */
   mayShare?: () => boolean;
+  /** What Windows can still promise to programs, in MB. Undefined where that does not matter. See commit.ts. */
+  commitFreeMb?: () => Promise<number | undefined>;
   /** An engine stopped by itself. True when a safer setting was found for it, so the same way may be tried again. */
   crashed?: (brainId: string) => boolean;
   /** What the engine's own log says about why it stopped: the card gave up, or the card had no room. */
@@ -469,9 +471,10 @@ export class Governor extends EventEmitter {
         const from = !sp ? 0 : Math.max(kept, !before.exact ? 1 : before.freeMb - shareMb! - this.opts.marginMb < sp.goodMb ? 2 : 0);
         if (sp && sp.ramMb > ramFreeMb) this.note(`${brain.row.name} needs about ${mb(sp.ramMb)} MB of ordinary memory and ${mb(ramFreeMb)} MB is free. It will be slow until other programs are closed.`);
         let step = from, once = false;
+        const commit = shared ? await this.d.commitFreeMb?.() : undefined;
         if (wideMb) borrowed = await this.d.borrow!(brain, wideMb, before.freeMb - this.opts.marginMb, lease.abort!.signal);
         for (;;) {
-          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(LOAD_FREE_MB, this.opts.marginMb) + shareMb, ramFreeMb } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
+          const spec = await (this.d.brain(id) ?? brain).engineSpec!(this.d.env, shared ? { step, keepFreeMb: Math.max(LOAD_FREE_MB, this.opts.marginMb) + shareMb, ramFreeMb, ...(commit === undefined ? {} : { commitFreeMb: commit - before.freeMb }) } : undefined, borrowed ? { step, ...borrowed.wide } : undefined);
           try { proc = await this.d.supervisor.start(spec, lease.abort!.signal); break; } catch (e) {
             if (borrowed && !borrowed.alive) throw new Error(borrowed.why || 'another PC left');
             if (!(shared || borrowed) || !(e as any).stoppedLoading || lease.abort!.signal.aborted) throw e;
