@@ -398,7 +398,7 @@ export function makePictures(o) {
           p.photo ? h('p', { text: 'This picture is of a real person, so Atlas does not make up a face. Put their own photo here.' }) : null,
           write
             ? null
-            : h('p', { class: 'note', text: 'This workspace is look only. To change its pictures, press Change at the top.' }),
+            : h('p', { class: 'note', text: 'Atlas may only read here. To change files, press Permissions above.' }),
           write && p.photo ? h('div', { class: 'row wrap' }, mine) : null,
           h('div', { class: 'field' }, h('label', { for: 'wp-shows', text: real ? 'What belongs here' : 'What the picture shows' }), area),
           write
@@ -444,7 +444,7 @@ export function makePictures(o) {
     else if (p) swap(el, one(p));
     else if (now.pictures.length) swap(el, grid());
     else if (now.models.length)
-      swap(el, blank('picture', 'No pictures yet', o.write() ? 'When you ask for a page or an app, Atlas has its pictures made here on your PC and shows them in this tab.' : 'This workspace is look only. To have pictures made, press Change at the top.', o.write() ? button('primary', 'pictures-ask', 'wand', 'Ask for pictures', () => o.ask('Give this project fitting pictures, and put them where they belong.')) : null));
+      swap(el, blank('picture', 'No pictures yet', o.write() ? 'When you ask for a page or an app, Atlas has its pictures made here on your PC and shows them in this tab.' : 'Atlas may only read here. To let it build here, press Permissions at the top.', o.write() ? button('primary', 'pictures-ask', 'wand', 'Ask for pictures', () => o.ask('Give this project fitting pictures, and put them where they belong.')) : null));
     else
       swap(el, blank('picture', 'No picture model yet', 'There is no model on this PC that can make pictures. Atlas offers you one when a project needs pictures, or you can choose one yourself.', h('a', { class: 'btn small primary', href: '#/models' }, label('models', 'Open the Models screen', 15))));
     if (at?.dataset.key) {
