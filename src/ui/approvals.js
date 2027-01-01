@@ -200,9 +200,11 @@ const bare = t => String(t || '').trim().replace(/\.$/, '').toLowerCase();
 /** Who is asking: Atlas, or a model that runs on another PC. */
 const asker = a => (a.remote ? `The model on ${a.remote}` : 'Atlas');
 
+/** The question to turn on what is off (access.ts). */
+const ACCESS = 'ask_for_tools';
 /** Where nothing longer than this once can be allowed, the safeguard that makes Atlas ask may still be lifted for a while. */
 function liftPart(a) {
-  if (a.scopes?.length || a.space === 'home:pc') return null;      // a lifted safeguard does not count in Home (guards.ts)
+  if (a.scopes?.length || a.space === 'home:pc' || a.tool === ACCESS) return null;      // a lifted safeguard does not count in Home (guards.ts)
   if (!tools) { loadTools(); return null; }
   if (tools?.tools?.find(t => t.name === a.tool)?.neverFree) return null;      // it asks each time, whatever is lifted
   const own = a.risk === 'run' || tools?.tools?.find(t => t.name === a.tool)?.alwaysAsk ? 'askRun' : 'ask';
@@ -246,7 +248,7 @@ function draw(list, a = shown, asleep = false) {
   const buttons = [
     btn('approval-no', 'approval-no', 'cross', 'No', () => answer(a, false)),
     // Yes is an outline, in the risk colour for a program or the internet. It is never the filled main button.
-    btn(strong ? `approval-yes outline-${risk}` : 'approval-yes', 'approval-once', 'check', a.reads ? 'Yes, for this answer' : 'Yes, once', () => answer(a, true)),
+    btn(strong ? `approval-yes outline-${risk}` : 'approval-yes', 'approval-once', 'check', a.reads ? 'Yes, for this answer' : a.tool === ACCESS ? 'Yes, turn it on' : 'Yes, once', () => answer(a, true)),
     ...scopes.map(s => {
       const b = btn('approval-more', `approval-${s.id}`, '', MORE[s.id].button, () => { if (!strong || b.dataset.sure) answer(a, true, s.id); else makeSure(b, s); });
       b.setAttribute('aria-describedby', `approval-what-${s.id}`);

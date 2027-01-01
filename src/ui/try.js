@@ -54,7 +54,7 @@ export function init(el, l) {
   els.stop = h('button', { type: 'button', class: 'btn small danger-outline', 'data-key': 'chat-stop', hidden: true, onclick: stopChat }, icon('stop', 14), h('span', { text: 'Stop' }));
   els.clear = h('button', { type: 'button', class: 'btn small', hidden: true, 'data-key': 'chat-new', onclick: newChat }, icon('plus', 16), h('span', { text: 'New conversation' }));
   els.pace = paceLine(l);
-  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => { useTools = e.target.checked; window.atlasKeep.set('atlas.tools.try', useTools ? '1' : ''); showTools(); } });
+  els.useTools = h('input', { type: 'checkbox', id: 'chat-tools', 'data-key': 'chat-tools', checked: useTools, onchange: e => setTools(e.target.checked) });
   els.useTools.setAttribute('aria-describedby', 'chat-tools-sub');
   els.useToolsSub = h('p', { id: 'chat-tools-sub', class: 'composer-note' });
   els.toolsOff = h('div', { hidden: true });
@@ -63,6 +63,7 @@ export function init(el, l) {
 
   talk = liveTalk({ key: 'try', here: () => location.hash === '#/try' && els.mode === 'answer', say: sayAloud, asks: () => (live.state?.approvals || []).some(a => a.space === 'dashboard'),
     keep: words => { els.input.value = [els.input.value.trim(), words].filter(Boolean).join(' '); }, cover: on => { els.form.hidden = on; },
+    tools: { on: () => useTools, off: () => live.state?.toolsOn === false, set: setTools },
     goes: () => { const b = (live.state?.brains || []).find(x => x.id === chat.brainId); return b?.online ? { name: b.name, away: 'web' } : b?.pool ? { name: b.name, away: 'pc' } : null; } }, l);
   els.form = h('form', { class: 'try-form', onsubmit: e => { e.preventDefault(); sendChat(); } },
     h('div', { class: 'composer' },
@@ -144,6 +145,7 @@ function setMode(to, chosen = false) {
 
 const showClear = () => { els.clear.hidden = els.mode !== 'answer' || !chat.turns.length; };
 
+function setTools(yes) { useTools = els.useTools.checked = yes; window.atlasKeep.set('atlas.tools.try', yes ? '1' : ''); showTools(); }
 /** What the choice "Let Atlas use tools" means, in one line under the box while it is on, or why it cannot be turned on. */
 function showTools() {
   const off = live.state?.toolsOn === false;
@@ -183,6 +185,7 @@ function setPicDefaults() {
 }
 
 function onState(st) {
+  const now = chat.jobId && st.jobs?.find(j => j.id === chat.jobId); if (now?.granted && !useTools) setTools(true);
   const texters = st.brains.filter(b => b.caps?.text);
   const drawers = st.brains.filter(b => b.caps?.image);
   const hadBrain = !!chat.brainId;
@@ -242,7 +245,7 @@ async function send(text, aloud = false) {
   try {
     const note = withFiles ? await filesNote(withFiles.jobId, withFiles.files) : '';
     const messages = told.map(t => ({ role: t.role, content: t === withFiles ? t.content + note : t.content }));
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: chat.brainId, messages, ...(useTools && live.state?.toolsOn !== false ? { tools: true } : {}), mayAsk: true, ...(aloud ? { live: true } : {}) }, ...(aloud ? { noPin: true } : {}) });
     turn.jobId = job.id; chat.jobId = job.id; chat.stopSince = Date.now();
     els.pace.follow(job.id);
     if (!streams.has(job.id)) streams.set(job.id, '');
@@ -293,6 +296,7 @@ function onFinished(j) {
   if (j.kind === 'video') return;                 // see video.js
   const turn = chat.turns.find(t => t.jobId === j.id);
   if (!turn) return;
+  if (j.granted && !useTools) setTools(true);          // the person said yes to it in the conversation
   const words = j.text ?? streams.get(j.id) ?? '';
   turn.files = j.files || [];
   turn.content = words || (turn.files.length && j.result === 'ok' ? 'Here is what you asked for.' : '');

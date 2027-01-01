@@ -340,7 +340,7 @@ export class Conversations {
       ...turns(errand ?? { words: text }).map((m, i, all) => (i < all.length - 1 ? m : { ...m, content: after(history.at(-1), m.content), ...(pics.length ? { images: pics } : {}), ...(papers.length ? { papers } : {}), ...(talk?.theirs ? { theirs: true } : {}) })),
     ];
     let job: Job;
-    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages, ...(spoken ? { think: false, maxTokens: LIVE.maxTokens, loaded: true } : {}),
+    try { job = this.core.jobs.submitText({ userId: person.id, space, brainId: brain?.row.id ?? 'auto', messages, ...(spoken ? { think: false, maxTokens: LIVE.maxTokens, loaded: true, opens: true } : {}), ...(space === 'home:pc' && !errand && this.core.people.isOwner(person.id) ? { mayAsk: true } : {}),
       // What strangers wrote may stand in an earlier answer. Only the owner can be asked about it: for anybody else a question is a no.
       heard: errand?.outside || (this.core.people.isOwner(person.id) && history.some(x => x.heard) ? 'earlier' : errand?.outside),
       // In a room that is not encrypted the chat server could write a message in the owner's name, so the owner's own tools stay out of reach there.

@@ -36,9 +36,10 @@ function shape() {
  * Joins a chat (Home, or the Workspace): gives back the button that begins, and the panel over the box. key: its name on the screen.
  * here(): is the chat in sight?; say(words): sends them and gives what the core answers; asks(): is a question to the owner open?;
  * keep(words): puts words in the box; cover(on): the panel takes the place of the box, or gives it back; goes(): { name, away } of what answers when that is not on this PC.
+ * tools: only where the person chooses whether Atlas may use tools: { on(), off(): is it off for all of Atlas?, set(yes) }.
  * work: only where answers are work that may take long, see Talk. { add(words): more for what is running; halt(): stops what runs there and says whether it did; runs(): does something run?; waits(): does a plan or a question wait for words?; place(): where the words belong, given back with each of them }
  */
-export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, goes = () => voiceView()?.answers, work = null }, live) {
+export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, goes = () => voiceView()?.answers, tools = null, work = null }, live) {
   let chooser = null, byItself = false, pickLink = false, dead = false, mode = '', trouble = '', talk = null, mouth = null, mic = null, run = null, hint = '', skip = false, drawn = '', line = Promise.resolve(), frame = 0, loud = 0, shown = 0, own = true;
   const hearing = new Map(), held = () => (live.state?.switch?.state ?? 'open') !== 'open', wants = () => needs(voiceView(), { ownVoice: !!voice() && voices().length > 0, lang: locale() ?? 'en' });
   const btn = (key, words, fn, { ico, cls = '' } = {}) => h('button', { type: 'button', class: `btn ${cls}`, 'data-key': key, onclick: fn }, ico ? icon(ico, 16) : null, h('span', { text: words }));
@@ -47,11 +48,13 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
   const pic = shape(), title = h('p', { class: 'live-title', role: 'status' }), says = h('p', { class: 'live-says' }), onAir = h('p', { class: 'live-air' }, h('i', { 'aria-hidden': 'true' }), h('span')), note = h('p', { class: 'live-note', role: 'alert' }), where = h('p', { class: 'live-where' });
   const micName = h('span', { class: 'live-mic-name', translate: 'no' }), micBar = h('span', { class: 'mic-bar', 'aria-hidden': 'true' }, h('i')), micRow = h('button', { type: 'button', class: 'live-mic', 'data-key': 'live-mic', title: 'Choose another microphone', onclick: () => (chooser && !chooser.voices ? pickDone() : pick()) }, icon('mic', 15), micName, micBar, h('span', { class: 'live-mic-do', text: 'Change' })), choose = h('div', { class: 'live-choose', hidden: true }), siteBox = h('div', { class: 'live-choose', hidden: true });
   const whoName = h('span', { class: 'live-mic-name', translate: 'no' }), whoRow = h('button', { type: 'button', class: 'live-mic', 'data-key': 'live-who', title: 'Choose another voice', onclick: () => (chooser?.voices ? pickDone() : pickVoice()) }, icon('speaker', 15), whoName, h('span', { class: 'live-mic-do', text: 'Change' }));
+  const toolDo = h('span', { class: 'live-mic-do' }), toolRow = h('button', { type: 'button', class: 'live-mic', role: 'switch', 'data-key': 'live-tools', title: 'It can then open websites, set reminders and more. It asks you before it changes, sends or runs anything.', hidden: true,
+    onclick: () => { if (tools.off()) location.hash = '#/tools'; else tools.set(!tools.on()); draw(); } }, icon('tools', 15), h('span', { class: 'live-mic-name', text: 'Let Atlas use tools' }), toolDo);
   /** Does work go on that the person may want to stop? */
   const runs = () => !!work && (!!(talk?.turn && !talk.turn.done) || !!talk?.sending || work.runs());
   const halt = async () => { const t = talk; try { if (await work.halt() && talk === t) t?.say('Stopped.', true); } catch (e) { if (t) t.trouble = e.message; } draw(); };
   const mute = btn('live-mute', '', () => { talk?.mute(!talk.muted); draw(); }), cut = btn('live-cut', '', () => { if (runs()) talk?.haltWork(); else talk?.interrupt(); draw(); }), end = btn('live-end', 'End', () => finish(), { ico: 'cross', cls: 'danger-outline' });
-  const stage = h('div', { class: 'live-stage' }, pic.el, h('div', { class: 'live-words' }, h('div', { class: 'live-head' }, title, onAir), says, siteBox, note, micRow, whoRow, choose, where), h('div', { class: 'live-acts' }, mute, cut, end));
+  const stage = h('div', { class: 'live-stage' }, pic.el, h('div', { class: 'live-words' }, h('div', { class: 'live-head' }, title, onAir), says, siteBox, note, micRow, whoRow, toolRow, choose, where), h('div', { class: 'live-acts' }, mute, cut, end));
   const panel = h('section', { class: 'live-talk', hidden: true, 'aria-label': 'Live conversation' });
 
   // ---------------- beginning and ending
@@ -152,7 +155,7 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
   function draw() {
     // A question takes the place of everything, and no microphone is open then.
     if (chooser && talk?.phase === 'asks') { pickDone(); return; }
-    const w = mode === 'setup' ? wants() : null, v = voiceView(), key = JSON.stringify([mode, trouble, talk && [talk.phase, talk.you, talk.atlas, talk.trouble, talk.muted, talk.busy, !!talk.turn?.working, hint, !!mic, mic?.name, dead, !!chooser, !!chooser?.voices, asked?.options, voiceName(), runs()], goes(), w && [w, v?.own, v?.talker, v?.mayGet]]); if (key === drawn) return; drawn = key;
+    const w = mode === 'setup' ? wants() : null, v = voiceView(), key = JSON.stringify([mode, trouble, talk && [talk.phase, talk.you, talk.atlas, talk.trouble, talk.muted, talk.busy, !!talk.turn?.working, hint, !!mic, mic?.name, dead, !!chooser, !!chooser?.voices, asked?.options, voiceName(), runs(), tools?.on(), tools?.off()], goes(), w && [w, v?.own, v?.talker, v?.mayGet]]); if (key === drawn) return; drawn = key;
     panel.hidden = !mode; panel.classList.toggle('on', mode === 'live'); if (!mode) { swap(panel); return; }
     if (mode === 'live') { if (stage.parentNode !== panel) swap(panel, stage); drawTalk(); return; }
     const close = h('button', { type: 'button', class: 'home-file-off', 'aria-label': 'Close', title: 'Close', 'data-key': 'live-close', onclick: finish }, icon('cross', 14));
@@ -173,6 +176,7 @@ export function liveTalk({ key: where4 = 'home', here, say, asks, keep, cover, g
     swap(says, text ? [h('span', { class: 'live-who', text: mine ? 'You' : 'Atlas' }), h('span', { dir: 'auto', translate: 'no', text })] : h('span', { class: 'live-help', text: chooser ? 'What you say now is not sent.' : which4 ? 'Press it, say "yes" or "the second one", or say it again.' : help })); says.classList.toggle('mine', !!mine);
     const a = goesTo(); where.textContent = a; where.hidden = !a;
     micRow.hidden = !mic || !!chooser?.voices || !!which4; micName.textContent = mic?.name || 'Microphone'; const open4 = [!!chooser && !chooser.voices, !!chooser?.voices]; for (const [i, row] of [micRow, whoRow].entries()) { row.setAttribute('aria-expanded', String(open4[i])); row.lastChild.textContent = open4[i] ? 'Done' : 'Change'; } whoName.textContent = voiceName(); whoRow.hidden = !mic || !whoName.textContent || (!!chooser && !chooser.voices) || !!which4;
+    toolRow.hidden = !tools || !mic || !!chooser || !!which4; if (tools) { const off4 = tools.off(), on4 = !off4 && tools.on(); toolRow.setAttribute('aria-checked', String(on4)); toolDo.textContent = off4 ? 'Off for all of Atlas' : on4 ? 'On' : 'Off'; }
     const none = dead && !talk.muted && p !== 'asks' ? MIC.dead(mic?.name) : ''; note.classList.toggle('bad', !!none);
     note.textContent = none || talk.trouble || hint; note.hidden = !note.textContent;
     const off = !chooser && (talk.muted || p === 'asks' || !mic); onAir.classList.toggle('off', off); onAir.lastChild.textContent = off ? 'Microphone off' : 'Microphone on';

@@ -1531,7 +1531,7 @@ function flowContext(seen) {
 async function startWay(words, aloud = false) {
   const way = wayOf(st.ask.way), goal = words || way.goal, here = st.id, brainId = st.ask.brainId;
   if (!goal) { toast(`${way.hint} Type it first, then press Start.`); return; }
-  if (live.state?.toolsOn === false) { optionsOpen = true; renderAskForm(); toast('Tools are off for this PC. Atlas needs them for this. You can turn them on right here.', true); return; }
+  if (live.state?.toolsOn === false) return ask(goal, true, aloud, true);      // Atlas asks for them in the conversation
   handsOpen = true;
   try { if (!(await toolsAllowed())) { toast('Models on that PC may not work on your files. Choose another model under "Answered by".', true); return; } } finally { handsOpen = false; }
   if (st.id !== here || st.ask.brainId !== brainId || st.ask.jobId) return;
@@ -1672,7 +1672,7 @@ async function sayAloud(words, where) {
     if (saysGo(words) || isNod(words)) return { note: 'A spoken yes does not start a plan. Press "Go ahead" under the plan.' };
     if (!(await flows.again(plan, words, true))) throw new Error('The plan was not changed. You can read why on the screen.'); return { note: 'I change the plan. You will see it on the screen.' };
   }
-  if (st.ask.way && !askPics.count) { await startWay(words, true); if (where !== st.id) return {}; if (!st.ask.jobId) throw new Error('That was not started. You can read why on the screen.'); return { note: 'I am on it.' }; }
+  if (st.ask.way && !askPics.count) { const begun = await startWay(words, true); if (where !== st.id) return {}; if (begun) return { turn: begun }; if (!st.ask.jobId) throw new Error('That was not started. You can read why on the screen.'); return { note: 'I am on it.' }; }
   const turn = await ask(words, false, true); if (!turn) throw new Error('That was not sent. You can read why on the screen.'); return { turn };
 }
 /** "Stop" was said, or the button for it pressed, and this is not work that the conversation began. */
@@ -1764,7 +1764,7 @@ async function undoAnswer(turn, btn) {
 }
 
 /** plain: a question of its own, whatever way of working is chosen. aloud: it was spoken, and is answered aloud. Gives the turn of the conversation then. */
-async function ask(text, plain = false, aloud = false) {
+async function ask(text, plain = false, aloud = false, needsTools = false) {
   const words = text.trim();
   if (words && st.ask.jobId && st.ask.jobId !== 'starting') return addRemark(words);
   if (!plain && !st.ask.jobId && st.ask.brainId && !handsOpen) {
@@ -1813,7 +1813,7 @@ async function ask(text, plain = false, aloud = false) {
   askFollow.start();
   els.pace.start();
   try {
-    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), ...(useTools ? { tools: true, space: 'workspace', check: askCheck, after } : {}), ...(aloud ? { live: true, space: 'workspace' } : {}) } });
+    const job = await api('/api/chat', { method: 'POST', body: { brainId: st.ask.brainId, messages: [...messages, { role: 'user', content, ...(shots.length ? { images: shots } : {}) }], ...(st.id && !noHands ? { workspaceId: st.id } : {}), space: 'workspace', check: askCheck, after, ...(useTools ? { tools: true } : {}), ...(noHands ? {} : { mayAsk: true, needsTools }), ...(aloud ? { live: true } : {}) } });
     turn.jobId = job.id; turn.aloud = aloud; if (aloud) turn.spoken = true; waitFor(here, job.id);
     if (st.id === here) els.pace.follow(job.id);
     renderAskForm(); return job.turn;
@@ -1823,6 +1823,7 @@ async function ask(text, plain = false, aloud = false) {
 function onAnswer(j) {
   const turn = turnOf(j.id);
   if (!turn || flows.planEnded(turn, j)) return;
+  if (j.granted) { askTools = true; window.atlasKeep.set('atlas.tools.ws', '1'); }      // the person said yes to it in the conversation
   turn.text = j.text ?? turn.text;
   turn.done = true; turn.tool = null; turn.toolKey = '';
   turn.ranOn = j.ranOn || '';
