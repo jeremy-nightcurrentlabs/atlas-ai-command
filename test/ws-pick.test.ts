@@ -1,7 +1,7 @@
 // Choosing several files in the Workspace with Shift and Ctrl, and what is then deleted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsInSight, pick, outermost, goneWith } from '../src/ui/ws-pick.js';
+import { rowsInSight, pick, outermost, goneWith, asksDelete } from '../src/ui/ws-pick.js';
 
 const f = (path: string, dir = false) => ({ path, dir });
 const tree = new Map([
@@ -34,4 +34,9 @@ test('what lies in a chosen folder goes with that folder, and a name that only b
   assert.deepEqual(outermost([f('docs', true), f('docs/one.md'), f('docs-old.txt'), f('a.txt')]).map(i => i.path), ['docs', 'docs-old.txt', 'a.txt']);
   assert.ok(goneWith([f('docs', true)], 'docs/one.md') && goneWith([f('docs', true)], 'docs'));
   assert.ok(!goneWith([f('docs', true)], 'docs-old.txt'));
+});
+
+test('Delete asks to delete, on a Mac also Cmd with Backspace, and a key that is held down asks only once', () => {
+  assert.ok(asksDelete({ key: 'Delete' }) && asksDelete({ key: 'Backspace', metaKey: true }));
+  assert.deepEqual([{ key: 'Backspace' }, { key: 'Delete', repeat: true }, { key: 'Delete', shiftKey: true }, { key: 'Delete', ctrlKey: true }, { key: 'd' }].map(asksDelete), [false, false, false, false, false]);
 });

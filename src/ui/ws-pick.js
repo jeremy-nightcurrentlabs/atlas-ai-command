@@ -27,3 +27,6 @@ export const outermost = items => items.filter(i => !items.some(o => o.dir && wi
 
 /** Whether a path is gone once these are deleted. */
 export const goneWith = (items, path) => items.some(i => i.path === path || within(path, i.path));
+
+/** The key that deletes what is chosen: Delete, and on a Mac also Cmd with Backspace. Holding it down asks once. */
+export const asksDelete = e => !e.repeat && !e.altKey && !e.ctrlKey && !e.shiftKey && (e.metaKey ? e.key === 'Backspace' : e.key === 'Delete');
