@@ -16,8 +16,8 @@
 
 <div class="note"><strong>If you also link PCs</strong><p>If you turn on <b class="ui">Requests from people I invited may be passed on too</b> under Share with other PCs, what a guest writes can reach another PC, and its owner could see it. This is off at the start.</p></div>
 
-<h2 id="door">Open the door</h2>
-<p>Your own screens always stay on your PC. For guests, Atlas opens a second, much smaller address, which it calls the door. The best way to reach it is Tailscale: a private, encrypted network between devices, free for personal use. Nothing has to be opened on your router.</p>
+<h2 id="door">Let others connect</h2>
+<p>Your own screens always stay on your PC. For guests, Atlas opens a second, much smaller address. The best way to reach it is Tailscale: a private, encrypted network between devices, free for personal use. Nothing has to be opened on your router.</p>
 <ol class="steps">
 <li><p>Install Tailscale from <a href="https://tailscale.com">tailscale.com</a> on this PC and sign in.</p></li>
 <li><p>On the admin page of Tailscale, choose this PC, press <b class="ui">Share</b>, and send the link to your guest. They install Tailscale on their phone or computer, sign in with an account of their own and accept. You can skip this for your own phone, if it uses your own Tailscale account.</p></li>
@@ -25,7 +25,7 @@
 <li><p>Under <b class="ui">How do people reach this computer?</b>, choose <b class="ui">From anywhere, with the free app Tailscale</b> and press <b class="ui">Yes, through Tailscale</b>.</p></li>
 <li><p>You now see <b class="ui">Others can connect</b>, and a link. That link is what your guests open.</p></li>
 </ol>
-{{shot:people|The People screen: the owner, Leo, Maya and three linked PCs, and below them how people reach this computer, with Through Tailscale chosen}}
+{{shot:people|The People screen: the owner, Leo, Maya and three linked PCs, and below them how people reach this computer, with the way through Tailscale chosen}}
 <p>If you already share a VPN or a home network with your guests, choose <b class="ui">Only at home, or through your own VPN</b> instead. Pick the address they can reach and press <b class="ui">Let people connect at this address</b>.</p>
 <div class="note warn"><strong>On home Wi-Fi, encrypt the link</strong><p>Without Tailscale or a VPN, anyone on the same network could read what a guest asks and what is answered, until you press <b class="ui">Encrypt the link</b>. Never forward the port of Atlas on your router to the internet.</p></div>
 <p id="encrypt">Atlas shows <b class="ui">Encrypt the link</b> once you invited someone. The link then starts with <code>https</code>, so send your guest the new one. The first time, and now and then later, their browser warns that it does not know your PC. That is expected: they choose Advanced, or Show Details on an iPhone or Mac, and go on to the page.</p>
@@ -64,7 +64,7 @@
 <p>To stop everyone at once, choose <b class="ui">No</b> under <b class="ui">Take requests from other people?</b>. To close the address itself, choose <b class="ui">They cannot</b>.</p>
 
 <h2 id="wrong">If something goes wrong</h2>
-<details id="door-closed"><summary>Atlas says that the door is not open</summary><p>With Tailscale, start Tailscale on this PC. The door then opens by itself. With another network, your address may have changed: choose it again in the list. If another program uses the port, press <b class="ui">Display</b> at the bottom of the menu, choose <b class="ui">Detailed</b>, and save another number under <b class="ui">Port</b>. It starts at 47800, and can be from 1024 to 65535. The link changes with it.</p></details>
+<details id="door-closed"><summary>Atlas says that others cannot connect</summary><p>With Tailscale, start Tailscale on this PC. Others can then connect again by themselves. With another network, your address may have changed: choose it again in the list. If another program uses the port, press <b class="ui">Display</b> at the bottom of the menu, choose <b class="ui">Detailed</b>, and save another number under <b class="ui">Port</b>. It starts at 47800, and can be from 1024 to 65535. The link changes with it.</p></details>
 <details id="link-does-not-open"><summary>The link does not open for my guest</summary><p>Check that your PC is on and Atlas is running, that Tailscale is on at both ends, and that your guest accepted the share. The link must be typed in full, with <code>http://</code> or <code>https://</code> and the number after the colon. If the firewall of your PC is in the way, allow Atlas there for private networks.</p></details>
 <details id="code"><summary>"That invitation code is not right, or it has run out."</summary><p>It may have been used already, or its days are over. Make a new invitation. After five wrong codes the device reads "Too many wrong codes" and has to wait, first half a minute and then longer each time, up to 15 minutes.</p></details>
 <details id="daily-limit"><summary>"You have reached today's limit"</summary><p>Your guest has used up the requests of the day, 100 at the start. It begins again tomorrow. To allow more, press <b class="ui">Change</b> beside the group.</p></details>
